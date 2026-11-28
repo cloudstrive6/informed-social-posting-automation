@@ -6,5 +6,23 @@
   "tries": {
     "d7": 3
   },
-  "milestones": {}
+  "milestones": {
+    "d7": {
+      "captured_at": "2026-11-28T19:05:12.221Z",
+      "window": [
+        "2026-11-16",
+        "2026-11-23"
+      ],
+      "curve_pct": [],
+      "relative_pct": [],
+      "hold_pct": {
+        "s5": null,
+        "s15": null,
+        "s30": null,
+        "s60": null
+      },
+      "biggest_drop": null,
+      "empty": true
+    }
+  }
 }
