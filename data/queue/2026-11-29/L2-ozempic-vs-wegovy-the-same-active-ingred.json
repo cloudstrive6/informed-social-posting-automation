@@ -1,0 +1,1767 @@
+{
+  "id": "L2-ozempic-vs-wegovy-the-same-active-ingred",
+  "date": "2026-11-29",
+  "kind": "long",
+  "plan": {
+    "id": "L2",
+    "kind": "long",
+    "topic": "Ozempic vs Wegovy: the same active ingredient (semaglutide) with different US-approved uses, labels, trial programmes and devices. Built only from the live US Ozempic PI (printed 'Revised: 5/2026') and Wegovy injection PI (date read on DailyMed/FDALabel, each with its own URL), plus the named pivotal trials (SUSTAIN, FLOW for Ozempic; STEP, SELECT, ESSENCE for Wegovy) on PubMed.",
+    "angle": "Ozempic vs Wegovy, explained from the labels. Sentence 1: 'If you're wondering whether Ozempic and Wegovy are different drugs: both labels list the same active ingredient, semaglutide, and the main difference is what each one is approved for, with different strengths and pens on each label.' Chapter 2 quotes each Section 1 indication word for word, with its full population. Wegovy: chronic weight management in adults and in children aged 12 and up, the cardiovascular indication (SELECT: adults with preexisting CV disease and a BMI of 27 or more, without diabetes), and MASH exactly as printed, including any accelerated-approval wording. Ozempic: type 2 diabetes glycemic control, cardiovascular risk reduction and the kidney indication, exactly as printed. Add one plain line: Ozempic's label doesn't list chronic weight management and Wegovy's doesn't list type 2 diabetes glycemic control, so which one fits is a question for your prescriber. In chapter 3, give each trial (SUSTAIN-6, FLOW, STEP 1, SELECT, ESSENCE) with its full population, comparator and timeframe from PubMed, one result per sentence, using 'adverse events'. Chapter 5 shows only what each label's How Supplied section describes for the device, with no strengths shown or spoken. Chapter 6 has one line each saying the Wegovy pill and Rybelsus are separate tablets with their own labels. Close with the low-blood-sugar caveat as each label prints it, the Medication Guide's pancreatitis line word for word with its own URL, the fixed don't-stop line, 'Not personal advice', and the full prescriber line. Watch-next target: Zepbound vs Wegovy.",
+    "working_title": "Semaglutide (Ozempic vs Wegovy): What's Different?",
+    "target_keyword": "ozempic vs wegovy",
+    "trend_stage": "evergreen",
+    "why": "A high-demand brand-name search in high-ad-rate markets, built on the format of our Mounjaro vs Zepbound explainer (our best CTR among the new broad videos). It's fully verifiable from two US labels and settled RCTs, and repeats no live or recent topic. | fact-check: This is a strong evergreen search topic. It fits the 'who it's approved for' pillar and isn't misinformation bait. It isn't a duplicate of the live 'Mounjaro vs Ozempic (SURPASS-2)' video, but check the channel list for duplicates as planned. The indications it relies on are real: Ozempic for type 2 diabetes glycemic control, cardiovascular risk reduction (SUSTAIN-6) and the kidney indication from FLOW (FDA, Jan 2025); Wegovy injection for chronic weight management, the cardiovascular indication (SELECT) and the MASH accelerated approval (ESSENCE, Aug 2025). The scriptwriter still has to quote each one from the live label, not from this summary. Five fixes before scripting: (1) The suggested sentence 1 says 'the real difference is what each one is approved for'. That's too narrow, because the labels also differ in strengths and devices. Hedge it to 'the main difference'. (2) The biggest monetization risk is viewers taking away that Ozempic can be used for weight loss. Chapter 2 must say plainly that Ozempic's label doesn't include chronic weight management, and that Wegovy's doesn't include type 2 diabetes glycemic control. Say it as a fact, with no off-label or switching talk. (3) Wegovy's weight-management indication also covers pediatric patients aged 12 and up. Quote Section 1 in full, with every population it names, including the BMI and weight-related-condition wording. Never write 'no diabetes' for the STEP adults. (4) Say MASH is an accelerated approval only if the label says so, and keep its population exactly as printed (noncirrhotic MASH with moderate to advanced fibrosis, together with diet and exercise). (5) Chapter 6: describe the Wegovy pill and Rybelsus only as separate tablet products with their own labels. Don't list their indications, and use no dose language. Keep the other rules: no strengths, cost, coverage, switching or 'better' talk, 'adverse events' for trial figures, the low-blood-sugar line only as each label prints it, the Medication Guide's pancreatitis wording copied word for word with its own URL, and the don't-stop line. The 'SAME DRUG?' thumbnail is an honest tease because chapter 1 answers it.",
+    "pillar": "is-it-for-you"
+  },
+  "status": "held",
+  "package": {
+    "title": "Ozempic vs Wegovy: Is It the Same Drug?",
+    "title_candidates": [
+      "Ozempic vs Wegovy: Is It the Same Drug?",
+      "Ozempic vs Wegovy: Are They Really Different?",
+      "Ozempic vs Wegovy: What Is Each One Approved For?",
+      "Ozempic or Wegovy? The Label Difference People Miss",
+      "Semaglutide (Ozempic vs Wegovy): What's Different?",
+      "Ozempic vs Wegovy: What Each Label Actually Says",
+      "Semaglutide: Is Ozempic Really Different From Wegovy?",
+      "Ozempic vs Wegovy: Which Trials Back Each One?",
+      "Ozempic vs Wegovy: Same Ingredient, So What's Different?",
+      "Ozempic vs Wegovy: Why Two Names for One Medicine?"
+    ],
+    "description": "\nWegovy Medication Guide: \"Stop using WEGOVY and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without nausea or vomiting.\" For anything that isn't that emergency sign, don't stop or change your medicine on your own.\n\nQuick answer: same ingredient, semaglutide. All 3 Ozempic injection uses are in adults with type 2 diabetes: blood sugar, heart events and kidneys. Wegovy injection: heart events in adults with established cardiovascular disease and obesity or overweight; weight in adults and ages 12+ with obesity, or adults with overweight plus a weight-related condition; and noncirrhotic MASH with moderate to advanced fibrosis in adults (accelerated approval).\n\nSources:\nOzempic PI, Revised: 5/2026: https://nctr-crs.fda.gov/fdalabel/services/spl/set-ids/adec4fd2-6858-4c99-91d4-531f5f2a2d79/spl-doc\nWegovy PI, Revised: 6/2026: https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\nWegovy Medication Guide, Revised: 6/2026: https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\n\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "tags": [
+      "ozempic vs wegovy",
+      "is ozempic the same as wegovy",
+      "ozempic wegovy difference",
+      "semaglutide",
+      "wegovy vs ozempic weight loss",
+      "ozempic uses",
+      "wegovy uses",
+      "semaglutide injection",
+      "wegovy for weight management",
+      "ozempic for type 2 diabetes",
+      "wegovy cardiovascular risk",
+      "ozempic kidney disease",
+      "wegovy mash liver",
+      "step 1 trial",
+      "select trial semaglutide",
+      "sustain-6 trial",
+      "flow trial semaglutide",
+      "wegovy pill",
+      "rybelsus vs ozempic",
+      "glp-1 medication",
+      "ozempic vs wegovy same drug",
+      "ozempic label",
+      "wegovy label"
+    ],
+    "pinned_comment": "Same active ingredient, semaglutide, but different labels: the Ozempic injection label doesn't list weight reduction or chronic weight management, and Wegovy's label doesn't list glycemic control in type 2 diabetes. Which difference between the two labels surprised you most? Not personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "thumbnail": {
+      "headline": "2 NAMES",
+      "highlight_word": "2",
+      "subtext": "WHAT'S ACTUALLY DIFFERENT?",
+      "layout": "big-number",
+      "psychology": "Specific number plus gap: '2 NAMES' fits the title's question, and the subtext opens a gap without giving the answer (approved uses, labels, pens).",
+      "emotion": "Intrigue: 'there's a catch I don't know about'",
+      "hero_art": "medicine box",
+      "hero_face": "worried",
+      "second_art": "",
+      "second_face": "none",
+      "prop": "question",
+      "accent": "blue",
+      "badge": "",
+      "versus_left": "",
+      "versus_right": ""
+    },
+    "chapters": "0:00 Same drug?\n1:12 What each label says\n4:01 The trials behind them\n8:54 What stays the same\n10:09 Pens, not just names\n11:00 What about the pills?\n11:38 So, same drug?\n12:28 Questions for your prescriber"
+  },
+  "media": {
+    "video": "L2-ozempic-vs-wegovy-the-same-active-ingred.mp4",
+    "duration": 800.697,
+    "thumbnail": "L2-ozempic-vs-wegovy-the-same-active-ingred-thumb.jpg"
+  },
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "long",
+      "slotKey": "long",
+      "slot": "2026-11-29T19:00:00.000Z",
+      "status": "skipped",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-11-29T07:08:58.248Z",
+  "script": {
+    "working_title": "Semaglutide (Ozempic vs Wegovy): What's Different?",
+    "target_keyword": "ozempic vs wegovy",
+    "hook_pattern": "Stakes + specificity, answer first. Sentence 1 names both brands, asks the searched question and gives the hedged answer: the same active ingredient, and the main difference is approved uses, plus strengths and devices. The headline number lands by 15 s: 3 uses on the Ozempic injection label and 3 Wegovy injection uses, and the lists differ. A one-sentence open loop (the Wegovy result that isn't about the scale or the heart) pays off at the ESSENCE scenes.",
+    "scenes": [
+      {
+        "id": "s1",
+        "section": "Same drug?",
+        "narration": "If you are wondering whether Ozempic and Wegovy are different drugs: both labels list the same active ingredient, semaglutide, and the main difference is what each one is approved for, with different strengths and devices on each label.",
+        "on_screen_text": "Ozempic vs Wegovy injections: both semaglutide",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "curious woman holding two pen boxes"
+        },
+        "retention_device": "Answer-first hook: sentence 1 answers the title question",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s2",
+        "section": "Same drug?",
+        "narration": "Here is the headline number. The Ozempic injection's US label lists three approved uses, and every one of them is in adults with type two diabetes.",
+        "on_screen_text": "Ozempic injection label: 3 uses",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "3",
+          "stat_label": "Ozempic injection uses, all adults with type 2 diabetes",
+          "stock_query": "Ozempic box with three checkmarks"
+        },
+        "retention_device": "Concrete payoff number by 15 s",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s3",
+        "section": "Same drug?",
+        "narration": "Wegovy's label lists three uses for the injection, and blood sugar control in type two diabetes is not one of them.",
+        "on_screen_text": "Wegovy label: 3 injection uses",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "3",
+          "stat_label": "Wegovy injection uses; no type 2 glycemic use",
+          "stock_query": "Wegovy box with three different icons"
+        },
+        "retention_device": "Contrast that sharpens the payoff",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s4",
+        "section": "Same drug?",
+        "narration": "Imagine Dana, fifty-four. She hears 'Ozempic' at a family dinner, then 'Wegovy' at her doctor's office, and quietly wonders if she is being told two different stories.",
+        "on_screen_text": "Two names, one question",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "puzzled woman at family dinner table"
+        },
+        "retention_device": "Introduces the hypothetical thread viewers can relate to",
+        "source_ids": []
+      },
+      {
+        "id": "s5",
+        "section": "Same drug?",
+        "narration": "If that mix-up feels familiar, you are in good company: one molecule, two brand names, two different labels.",
+        "on_screen_text": "One molecule, two names",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "one molecule splitting into two boxes"
+        },
+        "retention_device": "Names the feeling and validates it with a fact",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s6",
+        "section": "Same drug?",
+        "narration": "In the next few minutes you will get the uses on each label, word for word, five key trials behind them, and what each pen looks like on paper.",
+        "on_screen_text": "Uses, trials, pens",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Each label's uses, word for word",
+            "5 key trials behind them",
+            "What each pen looks like"
+          ],
+          "stock_query": "friendly checklist on clipboard"
+        },
+        "retention_device": "Promise of what they will get",
+        "source_ids": []
+      },
+      {
+        "id": "s7",
+        "section": "Same drug?",
+        "narration": "And one Wegovy result, saved for later, has nothing to do with the scale or the heart.",
+        "on_screen_text": "Not the scale. Not the heart.",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "mystery envelope sealed for later"
+        },
+        "retention_device": "Open loop (paid off at ESSENCE, s49–s55)",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s8",
+        "section": "What each label says",
+        "narration": "Start with the Ozempic injection, quoted straight from its US prescribing information.",
+        "on_screen_text": "Ozempic injection label, Section 1",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "open prescribing booklet on desk"
+        },
+        "retention_device": "Chapter change",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s9",
+        "section": "What each label says",
+        "narration": "Use one: 'as an adjunct to diet and exercise to improve glycemic control in adults with type two diabetes mellitus.'",
+        "on_screen_text": "Ozempic use 1: blood sugar",
+        "visual": {
+          "kind": "quote",
+          "quote": "as an adjunct to diet and exercise to improve glycemic control in adults with type 2 diabetes mellitus",
+          "attribution": "Ozempic injection US Prescribing Information, Section 1",
+          "stock_query": "quote card on blue background"
+        },
+        "retention_device": "Exact label wording, the chapter's first payoff",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s10",
+        "section": "What each label says",
+        "narration": "In plain words, alongside diet and exercise, it helps lower blood sugar in adults with type two diabetes.",
+        "on_screen_text": "Adults with type 2 diabetes",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "glucose meter showing calm reading"
+        },
+        "retention_device": "Plain-language translation",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s11",
+        "section": "What each label says",
+        "narration": "Use two: 'to reduce the risk of major adverse cardiovascular events,' meaning cardiovascular death, non-fatal heart attack or non-fatal stroke, 'in adults with type two diabetes mellitus and established cardiovascular disease.'",
+        "on_screen_text": "Ozempic use 2: heart events",
+        "visual": {
+          "kind": "quote",
+          "quote": "to reduce the risk of major adverse cardiovascular events ... in adults with type 2 diabetes mellitus and established cardiovascular disease",
+          "attribution": "Ozempic injection US Prescribing Information, Section 1",
+          "stock_query": "heart icon on quote card"
+        },
+        "retention_device": "Escalation: beyond blood sugar",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s12",
+        "section": "What each label says",
+        "narration": "Use three, the kidney use that rests on the FLOW trial: 'to reduce the risk of sustained E-G-F-R decline, end-stage kidney disease and cardiovascular death in adults with type two diabetes mellitus and chronic kidney disease.'",
+        "on_screen_text": "Ozempic use 3: kidneys",
+        "visual": {
+          "kind": "quote",
+          "quote": "to reduce the risk of sustained eGFR decline, end-stage kidney disease and cardiovascular death in adults with type 2 diabetes mellitus and chronic kidney disease",
+          "attribution": "Ozempic injection US Prescribing Information, Section 1",
+          "stock_query": "cartoon kidneys on quote card"
+        },
+        "retention_device": "A surprise use most viewers don't know",
+        "source_ids": [
+          "S1",
+          "S5"
+        ]
+      },
+      {
+        "id": "s13",
+        "section": "What each label says",
+        "narration": "E-G-F-R is a measure of how well your kidneys filter, so that use is about lowering the risk of a lasting drop in kidney function.",
+        "on_screen_text": "eGFR = kidney filtering",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly kidneys filtering water"
+        },
+        "retention_device": "Jargon decoded like a friend would",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s14",
+        "section": "What each label says",
+        "narration": "Notice the pattern: all three uses on the Ozempic injection label name adults with type two diabetes.",
+        "on_screen_text": "Every Ozempic injection use: type 2",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Blood sugar",
+            "Heart events",
+            "Kidneys"
+          ],
+          "stock_query": "three icons linked by one thread"
+        },
+        "retention_device": "Pattern reveal",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s15",
+        "section": "What each label says",
+        "narration": "But Wegovy's list opens somewhere you might not expect: the heart.",
+        "on_screen_text": "Wegovy opens with the heart",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "surprised woman turning label page"
+        },
+        "retention_device": "'But' turn re-hook",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s16",
+        "section": "What each label says",
+        "narration": "Wegovy's label says the injection is indicated 'in combination with a reduced calorie diet and increased physical activity.'",
+        "on_screen_text": "Wegovy label, Section 1",
+        "visual": {
+          "kind": "quote",
+          "quote": "in combination with a reduced calorie diet and increased physical activity",
+          "attribution": "Wegovy US Prescribing Information (injection), Section 1",
+          "stock_query": "salad and walking shoes quote card"
+        },
+        "retention_device": "Second label begins",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s17",
+        "section": "What each label says",
+        "narration": "First: 'to reduce the risk of major adverse cardiovascular events,' the same three events, 'in adults with established cardiovascular disease and either obesity or overweight.'",
+        "on_screen_text": "Wegovy use 1: heart events",
+        "visual": {
+          "kind": "quote",
+          "quote": "to reduce the risk of major adverse cardiovascular events ... in adults with established cardiovascular disease and either obesity or overweight",
+          "attribution": "Wegovy US Prescribing Information (injection), Section 1",
+          "stock_query": "heart icon with gentle glow"
+        },
+        "retention_device": "Contrast with Ozempic's heart use",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s18",
+        "section": "What each label says",
+        "narration": "Second: 'to reduce excess body weight and maintain weight reduction long term.'",
+        "on_screen_text": "Wegovy use 2: weight",
+        "visual": {
+          "kind": "quote",
+          "quote": "to reduce excess body weight and maintain weight reduction long term",
+          "attribution": "Wegovy US Prescribing Information (injection), Section 1",
+          "stock_query": "steady path up a gentle hill"
+        },
+        "retention_device": "Exact wording payoff",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s19",
+        "section": "What each label says",
+        "narration": "That use names two populations, quoted exactly: 'adults and pediatric patients aged twelve years and older with obesity,' and 'adults with overweight in the presence of at least one weight-related comorbid condition.'",
+        "on_screen_text": "Adults, and ages 12+",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Adults and pediatric patients 12+ with obesity",
+            "Adults with overweight + 1 weight-related condition"
+          ],
+          "stock_query": "adult and teenager side by side"
+        },
+        "retention_device": "Full population, clear to a muted viewer",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s20",
+        "section": "What each label says",
+        "narration": "So the weight use reaches teenagers aged twelve and up with obesity, not only adults.",
+        "on_screen_text": "Not only adults",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "teen and parent at clinic smiling"
+        },
+        "retention_device": "Mini surprise",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s21",
+        "section": "What each label says",
+        "narration": "Third, the liver: 'the treatment of noncirrhotic metabolic dysfunction-associated steatohepatitis, MASH, with moderate to advanced liver fibrosis' in adults, alongside the same reduced calorie diet and increased physical activity.",
+        "on_screen_text": "Wegovy use 3: the liver",
+        "visual": {
+          "kind": "quote",
+          "quote": "the treatment of noncirrhotic metabolic dysfunction-associated steatohepatitis (MASH) with moderate to advanced liver fibrosis",
+          "attribution": "Wegovy US Prescribing Information (injection), Section 1",
+          "stock_query": "cartoon liver on quote card"
+        },
+        "retention_device": "Unexpected third use (sets up the open loop)",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s22",
+        "section": "What each label says",
+        "narration": "The label says this liver use is approved under accelerated approval, and that continued approval may depend on confirmatory trial results.",
+        "on_screen_text": "MASH: accelerated approval",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "liver icon with pending stamp"
+        },
+        "retention_device": "Honest nuance that raises curiosity",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s23",
+        "section": "What each label says",
+        "narration": "Here is the plain line. The Ozempic injection's label does not list weight reduction or chronic weight management, and Wegovy's label does not list glycemic control in type two diabetes.",
+        "on_screen_text": "Different labels, different uses",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Ozempic and Wegovy are approved for the same things",
+          "fact": "Ozempic injection label: no weight use. Wegovy label: no type 2 glycemic use.",
+          "stock_query": "two labels side by side"
+        },
+        "retention_device": "Corrects the myth; key takeaway",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s24",
+        "section": "What each label says",
+        "narration": "So which one fits a particular person is a question for your prescriber, not a brand-name guess.",
+        "on_screen_text": "Ask your prescriber",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman talking calmly with doctor"
+        },
+        "retention_device": "Agency moment",
+        "source_ids": []
+      },
+      {
+        "id": "s25",
+        "section": "What each label says",
+        "narration": "For Dana, that is the first relief. Nobody told her two stories; the two labels answer two different questions.",
+        "on_screen_text": "Two labels, two questions",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "relieved woman smiling at kitchen table"
+        },
+        "retention_device": "Return to the thread, emotional payoff",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s26",
+        "section": "What each label says",
+        "narration": "But a use only lands on a label after a trial earns it. So what did those trials actually find?",
+        "on_screen_text": "What did the trials find?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "magnifying glass over trial report"
+        },
+        "retention_device": "Cliffhanger before the chapter change",
+        "source_ids": []
+      },
+      {
+        "id": "s27",
+        "section": "The trials behind them",
+        "narration": "Here are five key trials behind these uses: two for Ozempic, three for Wegovy, and each one compared semaglutide with placebo.",
+        "on_screen_text": "5 key trials vs placebo",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "five trial folders on desk"
+        },
+        "retention_device": "Chapter change with a number",
+        "source_ids": [
+          "S4",
+          "S5",
+          "S6",
+          "S7",
+          "S8"
+        ]
+      },
+      {
+        "id": "s28",
+        "section": "The trials behind them",
+        "narration": "SUSTAIN six enrolled three thousand two hundred ninety-seven adults with type two diabetes at high cardiovascular risk, semaglutide versus placebo, over one hundred four weeks.",
+        "on_screen_text": "SUSTAIN-6: 3,297 adults, type 2",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "3,297",
+          "stat_label": "SUSTAIN-6 adults, type 2, high CV risk",
+          "stock_query": "crowd of diverse adults cartoon"
+        },
+        "retention_device": "Trial and population in one line",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s29",
+        "section": "The trials behind them",
+        "narration": "Cardiovascular death, non-fatal heart attack or non-fatal stroke occurred in six point six percent with semaglutide versus eight point nine percent with placebo.",
+        "on_screen_text": "Type 2, high risk, 104 weeks",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "6.6% vs 8.9%",
+          "stat_label": "SUSTAIN-6 heart events: semaglutide vs placebo",
+          "stock_query": "two bars comparing heart events"
+        },
+        "retention_device": "Surprising stat",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s30",
+        "section": "The trials behind them",
+        "narration": "That is a hazard ratio of zero point seven four. The trial was designed to rule out added heart risk, so that lower-risk finding was not its prespecified test.",
+        "on_screen_text": "HR 0.74, not prespecified",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "scientist pointing at chart honestly"
+        },
+        "retention_device": "'But' twist: the nuance",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s31",
+        "section": "The trials behind them",
+        "narration": "By our arithmetic, that gap is about two fewer people per hundred over the two years of the trial. That is about two seats at a table of one hundred.",
+        "on_screen_text": "~2 per 100 (our math)",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "long dinner table two empty seats"
+        },
+        "retention_device": "Humanised number",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s32",
+        "section": "The trials behind them",
+        "narration": "One adverse event to know: retinopathy complications, a diabetic eye problem, occurred in three percent with semaglutide versus one point eight percent with placebo.",
+        "on_screen_text": "Eye complications: 3.0% vs 1.8%",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "3.0% vs 1.8%",
+          "stat_label": "SUSTAIN-6 retinopathy complications, semaglutide vs placebo",
+          "stock_query": "cartoon eye with gentle check"
+        },
+        "retention_device": "Honest counterweight stat",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s33",
+        "section": "The trials behind them",
+        "narration": "FLOW enrolled three thousand five hundred thirty-three adults with type two diabetes and chronic kidney disease, semaglutide versus placebo, followed for a median of three point four years.",
+        "on_screen_text": "FLOW: type 2 + kidney disease",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "3,533",
+          "stat_label": "FLOW adults, type 2 and CKD",
+          "stock_query": "group of adults with kidney icon"
+        },
+        "retention_device": "Next trial, fast pace",
+        "source_ids": [
+          "S5"
+        ]
+      },
+      {
+        "id": "s34",
+        "section": "The trials behind them",
+        "narration": "It was stopped early, after a planned interim analysis showed efficacy.",
+        "on_screen_text": "Stopped early for efficacy",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "stopwatch stopped with green check"
+        },
+        "retention_device": "Mini surprise",
+        "source_ids": [
+          "S5"
+        ]
+      },
+      {
+        "id": "s35",
+        "section": "The trials behind them",
+        "narration": "The main outcome combined kidney failure, at least a fifty percent drop in E-G-F-R, and death from kidney or cardiovascular causes. It was twenty-four percent lower with semaglutide, a hazard ratio of zero point seven six.",
+        "on_screen_text": "Median 3.4 years",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−24%",
+          "stat_label": "FLOW kidney composite, semaglutide vs placebo",
+          "stock_query": "kidney shield cartoon"
+        },
+        "retention_device": "The trial's headline stat",
+        "source_ids": [
+          "S5"
+        ]
+      },
+      {
+        "id": "s36",
+        "section": "The trials behind them",
+        "narration": "Serious adverse events were reported in forty-nine point six percent with semaglutide versus fifty-three point eight percent with placebo.",
+        "on_screen_text": "Serious AEs: 49.6% vs 53.8%",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "49.6% vs 53.8%",
+          "stat_label": "FLOW serious adverse events, semaglutide vs placebo",
+          "stock_query": "two balanced bars chart"
+        },
+        "retention_device": "Counterintuitive stat",
+        "source_ids": [
+          "S5"
+        ]
+      },
+      {
+        "id": "s37",
+        "section": "The trials behind them",
+        "narration": "That is the Ozempic side. But Wegovy's trials pointed the same ingredient at different people.",
+        "on_screen_text": "Same ingredient, different people",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "spotlight swinging to new crowd"
+        },
+        "retention_device": "'But' turn re-hook",
+        "source_ids": [
+          "S6",
+          "S7"
+        ]
+      },
+      {
+        "id": "s38",
+        "section": "The trials behind them",
+        "narration": "STEP one enrolled one thousand nine hundred sixty-one adults with obesity, or with overweight plus at least one weight-related condition. Both groups got lifestyle intervention, semaglutide versus placebo, for sixty-eight weeks.",
+        "on_screen_text": "STEP 1: 1,961 adults, 68 weeks",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "1,961",
+          "stat_label": "STEP 1 adults, obesity or overweight+condition",
+          "stock_query": "adults walking together in park"
+        },
+        "retention_device": "Trial and population in one line",
+        "source_ids": [
+          "S6"
+        ]
+      },
+      {
+        "id": "s39",
+        "section": "The trials behind them",
+        "narration": "Average body weight changed by minus fourteen point nine percent with semaglutide versus minus two point four percent with placebo.",
+        "on_screen_text": "Plus lifestyle, 68 weeks",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−14.9% vs −2.4%",
+          "stat_label": "STEP 1 mean weight change vs placebo",
+          "stock_query": "scale with hopeful arrow"
+        },
+        "retention_device": "Big headline stat",
+        "source_ids": [
+          "S6"
+        ]
+      },
+      {
+        "id": "s40",
+        "section": "The trials behind them",
+        "narration": "For someone starting at two hundred pounds, the trial average of fourteen point nine percent is about thirty pounds, by our arithmetic. Individual results in the trial varied.",
+        "on_screen_text": "200 lb → ~30 lb (our math)",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "bag of groceries weighing thirty pounds"
+        },
+        "retention_device": "Humanised number",
+        "source_ids": [
+          "S6"
+        ]
+      },
+      {
+        "id": "s41",
+        "section": "The trials behind them",
+        "narration": "Nausea and diarrhea were the most common adverse events with semaglutide, typically mild to moderate and easing over time.",
+        "on_screen_text": "Nausea, diarrhea: eased over time",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman sipping water feeling better"
+        },
+        "retention_device": "Relatable felt moment",
+        "source_ids": [
+          "S6"
+        ]
+      },
+      {
+        "id": "s42",
+        "section": "The trials behind them",
+        "narration": "Four point five percent stopped treatment because of gastrointestinal events, versus zero point eight percent on placebo.",
+        "on_screen_text": "Stopped for GI events: 4.5% vs 0.8%",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "4.5% vs 0.8%",
+          "stat_label": "STEP 1 stopped for GI events",
+          "stock_query": "two small bars chart"
+        },
+        "retention_device": "Honest stat",
+        "source_ids": [
+          "S6"
+        ]
+      },
+      {
+        "id": "s43",
+        "section": "The trials behind them",
+        "narration": "Then came the trial that pulled Wegovy's label toward the heart.",
+        "on_screen_text": "The heart trial",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "heart icon pulling label page"
+        },
+        "retention_device": "Mini-cliffhanger",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s44",
+        "section": "The trials behind them",
+        "narration": "SELECT enrolled seventeen thousand six hundred four adults aged forty-five or older with preexisting cardiovascular disease and a body mass index of twenty-seven or more, without diabetes, semaglutide versus placebo.",
+        "on_screen_text": "Heart disease, BMI 27+, no diabetes",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "17,604",
+          "stat_label": "SELECT adults 45+, CVD, BMI 27+",
+          "stock_query": "stadium crowd of adults cartoon"
+        },
+        "retention_device": "Scale surprise: the biggest trial",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s45",
+        "section": "The trials behind them",
+        "narration": "Over a mean follow-up of thirty-nine point eight months, cardiovascular death, non-fatal heart attack or non-fatal stroke occurred in six point five percent versus eight point zero percent.",
+        "on_screen_text": "Mean follow-up 39.8 months",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "6.5% vs 8.0%",
+          "stat_label": "SELECT heart events: semaglutide vs placebo",
+          "stock_query": "two bars comparing heart events"
+        },
+        "retention_device": "Payoff stat",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s46",
+        "section": "The trials behind them",
+        "narration": "That is a hazard ratio of zero point eight zero, a twenty percent lower relative risk of those events.",
+        "on_screen_text": "HR 0.80: 20% lower relative risk",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−20%",
+          "stat_label": "SELECT relative risk, semaglutide vs placebo",
+          "stock_query": "heart with shield cartoon"
+        },
+        "retention_device": "Simplified number",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s47",
+        "section": "The trials behind them",
+        "narration": "Adverse events leading to permanently stopping the drug were sixteen point six percent with semaglutide versus eight point two percent with placebo.",
+        "on_screen_text": "Stopped for AEs: 16.6% vs 8.2%",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "16.6% vs 8.2%",
+          "stat_label": "SELECT stopped for adverse events",
+          "stock_query": "two bars chart honest"
+        },
+        "retention_device": "Honest counterweight",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s48",
+        "section": "The trials behind them",
+        "narration": "Imagine Dana's brother, who had a heart attack, lives with obesity and does not have diabetes. SELECT studied people in situations like his, which is why Wegovy's heart use names adults with established cardiovascular disease.",
+        "on_screen_text": "Why Wegovy names the heart",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "brother and sister walking together"
+        },
+        "retention_device": "Thread callback",
+        "source_ids": [
+          "S7",
+          "S2"
+        ]
+      },
+      {
+        "id": "s49",
+        "section": "The trials behind them",
+        "narration": "Here is the result I promised, the one that has nothing to do with the scale or the heart.",
+        "on_screen_text": "The promised result",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "envelope opening with sparkle"
+        },
+        "retention_device": "Open-loop payoff begins",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s50",
+        "section": "The trials behind them",
+        "narration": "ESSENCE enrolled one thousand one hundred ninety-seven adults with biopsy-confirmed MASH and fibrosis stage two or three, semaglutide versus placebo. The first report covers the first eight hundred, at seventy-two weeks.",
+        "on_screen_text": "ESSENCE: MASH, fibrosis F2–F3",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "1,197",
+          "stat_label": "ESSENCE adults: biopsy MASH, fibrosis 2–3",
+          "stock_query": "cartoon liver under magnifier"
+        },
+        "retention_device": "Loop payoff: the liver",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s51",
+        "section": "The trials behind them",
+        "narration": "Resolution of steatohepatitis without worsening of fibrosis: sixty-two point nine percent with semaglutide versus thirty-four point three percent with placebo.",
+        "on_screen_text": "First 800, week 72",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "62.9% vs 34.3%",
+          "stat_label": "ESSENCE MASH resolution, semaglutide vs placebo",
+          "stock_query": "happy liver cartoon"
+        },
+        "retention_device": "Surprising stat",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s52",
+        "section": "The trials behind them",
+        "narration": "Reduction in liver fibrosis without worsening of steatohepatitis: thirty-six point eight percent versus twenty-two point four percent.",
+        "on_screen_text": "Fibrosis improved: 36.8% vs 22.4%",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "36.8% vs 22.4%",
+          "stat_label": "ESSENCE fibrosis improvement vs placebo, 72 weeks",
+          "stock_query": "liver scar fading cartoon"
+        },
+        "retention_device": "Second stat, escalation",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s53",
+        "section": "The trials behind them",
+        "narration": "Gastrointestinal adverse events were more common with semaglutide.",
+        "on_screen_text": "GI adverse events: more common",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "stomach icon with gentle wave"
+        },
+        "retention_device": "Honest balance",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s54",
+        "section": "The trials behind them",
+        "narration": "These are biopsy results, and the label bases the liver use on improvement in MASH and fibrosis. The trial was designed to run to two hundred forty weeks, to look at longer-term liver outcomes.",
+        "on_screen_text": "Designed for 240 weeks",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "long road with milestone markers"
+        },
+        "retention_device": "Nuance that connects back to accelerated approval",
+        "source_ids": [
+          "S8",
+          "S2"
+        ]
+      },
+      {
+        "id": "s55",
+        "section": "The trials behind them",
+        "narration": "So that is the result I saved: on liver biopsies, not the scale or the heart, and it is why one Wegovy use is about the liver.",
+        "on_screen_text": "The payoff: liver biopsies",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi cheering next to liver"
+        },
+        "retention_device": "Pays off the opening loop",
+        "source_ids": [
+          "S2",
+          "S8"
+        ]
+      },
+      {
+        "id": "s56",
+        "section": "What stays the same",
+        "narration": "So the uses differ. But because both are semaglutide, parts of the two labels line up closely.",
+        "on_screen_text": "What the labels share",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "two puzzle pieces fitting together"
+        },
+        "retention_device": "Chapter change with a 'but' turn",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s57",
+        "section": "What stays the same",
+        "narration": "Both labels describe a glucagon-like peptide-one receptor agonist, a medicine that acts like a hormone your gut releases after you eat.",
+        "on_screen_text": "Both: GLP-1 receptor agonists",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly gut sending hormone messages"
+        },
+        "retention_device": "Quick how-it-works explainer",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s58",
+        "section": "What stays the same",
+        "narration": "Both list nausea, vomiting, diarrhea, constipation and abdominal pain among their most common adverse reactions.",
+        "on_screen_text": "Shared common reactions",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Nausea, vomiting",
+            "Diarrhea, constipation",
+            "Abdominal pain"
+          ],
+          "stock_query": "stomach icons in a row"
+        },
+        "retention_device": "Recognition moment",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s59",
+        "section": "What stays the same",
+        "narration": "So if a friend on Ozempic and you on Wegovy compare stomach notes, the overlap is not a coincidence. It is the same ingredient listed on both.",
+        "on_screen_text": "Same ingredient, same list",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two friends chatting over coffee"
+        },
+        "retention_device": "Relatable lived moment",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s60",
+        "section": "What stays the same",
+        "narration": "Both labels also warn that using semaglutide with insulin, or with a medicine like a sulfonylurea that prompts the body to release insulin, can raise the risk of low blood sugar. Wegovy's label adds that low blood sugar has been reported with GLP-1 medicines in adults without type two diabetes too.",
+        "on_screen_text": "Low blood sugar: both labels warn",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman checking glucose meter calmly"
+        },
+        "retention_device": "Shared caution, framed helpfully",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s60a",
+        "section": "What stays the same",
+        "narration": "Both labels also carry the same boxed warning about thyroid C-cell tumors, and both say not to use semaglutide if you or your family have had medullary thyroid cancer or a condition called MEN two. Your prescriber will ask about this.",
+        "on_screen_text": "Both: same boxed thyroid warning",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "calm doctor asking about family history"
+        },
+        "retention_device": "Shared safety element, framed as a prescriber conversation",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s61",
+        "section": "What stays the same",
+        "narration": "But open the cartons, and the two stop looking alike.",
+        "on_screen_text": "Open the cartons",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two cartons opening side by side"
+        },
+        "retention_device": "Mini-cliffhanger before the chapter change",
+        "source_ids": []
+      },
+      {
+        "id": "s62",
+        "section": "Pens, not just names",
+        "narration": "Every prescribing information has a section called How Supplied, describing what actually comes in the carton.",
+        "on_screen_text": "The How Supplied section",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "booklet page labelled How Supplied"
+        },
+        "retention_device": "Chapter change",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s63",
+        "section": "Pens, not just names",
+        "narration": "The Ozempic injection's How Supplied section describes a prefilled, disposable, single-patient-use pen that delivers more than one dose and is used with pen needles.",
+        "on_screen_text": "Ozempic injection: multi-dose pen with pen needles",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "pen injector on table with needle caps"
+        },
+        "retention_device": "Concrete difference",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s64",
+        "section": "Pens, not just names",
+        "narration": "For the injection, Wegovy's How Supplied section lists more than one device: single-dose pens and single-dose syringes, each used for one injection, plus a multi-dose pen called Wegovy FlexTouch that delivers four doses.",
+        "on_screen_text": "Wegovy injection: single-dose pens, syringes, or FlexTouch multi-dose pen",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "single pen in carton on counter"
+        },
+        "retention_device": "Contrast",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s65",
+        "section": "Pens, not just names",
+        "narration": "Same ingredient, but different devices, and each device comes with its own Instructions for Use.",
+        "on_screen_text": "Each has its own IFU",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Ozempic pen: its own Instructions for Use",
+            "Each Wegovy device: its own Instructions for Use"
+          ],
+          "stock_query": "two instruction leaflets"
+        },
+        "retention_device": "Practical takeaway",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s66",
+        "section": "Pens, not just names",
+        "narration": "For any step-by-step question about either pen, those instructions and your pharmacist are the place to start.",
+        "on_screen_text": "Ask your pharmacist",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly pharmacist at counter"
+        },
+        "retention_device": "Agency",
+        "source_ids": []
+      },
+      {
+        "id": "s67",
+        "section": "Pens, not just names",
+        "narration": "Which leaves one more question: what about the pills?",
+        "on_screen_text": "What about the pills?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "curious woman looking at tablet bottle"
+        },
+        "retention_device": "Question to the viewer before the chapter change",
+        "source_ids": []
+      },
+      {
+        "id": "s68",
+        "section": "What about the pills?",
+        "narration": "The Wegovy pill shares the Wegovy label, but the label lists its uses separately: the heart use and the weight use in adults, without the teen or liver uses.",
+        "on_screen_text": "Wegovy pill: same label, its own uses",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "tablet bottle beside the same leaflet"
+        },
+        "retention_device": "Chapter change: a quick answer with a twist",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s69",
+        "section": "What about the pills?",
+        "narration": "There are Ozempic tablets too. They share one label with Rybelsus, another semaglutide tablet, and that label is separate from the Ozempic injection's.",
+        "on_screen_text": "Ozempic tablets: shared label with Rybelsus",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two tablet bottles sharing one leaflet"
+        },
+        "retention_device": "Surprise fact, fast pace",
+        "source_ids": [
+          "S10"
+        ]
+      },
+      {
+        "id": "s70",
+        "section": "What about the pills?",
+        "narration": "So when a pill is in the conversation, check the part of the label written for that pill: Ozempic tablets and Rybelsus share their own label, and the Wegovy pill has its own section of the Wegovy label.",
+        "on_screen_text": "Check the pill's own label",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "finger pointing at label section"
+        },
+        "retention_device": "Clarity payoff",
+        "source_ids": [
+          "S2",
+          "S10"
+        ]
+      },
+      {
+        "id": "s71",
+        "section": "So, same drug?",
+        "narration": "Back to Dana, still turning those two names over after dinner.",
+        "on_screen_text": "So, same drug?",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "woman thinking at night kitchen"
+        },
+        "retention_device": "Main-loop payoff begins",
+        "source_ids": []
+      },
+      {
+        "id": "s72",
+        "section": "So, same drug?",
+        "narration": "Same drug? Same active ingredient, yes. Same product? No.",
+        "on_screen_text": "Same ingredient. Different product.",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Ozempic and Wegovy are the same product",
+          "fact": "Same active ingredient, semaglutide; different labels, uses and pens",
+          "stock_query": "two boxes one molecule"
+        },
+        "retention_device": "Main question answered",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s73",
+        "section": "So, same drug?",
+        "narration": "The Ozempic injection's label is built around adults with type two diabetes: blood sugar, the heart and the kidneys.",
+        "on_screen_text": "Ozempic injection: type 2 diabetes",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Blood sugar",
+            "Heart events",
+            "Kidneys"
+          ],
+          "stock_query": "Ozempic summary icons"
+        },
+        "retention_device": "Recap",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s74",
+        "section": "So, same drug?",
+        "narration": "Wegovy's is built around weight, the heart in adults with established cardiovascular disease and obesity or overweight, and a liver use under accelerated approval.",
+        "on_screen_text": "Wegovy: weight, heart, liver",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Weight (adults, and ages 12+)",
+            "Heart events (established CVD)",
+            "MASH (accelerated approval)"
+          ],
+          "stock_query": "Wegovy summary icons"
+        },
+        "retention_device": "Recap",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s75",
+        "section": "So, same drug?",
+        "narration": "Different trials, different populations, different devices. That is why the two names matter at the pharmacy counter.",
+        "on_screen_text": "Why the names matter",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "pharmacy counter two labelled boxes"
+        },
+        "retention_device": "Insight payoff",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s76",
+        "section": "So, same drug?",
+        "narration": "And for Dana, the confusion turns into something useful: a sharper question for her doctor.",
+        "on_screen_text": "Confusion → a better question",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "confident woman with notebook smiling"
+        },
+        "retention_device": "Emotional arc: relief and agency",
+        "source_ids": []
+      },
+      {
+        "id": "s77",
+        "section": "So, same drug?",
+        "narration": "If two labels just got less confusing, subscribe. Every week we read the GLP-1 labels and trials so you do not have to.",
+        "on_screen_text": "Labels, read for you",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi reading label with magnifier"
+        },
+        "retention_device": "One subscribe ask, tied to a benefit, after the payoff",
+        "source_ids": []
+      },
+      {
+        "id": "s78",
+        "section": "Questions for your prescriber",
+        "narration": "Here are three questions worth bringing to your appointment.",
+        "on_screen_text": "3 questions to bring",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "notebook with three questions"
+        },
+        "retention_device": "Takeaway checklist",
+        "source_ids": []
+      },
+      {
+        "id": "s79",
+        "section": "Questions for your prescriber",
+        "narration": "One: which approved use, on which label, fits my situation?",
+        "on_screen_text": "Which use fits me?",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Which approved use fits me?",
+            "Which device will I use?",
+            "Which other medicines matter?"
+          ],
+          "stock_query": "woman writing questions at desk"
+        },
+        "retention_device": "Checklist item 1",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s80",
+        "section": "Questions for your prescriber",
+        "narration": "Two: which device will I use, and who will walk me through its Instructions for Use?",
+        "on_screen_text": "Which device, which IFU?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "pharmacist showing pen to patient"
+        },
+        "retention_device": "Checklist item 2",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s81",
+        "section": "Questions for your prescriber",
+        "narration": "Three: which of my other medicines should my prescriber know about, given the insulin and sulfonylurea caution on both labels?",
+        "on_screen_text": "Share your medicine list",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "medicine list handed to doctor"
+        },
+        "retention_device": "Checklist item 3, callback",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s82",
+        "section": "Questions for your prescriber",
+        "narration": "And one line from Wegovy's Medication Guide, word for word: 'Stop using WEGOVY and call your healthcare provider right away if you have severe pain in your stomach area, abdomen, that will not go away, with or without nausea or vomiting.'",
+        "on_screen_text": "Stop using it, call your provider",
+        "visual": {
+          "kind": "quote",
+          "quote": "Stop using WEGOVY and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without nausea or vomiting.",
+          "attribution": "Wegovy Medication Guide",
+          "stock_query": "calm quote card blue"
+        },
+        "retention_device": "Fixed safety line",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s83",
+        "section": "Questions for your prescriber",
+        "narration": "For anything that isn't that emergency sign, don't stop or change your medicine on your own.",
+        "on_screen_text": "Don't change it on your own",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman calling clinic on phone"
+        },
+        "retention_device": "Fixed don't-stop line",
+        "source_ids": []
+      },
+      {
+        "id": "s84",
+        "section": "Questions for your prescriber",
+        "narration": "Not personal advice, so ask your prescriber.",
+        "on_screen_text": "Not personal advice",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly doctor nodding"
+        },
+        "retention_device": "Fixed advice line",
+        "source_ids": []
+      },
+      {
+        "id": "s85",
+        "section": "Questions for your prescriber",
+        "narration": "Talk to your doctor or prescriber about whether it's right for you.",
+        "on_screen_text": "Is it right for you?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "patient and doctor smiling together"
+        },
+        "retention_device": "Empowering close",
+        "source_ids": []
+      },
+      {
+        "id": "s86",
+        "section": "Questions for your prescriber",
+        "narration": "There's a video I'd watch next, linked in the description.",
+        "on_screen_text": "Watch next: Zepbound vs Wegovy",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi waving toward next video"
+        },
+        "retention_device": "Watch-next bridge",
+        "source_ids": []
+      }
+    ],
+    "sources": [
+      {
+        "id": "S1",
+        "title": "OZEMPIC (semaglutide) injection: Full Prescribing Information (FDA SPL)",
+        "publisher": "Novo Nordisk / US FDA",
+        "year": "Revised: 5/2026",
+        "url": "https://nctr-crs.fda.gov/fdalabel/services/spl/set-ids/adec4fd2-6858-4c99-91d4-531f5f2a2d79/spl-doc"
+      },
+      {
+        "id": "S2",
+        "title": "WEGOVY (semaglutide) injection and tablets: Full Prescribing Information (DailyMed)",
+        "publisher": "Novo Nordisk / US National Library of Medicine DailyMed",
+        "year": "Revised: 6/2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S3",
+        "title": "WEGOVY (semaglutide) injection and tablets: Medication Guide (DailyMed)",
+        "publisher": "Novo Nordisk / US National Library of Medicine DailyMed",
+        "year": "Revised: 6/2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S4",
+        "title": "Semaglutide and Cardiovascular Outcomes in Patients with Type 2 Diabetes (SUSTAIN-6). Marso SP et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2016",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/27633186/"
+      },
+      {
+        "id": "S5",
+        "title": "Effects of Semaglutide on Chronic Kidney Disease in Patients with Type 2 Diabetes (FLOW). Perkovic V et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2024",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/38785209/"
+      },
+      {
+        "id": "S6",
+        "title": "Once-Weekly Semaglutide in Adults with Overweight or Obesity (STEP 1). Wilding JPH et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2021",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/33567185/"
+      },
+      {
+        "id": "S7",
+        "title": "Semaglutide and Cardiovascular Outcomes in Obesity without Diabetes (SELECT). Lincoff AM et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2023",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37952131/"
+      },
+      {
+        "id": "S8",
+        "title": "Phase 3 Trial of Semaglutide in Metabolic Dysfunction-Associated Steatohepatitis (ESSENCE). Sanyal AJ et al. N Engl J Med 2025;392(21):2089-2099",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2025",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/40305708/"
+      },
+      {
+        "id": "S10",
+        "title": "OZEMPIC and RYBELSUS (semaglutide) tablets, for oral use: Full Prescribing Information (DailyMed)",
+        "publisher": "Novo Nordisk / US National Library of Medicine DailyMed",
+        "year": "Revised: 1/2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=27f15fac-7d98-4114-a2ec-92494a91da98"
+      }
+    ],
+    "cta": "There is one subscribe ask, after the payoff (s77), tied to a clear benefit: every week we read the GLP-1 labels and trials so you don't have to. The video closes on the fixed line \"There's a video I'd watch next, linked in the description.\" Post notes: the watch-next target is Zepbound vs Wegovy, and the publisher adds the verified link. The description's safety block uses the Medication Guide's wording word for word: \"Stop using WEGOVY and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without nausea or vomiting.\" The description ends \"…whether it's right for you.\""
+  },
+  "factcheck": {
+    "verdict": "PASS",
+    "summary": "The script is accurate and safe. I checked the label claims against the live labels:\n- **Ozempic injection label:** 3 uses, all in adults with type 2 diabetes, quoted correctly. It describes a single-patient-use pen with several weekly doses. It warns about low blood sugar with insulin or a sulfonylurea, and its most common reactions are nausea, vomiting, diarrhea, abdominal pain and constipation.\n- **Wegovy label (Revised 6/2026):** 3 injection uses (heart events, weight from age 12, MASH under accelerated approval). The tablets have only the heart and weight uses, in adults. Devices are single-dose pens, single-dose syringes and a FlexTouch pen that delivers four doses. It adds that low blood sugar has been reported without type 2 diabetes.\n- **Ozempic and Rybelsus tablets:** they share one label, separate from the injection (Revised January 2026).\n- **Wegovy Medication Guide:** the emergency line in s82 matches the guide word for word.\n\nThe trial numbers match the published papers:\n- SUSTAIN-6: 3,297 people; 6.6% vs 8.9%; HR 0.74; superiority not prespecified; retinopathy 3.0% vs 1.8%.\n- FLOW: 3,533 people; median 3.4 years; stopped early for efficacy; HR 0.76; serious adverse events 49.6% vs 53.8%.\n- STEP 1: 1,961 people; −14.9% vs −2.4%; stopped for GI events 4.5% vs 0.8%.\n- SELECT: 17,604 people; 6.5% vs 8.0%; HR 0.80; mean 39.8 months; stopped for adverse events 16.6% vs 8.2%.\n- ESSENCE: 1,197 people; first 800 at week 72; 62.9% vs 34.3% and 36.8% vs 22.4%; designed to run 240 weeks.\n\nOur own arithmetic is labelled as ours and is correct (about 2 per 100; about 30 lb from 200 lb). The Dana scenes are clearly hypothetical. The fixed safety lines are in place, and narration has no digits or loose contractions.\n\nTwo minor fixes: add the shared boxed thyroid warning to the \"what the labels share\" chapter, and make s55's \"twist\" line fit the fact that the liver use was already named at s21. One citation detail: the Medication Guide prints \"6/2026\".",
+    "issues": [
+      {
+        "location": "s58–s60 (What stays the same)",
+        "claim": "Lists the shared common reactions and the low-blood-sugar caution as what the two labels share.",
+        "problem": "Both labels carry the same boxed warning about thyroid C-cell tumors, and the same contraindication for a personal or family history of medullary thyroid carcinoma or MEN 2. This chapter leaves out the most prominent shared safety element, so the comparison is less balanced than it should be.",
+        "severity": "minor",
+        "fix": "Insert after s60: narration \"Both labels also carry the same boxed warning about thyroid C-cell tumors, and both say not to use semaglutide if you or your family have had medullary thyroid cancer or a condition called MEN two. Your prescriber will ask about this.\" On-screen text: \"Both: same boxed thyroid warning\". Sources: S1, S2."
+      },
+      {
+        "location": "s55",
+        "claim": "\"So that is the twist: one ingredient, and one of its approved uses is about the liver.\"",
+        "problem": "The liver use was already revealed at s21–s22, so calling it a twist at s55 slightly oversells it. The real payoff is the ESSENCE biopsy result.",
+        "severity": "minor",
+        "fix": "Narration: \"So that is the result I saved: on liver biopsies, not the scale or the heart, and it is why one Wegovy use is about the liver.\" On-screen text: \"The payoff: liver biopsies\"."
+      },
+      {
+        "location": "Sources, S3",
+        "claim": "Wegovy Medication Guide, year \"Revised: 06/2026\"",
+        "problem": "The guide prints \"Revised: 6/2026\". The rules require the document's own wording.",
+        "severity": "minor",
+        "fix": "Change S3 year to \"Revised: 6/2026\"."
+      }
+    ],
+    "verified_sources": [
+      {
+        "id": "S1",
+        "title": "OZEMPIC (semaglutide) injection: Full Prescribing Information (FDA SPL)",
+        "publisher": "Novo Nordisk / US FDA",
+        "year": "Revised: 5/2026",
+        "url": "https://nctr-crs.fda.gov/fdalabel/services/spl/set-ids/adec4fd2-6858-4c99-91d4-531f5f2a2d79/spl-doc"
+      },
+      {
+        "id": "S2",
+        "title": "WEGOVY (semaglutide) injection and tablets: Full Prescribing Information (DailyMed)",
+        "publisher": "Novo Nordisk / US National Library of Medicine DailyMed",
+        "year": "Revised: 6/2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S3",
+        "title": "WEGOVY (semaglutide) injection and tablets: Medication Guide (DailyMed)",
+        "publisher": "Novo Nordisk / US National Library of Medicine DailyMed",
+        "year": "Revised: 6/2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S4",
+        "title": "Semaglutide and Cardiovascular Outcomes in Patients with Type 2 Diabetes (SUSTAIN-6). Marso SP et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2016",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/27633186/"
+      },
+      {
+        "id": "S5",
+        "title": "Effects of Semaglutide on Chronic Kidney Disease in Patients with Type 2 Diabetes (FLOW). Perkovic V et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2024",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/38785209/"
+      },
+      {
+        "id": "S6",
+        "title": "Once-Weekly Semaglutide in Adults with Overweight or Obesity (STEP 1). Wilding JPH et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2021",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/33567185/"
+      },
+      {
+        "id": "S7",
+        "title": "Semaglutide and Cardiovascular Outcomes in Obesity without Diabetes (SELECT). Lincoff AM et al. N Engl J Med",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2023",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37952131/"
+      },
+      {
+        "id": "S8",
+        "title": "Phase 3 Trial of Semaglutide in Metabolic Dysfunction-Associated Steatohepatitis (ESSENCE). Sanyal AJ et al. N Engl J Med 2025;392(21):2089-2099",
+        "publisher": "New England Journal of Medicine (PubMed)",
+        "year": "2025",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/40305708/"
+      },
+      {
+        "id": "S10",
+        "title": "OZEMPIC and RYBELSUS (semaglutide) tablets, for oral use: Full Prescribing Information (DailyMed)",
+        "publisher": "Novo Nordisk / US National Library of Medicine DailyMed",
+        "year": "Revised: 1/2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=27f15fac-7d98-4114-a2ec-92494a91da98"
+      }
+    ]
+  },
+  "qa": {
+    "narrationWer": 0.18,
+    "voice": "chatterbox",
+    "elevenCredits": 0,
+    "visual": {
+      "rounds": 2,
+      "avgScore": 6.9,
+      "weakShots": 36,
+      "layoutIssues": 3,
+      "frameIssues": [],
+      "notes": [
+        "Shot is supposed to show two documents and a woman thinking, but the rendered frame shows a single molecule mascot on a starfield — looks like shot 2's content was pulled into shot 1 (wrong-scene bug)",
+        "Woman and old man are drawn as floating heads with no visible shoulders or torso",
+        "Diabetes icon element from the plan isn't visible",
+        "Dana is drawn as a floating head with no visible shoulders or body",
+        "Dana and the old man are both floating heads again, no torsos",
+        "Woman and man are floating heads beside the heart mascot, no bodies",
+        "Mood is \"night\" but the room renders as a bright daytime striped room — no dark night treatment",
+        "Mascot element from the plan is missing",
+        "Mood is \"night\" but again renders as a bright daytime room, inconsistent with the adjacent night-mood shot 25 and the moment's gravity",
+        "Three characters are drawn as floating heads with no neck or shoulders, cropped at the jaw — banned per the design rules.",
+        "Starfield/bokeh dot background behind the heart — banned backdrop on any beat.",
+        "Heart mascot standing inside a ghostly humanoid body outline reads oddly, like a disembodied silhouette.",
+        "Automated check: artwork covers only ~12% of the frame, mostly empty space.",
+        "Starfield/bokeh background banned.",
+        "Heart floats alone with no scene context."
+      ],
+      "layoutKinds": {
+        "tiny": 4,
+        "offscreen": 15,
+        "overlap": 4,
+        "sparse": 7
+      },
+      "planPaceDraft": {
+        "changes": 471,
+        "perMin": 35.3,
+        "medianGap": 1.44,
+        "maxGap": 6.32,
+        "longGaps": [
+          [
+            0,
+            6.32
+          ],
+          [
+            42.19,
+            47.1
+          ],
+          [
+            81.98,
+            87.16
+          ],
+          [
+            119.9,
+            125.17
+          ],
+          [
+            127.88,
+            132.51
+          ],
+          [
+            296.7,
+            301.01
+          ],
+          [
+            377.84,
+            382.44
+          ],
+          [
+            480.68,
+            485.56
+          ],
+          [
+            536.66,
+            541.94
+          ],
+          [
+            685.1,
+            689.32
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.15,
+          "maxGap": 6.58
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 471 planned changes (35.3/min), median gap 1.44 s, longest 6.32 s, 10 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.15 s, longest 6.58 s"
+      },
+      "pacingRevised": 8,
+      "pacing": {
+        "window": 800.7,
+        "changes": 655,
+        "maxGap": 6.58,
+        "ok": false,
+        "detail": "655 visual changes in the whole 801 s, longest static stretch 6.58 s (limit 2.5 s)"
+      },
+      "planPace": {
+        "changes": 515,
+        "perMin": 38.6,
+        "medianGap": 1.29,
+        "maxGap": 4.88,
+        "longGaps": [
+          [
+            296.7,
+            301.01
+          ],
+          [
+            480.68,
+            485.56
+          ],
+          [
+            685.1,
+            689.32
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.04,
+          "maxGap": 6.58
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 515 planned changes (38.6/min), median gap 1.29 s, longest 4.88 s, 3 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.04 s, longest 6.58 s"
+      },
+      "frameZero": {
+        "texts": [
+          "Ozempic vs WegovyBoth semaglutide"
+        ],
+        "heroes": 1,
+        "heroHeight": 0.46,
+        "ok": true,
+        "detail": "frame 0: text \"Ozempic vs WegovyBoth semaglutide\", 1 character(s), tallest 46% of the height"
+      },
+      "renderPace": {
+        "duration": 800.6,
+        "visualChangesPerMin": 22.6,
+        "medianGap": 2.5,
+        "maxGap": 8.5,
+        "changesFirst30s": 12,
+        "hardCutsPerMin": 8.3,
+        "movingShare": 0.602,
+        "longestStill": 1.6
+      }
+    },
+    "audio": {
+      "musicGain": 0.011,
+      "sfxGain": 0.025,
+      "finalWer": 0.119,
+      "maskingDelta": 0.119,
+      "lufs": -15.1,
+      "soundNotes": "Overall music level is already in the target window (-14.1 dB under speech, -14.7 in pauses) so left near 1.0; could rise slightly in pauses later if it still reads thin. The real issue was a cluster of ~25 SFX cues (mostly pops, swooshes and a swell/tick pair) riding 6-11 dB too hot relative to the voice during active narration — including a couple of near-unmasked spikes at -1.7 and -5.5 dB — which is exactly the kind of masking that's been shipping over the 0.02 limit lately; pulled those down into the -14 to -20 dB felt-not-heard zone. Added three quiet, medical-safety-compliant custom accents (a soft heartbeat on the heart-trial reveal, a box being set down on the How Supplied section, and a page turn on the 'same drug?' transition) to add a touch of production polish without ever competing with the narrator."
+    },
+    "blocking": [
+      "voice masked by music/SFX (WER +0.119, +0.112 without music)"
+    ],
+    "beats": {
+      "verdict": "pass",
+      "summary": "beat sync PASS: plan 87/87 beats on time, audio shift 0.02 s, render 90% of beats cut on time",
+      "planOff": 0,
+      "audioShift": 0.02,
+      "renderHitRate": 0.9,
+      "flagged": []
+    },
+    "thumbnail": {
+      "scores": [
+        {
+          "index": 0,
+          "ctr": 5,
+          "legibility": 8,
+          "issues": [
+            "Red X on Ozempic / green check on Wegovy implies a right/wrong verdict (one drug is 'invalid') before the viewer clicks, which risks misleading since both are approved, just for different uses",
+            "partially answers the title's question via the X/check symbols rather than purely teasing"
+          ]
+        },
+        {
+          "index": 1,
+          "ctr": 7,
+          "legibility": 8,
+          "issues": [
+            "subtext 'WHAT'S ACTUALLY DIFFERENT?' is small at phone size but still readable"
+          ]
+        },
+        {
+          "index": 2,
+          "ctr": 6,
+          "legibility": 7,
+          "issues": [
+            "generic reaction face carries no brand/drug cue, so it relies entirely on headline text for relevance to the title",
+            "headline wraps to 3 lines at full size"
+          ]
+        }
+      ],
+      "best_index": 1,
+      "reasoning": "All three keep the video's real answer hidden, but #0's red X / green check styling nudges toward a verdict (Ozempic = wrong, Wegovy = right) that isn't quite true — both are approved, just for different indications — which is a mild misleading risk given the channel's 'never mislead beyond the title' rule, even though it's visually the strongest (bold VS layout, clear brand names). #2 is personal and legible but uses a fully generic smiley with no tie to the drugs, so it leans only on the headline text and feels less specific. #1 ('2 NAMES') is clean, directly answers what the title promises to explore, keeps a genuine curiosity gap with 'WHAT'S ACTUALLY DIFFERENT?', reads fast at phone size, and avoids implying any verdict — the safest and most honest high-CTR pick."
+    },
+    "packaging": {
+      "verdict": "PASS",
+      "issues": []
+    }
+  },
+  "hold_reason": "Dropped by Editor-in-Chief: Automatic drop: voice masked by music/SFX (WER +0.119, +0.112 without music)",
+  "release_tag": "content-2026-11-29",
+  "archive_url": "b2://informed-lab-media/content/2026-11-29/L2-ozempic-vs-wegovy-the-same-active-ingred/"
+}

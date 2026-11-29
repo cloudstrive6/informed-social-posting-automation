@@ -1,17 +1,14 @@
-_Based on 75 QA records from 2026-11-16 to 2026-11-29: 45 Shorts, 26 long videos and 4 carousels, all about GLP-1. Four records are new since the last pass, all from 11-29: **L1 Starting the Wegovy Pill** (held), **S1 "Ozempic Face" on Tirzepatide**, **S2 Feeling Tired on Foundayo** and **S3 Morning Coffee and the Wegovy Pill** (held)._
+_Based on 76 QA records from 2026-11-16 to 2026-11-29: 45 Shorts, 27 long videos and 4 carousels, all about GLP-1. One record is new since the last pass: **L2 Ozempic vs Wegovy (11-29)**. It was held for music masking at **0.119**, about 6× the limit (narration WER 0.18). That is the worst mix in the window._
 
-_**What changed on 11-29: music masking is the main problem again.** All four new pieces measured over the 0.02 limit: L1 0.027, S1 0.038, S2 0.051 and S3 0.04. Two were held, and **two were marked "ready" while over the limit** (S1, S2). L1 was also held because the voice misread the title drug ("semi un drill tide" and "sema yia droll tide" for semaglutide). The visual and caption faults are the same as before: floating heads, abstract shapes drawn instead of named people, the raw "Label" tag, spelled-out numbers, and banned bubble or ornament backdrops._
+_**Main problem: music masking.** All five pieces from 11-29 measured over 0.02: L1 0.027, L2 0.119, S1 0.038, S2 0.051 and S3 0.04. Three were held, and two were marked "ready" while still over the limit (S1, S2). L2 also showed the renderer's wrong-scene fault again: shot 1 showed shot 2's molecule. Visual and caption faults are unchanged: floating heads, abstract shapes drawn instead of named people, the raw "Label" tag, spelled-out numbers, banned bubble, starfield and ornament backdrops, and daytime rooms on night beats._
 
-_**18 held or failed in this window:**_
+_**19 held or failed in this window:**_
 - _4 for beat drift: L1 and L2 11-16, L1 11-21, L1 11-23. Every long render from 11-24 to 11-29 passed beat sync._
-- _8 for audio, narration or masking: S1 11-16, L1 11-22, S3 11-22, L1 11-25, L1 11-26, S1 11-26, L1 11-29, S3 11-29._
+- _9 for audio, narration or masking: S1 11-16, L1 11-22, S3 11-22, L1 11-25, L1 11-26, S1 11-26, L1 11-29, L2 11-29, S3 11-29._
 - _5 for sources or fact-check: C1 11-20, Foundayo 11-20 and 11-21, L2 11-26, L3 11-26._
 - _1 for packaging: L3 11-25._
 
-_**Ignore:**_
-- _Any finding that cites a 170-word or 90 s Shorts limit._
-- _The link-promise finding on S3 11-16 (its content date is before 2026-11-17)._
-- _Offset-beat findings from records up to 2026-11-09. That was a QA bug and those videos were in sync. Only the automatic beat-sync gate counts for timing._
+_**Ignore:** any finding that cites a 170-word or 90 s Shorts limit, and the link-promise finding on S3 11-16 (its content date is before 2026-11-17). Only the automatic beat-sync gate counts for timing._
 
 _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no subscribe line or card, no "link in the description" line or card, and no promise of a full video. This applies to re-renders of older scripts too. Never add any of them back._
 
@@ -19,8 +16,8 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
 - **Masking is a ship-blocker. Measure it last, on the final file, and never mark a piece "ready" above 0.02.**
   - Aim for 0.015 or lower, and re-measure after every re-render.
   - Duck the music under all narration. Put no stinger or SFX on a spoken number, drug name or safety line.
-  - If a piece is still over 0.02 after one remix, lower the music bed for the whole piece rather than shipping it.
-  - Evidence: 13 pieces over 0.02, 6 of them held (S1 11-16, S3 11-22, L1 11-22, S1 11-26, L1 11-29, S3 11-29). Seven more went out marked "ready" over the limit, most recently S1 11-29 at 0.038 and S2 11-29 at 0.051.
+  - If a piece is over 0.02 after one remix, lower the music bed for the whole piece. If it is over 0.05, rebuild the mix from a quiet bed rather than remixing.
+  - Evidence: 14 pieces over 0.02, 7 of them held (S1 11-16, S3 11-22, L1 11-22, S1 11-26, L1 11-29, L2 11-29 at 0.119, S3 11-29). Seven more went out marked "ready" over the limit, most recently S1 11-29 at 0.038 and S2 11-29 at 0.051.
 - **Before handoff, run speech-to-text on every scene and compare it with the script.**
   - Check drug names first: tirzepatide, semaglutide, oral semaglutide, orforglipron, dulaglutide, Mounjaro, Zepbound, Ozempic, Wegovy, Foundayo.
   - Then check every number, unit, "point", acronym, contraction, possessive or plural ("labels" vs "label's"), and "vs".
@@ -30,7 +27,7 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
 - **Check beat sync and scene content on the long-form render, not on the plan.**
   - Re-time every cut from the final word timestamps, and again after any scene is regenerated. Fix any cut more than 0.5 s off.
   - Check every shot's text and art against its own scene ID. The renderer pulls another scene's content into shots that share a layout.
-  - Evidence: 4 beat-sync holds (plans 99–100% on time, renders 76–93%); wrong-scene content 4 times, most recently L1 11-28 shot 13.
+  - Evidence: 4 beat-sync holds (plans 99–100% on time, renders 76–93%). Wrong-scene content 5 times: L2 11-16, L1 11-21, L1 11-23, L1 11-28 shot 13, and L2 11-29 shot 1.
 - **Build captions and tags from the script's on-screen text field, never from the narration.**
   - Numbers are digits that match the stat pill.
   - Before render, search for POINT, PERCENT, TWENTY, NINE, SEVENTY, SIXTEEN, "TYPE TWO", "SURMOUNT ONE", any [bracketed] note, and the raw tag word "Label". Replace "Label" with the document's real name, e.g. "Wegovy label".
@@ -39,8 +36,7 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
   - "NOT PERSONAL ADVICE, SO ASK YOUR PRESCRIBER." is one card.
   - The don't-stop line is exactly two cards: "FOR ANYTHING THAT ISN'T ONE OF THOSE EMERGENCY SIGNS" / "DON'T STOP OR CHANGE YOUR MEDICINE ON YOUR OWN." Use "THAT EMERGENCY SIGN" when only one sign is named.
   - The emergency card keeps the guide's full wording, including "healthcare provider", "stomach area" and "with or without vomiting".
-  - Each sign card is one whole sign ending on a period.
-  - Read the last 4 cards of every Short before handoff.
+  - Each sign card is one whole sign ending on a period. Read the last 4 cards of every Short before handoff.
   - Evidence: the advice card was split at the comma 12 times; the don't-stop line was broken about 9 times.
 - **Every other caption card is one whole clause on 2 lines or fewer.**
   - Never end a card on a comma, dash, colon, semicolon, bare number or possessive.
@@ -49,21 +45,21 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
   - Evidence: found in nearly every Short, including all three Shorts on 11-29.
 - **Tags:**
   - Clear the previous card, tags and bubbles (ghosted ones too) before the next card appears.
-  - A tag never repeats the caption word under it ("Muscle" over MUSCLE in S1 11-29, "Sleep clinician" in S1 11-27).
+  - A tag never repeats the caption word under it ("Muscle" in S1 11-29, "Sleep clinician" in S1 11-27).
   - Shorts: tags stay above y 1150, inside both edges, 2 at most at a time, and never behind the caption pill.
   - Long-form: the bottom of every tag stays at y 1000 or less.
   - Labels are about 40px or larger and never truncated ("Pro", "…ation Guid" on 11-29). No empty bubbles and no dash-placeholder rails.
-  - Evidence: about 120 Shorts overlap findings; about 380 long-form off-screen findings and 150 tiny-text findings.
+  - Evidence: about 120 Shorts overlap findings; about 395 long-form off-screen findings and 155 tiny-text findings.
 - **Backdrops:**
   - No teal or green cabinet strips, no hanging ornament circles, and no starfield, bokeh or rising-bubble fields on any beat.
   - Night beats get a dark night room.
-  - Evidence: cabinet strips or ornaments in about 32 pieces (L1 and S1 11-29); starfield, bokeh or bubbles in about 29; daytime rooms on night beats 6 times.
+  - Evidence: cabinet strips or ornaments in about 32 pieces; starfield, bokeh or bubbles in about 30 (L2 11-29); daytime rooms on night beats 7 times (twice in L2 11-29).
 - **Draw people as whole characters with neck and shoulders, standing in front of the counter. Neither the counter, the tile strip nor the frame edge crops them.**
   - Lock each character's skin tone, hair and outfit (L1 11-29 changed skin tone).
-  - Draw every person the shot list names. Never swap in a circle, torus, blob, faceless figure or mascot. Examples: S2 11-29 drew a torus for "woman yawning" and a gut mascot for "woman drinking"; L1 11-29 drew 2 blobs for "4 people"; S2 11-28 drew circles for the pharmacist.
+  - Draw every person the shot list names. Never swap in a circle, torus, blob, faceless figure, outline or mascot. Examples: S2 11-29 drew a torus for "woman yawning"; L1 11-29 drew 2 blobs for "4 people"; L2 11-29 drew a heart inside a ghost outline.
   - Frame 0.0 s shows the main character in full plus the hook's key elements. In long-form, the main character fills about a third of the frame height in the first 30 s.
   - Every shot has a labelled hero covering about 25% or more of the frame.
-  - Evidence: floating heads in about 43 pieces, including L1 and S3 11-29; about 210 near-empty findings.
+  - Evidence: floating heads in about 44 pieces, including L1, L2 and S3 11-29; about 215 near-empty findings.
 
 ### Scriptwriters
 - **Shorts length and closing.**
@@ -80,11 +76,12 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
   - Keep it evergreen: never write "now", "new", dates, "is requiring", or "the only" for something that can change.
   - For hard drug names, give the voice a phonetic respelling in the TTS field.
 - **Copy the fixed safety lines exactly, and speak and show each one in full.**
-  - The emergency line keeps "stop… and get medical help right away" and "healthcare provider". Use the drug's own guide verb (Wegovy: "Stop using WEGOVY and get medical help right away", L1 11-29).
+  - The emergency line keeps "stop… and get medical help right away" and "healthcare provider", using the drug's own guide verb (Wegovy: "Stop using WEGOVY and get medical help right away").
   - Pancreatitis wording is "with or without vomiting" for tirzepatide and "with or without nausea or vomiting" for Foundayo and Wegovy. Quote cards keep "(abdomen)".
   - Give the full allergy list. List gallbladder signs in the guide's order.
   - "Unless you've been told to limit fluids" is our own caveat. It gets no source tag and is never placed inside a guide quote.
   - Never pair a safety line with dose-timing wording.
+  - On a comparison of two drugs, the "what stays the same" part includes the shared boxed warning (MTC/MEN 2) (L2 11-29).
 - **Keep each finding at its source's exact number, scope, verb and hedge, on every card and in every recap.**
   - SURMOUNT-1's comparator is "placebo plus counseling" on every card.
   - "Adverse events" and "adverse reactions" are never "side effects". "May be higher" never becomes "is higher". A median stays "median".
@@ -94,7 +91,7 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
   - Tag a source only for what it actually measured.
   - Evidence: about 155 findings.
 - **Run the muted-viewer test, starting with the opening card.**
-  - The opening card names the exact drug (write "Wegovy pill", not "semaglutide pill", which could also mean Rybelsus) and shows sentence 1's answer with its hedge.
+  - The opening card names the exact drug (write "Wegovy pill", not "semaglutide pill") and shows sentence 1's answer with its hedge.
   - Every stat card names the measure, the drug and dose, both groups, the full population and the timeframe.
   - On-screen text is never narrower or weaker than the narration (S3 11-29 s7 dropped "stop using it").
   - Evidence: about 125 findings, in nearly every piece.
@@ -111,7 +108,7 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
   - Write "44–62% VS 10% PLACEBO", not "10%–62%". The merged range caused the L3 11-25 hold.
   - For a use that isn't approved, the subtext says so.
 - **Long-form descriptions are complete viewer copy of 1,250 characters or fewer.**
-  - Line 1 stays empty. Then come the safety block (the guide's full emergency wording, e.g. "with or without nausea or vomiting" for Wegovy), a quick answer naming both groups and the measure, and 2–3 sources.
+  - Line 1 stays empty. Then come the safety block (the guide's full emergency wording), a quick answer naming both groups and the measure, and 2–3 sources.
   - When you quote the Medication Guide, cite it with its own URL.
   - End exactly on "…whether it's right for you." with no markup or placeholders.
   - Evidence: markup, a placeholder or a missing link 4 times; over length 3 times.
@@ -120,7 +117,7 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
   - Never link the home page or MQqAwUKAKSI.
   - Evidence: missing, wrong or a placeholder in 8 pieces, most recently L1 11-29.
 - **Every caption field ends exactly on "Not personal advice. Talk to your doctor or prescriber about whether it's right for you."**
-  - Hashtags and the don't-stop line go before it (hashtags after the disclaimer 4 times, most recently S3 11-29).
+  - Hashtags and the don't-stop line go before it (hashtags came after the disclaimer 4 times, most recently S3 11-29).
   - The YouTube Short description and the TikTok caption carry the emergency and don't-stop lines too (S3 11-29 left both out).
   - Copy the emergency line in the script's own words. Never turn it into a question, and never put our fluid caveat inside the guide's quote (S2 11-29, S3 11-27).
   - Threads is about 300 characters: cut facts, never safety lines (over the limit in about 41 pieces).
@@ -137,56 +134,31 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
 ### Everyone
 - **Never re-produce a video that is live or already made. Fix the known faults, then re-render or publish.**
   - **Already live; edit only the title, description or pinned comment:** Foundayo What to Expect (ssb7Zcs3KSY), Mounjaro vs Ozempic (SURPASS-2), Months 2–6, Zepbound Vial vs Pen (LH-HTtwKz5I), Semaglutide and Kidney Disease (pC3XshJTcis).
+  - **Ozempic vs Wegovy (L2 11-29, held, masking 0.119):**
+    - Rebuild the mix from a quieter bed down to 0.02 or lower, then re-run speech-to-text on every scene.
+    - Shot 1 must show its own two documents and the woman thinking, not shot 2's molecule.
+    - Use dark rooms for the two night beats and replace the starfield. Draw whole characters.
+    - Add the shared boxed warning (MTC/MEN 2) to "What stays the same". Don't call s55 a twist. Cite S3 as printed: "Revised: 6/2026".
   - **Starting the Wegovy Pill (L1 11-29, held):**
     - Regenerate both semaglutide scenes with a phonetic respelling, and remix to 0.02 or lower.
-    - Fix s4, s5 and s51 as described in the scope list below. s25: make clear the pill is taken with up to 4 oz of plain water. s50: use the guide's "Stop using WEGOVY…" wording. s76: spell out the contractions.
+    - s4: complete the muted-viewer card. s5: give OASIS 4's scope (64 weeks of treatment, 71 in total; the full population). s51: low blood sugar is also reported without type 2 diabetes.
+    - s25: make clear the pill is taken with up to 4 oz of plain water. s50: use "Stop using WEGOVY…". s76: spell out the contractions.
     - The description keeps "with or without nausea or vomiting". Name a watch-next target in the post notes.
   - **Morning Coffee and the Wegovy Pill (S3 11-29, held):**
-    - Remix to 0.02 or lower.
-    - Replace the "Label" tag, and redraw the woman as a whole character.
+    - Remix to 0.02 or lower. Replace the "Label" tag and redraw the woman as a whole character.
     - Cards: s1 names the Wegovy pill; s3 says "at least 30 minutes"; s7 keeps the full guide wording.
     - Hashtags go before the disclaimer, and the YouTube and TikTok captions add the safety lines.
-  - **Feeling Tired on Foundayo (S2 11-29, ready but 0.051):**
-    - Remix before it ships, and fix the "label's" line.
-    - Use the digit 9, and draw the named women.
-    - The s4 card keeps "nausea". Move the fluid caveat outside the guide quote.
-  - **"Ozempic Face" on Tirzepatide (S1 11-29, ready but 0.038):**
-    - Remix before it ships.
-    - Remove the bubble backdrop and the ornaments, and fix the "Muscle" and "Pro" tags.
-    - s2: say "fast", not "big". Keep "researchers think" in every caption.
-  - **Tirzepatide After 6 Months (L1 11-28):**
-    - Every SURMOUNT-1 card says "placebo plus counseling".
-    - s2: add "adults". Shot 13: render the packages.
-    - s62: spell out the contractions. s54: drop the S4 tag.
-    - Give the Medication Guide its own URL.
-  - **Backed Up on Foundayo (S2 11-28):**
-    - Remix to 0.02 or lower, rebuild the fixed cards and fix the closing order.
-    - Use digits (24% vs 9%) and log 155 words.
-    - Cite the guide as "Issued: 07/2026".
-  - **Home Blood Pressure (S3 11-28):**
-    - Write "versus" and cut the full-video promise in s8.
-    - Use digits, and keep "BLOOD PRESSURE" on one card.
-    - Rebuild the don't-stop cards. The s1 card says "placebo plus counseling" and gives the population.
-    - Threads keeps the BP-medicine line.
-  - **Heartburn at Night (S1 11-28):**
-    - Use the digit 20, and rebuild the safety cards.
-    - S4: "Page last reviewed: 13 November 2026". Source black stools to the NHS rectal bleeding page.
-  - **Foundayo and Sleep Apnea (L1 11-27):**
-    - Regenerate the "found ao" scene.
-    - The s1 card says it isn't an approved use. Give the full population on s2, and the measure, units, drug and timeframe on s69.
-    - Description: 1,250 characters or fewer, with "average".
-  - **Serious Risks (L1 11-26, held; until 2026-11-30):**
-    - Don't script it again. Regenerate the "tears appetite" and "moongiaro" scenes.
-    - Drop "now" in s4, s56 and s61. s25: "postmarketing reports". Cite the Medication Guide.
-  - **SURPASS-CVOT (L2 11-26) and Oats and Fibre (L3 11-26), REVISE:**
-    - L2 s9: say non-inferior against an active drug.
-    - L3: use Mounjaro's 27 Aug 2026 date, and say prediabetes alone isn't an approved use.
-  - **Fatty Liver / MASH (L3 11-25, held):**
-    - Thumbnail "MASH RESOLVED: 44–62% VS 10% PLACEBO" with the subtext "ONE PHASE 2 BIOPSY TRIAL · NOT AN APPROVED USE".
-    - Fix the "Tirzepa" tag.
-  - **Smaller re-renders:**
-    - Queasy the Morning After (S3 11-27) and Itchy Rash (S4 11-26): rebuild the safety cards.
-    - Hair Shedding (S1 11-26, held): remix.
+  - **Feeling Tired on Foundayo (S2 11-29, ready but 0.051):** remix before it ships and fix the "label's" line. Use the digit 9 and draw the named women. The s4 card keeps "nausea". Move the fluid caveat outside the guide quote.
+  - **"Ozempic Face" on Tirzepatide (S1 11-29, ready but 0.038):** remix before it ships. Remove the bubble backdrop and the ornaments, and fix the "Muscle" and "Pro" tags. s2: say "fast", not "big". Keep "researchers think" in every caption.
+  - **Tirzepatide After 6 Months (L1 11-28):** every SURMOUNT-1 card says "placebo plus counseling". s2: add "adults". Shot 13: render the packages. s62: spell out the contractions. s54: drop the S4 tag. Give the Medication Guide its own URL.
+  - **Backed Up on Foundayo (S2 11-28):** remix to 0.02 or lower, rebuild the fixed cards and fix the closing order. Use digits (24% vs 9%), log 155 words, and cite the guide as "Issued: 07/2026".
+  - **Home Blood Pressure (S3 11-28):** write "versus" and cut the full-video promise in s8. Use digits and keep "BLOOD PRESSURE" on one card. Rebuild the don't-stop cards. The s1 card says "placebo plus counseling" and gives the population. Threads keeps the BP-medicine line.
+  - **Heartburn at Night (S1 11-28):** use the digit 20 and rebuild the safety cards. S4: "Page last reviewed: 13 November 2026". Source black stools to the NHS rectal bleeding page.
+  - **Foundayo and Sleep Apnea (L1 11-27):** regenerate the "found ao" scene. The s1 card says it isn't an approved use. Give the full population on s2, and the measure, units, drug and timeframe on s69. Description: 1,250 characters or fewer, with "average".
+  - **Serious Risks (L1 11-26, held; until 2026-11-30):** don't script it again. Regenerate the "tears appetite" and "moongiaro" scenes. Drop "now" in s4, s56 and s61. s25: "postmarketing reports". Cite the Medication Guide.
+  - **SURPASS-CVOT (L2 11-26) and Oats and Fibre (L3 11-26), REVISE:** L2 s9: say non-inferior against an active drug. L3: use Mounjaro's 27 Aug 2026 date, and say prediabetes alone isn't an approved use.
+  - **Fatty Liver / MASH (L3 11-25, held):** thumbnail "MASH RESOLVED: 44–62% VS 10% PLACEBO" with the subtext "ONE PHASE 2 BIOPSY TRIAL · NOT AN APPROVED USE". Fix the "Tirzepa" tag.
+  - **Smaller re-renders:** Queasy the Morning After (S3 11-27) and Itchy Rash (S4 11-26): rebuild the safety cards. Hair Shedding (S1 11-26, held): remix.
   - **Backups (Injection Site 11-09, Burping 11-10; until 2026-11-30):** re-time both on the render before they ship.
 - **Every source needs its own working URL and the date printed on that exact document, in the document's own words ("Revised" or "Issued").**
   - Never a placeholder, staff note, bare year or another drug's date.
@@ -208,6 +180,6 @@ _**Shorts closing (owner OK 2026-11-12, content dates from 2026-11-17):** no sub
   - Pen: 21 days in total; press and hold for up to 10 seconds; only *loose* pens are banned from household trash.
   - Foundayo: −11.1% in Trial 1; 10.3% vs 2.7% stopped for adverse events at 36 mg.
 
-_Updated 2026-11-29 from 75 QA records (all GLP-1, 11-16 to 11-29)._
+_Updated 2026-11-29 from 76 QA records (all GLP-1, 11-16 to 11-29)._
 
-_Updated 2026-11-29 from 75 QA records._
+_Updated 2026-11-29 from 76 QA records._
