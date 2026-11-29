@@ -49,34 +49,25 @@
       "platform": "instagram",
       "format": "reel",
       "slotKey": "short",
-      "slot": "2026-11-29T13:00:00.000Z",
-      "status": "published",
-      "attempts": 1,
-      "remote_id": "18023706839945217",
-      "url": "https://www.instagram.com/reel/DgU4it-B97V/",
-      "published_at": "2026-11-29T12:59:00.372Z"
+      "slot": "2026-11-29T15:14:06.148Z",
+      "status": "pending",
+      "attempts": 0
     },
     {
       "platform": "tiktok",
       "format": "short",
       "slotKey": "short",
-      "slot": "2026-11-29T13:00:00.000Z",
-      "status": "published",
-      "attempts": 1,
-      "remote_id": "v_pub_file~v2-1.7713577096379058184",
-      "url": "https://www.tiktok.com/@informedlab",
-      "published_at": "2026-11-29T13:00:34.470Z"
+      "slot": "2026-11-29T15:14:06.148Z",
+      "status": "pending",
+      "attempts": 0
     },
     {
       "platform": "facebook",
       "format": "reel",
       "slotKey": "short",
-      "slot": "2026-11-29T13:00:00.000Z",
-      "status": "published",
-      "attempts": 1,
-      "remote_id": "1455787702775490",
-      "url": "https://www.facebook.com/reel/1455787702775490",
-      "published_at": "2026-11-29T13:00:50.524Z"
+      "slot": "2026-11-29T15:14:06.148Z",
+      "status": "pending",
+      "attempts": 0
     }
   ],
   "created_at": "2026-11-29T03:13:09.845Z",

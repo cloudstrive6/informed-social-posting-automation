@@ -1,0 +1,1480 @@
+{
+  "id": "L3-semaglutide-wegovy-and-heart-attack-and",
+  "date": "2026-11-29",
+  "kind": "long",
+  "plan": {
+    "id": "L3",
+    "kind": "long",
+    "topic": "Semaglutide (Wegovy) and heart attack and stroke risk: what the SELECT trial (NEJM 2023) found, who it applies to, and what the US Wegovy label's heart-risk use covers",
+    "angle": "Semaglutide (Wegovy) and heart attack and stroke risk: what the SELECT trial found in adults aged 45 or older with established cardiovascular disease (a past heart attack, stroke or symptomatic peripheral artery disease) and a BMI of 27 or more, without diabetes, and what the US Wegovy label's heart-risk use covers.\nHook: 'If you have established cardiovascular disease and overweight or obesity but not diabetes: in a large randomized trial, fewer people on semaglutide than on placebo had a heart-related death, heart attack or stroke.'\nPayoff card: '6.5% vs 8.0% placebo · HR 0.80 · 17,604 adults 45+, established CV disease, BMI ≥27, no diabetes · average ~40 months follow-up.'\nChapter 3: cardiovascular death on its own was not statistically significant (2.5% vs 3.0%). Later secondary outcomes were not formally tested, so present them as 'not confirmed'.\nChapter 5: quote the label's indication and population word for word from the printed document. Point out that the label population ('established cardiovascular disease and either obesity or overweight') is worded differently from the trial's no-diabetes population. Don't imply the oral form was tested in SELECT. Ozempic's heart indication is for type 2 diabetes, from separate trials (one line). Tirzepatide wasn't tested in SELECT: cite only NCT05556512, with no result.\nChapter 6: stopping because of adverse events, about 16.6% vs 8.2%, as printed. Keep the rest of the angle's safety block, prescriber line, watch-next target (Side Effects) and thumbnail ('FEWER HEART ATTACKS?' / 'semaglutide (Wegovy) · SELECT trial') unchanged.",
+    "working_title": "Semaglutide (Wegovy): Fewer Heart Attacks?",
+    "target_keyword": "wegovy heart attack",
+    "trend_stage": "evergreen",
+    "why": "A settled RCT plus the label's approved use makes it easy to fact-check. People search for the Wegovy brand. It doesn't repeat today's pieces, the dropped topics or any recent long video, and it moves the day onto the heart, a body system today's Shorts don't touch. | fact-check: Approved in principle. This is settled, high-quality evidence: a large RCT plus an FDA-labelled use, and it fits the 'benefits beyond weight' pillar. I checked the core numbers: SELECT (Lincoff et al., NEJM 2023) randomized 17,604 adults aged 45 or older with established cardiovascular disease, a BMI of 27 or more and no history of diabetes. The primary outcome (cardiovascular death, non-fatal MI or non-fatal stroke) was 6.5% vs 8.0% on placebo, HR 0.80 (95% CI 0.72–0.90). The 2026 FDA labels list the indication for both Wegovy injection and tablets: 'to reduce the risk of major adverse cardiovascular events (cardiovascular death, non-fatal myocardial infarction, or non-fatal stroke) in adults with established cardiovascular disease and either obesity or overweight.' The angle needs these fixes before scripting:\n(1) Wording in the hook. 'Heart disease' is narrower and looser than the trial's 'established cardiovascular disease', which covered a past heart attack, a past stroke or symptomatic peripheral artery disease. Use the trial's term.\n(2) Trial vs label population. SELECT excluded people with diabetes, but the label's heart-risk use does not say 'without diabetes'. Don't merge the two. Chapter 2 gives the trial population. Chapter 5 quotes the label population word for word and says plainly that the label wording comes from that document.\n(3) Secondary outcomes. Cardiovascular death, the first confirmatory secondary outcome in the testing order, was not significant: 2.5% vs 3.0%, HR 0.85, 95% CI 0.71–1.01. Under the hierarchical plan, the later secondary outcomes (heart failure composite, all-cause death) were not formally tested for significance. Chapter 3 has to say this. No 'reduced death' claim.\n(4) Follow-up. The paper's mean follow-up was 39.8 months, and mean exposure to the drug was shorter. Say 'followed for an average of about 40 months', not 'treated for 40 months'.\n(5) Label document. The Wegovy label may be a combined injection-and-tablet label. Cite the document by its printed title, URL and printed 'Revised' date. If tablets share the indication, say only what the label prints. Don't imply the pill was tested in SELECT, because SELECT tested the weekly injection.\n(6) Ozempic. Its heart indication is for adults with type 2 diabetes and established cardiovascular disease, from separate trials. Keep it to one line with no numbers unless they are sourced.\n(7) Tirzepatide. Give only the ClinicalTrials.gov record of its outcomes trial in people without diabetes (SURMOUNT-MMO, NCT05556512), and give no result. Don't bring in SURPASS-CVOT here: it's a different population and an active comparator.\n(8) Stopping rates. Stopping because of adverse events should match the paper as printed (about 16.6% vs 8.2%), and the script must call them 'adverse events'.\nEverything else in the angle already follows the house rules: no doses, no switching, a safety block, the prescriber line and a calm thumbnail. Keep all of it.",
+    "pillar": "beyond-weight"
+  },
+  "status": "held",
+  "package": {
+    "title": "Semaglutide (Wegovy) and Heart Attack & Stroke Risk: Who SELECT Tested",
+    "title_candidates": [
+      "Semaglutide (Wegovy) Heart Attack Risk: Who Does It Help?",
+      "Semaglutide (Wegovy) Heart Attack Risk: Does It Apply to You?",
+      "Semaglutide (Wegovy): Fewer Heart Attacks and Strokes?",
+      "Does Semaglutide (Wegovy) Prevent Heart Attacks?",
+      "Semaglutide (Wegovy) and Heart Attacks: Was It the Weight?",
+      "Semaglutide (Wegovy) Heart Label: Who Does It Cover?",
+      "Semaglutide (Wegovy) Heart Risk: What Does 0.80 Mean?",
+      "Semaglutide (Wegovy) and Stroke: What 17,604 Adults Showed",
+      "Semaglutide (Wegovy) Heart Benefit: What Wasn't Confirmed?",
+      "Semaglutide (Wegovy) Cuts Heart Attack Risk 20%"
+    ],
+    "description": "\n\nThe Wegovy Medication Guide says to stop using Wegovy and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without nausea or vomiting. For a serious allergic reaction (swelling of your face, lips, tongue or throat, problems breathing or swallowing, severe rash or itching, fainting or feeling dizzy, or a very rapid heartbeat), stop using Wegovy and get medical help right away. For anything that isn't one of those emergency signs, don't stop or change your medicine on your own.\n\nSELECT (adults 45+, established cardiovascular disease, BMI 27+, no diabetes): heart-related death, heart attack or stroke combined, 6.5% on semaglutide vs 8.0% on placebo over ~40 months. Heart-related death alone: not statistically significant.\n\nSources:\n1. SELECT, NEJM 2023: https://doi.org/10.1056/NEJMoa2307563\n2. Wegovy PI (Revised: 6/2026): https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\n3. Wegovy Medication Guide (Revised: 06/2026): https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\n\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "tags": [
+      "wegovy heart attack",
+      "semaglutide heart attack",
+      "wegovy heart attack risk",
+      "does wegovy prevent heart attacks",
+      "semaglutide cardiovascular risk",
+      "SELECT trial semaglutide",
+      "wegovy heart disease",
+      "semaglutide stroke risk",
+      "wegovy cardiovascular outcomes",
+      "wegovy fda heart indication",
+      "wegovy mace",
+      "semaglutide select trial results",
+      "wegovy without diabetes",
+      "glp-1 heart attack risk",
+      "wegovy clinical trial",
+      "semaglutide overweight heart disease"
+    ],
+    "pinned_comment": "In SELECT (adults 45+ with established cardiovascular disease, BMI 27+, no diabetes), the combined rate of heart-related death, heart attack or stroke was 6.5% on semaglutide vs 8.0% on placebo over an average of about 40 months of follow-up. Heart-related death on its own didn't reach statistical significance. Not personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "thumbnail": {
+      "headline": "SEMAGLUTIDE 6.5% VS 8.0%",
+      "highlight_word": "6.5%",
+      "subtext": "HEART DISEASE, BMI 27+, DIABETES-FREE",
+      "layout": "big-number",
+      "psychology": "Specific numbers: drug and placebo are shown as two separate figures (never merged), and the gap makes viewers want to know what was counted and who was in the trial.",
+      "emotion": "Intrigued: 'is that gap big or small, and is it for me?'",
+      "hero_art": "heart",
+      "hero_face": "shocked",
+      "second_art": "",
+      "second_face": "none",
+      "prop": "arrow",
+      "accent": "blue",
+      "badge": "",
+      "versus_left": "",
+      "versus_right": ""
+    },
+    "chapters": "0:00 The answer\n0:58 Who SELECT tested\n2:16 What 0.80 means\n3:15 What wasn't confirmed\n4:25 Was it the weight?\n5:08 The trade-offs\n7:00 What the label covers\n8:45 Your checklist\n9:36 The bottom line"
+  },
+  "media": {
+    "video": "L3-semaglutide-wegovy-and-heart-attack-and.mp4",
+    "duration": 628.473,
+    "thumbnail": "L3-semaglutide-wegovy-and-heart-attack-and-thumb.jpg"
+  },
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "long",
+      "slotKey": "long",
+      "slot": "2026-11-29T19:00:00.000Z",
+      "status": "skipped",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-11-29T11:52:12.303Z",
+  "script": {
+    "working_title": "Semaglutide (Wegovy): Fewer Heart Attacks?",
+    "target_keyword": "wegovy heart attack",
+    "hook_pattern": "Answer-first stakes + specificity (Exp H): sentence 1 names semaglutide (Wegovy), repeats the title's question and gives the hedged answer (a combined measure fell versus placebo). Sentence 2 adds the 'you' population in full (45+, CV disease, BMI 27+, no diabetes), the headline number lands at about 15 s, and one open loop (trial vs label wording) pays off in the label chapter.",
+    "scenes": [
+      {
+        "id": "s1",
+        "section": "The answer",
+        "narration": "Semaglutide, Wegovy, and fewer heart attacks: in one large trial, a combined measure of heart-related death, heart attack or stroke fell versus placebo.",
+        "on_screen_text": "Semaglutide (Wegovy): combined heart events fell vs placebo",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "hopeful woman reading heart leaflet"
+        },
+        "retention_device": "Answer in sentence 1, title words repeated, hedged to the combined measure",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s2",
+        "section": "The answer",
+        "narration": "If you are forty-five or older, with established cardiovascular disease, a body mass index of twenty-seven or more, and no diabetes, this trial was about people like you.",
+        "on_screen_text": "Adults 45+, CV disease, BMI 27+, no diabetes",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman at cardiology follow-up, thoughtful"
+        },
+        "retention_device": "'You' recognition: names the viewer's exact situation with the full trial population",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s3",
+        "section": "The answer",
+        "narration": "Over an average of about forty months of follow-up, six point five percent of people on semaglutide had a heart-related death, heart attack or stroke, versus eight point zero percent on placebo.",
+        "on_screen_text": "SELECT: semaglutide vs placebo, ~40 months",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "6.5% vs 8.0%",
+          "stat_label": "CV death, heart attack or stroke",
+          "stock_query": "two bar columns heart icons"
+        },
+        "retention_device": "Headline number by about 15 s",
+        "source_ids": [
+          "S1",
+          "S1b"
+        ]
+      },
+      {
+        "id": "s4",
+        "section": "The answer",
+        "narration": "The trial reported a hazard ratio of zero point eight zero, or about a twenty percent lower rate of those combined events, in a randomized trial called SELECT, published in the New England Journal of Medicine.",
+        "on_screen_text": "About 20% lower combined rate",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "HR 0.80",
+          "stat_label": "Semaglutide vs placebo, combined heart events",
+          "stock_query": "journal page with heart chart"
+        },
+        "retention_device": "Second concrete payoff (the relative number)",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s5",
+        "section": "The answer",
+        "narration": "But stay for the label chapter, because the people the label covers are worded differently from the people the trial enrolled, and that gap matters for you.",
+        "on_screen_text": "Trial ≠ Wegovy label wording",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two documents side by side, question mark"
+        },
+        "retention_device": "Open loop (pays off in 'What the label covers')",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s6",
+        "section": "Who SELECT tested",
+        "narration": "First, who this result actually belongs to.",
+        "on_screen_text": "Who SELECT tested",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "chapter card crowd of adults"
+        },
+        "retention_device": "Chapter reset",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s7",
+        "section": "Who SELECT tested",
+        "narration": "Imagine Linda, sixty-one. She had a stroke two years ago, she carries extra weight, and she does not have diabetes. At every follow-up visit, the word risk keeps coming up.",
+        "on_screen_text": "Imagine Linda, 61",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman at kitchen table, worried, pill organizer"
+        },
+        "retention_device": "Hypothetical thread introduced",
+        "source_ids": []
+      },
+      {
+        "id": "s8",
+        "section": "Who SELECT tested",
+        "narration": "If that leaves you feeling like you are waiting for the next event, you are not alone. That worry is the question this trial tested.",
+        "on_screen_text": "Your worry, tested in a trial",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman looking at clock, then relieved"
+        },
+        "retention_device": "Name and validate the feeling",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s9",
+        "section": "Who SELECT tested",
+        "narration": "SELECT enrolled seventeen thousand, six hundred and four adults aged forty-five or older with established cardiovascular disease: a past heart attack, a past stroke, or symptomatic peripheral artery disease.",
+        "on_screen_text": "17,604 adults, age 45+",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Past heart attack",
+            "Past stroke",
+            "Symptomatic peripheral artery disease"
+          ],
+          "stock_query": "three icons heart brain legs"
+        },
+        "retention_device": "Concrete population, result already given",
+        "source_ids": [
+          "S1",
+          "S1b"
+        ]
+      },
+      {
+        "id": "s10",
+        "section": "Who SELECT tested",
+        "narration": "They also needed a body mass index of twenty-seven or more, and no history of diabetes. That last part is the whole point: this was a heart test in people without diabetes.",
+        "on_screen_text": "BMI 27+, no diabetes",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "BMI ≥27",
+          "stat_label": "Plus no history of diabetes",
+          "stock_query": "clipboard with checkmarks"
+        },
+        "retention_device": "Emphasis on the defining detail",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s11",
+        "section": "Who SELECT tested",
+        "narration": "Half were randomly assigned to a once-weekly semaglutide injection, half to a placebo injection, on top of their usual heart care. Neither they nor their trial doctors knew who got which.",
+        "on_screen_text": "Double-blind, on top of usual care",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two identical pens in boxes, coin flip"
+        },
+        "retention_device": "Micro-story of the design",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s12",
+        "section": "Who SELECT tested",
+        "narration": "The average age was about sixty-two, and about twenty-eight percent were women, so someone like Linda was in the minority.",
+        "on_screen_text": "Average age ~62 · ~28% women",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "~28%",
+          "stat_label": "Of SELECT participants were women",
+          "stock_query": "group of adults, fewer women"
+        },
+        "retention_device": "Surprising stat tied to the thread",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s13",
+        "section": "Who SELECT tested",
+        "narration": "People were followed for an average of about forty months. Average time actually on the study drug was shorter, because not everyone stayed on it.",
+        "on_screen_text": "Followed ~40 months, not treated 40",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "~40 months",
+          "stat_label": "Average follow-up, not time on drug",
+          "stock_query": "calendar pages flipping"
+        },
+        "retention_device": "Precision detail most viewers miss",
+        "source_ids": [
+          "S1",
+          "S1b"
+        ]
+      },
+      {
+        "id": "s14",
+        "section": "Who SELECT tested",
+        "narration": "The group is specific. But the number inside it is easy to misread.",
+        "on_screen_text": "Easy to misread",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "magnifying glass over a number"
+        },
+        "retention_device": "Mini-cliffhanger before chapter change",
+        "source_ids": []
+      },
+      {
+        "id": "s15",
+        "section": "What 0.80 means",
+        "narration": "Here is that hazard ratio, translated into people.",
+        "on_screen_text": "0.80, in people",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "chapter card crowd counting"
+        },
+        "retention_device": "Chapter reset with promise",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s16",
+        "section": "What 0.80 means",
+        "narration": "Imagine a thousand people like those in SELECT in each group. On placebo, about eighty of them had a heart-related death, heart attack or stroke during the trial. On semaglutide, about sixty-five.",
+        "on_screen_text": "Per 1,000: ~80 placebo vs ~65",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "~65 vs ~80",
+          "stat_label": "Per 1,000 people, over the trial",
+          "stock_query": "two crowds of tiny figures"
+        },
+        "retention_device": "Humanised number",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s17",
+        "section": "What 0.80 means",
+        "narration": "That is roughly fifteen fewer per thousand, our own arithmetic from the published percentages.",
+        "on_screen_text": "~15 fewer per 1,000 (our math)",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly calculator doing subtraction"
+        },
+        "retention_device": "Transparency beat",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s18",
+        "section": "What 0.80 means",
+        "narration": "Fifteen people is about a full minibus: modest for any one person, meaningful across a whole population.",
+        "on_screen_text": "One full minibus",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "minibus full of smiling people"
+        },
+        "retention_device": "Vivid comparison",
+        "source_ids": []
+      },
+      {
+        "id": "s19",
+        "section": "What 0.80 means",
+        "narration": "And the twenty percent is relative. It compares the two groups' event rates, so it sounds larger than the per-thousand gap. Both are true.",
+        "on_screen_text": "Relative vs per 1,000",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "20% lower means 20 in 100 spared",
+          "fact": "It's relative: ~15 fewer per 1,000",
+          "stock_query": "two scales comparing sizes"
+        },
+        "retention_device": "Myth correction",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s20",
+        "section": "What 0.80 means",
+        "narration": "The uncertainty range around zero point eight zero ran from zero point seven two to zero point nine zero. The whole range sits below one, which is why the main result counts as statistically clear.",
+        "on_screen_text": "Whole range below 1.0",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "0.72–0.90",
+          "stat_label": "95% range for the hazard ratio",
+          "stock_query": "number line with shaded band"
+        },
+        "retention_device": "Payoff: why the result is solid",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s21",
+        "section": "What 0.80 means",
+        "narration": "But here is the part a quick headline skips. None of the three events was confirmed on its own, and the first one in the testing order did not clear the bar.",
+        "on_screen_text": "Parts not confirmed on their own",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "high jump bar knocked slightly"
+        },
+        "retention_device": "Cliffhanger into next chapter",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s22",
+        "section": "What wasn't confirmed",
+        "narration": "Trials like this one lock in the order of their tests before they start.",
+        "on_screen_text": "Test order set in advance",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "chapter card locked list"
+        },
+        "retention_device": "Chapter reset",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s23",
+        "section": "What wasn't confirmed",
+        "narration": "Think of it as a ladder: you only climb to the next rung if the one below holds. The first rung above the main result was cardiovascular death on its own.",
+        "on_screen_text": "Climb only if the rung holds",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "ladder with labelled rungs"
+        },
+        "retention_device": "Analogy",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s24",
+        "section": "What wasn't confirmed",
+        "narration": "Cardiovascular death was two point five percent on semaglutide versus three point zero percent on placebo, with a hazard ratio of zero point eight five.",
+        "on_screen_text": "CV death alone: semaglutide vs placebo",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "2.5% vs 3.0%",
+          "stat_label": "Cardiovascular death alone, SELECT",
+          "stock_query": "two small bars close together"
+        },
+        "retention_device": "New stat",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s25",
+        "section": "What wasn't confirmed",
+        "narration": "But its uncertainty range ran from zero point seven one to one point zero one. It crosses one, so this difference was not statistically significant. Lower on paper, but not confirmed.",
+        "on_screen_text": "HR 0.85 (0.71–1.01): not significant",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "0.71–1.01",
+          "stat_label": "Range crosses 1: not significant",
+          "stock_query": "number line band crossing one"
+        },
+        "retention_device": "But/therefore turn",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s26",
+        "section": "What wasn't confirmed",
+        "narration": "And because that rung did not hold, the outcomes above it, like a combined heart failure outcome and death from any cause, were not formally tested for significance.",
+        "on_screen_text": "Later outcomes: not formally tested",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "upper ladder rungs greyed out"
+        },
+        "retention_device": "Payoff of the ladder analogy",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s27",
+        "section": "What wasn't confirmed",
+        "narration": "So if you see a claim that SELECT proved Wegovy helps people live longer, that is more than the trial showed. Fewer combined events: confirmed. Fewer deaths: not confirmed.",
+        "on_screen_text": "Combined: confirmed. Deaths: not.",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "SELECT proved Wegovy lowers deaths",
+          "fact": "Combined events confirmed; death not confirmed",
+          "stock_query": "headline being corrected kindly"
+        },
+        "retention_device": "Myth attack",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s28",
+        "section": "What wasn't confirmed",
+        "narration": "If that feels like a letdown, it is not. Confirmed is a high bar, and the main result cleared it. Which raises the obvious question: was all of this just the weight?",
+        "on_screen_text": "Was it just the weight?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman tilting head at bathroom scale"
+        },
+        "retention_device": "Question to the viewer, new open loop",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s29",
+        "section": "Was it the weight?",
+        "narration": "People in SELECT did lose weight, on average.",
+        "on_screen_text": "Was it the weight?",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "chapter card scale and heart"
+        },
+        "retention_device": "Chapter reset",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s30",
+        "section": "Was it the weight?",
+        "narration": "By week one hundred and four, average body weight was down about nine point four percent on semaglutide, versus about zero point nine percent on placebo.",
+        "on_screen_text": "Semaglutide vs placebo, SELECT",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−9.4% vs −0.9%",
+          "stat_label": "Average weight change at week 104",
+          "stock_query": "scale needle moving gently"
+        },
+        "retention_device": "New stat",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s31",
+        "section": "Was it the weight?",
+        "narration": "If someone started at two hundred pounds, the average change of about nine percent would be about eighteen pounds. That is roughly two gallon jugs of milk.",
+        "on_screen_text": "Average: ~18 lb ≈ 2 milk jugs",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two milk jugs on a scale"
+        },
+        "retention_device": "Humanised number (group average, not one person's result)",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s32",
+        "section": "Was it the weight?",
+        "narration": "But SELECT was not designed to explain why. Weight loss may be part of it; other effects of the medicine may be too.",
+        "on_screen_text": "Why? Not what SELECT tested",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "scientist shrugging at puzzle pieces"
+        },
+        "retention_device": "But-turn, honest uncertainty",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s33",
+        "section": "Was it the weight?",
+        "narration": "And it is a group finding. It cannot tell you how any one person's heart risk changed, on the scale or off it.",
+        "on_screen_text": "A group finding",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "crowd silhouette with one highlighted"
+        },
+        "retention_device": "Reframe",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s34",
+        "section": "Was it the weight?",
+        "narration": "Before we get to whether the label covers someone like Linda, there is a cost side, and the trial counted it carefully.",
+        "on_screen_text": "First: the cost side",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "balance scale benefits and costs"
+        },
+        "retention_device": "Loop held open, mini-cliffhanger",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s35",
+        "section": "The trade-offs",
+        "narration": "Every medicine has trade-offs, and here are SELECT's.",
+        "on_screen_text": "The trade-offs",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "chapter card balance scale"
+        },
+        "retention_device": "Chapter reset",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s36",
+        "section": "The trade-offs",
+        "narration": "Adverse events that led people to stop the study drug were reported in about sixteen point six percent on semaglutide, versus eight point two percent on placebo.",
+        "on_screen_text": "Semaglutide vs placebo, SELECT",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "16.6% vs 8.2%",
+          "stat_label": "Stopped study drug due to adverse events",
+          "stock_query": "two bars, one taller"
+        },
+        "retention_device": "New stat",
+        "source_ids": [
+          "S1",
+          "S1b"
+        ]
+      },
+      {
+        "id": "s37",
+        "section": "The trade-offs",
+        "narration": "That is roughly one in six, versus one in twelve. If you ever stopped a medicine because of how it made you feel, you would have had company.",
+        "on_screen_text": "~1 in 6 vs ~1 in 12",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "six people at dinner table, one highlighted kindly"
+        },
+        "retention_device": "Relatable humanised number",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s38",
+        "section": "The trade-offs",
+        "narration": "Here is the surprise. Serious adverse events were reported in thirty-three point four percent on semaglutide, versus thirty-six point four percent on placebo.",
+        "on_screen_text": "Semaglutide vs placebo, SELECT",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "33.4% vs 36.4%",
+          "stat_label": "Serious adverse events reported",
+          "stock_query": "surprised cartoon reading chart"
+        },
+        "retention_device": "Surprising stat",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s39",
+        "section": "The trade-offs",
+        "narration": "Both groups were adults with established cardiovascular disease, followed for years, so serious events were reported on either side.",
+        "on_screen_text": "High-risk adults, followed for years",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two groups of older adults walking"
+        },
+        "retention_device": "Context to prevent misreading",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s40",
+        "section": "The trade-offs",
+        "narration": "The Wegovy Medication Guide lists common side effects including nausea, diarrhea and vomiting.",
+        "on_screen_text": "Common side effects (Medication Guide)",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Nausea",
+            "Diarrhea",
+            "Vomiting"
+          ],
+          "stock_query": "queasy cartoon stomach, calm"
+        },
+        "retention_device": "Quick list visual",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s41",
+        "section": "The trade-offs",
+        "narration": "Wegovy also carries a boxed warning about possible thyroid C-cell tumors. It is not for people with a personal or family history of medullary thyroid carcinoma, or with multiple endocrine neoplasia syndrome type two.",
+        "on_screen_text": "Boxed warning: thyroid C-cell tumors (MTC/MEN 2)",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "boxed warning document on desk"
+        },
+        "retention_device": "Safety beat",
+        "source_ids": [
+          "S2",
+          "S3"
+        ]
+      },
+      {
+        "id": "s42",
+        "section": "The trade-offs",
+        "narration": "The Medication Guide says to stop using Wegovy and call your healthcare provider right away if you have severe pain in your stomach area, the abdomen, that will not go away, with or without nausea or vomiting.",
+        "on_screen_text": "Stop using Wegovy and call your healthcare provider right away",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Severe pain in your stomach area (abdomen)",
+            "That will not go away",
+            "With or without nausea or vomiting"
+          ],
+          "stock_query": "woman calmly phoning her healthcare provider"
+        },
+        "retention_device": "Safety beat",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s43",
+        "section": "The trade-offs",
+        "narration": "For signs of a serious allergic reaction, it says to stop using Wegovy and get medical help right away: swelling of your face, lips, tongue or throat, severe rash or itching, or a very rapid heartbeat.",
+        "on_screen_text": "Allergy signs: stop using Wegovy, get medical help right away",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Swelling of your face, lips, tongue or throat",
+            "Severe rash or itching",
+            "Very rapid heartbeat"
+          ],
+          "stock_query": "medical alert card, calm colors"
+        },
+        "retention_device": "Safety beat (guide's order)",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s44",
+        "section": "The trade-offs",
+        "narration": "Also problems breathing or swallowing, or fainting or feeling dizzy.",
+        "on_screen_text": "Also: breathing or swallowing problems, fainting, dizziness",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Problems breathing or swallowing",
+            "Fainting or feeling dizzy"
+          ],
+          "stock_query": "calm woman seated, alert card nearby"
+        },
+        "retention_device": "Safety beat (complete list, guide's order)",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s45",
+        "section": "The trade-offs",
+        "narration": "For anything that isn't one of those emergency signs, don't stop or change your medicine on your own. Talk with your healthcare provider.",
+        "on_screen_text": "Don't stop or change it alone",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman talking with healthcare provider"
+        },
+        "retention_device": "Fixed safety line",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s46",
+        "section": "The trade-offs",
+        "narration": "Knowing these signs ahead of time is not meant to scare you. It is how you use any medicine with your eyes open.",
+        "on_screen_text": "Eyes open, not afraid",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "confident woman closing notebook, smiling"
+        },
+        "retention_device": "Chapter ends on reassurance, not a warning",
+        "source_ids": []
+      },
+      {
+        "id": "s47",
+        "section": "What the label covers",
+        "narration": "Here is the gap I promised. Here is the wording on the US Wegovy label, with the exact text on screen.",
+        "on_screen_text": "The gap I promised",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "chapter card label document"
+        },
+        "retention_device": "Payoff of the opening loop begins",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s48",
+        "section": "What the label covers",
+        "narration": "The label says Wegovy injection is indicated, together with a reduced-calorie diet and increased physical activity, to reduce the risk of major adverse cardiovascular events, meaning cardiovascular death, non-fatal myocardial infarction, or non-fatal stroke, in adults with established cardiovascular disease and either obesity or overweight.",
+        "on_screen_text": "Wegovy injection label, word for word",
+        "visual": {
+          "kind": "quote",
+          "quote": "to reduce the risk of major adverse cardiovascular events (cardiovascular death, non-fatal myocardial infarction, or non-fatal stroke) in adults with established cardiovascular disease and either obesity or overweight.",
+          "attribution": "WEGOVY Prescribing Information (US), Indications and Usage, Revised: 6/2026",
+          "stock_query": "label page highlighted"
+        },
+        "retention_device": "Exact quote payoff",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s49",
+        "section": "What the label covers",
+        "narration": "Notice what is not there. The trial enrolled only people without diabetes. The heart-risk wording on the label does not say without diabetes.",
+        "on_screen_text": "No 'without diabetes' on the label",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "magnifier finds missing words"
+        },
+        "retention_device": "Loop payoff: the difference revealed",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s50",
+        "section": "What the label covers",
+        "narration": "The trial tells you who the evidence came from. The label tells you what the medicine is approved for. Two documents, worded differently.",
+        "on_screen_text": "Trial = evidence · Label = approval",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "The label copies the trial's population",
+          "fact": "Label: 'established cardiovascular disease and either obesity or overweight'",
+          "stock_query": "two documents side by side"
+        },
+        "retention_device": "Clear reframe",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s51",
+        "section": "What the label covers",
+        "narration": "Someone like Linda fits both. Someone with diabetes fits the label wording but was not in SELECT, and that is a detail worth raising with a prescriber.",
+        "on_screen_text": "Diabetes? Not in SELECT",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two people comparing notes at clinic"
+        },
+        "retention_device": "Thread callback",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s52",
+        "section": "What the label covers",
+        "narration": "The FDA labelling for Wegovy tablets lists the same heart-risk use. But SELECT tested the once-weekly injection, not the pill.",
+        "on_screen_text": "SELECT tested the injection, not pill",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "pen and pill box, pen spotlighted"
+        },
+        "retention_device": "But-turn clarifier",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s53",
+        "section": "What the label covers",
+        "narration": "Ozempic, the same molecule approved for type two diabetes, has its own heart-risk use in adults with type two diabetes and established cardiovascular disease, based on a separate trial.",
+        "on_screen_text": "Ozempic: type 2 diabetes + CV disease",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two product boxes, one molecule"
+        },
+        "retention_device": "Quick contrast",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s54",
+        "section": "What the label covers",
+        "narration": "And tirzepatide, Mounjaro and Zepbound, was not tested in SELECT. Its own heart outcomes trial in adults with obesity, SURMOUNT M M O, is listed on ClinicalTrials dot gov, and this video does not report any result from it.",
+        "on_screen_text": "Tirzepatide: NCT05556512, no result here",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "trial registry page, hourglass"
+        },
+        "retention_device": "Answers the viewer's next question",
+        "source_ids": [
+          "S5"
+        ]
+      },
+      {
+        "id": "s55",
+        "section": "What the label covers",
+        "narration": "So the evidence is solid, the approval is real, and the fine print matters. Which turns all of this into something useful: three questions.",
+        "on_screen_text": "Three questions to bring",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "notepad with three blank lines"
+        },
+        "retention_device": "Bridge to takeaway",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s56",
+        "section": "Your checklist",
+        "narration": "Picture your next appointment: the paper gown, the blood pressure cuff, the doctor glancing at the clock. Here is what to bring.",
+        "on_screen_text": "Your appointment checklist",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "clinic room, woman holding notes"
+        },
+        "retention_device": "Lived moment, chapter reset",
+        "source_ids": []
+      },
+      {
+        "id": "s57",
+        "section": "Your checklist",
+        "narration": "One: do I have established cardiovascular disease, the way SELECT defined it, such as a past heart attack, stroke, or symptomatic peripheral artery disease?",
+        "on_screen_text": "1. Do I have CV disease?",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Do I have established CV disease?"
+          ],
+          "stock_query": "checklist first box ticked"
+        },
+        "retention_device": "Numbered checklist",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s58",
+        "section": "Your checklist",
+        "narration": "Two: does the heart-risk use on the Wegovy label fit my weight and health history?",
+        "on_screen_text": "2. Does the heart-risk use fit me?",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Do I have established CV disease?",
+            "Does the heart-risk use fit me?"
+          ],
+          "stock_query": "checklist second box ticked"
+        },
+        "retention_device": "Numbered checklist",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s59",
+        "section": "Your checklist",
+        "narration": "Three: how would it fit with the heart care I already have? Remember, in SELECT it was added on top of usual care, not instead of it.",
+        "on_screen_text": "3. Added to usual care",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Do I have established CV disease?",
+            "Does the heart-risk use fit me?",
+            "How does it fit my heart care?"
+          ],
+          "stock_query": "checklist all three ticked"
+        },
+        "retention_device": "Numbered checklist, callback",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s60",
+        "section": "Your checklist",
+        "narration": "If you have diabetes, or you are thinking about the pill, add one more: SELECT included neither, so what does that mean for me?",
+        "on_screen_text": "Diabetes or pill? Ask",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman adding note to list"
+        },
+        "retention_device": "Personalised bonus question",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s61",
+        "section": "Your checklist",
+        "narration": "And write the numbers down: six point five versus eight point zero percent, and heart death alone not confirmed. Accurate numbers make for a better conversation than headlines do.",
+        "on_screen_text": "6.5% vs 8.0% · CV death not confirmed",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "sticky note with numbers on fridge"
+        },
+        "retention_device": "Recap of key numbers",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s62",
+        "section": "Your checklist",
+        "narration": "Talk to your doctor or prescriber about whether it is right for you.",
+        "on_screen_text": "Ask: is it right for you?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "warm doctor conversation, nodding"
+        },
+        "retention_device": "Prescriber line",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s63",
+        "section": "The bottom line",
+        "narration": "So, fewer heart attacks? In SELECT, semaglutide lowered the combined rate of heart-related death, heart attack or stroke versus placebo, in adults forty-five or older with established cardiovascular disease, a body mass index of twenty-seven or more, and no diabetes.",
+        "on_screen_text": "Adults 45+, CV disease, BMI ≥27, no diabetes",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "6.5% vs 8.0%",
+          "stat_label": "HR 0.80 · ~40 months average follow-up",
+          "stock_query": "summary card with heart icon"
+        },
+        "retention_device": "Main loop payoff",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s64",
+        "section": "The bottom line",
+        "narration": "Not a cure, not a guarantee, and not proof of longer life. But a real, confirmed result, in people who have every reason to ask.",
+        "on_screen_text": "Real, confirmed, not a cure",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "sunrise over city, hopeful"
+        },
+        "retention_device": "Honest emotional landing",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s65",
+        "section": "The bottom line",
+        "narration": "And for someone like Linda, tired of hearing the word risk, that means walking into the next visit with a sharper question and real numbers. That is not fear. That is agency.",
+        "on_screen_text": "Not fear. Agency.",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Linda walking into clinic, confident"
+        },
+        "retention_device": "Thread payoff, empowerment",
+        "source_ids": []
+      },
+      {
+        "id": "s66",
+        "section": "The bottom line",
+        "narration": "If you want more of what these medicines do beyond weight, with the trial numbers and not the hype, subscribe. The next one is built the same way.",
+        "on_screen_text": "Trial numbers, not hype",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi cheering a small win"
+        },
+        "retention_device": "Single subscribe ask tied to next benefit",
+        "source_ids": []
+      },
+      {
+        "id": "s67",
+        "section": "The bottom line",
+        "narration": "There is a video I would watch next, linked in the description.",
+        "on_screen_text": "Watch next: Side Effects",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly character pointing to next video"
+        },
+        "retention_device": "Watch-next handoff",
+        "source_ids": []
+      }
+    ],
+    "sources": [
+      {
+        "id": "S1",
+        "title": "Semaglutide and Cardiovascular Outcomes in Obesity without Diabetes (SELECT), Lincoff AM et al., N Engl J Med 2023;389:2221-2232",
+        "publisher": "New England Journal of Medicine",
+        "year": "2023",
+        "url": "https://doi.org/10.1056/NEJMoa2307563"
+      },
+      {
+        "id": "S1b",
+        "title": "Semaglutide Effects on Cardiovascular Outcomes in People With Overweight or Obesity - SELECT (trial summary)",
+        "publisher": "American College of Cardiology",
+        "year": "2023",
+        "url": "https://www.acc.org/latest-in-cardiology/clinical-trials/2023/11/09/15/04/select"
+      },
+      {
+        "id": "S2",
+        "title": "WEGOVY (semaglutide) injection and tablets Prescribing Information (US), Revised: 6/2026",
+        "publisher": "U.S. National Library of Medicine, DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S3",
+        "title": "WEGOVY (semaglutide) Medication Guide, Revised: 06/2026",
+        "publisher": "U.S. National Library of Medicine, DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S4",
+        "title": "OZEMPIC (semaglutide) injection Prescribing Information (US), Revised: 5/2026",
+        "publisher": "Novo Nordisk / U.S. FDA",
+        "year": "2026",
+        "url": "https://www.novo-pi.com/ozempic.pdf"
+      },
+      {
+        "id": "S5",
+        "title": "A Study of Tirzepatide (LY3298176) on the Reduction on Morbidity and Mortality in Adults With Obesity (SURMOUNT-MMO), NCT05556512",
+        "publisher": "ClinicalTrials.gov, U.S. National Library of Medicine",
+        "year": "2022",
+        "url": "https://clinicaltrials.gov/study/NCT05556512"
+      }
+    ],
+    "cta": "One subscribe ask, placed after the payoff: \"If you want more of what these medicines do beyond weight, with the trial numbers and not the hype, subscribe.\" The video closes on: \"There is a video I would watch next, linked in the description.\" Watch-next target for the post notes: Side Effects (the publisher adds the verified link). Prescriber line: \"Talk to your doctor or prescriber about whether it is right for you.\" Thumbnail stays as given: 'FEWER HEART ATTACKS?' / 'semaglutide (Wegovy) · SELECT trial'."
+  },
+  "factcheck": {
+    "verdict": "PASS",
+    "summary": "Sources checked: an ACC trial summary of SELECT (the NEJM page and PubMed were blocked), the DailyMed Wegovy label and Medication Guide (injection and tablets, Revised: 6/2026 and 06/2026), FDA records of the Dec 2025 Wegovy tablet approval for the heart-risk use, and the ClinicalTrials.gov listing for SURMOUNT-MMO (no results posted). Confirmed against the ACC summary: 17,604 adults; 39.8-month average follow-up; 6.5% vs 8.0%; 16.6% vs 8.2% stopped due to adverse events. The other SELECT numbers (age 45+, BMI 27+, HR 0.80 (0.72–0.90), CV death 0.85 (0.71–1.01), SAEs 33.4% vs 36.4%, −9.4% vs −0.9% weight change, ~62 years, ~28% women) match prior knowledge of the paper but weren't confirmed against it in this run. The Ozempic PDF link works but its text couldn't be read, so its heart-risk use and Revised: 5/2026 date rest on prior knowledge and the playbook. The script's framing is correct throughout: the 20% is labelled relative, the per-1,000 figure is labelled as our own arithmetic, the formal testing order is handled properly (CV death not significant, later outcomes not formally tested), the script doesn't claim to explain the cause, and it notes the trial vs label difference (diabetes, pill). The label diet/activity pairing in s48 is confirmed. The safety lines are present and match the guide's wording. Only minor wording fixes remain.",
+    "issues": [
+      {
+        "location": "s2",
+        "claim": "If you have established cardiovascular disease and overweight or obesity, but not diabetes, this trial was about people like you.",
+        "problem": "SELECT required age 45+ and BMI 27 or more, so people with overweight at BMI 25–26.9 or under 45 weren't enrolled. The early muted-viewer card leaves out the full population (s9/s10 give it a few seconds later).",
+        "severity": "minor",
+        "fix": "Narration: \"If you are forty-five or older, with established cardiovascular disease, a body mass index of twenty-seven or more, and no diabetes, this trial was about people like you.\" On-screen: \"Adults 45+, CV disease, BMI 27+, no diabetes\""
+      },
+      {
+        "location": "s16",
+        "claim": "Imagine a thousand people like Linda in each group.",
+        "problem": "The 6.5%/8.0% rates are for the whole trial. Tying them to 'people like Linda' (a woman with a past stroke) suggests a subgroup result the script doesn't report.",
+        "severity": "minor",
+        "fix": "\"Imagine a thousand people like those in SELECT in each group.\""
+      },
+      {
+        "location": "s42 on_screen_text and list",
+        "claim": "Stop using Wegovy, call your healthcare provider",
+        "problem": "The card drops 'right away' from the guide's wording ('call your healthcare provider right away'), so the on-screen text is weaker than the narration. The list item also rewords the guide's phrase.",
+        "severity": "minor",
+        "fix": "On-screen: \"Stop using Wegovy and call your healthcare provider right away\". List item 1: \"Severe pain in your stomach area (abdomen)\""
+      },
+      {
+        "location": "s43–s44",
+        "claim": "Allergy signs listed as swelling; breathing/swallowing; rash/itching; then fainting/dizzy; rapid heartbeat",
+        "problem": "The Medication Guide lists them in this order: swelling of your face, lips, tongue or throat; severe rash or itching; very rapid heartbeat; problems breathing or swallowing; fainting or feeling dizzy. The playbook asks for the guide's order.",
+        "severity": "minor",
+        "fix": "s43 narration: \"For signs of a serious allergic reaction, it says to stop using Wegovy and get medical help right away: swelling of your face, lips, tongue or throat, severe rash or itching, or a very rapid heartbeat.\" s44 narration: \"Also problems breathing or swallowing, or fainting or feeling dizzy.\" Reorder the list items to match."
+      },
+      {
+        "location": "s47",
+        "claim": "Here is the US Wegovy label's wording",
+        "problem": "The possessive 'label's' next to 'label' causes speech-to-text and subtitle mismatches (known recurring fault).",
+        "severity": "minor",
+        "fix": "\"Here is the gap I promised. Here is the wording on the US Wegovy label, with the exact text on screen.\""
+      },
+      {
+        "location": "s48",
+        "claim": "Wegovy is indicated to reduce the risk of major adverse cardiovascular events",
+        "problem": "The label says 'WEGOVY injection is indicated in combination with a reduced calorie diet and increased physical activity: to reduce the risk...'. The meaning is right, but the narration should match the label's subject.",
+        "severity": "minor",
+        "fix": "\"The label says Wegovy injection is indicated, together with a reduced-calorie diet and increased physical activity, to reduce the risk of major adverse cardiovascular events, meaning cardiovascular death, non-fatal myocardial infarction, or non-fatal stroke, in adults with established cardiovascular disease and either obesity or overweight.\""
+      },
+      {
+        "location": "s67",
+        "claim": "There's a video I'd watch next, linked in the description.",
+        "problem": "Contractions outside the fixed safety lines must be spelled out for TTS.",
+        "severity": "minor",
+        "fix": "\"There is a video I would watch next, linked in the description.\""
+      }
+    ],
+    "verified_sources": [
+      {
+        "id": "S1",
+        "title": "Semaglutide and Cardiovascular Outcomes in Obesity without Diabetes (SELECT), Lincoff AM et al., N Engl J Med 2023;389:2221-2232",
+        "publisher": "New England Journal of Medicine",
+        "year": "2023",
+        "url": "https://doi.org/10.1056/NEJMoa2307563"
+      },
+      {
+        "id": "S1b",
+        "title": "Semaglutide Effects on Cardiovascular Outcomes in People With Overweight or Obesity - SELECT (trial summary)",
+        "publisher": "American College of Cardiology",
+        "year": "2023",
+        "url": "https://www.acc.org/latest-in-cardiology/clinical-trials/2023/11/09/15/04/select"
+      },
+      {
+        "id": "S2",
+        "title": "WEGOVY (semaglutide) injection and tablets Prescribing Information (US), Revised: 6/2026",
+        "publisher": "U.S. National Library of Medicine, DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S3",
+        "title": "WEGOVY (semaglutide) Medication Guide, Revised: 06/2026",
+        "publisher": "U.S. National Library of Medicine, DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S4",
+        "title": "OZEMPIC (semaglutide) injection Prescribing Information (US), Revised: 5/2026",
+        "publisher": "Novo Nordisk / U.S. FDA",
+        "year": "2026",
+        "url": "https://www.novo-pi.com/ozempic.pdf"
+      },
+      {
+        "id": "S5",
+        "title": "A Study of Tirzepatide (LY3298176) on the Reduction on Morbidity and Mortality in Adults With Obesity (SURMOUNT-MMO), NCT05556512",
+        "publisher": "ClinicalTrials.gov, U.S. National Library of Medicine",
+        "year": "2022",
+        "url": "https://clinicaltrials.gov/study/NCT05556512"
+      }
+    ]
+  },
+  "qa": {
+    "narrationWer": 0.079,
+    "voice": "chatterbox",
+    "elevenCredits": 0,
+    "visual": {
+      "rounds": 2,
+      "avgScore": 6.6,
+      "weakShots": 45,
+      "layoutIssues": 8,
+      "frameIssues": [],
+      "notes": [
+        "\"Semaglutide\" molecule label is tiny (~24px) and hard to read on a phone",
+        "Heart hero covers well under a third of the frame height in this horizontal opening shot, against the first-30s hero-size rule",
+        "'Large trial' label on the document icon is tiny and low-contrast against the pale background",
+        "The woman is drawn as a floating head with no neck/shoulders or body, cropped oddly above the table",
+        "Woman again drawn as a floating head, not a whole character",
+        "Frame shows an 'About 40 months' follow-up tag that belongs to a much later shot (the ~40-month stat), not this shot's own calendar/clock content — looks like the renderer pulled the wrong scene's caption",
+        "Frame is very sparse: a single small character isolated on the left with large empty space",
+        "A faint, barely-visible ghosted icon/tag lingers on the right side of the frame, not fully cleared from a prior card",
+        "The 'Semaglutide' label is cropped at the left edge, reading only '...naglutide'",
+        "'Woman thinking' is rendered as an abstract blue torus/circle shape instead of an actual illustrated woman character — the banned 'draw a shape instead of the named person' fault",
+        "Linda is drawn as a floating head with no body",
+        "Background uses a green/teal cabinet-strip row (top and bottom), a banned backdrop pattern",
+        "Old woman again shown as a floating head only",
+        "Green/teal cabinet-strip backdrop reused again, a banned pattern",
+        "Old woman is a floating head while the health worker beside her is a full body, an inconsistent and odd pairing"
+      ],
+      "layoutKinds": {
+        "tiny": 9,
+        "offscreen": 8,
+        "overlap": 1,
+        "sparse": 3
+      },
+      "planPaceDraft": {
+        "changes": 360,
+        "perMin": 34.4,
+        "medianGap": 1.68,
+        "maxGap": 5.29,
+        "longGaps": [
+          [
+            0,
+            5.04
+          ],
+          [
+            220.69,
+            225.3
+          ],
+          [
+            260.72,
+            265.61
+          ],
+          [
+            270,
+            274.95
+          ],
+          [
+            278.12,
+            282.44
+          ],
+          [
+            314.88,
+            318.95
+          ],
+          [
+            345.2,
+            349.97
+          ],
+          [
+            363.59,
+            368.88
+          ],
+          [
+            377.92,
+            382.48
+          ],
+          [
+            388.8,
+            393.86
+          ],
+          [
+            435.88,
+            440.24
+          ],
+          [
+            456.91,
+            461.12
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.27,
+          "maxGap": 6.97
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 360 planned changes (34.4/min), median gap 1.68 s, longest 5.29 s, 12 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.27 s, longest 6.97 s"
+      },
+      "pacingRevised": 8,
+      "pacing": {
+        "window": 628.5,
+        "changes": 514,
+        "maxGap": 6.97,
+        "ok": false,
+        "detail": "514 visual changes in the whole 628 s, longest static stretch 6.97 s (limit 2.5 s)"
+      },
+      "planPace": {
+        "changes": 416,
+        "perMin": 39.7,
+        "medianGap": 1.36,
+        "maxGap": 5.06,
+        "longGaps": [
+          [
+            270,
+            274.95
+          ],
+          [
+            278.12,
+            282.44
+          ],
+          [
+            314.88,
+            318.95
+          ],
+          [
+            388.8,
+            393.86
+          ],
+          [
+            435.88,
+            440.24
+          ],
+          [
+            456.91,
+            461.12
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.09,
+          "maxGap": 6.97
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 416 planned changes (39.7/min), median gap 1.36 s, longest 5.06 s, 6 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.09 s, longest 6.97 s"
+      },
+      "frameZero": {
+        "texts": [
+          "Semaglutide and your heart"
+        ],
+        "heroes": 2,
+        "heroHeight": 0.48,
+        "ok": true,
+        "detail": "frame 0: text \"Semaglutide and your heart\", 2 character(s), tallest 48% of the height"
+      },
+      "renderPace": {
+        "duration": 628.4,
+        "visualChangesPerMin": 22.3,
+        "medianGap": 2.4,
+        "maxGap": 8.2,
+        "changesFirst30s": 11,
+        "hardCutsPerMin": 7.9,
+        "movingShare": 0.62,
+        "longestStill": 1.5
+      }
+    },
+    "audio": {
+      "musicGain": 0.1,
+      "sfxGain": 0.269,
+      "finalWer": 0.029,
+      "maskingDelta": 0.029,
+      "lufs": -15.3,
+      "soundNotes": "Overall music bed was already sitting at the right level under the voice (-13.7 dB measured), so the masking blowout is coming from a long tail of individual SFX that run far louder than the voice during speech (several at -1 to -11 dB rel instead of the -14/-20 target) plus a handful of 5-effect clusters in under a second. I trimmed ~24 of the loudest in-speech cues down toward -15 dB rel and dropped 5 redundant duplicates from the densest clusters (two near 0:58, two in the bubble-heavy stat cluster near 5:22-5:25, one in the 7:20 blip run) to get back under the 3-4-per-second rule. Pulled the overall music multiplier to 0.85 for extra headroom given how far over limit this piece was. Left pause/transition-only cues (during_speech:false) alone since most already sit in the -6/-12 dB reveal range. No medicine-use sounds added; the custom cues are a sober tonal pulse for the boxed warning, a warm uplifting swell for the \"Real. Confirmed.\" reveal, and a friendly button click for the watch-next card."
+    },
+    "blocking": [],
+    "beats": {
+      "verdict": "pass",
+      "summary": "beat sync PASS: plan 66/67 beats on time, audio shift 0.02 s, render 90% of beats cut on time",
+      "planOff": 1,
+      "audioShift": 0.02,
+      "renderHitRate": 0.9,
+      "flagged": [
+        "s1 early (-0.95 s)"
+      ]
+    },
+    "thumbnail": {
+      "scores": [
+        {
+          "index": 0,
+          "ctr": 5,
+          "legibility": 9,
+          "issues": [
+            "text repeats the title's words (\"heart attack(s)\" appears in both)"
+          ]
+        },
+        {
+          "index": 1,
+          "ctr": 8,
+          "legibility": 8,
+          "issues": [
+            "subtext 'PLACEBO · SELECT · NO DIABETES' is fairly small, 3 lines at phone size"
+          ]
+        },
+        {
+          "index": 2,
+          "ctr": 7,
+          "legibility": 8,
+          "issues": [
+            "headline angle (mechanism) is a step removed from the title's main promise of heart-attack risk, slightly weaker direct match"
+          ]
+        }
+      ],
+      "best_index": 1,
+      "reasoning": "Candidate #0 (\"FEWER HEART ATTACKS?\") is the most emotionally direct and legible, but its headline literally repeats the title's own words (\"heart attack(s)\"), which triggers the hard cap limiting ctr to at most 5 despite strong visual appeal (worried face, clean type).\n\nCandidate #1 (\"6.5% VS 8.0%\") keeps drug and placebo as two separate figures per house style, doesn't give away the conclusion (raw numbers still require the video to explain what trial, what endpoint, and what it means for the viewer), and pairs well with a surprised-face heart that matches the data-reveal tone. Text is legible at phone size, though the three-line subtext is a bit small. This has no title-repeat or answer-giving issues, so it clears the caps and has the best combination of curiosity + credibility + legibility.\n\nCandidate #2 (\"WAS IT THE WEIGHT?\") is also clean and mysterious, with no caps triggered, but it shifts focus to mechanism rather than the title's core risk-reduction promise, making it a slightly weaker thumbnail/title match and marginally lower expected CTR than #1.\n\nBest pick: #1, the only strong-CTR candidate that isn't capped and reads clearly on a phone feed."
+    },
+    "packaging": {
+      "verdict": "PASS",
+      "issues": [
+        {
+          "location": "thumbnail_subtext",
+          "claim": "HEART DISEASE, BMI 27+, DIABETES-FREE",
+          "problem": "This drops the age limit (45+) and narrows 'established cardiovascular disease' to 'heart disease'. SELECT also enrolled people with a past stroke or symptomatic peripheral artery disease, like the script's example, Linda. The script's on-screen wording is 'Adults 45+, CV disease, BMI 27+, no diabetes'.",
+          "severity": "minor",
+          "fix": "AGE 45+ · CV DISEASE · BMI 27+ · NO DIABETES"
+        },
+        {
+          "location": "thumbnail_headline",
+          "claim": "SEMAGLUTIDE 6.5% VS 8.0%",
+          "problem": "The comparator isn't named, so a muted viewer can't tell what 8.0% refers to. The craft rule format is 'X% VS Y% PLACEBO'.",
+          "severity": "minor",
+          "fix": "SEMAGLUTIDE 6.5% VS 8.0% PLACEBO"
+        },
+        {
+          "location": "description, quick-answer paragraph",
+          "claim": "6.5% on semaglutide vs 8.0% on placebo over ~40 months",
+          "problem": "'over ~40 months' leaves out that 40 months was the average follow-up. The script stresses 'Followed ~40 months, not treated 40', and the pinned comment already says 'an average of about 40 months of follow-up'.",
+          "severity": "minor",
+          "fix": "Replace 'over ~40 months.' with 'over an average of ~40 months of follow-up.'"
+        }
+      ]
+    }
+  },
+  "hold_reason": "Dropped by Editor-in-Chief: The script and fact-check are fine, but the media has problems we treat as ship-blockers. The voice says \"tirzepatide Mounjaro\" in a way that comes out as \"entire zep a tite mone jro\". The SELECT hazard ratio 0.80 is heard as \"eighty\", which misstates a key number and won't match the subtitles. The final mix still measures 0.029 masking, above the 0.02 limit. Don't rescript it: regenerate those scenes with phonetic respellings, rebuild the mix to 0.02 or lower, apply the minor fact and packaging fixes (thumbnail \"VS 8.0% PLACEBO\" and \"AGE 45+ · CV DISEASE\"), then re-render.",
+  "release_tag": "content-2026-11-29",
+  "archive_url": "b2://informed-lab-media/content/2026-11-29/L3-semaglutide-wegovy-and-heart-attack-and/"
+}
