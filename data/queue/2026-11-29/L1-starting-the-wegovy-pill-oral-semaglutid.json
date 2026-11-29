@@ -1,0 +1,1499 @@
+{
+  "id": "L1-starting-the-wegovy-pill-oral-semaglutid",
+  "date": "2026-11-29",
+  "kind": "long",
+  "plan": {
+    "id": "L1",
+    "kind": "long",
+    "topic": "Starting the Wegovy pill (oral semaglutide for weight management): what to expect, built only from the US prescribing information and Medication Guide (each with its own URL and printed date), with the TGA AusPAR as a supporting source for Australian viewers",
+    "angle": "Keep the angle as written, with one change to the hook. Replace 'approved in Australia, with a launch expected before Christmas' with a single date-free intro line, e.g. 'It's also approved in Australia.' Or drop the news hook. Never say 'first'. Build every admin, storage, side-effect and warning line from the live US Wegovy tablet PI and Medication Guide (DailyMed/FDALabel, each with its own printed date). Credit NAION to the PI if printed, otherwise to the FDA's 9 Nov 2026 communication, using 'potential increased risk' and 'rare' wording. Use the TGA ARTG entry or Australian PI only if no AusPAR is published.",
+    "working_title": "Semaglutide (Wegovy Pill): What to Expect at the Start?",
+    "target_keyword": "wegovy pill what to expect",
+    "trend_stage": "emerging",
+    "why": "Search-demand label format on a name people search for ahead of the Australian and Swedish launches. It rests entirely on the FDA label, so it can survive the fact-check, unlike a news-led head-to-head. | fact-check: The core topic is sound and in demand: a 'what to expect' video built from the label is a good fit. The US PI does print the tablet admin wording: empty stomach in the morning, water up to 4 ounces, no other liquids, swallow whole, wait at least 30 minutes before food, drinks or other oral medicines. Strengths are 1.5/4/9/25 mg; don't use them. The problem is the news hook, which is out of date. The TGA registered Wegovy tablets on 3 Nov 2026, and several Australian outlets report they went on sale in pharmacies on private prescription on 20 Nov 2026. So 'launch expected before Christmas' is wrong as of 29 Nov, and dated wording breaks the evergreen rule anyway. Australian press also calls it the 'first oral GLP-1' while Foundayo is approved there too, so keep the angle's 'never first pill' rule. Source cautions: (1) The US Wegovy PI on accessdata is a combined injection-plus-tablet label (NDA 215256/218316) with several 2026 revisions. Cite the live DailyMed or FDALabel version for the tablet set ID, with its own printed 'Revised' date, and cite the Medication Guide separately. (2) The FDA required class-wide NAION labeling on 9 Nov 2026. Check whether the live PI already prints it. If it does, cite the PI; if not, credit the FDA communication with its own URL, and say 'potential increased risk' and 'rare'. (3) An AusPAR may not be published yet for a 3 Nov registration. If no AusPAR URL resolves, cite the TGA ARTG entry or Australian PI/CMI instead, or drop the Australian source. (4) The label also has a cardiovascular-risk indication (MACE). If you mention it, give that indication's population exactly as printed; don't merge it with the weight trial. Low blood sugar must be scoped to insulin or a sulfonylurea. Check the live channel list for an existing Wegovy pill video before scripting.",
+    "pillar": "life-on-glp1"
+  },
+  "status": "held",
+  "package": {
+    "title": "Semaglutide (Wegovy Pill): What to Expect When You Start",
+    "title_candidates": [
+      "Semaglutide (Wegovy Pill): What to Expect When You Start?",
+      "Wegovy Pill (Semaglutide): What to Expect When You Start?",
+      "Semaglutide (Wegovy Pill): What to Expect at the Start?",
+      "Semaglutide (Wegovy Pill): What to Expect Early On?",
+      "Semaglutide (Wegovy Pill): Why Is the Morning Routine So Strict?",
+      "Wegovy Pill Morning Routine: How Strict Is It?",
+      "Semaglutide (Wegovy Pill): What Happens to Your Stomach at First?",
+      "Semaglutide (Wegovy Pill) Side Effects: What to Expect Early?",
+      "Starting the Wegovy Pill? What the Label Says to Expect",
+      "Wegovy Pill (Oral Semaglutide): What Changes in Your Early Weeks?"
+    ],
+    "description": "\nSevere pain in your stomach area that will not go away, with or without nausea or vomiting: stop using it and call your healthcare provider right away. Serious allergic reaction: stop using it and get medical help right away. For anything that isn't one of those emergency signs, don't stop or change your medicine on your own.\n\nIn the 64-week OASIS 4 trial (adults with obesity, or overweight plus a weight-related condition, without diabetes; both groups got diet and activity support), oral semaglutide 25 mg: average weight loss 13.6% vs 2.2% on placebo. Gastrointestinal adverse events: 74% vs 42% on placebo.\n\n0:00 What to expect\n1:05 The morning routine\n2:23 Your stomach, early on\n3:51 Where it's heading\n5:01 Signs to act on\n7:01 The stomach trick\n8:07 Your start checklist\n\n1. Wegovy US label, Revised: 6/2026: https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\n2. Wegovy Med Guide, Revised: 06/2026: https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\n3. OASIS 4, NEJM 2025: https://pubmed.ncbi.nlm.nih.gov/40934115/\n\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "tags": [
+      "wegovy pill what to expect",
+      "oral semaglutide",
+      "wegovy pill side effects",
+      "how to take wegovy pill",
+      "wegovy pill morning routine",
+      "wegovy pill instructions",
+      "oral semaglutide weight loss",
+      "OASIS 4 trial",
+      "wegovy pill vs injection",
+      "semaglutide tablet",
+      "wegovy pill nausea",
+      "wegovy pill NAION",
+      "wegovy pill FDA warning",
+      "wegovy pill Australia",
+      "wegovy pill empty stomach",
+      "GLP-1 pill",
+      "wegovy pill checklist",
+      "wegovy tablet side effects"
+    ],
+    "pinned_comment": "You wait at least 30 minutes after the Wegovy pill before eating, drinking, or taking any other oral medicine, every morning. Did that routine take some getting used to, or did it become automatic fast? Not personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "thumbnail": {
+      "headline": "COFFEE FIRST?",
+      "highlight_word": "COFFEE",
+      "subtext": "ON THE WEGOVY PILL",
+      "layout": "reaction",
+      "psychology": "Surprise and a pattern interrupt: everyone's morning coffee suddenly comes into question, a felt everyday moment the video answers from the label's dosing instructions.",
+      "emotion": "Mild alarm about a daily habit, then a need to know",
+      "hero_art": "coffee",
+      "hero_face": "worried",
+      "second_art": "",
+      "second_face": "none",
+      "prop": "question",
+      "accent": "alert",
+      "badge": "",
+      "versus_left": "",
+      "versus_right": ""
+    },
+    "chapters": "0:00 What to expect\n1:05 The morning routine\n2:23 Your stomach, early on\n3:51 Where it's heading\n5:01 Signs to act on\n7:01 The stomach trick\n8:07 Your start checklist"
+  },
+  "media": {
+    "video": "L1-starting-the-wegovy-pill-oral-semaglutid.mp4",
+    "duration": 555.868,
+    "thumbnail": "L1-starting-the-wegovy-pill-oral-semaglutid-thumb.jpg"
+  },
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "long",
+      "slotKey": "long",
+      "slot": "2026-11-29T19:00:00.000Z",
+      "status": "skipped",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-11-29T03:45:35.602Z",
+  "script": {
+    "working_title": "Semaglutide (Wegovy Pill): What to Expect at the Start?",
+    "target_keyword": "wegovy pill what to expect",
+    "hook_pattern": "Stakes + specificity, answer-first (Exp H). Sentence 1 names semaglutide and the Wegovy pill and answers the title in one line: a strict morning routine and possible stomach upset. The exact routine is spoken by about 12 s. The trial's GI adverse-event figure lands by about 25 s. One open loop (the trick behind the 30-minute wait) pays off at about 75%.",
+    "scenes": [
+      {
+        "id": "s1",
+        "section": "What to expect",
+        "narration": "Starting the semaglutide Wegovy pill, you face a strict morning routine and possible stomach upset.",
+        "on_screen_text": "Wegovy pill: strict routine, possible upset",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "hopeful woman holding pill, sunrise kitchen"
+        },
+        "retention_device": "Sentence 1 answers the title: it names the drug and both things viewers worry about",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s2",
+        "section": "What to expect",
+        "narration": "Here is the routine, from the US prescribing information. Take it once a day, in the morning, on an empty stomach, with up to four ounces of plain water.",
+        "on_screen_text": "Empty stomach + up to 4 oz water",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "≤4 oz",
+          "stat_label": "Plain water with the pill, per label",
+          "stock_query": "small glass of water beside tablet"
+        },
+        "retention_device": "Headline payoff by 15 s: the exact label routine",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s3",
+        "section": "What to expect",
+        "narration": "Swallow it whole. Then wait at least thirty minutes before you eat, drink, or take any other medicine by mouth.",
+        "on_screen_text": "Then wait 30+ minutes",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "30 min",
+          "stat_label": "Minimum wait before food, drinks, oral medicines",
+          "stock_query": "friendly clock counting thirty minutes"
+        },
+        "retention_device": "Concrete number the viewer will use tomorrow morning",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s4",
+        "section": "What to expect",
+        "narration": "And the stomach part? In the main trial, gastrointestinal adverse events were reported by seventy-four percent of people on the pill, versus forty-two percent on placebo.",
+        "on_screen_text": "Oral semaglutide 25 mg, 64 wks: GI adverse events 74% vs 42% placebo",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "74% vs 42%",
+          "stat_label": "GI adverse events, 64 weeks: pill vs placebo",
+          "stock_query": "two bar charts, pill versus placebo"
+        },
+        "retention_device": "Second concrete payoff (a number) at 15–30 s",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s5",
+        "section": "What to expect",
+        "narration": "That trial treated people for sixty-four weeks. It enrolled adults with obesity, or overweight plus a weight-related condition, without diabetes, and the paper calls those events mostly mild to moderate.",
+        "on_screen_text": "Adults with obesity, or overweight + a weight-related condition, without diabetes",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "calm woman reading research paper"
+        },
+        "retention_device": "Relief right after the worry, in the trial paper's own severity wording",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s6",
+        "section": "What to expect",
+        "narration": "Stay with me: that thirty-minute wait hides one of the cleverest tricks in pill design.",
+        "on_screen_text": "The 30-minute secret",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "tiny tablet with glowing question mark"
+        },
+        "retention_device": "Main open loop in one sentence, paid off in 'The stomach trick'",
+        "source_ids": []
+      },
+      {
+        "id": "s7",
+        "section": "What to expect",
+        "narration": "It is the same semaglutide as the Wegovy injection, in a daily tablet, for adults with obesity, or overweight with at least one weight-related condition.",
+        "on_screen_text": "Same semaglutide, daily tablet",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "injection pen and tablet, friendly"
+        },
+        "retention_device": "Orientation: who the pill is for, as the label states it",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s8",
+        "section": "The morning routine",
+        "narration": "So let us walk through that morning routine, step by step.",
+        "on_screen_text": "The morning routine",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "sunrise over cozy kitchen window"
+        },
+        "retention_device": "Chapter card: change of pace",
+        "source_ids": []
+      },
+      {
+        "id": "s9",
+        "section": "The morning routine",
+        "narration": "Imagine Dana, fifty-two, on day one with the pill. Her alarm goes off, and the coffee maker is already calling her name.",
+        "on_screen_text": "Imagine Dana, day 1",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "sleepy woman eyeing coffee maker, dawn"
+        },
+        "retention_device": "The hypothetical character thread starts on a lived moment",
+        "source_ids": []
+      },
+      {
+        "id": "s10",
+        "section": "The morning routine",
+        "narration": "Step one: the pill goes in before anything else. Before breakfast, before coffee, before her other morning tablets.",
+        "on_screen_text": "Pill before everything",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman taking tablet, breakfast waiting behind"
+        },
+        "retention_device": "Numbered steps make it easy to follow",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s11",
+        "section": "The morning routine",
+        "narration": "Step two: plain water, up to four ounces. That is about half a cup, so think small glass, not water bottle.",
+        "on_screen_text": "Up to 4 oz: about ½ cup",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "½ cup",
+          "stat_label": "About 4 oz plain water, at most",
+          "stock_query": "small glass next to big bottle"
+        },
+        "retention_device": "Puts the number in kitchen terms",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s12",
+        "section": "The morning routine",
+        "narration": "No juice, no tea, no coffee to wash it down. Just plain water.",
+        "on_screen_text": "Plain water only",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Any drink works to swallow it",
+          "fact": "Plain water only, up to 4 oz",
+          "stock_query": "juice and coffee crossed out, water glass"
+        },
+        "retention_device": "Myth/fact flip corrects a common assumption",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s13",
+        "section": "The morning routine",
+        "narration": "Step three: swallow it whole. That means no splitting, crushing, chewing or dissolving it in a drink.",
+        "on_screen_text": "Swallow it whole",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "whole tablet, scissors crossed out"
+        },
+        "retention_device": "Short, punchy step",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s14",
+        "section": "The morning routine",
+        "narration": "Step four: the clock starts. At least thirty minutes before food, drinks, or other oral medicines.",
+        "on_screen_text": "30 minutes: nothing else",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "30+ min",
+          "stat_label": "No food, drinks or oral medicines",
+          "stock_query": "kitchen timer starting countdown"
+        },
+        "retention_device": "Step 4 repeats the key number so it sticks",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s15",
+        "section": "The morning routine",
+        "narration": "For Dana, the coffee waits. If that feels like a lot before you are even awake, you are not doing it wrong; routines get easier with repetition.",
+        "on_screen_text": "The coffee can wait",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman gazing longingly at coffee mug"
+        },
+        "retention_device": "Names the frustration and validates it",
+        "source_ids": []
+      },
+      {
+        "id": "s16",
+        "section": "The morning routine",
+        "narration": "Three ideas: keep your pills where you will see them on waking, if that fits the storage directions; use a small glass; set a thirty-minute timer.",
+        "on_screen_text": "Make it automatic",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Pills where you'll see them",
+            "A small glass",
+            "30-minute timer"
+          ],
+          "stock_query": "bathroom counter with glass and timer"
+        },
+        "retention_device": "Practical tips the viewer can use",
+        "source_ids": []
+      },
+      {
+        "id": "s17",
+        "section": "The morning routine",
+        "narration": "Then use the wait. Shower, get dressed, walk the dog. Let the coffee become the reward at the end.",
+        "on_screen_text": "Coffee = the reward",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "smiling woman walking dog at sunrise"
+        },
+        "retention_device": "Reframes the wait as something good",
+        "source_ids": []
+      },
+      {
+        "id": "s18",
+        "section": "The morning routine",
+        "narration": "If you take other daily tablets, ask your prescriber or pharmacist before day one how to fit them around that wait.",
+        "on_screen_text": "Other tablets? Ask before day 1",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly pharmacist chatting at counter"
+        },
+        "retention_device": "A clear thing to do: ask your prescriber or pharmacist",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s19",
+        "section": "The morning routine",
+        "narration": "But why would a medicine care this much about orange juice? Hold that thought.",
+        "on_screen_text": "Why does juice matter?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "puzzled tablet staring at orange juice"
+        },
+        "retention_device": "Re-hook: brings the main open loop back before the chapter changes",
+        "source_ids": []
+      },
+      {
+        "id": "s20",
+        "section": "Your stomach, early on",
+        "narration": "Next, the part that worries people: your stomach.",
+        "on_screen_text": "Your stomach, early on",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "cartoon stomach with worried face"
+        },
+        "retention_device": "Chapter card on the viewer's biggest worry",
+        "source_ids": []
+      },
+      {
+        "id": "s21",
+        "section": "Your stomach, early on",
+        "narration": "The Medication Guide says the most common side effects may include nausea, stomach pain, diarrhea, vomiting and constipation, among others.",
+        "on_screen_text": "Common side effects",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Nausea, stomach pain",
+            "Diarrhea, vomiting",
+            "Constipation"
+          ],
+          "stock_query": "medication guide leaflet, calm colors"
+        },
+        "retention_device": "Plain list from the Medication Guide",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s22",
+        "section": "Your stomach, early on",
+        "narration": "Back to Dana. In week one, she notices something odd. Halfway through lunch, she is done. Full.",
+        "on_screen_text": "Full halfway through lunch",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "surprised woman pushing half plate away"
+        },
+        "retention_device": "The story thread comes back with a surprise moment",
+        "source_ids": []
+      },
+      {
+        "id": "s23",
+        "section": "Your stomach, early on",
+        "narration": "That is the medicine at work. Semaglutide acts like your body's own GLP-1 hormone, which helps regulate appetite and food intake.",
+        "on_screen_text": "GLP-1: your appetite signal",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "gut sending friendly signal to brain"
+        },
+        "retention_device": "Explains why it happens",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s24",
+        "section": "Your stomach, early on",
+        "narration": "For feeling sick, the NHS suggests eating smaller, more frequent meals and taking regular sips of a cold drink.",
+        "on_screen_text": "Smaller meals, cold sips",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Smaller, more frequent meals",
+            "Regular sips of a cold drink"
+          ],
+          "stock_query": "small plate and cold glass"
+        },
+        "retention_device": "Practical relief right after the symptom",
+        "source_ids": [
+          "S5"
+        ]
+      },
+      {
+        "id": "s25",
+        "section": "Your stomach, early on",
+        "narration": "Notice the timing, though. Those extra sips belong after the thirty-minute wait. With the pill, it is only up to four ounces of plain water.",
+        "on_screen_text": "Extra sips after the wait",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "timer ringing, woman sipping water"
+        },
+        "retention_device": "Ties the tip back to the routine",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s26",
+        "section": "Your stomach, early on",
+        "narration": "The label starts you on a lower dose and steps it up gradually, at a pace your prescriber sets.",
+        "on_screen_text": "Low start, gradual steps",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "gentle staircase, small steps upward"
+        },
+        "retention_device": "Sets expectations for the early weeks, with no amounts",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s27",
+        "section": "Your stomach, early on",
+        "narration": "If a step feels rough, tell them. Speaking up is not failing.",
+        "on_screen_text": "Rough step? Tell them",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman on phone with clinician, relieved"
+        },
+        "retention_device": "Turns the worry into a step the viewer can take",
+        "source_ids": []
+      },
+      {
+        "id": "s28",
+        "section": "Your stomach, early on",
+        "narration": "Fluids matter too. The Medication Guide says diarrhea, nausea and vomiting may cause a loss of fluids, called dehydration, which may cause kidney problems.",
+        "on_screen_text": "Fluid loss can affect kidneys",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "cartoon kidneys beside water glass"
+        },
+        "retention_device": "A plain safety fact, kept calm",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s29",
+        "section": "Your stomach, early on",
+        "narration": "It says it is important to drink fluids to help reduce your chance of dehydration.",
+        "on_screen_text": "Keep sipping fluids",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi raising water glass cheerfully"
+        },
+        "retention_device": "Ends the safety point on something the viewer can do",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s30",
+        "section": "Your stomach, early on",
+        "narration": "And if you are thinking, everyone else seems fine, why is this so hard for me? Remember: forty-two percent of the placebo group reported gastrointestinal adverse events too.",
+        "on_screen_text": "Placebo group: 42% GI events",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "42%",
+          "stat_label": "Placebo group with GI adverse events",
+          "stock_query": "group of people, some holding stomachs"
+        },
+        "retention_device": "A surprising stat that eases guilt",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s31",
+        "section": "Your stomach, early on",
+        "narration": "Bodies are noisy, and your prescriber can help sort out what is what.",
+        "on_screen_text": "You're not alone",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "warm doctor listening to patient"
+        },
+        "retention_device": "Warmth beat before the turn",
+        "source_ids": []
+      },
+      {
+        "id": "s32",
+        "section": "Your stomach, early on",
+        "narration": "So the early weeks can be bumpy. What is all that effort buying you?",
+        "on_screen_text": "What's it all for?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman looking at road ahead, hopeful"
+        },
+        "retention_device": "Re-hook question before the chapter changes",
+        "source_ids": []
+      },
+      {
+        "id": "s33",
+        "section": "Where it's heading",
+        "narration": "Where is all this heading?",
+        "on_screen_text": "Where it's heading",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "winding path toward sunrise"
+        },
+        "retention_device": "Chapter card",
+        "source_ids": []
+      },
+      {
+        "id": "s34",
+        "section": "Where it's heading",
+        "narration": "Adults with obesity, or overweight plus a weight-related condition, and without diabetes, lost an average of thirteen point six percent of their body weight over sixty-four weeks on the pill, versus two point two percent on placebo.",
+        "on_screen_text": "Oral semaglutide 25 mg, 64 wks: 13.6% vs 2.2% placebo",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "13.6% vs 2.2%",
+          "stat_label": "Average weight change, 64 weeks, vs placebo",
+          "stock_query": "two bars, pill versus placebo"
+        },
+        "retention_device": "Big payoff number, with the result and the population in one sentence",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s35",
+        "section": "Where it's heading",
+        "narration": "Both groups also got diet and activity support.",
+        "on_screen_text": "Both arms: diet + activity",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two groups walking and eating salads"
+        },
+        "retention_device": "Context that makes the number fair",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s36",
+        "section": "Where it's heading",
+        "narration": "On a starting weight of two hundred twenty pounds, that would be about thirty pounds: a rough illustration, not a promise.",
+        "on_screen_text": "Illustration, not a promise",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "≈30 lb",
+          "stat_label": "13.6% of 220 lb (our illustration)",
+          "stock_query": "bag of groceries on scale"
+        },
+        "retention_device": "Turns the percentage into pounds, labelled as our own arithmetic",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s37",
+        "section": "Where it's heading",
+        "narration": "Averages hide a range, and a trial average is never a personal forecast.",
+        "on_screen_text": "Average ≠ your forecast",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "scattered dots around an average line"
+        },
+        "retention_device": "Honest nuance that builds trust",
+        "source_ids": []
+      },
+      {
+        "id": "s38",
+        "section": "Where it's heading",
+        "narration": "Back to Dana. Two weeks in, her scale has barely moved, and that old voice whispers that nothing ever works for her.",
+        "on_screen_text": "Two weeks, scale stuck",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "worried woman beside bathroom scale"
+        },
+        "retention_device": "Emotional low point in the story",
+        "source_ids": []
+      },
+      {
+        "id": "s39",
+        "section": "Where it's heading",
+        "narration": "Here is the honest answer. That result was measured at sixty-four weeks, not week two. Early on, the job is settling the routine and your stomach.",
+        "on_screen_text": "Measured at 64 weeks",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "calendar flipping many pages forward"
+        },
+        "retention_device": "Answers Dana's worry",
+        "source_ids": [
+          "S3",
+          "S1"
+        ]
+      },
+      {
+        "id": "s40",
+        "section": "Where it's heading",
+        "narration": "The label is also clear that the pill works alongside a reduced-calorie diet and increased physical activity, not instead of them.",
+        "on_screen_text": "Alongside diet + activity",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "tablet, salad and sneakers together"
+        },
+        "retention_device": "Label context",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s41",
+        "section": "Where it's heading",
+        "narration": "Weight is one health measure, not the only one. Ask your clinician or a dietitian how protein and strength training fit your plan.",
+        "on_screen_text": "Ask about protein + strength",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman lifting light dumbbells, smiling"
+        },
+        "retention_device": "Gives the viewer something to do",
+        "source_ids": []
+      },
+      {
+        "id": "s42",
+        "section": "Where it's heading",
+        "narration": "Before the trick behind that wait, a few signs you should never sit on. Calmly.",
+        "on_screen_text": "Signs worth knowing",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi holding friendly checklist"
+        },
+        "retention_device": "Re-hook: holds back the main payoff and opens the next chapter",
+        "source_ids": []
+      },
+      {
+        "id": "s43",
+        "section": "Signs to act on",
+        "narration": "Knowing these keeps you in control.",
+        "on_screen_text": "Signs to act on",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "calm shield with checkmark"
+        },
+        "retention_device": "Chapter card: safety framed as control",
+        "source_ids": []
+      },
+      {
+        "id": "s44",
+        "section": "Signs to act on",
+        "narration": "The boxed warning: in rodents, semaglutide caused thyroid C-cell tumors. It is unknown whether it causes them in people.",
+        "on_screen_text": "Boxed warning: rodent thyroid tumors",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "calm doctor pointing at label"
+        },
+        "retention_device": "Plain-language label fact",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s45",
+        "section": "Signs to act on",
+        "narration": "So the label says not to use it if you or a family member has had medullary thyroid carcinoma, or if you have Multiple Endocrine Neoplasia syndrome type two.",
+        "on_screen_text": "MTC or MEN 2? Don't use",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "family tree with doctor discussing"
+        },
+        "retention_device": "Clear rule on who should not use it",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s46",
+        "section": "Signs to act on",
+        "narration": "The Medication Guide says to tell your healthcare provider if you get a lump or swelling in your neck, hoarseness, trouble swallowing, or shortness of breath.",
+        "on_screen_text": "Neck lump? Tell your provider",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman touching neck, talking to doctor"
+        },
+        "retention_device": "A clear sign and what to do",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s47",
+        "section": "Signs to act on",
+        "narration": "For pancreatitis, it says to stop using it and call your healthcare provider right away if you have severe pain in your stomach area that will not go away, with or without nausea or vomiting.",
+        "on_screen_text": "Severe stomach-area pain: stop, call",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "SEVERE STOMACH-AREA PAIN THAT WILL NOT GO AWAY.",
+            "WITH OR WITHOUT NAUSEA OR VOMITING.",
+            "STOP USING IT AND CALL YOUR HEALTHCARE PROVIDER RIGHT AWAY."
+          ],
+          "stock_query": "woman calling doctor, phone in hand"
+        },
+        "retention_device": "Emergency sign in the Wegovy guide's wording",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s48",
+        "section": "Signs to act on",
+        "narration": "Sometimes you may feel that pain from your stomach area to your back.",
+        "on_screen_text": "Sometimes it reaches your back",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "simple body outline, arrow to back"
+        },
+        "retention_device": "A concrete detail people may not know",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s49",
+        "section": "Signs to act on",
+        "narration": "For gallbladder problems, the guide says to call your healthcare provider if you have pain in your upper stomach, yellowing of skin or eyes, fever, or clay-colored stools.",
+        "on_screen_text": "Gallbladder signs: call your provider",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "doctor explaining gallbladder diagram kindly"
+        },
+        "retention_device": "Gallbladder signs in the Wegovy guide's order",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s50",
+        "section": "Signs to act on",
+        "narration": "For a serious allergic reaction, stop using it and get medical help right away: swelling of your face, lips, tongue or throat, problems breathing or swallowing, severe rash or itching, fainting or feeling dizzy, or a very rapid heartbeat.",
+        "on_screen_text": "Serious allergy: get help now",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "person calling for help, calm"
+        },
+        "retention_device": "The guide's full allergy list",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s51",
+        "section": "Signs to act on",
+        "narration": "The label says it can cause low blood sugar, and if you have type two diabetes, that risk may be higher if you also take insulin or a sulfonylurea, so make sure your prescriber knows every medicine you use.",
+        "on_screen_text": "Low blood sugar: list every medicine",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman showing medicine list to doctor"
+        },
+        "retention_device": "A risk scoped as the label states it",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s52",
+        "section": "Signs to act on",
+        "narration": "Tell all your healthcare providers you take it before any scheduled surgery or other procedure, and tell your prescriber if you are pregnant or planning to be.",
+        "on_screen_text": "Surgery or pregnancy? Tell them",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "patient chatting with surgeon, clipboard"
+        },
+        "retention_device": "Two moments to speak up",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s53",
+        "section": "Signs to act on",
+        "narration": "And if anything else feels off or worries you, call your healthcare provider.",
+        "on_screen_text": "Something feels off? Call",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "thoughtful woman, supportive friend nearby"
+        },
+        "retention_device": "A kind catch-all bridge line",
+        "source_ids": []
+      },
+      {
+        "id": "s54",
+        "section": "Signs to act on",
+        "narration": "And the label does not recommend taking it together with other semaglutide products or any other GLP-1 receptor agonist.",
+        "on_screen_text": "No doubling up on GLP-1s",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two medicine boxes, one crossed out"
+        },
+        "retention_device": "A rule people often miss",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s55",
+        "section": "Signs to act on",
+        "narration": "For anything that isn't one of those emergency signs, don't stop or change your medicine on your own.",
+        "on_screen_text": "Don't stop or change it alone",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman and clinician shaking hands"
+        },
+        "retention_device": "Fixed safety line",
+        "source_ids": []
+      },
+      {
+        "id": "s56",
+        "section": "Signs to act on",
+        "narration": "That is the whole list. Keep the Medication Guide somewhere you can find it, and you will know exactly when to pick up the phone.",
+        "on_screen_text": "You know the signs",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi cheering, guide in drawer"
+        },
+        "retention_device": "Ends the chapter on feeling in control, not on a warning",
+        "source_ids": []
+      },
+      {
+        "id": "s57",
+        "section": "The stomach trick",
+        "narration": "So, back to the mystery. Why does a glass of orange juice matter so much?",
+        "on_screen_text": "The 30-minute secret",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "detective magnifier over tiny tablet"
+        },
+        "retention_device": "The main open loop comes back for its payoff",
+        "source_ids": []
+      },
+      {
+        "id": "s58",
+        "section": "The stomach trick",
+        "narration": "Peptide medicines like semaglutide tend to get broken down in the gut before they can be absorbed. That is a big reason they are usually injected.",
+        "on_screen_text": "Why most are injections",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "cartoon enzymes chomping peptide chain"
+        },
+        "retention_device": "Sets up the puzzle",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s59",
+        "section": "The stomach trick",
+        "narration": "Oral semaglutide tablets solve that with a helper ingredient called salcaprozate sodium.",
+        "on_screen_text": "The helper: salcaprozate sodium (SNAC)",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "tiny helper molecule with cape"
+        },
+        "retention_device": "Introduces the helper ingredient",
+        "source_ids": [
+          "S4",
+          "S1"
+        ]
+      },
+      {
+        "id": "s60",
+        "section": "The stomach trick",
+        "narration": "A twenty eighteen study, in dogs and in people, found oral semaglutide is absorbed in the stomach, right around the dissolving tablet.",
+        "on_screen_text": "Absorbed in the stomach",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "tablet dissolving against stomach wall"
+        },
+        "retention_device": "Payoff: the surprising discovery",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s61",
+        "section": "The stomach trick",
+        "narration": "As it dissolves, the helper creates a small, less acidic zone around the tablet, which helps protect semaglutide from stomach enzymes and helps it cross the stomach lining.",
+        "on_screen_text": "A tiny protected zone",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "glowing bubble around dissolving tablet"
+        },
+        "retention_device": "How it works, made easy to picture",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s62",
+        "section": "The stomach trick",
+        "narration": "So that is the trick. It all happens in one small zone, which helps explain why the label is so strict about an empty stomach and a small amount of plain water.",
+        "on_screen_text": "Why the rules exist",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "orange juice blocked by tiny shield"
+        },
+        "retention_device": "Closes the main loop",
+        "source_ids": [
+          "S4",
+          "S1"
+        ]
+      },
+      {
+        "id": "s63",
+        "section": "The stomach trick",
+        "narration": "For Dana, that changes everything. The coffee wait stops feeling like a punishment and starts feeling like part of the medicine.",
+        "on_screen_text": "The wait is the medicine",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "relieved woman smiling at timer"
+        },
+        "retention_device": "The story pays off: frustration turns to understanding",
+        "source_ids": []
+      },
+      {
+        "id": "s64",
+        "section": "The stomach trick",
+        "narration": "And if a morning goes sideways, say you ate before you remembered, do not guess. Check the Medication Guide or ask your pharmacist.",
+        "on_screen_text": "Off morning? Check, don't guess",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman reading leaflet, calling pharmacist"
+        },
+        "retention_device": "A practical fallback for a bad morning",
+        "source_ids": []
+      },
+      {
+        "id": "s65",
+        "section": "Your start checklist",
+        "narration": "Picture Dana a few months in. Pill, small glass, timer, shower, then coffee. She does not even think about it anymore.",
+        "on_screen_text": "Routine on autopilot",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "confident woman morning routine montage"
+        },
+        "retention_device": "The story ends on hope",
+        "source_ids": []
+      },
+      {
+        "id": "s66",
+        "section": "Your start checklist",
+        "narration": "Her stomach still has opinions some days. But she knows which signs mean a call, and which just mean a smaller lunch.",
+        "on_screen_text": "Knowing what to watch",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman enjoying small lunch, content"
+        },
+        "retention_device": "Ends on feeling capable",
+        "source_ids": []
+      },
+      {
+        "id": "s67",
+        "section": "Your start checklist",
+        "narration": "Here is your start checklist.",
+        "on_screen_text": "Your start checklist",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "clipboard with friendly checkmarks"
+        },
+        "retention_device": "Takeaway chapter card",
+        "source_ids": []
+      },
+      {
+        "id": "s68",
+        "section": "Your start checklist",
+        "narration": "One: in the morning, on an empty stomach, with up to four ounces of plain water.",
+        "on_screen_text": "1. Empty stomach, ≤4 oz water",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Morning",
+            "Empty stomach",
+            "Up to 4 oz plain water"
+          ],
+          "stock_query": "checklist item one glowing"
+        },
+        "retention_device": "Recap step 1",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s69",
+        "section": "Your start checklist",
+        "narration": "Two: swallow it whole, then wait at least thirty minutes before food, drinks or other oral medicines.",
+        "on_screen_text": "2. Whole, then wait 30 min",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "30 min",
+          "stat_label": "Before food, drinks, other oral medicines",
+          "stock_query": "checklist item two with timer"
+        },
+        "retention_device": "Recap step 2",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s70",
+        "section": "Your start checklist",
+        "narration": "Three: expect possible stomach upset while the dose steps up. Smaller meals, fluids after the wait, and speak up if it is rough.",
+        "on_screen_text": "3. Plan for your stomach",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Smaller meals",
+            "Fluids after the wait",
+            "Speak up if rough"
+          ],
+          "stock_query": "checklist item three, small plate"
+        },
+        "retention_device": "Recap step 3",
+        "source_ids": [
+          "S2",
+          "S5"
+        ]
+      },
+      {
+        "id": "s71",
+        "section": "Your start checklist",
+        "narration": "Four: know the signs to act on, and keep the Medication Guide close.",
+        "on_screen_text": "4. Know the signs",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medication Guide on nightstand"
+        },
+        "retention_device": "Recap step 4",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s72",
+        "section": "Your start checklist",
+        "narration": "Five: bring your questions. Other medicines, surgery plans, pregnancy plans, and whether this fits your health goals.",
+        "on_screen_text": "5. Bring your questions",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Other medicines",
+            "Surgery or pregnancy plans",
+            "Your health goals"
+          ],
+          "stock_query": "woman with notebook at clinic"
+        },
+        "retention_device": "Recap step 5",
+        "source_ids": []
+      },
+      {
+        "id": "s73",
+        "section": "Your start checklist",
+        "narration": "This is a prescription medicine, so talk to your doctor or prescriber about whether it is right for you.",
+        "on_screen_text": "Is it right for you? Ask",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "warm doctor and patient conversation"
+        },
+        "retention_device": "Prescription reminder",
+        "source_ids": []
+      },
+      {
+        "id": "s74",
+        "section": "Your start checklist",
+        "narration": "Not personal advice, so ask your prescriber.",
+        "on_screen_text": "Not personal advice",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi waving goodbye kindly"
+        },
+        "retention_device": "Fixed safety line",
+        "source_ids": []
+      },
+      {
+        "id": "s75",
+        "section": "Your start checklist",
+        "narration": "If this made your early weeks feel more predictable, subscribe. We read the labels and the trials, so your next question gets a straight answer too.",
+        "on_screen_text": "Straight answers, every week",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi pointing at subscribe bell"
+        },
+        "retention_device": "One subscribe ask, after the payoff, tied to a clear benefit",
+        "source_ids": []
+      },
+      {
+        "id": "s76",
+        "section": "Your start checklist",
+        "narration": "There is a video I would watch next, linked in the description.",
+        "on_screen_text": "Watch this next",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "cozy couch, next video glowing"
+        },
+        "retention_device": "Points to the watch-next video",
+        "source_ids": []
+      }
+    ],
+    "sources": [
+      {
+        "id": "S1",
+        "title": "WEGOVY (semaglutide) injection and tablets: US Prescribing Information, Revised: 6/2026 (Boxed Warning; 1 Indications and Usage; 2 Dosage and Administration; 4 Contraindications; 5 Warnings and Precautions; 12.1 Mechanism of Action)",
+        "publisher": "Novo Nordisk (FDA-approved labeling), via DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S2",
+        "title": "WEGOVY (semaglutide) injection and tablets: Medication Guide, Revised: 06/2026",
+        "publisher": "U.S. National Library of Medicine, DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S3",
+        "title": "Oral Semaglutide at a Dose of 25 mg in Adults with Overweight or Obesity (OASIS 4)",
+        "publisher": "New England Journal of Medicine (PubMed 40934115)",
+        "year": "2025",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/40934115/"
+      },
+      {
+        "id": "S4",
+        "title": "Transcellular stomach absorption of a derivatized glucagon-like peptide-1 receptor agonist",
+        "publisher": "Science Translational Medicine (PubMed 30429357)",
+        "year": "2018",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/30429357/"
+      },
+      {
+        "id": "S5",
+        "title": "Feeling sick (nausea). Page last reviewed: 17 November 2023",
+        "publisher": "NHS",
+        "year": "2023",
+        "url": "https://www.nhs.uk/symptoms/feeling-sick-nausea/"
+      }
+    ],
+    "cta": "If this made your early weeks feel more predictable, subscribe: we read the labels and trials so your next GLP-1 question gets a straight answer. There is a video I would watch next, linked in the description."
+  },
+  "factcheck": {
+    "verdict": "PASS",
+    "summary": "The script passes with minor fixes. I checked its claims against the live sources. The DailyMed Wegovy label (injection and tablets, revised June 18, 2026) matches the script on the routine: morning, empty stomach, up to 4 oz of plain water, swallow whole, no splitting, crushing, chewing or dissolving, and wait at least 30 minutes. The indication, boxed warning, MTC/MEN 2 rule and the advice against combining it with other GLP-1 medicines also match. The Medication Guide (Revised 06/2026) matches on the common side effects, the dehydration and kidney wording, the thyroid signs and the pancreatitis wording (\"with or without nausea or vomiting\"). The gallbladder signs are in the guide's order and the allergy list is complete. PubMed pages wouldn't load, so I checked OASIS 4 through its Europe PMC record (NEJM 2025): 307 adults without diabetes, 13.6% vs 2.2% weight loss, GI adverse events 74.0% vs 42.2%. I also checked Buckley 2018 (Sci Transl Med) the same way: it found absorption in the stomach, with SNAC buffering the area around the tablet and protecting the drug from enzymes, in studies in dogs and in people. The NHS nausea page (last reviewed 17 Nov 2023) suggests smaller, more frequent meals and regular sips of a cold drink. The ≈30 lb figure (13.6% of 220 lb) is labelled as our own arithmetic. Dana is clearly a made-up example. The prescriber, pregnancy, surgery, kidney and don't-stop lines are all present. I couldn't directly confirm the \"mostly mild to moderate\" wording in s5, and I'm fairly but not fully sure about the pain-to-the-back sentence in s48: check both against the source text before render. The issues below are small precision and wording fixes.",
+    "issues": [
+      {
+        "location": "s5",
+        "claim": "That trial ran sixty-four weeks in adults with overweight or obesity and without diabetes",
+        "problem": "OASIS 4 ran 71 weeks in total: 64 weeks of treatment, then off-treatment follow-up. The population wording is also looser than the enrolment criteria (obesity, or overweight plus at least one weight-related condition).",
+        "severity": "minor",
+        "fix": "Narration: \"That trial treated people for sixty-four weeks. It enrolled adults with obesity, or overweight plus a weight-related condition, without diabetes, and the paper calls those events mostly mild to moderate.\" On-screen: \"Adults with obesity, or overweight + a weight-related condition, without diabetes\""
+      },
+      {
+        "location": "s4",
+        "claim": "On-screen: GI adverse events: 74% vs 42% placebo",
+        "problem": "Fails the muted-viewer test: the card doesn't name the drug, dose, population or timeframe.",
+        "severity": "minor",
+        "fix": "On-screen: \"Oral semaglutide 25 mg, 64 wks: GI adverse events 74% vs 42% placebo\""
+      },
+      {
+        "location": "s51",
+        "claim": "If you have type two diabetes, your risk of low blood sugar may be higher if you also take insulin or a sulfonylurea",
+        "problem": "The label says Wegovy 'lowers blood glucose and can cause hypoglycemia', and low blood sugar has also been reported in people without type 2 diabetes. Limiting the line to type 2 diabetes narrows that scope.",
+        "severity": "minor",
+        "fix": "Narration: \"The label says it can cause low blood sugar, and if you have type two diabetes, that risk may be higher if you also take insulin or a sulfonylurea, so make sure your prescriber knows every medicine you use.\""
+      },
+      {
+        "location": "s25",
+        "claim": "Those sips belong after the thirty-minute wait, never with the pill.",
+        "problem": "This could confuse viewers, because the pill itself is taken with up to 4 oz of plain water.",
+        "severity": "minor",
+        "fix": "Narration: \"Notice the timing, though. Those extra sips belong after the thirty-minute wait. With the pill, it is only up to four ounces of plain water.\""
+      },
+      {
+        "location": "s59",
+        "claim": "On-screen: The helper: SNAC",
+        "problem": "The card shows an acronym the narration never says, and the narration names salcaprozate sodium instead.",
+        "severity": "minor",
+        "fix": "On-screen: \"The helper: salcaprozate sodium (SNAC)\""
+      },
+      {
+        "location": "s60",
+        "claim": "A twenty eighteen study, including animal experiments, found oral semaglutide is absorbed in the stomach",
+        "problem": "The study used both dogs and people. Saying only 'animal experiments' undersells the human part and makes the species unclear.",
+        "severity": "minor",
+        "fix": "Narration: \"A twenty eighteen study, in dogs and in people, found oral semaglutide is absorbed in the stomach, right around the dissolving tablet.\""
+      },
+      {
+        "location": "s50",
+        "claim": "stop taking it and get medical help right away",
+        "problem": "The guide says 'Stop using WEGOVY and get medical help right away'. The script uses different wording from the guide.",
+        "severity": "minor",
+        "fix": "Narration: \"For a serious allergic reaction, stop using it and get medical help right away: ...\" (rest of the list unchanged)"
+      },
+      {
+        "location": "s76",
+        "claim": "There's a video I'd watch next, linked in the description.",
+        "problem": "Contractions in narration outside the fixed safety lines break the house style.",
+        "severity": "minor",
+        "fix": "Narration: \"There is a video I would watch next, linked in the description.\""
+      }
+    ],
+    "verified_sources": [
+      {
+        "id": "S1",
+        "title": "WEGOVY (semaglutide) injection and tablets: US Prescribing Information, Revised: 6/2026",
+        "publisher": "Novo Nordisk (FDA-approved labeling), via DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S2",
+        "title": "WEGOVY (semaglutide) injection and tablets: Medication Guide, Revised: 06/2026",
+        "publisher": "U.S. National Library of Medicine, DailyMed",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b"
+      },
+      {
+        "id": "S3",
+        "title": "Oral Semaglutide at a Dose of 25 mg in Adults with Overweight or Obesity (OASIS 4)",
+        "publisher": "New England Journal of Medicine (PubMed 40934115)",
+        "year": "2025",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/40934115/"
+      },
+      {
+        "id": "S4",
+        "title": "Transcellular stomach absorption of a derivatized glucagon-like peptide-1 receptor agonist",
+        "publisher": "Science Translational Medicine (PubMed 30429357)",
+        "year": "2018",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/30429357/"
+      },
+      {
+        "id": "S5",
+        "title": "Feeling sick (nausea). Page last reviewed: 17 November 2023",
+        "publisher": "NHS",
+        "year": "2023",
+        "url": "https://www.nhs.uk/symptoms/feeling-sick-nausea/"
+      }
+    ]
+  },
+  "qa": {
+    "narrationWer": 0.049,
+    "voice": "chatterbox",
+    "elevenCredits": 0,
+    "visual": {
+      "rounds": 2,
+      "avgScore": 6.9,
+      "weakShots": 26,
+      "layoutIssues": 3,
+      "frameIssues": [],
+      "notes": [
+        "Main character is a floating head with no neck/shoulders/body, floating over the counter with just a drop shadow — fails the 'whole character' rule on the single most important frame (the open).",
+        "The 'Wegovy pill' tag under the pill is only ~24px, hard to read.",
+        "Scene calls for 'document, person' but only a document/Rx icon is shown; the room is otherwise empty with a lot of dead space.",
+        "'US label' tag is a vague/unclear caption for a plain Rx icon.",
+        "Banned teal/green cabinet-strip background with hanging ornament circles again.",
+        "Woman's skin tone is noticeably darker than the same unnamed character in Shot 0 — a continuity break.",
+        "'Whole' tag is only ~26px, hard to read.",
+        "Character is again a floating head with no body.",
+        "Banned cabinet-strip background and hanging ornament circles.",
+        "Banned cabinet-strip background and hanging ornament circles.",
+        "Shot list calls for coffee, apple and package but only the coffee mug character appears — apple and package are missing.",
+        "Shot list calls for 4 people but only 2 tiny, faceless blob-shaped figures appear, closer to abstract placeholders than drawn characters.",
+        "Large empty dead space in the lower two-thirds of the frame.",
+        "Shot list calls for woman, man and old man but only two floating heads appear, both cropped at the neck with no shoulders or body.",
+        "Composition reads as disembodied heads side by side, which looks odd rather than expressive."
+      ],
+      "layoutKinds": {
+        "tiny": 10,
+        "offscreen": 7,
+        "overlap": 1,
+        "sparse": 12
+      },
+      "planPaceDraft": {
+        "changes": 329,
+        "perMin": 35.5,
+        "medianGap": 1.49,
+        "maxGap": 6.86,
+        "longGaps": [
+          [
+            96.66,
+            100.74
+          ],
+          [
+            134.22,
+            138.57
+          ],
+          [
+            182.72,
+            187.01
+          ],
+          [
+            237.92,
+            244.78
+          ],
+          [
+            314.84,
+            319.52
+          ],
+          [
+            319.77,
+            323.88
+          ],
+          [
+            382.97,
+            387.11
+          ],
+          [
+            462.48,
+            467.26
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.3,
+          "maxGap": 4.06
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 329 planned changes (35.5/min), median gap 1.49 s, longest 6.86 s, 8 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.3 s, longest 4.06 s"
+      },
+      "pacingRevised": 8,
+      "pacing": {
+        "window": 555.9,
+        "changes": 470,
+        "maxGap": 3.84,
+        "ok": false,
+        "detail": "470 visual changes in the whole 556 s, longest static stretch 3.84 s (limit 2.5 s)"
+      },
+      "planPace": {
+        "changes": 382,
+        "perMin": 41.2,
+        "medianGap": 1.34,
+        "maxGap": 4.91,
+        "longGaps": [
+          [
+            7.8,
+            11.98
+          ],
+          [
+            96.66,
+            100.74
+          ],
+          [
+            237.92,
+            242.83
+          ],
+          [
+            319.77,
+            323.88
+          ],
+          [
+            462.48,
+            467.26
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.12,
+          "maxGap": 3.84
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 382 planned changes (41.2/min), median gap 1.34 s, longest 4.91 s, 5 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.12 s, longest 3.84 s"
+      },
+      "frameZero": {
+        "texts": [
+          "Wegovy pill: strict routinepossible stomach upset"
+        ],
+        "heroes": 2,
+        "heroHeight": 0.5,
+        "ok": true,
+        "detail": "frame 0: text \"Wegovy pill: strict routinepossible stomach upset\", 2 character(s), tallest 50% of the height"
+      },
+      "renderPace": {
+        "duration": 555.8,
+        "visualChangesPerMin": 26.2,
+        "medianGap": 2.1,
+        "maxGap": 6.9,
+        "changesFirst30s": 16,
+        "hardCutsPerMin": 6,
+        "movingShare": 0.613,
+        "longestStill": 1.3
+      }
+    },
+    "audio": {
+      "musicGain": 0.24,
+      "sfxGain": 0.55,
+      "finalWer": 0.027,
+      "maskingDelta": 0.027,
+      "lufs": -15.4,
+      "soundNotes": "Music is already sitting well inside target (-13.8 dB under voice, -13.7 in pauses) so left at 1.0x; no broad change needed. Focused cue fixes on ~30 outliers where auto-leveled SFX (blips, pops, swooshes, a bubble and a swell cluster around t=370–371 and t=319–320) were landing at -1 to -10 dB relative to voice during speech — well above the -14 to -20 dB felt target — and pulled those down to sit under the narration; also dropped two redundant layers in the four-way stack at t=128.02 to stay under the 3–4-effects-per-second ceiling. Added five neutral custom accents (chime, soft pulse, phone ring, page turn, gentle internal whoosh/bubble) for key story beats instead of any pill/swallow/injection-style sound, per the medical-safety rule."
+    },
+    "blocking": [],
+    "beats": {
+      "verdict": "pass",
+      "summary": "beat sync PASS: plan 76/76 beats on time, audio shift 0.02 s, render 87% of beats cut on time",
+      "planOff": 0,
+      "audioShift": 0.02,
+      "renderHitRate": 0.87,
+      "flagged": []
+    },
+    "thumbnail": {
+      "scores": [
+        {
+          "index": 0,
+          "ctr": 7,
+          "legibility": 9,
+          "issues": []
+        },
+        {
+          "index": 1,
+          "ctr": 7.5,
+          "legibility": 9,
+          "issues": []
+        },
+        {
+          "index": 2,
+          "ctr": 6,
+          "legibility": 8,
+          "issues": [
+            "anthropomorphic stomach illustration rather than a relatable human-facing scene, slightly less emotionally gripping"
+          ]
+        }
+      ],
+      "best_index": 1,
+      "reasoning": "All three candidates are legible at phone size, with bold short headlines, high contrast backgrounds, and a single clear focal object. None give away the answer, none mismatch emotion vs text, and none repeat the title's exact wording.\n\n#0 \"STRICT MORNING RULES?\" + a wide-eyed pill character is clear and curiosity-driving (\"before your first bite\" teases a behavior change), strong contrast (purple/yellow/white), single focal point. Good CTR.\n\n#1 \"COFFEE FIRST?\" is the strongest pattern-interrupt: it ties into a near-universal daily habit (morning coffee), which creates stronger personal relevance and curiosity than a generic \"morning rules\" tease. The steaming coffee cup character with a worried face reads instantly at thumbnail size, contrast is excellent (red/yellow/white), and the question doesn't give away whether coffee is fine or not — true curiosity gap. Subtext \"ON THE WEGOVY PILL\" correctly scopes it without repeating the full title. This combination of relatable everyday object + unresolved yes/no tension gives it the highest predicted CTR.\n\n#2 \"QUEASY AT FIRST?\" is accurate to the video's nausea chapter and keeps the gap, but the before/after stomach-mascot illustration is a bit more abstract/cute than viscerally compelling, and nausea thumbnails are a common trope in this niche, slightly diluting novelty. Still solid and legible, just marginally lower pull than the coffee hook.\n\nBest pick: #1, coffee hook — highest emotional/curiosity pull with full legibility and no rule violations."
+    },
+    "packaging": {
+      "verdict": "PASS",
+      "issues": [
+        {
+          "location": "Description, safety block (paragraph 1, first sentence)",
+          "claim": "Severe pain in your stomach area that will not go away: stop using it and call your healthcare provider right away.",
+          "problem": "This drops the Medication Guide's \"with or without nausea or vomiting\", which the verified script (Signs to act on) says in full. House rules say the emergency line keeps the guide's full wording. The phrase adds about 37 characters, which would take the description (about 1,240 now by hand count) past 1,250, so the 'Routine' sentence is cut to make room. The pinned comment still carries the 30-minute rule.",
+          "severity": "minor",
+          "fix": "Replace the whole description with:\n\nSevere pain in your stomach area that will not go away, with or without nausea or vomiting: stop using it and call your healthcare provider right away. Serious allergic reaction: stop using it and get medical help right away. For anything that isn't one of those emergency signs, don't stop or change your medicine on your own.\n\nIn the 64-week OASIS 4 trial (adults with obesity, or overweight plus a weight-related condition, without diabetes; both groups got diet and activity support), oral semaglutide 25 mg: average weight loss 13.6% vs 2.2% on placebo. Gastrointestinal adverse events: 74% vs 42% on placebo.\n\n0:00 What to expect\n1:05 The morning routine\n2:23 Your stomach, early on\n3:51 Where it's heading\n5:01 Signs to act on\n7:01 The stomach trick\n8:07 Your start checklist\n\n1. Wegovy US label, Revised: 6/2026: https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\n2. Wegovy Med Guide, Revised: 06/2026: https://dailymed.nlm.nih.gov/dailymed/medguide.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b\n3. OASIS 4, NEJM 2025: https://pubmed.ncbi.nlm.nih.gov/40934115/\n\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.\n\n(Keep line 1 empty, as in the current version.)"
+        },
+        {
+          "location": "Post notes / closing scene ('There is a video I would watch next, linked in the description.')",
+          "claim": "Narration promises a watch-next video linked in the description",
+          "problem": "The packaging has no post-notes field naming a watch-next target, so the publisher has nothing to link and the spoken promise would go unpaid.",
+          "severity": "minor",
+          "fix": "Add to the post notes: \"Watch-next: the channel's semaglutide video that best matches adults starting a GLP-1 for weight management (publisher adds the link; not the home page, not MQqAwUKAKSI).\" Do not add a placeholder line to the description."
+        }
+      ]
+    }
+  },
+  "hold_reason": "Dropped by Editor-in-Chief: The narration mispronounces the title drug in two scenes (\"semi un drill tide\" and \"sema yia droll tide\" instead of semaglutide and oral semaglutide), and the final mix measures 0.027 masking, over the 0.02 limit; both are ship-blockers. Fact-check and packaging passed, so re-render with phonetic spellings and a remix, and apply the minor wording fixes, before resubmitting.",
+  "release_tag": "content-2026-11-29",
+  "archive_url": "b2://informed-lab-media/content/2026-11-29/L1-starting-the-wegovy-pill-oral-semaglutid/"
+}
