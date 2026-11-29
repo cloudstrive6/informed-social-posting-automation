@@ -1,14 +1,22 @@
-_Based on 78 QA records from 2026-11-16 to 2026-11-29: 45 Shorts, 29 long videos and 4 carousels, all about GLP-1. One record is new since the last pass: **L4 Tirzepatide (Mounjaro, Zepbound) Myths (11-29)**. It was held because the final mix measured **0.046 masking**, and because packaging never ran, so it had no checked title or description. The fact-check also found a staff note inside a source title, a wrong-arm number on the s34 caption, and a missing myth on the s4 card._
+_Based on 79 QA records from 2026-11-16 to 2026-11-29: 46 Shorts, 29 long videos and 4 carousels, all about GLP-1. One record is new since the last pass: **S4 Loose Stools or Diarrhoea on Foundayo (11-29, ready)**. It is the only piece from 11-29 that passed masking (0.012). It still had these faults:_
+- _4 named women were drawn as faceless donuts._
+- _Another scene's safety caption ran over the water shot._
+- _The emergency card was cut short, and the don't-stop card was split ("THAT EMERGENCY SIGN,")._
+- _The captions shortened the don't-stop line to "for anything else" and added engagement questions._
 
-_**Main problem: the final audio. Masking and misread names cause most holds.** All seven pieces from 11-29 measured over 0.02 masking: L1 0.027, L2 0.119, L3 0.029, L4 0.046, S1 0.038, S2 0.051 and S3 0.04. Five were held. Two were marked "ready" while still over the limit (S1, S2). Two of the four long videos on 11-29 were held for misread drug names. The visual and caption faults haven't changed: floating heads, abstract shapes drawn instead of named people, the raw "Label" tag, spelled-out numbers, banned bubble, starfield and ornament backdrops, and daytime rooms on night beats._
+_**Main problem: the final audio. Masking and misread names cause most holds.** 7 of the 8 pieces from 11-29 measured over 0.02 masking: L1 0.027, L2 0.119, L3 0.029, L4 0.046, S1 0.038, S2 0.051 and S3 0.04. Only S4 (0.012) passed. Five were held. Two were marked "ready" while still over the limit (S1, S2). Two of the four long videos on 11-29 were held for misread drug names. The visual and caption faults haven't changed: floating heads, abstract shapes drawn instead of named people, wrong-scene content, the raw "Label" tag, spelled-out numbers, split safety cards, banned bubble, starfield and ornament backdrops, and daytime rooms on night beats._
 
 _**21 held or failed in this window:**_
 - _4 for beat drift: L1 and L2 11-16, L1 11-21, L1 11-23. Every long render from 11-24 to 11-29 passed beat sync._
-- _11 for audio, narration or masking: S1 11-16, L1 11-22, S3 11-22, L1 11-25, L1 11-26, S1 11-26, L1, L2, L3, L4 and S3 on 11-29._
+- _11 for audio, narration or masking: S1 11-16, L1 11-22, S3 11-22, L1 11-25, L1 11-26, S1 11-26, and L1, L2, L3, L4 and S3 on 11-29._
 - _5 for sources or fact-check: C1 11-20, Foundayo 11-20 and 11-21, L2 11-26, L3 11-26._
 - _1 for packaging: L3 11-25._
 
-_**Ignore:** any finding that cites a 170-word or 90 s Shorts limit, and the link-promise finding on S3 11-16 (its content date is before 2026-11-17). For timing, only the automatic beat-sync gate counts._
+_**Ignore:**_
+- _Any finding that cites a 170-word or 90 s Shorts limit._
+- _The link-promise finding on S3 11-16 (its content date is before 2026-11-17)._
+- _Any offset-beat or wrong-beat finding from records up to 2026-11-09 (a QA frame-order bug)._
+- _For timing, only the automatic beat-sync gate counts._
 
 _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17):** no subscribe line or card, no "link in the description" line or card, and no promise of a full video. This also applies to re-renders of older scripts. Never add any of them back._
 
@@ -21,9 +29,9 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
   - Evidence: 16 pieces over 0.02.
     - 9 were held: S1 11-16, S3 11-22, L1 11-22, S1 11-26, and on 11-29 L1, L2 (0.119), L3, L4 (0.046) and S3.
     - The other 7 went out marked "ready" while over the limit, most recently S1 11-29 (0.038) and S2 11-29 (0.051).
-    - All 7 pieces on 11-29 were over the limit.
+    - 7 of the 8 pieces on 11-29 were over the limit.
 - **Before handoff, run speech-to-text on every scene and compare it with the script.**
-  - Check the drug names first: tirzepatide, semaglutide, oral semaglutide, orforglipron, dulaglutide, Mounjaro, Zepbound, Ozempic, Wegovy, Foundayo. Pay extra attention when two names sit side by side.
+  - Check the drug names first: tirzepatide, semaglutide, oral semaglutide, orforglipron, dulaglutide, Mounjaro, Zepbound, Ozempic, Wegovy, Foundayo. Take extra care where two names sit side by side.
   - Then check every number, including decimals and hazard ratios (0.80 must not be heard as "eighty").
   - Also check every unit, "point", acronym, contraction, possessive or plural ("labels" vs "label's"), and "vs".
   - If a name or number is misheard, regenerate that scene with a phonetic respelling, then re-time and re-check it. A misheard name or number is a ship-blocker. Never hand it off with a note.
@@ -32,14 +40,14 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
     - "found ao" (L1 11-27)
     - "tears epitide" and "some agglutide" (L2 11-23)
     - "semi un drill tide" (L1 11-29)
-    - "entire zep a tite mone jro" and the hazard ratio heard as "eighty" (L3 11-29)
+    - "entire zep a tite mone jro", and the hazard ratio heard as "eighty" (L3 11-29)
   - Subtitle mismatches also came from "vs" (S3 11-28) and "label's" (S2 11-29).
 - **Every scene has voice from its first word to its last,** including the closing scene and the Short's hook (3 holds: S1 11-16, L1 11-22, S3 11-22).
-- **Check beat sync and scene content on the long-form render, not on the plan.**
+- **Check beat sync and scene content on the render, not on the plan.**
   - Re-time every cut from the final word timestamps, and again after any scene is regenerated. Fix any cut that is more than 0.5 s off.
-  - Check every shot's text, tags and art against its own scene ID. The renderer pulls another scene's content into shots that share a layout.
+  - Check every shot's text, tags and art against its own scene ID. The renderer pulls another scene's content into shots that share a layout. This happens in Shorts too.
   - Evidence: 4 beat-sync holds (the plans were 99–100% on time; the renders were 76–93%).
-  - Wrong-scene content 6 times: L2 11-16, L1 11-21, L1 11-23, L1 11-28 shot 13, L2 11-29 shot 1, and L3 11-29 (the "About 40 months" tag).
+  - Wrong-scene content 7 times: L2 11-16, L1 11-21, L1 11-23, L1 11-28 shot 13, L2 11-29 shot 1, L3 11-29 (the "About 40 months" tag) and S4 11-29 (safety caption on the water shot).
 - **Build captions and tags from the script's on-screen text field, never from the narration.**
   - Numbers are digits that match the stat pill.
   - Before render, search for POINT, PERCENT, TWENTY, NINE, SEVENTY, SIXTEEN, "TYPE TWO", "SURMOUNT ONE", any [bracketed] note, and the raw tag word "Label".
@@ -47,20 +55,20 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
   - Evidence: spelled-out numbers in about 14 Shorts, most recently "NINE PERCENT" (S2 11-29). "TYPE TWO" 5 times. The raw "Label" tag 4 times (S3 11-20, S2 11-21, S3 11-24, S3 11-29).
 - **The closing safety cards are fixed and pre-split. Never run them through the auto-splitter.**
   - "NOT PERSONAL ADVICE, SO ASK YOUR PRESCRIBER." is one card.
-  - The don't-stop line is exactly two cards: "FOR ANYTHING THAT ISN'T ONE OF THOSE EMERGENCY SIGNS" / "DON'T STOP OR CHANGE YOUR MEDICINE ON YOUR OWN." Use "THAT EMERGENCY SIGN" when only one sign is named.
+  - The don't-stop line is exactly two cards: "FOR ANYTHING THAT ISN'T ONE OF THOSE EMERGENCY SIGNS" / "DON'T STOP OR CHANGE YOUR MEDICINE ON YOUR OWN." Use "THAT EMERGENCY SIGN" when only one sign is named, and never end that card on a comma.
   - The emergency card keeps the guide's full wording, including "healthcare provider", "right away", "stomach area" and "with or without vomiting".
   - Each sign card is one whole sign ending on a period.
   - Read the last 4 cards of every Short before handoff.
-  - Evidence: the advice card was split at the comma 12 times; the don't-stop line was broken about 9 times.
+  - Evidence: the advice card was split at the comma 12 times. The don't-stop line was broken about 10 times, most recently S4 11-29. The emergency card was cut short 4 times (L1 11-25, S3 11-25, L4 11-26, S4 11-29).
 - **Every other caption card is one whole clause on 2 lines or fewer.**
   - Never end a card on a comma, dash, colon, semicolon, bare number or possessive.
   - Never end a card on THE, A, AS, CAN, LET, ABOUT, HOW, WHEN, HAVE, THOSE, TAKE, TYPE, YOUR, POINT, ISN'T, DON'T or DOESN'T.
   - Never split a compound across cards (e.g. "BLOOD / PRESSURE").
-  - Evidence: found in nearly every Short, including all three Shorts on 11-29.
+  - Evidence: found in nearly every Short, including all four Shorts on 11-29 ("SEVERE PAIN IN YOUR" in S4).
 - **Tags:**
   - Clear the previous card, tags and bubbles (ghosted ones too) before the next card appears.
   - A tag never repeats the caption word under it ("Muscle" in S1 11-29, "Sleep clinician" in S1 11-27).
-  - Shorts: tags stay above y 1150 and inside both edges, with at most 2 on screen at a time, and never behind the caption pill.
+  - Shorts: tags stay above y 1150 and inside both edges. Show at most 2 at a time, and never put one behind the caption pill.
   - Long-form: the bottom of every tag stays at y 1000 or less.
   - Labels are about 40px or larger and never truncated ("Pro", "…ation Guid", "…naglutide" on 11-29).
   - No empty bubbles and no dash-placeholder rails.
@@ -74,14 +82,15 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
     - Daytime rooms on night beats 7 times (twice in L2 11-29).
 - **Draw people as whole characters with neck and shoulders, standing in front of the counter. Never let the counter, the tile strip or the frame edge crop them.**
   - Lock each character's skin tone, hair and outfit (L1 11-29 changed a skin tone).
-  - Draw every person the shot list names. Never swap in a circle, torus, blob, faceless figure, outline or mascot. Examples:
+  - Draw every person the shot list names. Never swap in a circle, torus, donut, blob, faceless figure, outline or mascot. Examples:
+    - donuts for 4 named women in one Short (S4 11-29: worried, reading, drinking, thinking)
     - a torus for "woman yawning" (S2 11-29) and for "woman thinking" (L3 11-29)
     - 2 blobs for "4 people" (L1 11-29)
     - a heart inside a ghost outline (L2 11-29)
   - Frame 0.0 s shows the main character in full plus the hook's key elements.
   - In long-form, the main character or hero fills about a third of the frame height in the first 30 s.
   - Every shot has a labelled hero that covers about 25% of the frame or more.
-  - Evidence: floating heads in about 45 pieces, including all three rendered long videos and S3 on 11-29; about 220 near-empty findings.
+  - Evidence: floating heads in about 45 pieces, including all three rendered long videos and S3 on 11-29. A shape in place of a named person in 5 pieces on 11-28 and 11-29. About 220 near-empty findings.
 
 ### Scriptwriters
 - **Shorts length and closing.**
@@ -104,19 +113,19 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
   - Never drop "right away" from a card (L3 11-29 s42).
   - Pancreatitis wording is "with or without vomiting" for tirzepatide, and "with or without nausea or vomiting" for Foundayo and Wegovy. Quote cards keep "(abdomen)".
   - Give the full allergy list and the gallbladder signs in the guide's order (wrong order in S2 11-26 and L3 11-29).
-  - "Unless you've been told to limit fluids" is our own caveat. It gets no source tag and never goes inside a guide quote.
+  - "Unless you've been told to limit fluids" is our own caveat. It gets no source tag and never goes inside a guide quote. In narration, end the attributed sentence first, so the caveat never follows straight after "NHS advice:" or "the guide says" (S4 11-29 s4, S3 11-27).
   - Never pair a safety line with dose-timing wording.
   - On a comparison of two drugs, the "what stays the same" part includes the shared boxed warning (MTC/MEN 2) (L2 11-29).
 - **Keep each finding at its source's exact number, scope, verb and hedge, on every card and in every recap.**
   - SURMOUNT-1's comparator is "placebo plus counseling" on every card.
-  - "Adverse events" and "adverse reactions" are never "side effects".
+  - "Adverse events" and "adverse reactions" are never "side effects". An incidence is "more common", not "higher" (S4 11-29).
   - "May be higher" never becomes "is higher". A median stays "median", and a mean follow-up stays "average follow-up".
   - Never add "most", "mostly", "many", "often", "similar", "even", "big" or "a few days".
   - Never tie a whole-trial rate to a named character ("people like Linda") as if it were a subgroup result (L3 11-29).
   - Never present slower stomach emptying as the cause, and never call our own arithmetic "the paper's result".
   - A use that isn't approved says so from the first card.
   - Tag a source only for what it actually measured.
-  - Evidence: about 160 findings.
+  - Evidence: about 162 findings.
 - **Run the muted-viewer test, starting with the opening card.**
   - The opening card names the exact drug (write "Wegovy pill", not "semaglutide pill") and shows sentence 1's answer with its hedge.
   - Every stat card names the measure, the drug and dose, both groups, the full population and the timeframe.
@@ -149,15 +158,16 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
 - **Every caption field ends exactly on "Not personal advice. Talk to your doctor or prescriber about whether it's right for you."**
   - Hashtags and the don't-stop line go before it. Hashtags came after the disclaimer 4 times, most recently in S3 11-29.
   - The YouTube Short description and the TikTok caption carry the emergency and don't-stop lines too (S3 11-29 left both out).
-  - Copy the emergency line in the script's own words. Never turn it into a question, and never put our fluid caveat inside the guide's quote (S2 11-29, S3 11-27).
+  - Copy the emergency and don't-stop lines in the script's own words. Never turn them into a question, never shorten "that isn't that emergency sign" to "for anything else" (S4 11-29, every platform), and never put our fluid caveat inside the guide's quote (S2 11-29, S3 11-27).
+  - Any scripted safety-related line (birth control, BP medicines, when to contact the prescriber) goes on every platform that has room (S4 11-29, S3 11-28).
   - Threads is about 300 characters: cut facts, never safety lines (over the limit in about 41 pieces).
 - **Copy facts, measures, populations, hedges and attributions word for word from the verified script, on every platform and in the pinned comment.**
   - Never merge two hedged lines into a stronger one, and never drop "researchers think" (S1 11-29).
   - Never put our own tips under "the label says".
-  - Never add openers the script doesn't have: questions, validation lines, "actually".
+  - Never add openers or engagement questions the script doesn't have: questions, validation lines, "actually". S4 11-29 added engagement questions on Instagram and Facebook.
   - Titles, thumbnails and first lines keep the video's hedge and scope. A meal or holiday is the setting, never the cause.
   - The only hashtags allowed are the generic names of drugs whose data the post reports. Never #Foundayo, #GLP1, #weightloss, #obesity, symptom tags or trial tags.
-  - Evidence: about 175 wording findings and about 72 scope or hashtag findings, in every batch.
+  - Evidence: about 180 wording findings and about 72 scope or hashtag findings, in every batch.
 
 ### Everyone
 - **Never re-produce a video that is live or already made. Fix the known faults, then re-render or publish.**
@@ -197,6 +207,12 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
     - s25: make clear the pill is taken with up to 4 oz of plain water.
     - s50: use "Stop using WEGOVY…". s76: spell out the contractions.
     - The description keeps "with or without nausea or vomiting". Name a watch-next target in the post notes.
+  - **Loose Stools on Foundayo (S4 11-29, ready):**
+    - Redraw the four named women as real women.
+    - Remove the wrong-scene safety caption from the water shot.
+    - Rebuild the emergency card in the guide's full wording, and rebuild the two don't-stop cards.
+    - s1: say "more common". s4: end "NHS advice" before our fluid caveat.
+    - Captions: keep the full don't-stop line, add the birth-control line on YouTube, TikTok and Facebook, and drop the engagement questions.
   - **Morning Coffee and the Wegovy Pill (S3 11-29, held):**
     - Remix to 0.02 or lower. Replace the "Label" tag and redraw the woman as a whole character.
     - Cards: s1 names the Wegovy pill, s3 says "at least 30 minutes", and s7 keeps the full guide wording.
@@ -246,7 +262,7 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
     - Hair Shedding (S1 11-26, held): remix.
   - **Backups (Injection Site 11-09, Burping 11-10; until 2026-11-30):** re-time both on the render before they ship.
 - **Every source needs its own working URL and the date printed on that exact document, in the document's own words ("Revised" or "Issued").**
-  - Never a placeholder, a staff note (in the date or the title), a bare year or another drug's date.
+  - Never use a placeholder, a staff note (in the date or the title), a bare year or another drug's date.
   - The Medication Guide and the IFU each get their own URL. Find the quoted sentence before you cite it.
   - Known dates:
     - Mounjaro PI and Medication Guide: 27 Aug 2026 (SPL v40); printed "Revised: 8/2026".
@@ -265,6 +281,6 @@ _**Shorts closing (owner OK 2026-11-12; applies to content dates from 2026-11-17
   - Pen: 21 days in total; press and hold for up to 10 seconds; only *loose* pens are banned from household trash.
   - Foundayo: −11.1% in Trial 1; 10.3% vs 2.7% stopped for adverse events at 36 mg.
 
-_Updated 2026-11-29 from 78 QA records (all GLP-1, 11-16 to 11-29)._
+_Updated 2026-11-29 from 79 QA records (all GLP-1, 11-16 to 11-29)._
 
-_Updated 2026-11-29 from 78 QA records._
+_Updated 2026-11-29 from 79 QA records._
