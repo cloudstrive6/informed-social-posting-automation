@@ -50,24 +50,33 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-11-29T01:00:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "18579468862077504",
+      "url": "https://www.instagram.com/reel/DgTmHcsoY1E/",
+      "published_at": "2026-11-29T00:58:52.084Z"
     },
     {
       "platform": "tiktok",
       "format": "short",
       "slotKey": "short",
       "slot": "2026-11-29T01:00:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "v_pub_file~v2-1.7713388919164831765",
+      "url": "https://www.tiktok.com/@informedlab",
+      "published_at": "2026-11-29T00:59:56.537Z"
     },
     {
       "platform": "facebook",
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-11-29T01:00:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "4388668154777903",
+      "url": "https://www.facebook.com/reel/4388668154777903",
+      "published_at": "2026-11-29T01:00:06.478Z"
     }
   ],
   "created_at": "2026-11-28T03:16:17.654Z",
