@@ -37,8 +37,9 @@ in `data/usage/ypp.json` (Telegram report from `analytics.yml`). Plan: `docs/GRO
 The **Flat vector health explainer** format (every Short and long video this pipeline makes) is **paused by the owner**
 until they say otherwise. The switch is `paused.formats` in `config/channel.json` (`flat-vector`); planning, replacements,
 the publisher and the watchdog all check it through `src/lib/pause.ts`. Carousels are a different format and keep running
-on Tue and Fri. An empty production day is expected, not a fault. Items made by a new format must set `format` on the
-item, or they count as `flat-vector`. Only the owner un-pauses: remove the format from the list, then release any held
+on Tue and Fri. An empty production day is expected, not a fault. While anything is paused, a Short or
+long video also needs a `format` listed in `paused.approvedFormats` (empty until the owner approves a new format), so a
+blank or misspelled format stays paused. Only the owner un-pauses: remove the format from the list, then release any held
 items one by one (their YouTube videos are private, with no publish time). Test: `npx tsx scripts/pause-selftest.ts`.
 
 ## How things run

@@ -25,7 +25,7 @@ export interface ChannelConfig {
     longTargetMinutes: [number, number]; shortTargetSeconds: [number, number];
   };
   /** Formats the owner has paused (see src/lib/pause.ts). Paused formats are never planned, produced, replaced or posted. */
-  paused?: { formats: string[]; since: string; reason: string };
+  paused?: { formats: string[]; approvedFormats?: string[]; since: string; reason: string };
   schedule: Record<ScheduleKey, string[]>;
   platforms: Record<"youtube" | "instagram" | "facebook" | "tiktok" | "threads", boolean>;
   voice: {

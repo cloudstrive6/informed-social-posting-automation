@@ -14,7 +14,27 @@ assert.equal(formatOf({ kind: "carousel" }), "carousel");
 assert.equal(isPaused({ kind: "short" }), true);
 assert.equal(isPaused({ kind: "long" }), true);
 assert.equal(isPaused({ kind: "carousel" }), false);
-assert.equal(isPaused({ kind: "short", format: "flat-space" }), false, "a new format is not caught by the old format's pause");
+for (const format of ["", "  ", "flat_space", "Flat-Vector", "flat-space", "carousel"]) {
+  assert.equal(isPaused({ kind: "short", format }), true, `a Short with format ${JSON.stringify(format)} stays paused until approved`);
+  assert.equal(isPaused({ kind: "long", format }), true);
+}
+assert.equal(isPaused({ kind: "short", format: 5 as never }), true);
+assert.equal(isPaused({ kind: "Short" as never }), true, "an unknown kind is paused");
+assert.equal(isPaused({ kind: "carousel", format: "carousel" }), false);
+assert.equal(isPaused({ kind: "carousel", format: "flat-space" }), true, "a video format on a carousel is a mistake");
+config.paused.approvedFormats = ["flat-space"];
+assert.equal(isPaused({ kind: "short", format: "flat-space" }), false, "an approved new format runs while the old one is paused");
+assert.equal(isPaused({ kind: "short", format: "" }), true);
+assert.equal(isPaused({ kind: "short", format: "flat-vector" }), true);
+config.paused.approvedFormats = ["flat-space", "flat-vector"];
+assert.equal(isPaused({ kind: "short" }), true, "a paused format stays paused even if it is also listed as approved");
+config.paused.approvedFormats = [];
+for (const bad of [null, {}, { formats: "flat-vector" }]) {
+  config.paused = bad as never;
+  assert.equal(isPaused({ kind: "short", format: "flat-space" }), true, "a damaged pause pauses everything");
+  assert.equal(isPaused({ kind: "carousel" }), true);
+}
+config.paused = { formats: ["flat-vector"], since: "2026-12-01", reason: "test" };
 assert.equal(canProduce("short"), false);
 assert.deepEqual(quotaFor(TUE), { long: 0, short: 0, carousel: 1 }, "carousels keep running on Tue");
 assert.deepEqual(quotaFor(WED), { long: 0, short: 0, carousel: 0 });
