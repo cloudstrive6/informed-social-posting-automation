@@ -1,0 +1,396 @@
+{
+  "id": "S1-feeling-weaker-on-stairs-or-carrying-gro",
+  "date": "2026-11-30",
+  "kind": "short",
+  "plan": {
+    "id": "S1",
+    "kind": "short",
+    "topic": "Feeling weaker on stairs or carrying groceries on tirzepatide: is it muscle loss? What the SURMOUNT-1 body-scan substudy showed about fat vs lean mass",
+    "angle": "Sentence 1: 'Groceries feeling heavier on tirzepatide? Here's what the trial's body scans showed.' Don't state the payoff as reassurance in the hook. Sentence 2: in the SURMOUNT-1 body-scan substudy (160 scanned: 124 on tirzepatide versus 36 on placebo plus counseling; adults with obesity, or overweight plus a weight-related condition, without diabetes; 72 weeks), about three-quarters of the weight lost was fat and about a quarter was lean mass, a split similar to placebo plus counseling. Then add: 'Lean mass did go down, and it isn't pure muscle. The scans measured body makeup, not strength.' Habits, untagged: protein at each meal unless your clinician has told you to limit it, and strength training started gently, if your clinician says it's OK. Untagged: 'Feeling weak, dizzy or unwell? Tell your prescriber. It can have other causes, like eating or drinking too little.' Then the fixed don't-stop line, 'Not personal advice, so ask your prescriber.', and the loop line. Copy the numbers word for word from L1's verified script, and if they differ from the paper, hold the Short. No hashtag beyond #tirzepatide. Watch-next: L1 once it's verified live, otherwise Strength Training.",
+    "working_title": "Tirzepatide: Feeling Weaker? Is It Muscle? #shorts",
+    "target_keyword": "tirzepatide muscle loss",
+    "trend_stage": "evergreen",
+    "why": "Spin-off of L1. It's a felt body moment, and it points viewers to the Myths long video. | fact-check: I checked the numbers against the SURMOUNT-1 body-composition paper (Diabetes Obes Metab 2025, PMC11965027). The DXA substudy scanned 160 people: 124 on tirzepatide and 36 on placebo. In both groups, about 75% of the weight lost was fat and about 25% was lean mass. At 72 weeks, mean changes were −33.9% fat mass and −10.9% lean mass with tirzepatide, versus −8.2% and −2.6% on placebo. 'Without diabetes' is correct for SURMOUNT-1. One framing risk: the substudy measured body composition, not strength or function. It can't tell a viewer that their feeling of weakness isn't muscle loss. Feeling weak can also come from eating less, dehydration or low blood sugar. So the hook must not suggest the weakness is 'just fat loss' or nothing to worry about. Lean mass still fell, by about 11% on average. Say that plainly and calmly, alongside 'lean mass isn't pure muscle'. The protein tip needs the kidney/clinician caveat, and the strength-training tip needs 'if your clinician says it's OK'.",
+    "pillar": "get-the-most"
+  },
+  "status": "ready",
+  "package": {
+    "title": "Heavier Groceries on Tirzepatide? What Body Scans Showed #shorts",
+    "description": "Heavier groceries on tirzepatide don't prove you lost mainly muscle. In SURMOUNT-1 body scans of adults with obesity, or overweight plus a weight-related condition, without diabetes, over 72 weeks, about 3/4 of the weight lost on tirzepatide was fat and about 1/4 was lean mass. These scans measured body makeup, not strength. Two habits to ask about: protein at each meal, unless your clinician has told you to limit it, and strength training, started gently, if your clinician says it is okay.\nFeeling weak, dizzy or unwell? Tell your prescriber. It can have other causes, like eating or drinking too little. Don't stop or change your medicine on your own.\n#tirzepatide\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "social": {
+      "youtube_short_title": "Heavier Groceries on Tirzepatide? What Body Scans Showed #shorts",
+      "youtube_short_description": "Heavier groceries on tirzepatide don't prove you lost mainly muscle. In SURMOUNT-1 body scans of adults with obesity, or overweight plus a weight-related condition, without diabetes, over 72 weeks, about 3/4 of the weight lost on tirzepatide was fat and about 1/4 was lean mass. These scans measured body makeup, not strength. Two habits to ask about: protein at each meal, unless your clinician has told you to limit it, and strength training, started gently, if your clinician says it is okay.\nFeeling weak, dizzy or unwell? Tell your prescriber. It can have other causes, like eating or drinking too little. Don't stop or change your medicine on your own.\n#tirzepatide\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+      "instagram_caption": "Heavier groceries on tirzepatide don't prove you lost mainly muscle.\n\nHere's what SURMOUNT-1 body scans showed in adults with obesity, or overweight plus a weight-related condition, without diabetes, over 72 weeks:\n• About 3/4 of the weight lost on tirzepatide was fat, about 1/4 lean mass\n• Lean mass dropped about 11% on average with tirzepatide vs about 3% with placebo plus counseling\n• Lean mass is not pure muscle. These scans measured body makeup, not strength\n\nTwo habits to ask about: protein at each meal, unless your clinician has told you to limit it, and strength training, started gently, if your clinician says it is okay.\n\nFeeling weak, dizzy or unwell? Tell your prescriber. It can have other causes, like eating or drinking too little. Don't stop or change your medicine on your own.\n\n#tirzepatide\n\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+      "tiktok_caption": "SURMOUNT-1 body scans in adults with obesity, or overweight plus a weight-related condition, without diabetes, over 72 weeks: about 3/4 of the weight lost on tirzepatide was fat, about 1/4 lean mass. Lean mass dropped about 11% on average with tirzepatide vs about 3% with placebo plus counseling. Feeling weak, dizzy or unwell? Tell your prescriber. It can have other causes, like eating or drinking too little. Don't stop or change your medicine on your own. #tirzepatide Not personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+      "facebook_caption": "Heavier groceries on tirzepatide don't prove you lost mainly muscle.\n\nIn the SURMOUNT-1 body-scan substudy of adults with obesity, or overweight plus a weight-related condition, without diabetes, followed for 72 weeks, about three-quarters of the weight lost on tirzepatide was fat, and about a quarter was lean mass. But lean mass did go down, by about 11% on average with tirzepatide, versus about 3% with placebo plus counseling. Lean mass is not pure muscle. These scans measured body makeup, not strength.\n\nTwo habits to ask about: protein at each meal, unless your clinician has told you to limit it, and strength training, started gently, if your clinician says it is okay.\n\nFeeling weak, dizzy or unwell? Tell your prescriber. It can have other causes, like eating or drinking too little. Don't stop or change your medicine on your own.\n\n#tirzepatide\n\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+      "threads_caption": "Heavier groceries on tirzepatide don't prove you lost mainly muscle. Feeling weak, dizzy or unwell? Tell your prescriber. It can have other causes. Don't stop or change your medicine on your own. Not personal advice. Talk to your doctor or prescriber about whether it's right for you."
+    },
+    "tags": [
+      "tirzepatide muscle loss"
+    ]
+  },
+  "media": {
+    "video": "S1-feeling-weaker-on-stairs-or-carrying-gro.mp4",
+    "duration": 66.145
+  },
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-11-30T13:00:00.000Z",
+      "status": "scheduled",
+      "attempts": 1,
+      "remote_id": "YOXWVdETpN0",
+      "url": "https://youtube.com/shorts/YOXWVdETpN0",
+      "published_at": "2026-11-30T13:00:00.000Z"
+    },
+    {
+      "platform": "instagram",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-11-30T13:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "tiktok",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-11-30T13:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "facebook",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-11-30T13:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-11-30T03:13:08.571Z",
+  "experiments": {
+    "short-length": "standard",
+    "hook-archetype": "negation"
+  },
+  "script": {
+    "working_title": "Tirzepatide: Feeling Weaker? Is It Muscle? #tirzepatide",
+    "target_keyword": "tirzepatide muscle loss",
+    "hook_pattern": "negation: \"Heavier groceries on tirzepatide do not prove you lost mainly muscle.\" (11 words). It corrects a belief with a hedge and does not promise reassurance. The scene 1 card keeps the hedge in two fixed lines: \"HEAVIER GROCERIES ON TIRZEPATIDE\" / \"DON'T PROVE YOU LOST MAINLY MUSCLE\". Sentence 2 gives the payoff: about three-quarters of the weight lost was fat. The loop line \"Remember:\" leads back into sentence 1.",
+    "scenes": [
+      {
+        "id": "s1",
+        "section": "Short",
+        "narration": "Heavier groceries on tirzepatide do not prove you lost mainly muscle.",
+        "on_screen_text": "HEAVIER GROCERIES ON TIRZEPATIDE DON'T PROVE YOU LOST MAINLY MUSCLE",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "worried woman lifting heavy grocery bags"
+        },
+        "retention_device": "Negation hook with a 'that's me' moment. Frame 0 shows the whole character, with neck and shoulders, straining a little with two bags. The hook card is already on screen. The card is pre-split into two fixed lines: \"HEAVIER GROCERIES ON TIRZEPATIDE\" / \"DON'T PROVE YOU LOST MAINLY MUSCLE\". Never auto-split it. Change shot every 2.5 s or less (bag close-up, then her face). TTS respelling: tirzepatide = 'tur-ZEP-uh-tide'.",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s2",
+        "section": "Short",
+        "narration": "If that worried you, trial body scans found about three-quarters of the weight lost on tirzepatide was fat. About a quarter was lean mass.",
+        "on_screen_text": "ABOUT 3/4 WAS FAT",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "3/4 fat",
+          "stat_label": "Share of weight lost at 72 weeks, tirzepatide (5, 10 and 15 mg pooled): about 3/4 fat, about 1/4 lean mass (placebo plus counseling: about the same split). Adults with obesity, or overweight plus a weight-related condition, without diabetes",
+          "stock_query": "body scan split fat lean",
+          "attribution": "SURMOUNT-1 body-scan (DXA) substudy, Diabetes Obes Metab 2025"
+        },
+        "retention_device": "The payoff comes in sentence 2. It names a feeling ('worried') and answers it with the data. The source goes on the card, not in the narration. Split shot: the scan silhouette first, then the pie filling to 3/4 versus 1/4. TTS: tirzepatide = 'tur-ZEP-uh-tide'.",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s3",
+        "section": "Short",
+        "narration": "Those adults, followed for seventy-two weeks, had obesity, or overweight plus a weight-related condition, without diabetes. Placebo plus counseling showed about that split too.",
+        "on_screen_text": "BOTH GROUPS: ABOUT 3/4 FAT",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "160 adults scanned (124 tirzepatide, 36 placebo plus counseling), 72 weeks: obesity, or overweight plus a weight-related condition, without diabetes",
+            "Both groups: about 3/4 of weight lost was fat"
+          ],
+          "stock_query": "two groups cartoon adults scanned",
+          "attribution": "SURMOUNT-1 DXA substudy"
+        },
+        "retention_device": "Gives the trial's scope and comparator in one pass, with two items only. Both groups are drawn as whole people side by side. Captions use the digits 72 and 160.",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s4",
+        "section": "Short",
+        "narration": "But lean mass did go down, by about eleven percent on average with tirzepatide. With placebo plus counseling, about three percent.",
+        "on_screen_text": "LEAN MASS: −11% TIRZEPATIDE VS −3% PLACEBO PLUS COUNSELING",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−11% vs −3%",
+          "stat_label": "Average lean mass change at 72 weeks: tirzepatide (5, 10 and 15 mg pooled) vs placebo plus counseling",
+          "stock_query": "two bars dipping, calm scientist",
+          "attribution": "SURMOUNT-1 DXA substudy, 72 weeks"
+        },
+        "retention_device": "A 'But' pivot re-hook at about 30 s that states the honest part plainly and calmly. One number per sentence. The caption shows both spoken numbers as digits, so a muted viewer sees the comparator. Split the card only by whole clause: \"LEAN MASS: −11% TIRZEPATIDE\" / \"VS −3% PLACEBO PLUS COUNSELING\". Speech-to-text check: 'eleven percent', 'three percent'.",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s5",
+        "section": "Short",
+        "narration": "Lean mass is not pure muscle. These scans measured body makeup, not strength.",
+        "on_screen_text": "BODY MAKEUP, NOT STRENGTH",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Lean mass = pure muscle",
+          "fact": "Lean mass is not pure muscle. The scans measured body makeup, not strength.",
+          "stock_query": "body scan beside dumbbell question",
+          "attribution": "SURMOUNT-1 DXA substudy"
+        },
+        "retention_device": "A myth-flip card that sets up the 'so what can I do' turn. It keeps the limit of the evidence clear, so feeling weaker is never brushed off.",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s6",
+        "section": "Short",
+        "narration": "Two habits to ask about: protein at each meal, unless your clinician has told you to limit it, and strength training, started gently, if your clinician says it is okay.",
+        "on_screen_text": "TWO HABITS TO ASK ABOUT",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Protein at each meal, unless your clinician has told you to limit it",
+            "Strength training, started gently, if your clinician says it's OK"
+          ],
+          "stock_query": "woman eating eggs, lifting light weights"
+        },
+        "retention_device": "Moves the viewer from worry to doing something. A 2-item list, each item with its own caveat. No source tag, because these are general habits.",
+        "source_ids": []
+      },
+      {
+        "id": "s7",
+        "section": "Short",
+        "narration": "Feeling weak, dizzy or unwell? Tell your prescriber. It can have other causes, like eating or drinking too little.",
+        "on_screen_text": "WEAK, DIZZY, UNWELL? TELL YOUR PRESCRIBER",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "man pausing on stairs, calling doctor"
+        },
+        "retention_device": "The caveat sits in the closing safety block, not mid-Short, and ends on something the viewer can do. No source tag.",
+        "source_ids": []
+      },
+      {
+        "id": "s8",
+        "section": "Short",
+        "narration": "Not personal advice, so ask your prescriber. Don't stop or change your medicine on your own. Remember:",
+        "on_screen_text": "NOT PERSONAL ADVICE, SO ASK YOUR PRESCRIBER. / DON'T STOP OR CHANGE YOUR MEDICINE ON YOUR OWN.",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "NOT PERSONAL ADVICE, SO ASK YOUR PRESCRIBER.",
+            "DON'T STOP OR CHANGE YOUR MEDICINE ON YOUR OWN."
+          ],
+          "stock_query": "calm woman carrying groceries home"
+        },
+        "retention_device": "Two fixed safety cards, shown one after the other: card 1 \"NOT PERSONAL ADVICE, SO ASK YOUR PRESCRIBER.\" while that line is spoken, then card 2 \"DON'T STOP OR CHANGE YOUR MEDICINE ON YOUR OWN.\" while the don't-stop line is spoken. Each card stays whole. Never auto-split them, and never drop card 2. 'Remember:' loops straight back into sentence 1 ('Heavier groceries on tirzepatide…') so a replay feels natural. Voice runs to the last word.",
+        "source_ids": []
+      }
+    ],
+    "sources": [
+      {
+        "id": "S1",
+        "title": "Body composition changes during weight reduction with tirzepatide in the SURMOUNT-1 study of adults with obesity or overweight",
+        "publisher": "Diabetes, Obesity and Metabolism (Wiley), via PubMed Central PMC11965027",
+        "year": "2025",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11965027/"
+      },
+      {
+        "id": "S2",
+        "title": "Tirzepatide Once Weekly for the Treatment of Obesity (SURMOUNT-1)",
+        "publisher": "New England Journal of Medicine (PMID 35658024)",
+        "year": "2022",
+        "url": "https://www.nejm.org/doi/full/10.1056/NEJMoa2206038"
+      }
+    ],
+    "cta": "Spoken close: the safety line \"Not personal advice, so ask your prescriber.\", then the don't-stop line, then \"Remember:\", which loops back into sentence 1. No subscribe line, no link and no full-video promise. Post notes (Exp G): Watch-next is the live Strength Training on GLP-1 long video. Switch it to Tirzepatide (Mounjaro) Myths (L1) only after L1 is verified live. The only hashtag is #tirzepatide. Word count, counted by hand: 159 (11+24+24+21+13+30+19+17), about 69 s. This revision changed only s8: its on-screen text now lists both fixed cards in order, and its retention note describes the change. The narration is unchanged."
+  },
+  "factcheck": {
+    "verdict": "PASS",
+    "summary": "The script is accurate and safe, and it can ship.\n\n**Numbers checked against S1 (Look et al., Diabetes Obes Metab 2025, PMC11965027):**\n- 160 adults had the body scans: 124 on tirzepatide (5, 10 and 15 mg pooled) and 36 on placebo.\n- Follow-up was 72 weeks. Participants were adults with obesity, or overweight plus a weight-related condition, without type 2 diabetes.\n- Lean mass fell by 10.9% on tirzepatide and 2.6% on placebo. The script's \"about 11%\" and \"about 3%\" are fair roundings.\n- Fat mass fell by 33.9% on tirzepatide and 8.2% on placebo.\n- In both groups, about 75% of the weight lost was fat and 25% was lean mass. That supports \"about three-quarters fat\" and \"both groups about that split\".\n\n**Second source:** S2 (NEJM 2022) was blocked on nejm.org, but I confirmed it through indexed copies: SURMOUNT-1, 72 weeks, tirzepatide 5, 10 or 15 mg versus placebo. The comparator is called \"placebo plus counseling\" every time.\n\n**Framing:** \"Lean mass is not pure muscle\" and \"these scans measured body makeup, not strength\" match the paper. It measured physical function only through a questionnaire, not a strength test, and the authors call for direct function tests. The hook carries a hedge, and the content delivers on the title.\n\n**Safety:**\n- The protein tip says to follow your clinician if you've been told to limit protein, which covers kidney disease.\n- Strength training is \"started gently\" and only \"if your clinician says it is okay\".\n- The weak, dizzy or unwell line sends viewers to their prescriber.\n- The fixed safety lines are present.\n- Not naming an emergency sign means the plain don't-stop line is correct.\n\n**Other checks:**\n- I recounted the words by hand: 159, which matches the logged count and is under 160.\n- There is no subscribe line, link or full-video promise, and the only hashtag is #tirzepatide.\n\n**One minor fix:** s8's on-screen text field lists only the first safety card, so the don't-stop card might be left out.",
+    "issues": [
+      {
+        "location": "s8",
+        "claim": "on_screen_text: \"NOT PERSONAL ADVICE, SO ASK YOUR PRESCRIBER.\"",
+        "problem": "The narration speaks the don't-stop line, but the on_screen_text field holds only the first card. The items list has both, so this is only a risk that the renderer drops the second card and a muted viewer never sees it.",
+        "severity": "minor",
+        "fix": "Show the two fixed cards in order, one after the other: \"NOT PERSONAL ADVICE, SO ASK YOUR PRESCRIBER.\" then \"DON'T STOP OR CHANGE YOUR MEDICINE ON YOUR OWN.\" Keep each card whole and never auto-split them."
+      }
+    ],
+    "verified_sources": [
+      {
+        "id": "S1",
+        "title": "Body composition changes during weight reduction with tirzepatide in the SURMOUNT-1 study of adults with obesity or overweight",
+        "publisher": "Diabetes, Obesity and Metabolism (Wiley), via PubMed Central",
+        "year": "2025",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11965027/"
+      },
+      {
+        "id": "S2",
+        "title": "Tirzepatide Once Weekly for the Treatment of Obesity (SURMOUNT-1)",
+        "publisher": "New England Journal of Medicine (PMID 35658024)",
+        "year": "2022",
+        "url": "https://www.nejm.org/doi/full/10.1056/NEJMoa2206038"
+      }
+    ]
+  },
+  "qa": {
+    "narrationWer": 0,
+    "voice": "chirp",
+    "elevenCredits": 0,
+    "visual": {
+      "rounds": 2,
+      "avgScore": 5.4,
+      "weakShots": 9,
+      "layoutIssues": 2,
+      "frameIssues": [],
+      "notes": [
+        "The 'body' character is an abstract skin-colored blob with floating eyes rather than a recognizable character — reads oddly/uncanny rather than cute.",
+        "Automated finding: the 'Muscle?' tag and shot 2's 'Body scan' tag overlap, meaning the previous tag isn't cleared before the cut.",
+        "Purple starfield/bokeh backdrop is used, which is banned on any beat.",
+        "Tag/caption bleed from shot 1 overlaps into this shot per the layout audit.",
+        "Same banned purple starfield/bokeh backdrop as shot 2.",
+        "Caption/tag overlap bleed from neighboring shots per the audit ('Fat ~3/4 / was lean mass.').",
+        "Stat card '3/4' and the lean/fat breakdown are clear and read well, but sit on the same banned starfield/bokeh purple backdrop.",
+        "Audit shows text overlap bleeding in from the neighboring obesity-cohort shot ('Those adults had obesity').",
+        "Automated finding shows the prior shot's caption/tag text overlapping this shot's 'THOSE ADULTS HAD OBESITY,' card.",
+        "Caption ends on a comma ('THOSE ADULTS HAD OBESITY,'), which should never happen outside the fixed safety cards.",
+        "Caption ends on a dash: 'LEAN MASS DID GO DOWN —', which is a banned card ending.",
+        "Caption ends on a comma: 'WITH PLACEBO PLUS COUNSELING,' which is a banned card ending.",
+        "Caption ends on the banned word 'ISN'T': 'NOW, LEAN MASS ISN'T' — cuts off mid-thought and is confusing on a 1-second read.",
+        "Purple starfield/bokeh backdrop again, which is banned.",
+        "Second frame's caption ends on the banned word 'YOUR': 'UNLESS YOUR CLINICIAN'."
+      ],
+      "layoutKinds": {
+        "on-hero": 1,
+        "overlap": 9
+      },
+      "pacingRevised": 0,
+      "pacing": {
+        "window": 10,
+        "changes": 8,
+        "maxGap": 2.13,
+        "ok": true,
+        "detail": "8 visual changes in the first 10 s, longest static stretch 2.13 s (limit 2.5 s, at least 4 changes)"
+      },
+      "captionCoverage": {
+        "words": 164,
+        "captioned": 157,
+        "wordShare": 0.957,
+        "speechSeconds": 49.33,
+        "timeShare": 0.948,
+        "timedShare": 0.988,
+        "longestGuess": 0.3
+      },
+      "frameZero": {
+        "texts": [
+          "HEAVIER GROCERIES ON TIRZEPATIDEDON'T PROVE YOU LOST MAINLY "
+        ],
+        "heroes": 2,
+        "heroHeight": 0.46,
+        "ok": true,
+        "detail": "frame 0: text \"HEAVIER GROCERIES ON TIRZEPATIDEDON'T PROVE YOU LOST MAINLY \", 2 character(s), tallest 46% of the height"
+      }
+    },
+    "audio": {
+      "musicGain": 0.523,
+      "sfxGain": 0.44,
+      "finalWer": 0,
+      "maskingDelta": 0,
+      "lufs": -15.5,
+      "soundNotes": "Music under speech (-13.5 rel) already sits in the target window, so left mostly alone; music during pauses was running hot (-6.9 rel, far above the ~-14 target) and since one global multiplier moves both together, I pulled it down modestly (0.8x) to tame the pauses without dropping speech-bed music below range — the pause swell will likely still read a bit loud and may need a composition-level fix (an arrangement that doesn't swell as much in gaps) rather than a mix-gain fix. SFX levels are already well distributed: speech-bed cues sit in -14/-20 and the few true-pause cues (i30/31, 47/48, 55/56) land right in the -8 to -9 reveal window, so no thinning was needed. Gave the opening headline swoosh a touch more presence for hook punch while staying under the speech ceiling."
+    },
+    "blocking": [],
+    "subtitles": {
+      "wer": 0,
+      "diffs": []
+    },
+    "beats": {
+      "verdict": "pass",
+      "summary": "beat sync PASS: plan 8/8 beats on time, audio shift 0.01 s, render 86% of beats cut on time",
+      "planOff": 0,
+      "audioShift": 0.01,
+      "renderHitRate": 0.86,
+      "flagged": []
+    },
+    "packaging": {
+      "verdict": "PASS",
+      "issues": [
+        {
+          "location": "youtube_short_title",
+          "claim": "Tirzepatide: Weaker on Stairs? What Body Scans Showed #shorts",
+          "problem": "Stairs never come up in the verified script. The hook is about heavier groceries. Also, \"Weaker\" points toward strength, but the script says the scans measured body makeup, not strength. It's honest as a question, but it should match the script's own hook.",
+          "severity": "minor",
+          "fix": "Heavier Groceries on Tirzepatide? What Body Scans Showed #shorts"
+        },
+        {
+          "location": "youtube_short_description",
+          "claim": "Feeling weaker on stairs or with groceries on tirzepatide? SURMOUNT-1 body-scan data breaks down fat vs. lean mass lost, and two habits worth asking your clinician about.",
+          "problem": "It opens with a question the script doesn't have, mentions stairs (not in the script) and leaves out the population and timeframe.",
+          "severity": "minor",
+          "fix": "Heavier groceries on tirzepatide don't prove you lost mainly muscle. In SURMOUNT-1 body scans of adults with obesity, or overweight plus a weight-related condition, without diabetes, over 72 weeks, about 3/4 of the weight lost on tirzepatide was fat and about 1/4 was lean mass. These scans measured body makeup, not strength. Two habits to ask about: protein at each meal, unless your clinician has told you to limit it, and strength training, started gently, if your clinician says it is okay."
+        },
+        {
+          "location": "facebook_caption, opening lines",
+          "claim": "Notice stairs or grocery bags feeling heavier on tirzepatide? That doesn't mean you mainly lost muscle.",
+          "problem": "It adds an opening question and stairs, neither of which is in the script. It also changes the hedge from \"don't prove\" to \"doesn't mean\", which is a slightly firmer claim.",
+          "severity": "minor",
+          "fix": "Heavier groceries on tirzepatide don't prove you lost mainly muscle."
+        },
+        {
+          "location": "facebook_caption, lean mass sentence",
+          "claim": "lean mass fell about 11% on average, versus about 3% with placebo plus counseling",
+          "problem": "The tirzepatide arm isn't named in this clause.",
+          "severity": "minor",
+          "fix": "But lean mass did go down, by about 11% on average with tirzepatide, versus about 3% with placebo plus counseling."
+        },
+        {
+          "location": "instagram_caption and facebook_caption",
+          "claim": "These scans measure body composition, not strength",
+          "problem": "The script's line \"Lean mass is not pure muscle\" is missing, and \"composition\" replaces the script's \"makeup\".",
+          "severity": "minor",
+          "fix": "Lean mass is not pure muscle. These scans measured body makeup, not strength."
+        },
+        {
+          "location": "tiktok_caption",
+          "claim": "SURMOUNT-1 body scans: about 3/4 of weight lost was fat, about 1/4 lean mass.",
+          "problem": "It drops \"on tirzepatide\", the population and the timeframe, and leaves out the lean-mass decrease, even though TikTok has room for all of them.",
+          "severity": "minor",
+          "fix": "SURMOUNT-1 body scans in adults with obesity, or overweight plus a weight-related condition, without diabetes, over 72 weeks: about 3/4 of the weight lost on tirzepatide was fat, about 1/4 lean mass. Lean mass dropped about 11% on average with tirzepatide vs about 3% with placebo plus counseling."
+        },
+        {
+          "location": "threads_caption",
+          "claim": "Scans: about 3/4 of weight lost was fat.",
+          "problem": "The drug isn't named in the stat, and the line \"It can have other causes, like eating or drinking too little\" is left out. At about 295 characters the caption is full, so cut the fact line rather than any safety line.",
+          "severity": "minor",
+          "fix": "Heavier groceries on tirzepatide don't prove you lost mainly muscle. Feeling weak, dizzy or unwell? Tell your prescriber. It can have other causes. Don't stop or change your medicine on your own. Not personal advice. Talk to your doctor or prescriber about whether it's right for you."
+        }
+      ]
+    }
+  },
+  "release_tag": "content-2026-11-30",
+  "archive_url": "b2://informed-lab-media/content/2026-11-30/S1-feeling-weaker-on-stairs-or-carrying-gro/"
+}

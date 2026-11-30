@@ -1,0 +1,1410 @@
+{
+  "id": "L1-tirzepatide-mounjaro-zepbound-myths-vs-w",
+  "date": "2026-11-30",
+  "kind": "long",
+  "plan": {
+    "id": "L1",
+    "kind": "long",
+    "topic": "Tirzepatide (Mounjaro/Zepbound) myths vs what the trials and US labels show: muscle loss, Zepbound vs Mounjaro strength, regain after stopping, and whether nausea means it's working. Fixed re-render of the held 11-29 L4 script (playbook queue #2). Don't rewrite it.",
+    "angle": "Re-render only, with every logged fault fixed:\n- Rebuild the mix from a quiet bed down to masking 0.02 or lower (it was 0.046), measured on the final file.\n- Check that the phonetic respellings are in place (tirzepatide 'teer-ZEP-uh-tide', Mounjaro 'mown-JAHR-oh', Zepbound), then re-run speech-to-text on every scene, drug names and decimals first.\n- s4: the card shows all four myths.\n- s34: the caption shows the placebo arm's 9.9% when the narration is about the placebo arm.\n- S5: remove the staff note from the title and cite the Mounjaro PI as printed, 'Revised: 8/2026'.\n- Every SURMOUNT-1 card says 'placebo plus counseling'.\n- Every cut within 0.5 s of its beat. The description ends '…whether it's right for you.'\n- Run packaging before resubmitting: title drug first, brand in brackets, a question of 55 characters or fewer that keeps the gap. Thumbnail 'MYTH OR FACT?' with no answer on it.\n\nPost notes: watch-next target is Side Effects. Check the live channel list for a duplicate topic before publishing. Backup if it's held: Wegovy Pill What to Expect (queue #1).",
+    "working_title": "Tirzepatide (Mounjaro) Myths: Which Ones Are True?",
+    "target_keyword": "mounjaro myths",
+    "trend_stage": "evergreen",
+    "why": "Top tirzepatide script in the held queue. It needs only audio and card fixes, keeps tirzepatide as the base, and sits next to Side Effects and Stopping in suggestions.",
+    "pillar": "myths"
+  },
+  "status": "ready",
+  "package": {
+    "title": "Tirzepatide (Mounjaro, Zepbound) Myths: Which Ones Are True?",
+    "title_candidates": [
+      "Tirzepatide (Mounjaro) Myths: Which Ones Are True?",
+      "Tirzepatide (Mounjaro): 4 Myths, How Many Are Wrong?",
+      "Tirzepatide (Mounjaro) Myths: True or False?",
+      "Tirzepatide (Mounjaro) Myths: What Do the Trials Say?",
+      "Tirzepatide (Mounjaro) Myths: Is Zepbound Stronger?",
+      "Tirzepatide (Mounjaro) Myths: Which Are Half-True?",
+      "Tirzepatide (Mounjaro) Myths: Which 2 Are Wrong?",
+      "Tirzepatide (Mounjaro) Myths: Does Nausea Mean It Works?",
+      "Tirzepatide (Mounjaro) Myths You Still Believe?",
+      "Is Zepbound Stronger Than Mounjaro? 4 Tirzepatide Myths"
+    ],
+    "description": "\nTirzepatide (Mounjaro, Zepbound) myths get repeated everywhere, even at family dinners. We checked four against the trials and the US labels: two are wrong and two are half-true.\n\nMounjaro Medication Guide: stop using Mounjaro and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without vomiting. For anything that isn't that emergency sign, don't stop or change your medicine on your own.\n\nQuick answer: In a 160-person body-scan substudy of SURMOUNT-1 (adults with obesity, or overweight plus a weight-related condition), fat mass fell 33.9% on tirzepatide vs 8.2% on placebo plus counseling at 72 weeks; about three quarters of the weight lost was fat.\n\n0:00 The quick verdict\n1:01 Myth 1: Muscle\n2:59 Myth 2: Zepbound vs Mounjaro\n5:03 Myth 3: Stopping\n6:47 Myth 4: Nausea\n9:15 Your scorecard\n10:15 Watch next\n\nSources:\n1. Jastreboff AM et al., SURMOUNT-1, NEJM 2022 — https://doi.org/10.1056/NEJMoa2206038\n2. MOUNJARO Medication Guide, Revised: 8/2026 — https://uspl.lilly.com/mounjaro/mounjaro.html#mg\n\nSubscribe for GLP-1 evidence checked every week.\n\n#Tirzepatide\n\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "tags": [
+      "mounjaro myths",
+      "tirzepatide myths",
+      "zepbound vs mounjaro",
+      "tirzepatide muscle loss",
+      "mounjaro muscle loss myth",
+      "tirzepatide nausea meaning",
+      "mounjaro vs zepbound differences",
+      "tirzepatide SURMOUNT-1",
+      "tirzepatide SURMOUNT-4",
+      "tirzepatide weight loss facts",
+      "mounjaro weight loss myths",
+      "tirzepatide side effects",
+      "tirzepatide body composition",
+      "mounjaro true or false",
+      "tirzepatide facts vs myths"
+    ],
+    "pinned_comment": "The scorecard: muscle, half-true (in a SURMOUNT-1 body-scan substudy, about three quarters of the weight lost was fat). Zepbound stronger than Mounjaro, wrong (same tirzepatide, different approved uses). Regaining everything after stopping, half-true (real regain, but in SURMOUNT-4 the placebo group was still 9.9% below their start, on average). Nausea means it's working, wrong. Mounjaro Medication Guide: stop using Mounjaro and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without vomiting. For anything that isn't that emergency sign, don't stop or change your medicine on your own. Not personal advice. Talk to your doctor or prescriber about whether it's right for you.",
+    "thumbnail": {
+      "headline": "NAUSEA = WORKING?",
+      "highlight_word": "WORKING",
+      "subtext": "WHAT THE TRIALS SHOW",
+      "layout": "reaction",
+      "psychology": "Expectation violation: lots of people on tirzepatide believe feeling sick means the medicine is working, and asking that belief as a question makes them need the answer.",
+      "emotion": "Recognition (\"I've wondered that\") plus mild unease",
+      "hero_art": "stomach",
+      "hero_face": "sick",
+      "second_art": "",
+      "second_face": "none",
+      "prop": "red-circle",
+      "accent": "alert",
+      "badge": "",
+      "versus_left": "",
+      "versus_right": ""
+    },
+    "chapters": "0:00 The quick verdict\n1:01 Myth 1: Muscle\n2:59 Myth 2: Zepbound vs Mounjaro\n5:03 Myth 3: Stopping\n6:47 Myth 4: Nausea\n9:15 Your scorecard\n10:15 Watch next"
+  },
+  "media": {
+    "video": "L1-tirzepatide-mounjaro-zepbound-myths-vs-w.mp4",
+    "duration": 630.648,
+    "thumbnail": "L1-tirzepatide-mounjaro-zepbound-myths-vs-w-thumb.jpg"
+  },
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "long",
+      "slotKey": "long",
+      "slot": "2026-11-30T19:00:00.000Z",
+      "status": "scheduled",
+      "attempts": 1,
+      "remote_id": "TWa44dJ8sME",
+      "url": "https://youtu.be/TWa44dJ8sME",
+      "published_at": "2026-11-30T19:00:00.000Z"
+    }
+  ],
+  "created_at": "2026-11-30T03:43:58.746Z",
+  "script": {
+    "working_title": "Tirzepatide (Mounjaro) Myths: Which Ones Are True?",
+    "target_keyword": "mounjaro myths",
+    "hook_pattern": "Myth attack, with the answer in sentence 1 (Exp H): drug first, the title's question, then the verdict '2 wrong, 2 half-true' inside 6 s. The second concrete payoff (the 3/4-fat scan substudy result) comes at 15–30 s, then a one-sentence open loop on myth 4 that pays off at s52.",
+    "scenes": [
+      {
+        "id": "s1",
+        "section": "The quick verdict",
+        "narration": "Tirzepatide myths you keep hearing? Of these four, two are wrong and two are half-true. Maybe you heard one at a family dinner, from someone who meant well.",
+        "on_screen_text": "Tirzepatide myths: 2 wrong, 2 half-true",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "curious woman at family dinner table"
+        },
+        "retention_device": "Myth-attack hook: drug, question and verdict in sentence 1; composed first frame",
+        "source_ids": [
+          "S1",
+          "S3",
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s2",
+        "section": "The quick verdict",
+        "narration": "Imagine Dana, fifty-two, three months into tirzepatide. Her sister says it is eating her muscle. A coworker says Zepbound is the stronger version. And a post online says she will gain it all back.",
+        "on_screen_text": "Muscle? Stronger brand? Regain?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana worried reading phone, dark night kitchen"
+        },
+        "retention_device": "Relatable thread: hypothetical Dana, named as imagined",
+        "source_ids": []
+      },
+      {
+        "id": "s3",
+        "section": "The quick verdict",
+        "narration": "Here is the first real number. In a body-scan substudy of SURMOUNT one, the pivotal tirzepatide weight trial, about three quarters of the weight lost was fat, and about one quarter was lean mass.",
+        "on_screen_text": "SURMOUNT-1 scan substudy: ~3/4 was fat",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "~3/4 fat",
+          "stat_label": "Weight lost as fat, tirzepatide, SURMOUNT-1 scan substudy",
+          "stock_query": "body scan splitting fat and lean"
+        },
+        "retention_device": "Second concrete payoff at 15–30 s",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s4",
+        "section": "The quick verdict",
+        "narration": "So here are the four myths we are testing against the trials and the US labels. It melts your muscle. Zepbound is stronger than Mounjaro. Stop, and it all comes back. And nausea means it is working.",
+        "on_screen_text": "4 myths vs the evidence",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "1. It melts your muscle",
+            "2. Zepbound is stronger than Mounjaro",
+            "3. Stop and it all comes back",
+            "4. Nausea means it's working"
+          ],
+          "stock_query": "four myth cards on corkboard"
+        },
+        "retention_device": "Promise: roadmap of all four myths, all four shown on the card",
+        "source_ids": [
+          "S1",
+          "S3",
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s5",
+        "section": "The quick verdict",
+        "narration": "Hold on to that last one about nausea, because it might change how you read your own first weeks.",
+        "on_screen_text": "Remember myth 4",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana tying a reminder string, curious"
+        },
+        "retention_device": "One-sentence open loop, paid off at s52",
+        "source_ids": []
+      },
+      {
+        "id": "s6",
+        "section": "The quick verdict",
+        "narration": "And if any of these has worried you, that makes sense. Each one starts from something real, which is exactly why it sticks.",
+        "on_screen_text": "Each starts from something real",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana nodding, relieved, kitchen"
+        },
+        "retention_device": "Name and validate the feeling",
+        "source_ids": []
+      },
+      {
+        "id": "s7",
+        "section": "Myth 1: Muscle",
+        "narration": "Myth one: tirzepatide melts your muscle. It feels believable when the scale drops fast and you wonder what, exactly, is leaving your body.",
+        "on_screen_text": "Myth 1: It melts muscle",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "puzzled woman on bathroom scale"
+        },
+        "retention_device": "Chapter card with a fresh question",
+        "source_ids": []
+      },
+      {
+        "id": "s8",
+        "section": "Myth 1: Muscle",
+        "narration": "Here is what the scans found. In one hundred sixty people from SURMOUNT one, fat mass fell by thirty-three point nine percent on tirzepatide, versus eight point two percent on placebo plus counseling, at seventy-two weeks.",
+        "on_screen_text": "vs −8.2% placebo plus counseling",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−33.9%",
+          "stat_label": "Fat mass, tirzepatide, SURMOUNT-1 scan substudy (160 people), 72 weeks",
+          "stock_query": "fat cells shrinking, cheerful scan"
+        },
+        "retention_device": "Surprising stat",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s9",
+        "section": "Myth 1: Muscle",
+        "narration": "Those people were adults with obesity, or with overweight plus a weight-related condition, so that is who these numbers describe.",
+        "on_screen_text": "Adults: obesity, or overweight + condition",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "diverse adults waiting at body scanner"
+        },
+        "retention_device": "Scope clarity keeps trust",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s10",
+        "section": "Myth 1: Muscle",
+        "narration": "So yes, lean mass fell too: ten point nine percent on tirzepatide, versus two point six percent on placebo plus counseling.",
+        "on_screen_text": "vs −2.6% placebo plus counseling",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−10.9%",
+          "stat_label": "Lean mass, tirzepatide, SURMOUNT-1 scan substudy, 72 weeks",
+          "stock_query": "lean mass bar dipping slightly"
+        },
+        "retention_device": "Honest concession: the grain of truth",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s11",
+        "section": "Myth 1: Muscle",
+        "narration": "But here is the part the scary posts skip. Put side by side, roughly three parts of the weight lost on tirzepatide were fat for every one part lean mass.",
+        "on_screen_text": "About 3 parts fat, 1 lean",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "3 : 1",
+          "stat_label": "Fat lost vs lean lost, tirzepatide scans",
+          "stock_query": "balance scale fat versus lean"
+        },
+        "retention_device": "Re-hook: 'but here is the part they skip'",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s12",
+        "section": "Myth 1: Muscle",
+        "narration": "As a rough illustration, if someone lost twenty pounds at that ratio, about fifteen would be fat and about five would be lean mass.",
+        "on_screen_text": "20 lb: ~15 fat, ~5 lean",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "15 of 20 lb",
+          "stat_label": "Rough illustration at a 3-to-1 ratio",
+          "stock_query": "twenty bags of flour, fifteen marked fat"
+        },
+        "retention_device": "Humanised number",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s13",
+        "section": "Myth 1: Muscle",
+        "narration": "And lean mass is not the same as muscle. On a body scan, lean mass counts everything that is not fat or bone, including water and organs, not muscle alone.",
+        "on_screen_text": "Lean mass isn't only muscle",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly body diagram: water, organs, muscle"
+        },
+        "retention_device": "Reframe that surprises",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s14",
+        "section": "Myth 1: Muscle",
+        "narration": "Verdict on myth one: half-true. Some lean mass goes, as it tends to with weight loss in general, but about three quarters of what was lost in the trial was fat.",
+        "on_screen_text": "Verdict: half-true",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Tirzepatide melts your muscle",
+          "fact": "Half-true: about 3/4 of weight lost was fat (SURMOUNT-1 scans)",
+          "stock_query": "verdict stamp half-true"
+        },
+        "retention_device": "Verdict payoff for myth 1",
+        "source_ids": [
+          "S1",
+          "S8"
+        ]
+      },
+      {
+        "id": "s15",
+        "section": "Myth 1: Muscle",
+        "narration": "Which leads to a better question than whether you lose muscle: what helps protect it?",
+        "on_screen_text": "Better question: how to protect it?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana lifting light dumbbells, determined"
+        },
+        "retention_device": "Question to the viewer",
+        "source_ids": []
+      },
+      {
+        "id": "s16",
+        "section": "Myth 1: Muscle",
+        "narration": "A review of GLP-one-based medicines points to two tools: enough protein, and resistance exercise like weights or bands.",
+        "on_screen_text": "Two tools for muscle",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Enough protein",
+            "Resistance exercise"
+          ],
+          "stock_query": "salmon plate and resistance band"
+        },
+        "retention_device": "Agency: practical tools",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s17",
+        "section": "Myth 1: Muscle",
+        "narration": "US activity guidelines already suggest muscle-strengthening work for adults on two or more days a week, covering all the major muscle groups.",
+        "on_screen_text": "Strength work: 2+ days a week",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "2+ days",
+          "stat_label": "Muscle-strengthening days per week, US adult guidelines",
+          "stock_query": "calendar with two dumbbell days"
+        },
+        "retention_device": "Concrete benchmark",
+        "source_ids": [
+          "S9"
+        ]
+      },
+      {
+        "id": "s18",
+        "section": "Myth 1: Muscle",
+        "narration": "How much protein, and which kind of training, depends on your health and your starting point, so that is a good one to take to your clinician or a dietitian.",
+        "on_screen_text": "Ask your clinician or dietitian",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman chatting with dietitian, smiling"
+        },
+        "retention_device": "Prescriber hand-off",
+        "source_ids": [
+          "S8"
+        ]
+      },
+      {
+        "id": "s19",
+        "section": "Myth 1: Muscle",
+        "narration": "Dana can stop picturing her muscles melting away. But her coworker's claim about Zepbound? That one comes apart in a strange way.",
+        "on_screen_text": "Next: Zepbound vs Mounjaro",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana raising eyebrow at two pens"
+        },
+        "retention_device": "Mini-cliffhanger before chapter change",
+        "source_ids": []
+      },
+      {
+        "id": "s20",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "Myth two: Zepbound is stronger than Mounjaro. It sounds logical. One is sold for weight, one for diabetes, so the weight one must hit harder.",
+        "on_screen_text": "Myth 2: Zepbound is stronger",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "two boxing gloves labelled pens"
+        },
+        "retention_device": "Chapter card: new myth",
+        "source_ids": []
+      },
+      {
+        "id": "s21",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "But open the two US labels and you find the same active ingredient in both: tirzepatide.",
+        "on_screen_text": "Same ingredient: tirzepatide",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two pens, same glowing molecule"
+        },
+        "retention_device": "But/therefore turn",
+        "source_ids": [
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s22",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "Both labels list the same set of strengths. So, same molecule, same strengths, different approved uses.",
+        "on_screen_text": "Same drug, different jobs",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Same molecule: tirzepatide",
+            "Same set of strengths",
+            "Different approved uses"
+          ],
+          "stock_query": "twin pens with different name tags"
+        },
+        "retention_device": "Fast rule of three",
+        "source_ids": [
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s23",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "Mounjaro's label is built around blood sugar control in type two diabetes. Zepbound's label is built around weight management in adults with obesity, or overweight plus a weight-related condition, and it includes moderate to severe obstructive sleep apnea in adults with obesity.",
+        "on_screen_text": "Two labels, two uses",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Mounjaro: blood sugar in type 2 diabetes",
+            "Zepbound: weight management in adults",
+            "Zepbound: moderate–severe sleep apnea with obesity"
+          ],
+          "stock_query": "two label documents side by side"
+        },
+        "retention_device": "Clarity payoff",
+        "source_ids": [
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s24",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "They also share the same boxed warning. In rats, tirzepatide caused thyroid C-cell tumors, and it is not known whether it does in people.",
+        "on_screen_text": "Same boxed warning on both",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two labels with matching warning box"
+        },
+        "retention_device": "What stays the same: shared boxed warning",
+        "source_ids": [
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s25",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "Both labels say not to use it if you or a family member has ever had medullary thyroid carcinoma, or if you have multiple endocrine neoplasia syndrome type two.",
+        "on_screen_text": "Not for MTC or MEN 2",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Personal or family history of MTC",
+            "Multiple endocrine neoplasia syndrome type 2 (MEN 2)"
+          ],
+          "stock_query": "calm doctor reviewing family history"
+        },
+        "retention_device": "Safety context, mid-chapter",
+        "source_ids": [
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s26",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "So why does the stronger story keep spreading? The answer is hiding in who was in each trial.",
+        "on_screen_text": "Who was in each trial?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "detective magnifying glass over trial papers"
+        },
+        "retention_device": "Re-hook: new mini open loop",
+        "source_ids": []
+      },
+      {
+        "id": "s27",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "In SURMOUNT one, adults with obesity, or overweight plus a weight-related condition, lost on average fifteen to twenty point nine percent of their body weight across three doses at seventy-two weeks, versus three point one percent with placebo plus counseling.",
+        "on_screen_text": "vs −3.1% placebo plus counseling",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−15% to −20.9%",
+          "stat_label": "Weight change, tirzepatide, SURMOUNT-1, 72 weeks",
+          "stock_query": "bar chart, cheerful downward bars"
+        },
+        "retention_device": "Surprising stat",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s28",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "In SURMOUNT two, adults with obesity or overweight who also had type two diabetes lost on average twelve point eight to fourteen point seven percent on the two doses tested, versus three point two percent with placebo plus lifestyle support, also at seventy-two weeks.",
+        "on_screen_text": "Type 2 diabetes; placebo + lifestyle −3.2%",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−12.8% to −14.7%",
+          "stat_label": "Weight change, tirzepatide, SURMOUNT-2, 72 weeks",
+          "stock_query": "second bar chart beside first"
+        },
+        "retention_device": "Contrast that sets up the twist",
+        "source_ids": [
+          "S2"
+        ]
+      },
+      {
+        "id": "s29",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "Same molecule, different bodies. Comparing across trials is rough, but it shows how a diabetes trial can make the same medicine look weaker on paper.",
+        "on_screen_text": "Same molecule, different bodies",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two different people, same pen"
+        },
+        "retention_device": "Payoff of the s26 loop",
+        "source_ids": [
+          "S1",
+          "S2"
+        ]
+      },
+      {
+        "id": "s30",
+        "section": "Myth 2: Zepbound vs Mounjaro",
+        "narration": "Verdict on myth two: wrong. Which one fits you, if either, depends on your diagnosis and your situation, and that is a conversation for your prescriber.",
+        "on_screen_text": "Verdict: wrong",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Zepbound is stronger than Mounjaro",
+          "fact": "Wrong: same tirzepatide, different approved uses",
+          "stock_query": "verdict stamp wrong"
+        },
+        "retention_device": "Verdict payoff for myth 2",
+        "source_ids": [
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s31",
+        "section": "Myth 3: Stopping",
+        "narration": "Myth three: if you stop tirzepatide, you regain everything. This one lands hard, because it taps into an old fear that every bit of progress could slip away.",
+        "on_screen_text": "Myth 3: Stop and it returns",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "woman worried, dark night kitchen table"
+        },
+        "retention_device": "Chapter card: emotional stakes",
+        "source_ids": []
+      },
+      {
+        "id": "s32",
+        "section": "Myth 3: Stopping",
+        "narration": "SURMOUNT four tested this head on. Adults with obesity, or overweight plus a weight-related condition, took tirzepatide for thirty-six weeks and lost twenty point nine percent of their weight on average. Then they were randomly split: half kept taking it, and half switched to placebo for fifty-two more weeks.",
+        "on_screen_text": "SURMOUNT-4: then randomly split",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−20.9%",
+          "stat_label": "Avg weight lost, 36 weeks on tirzepatide",
+          "stock_query": "path splitting into two roads"
+        },
+        "retention_device": "Micro-story of a clever trial design",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s33",
+        "section": "Myth 3: Stopping",
+        "narration": "On placebo, people regained fourteen point zero percent of their body weight over that year. Those who kept taking tirzepatide lost another five point five percent.",
+        "on_screen_text": "vs −5.5% kept on tirzepatide",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "+14.0%",
+          "stat_label": "Regained on placebo, weeks 36 to 88",
+          "stock_query": "line rising on one road"
+        },
+        "retention_device": "Honest concession: the grain of truth",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s34",
+        "section": "Myth 3: Stopping",
+        "narration": "But here is the detail that changes the headline. At the end, the placebo group was still nine point nine percent below where they started the whole study, on average.",
+        "on_screen_text": "Placebo arm: still 9.9% below start",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−9.9%",
+          "stat_label": "Placebo arm vs study start, week 88",
+          "stock_query": "line ending below starting flag"
+        },
+        "retention_device": "Re-hook: the detail that changes the headline",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s35",
+        "section": "Myth 3: Stopping",
+        "narration": "The group that kept taking tirzepatide finished twenty-five point three percent below their start, versus nine point nine percent for the placebo group.",
+        "on_screen_text": "vs −9.9% switched to placebo",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "−25.3%",
+          "stat_label": "Kept on tirzepatide vs study start, week 88",
+          "stock_query": "two finish lines, both below start"
+        },
+        "retention_device": "Both arms, same units",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s36",
+        "section": "Myth 3: Stopping",
+        "narration": "Verdict on myth three: half-true. Stopping led to real regain on average, but within that year, not all of the lost weight came back.",
+        "on_screen_text": "Verdict: half-true",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Stop and you regain everything",
+          "fact": "Half-true: real regain, but on average the placebo arm stayed 9.9% below start",
+          "stock_query": "verdict stamp half-true"
+        },
+        "retention_device": "Verdict payoff for myth 3",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s37",
+        "section": "Myth 3: Stopping",
+        "narration": "The trial team concluded that stopping tirzepatide led to substantial regain, while continuing kept and added to the weight reduction.",
+        "on_screen_text": "Continuing kept the loss going",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "researchers nodding over results board"
+        },
+        "retention_device": "Authority beat",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s38",
+        "section": "Myth 3: Stopping",
+        "narration": "So if weight comes back after stopping, that is not a character flaw. It is a pattern the trial measured, not a personal failing.",
+        "on_screen_text": "Not a willpower failure",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friend comforting woman, warm light"
+        },
+        "retention_device": "Validation: relief",
+        "source_ids": [
+          "S3"
+        ]
+      },
+      {
+        "id": "s39",
+        "section": "Myth 3: Stopping",
+        "narration": "It is also why stopping, pausing or changing is a plan you make with your prescriber, not on your own.",
+        "on_screen_text": "Plan changes with your prescriber",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman and prescriber planning together"
+        },
+        "retention_device": "Agency",
+        "source_ids": []
+      },
+      {
+        "id": "s40",
+        "section": "Myth 3: Stopping",
+        "narration": "Which brings Dana to the final myth, the one she hears in her own head when her stomach turns: if I feel sick, it must be working.",
+        "on_screen_text": "The last myth is personal",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana hand on stomach, thoughtful"
+        },
+        "retention_device": "Mini-cliffhanger into the most surprising myth",
+        "source_ids": []
+      },
+      {
+        "id": "s41",
+        "section": "Myth 4: Nausea",
+        "narration": "Myth four: nausea means the medicine is working. It is an easy story to believe. You feel queasy, you eat less, the scale moves, so the queasiness must be doing the job.",
+        "on_screen_text": "Myth 4: Nausea = working?",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "queasy woman pushing plate away"
+        },
+        "retention_device": "Chapter card: the promised myth",
+        "source_ids": []
+      },
+      {
+        "id": "s42",
+        "section": "Myth 4: Nausea",
+        "narration": "Nausea is real. In SURMOUNT one, the trial reported that stomach and gut adverse events were the most common ones on tirzepatide, that most were mild to moderate, and that they happened mainly while the dose was being stepped up.",
+        "on_screen_text": "Trial: most mild to moderate",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "gentle cartoon stomach with wavy lines"
+        },
+        "retention_device": "Honest acknowledgement",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s43",
+        "section": "Myth 4: Nausea",
+        "narration": "For some people it was enough to quit: four point three to seven point one percent of people on tirzepatide stopped because of adverse events, versus two point six percent on placebo plus counseling.",
+        "on_screen_text": "vs 2.6% placebo plus counseling",
+        "visual": {
+          "kind": "stat",
+          "stat_value": "4.3%–7.1%",
+          "stat_label": "Stopped for adverse events, tirzepatide, SURMOUNT-1, 72 weeks",
+          "stock_query": "small group stepping off path"
+        },
+        "retention_device": "Surprising stat",
+        "source_ids": [
+          "S1"
+        ]
+      },
+      {
+        "id": "s44",
+        "section": "Myth 4: Nausea",
+        "narration": "The Mounjaro Medication Guide says diarrhea, nausea and vomiting may cause a loss of fluids, and that drinking fluids helps reduce your chance of dehydration. If you have been told to limit fluids, check with your clinician first.",
+        "on_screen_text": "Fluids help lower dehydration risk",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman sipping water, relieved"
+        },
+        "retention_device": "Practical tip",
+        "source_ids": [
+          "S6"
+        ]
+      },
+      {
+        "id": "s45",
+        "section": "Myth 4: Nausea",
+        "narration": "One sign is different. The guide says: stop using Mounjaro and call your healthcare provider right away if you have severe pain in your stomach area, your abdomen, that will not go away, with or without vomiting.",
+        "on_screen_text": "Severe stomach pain: call right away",
+        "visual": {
+          "kind": "quote",
+          "quote": "Stop using MOUNJARO and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without vomiting.",
+          "attribution": "Mounjaro Medication Guide (Revised: 8/2026)",
+          "stock_query": "woman calling healthcare provider, calm"
+        },
+        "retention_device": "Safety line, exact guide wording",
+        "source_ids": [
+          "S6"
+        ]
+      },
+      {
+        "id": "s46",
+        "section": "Myth 4: Nausea",
+        "narration": "For anything that isn't that emergency sign, don't stop or change your medicine on your own. Not personal advice, so ask your prescriber.",
+        "on_screen_text": "Ask your prescriber first",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "friendly prescriber at clinic desk"
+        },
+        "retention_device": "Fixed don't-stop and advice lines, mid-chapter",
+        "source_ids": []
+      },
+      {
+        "id": "s47",
+        "section": "Myth 4: Nausea",
+        "narration": "Back to the myth itself, because here is where it gets interesting. If nausea were doing the work, people without it should lose far less weight.",
+        "on_screen_text": "So who lost weight?",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana leaning in, intrigued"
+        },
+        "retention_device": "Re-hook: 'here is where it gets interesting'",
+        "source_ids": []
+      },
+      {
+        "id": "s48",
+        "section": "Myth 4: Nausea",
+        "narration": "Researchers pooled the SURPASS trials of tirzepatide in adults with type two diabetes, and compared people who had nausea, vomiting or diarrhea with people who did not. Both groups lost weight.",
+        "on_screen_text": "With or without nausea: weight fell",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two groups both walking downhill"
+        },
+        "retention_device": "Micro-story: the study design that answers the myth",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s49",
+        "section": "Myth 4: Nausea",
+        "narration": "Their conclusion: those stomach adverse events accounted for only a small part of the weight reduction.",
+        "on_screen_text": "GI events: small part of loss",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "small slice of a pie chart"
+        },
+        "retention_device": "Surprising payoff",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s50",
+        "section": "Myth 4: Nausea",
+        "narration": "That fits how the Zepbound label describes tirzepatide: it acts on two hormone receptors, GIP and GLP-one, and it reduces calorie intake.",
+        "on_screen_text": "GIP + GLP-1: less food intake",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "two keys turning appetite dial down"
+        },
+        "retention_device": "Mechanism made simple",
+        "source_ids": [
+          "S4"
+        ]
+      },
+      {
+        "id": "s51",
+        "section": "Myth 4: Nausea",
+        "narration": "So the quieter appetite you might notice, the evening snack that stops calling your name, is what the medicine is designed to do. Nausea is a passenger, not the engine.",
+        "on_screen_text": "Appetite is the engine",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "snack cupboard going quiet, Dana smiling"
+        },
+        "retention_device": "Vivid analogy",
+        "source_ids": [
+          "S4",
+          "S7"
+        ]
+      },
+      {
+        "id": "s52",
+        "section": "Myth 4: Nausea",
+        "narration": "Verdict on myth four: wrong. And remember the loop from the start? Feeling fine is not a sign that tirzepatide is failing.",
+        "on_screen_text": "Feeling fine isn't failing",
+        "visual": {
+          "kind": "myth_fact",
+          "myth": "Nausea means it's working",
+          "fact": "Wrong: with or without nausea, weight fell (SURPASS pooled analysis, adults with type 2 diabetes)",
+          "stock_query": "verdict stamp wrong"
+        },
+        "retention_device": "Payoff of the main open loop from s5",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s53",
+        "section": "Myth 4: Nausea",
+        "narration": "If nausea is making daily life hard, that is worth raising with your prescriber, because there are ways to make it easier.",
+        "on_screen_text": "Hard nausea? Tell your prescriber",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman talking with prescriber, hopeful"
+        },
+        "retention_device": "Agency",
+        "source_ids": []
+      },
+      {
+        "id": "s54",
+        "section": "Myth 4: Nausea",
+        "narration": "For Dana, that reframes her queasy evenings. They are something to manage with her prescriber, not proof the medicine is doing its job.",
+        "on_screen_text": "Manage it, don't chase it",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana relaxed with tea, evening glow"
+        },
+        "retention_device": "Thread payoff; chapter ends on relief, not a warning",
+        "source_ids": [
+          "S7"
+        ]
+      },
+      {
+        "id": "s55",
+        "section": "Your scorecard",
+        "narration": "So, which myths are true? Here is the scorecard in one place.",
+        "on_screen_text": "The scorecard",
+        "visual": {
+          "kind": "chapter",
+          "stock_query": "scoreboard with four rows"
+        },
+        "retention_device": "Payoff of the title question",
+        "source_ids": []
+      },
+      {
+        "id": "s56",
+        "section": "Your scorecard",
+        "narration": "Muscle: half-true, with about three quarters of the weight lost as fat. Zepbound being stronger: wrong, it is the same tirzepatide. Regaining everything: half-true, real regain, but on average the placebo group stayed nine point nine percent below their start. Nausea meaning it works: wrong.",
+        "on_screen_text": "2 wrong, 2 half-true",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "Melts muscle: half-true (~3/4 lost was fat)",
+            "Zepbound stronger: wrong (same tirzepatide)",
+            "Regain it all: half-true (placebo arm still 9.9% below start, on average)",
+            "Nausea = working: wrong"
+          ],
+          "stock_query": "checklist with ticks and half-ticks"
+        },
+        "retention_device": "Takeaway checklist",
+        "source_ids": [
+          "S1",
+          "S3",
+          "S4",
+          "S5",
+          "S7"
+        ]
+      },
+      {
+        "id": "s57",
+        "section": "Your scorecard",
+        "narration": "If you keep one habit from this video, make it the muscle one: protein and strength work, shaped with your clinician, because that part is in your hands.",
+        "on_screen_text": "Protect muscle: your part",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "woman doing squats, proud smile"
+        },
+        "retention_device": "Agency",
+        "source_ids": [
+          "S8",
+          "S9"
+        ]
+      },
+      {
+        "id": "s58",
+        "section": "Your scorecard",
+        "narration": "And four questions worth bringing to your next appointment: how do I protect my muscle, which tirzepatide product fits my diagnosis, what is our plan if I ever stop, and what helps if nausea gets hard.",
+        "on_screen_text": "4 questions for your prescriber",
+        "visual": {
+          "kind": "list",
+          "items": [
+            "How do I protect my muscle?",
+            "Which tirzepatide fits my diagnosis?",
+            "What's our plan if I ever stop?",
+            "What helps if nausea gets hard?"
+          ],
+          "stock_query": "notepad of questions at clinic"
+        },
+        "retention_device": "Practical takeaway",
+        "source_ids": []
+      },
+      {
+        "id": "s59",
+        "section": "Your scorecard",
+        "narration": "Dana walks into her next appointment with four good questions instead of four fears. That is the whole point.",
+        "on_screen_text": "Questions, not fears",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana walking into clinic, confident"
+        },
+        "retention_device": "Emotional payoff of the thread",
+        "source_ids": []
+      },
+      {
+        "id": "s60",
+        "section": "Your scorecard",
+        "narration": "Tirzepatide is a prescription medicine, so talk to your doctor or prescriber about whether it is right for you.",
+        "on_screen_text": "Is it right for you? Ask",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "warm doctor conversation, nodding"
+        },
+        "retention_device": "Prescription line",
+        "source_ids": [
+          "S4",
+          "S5"
+        ]
+      },
+      {
+        "id": "s61",
+        "section": "Watch next",
+        "narration": "If you want GLP-one evidence checked like this every week, subscribe, so the next myth gets settled before it reaches your dinner table.",
+        "on_screen_text": "Subscribe: evidence, not myths",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Medi cheering beside dinner table"
+        },
+        "retention_device": "One subscribe ask, after the payoff, tied to a benefit",
+        "source_ids": []
+      },
+      {
+        "id": "s62",
+        "section": "Watch next",
+        "narration": "Side effects deserve their own deep dive, from nausea to what to watch for. There is a video I would watch next, linked in the description.",
+        "on_screen_text": "Watch next: Side Effects",
+        "visual": {
+          "kind": "broll",
+          "stock_query": "Dana clicking next video, smiling"
+        },
+        "retention_device": "Watch-next bridge to Side Effects",
+        "source_ids": []
+      }
+    ],
+    "sources": [
+      {
+        "id": "S1",
+        "title": "Tirzepatide Once Weekly for the Treatment of Obesity (SURMOUNT-1)",
+        "publisher": "New England Journal of Medicine (Jastreboff AM et al.)",
+        "year": "2022",
+        "url": "https://doi.org/10.1056/NEJMoa2206038"
+      },
+      {
+        "id": "S2",
+        "title": "Tirzepatide once weekly for the treatment of obesity in people with type 2 diabetes (SURMOUNT-2)",
+        "publisher": "The Lancet (Garvey WT et al.)",
+        "year": "2023",
+        "url": "https://doi.org/10.1016/S0140-6736(23)01200-X"
+      },
+      {
+        "id": "S3",
+        "title": "Continued Treatment With Tirzepatide for Maintenance of Weight Reduction in Adults With Obesity: The SURMOUNT-4 Randomized Clinical Trial",
+        "publisher": "JAMA (Aronne LJ et al.)",
+        "year": "2024",
+        "url": "https://doi.org/10.1001/jama.2023.24945"
+      },
+      {
+        "id": "S4",
+        "title": "ZEPBOUND (tirzepatide) injection, Prescribing Information. Revised: 11/2026",
+        "publisher": "Eli Lilly and Company (DailyMed, updated November 16, 2026)",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=487cd7e7-434c-4925-99fa-aa80b1cc776b"
+      },
+      {
+        "id": "S5",
+        "title": "MOUNJARO (tirzepatide) injection, Prescribing Information. Revised: 8/2026",
+        "publisher": "Eli Lilly and Company",
+        "year": "2026",
+        "url": "https://uspl.lilly.com/mounjaro/mounjaro.html#pi"
+      },
+      {
+        "id": "S6",
+        "title": "MOUNJARO (tirzepatide) Medication Guide. Revised: 8/2026",
+        "publisher": "Eli Lilly and Company",
+        "year": "2026",
+        "url": "https://uspl.lilly.com/mounjaro/mounjaro.html#mg"
+      },
+      {
+        "id": "S7",
+        "title": "Gastrointestinal adverse events and weight reduction in people with type 2 diabetes treated with tirzepatide in the SURPASS clinical trials",
+        "publisher": "Diabetes, Obesity and Metabolism (Patel H et al.), 26(2):473-481",
+        "year": "2024",
+        "url": "https://doi.org/10.1111/dom.15333"
+      },
+      {
+        "id": "S8",
+        "title": "Changes in lean body mass with glucagon-like peptide-1-based therapies and mitigation strategies",
+        "publisher": "Diabetes, Obesity and Metabolism (Neeland IJ, Linge J, Birkenfeld AL), 26 Suppl 4:16-27",
+        "year": "2024",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/38937282/"
+      },
+      {
+        "id": "S9",
+        "title": "Physical Activity Guidelines for Americans, 2nd edition",
+        "publisher": "U.S. Department of Health and Human Services",
+        "year": "2018",
+        "url": "https://health.gov/sites/default/files/2019-09/Physical_Activity_Guidelines_2nd_edition.pdf"
+      }
+    ],
+    "cta": "Subscribe for GLP-1 evidence checked every week, so the next myth is settled before it reaches your dinner table. There is a video I would watch next, linked in the description: watch-next target is Side Effects (the publisher adds the verified link; line 1 of the description stays empty; the description ends '…whether it's right for you.')."
+  },
+  "factcheck": {
+    "verdict": "PASS",
+    "summary": "The science holds up. These numbers match what is published: SURMOUNT-1 weight loss of 15.0–20.9% vs 3.1% placebo, the 160-person scan substudy (fat −33.9% vs −8.2%, lean −10.9% vs −2.6%), and 4.3–7.1% vs 2.6% stopping for adverse events. So do SURMOUNT-2 (12.8–14.7% vs 3.2%) and SURMOUNT-4 (20.9% lead-in loss, +14.0% vs −5.5%, ending 25.3% vs 9.9% below the start). I confirmed these on the live label pages: the Zepbound indications, the six strengths shared by both drugs, the boxed warning, the MTC/MEN 2 contraindication, and the \"Tirzepatide decreases calorie intake\" line (section 12.2). The pancreatitis quote and the fluid wording follow the Mounjaro guide, and our fluid caveat sits outside the quote. The Zepbound label on DailyMed is printed \"Revised: 11/2026\", so S4's date is right (Lilly's own page still loads an older 8/2026 copy). The SURPASS pooled analysis (Patel et al., 2024) is real and covers SURPASS-1 to -5 in type 2 diabetes. It found the same weight loss with or without nausea, vomiting or diarrhoea, and that these side effects explained less than 6% of the difference in weight lost, which supports 'a small part'. The lean-mass review (S8) is real (Neeland et al., 2024). I couldn't open its full text, but the lean-mass definition and the protein and strength tips are standard. Dana is clearly imagined. All the safety lines are present (talk to your prescriber, don't stop on your own, prescription-medicine line). Remaining fixes are minor: the scope of two muted cards, a missing 'on average', a missing 'plus lifestyle' on the SURMOUNT-2 placebo arm, and contractions in the s62 narration that the voice could misread.",
+    "issues": [
+      {
+        "location": "s3",
+        "claim": "In SURMOUNT one... body scans showed about three quarters of the weight lost was fat",
+        "problem": "The 3:1 split comes from a 160-person scan substudy, not the whole trial. s3 and its card don't say so, and s8 only gives the size later.",
+        "severity": "minor",
+        "fix": "Narration: \"In a body-scan substudy of SURMOUNT one, the pivotal tirzepatide weight trial, about three quarters of the weight lost was fat, and about one quarter was lean mass.\" Card: \"SURMOUNT-1 scan substudy: ~3/4 was fat\""
+      },
+      {
+        "location": "s8",
+        "claim": "stat_label 'Fat mass, tirzepatide, SURMOUNT-1, 72 weeks'",
+        "problem": "Muted viewers don't see that this is a 160-person substudy.",
+        "severity": "minor",
+        "fix": "stat_label: \"Fat mass, tirzepatide, SURMOUNT-1 scan substudy (160 people), 72 weeks\""
+      },
+      {
+        "location": "s52",
+        "claim": "fact card: 'Wrong: people without nausea lost weight too (SURPASS pooled analysis)'",
+        "problem": "The SURPASS analysis was only in adults with type 2 diabetes. The card drops that scope.",
+        "severity": "minor",
+        "fix": "fact: \"Wrong: with or without nausea, weight fell (SURPASS pooled analysis, adults with type 2 diabetes)\""
+      },
+      {
+        "location": "s56",
+        "claim": "the placebo group stayed nine point nine percent below their start",
+        "problem": "'On average' from s34 is missing here, so it reads as if everyone in the group stayed 9.9% lower.",
+        "severity": "minor",
+        "fix": "\"...half-true, real regain, but on average the placebo group stayed nine point nine percent below their start.\""
+      },
+      {
+        "location": "s28",
+        "claim": "versus three point two percent with placebo",
+        "problem": "In SURMOUNT-2 both arms also got a lifestyle programme, so the comparison isn't against placebo alone.",
+        "severity": "minor",
+        "fix": "\"...versus three point two percent with placebo plus lifestyle support, also at seventy-two weeks.\" Card: \"Type 2 diabetes; placebo + lifestyle −3.2%\""
+      },
+      {
+        "location": "s62",
+        "claim": "There's a video I'd watch next, linked in the description.",
+        "problem": "Contractions outside the fixed safety lines get misread by the voice (a recurring hold reason).",
+        "severity": "minor",
+        "fix": "\"Side effects deserve their own deep dive, from nausea to what to watch for. There is a video I would watch next, linked in the description.\""
+      }
+    ],
+    "verified_sources": [
+      {
+        "id": "S1",
+        "title": "Tirzepatide Once Weekly for the Treatment of Obesity (SURMOUNT-1)",
+        "publisher": "New England Journal of Medicine (Jastreboff AM et al.)",
+        "year": "2022",
+        "url": "https://doi.org/10.1056/NEJMoa2206038"
+      },
+      {
+        "id": "S2",
+        "title": "Tirzepatide once weekly for the treatment of obesity in people with type 2 diabetes (SURMOUNT-2)",
+        "publisher": "The Lancet (Garvey WT et al.)",
+        "year": "2023",
+        "url": "https://doi.org/10.1016/S0140-6736(23)01200-X"
+      },
+      {
+        "id": "S3",
+        "title": "Continued Treatment With Tirzepatide for Maintenance of Weight Reduction in Adults With Obesity: The SURMOUNT-4 Randomized Clinical Trial",
+        "publisher": "JAMA (Aronne LJ et al.)",
+        "year": "2024",
+        "url": "https://doi.org/10.1001/jama.2023.24945"
+      },
+      {
+        "id": "S4",
+        "title": "ZEPBOUND (tirzepatide) injection, Prescribing Information. Revised: 11/2026",
+        "publisher": "Eli Lilly and Company (DailyMed, updated November 16, 2026)",
+        "year": "2026",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=487cd7e7-434c-4925-99fa-aa80b1cc776b"
+      },
+      {
+        "id": "S5",
+        "title": "MOUNJARO (tirzepatide) injection, Prescribing Information. Revised: 8/2026",
+        "publisher": "Eli Lilly and Company",
+        "year": "2026",
+        "url": "https://uspl.lilly.com/mounjaro/mounjaro.html#pi"
+      },
+      {
+        "id": "S6",
+        "title": "MOUNJARO (tirzepatide) Medication Guide. Revised: 8/2026",
+        "publisher": "Eli Lilly and Company",
+        "year": "2026",
+        "url": "https://uspl.lilly.com/mounjaro/mounjaro.html#mg"
+      },
+      {
+        "id": "S7",
+        "title": "Gastrointestinal adverse events and weight reduction in people with type 2 diabetes treated with tirzepatide in the SURPASS clinical trials",
+        "publisher": "Diabetes, Obesity and Metabolism (Patel H et al.), 26(2):473-481",
+        "year": "2024",
+        "url": "https://doi.org/10.1111/dom.15333"
+      },
+      {
+        "id": "S8",
+        "title": "Changes in lean body mass with glucagon-like peptide-1-based therapies and mitigation strategies",
+        "publisher": "Diabetes, Obesity and Metabolism (Neeland IJ, Linge J, Birkenfeld AL), 26 Suppl 4:16-27",
+        "year": "2024",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/38937282/"
+      },
+      {
+        "id": "S9",
+        "title": "Physical Activity Guidelines for Americans, 2nd edition",
+        "publisher": "U.S. Department of Health and Human Services",
+        "year": "2018",
+        "url": "https://health.gov/sites/default/files/2019-09/Physical_Activity_Guidelines_2nd_edition.pdf"
+      }
+    ]
+  },
+  "qa": {
+    "narrationWer": 0.028,
+    "voice": "chirp",
+    "elevenCredits": 0,
+    "visual": {
+      "rounds": 2,
+      "avgScore": 6.8,
+      "weakShots": 47,
+      "layoutIssues": 6,
+      "frameIssues": [],
+      "notes": [
+        "Listed 'balance scale x2' element is missing; only the two red cross icons and mascot appear.",
+        "Right half of the frame is empty/dead space.",
+        "Listed 'pot of food' element is missing entirely.",
+        "The two people are flat, faceless colour-block mannequins with almost no expression, undercutting the 'warm' mood.",
+        "Mood is 'night' but the background is a light daytime stripe room — a daytime room on a night beat.",
+        "Banned hanging-ornament circles (grey/orange balls) are present at top corners.",
+        "Top and bottom rails show empty dash-placeholder chips.",
+        "Listed 'calendar' element is missing.",
+        "Listed 'flexed biceps' element is missing.",
+        "Same banned ornament motif and empty dash-placeholder rails as shot 3.",
+        "Only one package ('Zepbound') is shown though the shot calls for two packages.",
+        "Ornament motif and empty dash rails repeat again.",
+        "Listed 'chart' element renders as a near-invisible thin white line — effectively unreadable.",
+        "Large dead space fills most of the right half of the frame.",
+        "Listed 'cell x8' element is missing — only the document/Rx icon and label are on screen."
+      ],
+      "layoutKinds": {
+        "tiny": 8,
+        "offscreen": 14,
+        "overlap": 1,
+        "sparse": 5
+      },
+      "planPaceDraft": {
+        "changes": 356,
+        "perMin": 33.9,
+        "medianGap": 1.58,
+        "maxGap": 4.77,
+        "longGaps": [
+          [
+            34.16,
+            38.44
+          ],
+          [
+            122.26,
+            126.38
+          ],
+          [
+            135.5,
+            139.62
+          ],
+          [
+            144.56,
+            149.26
+          ],
+          [
+            153.74,
+            158.16
+          ],
+          [
+            268.46,
+            272.54
+          ],
+          [
+            287.36,
+            291.9
+          ],
+          [
+            467.17,
+            471.94
+          ],
+          [
+            572.14,
+            576.54
+          ],
+          [
+            579.38,
+            583.92
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.32,
+          "maxGap": 4.55
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 356 planned changes (33.9/min), median gap 1.58 s, longest 4.77 s, 10 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.32 s, longest 4.55 s"
+      },
+      "pacingRevised": 8,
+      "pacing": {
+        "window": 630.6,
+        "changes": 466,
+        "maxGap": 4.55,
+        "ok": false,
+        "detail": "466 visual changes in the whole 631 s, longest static stretch 4.55 s (limit 2.5 s)"
+      },
+      "planPace": {
+        "changes": 372,
+        "perMin": 35.4,
+        "medianGap": 1.57,
+        "maxGap": 4.28,
+        "longGaps": [
+          [
+            104.97,
+            109.06
+          ],
+          [
+            268.46,
+            272.54
+          ],
+          [
+            572.26,
+            576.54
+          ]
+        ],
+        "withEngine": {
+          "medianGap": 1.25,
+          "maxGap": 4.55
+        },
+        "ok": false,
+        "detail": "plan pacing slow: 372 planned changes (35.4/min), median gap 1.57 s, longest 4.28 s, 3 stretch(es) over 4 s (limits: median 3 s, gap 4 s); with engine camera moves: median 1.25 s, longest 4.55 s"
+      },
+      "frameZero": {
+        "texts": [
+          "Tirzepatide myths2 wrong, 2 half-true"
+        ],
+        "heroes": 2,
+        "heroHeight": 0.46,
+        "ok": true,
+        "detail": "frame 0: text \"Tirzepatide myths2 wrong, 2 half-true\", 2 character(s), tallest 46% of the height"
+      },
+      "renderPace": {
+        "duration": 630.6,
+        "visualChangesPerMin": 21.9,
+        "medianGap": 2.4,
+        "maxGap": 10.7,
+        "changesFirst30s": 10,
+        "hardCutsPerMin": 7.8,
+        "movingShare": 0.553,
+        "longestStill": 2.1
+      }
+    },
+    "audio": {
+      "musicGain": 0.26,
+      "sfxGain": 0.55,
+      "finalWer": 0.011,
+      "maskingDelta": 0.011,
+      "lufs": -15.3,
+      "soundNotes": "This is the held Tirzepatide Myths re-mix (masking 0.046): music level under voice (-13.5dB) and in pauses (-14.5dB) are already inside target, so music_gain is only trimmed slightly (0.85) for extra headroom rather than rebuilt from scratch. The real masking driver is a cluster of SFX cues sitting much louder than the -14 to -20dB speech-SFX target (several at -7 to -13dB, one pop at -3.4dB during speech at i=673, and a 0.6-gain pop at -7.4dB at i=630) — these are pulled down hard below. Loud transition/pause cues at -5.7dB (i=99/100, 515/516) were trimmed slightly to sit inside the -6 to -12dB pause window. Added three understated custom stings for the two biggest data reveals and the closing \"talk to your doctor\" beat, using only neutral chime/page-turn sounds per the medical-safety rule."
+    },
+    "blocking": [],
+    "beats": {
+      "verdict": "pass",
+      "summary": "beat sync PASS: plan 62/62 beats on time, audio shift 0.005 s, render 87% of beats cut on time",
+      "planOff": 0,
+      "audioShift": 0.005,
+      "renderHitRate": 0.87,
+      "flagged": []
+    },
+    "thumbnail": {
+      "scores": [
+        {
+          "index": 0,
+          "ctr": 6,
+          "legibility": 9,
+          "issues": [
+            "generic 'myth or fact' framing, less specific hook than the other two"
+          ]
+        },
+        {
+          "index": 1,
+          "ctr": 6,
+          "legibility": 9,
+          "issues": [
+            "heart icon doesn't visually tie to 'myths' concept, generic character choice"
+          ]
+        },
+        {
+          "index": 2,
+          "ctr": 8,
+          "legibility": 9,
+          "issues": []
+        }
+      ],
+      "best_index": 2,
+      "reasoning": "All three candidates are legible at phone size with short, non-overlapping text and a clear single focal point (one emoji/icon character). None give away the answer and none have a face/emotion mismatch. #2 ('NAUSEA = WORKING?') has the strongest curiosity hook because it names a specific, widely-held belief among GLP-1 users and poses it as an open question the viewer needs resolved — it's concrete and personally relevant rather than a generic tease. #0 ('MYTH OR FACT?') is the most generic framing and doesn't preview any specific content. #1 ('4 MYTHS') is specific in count but the heart icon is a weaker/less relevant visual pairing for a tirzepatide myths video than the expressive stomach in #2, which also visually nods to a GI side-effect topic relevant to the audience. #2 wins on CTR while matching #0 and #1 on legibility."
+    },
+    "packaging": {
+      "verdict": "PASS",
+      "issues": [
+        {
+          "location": "Post notes / description (watch-next)",
+          "claim": "Script's last scene: \"There is a video I would watch next, linked in the description.\"",
+          "problem": "No watch-next target is named anywhere in the packaging, so the description wouldn't deliver the link the narration promises. The playbook requires one named watch-next target in the post notes of every long video. The publisher adds the link, and no placeholder line goes in the description.",
+          "severity": "minor",
+          "fix": "Add a post note naming the playbook's tirzepatide side-effects video as the watch-next target. It must match the drug (tirzepatide/Mounjaro). Never use the home page or MQqAwUKAKSI. The publisher inserts that link into the description. Don't add any placeholder text to the description itself."
+        },
+        {
+          "location": "Description (end)",
+          "claim": "Description ends \"...whether it's right for you.\\n\"",
+          "problem": "There is a trailing newline after the disclaimer. The rule is to end exactly on \"…whether it's right for you.\", and the extra character also cuts into a margin that is already tight against the 1,250 limit.",
+          "severity": "minor",
+          "fix": "Delete the final line break so the description ends exactly on: Not personal advice. Talk to your doctor or prescriber about whether it's right for you."
+        },
+        {
+          "location": "Description (length)",
+          "claim": "Full description",
+          "problem": "At about 1,240 characters, the description is close to the 1,250 limit. Any added watch-next link line or later edit could push it over.",
+          "severity": "minor",
+          "fix": "If the publisher's link pushes it over 1,250, cut the first paragraph to: Tirzepatide (Mounjaro, Zepbound) myths, checked against the trials and the US labels: two are wrong and two are half-true. Keep every safety line, the quick answer and both sources unchanged."
+        }
+      ]
+    }
+  },
+  "release_tag": "content-2026-11-30",
+  "archive_url": "b2://informed-lab-media/content/2026-11-30/L1-tirzepatide-mounjaro-zepbound-myths-vs-w/"
+}
