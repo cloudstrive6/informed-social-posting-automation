@@ -5,7 +5,7 @@ import { config } from "../src/lib/config.js";
 import { loadItems, type ContentItem } from "../src/lib/items.js";
 import { deleteAndRepost } from "../src/publish/repost.js";
 import { canProduce, formatOf, isPaused } from "../src/lib/pause.js";
-import { nothingToMake, planReplacementLong, planReplacementShort, quotaFor } from "../src/plan/planDay.js";
+import { nothingToMake, quotaFor } from "../src/plan/planDay.js";
 
 const TUE = "2026-12-01", WED = "2026-12-02";
 const before = config.paused;
@@ -38,8 +38,8 @@ assert.deepEqual(quotaFor(TUE), { long: 0, short: 0, carousel: 1 }, "carousels k
 assert.deepEqual(quotaFor(WED), { long: 0, short: 0, carousel: 0 });
 assert.equal(nothingToMake(TUE), false);
 assert.equal(nothingToMake(WED), true);
-await assert.rejects(planReplacementLong(WED), /paused/);
-await assert.rejects(planReplacementShort(WED), /paused/);
+// Replacements are checked in pause-e2e.ts. Never call the planner here: if its check were missing, it would run real
+// Claude agents with this machine's login (it happened on 2026-12-01, during mutation testing).
 
 // a missing, empty or damaged pause never un-pauses anything
 for (const bad of [undefined, null, {}, [], "off", { formats: "flat-vector" }, { formats: [1] }, { formats: [], approvedFormats: "flat-vector" }]) {

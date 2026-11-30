@@ -1,8 +1,8 @@
 /**
  * Paused formats, end to end: npx tsx scripts/pause-e2e.ts
  * Runs the REAL commands (publish-now, publish with the watchdog, youtube-replace, facebook-repost, remake, plan and
- * trailer-publish) as separate processes in a temporary folder. They get fake keys, no .env and no gh, and every network
- * request is blocked and recorded. Each paused case must make no request and change no item. Its control runs with the
+ * trailer-publish) as separate processes in a temporary folder. They get fake keys, no .env, no gh and no Claude login. Every
+ * request they make is blocked and recorded, and any process they start gets a dead proxy. Each paused case must make no request and change no item. Its control runs with the
  * format allowed and must make a request, which proves the test would notice one.
  */
 import assert from "node:assert/strict";
@@ -53,6 +53,8 @@ function run(args: string[], paused: unknown, it?: object) {
   if (it) writeFileSync(file, JSON.stringify(it, null, 2));
   const log = join(dir, "requests.txt"), out = join(dir, "github-output.txt");
   writeFileSync(log, ""); writeFileSync(out, "");
+  const home = join(dir, "home"), DEAD = "http://127.0.0.1:9";
+  mkdirSync(home);
   const keys = Object.fromEntries(["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN", "META_PAGE_ACCESS_TOKEN", "META_PAGE_ID", "META_IG_USER_ID", "POSTFORME_API_KEY", "THREADS_ACCESS_TOKEN", "THREADS_USER_ID"].map(k => [k, "fake"]));
   keys.GITHUB_REPOSITORY = "example/example"; // only used to build a made-up download address
   const final = join(dir, "out", DAY, "X1-test", "final");
@@ -61,7 +63,10 @@ function run(args: string[], paused: unknown, it?: object) {
   const r = spawnSync(process.execPath, ["--import", TSX, "--import", pathToFileURL(PRELOAD).href, join(REPO, "src", "cli.ts"), ...args], {
     cwd: dir, encoding: "utf8", timeout: 120_000,
     // nothing from this machine: no .env, no gh, no real keys
-    env: { PATH: dirname(process.execPath), SystemRoot: process.env.SystemRoot, TEMP: dir, TMP: dir, TMPDIR: dir, FAKE_LOG: log, GITHUB_OUTPUT: out, WATCHDOG_DRY: "1", ...keys } as NodeJS.ProcessEnv,
+    env: { PATH: dirname(process.execPath), SystemRoot: process.env.SystemRoot, TEMP: dir, TMP: dir, TMPDIR: dir, FAKE_LOG: log, GITHUB_OUTPUT: out, WATCHDOG_DRY: "1",
+      // a Claude agent would be its own process, which the blocked fetch can't stop: no login or profile, and a dead proxy
+      HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, XDG_CONFIG_HOME: home, CLAUDE_CONFIG_DIR: home,
+      HTTPS_PROXY: DEAD, HTTP_PROXY: DEAD, ALL_PROXY: DEAD, NO_PROXY: "", ...keys } as NodeJS.ProcessEnv,
   });
   assert.equal(r.error, undefined, String(r.error));
   return {
