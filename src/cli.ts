@@ -111,15 +111,14 @@ const commands: Record<string, () => Promise<unknown>> = {
   "youtube-replace": async () => {
     const { itemPath, saveItem } = await import("./lib/items.js");
     const { cleanDescription, deleteVideo } = await import("./publish/youtube.js");
+    const { deleteAndRepost } = await import("./publish/repost.js");
     const [d, id] = rest[0].split("/");
-    const item = readJson<ContentItem>(itemPath(d, id));
-    const yt = item.posts.find(p => p.platform === "youtube");
-    if (!yt) throw new Error("item has no YouTube post");
-    if (yt.remote_id) { await deleteVideo(yt.remote_id); log.info(`deleted old YouTube video ${yt.remote_id}`); }
-    item.package.description = cleanDescription(item.package.description ?? "");
-    Object.assign(yt, { status: "pending", attempts: 0, remote_id: undefined, url: undefined, published_at: undefined, slot: new Date().toISOString() });
-    saveItem(item);
-    await publishNow(rest[0], ["youtube"]);
+    await deleteAndRepost(rest[0], "youtube", {
+      load: () => readJson<ContentItem>(itemPath(d, id)), save: saveItem, remove: deleteVideo,
+      prepare: item => { item.package.description = cleanDescription(item.package.description ?? ""); },
+      reset: () => ({ status: "pending", attempts: 0, remote_id: undefined, url: undefined, published_at: undefined, slot: new Date().toISOString() }),
+      publish: () => publishNow(rest[0], ["youtube"]),
+    });
   },
   // youtube-playlists <date>/<item-id> [...]: put each item's uploaded YouTube video in exactly its playlists
   // (adds where missing, removes it from our playlists it no longer belongs in, e.g. after a topic-focus change)
@@ -159,14 +158,13 @@ const commands: Record<string, () => Promise<unknown>> = {
   "facebook-repost": async () => {
     const { itemPath, saveItem } = await import("./lib/items.js");
     const { deleteFacebookPost } = await import("./publish/meta.js");
+    const { deleteAndRepost } = await import("./publish/repost.js");
     const [d, id] = rest[0].split("/");
-    const item = readJson<ContentItem>(itemPath(d, id));
-    const fb = item.posts.find(p => p.platform === "facebook");
-    if (!fb) throw new Error("item has no Facebook post");
-    if (fb.remote_id) { await deleteFacebookPost(fb.remote_id); log.info(`deleted Facebook post ${fb.remote_id}`); }
-    Object.assign(fb, { status: "pending", attempts: 0, remote_id: undefined, url: undefined, published_at: undefined, error: undefined });
-    saveItem(item);
-    await publishNow(rest[0], ["facebook"]);
+    await deleteAndRepost(rest[0], "facebook", {
+      load: () => readJson<ContentItem>(itemPath(d, id)), save: saveItem, remove: deleteFacebookPost,
+      reset: () => ({ status: "pending", attempts: 0, remote_id: undefined, url: undefined, published_at: undefined, error: undefined }),
+      publish: () => publishNow(rest[0], ["facebook"]),
+    });
   },
   // remake <date>/<item-id>: re-voice and re-render a published Short or long video from its approved script with
   // the current voice and visual engine. Output: out/remake/<id>/final/<same file name>, plus a QA summary.

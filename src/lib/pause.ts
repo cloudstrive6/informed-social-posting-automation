@@ -1,10 +1,24 @@
 /**
- * Paused formats (config.paused.formats). One switch that planning, replacements, the publisher and the watchdog all
+ * Paused formats (config.paused). One check that planning, replacements, the publisher, repairs and the watchdog all
  * obey, so nothing "fixes" a pause the owner asked for. Tested in scripts/pause-selftest.ts.
+ *
+ * It fails closed:
+ * - A missing or damaged `paused` block pauses everything.
+ * - A Short or long video runs only if its format is in paused.approvedFormats and not in paused.formats, even when
+ *   paused.formats is empty. Blank, misspelled or unexpected formats are never approved.
+ * - A carousel can only be slides with carousel posts. Anything else labelled "carousel" (a video file, a Short, Reel
+ *   or long post) is paused, because posting follows each post's platform and format, not the item's kind.
+ * To un-pause flat-vector, the owner moves it from paused.formats to paused.approvedFormats. Never put a format here
+ * that has its own publisher (flat-space): this pipeline would post it without that publisher's checks.
  */
 import { config } from "./config.js";
 
 export type Kind = "long" | "short" | "carousel";
+export interface PauseItem {
+  kind: Kind; format?: string;
+  posts?: { format: string }[];
+  media?: { video?: string };
+}
 
 /** The original HyperFrames "Flat vector health explainer" made every Short and long video without a format field. */
 export const formatOf = (i: { kind: Kind; format?: string }): string => {
@@ -12,22 +26,28 @@ export const formatOf = (i: { kind: Kind; format?: string }): string => {
   return f || (i.kind === "carousel" ? "carousel" : "flat-vector");
 };
 
-/**
- * True when the owner has paused this item: never post it, schedule it or make it public.
- * While any pause is in force this fails closed. Besides the paused formats themselves, every item whose format is
- * not exactly "carousel" (on a carousel) or in paused.approvedFormats is paused too, so a blank, misspelled or
- * unexpected format can never slip past. A pause that is damaged (not a list of formats) pauses everything.
- */
-export const isPaused = (i: { kind: Kind; format?: string }): boolean => {
-  const p = config.paused;
-  if (p === undefined) return false;
-  if (!p || !Array.isArray(p.formats)) return true;
-  if (!p.formats.length) return false;
+const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every(s => typeof s === "string");
+const CAROUSEL_POSTS = ["carousel", "post"];
+
+/** True when this item must not be posted, scheduled, made public, deleted and reposted, planned or replaced. */
+export const isPaused = (i: PauseItem): boolean => {
+  const p = config.paused as unknown as { formats?: unknown; approvedFormats?: unknown } | null | undefined;
+  if (!p || typeof p !== "object" || !strings(p.formats)) return true;
+  const approved = p.approvedFormats === undefined ? [] : p.approvedFormats;
+  if (!strings(approved)) return true;
   const f = formatOf(i);
   if (p.formats.includes(f)) return true;
-  if (i.kind === "carousel") return f !== "carousel";
-  return !(Array.isArray(p.approvedFormats) && p.approvedFormats.includes(f));
+  if (i.kind === "carousel") {
+    return f !== "carousel" || !!i.media?.video
+      || (i.posts !== undefined && (!Array.isArray(i.posts) || i.posts.some(t => !CAROUSEL_POSTS.includes(t?.format))));
+  }
+  return !approved.includes(f);
 };
 
 /** Today's pipeline can only make the flat vector format (and carousels), so this says whether it may make this kind. */
 export const canProduce = (kind: Kind): boolean => !isPaused({ kind });
+
+/** Call before any change that can't be undone (deleting a live post, for example). */
+export function assertNotPaused(item: PauseItem, ref: string) {
+  if (isPaused(item)) throw new Error(`${ref} is paused, so nothing was changed: ${config.paused?.reason ?? "the pause setting is missing or damaged"}`);
+}

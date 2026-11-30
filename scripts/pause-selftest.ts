@@ -1,6 +1,9 @@
 /** Paused formats: npx tsx scripts/pause-selftest.ts (no network, no writes). */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { config } from "../src/lib/config.js";
+import { loadItems, type ContentItem } from "../src/lib/items.js";
+import { deleteAndRepost } from "../src/publish/repost.js";
 import { canProduce, formatOf, isPaused } from "../src/lib/pause.js";
 import { nothingToMake, planReplacementLong, planReplacementShort, quotaFor } from "../src/plan/planDay.js";
 
@@ -29,11 +32,6 @@ assert.equal(isPaused({ kind: "short", format: "flat-vector" }), true);
 config.paused.approvedFormats = ["flat-space", "flat-vector"];
 assert.equal(isPaused({ kind: "short" }), true, "a paused format stays paused even if it is also listed as approved");
 config.paused.approvedFormats = [];
-for (const bad of [null, {}, { formats: "flat-vector" }]) {
-  config.paused = bad as never;
-  assert.equal(isPaused({ kind: "short", format: "flat-space" }), true, "a damaged pause pauses everything");
-  assert.equal(isPaused({ kind: "carousel" }), true);
-}
 config.paused = { formats: ["flat-vector"], since: "2026-12-01", reason: "test" };
 assert.equal(canProduce("short"), false);
 assert.deepEqual(quotaFor(TUE), { long: 0, short: 0, carousel: 1 }, "carousels keep running on Tue");
@@ -43,9 +41,65 @@ assert.equal(nothingToMake(WED), true);
 await assert.rejects(planReplacementLong(WED), /paused/);
 await assert.rejects(planReplacementShort(WED), /paused/);
 
-config.paused = undefined;
+// a missing, empty or damaged pause never un-pauses anything
+for (const bad of [undefined, null, {}, [], "off", { formats: "flat-vector" }, { formats: [1] }, { formats: [], approvedFormats: "flat-vector" }]) {
+  config.paused = bad as never;
+  for (const kind of ["short", "long", "carousel"] as const) assert.equal(isPaused({ kind }), true, `${JSON.stringify(bad)} ${kind}`);
+  assert.equal(nothingToMake(TUE), true);
+}
+config.paused = { formats: [], since: "", reason: "test" };
+assert.equal(isPaused({ kind: "short" }), true, "an empty list approves nothing");
+assert.equal(isPaused({ kind: "long", format: "anything" }), true);
+assert.equal(isPaused({ kind: "carousel" }), false);
+
+// the owner's un-pause
+config.paused = { formats: [], approvedFormats: ["flat-vector"], since: "", reason: "test" };
 assert.equal(isPaused({ kind: "short" }), false);
+assert.equal(isPaused({ kind: "short", format: "flat-space" }), true);
 assert.deepEqual(quotaFor(WED), { long: config.cadence.longPerDay, short: config.cadence.shortPerDay, carousel: 0 });
+
+// a carousel is slides and carousel posts only
+config.paused = { formats: ["flat-vector"], approvedFormats: [], since: "", reason: "test" };
+const post = (format: string) => ({ format });
+assert.equal(isPaused({ kind: "carousel", posts: [post("carousel"), post("post")], media: {} }), false);
+for (const f of ["short", "reel", "long", "", "Carousel"]) assert.equal(isPaused({ kind: "carousel", posts: [post("carousel"), post(f)] }), true, `carousel with a ${JSON.stringify(f)} post`);
+assert.equal(isPaused({ kind: "carousel", posts: [null] as never }), true);
+assert.equal(isPaused({ kind: "carousel", posts: {} as never }), true);
+assert.equal(isPaused({ kind: "carousel", posts: [post("carousel")], media: { video: "x.mp4" } }), true, "a video can't hide in a carousel");
+
+// every real carousel still passes, and every real Short and long video is paused
+const real = loadItems();
+const n = { carousel: 0, video: 0 };
+for (const item of real) {
+  if (item.kind === "carousel") { n.carousel++; assert.equal(isPaused(item), false, `${item.date}/${item.id}`); }
+  else { n.video++; assert.equal(isPaused(item), true, `${item.date}/${item.id}`); }
+}
+assert.ok(n.carousel > 0 && n.video > 0, "real items were checked");
+
+// repairs: a paused item is never deleted, changed, saved or posted; an allowed one runs in order, once
+async function repair(kind: "short" | "carousel", platform: "youtube" | "facebook") {
+  const calls: string[] = [];
+  const item = { id: "X", date: "2026-11-01", kind, media: {}, package: {}, posts: [{ platform, format: kind === "short" ? "short" : "post", status: "published", remote_id: "live", attempts: 1 }] } as unknown as ContentItem;
+  const saved = JSON.stringify(item);
+  const run = deleteAndRepost("2026-11-01/X", platform, {
+    load: () => item, save: () => { calls.push("save"); }, remove: async id => { calls.push(`delete ${id}`); },
+    prepare: () => { calls.push("prepare"); }, reset: () => ({ status: "pending", remote_id: undefined }), publish: async () => { calls.push("publish"); },
+  });
+  return { run, calls, same: () => JSON.stringify(item) === saved };
+}
+for (const platform of ["youtube", "facebook"] as const) {
+  const a = await repair("short", platform);
+  await assert.rejects(a.run, /paused/);
+  assert.deepEqual(a.calls, [], `${platform}: nothing is deleted or saved`);
+  assert.equal(a.same(), true, `${platform}: the item is unchanged`);
+}
+const b = await repair("carousel", "facebook");
+await b.run;
+assert.deepEqual(b.calls, ["delete live", "prepare", "save", "publish"]);
+// both commands use the checked path, and nothing else in the CLI deletes a live post
+const cli = readFileSync("src/cli.ts", "utf8");
+assert.equal((cli.match(/await deleteAndRepost\(/g) ?? []).length, 2);
+assert.equal(/await delete(Video|FacebookPost)\(/.test(cli), false);
 
 config.paused = before;
 console.log("pause-selftest: all checks passed");
