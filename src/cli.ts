@@ -10,6 +10,7 @@ import { planDay, planReplacementLong, planReplacementShort } from "./plan/planD
 import { produceCarousel } from "./produce/carousel.js";
 import { produceLong } from "./produce/long.js";
 import { produceShort } from "./produce/short.js";
+import { assertContentDate, assertPieceId } from "./plan/pieceIds.js";
 import { finalizeDay, publishDue, publishNow } from "./publish/publisher.js";
 import { reportFailure, syncReviews } from "./review/issues.js";
 import { notify, pollTelegram } from "./notify/telegram.js";
@@ -62,7 +63,10 @@ async function doctor() {
 const commands: Record<string, () => Promise<unknown>> = {
   radar: () => runRadar(),
   plan: () => (rest.includes("--replace-long") ? planReplacementLong(date) : rest.includes("--replace-short") ? planReplacementShort(date) : planDay(date)),
-  produce: () => produce(rest[0], rest[1]),
+  produce: async () => {
+    assertPieceId(rest[1]); assertContentDate(date);
+    return produce(rest[0], rest[1]);
+  },
   finalize: () => finalizeDay(date),
   publish: async () => {
     // ops watchdog (every ~10 min): keeps production and posting moving, calls in the Ops Engineer for new problems

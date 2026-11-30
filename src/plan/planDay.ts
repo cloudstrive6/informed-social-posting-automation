@@ -8,6 +8,7 @@ import { readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { pickShortReplacementSlot } from "../ops/shortReplacement.js";
 import { slotTime } from "../lib/time.js";
+import { assertPieceId, assignIds, mergeReplacements } from "./pieceIds.js";
 import { DayPlan, planSchema, Radar, TopicScreen, topicScreenSchema } from "../lib/schemas.js";
 
 export interface CoveredTopic { date: string; kind: string; topic: string; angle: string; title?: string }
@@ -49,6 +50,8 @@ export async function planDay(date: string): Promise<DayPlan> {
     input: { date, quota, pillars: (config.youtube?.playlists ?? []).map(p => ({ pillar: p.pillar, playlist: p.title })), radar_generated_at: radar.at, radar: radar.candidates.filter(c => c.safety !== "reject"), recently_covered: covered },
   });
 
+  assignIds(plan.pieces); // the strategist's own ids are never used
+
   // Fact-checker screens topics before any production money/time is spent. Rejected slots get re-planned once.
   for (let round = 0; round < 2; round++) {
     const screen = await runAgent<TopicScreen>({
@@ -79,8 +82,7 @@ export async function planDay(date: string): Promise<DayPlan> {
         recently_covered: covered,
       },
     });
-    const repl = new Map(replacement.pieces.map(p => [p.id, p]));
-    plan.pieces = plan.pieces.map(p => repl.get(p.id) ?? p);
+    plan.pieces = mergeReplacements(plan.pieces, rejected, replacement.pieces);
   }
 
   // enforce the quota: no carousel on non-carousel days even if the strategist planned one
@@ -95,8 +97,9 @@ export async function planDay(date: string): Promise<DayPlan> {
   return plan;
 }
 
-/** Expose ids to GitHub Actions as job matrices. */
-function emitMatrix(plan: DayPlan) {
+/** Expose ids to GitHub Actions as job matrices. Refuses the whole plan if any id isn't one the code makes. */
+export function emitMatrix(plan: DayPlan) {
+  for (const p of plan.pieces) assertPieceId(p.id);
   const out = process.env.GITHUB_OUTPUT;
   const ids = (k: string) => JSON.stringify(plan.pieces.filter(p => p.kind === k).map(p => p.id));
   const lines = `long=${ids("long")}\nshort=${ids("short")}\ncarousel=${ids("carousel")}\n`;

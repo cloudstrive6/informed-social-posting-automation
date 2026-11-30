@@ -73,10 +73,13 @@ jobs:
           REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
       - id: plan
+        env:
+          INPUT_DATE: ${{ inputs.date }}
         run: |
-          D="${{ inputs.date }}"
+          D="$INPUT_DATE"
           # content date: tomorrow when started in the evening (anything within 6 h of midnight counts as tomorrow)
           if [ -z "$D" ]; then D=$(TZ=$(jq -r .audience.timezone config/channel.json) date -d "+6 hours" +%F); fi
+          if ! [[ "$D" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "The content date must look like 2026-12-01."; exit 1; fi
           echo "date=$D" >> "$GITHUB_OUTPUT"
           # duplicate guard for scheduled (and backup) starts: one production run per day
           if [ "${{ github.event_name }}" = "schedule" ]; then
@@ -134,7 +137,10 @@ jobs:
         with: { name: plan, path: data/ }
       - uses: ./.github/actions/setup
         with: { media: "true" }
-      - run: npx tsx src/cli.ts produce long ${{ matrix.id }} --date "${{ needs.plan.outputs.date }}"
+      - run: npx tsx src/cli.ts produce long "$PIECE_ID" --date "$CONTENT_DATE"
+        env: # values reach the command as variables, never as text inside it
+          PIECE_ID: ${{ matrix.id }}
+          CONTENT_DATE: ${{ needs.plan.outputs.date }}
       # anchor file keeps "out/" as the artifact root so the <date>/<id>/ structure survives
       - if: always()
         run: mkdir -p out && touch out/_root
@@ -164,7 +170,10 @@ jobs:
         with: { name: plan, path: data/ }
       - uses: ./.github/actions/setup
         with: { media: "true" }
-      - run: npx tsx src/cli.ts produce short ${{ matrix.id }} --date "${{ needs.plan.outputs.date }}"
+      - run: npx tsx src/cli.ts produce short "$PIECE_ID" --date "$CONTENT_DATE"
+        env: # values reach the command as variables, never as text inside it
+          PIECE_ID: ${{ matrix.id }}
+          CONTENT_DATE: ${{ needs.plan.outputs.date }}
       # anchor file keeps "out/" as the artifact root so the <date>/<id>/ structure survives
       - if: always()
         run: mkdir -p out && touch out/_root
@@ -194,7 +203,10 @@ jobs:
         with: { name: plan, path: data/ }
       - uses: ./.github/actions/setup
         with: { media: "true" }
-      - run: npx tsx src/cli.ts produce carousel ${{ matrix.id }} --date "${{ needs.plan.outputs.date }}"
+      - run: npx tsx src/cli.ts produce carousel "$PIECE_ID" --date "$CONTENT_DATE"
+        env: # values reach the command as variables, never as text inside it
+          PIECE_ID: ${{ matrix.id }}
+          CONTENT_DATE: ${{ needs.plan.outputs.date }}
       # anchor file keeps "out/" as the artifact root so the <date>/<id>/ structure survives
       - if: always()
         run: mkdir -p out && touch out/_root
