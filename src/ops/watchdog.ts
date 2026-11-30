@@ -12,7 +12,7 @@ import { config, DATA } from "../lib/config.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { loadItems, saveItem, type ContentItem, type PostTarget } from "../lib/items.js";
 import { log } from "../lib/log.js";
-import { canProduce, isPaused } from "../lib/pause.js";
+import { canProduce, isPaused, pauseDamaged } from "../lib/pause.js";
 import { nothingToMake } from "../plan/planDay.js";
 import { addDays, localDate, slotTime } from "../lib/time.js";
 import { MAX_SHORT_REPLACEMENTS_PER_DAY, pickShortReplacementSlot } from "./shortReplacement.js";
@@ -78,6 +78,9 @@ export async function watchdog(force = false) {
     }
   };
 
+  if (pauseDamaged() && once("pause-damaged", 24)) {
+    await notify("⚠️ The pause setting (<code>paused</code> in config/channel.json) is missing or damaged, so everything is paused, carousels too. The owner needs to fix it.");
+  }
   const checks: [string, () => Promise<void>][] = [
     ["production", () => checkProduction(once, escalate, notify)],
     ["posts", () => checkPosts(once, escalate, notify)],

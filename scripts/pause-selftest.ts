@@ -60,12 +60,22 @@ assert.deepEqual(quotaFor(WED), { long: config.cadence.longPerDay, short: config
 
 // a carousel is slides and carousel posts only
 config.paused = { formats: ["flat-vector"], approvedFormats: [], since: "", reason: "test" };
-const post = (format: string) => ({ format });
-assert.equal(isPaused({ kind: "carousel", posts: [post("carousel"), post("post")], media: {} }), false);
-for (const f of ["short", "reel", "long", "", "Carousel"]) assert.equal(isPaused({ kind: "carousel", posts: [post("carousel"), post(f)] }), true, `carousel with a ${JSON.stringify(f)} post`);
+const post = (pair: string) => ({ platform: pair.split(":")[0], format: pair.split(":")[1] });
+const good = ["instagram:carousel", "tiktok:carousel", "threads:carousel", "facebook:post"].map(post);
+assert.equal(isPaused({ kind: "carousel", posts: good, media: {} }), false);
+assert.equal(isPaused({ kind: "carousel", posts: good, media: { slides: ["a.jpg", "b.PNG"] }, image_urls: ["https://x/a.jpeg?v=1", "https://x/b.webp"] }), false);
+for (const pair of ["youtube:short", "youtube:long", "youtube:post", "youtube:carousel", "instagram:reel", "instagram:post", "facebook:reel", "facebook:carousel", "tiktok:short", "tiktok:post", "threads:post", "YouTube:post", ":", "x:carousel"]) {
+  assert.equal(isPaused({ kind: "carousel", posts: [...good, post(pair)] }), true, `carousel with ${pair}`);
+}
+for (const bad of ["a.mp4", "a.jpg.mp4", "a", "", "a.mp4?x=.jpg", "a.mp4#.jpg"]) {
+  assert.equal(isPaused({ kind: "carousel", posts: good, media: { slides: ["a.jpg", bad] } }), true, `slide ${bad}`);
+  assert.equal(isPaused({ kind: "carousel", posts: good, image_urls: [`https://x/${bad}`] }), true, `url ${bad}`);
+}
+assert.equal(isPaused({ kind: "carousel", posts: good, image_urls: "a.jpg" as never }), true);
 assert.equal(isPaused({ kind: "carousel", posts: [null] as never }), true);
 assert.equal(isPaused({ kind: "carousel", posts: {} as never }), true);
-assert.equal(isPaused({ kind: "carousel", posts: [post("carousel")], media: { video: "x.mp4" } }), true, "a video can't hide in a carousel");
+assert.equal(isPaused({ kind: "carousel", posts: [post("instagram:carousel")], media: { video: "x.mp4" } }), true, "a video can't hide in a carousel");
+assert.equal(isPaused({ kind: "carousel", posts: good, media: { video: "x.mp4" } }), true);
 
 // every real carousel still passes, and every real Short and long video is paused
 const real = loadItems();

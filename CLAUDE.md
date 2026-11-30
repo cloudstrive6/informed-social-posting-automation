@@ -39,10 +39,12 @@ until they say otherwise. The switch is `paused.formats` in `config/channel.json
 the publisher and the watchdog all check it through `src/lib/pause.ts`. Carousels are a different format and keep running
 on Tue and Fri. An empty production day is expected, not a fault. The pause fails
 closed: a Short or long video runs only if its format is in `paused.approvedFormats` (empty now) and not in
-`paused.formats`; a missing or damaged `paused` block pauses everything, carousels too; and a "carousel" with a video or
-a Short, Reel or long post is paused. Repairs that delete a live post check the pause first. **Never add `flat-space` to
+`paused.formats`; a missing or damaged `paused` block pauses everything, carousels too; and a "carousel"
+may only have image slides and Instagram, TikTok, Threads or Facebook carousel posts. Repairs, remakes and trailers
+check the pause before they change anything. **Never add `flat-space` to
 `approvedFormats`**: the new format gets its own publisher and checks, and this pipeline would post it without them. Only
-the owner un-pauses: move the format from `formats` to `approvedFormats`, then release any held items one by one (their YouTube videos are private, with no publish time). Test: `npx tsx scripts/pause-selftest.ts`.
+the owner un-pauses: move the format from `formats` to `approvedFormats`, then release any held items one by one (their YouTube videos are private, with no publish time). Tests: `npx tsx scripts/pause-selftest.ts`
+and `npx tsx scripts/pause-e2e.ts` (real commands in a temporary folder, with fake keys and every request blocked).
 
 ## How things run
 - `daily.yml` (02:00 UTC + backups with a duplicate guard): plan → produce Shorts/carousel/long in parallel → finalize

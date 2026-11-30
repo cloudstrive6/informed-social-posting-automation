@@ -175,8 +175,10 @@ const commands: Record<string, () => Promise<unknown>> = {
     const { rmSync } = await import("node:fs");
     const { basename } = await import("node:path");
     const { ensureDir } = await import("./lib/fsx.js");
+    const { assertNotPaused } = await import("./lib/pause.js");
     const [d, id] = rest[0].split("/");
     const item = readJson<ContentItem>(itemPath(d, id));
+    assertNotPaused(item, rest[0]); // first: remake.yml later overwrites the release's master video
     if (item.kind === "carousel" || !item.script) throw new Error("remake works for Shorts and long videos only");
     const dir = join(OUT, "remake", id);
     rmSync(dir, { recursive: true, force: true });

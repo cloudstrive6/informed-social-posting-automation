@@ -59,6 +59,8 @@ const TRAILER_META: Record<string, { title: string; description: string }> = {
  * "featured video" slot can't be set through the API: the owner picks it in Studio.
  */
 export async function publishTrailers() {
+  const { canProduce } = await import("../lib/pause.js");
+  if (!canProduce("long")) throw new Error("trailers are paused with the long videos, so nothing was changed");
   const { DATA } = await import("../lib/config.js");
   const { downloadFromRelease } = await import("../publish/storage.js");
   const { uploadVideo, youtubeToken } = await import("../publish/youtube.js");

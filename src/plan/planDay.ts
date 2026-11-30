@@ -39,7 +39,7 @@ export async function planDay(date: string): Promise<DayPlan> {
   if (nothingToMake(date)) {
     log.info(`nothing to make for ${date}: ${config.paused?.reason ?? "no quota"}`);
     const out = process.env.GITHUB_OUTPUT;
-    if (out) appendFileSync(out, "long=[]\nshort=[]\ncarousel=[]\n");
+    if (out) appendFileSync(out, "long=[]\nshort=[]\ncarousel=[]\nskip=true\n");
     return { pieces: [] } as unknown as DayPlan;
   }
 
