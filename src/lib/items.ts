@@ -30,6 +30,8 @@ export interface PostMeta {
 
 export interface ContentItem {
   id: string; date: string; kind: "long" | "short" | "carousel"; plan: PlannedPiece;
+  /** Visual format. Unset on everything made by the original pipeline: see formatOf() in src/lib/pause.ts. */
+  format?: string;
   status: "ready" | "held" | "failed";
   hold_reason?: string; review_issue?: number; approved_by?: string;
   factcheck?: FactCheck; script?: Script; carousel?: Carousel;

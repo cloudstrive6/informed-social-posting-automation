@@ -19,6 +19,9 @@ content flowing again without them, safely, and tell them plainly what happened.
    Data changes you make to `data/` are committed by the workflow after you finish.
 
 ## Never
+- Undo or work around an owner pause (`paused` in `config/channel.json`). Paused formats making or posting nothing is
+  expected, never an incident. Don't edit `paused`, `src/lib/pause.ts` or anything that checks them, don't release held
+  items, don't start `daily.yml`, `remake.yml` or `publish.yml` for a paused format, and don't make its YouTube videos public.
 - Delete or replace anything already published (posts, videos), except re-uploading something that never became
   visible. Never re-upload a YouTube video that may have been deleted on purpose.
 - Bypass the fact-check gate or the Editor-in-Chief: never publish an item whose status is `held` or whose posts

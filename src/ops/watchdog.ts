@@ -12,6 +12,8 @@ import { config, DATA } from "../lib/config.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { loadItems, saveItem, type ContentItem, type PostTarget } from "../lib/items.js";
 import { log } from "../lib/log.js";
+import { canProduce, isPaused } from "../lib/pause.js";
+import { nothingToMake } from "../plan/planDay.js";
 import { addDays, localDate, slotTime } from "../lib/time.js";
 import { MAX_SHORT_REPLACEMENTS_PER_DAY, pickShortReplacementSlot } from "./shortReplacement.js";
 
@@ -154,6 +156,7 @@ export function claudeRetryTarget(runs: Run[], D: string, logOf: (r: Run) => str
 /** Production starts at 22:00 audience time (GitHub's cron is often hours late), finishes, and gets re-run if it fails. */
 async function checkProduction(once: Once, escalate: Escalate, notify: Notify) {
   const D = contentDate();
+  if (nothingToMake(D)) return; // every kind due that day is paused by the owner: an empty day is expected, not a fault
   const hour = localHour();
   const produced = existsSync(join(DATA, "queue", D, "plan.json"));
   const runs = ghJson<Run[]>(["run", "list", "--workflow", "daily.yml", "--limit", "40", "--json", "databaseId,status,conclusion,createdAt,updatedAt,event,attempt,displayTitle"]) ?? [];
@@ -251,7 +254,7 @@ async function checkPosts(once: Once, escalate: Escalate, notify: Notify) {
   const today = localDate(config.audience.timezone);
   const items = loadItems([-2, -1, 0, 1].map(d => addDays(today, d)));
   for (const item of items) {
-    if (item.status !== "ready") continue;
+    if (item.status !== "ready" || isPaused(item)) continue;
     let changed = false;
     for (const p of item.posts) {
       const ref = `${item.date}/${item.id.split("-")[0]}`;
@@ -283,6 +286,7 @@ async function checkYouTube(once: Once, escalate: Escalate, notify: Notify) {
   const verified = readJson<Record<string, string>>(join(DATA, "ops", "youtube-verified.json"), {});
   let checked = 0;
   for (const item of items) {
+    if (isPaused(item)) continue; // a paused video must stay private: never make it public or upload it again
     for (const p of item.posts.filter(p => p.platform === "youtube" && p.remote_id && (p.status === "scheduled" || p.status === "published"))) {
       if (verified[p.remote_id!] || Date.now() - Date.parse(p.slot) < 30 * 60_000 || checked >= 12) continue;
       checked++;
@@ -335,6 +339,7 @@ async function checkYouTube(once: Once, escalate: Escalate, notify: Notify) {
  * produce a replacement (daily.yml replace_long), up to 3 tries per day. Applies to today and the date being produced.
  */
 async function checkLongVideo(once: Once, escalate: Escalate, notify: Notify) {
+  if (!canProduce("long")) return; // paused by the owner: no replacements
   const today = localDate(config.audience.timezone, now());
   const runs = ghJson<Run[]>(["run", "list", "--workflow", "daily.yml", "--limit", "20", "--json", "databaseId,status,conclusion,createdAt,updatedAt,event,attempt,displayTitle"]) ?? [];
   const busy = runs.some(r => r.status !== "completed");
@@ -378,6 +383,7 @@ async function checkLongVideo(once: Once, escalate: Escalate, notify: Notify) {
 const isTestHold = (i: ContentItem) => /test run/i.test(i.hold_reason ?? "");
 
 async function checkShortReplacement(once: Once, notify: Notify) {
+  if (!canProduce("short")) return; // paused by the owner: no replacements
   if (Date.now() - lastReplacementStart < 15 * 60_000) return; // the long check just started a run; it may not be listed yet
   const today = localDate(config.audience.timezone, now());
   const runs = ghJson<Run[]>(["run", "list", "--workflow", "daily.yml", "--limit", "20", "--json", "databaseId,status,conclusion,createdAt,updatedAt,event,attempt,displayTitle"]);

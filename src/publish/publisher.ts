@@ -4,6 +4,7 @@ import { config, DATA, OUT } from "../lib/config.js";
 import { ContentItem, loadItems, PostTarget, saveItem } from "../lib/items.js";
 import { ensureDir, readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
+import { isPaused } from "../lib/pause.js";
 import { addElevenUsage } from "../lib/usage.js";
 import { addDays, localDate } from "../lib/time.js";
 import { coveredPath, CoveredTopic } from "../plan/planDay.js";
@@ -218,7 +219,7 @@ export async function finalizeDay(date: string) {
 
   // YouTube supports native scheduling: upload now, it goes public exactly at the slot.
   for (const item of loadItems([date])) {
-    if (item.status !== "ready") continue;
+    if (item.status !== "ready" || isPaused(item)) continue;
     for (const p of item.posts) if (p.platform === "youtube" && p.status === "pending") await attempt(item, p);
   }
 }
@@ -231,6 +232,7 @@ export async function publishNow(ref: string, platforms: string[]) {
   const [date, id] = ref.split("/");
   const item = loadItems([date]).find(i => i.id === id || i.id.startsWith(`${id}-`));
   if (!item) throw new Error(`item ${ref} not found in data/queue/${date}`);
+  if (isPaused(item)) throw new Error(`${ref} not published: ${config.paused?.reason}`);
   const targets = item.posts.filter(p => !platforms.length || platforms.includes(p.platform));
   // one post per platform: the first slot for that platform
   const seen = new Set<string>();
@@ -273,7 +275,7 @@ export function spaceOut() {
   const items = loadItems([-3, -2, -1, 0, 1, 2].map(d => addDays(today, d)));
   const last = lastPosted(items);
   const earliest = Date.now() + 10 * 60_000;
-  const pending = items.filter(i => i.status === "ready" && i.posts.some(p => p.status === "pending"))
+  const pending = items.filter(i => i.status === "ready" && !isPaused(i) && i.posts.some(p => p.status === "pending"))
     .sort((a, b) => Math.min(...a.posts.map(p => Date.parse(p.slot))) - Math.min(...b.posts.map(p => Date.parse(p.slot))));
   for (const item of pending) {
     const posts = item.posts.filter(p => p.status === "pending");
@@ -294,7 +296,7 @@ export async function publishDue() {
   const last = lastPosted(items);
   let n = 0, deferred = false;
   for (const item of items.sort((a, b) => Math.min(...a.posts.map(p => Date.parse(p.slot))) - Math.min(...b.posts.map(p => Date.parse(p.slot))))) {
-    if (item.status !== "ready") continue;
+    if (item.status !== "ready" || isPaused(item)) continue;
     for (const p of item.posts) {
       if (p.status !== "pending" || Date.parse(p.slot) > now + 3 * 60_000) continue;
       if (p.attempts >= MAX_ATTEMPTS) continue;

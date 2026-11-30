@@ -13,7 +13,7 @@
     "why": "Radar felt-symptom topic (70 momentum) on a body system none of today's other pieces touches. It's a distinct moment from the 11-06 fatigue angle. | fact-check: I checked the claims against the Zepbound PI on DailyMed (section 5.7). It says 'ZEPBOUND lowers blood glucose and can cause hypoglycemia'. The risk is higher with insulin or an insulin secretagogue such as a sulfonylurea. In Study 1 (adults without type 2 diabetes) 'there was no systematic capturing of hypoglycemia, but plasma glucose <54 mg/dL was reported in 0.3% of ZEPBOUND-treated patients versus no placebo-treated patients.' Mounjaro is approved only for type 2 diabetes, so the 'also reported without type 2 diabetes' claim can only be sourced to the Zepbound PI and Medication Guide. Making the angle Zepbound-only stops the writer from mixing the two labels. If the 0.3% is used, it keeps the 'not systematically captured' hedge. The angle's emergency line, which treats 'unable to eat or drink' as a reason to call emergency services, isn't clinically precise. Reword it to the standard severe-hypoglycemia signs. Shakiness and sweating have other causes, so the hook should say 'could be', not diagnose. The title should name Zepbound to match the source.",
     "pillar": "life-on-glp1"
   },
-  "status": "ready",
+  "status": "held",
   "package": {
     "title": "Tirzepatide: Shaky and Sweaty? Could Be Low Blood Sugar",
     "description": "Shaky or sweaty on tirzepatide? The Zepbound label says tirzepatide can cause low blood sugar. That shaky, sweaty feeling could be it. The risk may be higher with a sulfonylurea or insulin.\nTell your prescriber about every diabetes medicine. Never change insulin or other medicines on your own. If someone is confused, faints, has a seizure or cannot safely swallow, call your local emergency number. For anything that isn't one of those emergency signs, don't stop or change your medicine on your own.\n#tirzepatide\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
@@ -39,7 +39,7 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-01T01:00:00.000Z",
-      "status": "scheduled",
+      "status": "held",
       "attempts": 1,
       "remote_id": "Pt1gZBU1z-8",
       "url": "https://youtube.com/shorts/Pt1gZBU1z-8",
@@ -50,7 +50,7 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-12-01T01:00:00.000Z",
-      "status": "pending",
+      "status": "held",
       "attempts": 0
     },
     {
@@ -58,7 +58,7 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-01T01:00:00.000Z",
-      "status": "pending",
+      "status": "held",
       "attempts": 0
     },
     {
@@ -66,7 +66,7 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-12-01T01:00:00.000Z",
-      "status": "pending",
+      "status": "held",
       "attempts": 0
     }
   ],
@@ -386,5 +386,6 @@
     }
   },
   "release_tag": "content-2026-11-30",
-  "archive_url": "b2://informed-lab-media/content/2026-11-30/S3-shaky-or-sweaty-before-a-meal-on-tirzepa/"
+  "archive_url": "b2://informed-lab-media/content/2026-11-30/S3-shaky-or-sweaty-before-a-meal-on-tirzepa/",
+  "hold_reason": "Format paused by the owner (Flat vector health explainer, 2026-12-01). Do not publish or replace."
 }

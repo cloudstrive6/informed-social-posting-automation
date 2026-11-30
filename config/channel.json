@@ -37,6 +37,11 @@
     "tiktok": "https://www.tiktok.com/@informedlab",
     "facebook": "https://www.facebook.com/InforMedLab"
   },
+  "paused": {
+    "formats": ["flat-vector"],
+    "since": "2026-12-01",
+    "reason": "Owner paused the Flat vector health explainer format (all Shorts and long videos made by the HyperFrames pipeline) on 2026-12-01. Only the owner can un-pause it."
+  },
   "cadence": {
     "longPerDay": 1,
     "shortPerDay": 3,

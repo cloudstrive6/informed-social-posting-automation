@@ -33,6 +33,14 @@ in `data/usage/ypp.json` (Telegram report from `analytics.yml`). Plan: `docs/GRO
 - Voice: Google Chirp 3 HD `en-US-Chirp3-HD-Algenib` for everything (fallbacks: ElevenLabs → Chatterbox → Kokoro).
 - Prefer free tools; paid services only with the owner's OK. Commit with clear messages; push to `main`.
 
+## Paused formats (owner, 2026-12-01)
+The **Flat vector health explainer** format (every Short and long video this pipeline makes) is **paused by the owner**
+until they say otherwise. The switch is `paused.formats` in `config/channel.json` (`flat-vector`); planning, replacements,
+the publisher and the watchdog all check it through `src/lib/pause.ts`. Carousels are a different format and keep running
+on Tue and Fri. An empty production day is expected, not a fault. Items made by a new format must set `format` on the
+item, or they count as `flat-vector`. Only the owner un-pauses: remove the format from the list, then release any held
+items one by one (their YouTube videos are private, with no publish time). Test: `npx tsx scripts/pause-selftest.ts`.
+
 ## How things run
 - `daily.yml` (02:00 UTC + backups with a duplicate guard): plan → produce Shorts/carousel/long in parallel → finalize
   (release upload, B2 archive, Editor-in-Chief, slots). GitHub's cron often fires hours late; that's expected.

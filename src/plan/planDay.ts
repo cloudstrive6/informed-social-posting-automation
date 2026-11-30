@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { runAgent } from "../lib/agent.js";
 import { config, DATA } from "../lib/config.js";
 import { queueDir } from "../lib/items.js";
+import { canProduce } from "../lib/pause.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { pickShortReplacementSlot } from "../ops/shortReplacement.js";
@@ -20,11 +21,27 @@ export function carouselsFor(date: string): number {
   return days.includes(wd) ? config.cadence.carouselPerDay : 0;
 }
 
+/** How many of each kind to make for a date. Paused formats count as 0. */
+export function quotaFor(date: string) {
+  return {
+    long: canProduce("long") ? config.cadence.longPerDay : 0,
+    short: canProduce("short") ? config.cadence.shortPerDay : 0,
+    carousel: canProduce("carousel") ? carouselsFor(date) : 0,
+  };
+}
+export const nothingToMake = (date: string) => Object.values(quotaFor(date)).every(n => n === 0);
+
 export async function planDay(date: string): Promise<DayPlan> {
   log.step(`Planning ${date}`);
   const radar = readJson<Radar & { at?: string }>(join(DATA, "radar", "latest.json"), { summary: "No radar yet", candidates: [] });
   const covered = readJson<CoveredTopic[]>(coveredPath, []).filter(c => Date.parse(c.date) > Date.now() - 45 * 86400_000);
-  const quota = { long: config.cadence.longPerDay, short: config.cadence.shortPerDay, carousel: carouselsFor(date) };
+  const quota = quotaFor(date);
+  if (nothingToMake(date)) {
+    log.info(`nothing to make for ${date}: ${config.paused?.reason ?? "no quota"}`);
+    const out = process.env.GITHUB_OUTPUT;
+    if (out) appendFileSync(out, "long=[]\nshort=[]\ncarousel=[]\n");
+    return { pieces: [] } as unknown as DayPlan;
+  }
 
   let plan = await runAgent<DayPlan>({
     agent: "content-strategist",
@@ -92,6 +109,7 @@ function emitMatrix(plan: DayPlan) {
  * day's plan and items are left untouched.
  */
 export async function planReplacementLong(date: string): Promise<DayPlan> {
+  if (!canProduce("long")) throw new Error(`long videos are paused: ${config.paused?.reason}`);
   log.step(`Planning a replacement long video for ${date}`);
   const planFile = join(queueDir(date), "plan.json");
   const existing = readJson<DayPlan & { date: string; created_at: string }>(planFile, { date, created_at: new Date().toISOString(), pieces: [] } as any);
@@ -142,6 +160,7 @@ export async function planReplacementLong(date: string): Promise<DayPlan> {
  * Short slot and the normal experiment arms for that slot. Every topic already planned today is excluded.
  */
 export async function planReplacementShort(date: string): Promise<DayPlan> {
+  if (!canProduce("short")) throw new Error(`Shorts are paused: ${config.paused?.reason}`);
   log.step(`Planning a replacement Short for ${date}`);
   const planFile = join(queueDir(date), "plan.json");
   const existing = readJson<DayPlan & { date: string; created_at: string }>(planFile, { date, created_at: new Date().toISOString(), pieces: [] } as any);

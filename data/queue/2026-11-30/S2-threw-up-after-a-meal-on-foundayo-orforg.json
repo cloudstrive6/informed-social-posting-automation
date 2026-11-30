@@ -13,7 +13,7 @@
     "why": "Foundayo plus a feeling question is our second proven Shorts lane (1,065 and 859 views), and it feeds Foundayo What to Expect.",
     "pillar": "get-the-most"
   },
-  "status": "ready",
+  "status": "held",
   "package": {
     "title": "Foundayo (Orforglipron): Threw Up? What To Do #shorts",
     "description": "Vomiting after a meal on Foundayo (orforglipron) is a common side effect listed on the US label, not something you did wrong. If vomiting does not go away, you cannot keep fluids down, feel dizzy or pee little, call your prescriber right away. If you use birth control pills, ask your prescriber about a backup method. Stop taking Foundayo and call your healthcare provider right away if you have severe pain in your stomach area (abdomen) that will not go away, with or without nausea or vomiting. For anything that isn't that emergency sign, don't stop or change your medicine on your own.\n#orforglipron\nNot personal advice. Talk to your doctor or prescriber about whether it's right for you.",
@@ -39,7 +39,7 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-11-30T18:00:00.000Z",
-      "status": "scheduled",
+      "status": "held",
       "attempts": 1,
       "remote_id": "8y-8WWE1hSc",
       "url": "https://youtube.com/shorts/8y-8WWE1hSc",
@@ -50,7 +50,7 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-11-30T18:00:00.000Z",
-      "status": "pending",
+      "status": "held",
       "attempts": 0
     },
     {
@@ -58,7 +58,7 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-11-30T18:00:00.000Z",
-      "status": "pending",
+      "status": "held",
       "attempts": 0
     },
     {
@@ -66,7 +66,7 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-11-30T18:00:00.000Z",
-      "status": "pending",
+      "status": "held",
       "attempts": 0
     }
   ],
@@ -384,5 +384,6 @@
     }
   },
   "release_tag": "content-2026-11-30",
-  "archive_url": "b2://informed-lab-media/content/2026-11-30/S2-threw-up-after-a-meal-on-foundayo-orforg/"
+  "archive_url": "b2://informed-lab-media/content/2026-11-30/S2-threw-up-after-a-meal-on-foundayo-orforg/",
+  "hold_reason": "Format paused by the owner (Flat vector health explainer, 2026-12-01). Do not publish or replace."
 }
