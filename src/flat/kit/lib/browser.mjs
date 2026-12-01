@@ -3,7 +3,9 @@ import http from "node:http"; import fs from "node:fs"; import path from "node:p
 export const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const REPO = path.resolve(KIT, "../../..");
 const FILES = { "/": "page/index.html", "/Montserrat.ttf": "assets/Montserrat.ttf" };
-for (const f of ["core", "anatomy", "objects", "backdrops", "parts", "engine"]) FILES[`/${f}.js`] = `page/${f}.js`;
+/** Every drawing script, in the order it loads. render.mjs also uses this list, so a change to any of them starts the work again. */
+export const PAGES = ["core", "paint", "anatomy", "objects", "objects-more", "stage", "worlds-body", "worlds-tissue", "worlds-places", "worlds-ideas", "words", "changes", "acts", "film"];
+for (const f of PAGES) FILES[`/${f}.js`] = `page/${f}.js`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".ttf": "font/ttf", ".png": "image/png" };
 
 /** onFrame(query, body) receives the raw frames that the page posts back. */

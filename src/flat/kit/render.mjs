@@ -3,7 +3,7 @@
 // Each batch draws the last 4 frames of the one before again. They must be identical, and the pop check runs across the join.
 // Finished batches are kept, so a stopped job carries on from there. Exits 0 only on success.
 import { createHash } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
-import { KIT, REPO, openKit } from "./lib/browser.mjs";
+import { KIT, PAGES, REPO, openKit } from "./lib/browser.mjs";
 import { contrast } from "./lib/checks.mjs";
 import { CLEAN, ENCODE, JOIN, brief, checkVideo, run, sha256, startEncoder } from "./lib/media.mjs";
 import { PopScan, makeGrid, wholeVideo, worstContrast } from "./lib/pixels.mjs";
@@ -29,7 +29,7 @@ try {
 
   /* the work folder's name is made from everything that decides the picture, so old work is never mixed in */
   const key = createHash("sha256"); key.update(JSON.stringify([plan, ENCODE, SHARED, opt.batch]));
-  for (const f of ["core", "anatomy", "objects", "backdrops", "parts", "engine"].map(n => path.join(KIT, `page/${n}.js`)).concat(path.join(KIT, "assets/Montserrat.ttf"), path.join(REPO, "brand/logo-horizontal-white.png"))) key.update(fs.readFileSync(f));
+  for (const f of PAGES.map(n => path.join(KIT, `page/${n}.js`)).concat(path.join(KIT, "assets/Montserrat.ttf"), path.join(REPO, "brand/logo-horizontal-white.png"))) key.update(fs.readFileSync(f));
   const id = key.digest("hex"), work = `${path.resolve(opt.out)}.work-${id.slice(0, 12)}`, size = plan.W * plan.H * 4, grid = makeGrid(plan.W, plan.H); fs.mkdirSync(work, { recursive: true });
   const frameFile = (b, i) => path.join(work, `b${b}_f${String(i).padStart(6, "0")}.rgba`), seg = (b, ext) => path.join(work, `seg_${String(b).padStart(4, "0")}.${ext}`);
   const batches = []; for (let s = 0; s < plan.N; s += opt.batch) batches.push({ b: batches.length, from: s, to: Math.min(plan.N, s + opt.batch), draw: Math.max(0, s - SHARED) });

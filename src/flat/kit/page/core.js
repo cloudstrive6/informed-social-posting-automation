@@ -43,8 +43,9 @@ K.alpha = () => ctx.globalAlpha * layerA;
 const pt = K.pt = (x, y) => { const m = ctx.getTransform(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
 const sc = K.scaleNow = () => { const m = ctx.getTransform(); return Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)); };
 K.box = (x, y, w, h) => { const q = [pt(x, y), pt(x + w, y), pt(x, y + h), pt(x + w, y + h)], xs = q.map(p => p[0]), ys = q.map(p => p[1]), X = Math.min(...xs), Y = Math.min(...ys); return { x: X, y: Y, w: Math.max(...xs) - X, h: Math.max(...ys) - Y }; };
+K.part = undefined;                                        // during a scene change, how much of the frame this place fills
 K.cur = null;                                              // which shot is being drawn, so the checks can tell shots apart
-K.log = o => { if (K.rec && (o.a === undefined || o.a > 0.004)) { if (K.cur !== null) o.sh = K.cur; K.rec.push(o); } };
+K.log = o => { if (K.rec && (o.a === undefined || o.a > 0.004)) { if (K.cur !== null) o.sh = K.cur; if (K.part !== undefined) o.part = K.part; K.rec.push(o); } };
 
 /* ---------- painting helpers */
 K.A = (a, fn) => { if (a <= 0.004) return; ctx.save(); ctx.globalAlpha *= clamp(a); fn(); ctx.restore(); };
@@ -120,7 +121,7 @@ K.text = (str, x, y, size, color, o = {}) => {
   const b = K.box(cx - tw / 2, y - size * 0.42, tw, size * 0.84);
   if (!o.quiet) {
     K.log({ k: "text", s: str, id: o.id || str, role: o.role || "label", size: size * sc(), a: K.alpha(), color, bg: o.bg || null, on: o.on || null, group: o.group || null, ...b });
-    if (K.onText && !ctx.dry && !o.bg) K.onText(ctx, b, str, color, size * sc());
+    if (K.onPlain && !ctx.dry && !o.bg) K.onPlain(b, color, size * sc());
   }
   if (ctx.dry) return tw;
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";

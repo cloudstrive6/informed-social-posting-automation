@@ -1,216 +1,447 @@
 {
-  "version": 1,
+  "version": 2,
   "rules": [
-    "Choose only parts, props, subjects and backdrops listed here. Never write drawing code, colours, sizes or positions.",
+    "Choose only the parts, worlds, props, subjects and backdrops listed here. Never write drawing code, colours, sizes or positions.",
+    "Every shot needs a 'world': a place that fills the whole screen. Choose the place and action that show what the sentence says, as it's said. Think of one film moving through real places, never slides.",
+    "A world is only a setting. It never proves, shows or suggests a medical process, cause or result. Follow its 'never' note. If it could mislead in this scene, use a neutral place: 'desk', 'path', 'landmark', 'park', 'consult' or 'kitchen'.",
+    "The script must mention a world's topic (one of its 'needs' words), unless its 'needs' list is empty. If a world has 'holds', its 'subject' must come from one of those groups. If 'must' is true, it needs a subject. Other worlds have no subject.",
+    "Start a new shot about every 2 to 4 s. Stay in one place for at most 3 shots in a row, then move on. The camera changes its angle for each shot, so a place can return later. Shorts of 8 shots or more need at least 4 worlds. Long videos need at least one world for every 12 s, up to 10.",
+    "Vary the parts. Use a part at most twice in a row ('look' at most three times), and one subject at most three times in a row.",
+    "Text on screen is short. Captions already show every word, so pick only the key phrase (2 to 7 words). Warnings, urgent signs and the advice line are always complete.",
     "Every text prop must be words copied in order from that scene's text or its limits. The kit changes larger spoken numbers to digits, starts with a capital letter and drops a comma or full stop at the end. It does nothing else.",
     "Copy whole meanings. A phrase can't drop a 'not', 'don't', 'never', 'no' or 'without' just before it, and a value can't drop 'about', 'up to' or 'at least'.",
     "Each text prop appears as its words are spoken, so list phrases in spoken order and choose a phrase spoken during that shot. Text from a scene's limits appears at the start of the shot.",
-    "Start a new shot about every 3 to 6 s. Something useful must change at least every 3 s: use callouts, list items or a new shot.",
-    "Each phrase needs enough time to be read before its shot ends (about 0.3 s per word, and at least 1 s).",
+    "Each phrase needs enough time to be read before its shot ends: about 0.25 s per word, and at least 1 s, plus 0.9 s for the next scene change.",
     "All of a scene's limits together must fit 4 lines in 9:16 (about 150 characters) or 3 lines in 16:9 (about 210). They stay up for the whole scene, so don't repeat them as a prop.",
-    "If nothing fits a claim exactly, use 'subject'. Never choose a process, chart, journey or signal that the script doesn't describe.",
     "Each scene's 'care' comes from script.json. Never change it or work it out from the words. Each part lists the 'care' values it suits. Each run of warning scenes needs the 'warning' part, advice scenes need 'advice' and urgent scenes need 'urgent-help'. Never use those parts in a scene whose care is 'none'. Breathing scenes may use 'warning'.",
     "Mark one peak at the top of shots.json, such as \"peak\": {\"scene\": \"s5\", \"at\": 3}. 'at' counts that scene's words from 0, like a shot's. Choose the clearest, most important word of a true line, with at least 4 letters and 0.2 s, and never a small linking word. Its scene and shot must both have care 'none'. It must start at least 0.4 s after its shot starts and 1.2 s before its shot ends, at least 2 s before any scene that needs care, and not right after one.",
     "The peak must start at least 2.3 s into the video. It must also be at least 5.1 s before the end of a Short, or 6.8 s before the end of a long video. The music lines up with it, so a video under about 21 s is too short.",
     "Each scene normally starts its own shot, at its first word. If a scene is too short for one, let the shot before it continue, but only if both have exactly the same limits and the same care. A short closing scene with care 'none' can also stay on the advice shot.",
-    "Vary the parts. Use a part at most twice in a row ('subject' at most four times), and one subject at most three times in a row.",
-    "The kit moves the camera, carries one object between shots and handles captions, the logo, the limits and the Short's loop. Don't plan them."
+    "The first shot can't be 'medicine' or 'chapter'. Its place must be the most striking one that truly fits the first line.",
+    "'backdrop' names the video's topic. The kit uses it for the cells that sweep past the lens in some scene changes. It never uses a medicine there.",
+    "The kit chooses the composition, colours, camera moves and scene changes. It also adds the captions, logo, limits and the Short's loop. Don't plan them."
+  ],
+  "fixedLabels": [
+    "The claim",
+    "The correction",
+    "0",
+    "Not to scale",
+    "Simplified illustration, not to scale",
+    "Shown side by side, not ranked"
   ],
   "care": {
-    "none": { "needs": null, "about": "an ordinary scene" },
-    "warning": { "needs": "warning", "about": "a warning: calm, with its cause in full" },
-    "advice": { "needs": "advice", "about": "the advice line" },
-    "urgent": { "needs": "urgent-help", "about": "a sign that needs urgent help" },
-    "breathing": { "needs": null, "about": "breathing: nothing zooms, pulses, swells or shrinks" }
+    "none": {"needs": null, "about": "an ordinary scene"},
+    "warning": {"needs": "warning", "about": "a warning: calm, with its cause in full"},
+    "advice": {"needs": "advice", "about": "the advice line"},
+    "urgent": {"needs": "urgent-help", "about": "a sign that needs urgent help"},
+    "breathing": {"needs": null, "about": "breathing: nothing zooms, pulses, swells or shrinks"}
   },
-  "fixedLabels": ["The claim", "The correction", "0", "Not to scale", "Simplified illustration, not to scale", "Shown side by side, not ranked"],
-  "limits": { "maxCharsPerLimit": 160 },
-  "formats": { "9:16": { "kind": "short" }, "16:9": { "kind": "long" } },
+  "limits": {"maxCharsPerLimit": 160},
+  "formats": {"9:16": {"kind": "short"}, "16:9": {"kind": "long"}},
+  "worlds": {
+    "gut": {
+      "kind": "inside",
+      "shows": "inside the small bowel: a tunnel of folds and villi, or a valley between villi",
+      "needs": ["gut", "bowel", "intestine", "intestines", "diarrhea", "diarrhoea", "constipation", "constipated", "stools", "stool", "backed", "fibre", "fiber", "digestive", "gastrointestinal"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Going through it doesn't show digestion, speed or a side effect."
+    },
+    "stomach": {
+      "kind": "inside",
+      "shows": "inside the stomach: a cavern of long folds, or a long view between its walls",
+      "needs": ["stomach", "nausea", "nauseous", "queasy", "queasiness", "vomit", "vomiting", "reflux", "heartburn", "gastric", "meal", "meals", "eat", "eating", "food", "digestion", "appetite", "full", "fullness"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Only the 'wave' part may show it working, and only when the scene says so. It never shows slower emptying on its own."
+    },
+    "blood": {
+      "kind": "inside",
+      "shows": "inside a blood vessel with red cells, seen along it or from the side",
+      "needs": ["blood", "vessel", "vessels", "artery", "arteries", "bloodstream", "circulation", "heart", "cardiovascular", "stroke"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show blood pressure, speed, sugar, a blockage or how much of anything is there."
+    },
+    "cell-surface": {
+      "kind": "inside",
+      "shows": "the outside of a cell, with receptors across its skin and the cell below",
+      "needs": ["cell", "cells", "receptor", "receptors", "hormone", "hormones", "protein", "proteins"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Only the 'signal' part may show something reaching a receptor."
+    },
+    "fat": {
+      "kind": "inside",
+      "shows": "a landscape of fat cells with a fine blood vessel",
+      "needs": ["fat", "adipose"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Never use it to show fat being lost, made smaller or compared, or as a picture of someone's body."
+    },
+    "muscle": {
+      "kind": "inside",
+      "shows": "long striped muscle fibres, or packed fibres seen end on",
+      "needs": ["muscle", "muscles", "lean", "strength"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show muscle being lost or gained, or strength."
+    },
+    "nerves": {
+      "kind": "inside",
+      "shows": "nerve cells with long branches, as in the brain",
+      "needs": ["brain", "appetite", "hunger", "hungry", "cravings", "dizzy", "dizziness", "sleep", "drowsiness", "confused", "confusion", "headache", "worry", "worried", "fatigue", "tired", "tiredness", "nerve", "nerves", "nervous"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show a signal, hunger, mood or harm."
+    },
+    "pancreas": {
+      "kind": "inside",
+      "shows": "clusters of pancreas cells, with one island of hormone cells",
+      "needs": ["pancreas", "pancreatic", "pancreatitis", "insulin", "glucagon", "sugar", "glucose", "diabetes", "prediabetes"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show insulin being made or let out, or inflammation."
+    },
+    "liver": {
+      "kind": "inside",
+      "shows": "the liver's six-sided units, with their veins and channels",
+      "needs": ["liver", "gallbladder", "gallstones", "bile", "steatohepatitis", "mash", "masld"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show fat, scarring or healing in the liver."
+    },
+    "kidney": {
+      "kind": "inside",
+      "shows": "one of the kidney's filters, with winding tubes",
+      "needs": ["kidney", "kidneys", "urine", "pee", "dehydration", "dehydrated", "hemodialysis", "dialysis"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show filtering, fluid levels or harm."
+    },
+    "air-sacs": {
+      "kind": "inside",
+      "shows": "the lungs' air sacs and their fine vessels. Their size never changes",
+      "needs": ["lung", "lungs", "breath", "breathe", "breathing", "airway", "airways", "apnea", "apnoea", "hypopnea", "oxygen"],
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show a breath, a pause in breathing or oxygen moving."
+    },
+    "body": {
+      "kind": "inside",
+      "shows": "a soft space inside the body that holds one whole organ. The organ is the 'subject'",
+      "needs": [],
+      "holds": ["anatomy", "molecule"],
+      "must": true,
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. The organ stays the same size and shape."
+    },
+    "kitchen": {
+      "kind": "room",
+      "shows": "a kitchen with a window, shelves and a table for food and drink",
+      "needs": ["water", "fluid", "fluids", "drink", "drinks", "sip", "sips", "sipping", "dehydration", "hydrated", "meal", "meals", "eat", "eating", "food", "foods", "diet", "dinner", "lunch", "breakfast", "protein", "fibre", "fiber", "beans", "fruit", "soup", "broth", "toast", "bland", "bread", "coffee", "fluids", "cooking", "kitchen", "home"],
+      "holds": ["food"],
+      "must": true,
+      "never": "Never use it to show a portion, an amount or someone eating, or to suggest that a food treats something."
+    },
+    "desk": {
+      "kind": "room",
+      "shows": "a desk with a lamp and plain books, for labels, studies, notes and ideas",
+      "needs": [],
+      "holds": ["object"],
+      "must": true,
+      "never": "Never use it to make evidence look stronger than the script says."
+    },
+    "consult": {
+      "kind": "room",
+      "shows": "a calm room with two empty chairs, a table and a wide window, for a talk with a prescriber",
+      "needs": ["prescriber", "prescribers", "doctor", "doctors", "clinician", "clinicians", "pharmacist", "pharmacists", "provider", "providers", "team", "ask", "talk", "advice", "visit"],
+      "holds": ["object"],
+      "must": false,
+      "never": "Never use it to suggest what the professional will decide."
+    },
+    "help": {
+      "kind": "room",
+      "shows": "a quiet, clear evening room with one large phone, for urgent help",
+      "needs": [],
+      "holds": [],
+      "must": false,
+      "never": "Only for the 'urgent-help' part. Never for anything less than urgent."
+    },
+    "bedroom": {
+      "kind": "room",
+      "shows": "a bedroom at night with an empty bed, a lamp and a city window",
+      "needs": ["night", "nights", "sleep", "sleeping", "bed", "bedtime", "asleep", "awake", "tired", "tiredness", "fatigue", "lie", "evening", "morning", "worry", "worried", "worrying"],
+      "holds": [],
+      "must": false,
+      "never": "Never use it to show someone asleep, ill or in distress."
+    },
+    "shelf": {"kind": "room", "shows": "a plain shelf where one medicine stands. Only the camera moves", "needs": [], "holds": [], "must": false, "never": "Only for the 'medicine' part."},
+    "park": {
+      "kind": "open",
+      "shows": "a park path with trees, for daily life, walking and movement",
+      "needs": ["walk", "walking", "walks", "activity", "active", "exercise", "move", "moving", "stairs", "day", "days", "daily", "life", "outside", "habit", "habits", "strength", "training", "people", "groceries"],
+      "holds": ["object"],
+      "must": false,
+      "never": "Never use it to promise energy, fitness or weight loss."
+    },
+    "path": {
+      "kind": "open",
+      "shows": "hills and trees that pass by along a path, for order, time and direction",
+      "needs": [],
+      "holds": ["object"],
+      "must": false,
+      "never": "Never use it to suggest a personal result, a goal reached or a cure."
+    },
+    "landmark": {
+      "kind": "open",
+      "shows": "a wide open place with arches and flags, where numbers and charts are built in stone. It also suits big questions",
+      "needs": [],
+      "holds": ["object"],
+      "must": false,
+      "never": "Never use it to make a result look like a prize or a win."
+    }
+  },
   "subjects": {
-    "stomach": { "group": "anatomy", "shows": "the stomach, with its gullet and outlet", "needs": ["stomach", "nausea", "nauseous", "queasy", "queasiness", "vomit", "vomiting", "reflux", "heartburn", "gastric", "meal", "meals", "eat", "eating", "food", "digestion", "appetite", "full", "fullness"] },
-    "gut": { "group": "anatomy", "shows": "the small and large bowel", "needs": ["gut", "bowel", "intestine", "intestines", "diarrhea", "diarrhoea", "constipation", "constipated", "stools", "stool", "backed", "fibre", "fiber", "digestive", "gastrointestinal"] },
-    "brain": { "group": "anatomy", "shows": "the brain from the side", "needs": ["brain", "appetite", "hunger", "hungry", "cravings", "dizzy", "dizziness", "sleep", "drowsiness", "confused", "confusion", "headache", "worry", "worried", "fatigue", "tired", "tiredness"] },
-    "pancreas": { "group": "anatomy", "shows": "the pancreas beside the first part of the small bowel", "needs": ["pancreas", "pancreatic", "pancreatitis", "insulin", "glucagon", "sugar", "glucose", "diabetes", "prediabetes"] },
-    "liver": { "group": "anatomy", "shows": "the liver, with the gallbladder under it", "needs": ["liver", "gallbladder", "gallstones", "bile", "steatohepatitis", "mash", "masld"] },
-    "kidneys": { "group": "anatomy", "shows": "both kidneys with their vessels and tubes", "needs": ["kidney", "kidneys", "urine", "pee", "dehydration", "dehydrated", "hemodialysis", "dialysis"] },
-    "lungs": { "group": "anatomy", "shows": "the lungs and airways, always still", "needs": ["lung", "lungs", "breath", "breathe", "breathing", "airway", "airways", "apnea", "apnoea", "hypopnea", "oxygen"] },
-    "heart": { "group": "anatomy", "shows": "the heart and its large vessels", "needs": ["heart", "cardiovascular", "stroke", "cardiac"] },
-    "blood-vessel": { "group": "anatomy", "shows": "red cells inside a blood vessel", "needs": ["blood", "vessel", "vessels", "artery", "arteries", "bloodstream", "circulation"] },
-    "fat-cells": { "group": "anatomy", "shows": "a close view of fat cells", "needs": ["fat", "adipose"] },
-    "muscle": { "group": "anatomy", "shows": "a close view of muscle fibres", "needs": ["muscle", "muscles", "lean", "strength"] },
-    "cell": { "group": "anatomy", "shows": "one simplified cell", "needs": ["cell", "cells", "receptor", "receptors", "molecule", "protein"] },
-    "carbon-dioxide": { "group": "molecule", "shows": "one carbon dioxide molecule", "needs": ["carbon"] },
-    "water-molecule": { "group": "molecule", "shows": "one water molecule, only for chemistry", "needs": ["molecule", "molecules", "atoms", "reaction"] },
-    "oxygen": { "group": "molecule", "shows": "one oxygen molecule", "needs": ["oxygen"] },
-    "water": { "group": "food", "shows": "a glass of water", "needs": ["water", "fluid", "fluids", "drink", "drinks", "sip", "sips", "sipping", "dehydration", "hydrated"] },
-    "hot-drink": { "group": "food", "shows": "a cup of coffee", "needs": ["coffee"] },
-    "toast": { "group": "food", "shows": "plain toast", "needs": ["toast", "bland", "bread"] },
-    "soup": { "group": "food", "shows": "a bowl of soup", "needs": ["soup", "broth"] },
-    "meal": { "group": "food", "shows": "a plate with greens, beans and grains", "needs": ["meal", "meals", "eat", "eating", "food", "foods", "diet", "dinner", "lunch", "breakfast", "protein", "fibre", "fiber", "beans"] },
-    "fruit": { "group": "food", "shows": "fruit", "needs": ["fruit", "fibre", "fiber"] },
-    "calendar": { "group": "object", "shows": "a calendar with no dates", "needs": ["week", "weeks", "month", "months", "day", "days", "year", "years", "time", "period", "early", "later", "weekly"] },
-    "clock": { "group": "object", "shows": "a clock. Never in a scene about weight, because its dial could look like a scale", "avoid": ["weigh", "weighs", "weighed", "weighing", "weigh-in", "weigh-ins", "weight", "scale", "scales", "pounds", "kilograms"], "needs": ["minute", "minutes", "hour", "hours", "wait", "time", "morning", "night", "before", "after"] },
-    "bed": { "group": "object", "shows": "an empty bed with its head end raised", "needs": ["bed", "bedtime", "lie", "sleep", "sleeping", "night"] },
-    "cuff": { "group": "object", "shows": "a home blood pressure cuff with a blank display", "needs": ["pressure", "cuff"] },
-    "dumbbell": { "group": "object", "shows": "a dumbbell", "needs": ["strength", "training", "exercise", "muscle", "resistance", "lift"] },
-    "shoe": { "group": "object", "shows": "a walking shoe", "needs": ["walk", "walking", "activity", "active", "exercise", "move", "moving", "stairs"] },
-    "phone": { "group": "object", "shows": "a phone ready to call", "needs": [] },
-    "label": { "group": "object", "shows": "a printed medicine leaflet or label", "needs": [] },
-    "study": { "group": "object", "shows": "a study paper under a magnifying glass", "needs": [] },
-    "clipboard": { "group": "object", "shows": "notes on a clipboard, with no ticks", "needs": [] },
-    "talk": { "group": "object", "shows": "two speech bubbles", "needs": [] },
-    "notebook": { "group": "object", "shows": "a notebook and pencil", "needs": [] },
-    "book": { "group": "object", "shows": "an open book", "needs": [] },
-    "bulb": { "group": "object", "shows": "a light bulb, for an idea or question", "needs": [] },
-    "home": { "group": "object", "shows": "a house, for daily life", "needs": [] }
+    "stomach": {
+      "group": "anatomy",
+      "shows": "the stomach, with its gullet and outlet",
+      "needs": ["stomach", "nausea", "nauseous", "queasy", "queasiness", "vomit", "vomiting", "reflux", "heartburn", "gastric", "meal", "meals", "eat", "eating", "food", "digestion", "appetite", "full", "fullness"]
+    },
+    "gut": {
+      "group": "anatomy",
+      "shows": "the small and large bowel",
+      "needs": ["gut", "bowel", "intestine", "intestines", "diarrhea", "diarrhoea", "constipation", "constipated", "stools", "stool", "backed", "fibre", "fiber", "digestive", "gastrointestinal"]
+    },
+    "brain": {
+      "group": "anatomy",
+      "shows": "the brain from the side",
+      "needs": ["brain", "appetite", "hunger", "hungry", "cravings", "dizzy", "dizziness", "sleep", "drowsiness", "confused", "confusion", "headache", "worry", "worried", "fatigue", "tired", "tiredness"]
+    },
+    "pancreas": {
+      "group": "anatomy",
+      "shows": "the pancreas beside the first part of the small bowel",
+      "needs": ["pancreas", "pancreatic", "pancreatitis", "insulin", "glucagon", "sugar", "glucose", "diabetes", "prediabetes"]
+    },
+    "liver": {"group": "anatomy", "shows": "the liver, with the gallbladder under it", "needs": ["liver", "gallbladder", "gallstones", "bile", "steatohepatitis", "mash", "masld"]},
+    "kidneys": {"group": "anatomy", "shows": "both kidneys with their vessels and tubes", "needs": ["kidney", "kidneys", "urine", "pee", "dehydration", "dehydrated", "hemodialysis", "dialysis"]},
+    "lungs": {"group": "anatomy", "shows": "the lungs and airways, always still", "needs": ["lung", "lungs", "breath", "breathe", "breathing", "airway", "airways", "apnea", "apnoea", "hypopnea", "oxygen"]},
+    "heart": {"group": "anatomy", "shows": "the heart and its large vessels", "needs": ["heart", "cardiovascular", "stroke", "cardiac"]},
+    "cell": {"group": "anatomy", "shows": "one simplified cell", "needs": ["cell", "cells", "receptor", "receptors", "molecule", "protein"]},
+    "carbon-dioxide": {"group": "molecule", "shows": "one carbon dioxide molecule", "needs": ["carbon"]},
+    "water-molecule": {"group": "molecule", "shows": "one water molecule, only for chemistry", "needs": ["molecule", "molecules", "atoms", "reaction"]},
+    "oxygen": {"group": "molecule", "shows": "one oxygen molecule", "needs": ["oxygen"]},
+    "water": {"group": "food", "shows": "a glass of water", "needs": ["water", "fluid", "fluids", "drink", "drinks", "sip", "sips", "sipping", "dehydration", "hydrated"]},
+    "hot-drink": {"group": "food", "shows": "a cup of coffee", "needs": ["coffee"]},
+    "toast": {"group": "food", "shows": "plain toast", "needs": ["toast", "bland", "bread"]},
+    "soup": {"group": "food", "shows": "a bowl of soup", "needs": ["soup", "broth"]},
+    "meal": {
+      "group": "food",
+      "shows": "a plate with greens, beans and grains",
+      "needs": ["meal", "meals", "eat", "eating", "food", "foods", "diet", "dinner", "lunch", "breakfast", "protein", "fibre", "fiber", "beans"]
+    },
+    "fruit": {"group": "food", "shows": "fruit", "needs": ["fruit", "fibre", "fiber"]},
+    "calendar": {"group": "object", "shows": "a calendar with no dates", "needs": ["week", "weeks", "month", "months", "day", "days", "year", "years", "time", "period", "early", "later", "weekly"]},
+    "clock": {
+      "group": "object",
+      "shows": "a clock. Never in a scene about weight, because its dial could look like a scale",
+      "avoid": ["weigh", "weighs", "weighed", "weighing", "weigh-in", "weigh-ins", "weight", "scale", "scales", "pounds", "kilograms"],
+      "needs": ["minute", "minutes", "hour", "hours", "wait", "time", "morning", "night", "before", "after"]
+    },
+    "cuff": {"group": "object", "shows": "a home blood pressure cuff with a blank display", "needs": ["pressure", "cuff"]},
+    "dumbbell": {"group": "object", "shows": "a dumbbell", "needs": ["strength", "training", "exercise", "muscle", "resistance", "lift"]},
+    "shoe": {"group": "object", "shows": "a walking shoe", "needs": ["walk", "walking", "activity", "active", "exercise", "move", "moving", "stairs"]},
+    "phone": {"group": "object", "shows": "a phone ready to call", "needs": []},
+    "label": {"group": "object", "shows": "a printed medicine leaflet or label", "needs": []},
+    "study": {"group": "object", "shows": "a study paper under a magnifying glass", "needs": []},
+    "clipboard": {"group": "object", "shows": "notes on a clipboard, with no ticks", "needs": []},
+    "talk": {"group": "object", "shows": "two speech bubbles", "needs": []},
+    "notebook": {"group": "object", "shows": "a notebook and pencil", "needs": []},
+    "book": {"group": "object", "shows": "an open book", "needs": []},
+    "bulb": {"group": "object", "shows": "a light bulb, for an idea or question", "needs": []},
+    "home": {"group": "object", "shows": "a house, for daily life", "needs": []},
+    "jug": {"group": "food", "shows": "a jug of water with no marks", "needs": ["water", "fluid", "fluids", "drink", "drinks", "sip", "sips", "sipping", "dehydration", "hydrated"]},
+    "small-cup": {"group": "food", "shows": "a small cup of water for small sips", "needs": ["sip", "sips", "sipping", "small"]}
   },
   "backdrops": {
-    "molecules": { "for": "chemistry in the body, when no molecule is used as a subject", "needs": ["molecule", "molecules", "carbon", "oxygen", "atoms", "chemical", "reaction"] },
-    "cells": { "for": "any topic", "needs": [] },
-    "fat-cells": { "for": "body fat", "needs": ["fat", "adipose"] },
-    "blood-vessels": { "for": "blood, blood pressure or blood sugar", "needs": ["blood", "bloodstream", "vessel", "vessels", "sugar", "glucose", "circulation"] },
-    "stomach": { "for": "nausea, vomiting, reflux or appetite", "needs": ["stomach", "nausea", "vomit", "vomiting", "reflux", "heartburn", "appetite", "queasy", "eating"] },
-    "gut": { "for": "bowel topics", "needs": ["gut", "bowel", "diarrhea", "diarrhoea", "constipation", "stools", "backed", "gastrointestinal", "intestine"] },
-    "brain": { "for": "appetite, sleep, tiredness or dizziness", "needs": ["brain", "appetite", "hunger", "sleep", "tired", "tiredness", "fatigue", "dizzy", "dizziness", "worry"] },
-    "heart": { "for": "the heart", "needs": ["heart", "cardiovascular", "stroke"] },
-    "lungs": { "for": "breathing or sleep apnea", "needs": ["lung", "lungs", "breathing", "breathe", "apnea", "apnoea", "airway"] },
-    "kidneys": { "for": "kidneys and fluids", "needs": ["kidney", "kidneys", "dehydration", "urine", "pee"] },
-    "liver-pancreas": { "for": "the liver, pancreas or insulin", "needs": ["liver", "pancreas", "insulin", "gallbladder", "pancreatitis", "diabetes"] },
-    "muscle": { "for": "muscle or strength", "needs": ["muscle", "lean", "strength"] },
-    "medicine": { "for": "a video about one medicine. The kit chooses its form, and refuses if the form isn't certain", "needs": [] }
+    "cells": {"for": "any topic", "needs": []},
+    "fat-cells": {"for": "body fat", "needs": ["fat", "adipose"]},
+    "blood-vessels": {"for": "blood, blood pressure or blood sugar", "needs": ["blood", "bloodstream", "vessel", "vessels", "sugar", "glucose", "circulation"]},
+    "stomach": {"for": "nausea, vomiting, reflux or appetite", "needs": ["stomach", "nausea", "vomit", "vomiting", "reflux", "heartburn", "appetite", "queasy", "eating"]},
+    "gut": {"for": "bowel topics", "needs": ["gut", "bowel", "diarrhea", "diarrhoea", "constipation", "stools", "backed", "gastrointestinal", "intestine"]},
+    "brain": {"for": "appetite, sleep, tiredness or dizziness", "needs": ["brain", "appetite", "hunger", "sleep", "tired", "tiredness", "fatigue", "dizzy", "dizziness", "worry"]},
+    "heart": {"for": "the heart", "needs": ["heart", "cardiovascular", "stroke"]},
+    "lungs": {"for": "breathing or sleep apnea", "needs": ["lung", "lungs", "breathing", "breathe", "apnea", "apnoea", "airway"]},
+    "kidneys": {"for": "kidneys and fluids", "needs": ["kidney", "kidneys", "dehydration", "urine", "pee"]},
+    "liver-pancreas": {"for": "the liver, pancreas or insulin", "needs": ["liver", "pancreas", "insulin", "gallbladder", "pancreatitis", "diabetes"]},
+    "muscle": {"for": "muscle or strength", "needs": ["muscle", "lean", "strength"]}
   },
   "parts": {
-    "hero-question": {
-      "use": "The opening, or a new question part way through. One large subject, a short title and up to 3 guesses.",
+    "open": {
+      "use": "The opening, or a big new question. The camera arrives in a full-screen place. Give 1 to 3 guesses only if the script says them.",
       "never": "For guesses that aren't in the script, or to call a partly true guess wrong.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.6, 7.5],
-      "props": { "title": { "type": "text", "max": 64 }, "highlight": { "type": "highlight", "of": "title", "optional": true }, "subject": { "type": "subject" }, "guesses": { "type": "list", "min": 1, "max": 3, "optional": true, "item": { "type": "text", "max": 26 } } }
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 5.5],
+      "props": {"world": {"type": "world", "values": ["gut", "stomach", "blood", "cell-surface", "fat", "muscle", "nerves", "pancreas", "liver", "kidney", "air-sacs", "body", "kitchen", "desk", "consult", "bedroom", "park", "path", "landmark"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}}
     },
-    "subject": {
-      "use": "The safe choice for any claim: one subject with the script's own words, and an optional second phrase.",
-      "never": "With a subject that isn't what the words are about.",
-      "care": ["none", "warning", "advice", "urgent", "breathing"], "formats": ["9:16", "16:9"], "seconds": [2.2, 7],
-      "props": { "text": { "type": "text", "max": 90 }, "highlight": { "type": "highlight", "of": "text", "optional": true }, "subject": { "type": "subject" }, "also": { "type": "text", "max": 80, "optional": true } }
+    "look": {
+      "use": "The safe choice for any claim: go closer to one thing in a place, with a short key phrase and an optional second one. Leave the text out when the captions and the picture already say enough. Each shot gets a new camera angle.",
+      "never": "With a place or object the words aren't about.",
+      "care": ["none", "warning", "advice", "urgent", "breathing"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.8, 6],
+      "props": {"world": {"type": "world", "values": ["gut", "stomach", "blood", "cell-surface", "fat", "muscle", "nerves", "pancreas", "liver", "kidney", "air-sacs", "body", "kitchen", "desk", "consult", "bedroom", "park", "path", "landmark"]}, "text": {"type": "text", "max": 56, "optional": true}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "also": {"type": "text", "max": 56, "optional": true}, "subject": {"type": "subject", "optional": true}}
     },
-    "close-up": {
-      "use": "A closer look at one body part, with 1 to 3 short callouts as they are said.",
-      "never": "To suggest that something is happening inside it. The picture stays the same.",
-      "care": ["none", "breathing"], "formats": ["9:16", "16:9"], "seconds": [3, 9],
-      "props": { "name": { "type": "text", "max": 60 }, "subject": { "type": "subject", "groups": ["anatomy", "molecule"] }, "callouts": { "type": "list", "min": 1, "max": 3, "item": { "type": "text", "max": 44 } } }
+    "travel": {
+      "use": "The camera flies along the gut or a blood vessel while the scene talks about that place.",
+      "never": "To show food, a medicine or anything else travelling, or how fast something happens.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 5],
+      "props": {"world": {"type": "world", "values": ["gut", "blood"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}}
     },
-    "journey": {
-      "use": "Something the script says travels between 2 or 3 named body parts, in spoken order.",
-      "never": "If the scene doesn't describe movement from place to place. It shows order, not speed or amount.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 12], "sceneNeeds": ["moves", "move", "moving", "travels", "travel", "goes", "passes", "flows", "reaches", "reach", "carries", "carried", "carry", "leaves", "enters", "empties"],
-      "props": { "stops": { "type": "list", "min": 2, "max": 3, "item": { "type": "object", "props": { "subject": { "type": "subject", "groups": ["anatomy"] }, "label": { "type": "text", "max": 34 } } } } }
+    "follow": {
+      "use": "The camera follows one red blood cell among many.",
+      "never": "To suggest that the cell carries a medicine, or that there's more or less blood, pressure or speed.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.4, 5.5],
+      "sceneNeeds": ["blood", "bloodstream", "circulation"],
+      "props": {"world": {"type": "world", "values": ["blood"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}}
     },
-    "steps": {
-      "use": "2 or 3 steps the script gives in order, with one object moving along them.",
-      "never": "For body processes the script doesn't describe, or for things that have no order.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 13], "sceneNeeds": ["first", "second", "third", "then", "step", "next", "after", "before", "finally", "start"],
-      "props": { "steps": { "type": "list", "min": 2, "max": 3, "item": { "type": "text", "max": 60 } }, "subject": { "type": "subject" }, "title": { "type": "text", "max": 50, "optional": true } }
+    "reveal": {
+      "use": "Two soft layers of tissue part, and the place comes into view on the phrase.",
+      "never": "To show an operation, an injury, a treatment or a change in the tissue.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.4, 5],
+      "props": {"world": {"type": "world", "values": ["gut", "stomach", "blood", "cell-surface", "fat", "muscle", "nerves", "pancreas", "liver", "kidney", "air-sacs"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}}
+    },
+    "wave": {
+      "use": "The stomach's muscle waves slow down, because the scene says the stomach slows or empties more slowly. 'word' is the script's word for it, such as 'slows'.",
+      "never": "If the scene doesn't say the stomach slows down. It doesn't show how much, for how long or for whom.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3, 6.5],
+      "sceneNeeds": ["slow", "slows", "slowed", "slower", "slowly", "slowing"],
+      "props": {"world": {"type": "world", "values": ["stomach"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "word": {"type": "text", "max": 30, "must": "slows?|slowed|slower|slowly|slowing", "timingOnly": true}}
     },
     "signal": {
       "use": "A hormone or medicine that the script says binds to, attaches to, activates or acts on a named receptor.",
       "never": "For any claim that doesn't name the receptor and say this. It doesn't show a drug's structure, an amount or an effect.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4.5, 11], "sceneNeeds": ["binds", "bind", "binding", "attaches", "attach", "activates", "activate", "activating", "acts", "fits"],
-      "props": { "signal": { "type": "text", "max": 40 }, "receptor": { "type": "text", "max": 40, "must": "receptors?" }, "bind": { "type": "text", "max": 40, "must": "binds?|binding|attach(es)?|activat(es?|ing)|acts|fits", "timingOnly": true }, "result": { "type": "text", "max": 60, "optional": true } }
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4, 8],
+      "sceneNeeds": ["binds", "bind", "binding", "attaches", "attach", "activates", "activate", "activating", "acts", "fits"],
+      "props": {"world": {"type": "world", "values": ["cell-surface"]}, "signal": {"type": "text", "max": 34}, "receptor": {"type": "text", "max": 34, "must": "receptors?"}, "bind": {"type": "text", "max": 40, "must": "binds?|binding|attach(es)?|activat(es?|ing)|acts|fits", "timingOnly": true}, "result": {"type": "text", "max": 44, "optional": true}}
     },
     "compare": {
-      "use": "Two things the script treats as equal or just different, shown the same size at the same time.",
+      "use": "Two things that the script treats as equal, or just different. They slide together on one surface, the same size, at the same height.",
       "never": "For results, amounts, risks, or anything one side could win. Use a chart for numbers.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [3, 8],
-      "props": { "left": { "type": "object", "props": { "subject": { "type": "subject", "groups": ["anatomy", "object", "food"] }, "label": { "type": "text", "max": 44 } } }, "right": { "type": "object", "props": { "subject": { "type": "subject", "groups": ["anatomy", "object", "food"] }, "label": { "type": "text", "max": 44 } } }, "same": { "type": "text", "max": 60, "optional": true } }
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3, 6.5],
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "landmark"]}, "left": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "right": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "same": {"type": "text", "max": 44, "optional": true}}
     },
-    "number": {
-      "use": "One number or range, with what it measures. Add the group and period when the scene gives them.",
-      "never": "Without its measure, or when it only makes sense beside another number. Use a chart for that.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.6, 8],
-      "props": { "value": { "type": "value", "max": 40 }, "measure": { "type": "text", "max": 90 }, "group": { "type": "text", "max": 90, "optional": true }, "period": { "type": "text", "max": 44, "optional": true } }
+    "items": {
+      "use": "2 or 3 foods, drinks or objects. All of them are there from the start, and each is picked out as it is said.",
+      "never": "To show a portion, an amount, or that one is better. Never for symptoms or warnings.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3, 8.5],
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "park", "landmark"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 3, "item": {"type": "object", "props": {"object": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 40}}}}}
     },
-    "chart": {
-      "use": "2 to 4 numbers from this scene, with one unit and one measure. Bars start at 0. A range shows its low and high ends.",
-      "never": "For numbers from different trials, groups, times or units, a curve or trend, or 'up to', 'at least' or 'more than'.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 14],
-      "props": { "title": { "type": "text", "max": 90 }, "bars": { "type": "list", "min": 2, "max": 4, "item": { "type": "object", "props": { "label": { "type": "text", "max": 44 }, "value": { "type": "chartValue", "max": 36 } } } }, "group": { "type": "text", "max": 90, "optional": true } }
+    "notes": {
+      "use": "2 to 4 short lines in a notebook on the desk, marked as they are said. Use 'ticks' for actions and 'dots' for points. It's also the recap at the end of a long video.",
+      "never": "Ticks for symptoms, warnings, things to avoid or results, because a tick looks like approval. Use it at most once a minute.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.5, 11],
+      "props": {"world": {"type": "world", "values": ["desk"]}, "marks": {"type": "enum", "values": ["ticks", "dots"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 52}}}
     },
     "timeline": {
-      "use": "2 to 4 times or stages in the script's order. They're equally spaced and marked 'Not to scale'.",
+      "use": "2 to 4 times or stages, in the script's order, as lamps along a path. They're evenly spaced and marked 'Not to scale'.",
       "never": "To suggest a size, speed or trend.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 12],
-      "props": { "points": { "type": "list", "min": 2, "max": 4, "item": { "type": "text", "max": 56 } } }
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.5, 10],
+      "props": {"world": {"type": "world", "values": ["path"]}, "points": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 44}}}
     },
-    "checklist": {
-      "use": "2 to 4 actions or items with no order. Each is ticked as it is said.",
-      "never": "For symptoms, warnings or things to avoid, because a tick looks like approval.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [3.5, 14],
-      "props": { "items": { "type": "list", "min": 2, "max": 4, "item": { "type": "text", "max": 60 } }, "title": { "type": "text", "max": 50, "optional": true } }
+    "steps": {
+      "use": "2 to 4 steps that the script gives in order, as lamps along a path.",
+      "never": "For body processes the script doesn't describe, or for things that have no order.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.5, 11],
+      "sceneNeeds": ["first", "second", "third", "then", "step", "next", "after", "before", "finally", "start"],
+      "props": {"world": {"type": "world", "values": ["path"]}, "steps": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 44}}}
+    },
+    "trend": {
+      "use": "1 to 4 stages of one change that the scene describes in words. The path rises, falls or levels off to match each stage, and the whole shape comes into view at the end. It's marked 'Not to scale'. 'plane' needs the script's own comparison with a plane.",
+      "never": "If the scene doesn't say the direction of every stage, for numbers (use 'chart'), for two groups, or for what will happen to the viewer. It shows only directions, never sizes or speeds.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 10.5],
+      "props": {"world": {"type": "world", "values": ["path"]}, "stages": {"type": "list", "min": 1, "max": 4, "item": {"type": "object", "props": {"text": {"type": "text", "max": 48}, "direction": {"type": "enum", "values": ["up", "up-gently", "flat", "down-gently", "down"]}}}}, "traveller": {"type": "enum", "values": ["kite", "plane"], "optional": true}}
+    },
+    "number": {
+      "use": "One number or range, carved in stone. Light fills it as it is said. Add the group and period when the scene gives them.",
+      "never": "Without its measure, or when it only makes sense beside another number. Use a chart for that.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.6, 7.5],
+      "props": {"world": {"type": "world", "values": ["landmark"]}, "value": {"type": "value", "max": 40}, "measure": {"type": "text", "max": 64}, "group": {"type": "text", "max": 64, "optional": true}, "period": {"type": "text", "max": 40, "optional": true}}
+    },
+    "chart": {
+      "use": "2 to 4 numbers from this scene, with one unit and one measure, as large built bars. They start at 0, and a range shows its low and high ends.",
+      "never": "For numbers from different trials, groups, times or units, a curve or trend, or 'up to', 'at least' or 'more than'.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4, 12],
+      "props": {"world": {"type": "world", "values": ["landmark"]}, "title": {"type": "text", "max": 64}, "bars": {"type": "list", "min": 2, "max": 4, "item": {"type": "object", "props": {"label": {"type": "text", "max": 36}, "value": {"type": "chartValue", "max": 36}}}}, "group": {"type": "text", "max": 64, "optional": true}}
     },
     "correction": {
-      "use": "A claim people make, followed by its correction in the same shot. The correction is larger and brighter.",
+      "use": "A claim people make, then its correction in the same shot. The correction is larger and brighter.",
       "never": "If the correction starts more than 3 s after the claim ends, or the claim is partly true.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 13],
-      "props": { "claim": { "type": "text", "max": 90 }, "correction": { "type": "text", "max": 120 } }
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.5, 10],
+      "props": {"world": {"type": "world", "values": ["desk", "landmark", "path", "park", "consult", "bedroom"]}, "claim": {"type": "text", "max": 80}, "correction": {"type": "text", "max": 90}}
     },
-    "food": {
-      "use": "1 to 3 foods or drinks, each with the script's words about it.",
-      "never": "To show a portion, an amount or someone eating, or to suggest that a food treats something.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.4, 10],
-      "props": { "items": { "type": "list", "min": 1, "max": 3, "item": { "type": "object", "props": { "object": { "type": "subject", "groups": ["food"] }, "label": { "type": "text", "max": 60 } } } } }
-    },
-    "calendar": {
-      "use": "A date, length of time or wait that the script says.",
-      "never": "To count days, or to promise when something will happen.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.2, 7],
-      "props": { "object": { "type": "enum", "values": ["calendar", "clock"] }, "time": { "type": "text", "max": 50 }, "text": { "type": "text", "max": 80, "optional": true } }
+    "source": {
+      "use": "Who says it, or what a study measured. A marker pen moves along a large label or study on the desk.",
+      "never": "To make evidence look stronger than the script says.",
+      "care": ["none", "warning", "urgent", "breathing"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 6.5],
+      "props": {"world": {"type": "world", "values": ["desk"]}, "object": {"type": "enum", "values": ["label", "study"]}, "source": {"type": "text", "max": 48}, "text": {"type": "text", "max": 72, "optional": true}}
     },
     "medicine": {
-      "use": "A medicine from the fixed list, named in this scene. The kit draws it plain and completely still.",
+      "use": "A medicine from the fixed list, named in this scene. It stands plain and completely still on a shelf, and only the camera moves.",
       "never": "As the first shot (it can't move), for a medicine that isn't in the list, for how to take it, or to suggest one is better.",
-      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.4, 6.5],
-      "props": { "name": { "type": "medicine", "max": 40 }, "form": { "type": "enum", "values": ["pen", "vial", "tablet"] }, "text": { "type": "text", "max": 90, "optional": true }, "also": { "type": "text", "max": 90, "optional": true } }
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.4, 6.5],
+      "props": {"world": {"type": "world", "values": ["shelf"]}, "name": {"type": "medicine", "max": 40}, "form": {"type": "enum", "values": ["pen", "vial", "tablet"]}, "text": {"type": "text", "max": 64, "optional": true}, "also": {"type": "text", "max": 64, "optional": true}}
     },
     "ask": {
       "use": "A question to ask, or a reason to talk to, the professional the script names.",
       "never": "To suggest what they will decide.",
-      "care": ["none", "warning", "advice", "urgent", "breathing"], "formats": ["9:16", "16:9"], "seconds": [2.4, 8],
-      "props": { "object": { "type": "enum", "values": ["talk", "clipboard", "phone"] }, "who": { "type": "text", "max": 40, "must": "prescribers?|doctors?|clinicians?|pharmacists?|providers?|dermatologist|team", "optional": true }, "question": { "type": "text", "max": 110 }, "highlight": { "type": "highlight", "of": "question", "optional": true } }
+      "care": ["none", "warning", "advice", "urgent", "breathing"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 6.5],
+      "props": {"world": {"type": "world", "values": ["consult"]}, "object": {"type": "enum", "values": ["talk", "clipboard", "phone"]}, "who": {"type": "text", "max": 40, "must": "prescribers?|doctors?|clinicians?|pharmacists?|providers?|dermatologist|team", "optional": true}, "question": {"type": "text", "max": 96}, "highlight": {"type": "highlight", "of": "question", "optional": true}}
     },
     "warning": {
       "use": "A calm warning. 'cause' is the whole cause, 'effect' is what can happen and 'action' is what to do.",
       "never": "For an emergency sign (use 'urgent-help'), or with a shortened cause.",
-      "care": ["warning", "breathing"], "formats": ["9:16", "16:9"], "seconds": [3.5, 10],
-      "props": { "subject": { "type": "subject" }, "cause": { "type": "text", "max": 110 }, "effect": { "type": "text", "max": 110, "optional": true }, "action": { "type": "text", "max": 90, "optional": true } }
+      "care": ["warning", "breathing"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.2, 9],
+      "props": {"world": {"type": "world", "values": ["body", "kitchen", "desk", "consult", "bedroom", "park", "nerves", "stomach", "kidney"]}, "subject": {"type": "subject", "optional": true}, "cause": {"type": "text", "max": 110}, "effect": {"type": "text", "max": 80, "optional": true}, "action": {"type": "text", "max": 70, "optional": true}}
     },
     "urgent-help": {
-      "use": "A sign that needs urgent help. 'sign' is the whole sign and 'action' is the script's exact action.",
+      "use": "A sign that needs urgent help, in a quiet, clear room with one large phone. 'sign' is the whole sign and 'action' is the script's exact action.",
       "never": "With a shortened sign or action, or for anything less than urgent.",
-      "care": ["urgent"], "formats": ["9:16", "16:9"], "seconds": [4.5, 15],
-      "props": { "sign": { "type": "text", "max": 150 }, "action": { "type": "text", "max": 110 } }
-    },
-    "source": {
-      "use": "Who says it, or what a study measured: a label, guide, health service or trial, with what it says.",
-      "never": "To make evidence look stronger than the script says.",
-      "care": ["none", "warning", "urgent", "breathing"], "formats": ["9:16", "16:9"], "seconds": [2.4, 8.5],
-      "props": { "object": { "type": "enum", "values": ["label", "study"] }, "source": { "type": "text", "max": 60 }, "text": { "type": "text", "max": 130, "optional": true } }
+      "care": ["urgent"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4.5, 15],
+      "props": {"world": {"type": "world", "values": ["help"]}, "sign": {"type": "text", "max": 150}, "action": {"type": "text", "max": 110}}
     },
     "advice": {
       "use": "The advice line, once in a video. It must be a whole sentence from its scene, fully bright for at least 3.5 s. Put it before the last useful line if you can, and let it run until the next shot.",
       "never": "For anything else. It lasts 4.1 to 6.5 s.",
-      "care": ["advice"], "formats": ["9:16", "16:9"], "seconds": [4.1, 6.5], "once": true,
-      "props": { "text": { "type": "text", "max": 110, "sentence": true }, "subject": { "type": "enum", "values": ["talk", "clipboard"] } }
+      "care": ["advice"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4.1, 6.5],
+      "once": true,
+      "props": {"world": {"type": "world", "values": ["consult"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard"]}}
     },
     "chapter": {
-      "use": "The start of a chapter in a long video.",
+      "use": "The start of a chapter in a long video. The camera arrives in a new place with one large title.",
       "never": "In Shorts, or two in a row.",
-      "care": ["none"], "formats": ["16:9"], "seconds": [2, 5],
-      "props": { "title": { "type": "text", "max": 60 }, "highlight": { "type": "highlight", "of": "title", "optional": true }, "subject": { "type": "subject" } }
-    },
-    "recap": {
-      "use": "2 to 4 points the scene repeats at the end of a chapter or long video.",
-      "never": "In Shorts, or for points this scene doesn't say.",
-      "care": ["none"], "formats": ["16:9"], "seconds": [5, 16],
-      "props": { "items": { "type": "list", "min": 2, "max": 4, "item": { "type": "text", "max": 70 } }, "title": { "type": "text", "max": 50, "optional": true } }
+      "care": ["none"],
+      "formats": ["16:9"],
+      "seconds": [1.8, 4.5],
+      "props": {"world": {"type": "world", "values": ["gut", "stomach", "blood", "cell-surface", "fat", "muscle", "nerves", "pancreas", "liver", "kidney", "air-sacs", "body", "kitchen", "desk", "consult", "bedroom", "park", "path", "landmark"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}}
     }
   }
 }

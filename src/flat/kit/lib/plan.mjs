@@ -23,9 +23,15 @@ export function makeCaptions(scene, wide) {
     if (best[i].cost + cost < (best[j]?.cost ?? Infinity)) best[j] = { cost: best[i].cost + cost, i };
   }
   const out = []; for (let j = n; j > 0; j = best[j].i) out.unshift(W.slice(best[j].i, j));
-  return out.map(words => ({ words: words.map(w => ({ w: w.w, start: w.start, end: w.end })) }));
+  return out.map(words => ({ scene: scene.id, words: words.map(w => ({ w: w.w, start: w.start, end: w.end })) }));
 }
 
+const UP = /\b(up|higher|highest|rose|rises?|rising|risen|increas(e|es|ed|ing)|climbed|climbs?|grew|grows?|gained|more common)\b/, DOWN = /\b(down|downward|lower|lowest|fell|falls?|falling|fallen|decreas(e|es|ed|ing)|dropp(ed|ing)|drops?|declin(e|es|ed|ing)|descend(s|ed|ing)?|reduced|eased|lost|fewer|less common)\b/, LEVEL = /\b(flat|level|levels|leveled|levelled|leveling|levelling|plateau|plateaus|plateaued|steady|same|stable|unchanged)\b/, GENTLE = /\b(gentl(e|er|y)|slow(er|ly|ed|s)?|slightly|gradual(ly)?|little)\b/, NOT = /\b(not|never|no|without|n't)\b|n't\b/;
+/** Do a stage's own words say the direction it's drawn in? A mixed or negative phrase never counts. */
+export function sameWay(text, dir) {
+  const t = String(text).toLowerCase().replace(/[‘’]/g, "'"), up = UP.test(t), down = DOWN.test(t), level = LEVEL.test(t); if (NOT.test(t) || +up + +down + +level !== 1) return false;
+  return dir === "flat" ? level : dir.startsWith("up") ? up && (dir === "up") !== GENTLE.test(t) : down && (dir === "down") !== GENTLE.test(t);
+}
 /** Returns {problems, plan}. The plan is null when there are problems. */
 export function buildPlan(script, timing, shots) {
   const problems = [], bad = m => problems.push(m), isObj = o => o && typeof o === "object" && !Array.isArray(o);
@@ -79,7 +85,7 @@ export function buildPlan(script, timing, shots) {
     const si = ti.get(s.scene), words = ts[si].words;
     if (!Number.isInteger(s.at) || s.at < 0 || s.at >= words.length) { bad(`${where}: "at" isn't one of the scene's words`); return null; }
     if (!own(CAT.parts, s.part)) { bad(`${where}: unknown part`); return null; }
-    return { s, where, si, words, t0: words[s.at].start };
+    return { s, where, si, words, t0: words[s.at].start, world: typeof s.props?.world === "string" ? s.props.world : null };
   });
   if (problems.length) return { problems, plan: null };
   const first = metas[0]; if (first.si !== 0 || first.s.at !== 0) bad(`${first.where}: the first shot must start at the first word`); first.t0 = 0;
@@ -104,10 +110,11 @@ export function buildPlan(script, timing, shots) {
     if (!def.formats.includes(shots.format)) bad(`${m.where}: ${m.s.part} isn't allowed in ${shots.format}`);
     if (len < def.seconds[0] - 1e-6 || len > def.seconds[1] + 1e-6) bad(`${m.where}: ${m.s.part} lasts ${len.toFixed(1)} s (allowed ${def.seconds.join(" to ")})`);
     if (def.once && (used[m.s.part] = (used[m.s.part] || 0) + 1) > 1) bad(`${m.where}: ${m.s.part} can only be used once`);
-    const run = m.s.part === "subject" ? 4 : 2;            // the honest fallback changes its layout each time, so it may repeat more
+    const run = m.s.part === "look" ? 3 : 2;               // 'look' changes its place or angle each time, so it may repeat more
     if (i >= run && metas.slice(i - run, i).every(x => x.s.part === m.s.part)) bad(`${m.where}: ${m.s.part} ${run + 1} times in a row`);
     if (i > 2 && typeof m.s.props?.subject === "string" && [1, 2, 3].every(q => metas[i - q].s.props?.subject === m.s.props.subject)) bad(`${m.where}: one subject four times in a row`);
     if (i && m.s.part === "chapter" && metas[i - 1].s.part === "chapter") bad(`${m.where}: two chapters in a row`);
+    if (i > 2 && [1, 2, 3].every(q => metas[i - q].world === m.world)) bad(`${m.where}: four shots in a row in one world`);
     if (def.sceneNeeds && !def.sceneNeeds.some(w => tokens(scenes[m.si].text).includes(w))) bad(`${m.where}: the scene doesn't say what ${m.s.part} would show`);
   });
   /* the one peak: a clear word that the planner chooses, where its picture has settled and the music can put it on a bar line */
@@ -125,10 +132,11 @@ export function buildPlan(script, timing, shots) {
       peak = { t, shot: metas.indexOf(m) };
     }
   }
+  const places = new Set(metas.map(m => m.world)).size, want = script.kind === "short" ? (metas.length >= 8 ? 4 : 1) : Math.min(10, Math.floor(timing.duration / 12));
+  if (places < want) bad(`shots: ${places} different worlds, but this video needs at least ${want}`);
   if (["chapter", "medicine"].includes(metas[0].s.part)) bad(`${metas[0].where}: the first shot can't be ${metas[0].s.part}`);   // it must move, and a medicine never does
 
   /* props */
-  let molecules = false;
   const out = metas.map((m, i) => {
     const { where, words, si } = m, scene = scenes[si], limits = scene.limits || [], raw = words.map(w => w.w), def = CAT.parts[m.s.part]; let form = null;
     const phrase = (v, spec, at, key) => {
@@ -157,11 +165,16 @@ export function buildPlan(script, timing, shots) {
         const c = chartValue(v); if (!c) { bad(`${at}: a bar can't show this value honestly`); return null; } return { ...p, ...c, t: p.t };
       }
       if (spec.type === "highlight") { const of = parent[spec.of]; if (typeof v !== "string" || typeof of !== "string" || !findAll(of.split(/\s+/), v).length) { bad(`${at}: isn't part of ${spec.of}`); return null; } return { text: toDigits(v), t: m.t0, key }; }
+      if (spec.type === "world") {
+        if (!spec.values.includes(v) || !own(CAT.worlds, v)) { bad(`${at}: not a world this part can use`); return null; }
+        if (!hasAny(CAT.worlds[v].needs)) bad(`${at}: the script never mentions this world's topic`);
+        const holds = CAT.worlds[v].holds, sub = parent.subject; if (def.props.subject?.type === "subject") { if (sub === undefined ? CAT.worlds[v].must : !holds?.includes(CAT.subjects[own(CAT.subjects, sub) ? sub : ""]?.group)) bad(`${at}: ${sub === undefined ? "this world needs a subject" : "this world can't hold that subject"}`); }
+        return v;
+      }
       if (spec.type === "enum" || spec.type === "subject") {
         if (spec.type === "enum" ? !spec.values.includes(v) : !own(CAT.subjects, v) || (spec.groups && !spec.groups.includes(CAT.subjects[v].group))) { bad(`${at}: not an allowed choice`); return null; }
         if (own(CAT.subjects, v) && !hasAny(CAT.subjects[v].needs)) bad(`${at}: the script never mentions this subject`);
         if (own(CAT.subjects, v) && CAT.subjects[v].avoid?.some(w => tokens(scene.text).includes(w))) bad(`${at}: this subject could mislead in this scene`);
-        if (own(CAT.subjects, v) && CAT.subjects[v].group === "molecule") molecules = true;
         return v;
       }
       if (spec.type === "medicine") {
@@ -173,7 +186,7 @@ export function buildPlan(script, timing, shots) {
       }
       if (spec.type === "list") {
         if (!Array.isArray(v) || v.length < spec.min || v.length > spec.max) { bad(`${at}: needs ${spec.min} to ${spec.max} items`); return null; }
-        const a = v.map((x, i) => read(x, spec.item, `${at}[${i}]`, `${key}[${i}]`, parent)), time = x => x?.t ?? x?.label?.t ?? x?.value?.t ?? null;
+        const a = v.map((x, i) => read(x, spec.item, `${at}[${i}]`, `${key}[${i}]`, parent)), time = x => x?.t ?? x?.label?.t ?? x?.value?.t ?? x?.text?.t ?? null;
         for (let i = 1; i < a.length; i++) if (time(a[i]) !== null && time(a[i - 1]) !== null && time(a[i]) < time(a[i - 1])) bad(`${at}: items must be in spoken order`);
         return a;
       }
@@ -189,21 +202,19 @@ export function buildPlan(script, timing, shots) {
     if (problems.length) return null;
     if (m.s.part === "chart") { const units = new Set(props.bars.map(b => b.value.unit)); if (units.size > 1) bad(`${where}: the bars have different units`); else [props.unit] = units; }
     if (m.s.part === "correction" && (props.correction.t <= props.claim.t || props.correction.t - props.claim.end > 3)) bad(`${where}: the correction must come after the claim, within 3 s`);
+    if (m.s.part === "trend") props.stages.forEach((q, k) => { if (!sameWay(q.text.text, q.direction)) bad(`${where} stages[${k}]: its words don't say this direction`); });
+    if (m.s.part === "trend" && props.traveller === "plane" && !tokens(scene.text).includes("plane")) bad(`${where} traveller: the scene doesn't mention a plane`);
+    if (m.s.part === "wave" && !/stomach|emptying/i.test(scene.text)) bad(`${where}: the scene doesn't say the stomach slows down`);
+    if (m.s.part === "wave" && props.word.t + 1.6 > m.t1) bad(`${where}: there's no time left to show the change`);
+    const world = props.world; delete props.world;
     if (m.s.part === "signal" && props.bind.t + 1 > m.t1) bad(`${where}: there's no time left to show the signal fitting`);
-    return { id: m.s.id, part: m.s.part, props, t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
+    return { id: m.s.id, part: m.s.part, world, props, t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
   });
-  if (molecules && shots.backdrop === "molecules") bad("shots: molecules can't be both a subject and the backdrop");
-  let backdropForm = null;
-  if (shots.backdrop === "medicine") {
-    const named = MEDS.filter(x => x.names.some(n => allWords.has(n.toLowerCase()))), allowed = x => Object.keys(x.forms).filter(f => !x.forms[f].needs.length || x.forms[f].needs.some(w => allWords.has(w.toLowerCase())));
-    const forms = ["pen", "tablet"].filter(f => named.length && named.every(x => allowed(x).includes(f)));
-    if (forms.length !== 1) bad("shots: the medicine backdrop needs one medicine with one certain form"); else [backdropForm] = forms;
-  }
   if (problems.length) return { problems, plan: null };
   const seed = hash(script.id);
   return { problems, plan: {
-    id: script.id, seed, theme: hash(script.id + "/theme") % 5, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
-    backdrop: shots.backdrop, backdropForm, shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
+    id: script.id, seed, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
+    backdrop: shots.backdrop, shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
   } };
 }
 
