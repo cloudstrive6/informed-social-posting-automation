@@ -17,7 +17,9 @@ export const ENCODE = ["-c:v", "libx264", "-preset", "medium", "-crf", "16", "-p
   "-vf", "scale=in_range=pc:out_range=tv:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
   "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-video_track_timescale", "15360", "-fps_mode", "cfr"];
 export const CLEAN = ["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-empty_hdlr_name", "1", "-write_tmcd", "0"];
-export const NO_SEI = ["-bsf:v", "filter_units=remove_types=6"];   // x264 writes its settings there
+/** Joining rounds each segment's length to a microsecond, so every frame is put back on its exact time (256 ticks of 1/15360 s).
+ * Type 6 units are where x264 writes its settings. */
+export const JOIN = ["-bsf:v", "filter_units=remove_types=6,setts=pts=round(PTS/256)*256:dts=round(DTS/256)*256:duration=256"];
 
 export function startEncoder(file, W, H, threads = 4) {
   const p = spawn("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-color_range", "pc", "-video_size", `${W}x${H}`, "-framerate", "60", "-i", "-", "-an", ...ENCODE, "-threads", String(threads), ...CLEAN, "-f", "mp4", file], { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });

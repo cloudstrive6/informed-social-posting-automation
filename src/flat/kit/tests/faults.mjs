@@ -136,7 +136,9 @@ await draw("in-frame", "a subject cut off by the edge", ["subject"], wrap("subje
 /* ---------- music hits stay out of warnings, advice and breathing scenes */
 if (!only || "hits".includes(only)) {
   const f = build("short", { lines: [...part("subject", "warning", "advice"), { text: "Then your breathing slows down by itself as you rest for a while.", shots: [["", "subject", { text: "as you rest for a while", subject: "label" }]] }, LINES.at(-1)] }), p = plan(f);
-  if (!p.plan) result(false, "hits", p.problems.join("; ")); else { const { info } = await dryRun(p.plan), hits = makeHits(p.plan, info), quiet = [1, 2, 3].map(i => [info.shots[i].t0 - 0.5, info.shots[i].t1]); result(hits.length > 2 && !hits.some(h => quiet.some(([a, b]) => h.t >= a && h.t < b)) && hits.every(h => ["reveal", "change", "label", "peak", "move"].includes(h.kind)), "hits: none in warnings, advice or breathing scenes"); }
+  if (!p.plan) result(false, "hits", p.problems.join("; ")); else { const { info } = await dryRun(p.plan), hits = makeHits(p.plan, info), quiet = [1, 2, 3].map(i => [info.shots[i].t0 - 0.5, info.shots[i].t1]); const loud = hs => hs.some(h => quiet.some(([a, b]) => h.t >= a && h.t < b)), off = { ...p.plan, shots: p.plan.shots.map(s => ({ ...s, hitless: false })) };
+    result(loud(makeHits(off, info)), "hits: with the quiet rule switched off, hits land in those scenes and are caught");
+    result(hits.length >= 2 && !loud(hits) && hits.every(h => ["reveal", "change", "label", "peak", "move"].includes(h.kind)), "hits: none in warnings, advice or breathing scenes"); }
 }
 
 /* ---------- pixels: made-up frames with one fault each */
