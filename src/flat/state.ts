@@ -1,0 +1,174 @@
+/**
+ * One piece's folder and its one state file, state.json.
+ *
+ * Each step records the hash of what it read and of every file it made. A step counts as done only while both still
+ * match, so a re-run continues at the right step, and a changed word, setting or file cancels everything based on it.
+ * Files are written whole and then renamed, so a stopped run never leaves half a file that looks finished.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { slugify } from "../lib/fsx.js";
+import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
+import type { FixTarget, Issue, Topic } from "./schema.js";
+import type { Mode, VideoKind } from "./settings.js";
+
+export const sha256 = (v: string | Uint8Array) => createHash("sha256").update(v).digest("hex");
+/** JSON with sorted keys, so the same content always gives the same text. */
+export const stable = (v: unknown): string => JSON.stringify(v, (_k, x) =>
+  x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x) ?? "null";
+export const hashOf = (v: unknown) => sha256(stable(v));
+
+/** SHA-256 of a file, or "" if it's missing. Read in blocks, because long videos are large. */
+export function fileSha(file: string): string {
+  if (!existsSync(file)) return "";
+  const h = createHash("sha256"), buf = Buffer.alloc(1 << 20), fd = openSync(file, "r");
+  try { for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0;) h.update(buf.subarray(0, n)); } finally { closeSync(fd); }
+  return h.digest("hex");
+}
+
+export function writeWhole(file: string, data: string | Uint8Array) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${randomBytes(4).toString("hex")}.part`;
+  writeFileSync(tmp, data);
+  renameSync(tmp, file);
+}
+export const saveJson = (file: string, v: unknown) => writeWhole(file, JSON.stringify(v, null, 2) + "\n");
+/** A missing or damaged file throws. Nothing here has a quiet default. */
+export const loadJson = <T>(file: string): T => JSON.parse(readFileSync(file, "utf8")) as T;
+
+/** This piece can't go on. The reason goes to the owner and the private state file, never to the public log. */
+export class Skip extends Error {}
+/** Stop cleanly and continue in a later run: "claude" (usage limit) or "time" (not enough time left in the job). */
+export class Pause extends Error { constructor(readonly why: "claude" | "time") { super(why); } }
+
+/**
+ * making: can continue. paused: stopped cleanly and continues next run. skipped: never posts. made: a finished test.
+ * ready: passed everything and waits for finalize. queued: finalized once, and now the posting check owns it.
+ */
+export type Status = "making" | "paused" | "skipped" | "made" | "ready" | "queued";
+export interface State {
+  v: 1; date: string; piece: string; id: string; kind: VideoKind; mode: Mode; topic: Topic;
+  status: Status; step?: string; reason?: string;
+  steps: Record<string, { in: string; out: Record<string, string>; at: string }>;
+  /** how many times each step started, and all steps together, across every run */
+  starts: Record<string, number>; total: number;
+  /** runs that have opened this piece */
+  runs: number;
+  /** the one fix round: 0 = not used yet. Saved before the fix starts, and never reset. */
+  fixRound: 0 | 1;
+  fix: Partial<Record<FixTarget, Issue[]>>;
+  /** checks that gave no result. They run once more as part of the fix round. */
+  rerun: string[];
+  calls: number; tokens: { in: number; out: number };
+  updated: string;
+}
+
+const ID = /^[SL][1-9][0-9]?(-[a-z0-9]+)+$/;
+
+export class Piece {
+  private constructor(readonly dir: string, readonly state: State) {}
+
+  static folder(root: string, date: string, piece: string) {
+    assertContentDate(date); assertPieceId(piece);
+    return join(root, date, piece);
+  }
+
+  static create(root: string, o: { date: string; piece: string; kind: VideoKind; mode: Mode; topic: Topic }): Piece {
+    const dir = Piece.folder(root, o.date, o.piece);
+    if (existsSync(join(dir, "state.json"))) throw new Error("this piece already exists");
+    if (o.piece[0] !== { short: "S", long: "L" }[o.kind]) throw new Error("the piece's id and kind don't match");
+    const p = new Piece(dir, {
+      v: 1, date: o.date, piece: o.piece, id: `${o.piece}-${slugify(o.topic.topic, 40) || "video"}`, kind: o.kind, mode: o.mode, topic: o.topic,
+      status: "making", steps: {}, starts: {}, total: 0, runs: 0, fixRound: 0, fix: {}, rerun: [], calls: 0, tokens: { in: 0, out: 0 }, updated: "",
+    });
+    p.save();
+    return p;
+  }
+
+  /** Throws if the state file is missing, damaged or for another piece, so no piece ever restarts with fresh counters. */
+  static open(root: string, date: string, piece: string): Piece {
+    const dir = Piece.folder(root, date, piece);
+    const s = loadJson<State>(join(dir, "state.json"));
+    const counts = [s.total, s.runs, s.calls, ...Object.values(s.starts ?? { none: -1 })];
+    if (s.v !== 1 || s.date !== date || s.piece !== piece || !ID.test(s.id) || s.id.split("-")[0] !== piece || s.id.length > 48
+      || piece[0] !== { short: "S", long: "L" }[s.kind] || !["real", "test"].includes(s.mode) || ![0, 1].includes(s.fixRound)
+      || !s.steps || !s.fix || !Array.isArray(s.rerun) || counts.some(n => !Number.isInteger(n) || n < 0)) throw new Error("the piece's state file is damaged");
+    return new Piece(dir, s);
+  }
+
+  path(name: string) { return join(this.dir, name); }
+  sha(name: string) { return fileSha(this.path(name)); }
+  has(name: string) { return existsSync(this.path(name)); }
+  json<T>(name: string) { return loadJson<T>(this.path(name)); }
+  write(name: string, v: unknown) { saveJson(this.path(name), v); }
+  get video() { return `final/${this.state.id}.mp4`; }
+  get cover() { return `final/${this.state.id}-cover.jpg`; }
+  save() { this.state.updated = new Date().toISOString(); this.write("state.json", this.state); }
+}
+
+export interface Step<D> {
+  name: string;
+  /** the one key this step may have: the Claude login, the voice service's, or none */
+  needs: "claude" | "voice" | "local";
+  /** the longest it should take. It doesn't start if the job has less time left. */
+  minutes: (p: Piece) => number;
+  /** everything it depends on */
+  in: (p: Piece, d: D) => unknown;
+  /** every file it makes */
+  out: (p: Piece) => string[];
+  run: (p: Piece, d: D) => Promise<void>;
+}
+
+/** The first step that isn't done, or whose inputs or files have changed since. */
+export function nextStep<D>(p: Piece, steps: Step<D>[], d: D): { step: Step<D>; in: string } | undefined {
+  for (const step of steps) {
+    const now = hashOf(step.in(p, d)), done = p.state.steps[step.name];
+    if (!done || done.in !== now || step.out(p).some(f => !done.out[f] || p.sha(f) !== done.out[f])) return { step, in: now };
+  }
+  return undefined;
+}
+
+export interface RunDeps { now: () => number; deadline: number; limits: { starts: number; steps: number } }
+
+function stop(p: Piece, status: Status, reason?: string) {
+  p.state.status = status; p.state.reason = reason;
+  p.save();
+}
+
+/** Run every step that needs this key, then stop at the first one that needs another. */
+export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d: D, needs: Step<D>["needs"]): Promise<void> {
+  const s = p.state;
+  while (s.status === "making") {
+    let next: { step: Step<D>; in: string } | undefined;
+    try { next = nextStep(p, steps, d); }
+    catch (e) { return stop(p, "skipped", `couldn't work out the next step: ${(e as Error).message}`); }
+    if (!next) return stop(p, s.mode === "real" ? "ready" : "made");
+    const { step } = next;
+    if (step.needs !== needs) return;
+    if (!(d.now() + step.minutes(p) * 60_000 <= d.deadline)) return stop(p, "paused", "time");
+    if ((s.starts[step.name] ?? 0) >= d.limits.starts || s.total >= d.limits.steps) return stop(p, "skipped", `${step.name}: started too many times`);
+    s.step = step.name;
+    s.starts[step.name] = (s.starts[step.name] ?? 0) + 1; s.total++;
+    p.save(); // before it starts, so a lost runner still counts
+    try {
+      await step.run(p, d);
+      const out = Object.fromEntries(step.out(p).map(f => [f, p.sha(f)]));
+      const missing = Object.keys(out).filter(f => !out[f]);
+      if (missing.length) throw new Skip(`it didn't make ${missing.join(", ")}`);
+      // what the step started from: if that changed while it ran, it's done again
+      s.steps[step.name] = { in: next.in, out, at: new Date(d.now()).toISOString() };
+      p.save();
+    } catch (e) {
+      if (e instanceof Pause) { s.starts[step.name]--; s.total--; return stop(p, "paused", e.why); }
+      return stop(p, "skipped", `${step.name}: ${(e as Error).message}`.slice(0, 1500));
+    }
+  }
+}
+
+/** A new run continues a piece that stopped cleanly, or that was lost part-way. The count stops endless restarts. */
+export function beginRun(p: Piece, most = 8) {
+  if (p.state.status !== "making" && p.state.status !== "paused") return;
+  if (++p.state.runs > most) return stop(p, "skipped", "too many runs");
+  stop(p, "making");
+}

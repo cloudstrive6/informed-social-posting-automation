@@ -1,0 +1,335 @@
+/**
+ * Makes one piece: script with its fact check, voice, shots, render, mix, post text, cover and the technical check.
+ * Every step writes files, and the next steps read only those. See state.ts for how a run continues safely.
+ */
+import { copyFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import type { Agent, Task } from "./agent.js";
+import { coverProblems, fileProblems, measure } from "./media.js";
+import type { PostingCheck } from "./release.js";
+import {
+  draftSchema, factSchema, postSchema, shotsSchema,
+  type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shots,
+} from "./schema.js";
+import { ADVICE, MOOD, type Limits } from "./settings.js";
+import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
+import type { Kit } from "./store.js";
+import { commands, python, reportProblems, type Exec, type Supported } from "./tools.js";
+import {
+  disclaimer, factProblems, plainProblems, postProblems, scriptFile, scriptProblems, sentences, timingProblems, type Catalogue, type Timing,
+} from "./words.js";
+
+export interface Deps extends RunDeps {
+  agent: Agent; exec: Exec; limits: Limits; posting: PostingCheck;
+  kit: () => Kit; supported: () => Supported;
+  /** the private ledger rows from earlier videos */
+  ledger: () => object[];
+}
+export type FlatStep = Step<Deps>;
+
+/**
+ * Ask an agent, check its answer with fixed code, and give it the problems to fix, at most `fixes` times. Every answer is
+ * saved first, so a stopped run doesn't get extra tries.
+ */
+async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task, check: (t: T) => string[] | Promise<string[]>): Promise<T> {
+  let last: T | undefined, problems: string[] = [];
+  for (let n = 0; n <= fixes; n++) {
+    const file = `${dir}/try-${n}.json`;
+    if (!p.has(file)) p.write(file, (await d.agent<T>(task(last, problems))).out);
+    last = p.json<T>(file);
+    problems = await check(last);
+    if (!problems.length) return last;
+  }
+  throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
+}
+
+const keyOf = (v: unknown) => hashOf(v).slice(0, 12);
+export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("lessons-in.json") ? p.json<Lesson[]>("lessons-in.json") : []).filter(l => l.for === who);
+
+// ---------- findings: every problem raised about the words ----------
+
+export const findingsOf = (p: Piece): Finding[] => (p.has("findings.json") ? p.json<Finding[]>("findings.json") : []);
+
+/** Findings are only ever added. `from` is unique, so adding them again after a stop changes nothing. */
+export function addFindings(p: Piece, from: string, found: Omit<Finding, "id" | "from">[]) {
+  const all = findingsOf(p);
+  found.forEach((f, i) => {
+    const key = `${from}#${i}`;
+    if (!all.some(x => x.from === key)) all.push({ id: `F${all.length + 1}`, from: key, line: f.line, severity: f.severity, problem: f.problem, fix: f.fix });
+  });
+  p.write("findings.json", all);
+}
+
+// ---------- script ----------
+
+export interface FactFile { out: FactResult; opened: string[]; searches: number }
+
+async function script(p: Piece, d: Deps) {
+  const { kind, topic, fix } = p.state, { names, catalogue } = d.supported(), L = d.limits;
+  const dir = `script/${keyOf([topic, fix.script ?? null])}`;
+  // the final checks' one fix is one rewrite and one full recheck, with no more tries
+  const rounds = fix.script ? 0 : L.scriptFixes;
+  const before = fix.script && p.has("draft.json") ? p.json<Draft>("draft.json") : undefined;
+  if (before && !p.has(`${dir}/before.json`)) p.write(`${dir}/before.json`, before);
+
+  let draft = p.has(`${dir}/before.json`) ? p.json<Draft>(`${dir}/before.json`) : undefined;
+  for (let round = 0; round <= rounds; round++) {
+    // later rounds add findings, so each round answers only the ones it was given
+    const known = `${dir}/known-${round}.json`;
+    if (!p.has(known)) p.write(known, findingsOf(p));
+    const earlier = p.json<Finding[]>(known), previous = draft;
+    draft = await attempts<Draft>(p, d, `${dir}/draft-${round}`, 2, (last, problems) => ({
+      name: "flat-writer", schema: draftSchema, tries: 2,
+      input: {
+        job: previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
+        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords }, names_the_voice_can_say: names, advice_line: ADVICE,
+        what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
+        findings: earlier, previous_script: last ?? previous ?? null, problems_to_fix: problems ?? [],
+      },
+    }), x => [
+      ...scriptProblems(x, kind, names, L),
+      ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
+    ]);
+
+    const file = `${dir}/fact-${round}.json`, current = draft;
+    if (!p.has(file)) {
+      const r = await d.agent<FactResult>({
+        name: "flat-fact-check", schema: factSchema,
+        input: {
+          kind, title: current.title, sentence: current.sentence, scenes: current.scenes,
+          lines_to_check: current.scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))),
+          advice_line: ADVICE, earlier_findings: earlier,
+        },
+      });
+      p.write(file, { out: r.out, opened: r.opened, searches: r.searches } satisfies FactFile);
+    }
+    const fact = p.json<FactFile>(file);
+    addFindings(p, file, fact.out.findings);
+    const problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier);
+    if (!problems.length) {
+      p.write("draft.json", current);
+      p.write("script.json", scriptFile(p.state.id, kind, current));
+      p.write("facts.json", fact);
+      return;
+    }
+    // what code found in the claims goes on the record too, so the next draft has to answer it
+    addFindings(p, `${file}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x)).slice(0, 20).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
+    if (fact.out.verdict === "HOLD") throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
+    if (round === rounds) throw new Skip(`the fact check didn't pass: ${problems.slice(0, 6).join("; ")}`);
+  }
+}
+
+// ---------- shots ----------
+
+/** When each shot is on screen, worked out from the script's words. */
+export function shotTimes(s: Shots, t: Timing): { id: string; scene: string; start: number; end: number }[] {
+  const starts = s.shots.map((x, i) => (i === 0 ? 0 : t.scenes.find(c => c.id === x.scene)?.words[x.at]?.start ?? NaN));
+  return s.shots.map((x, i) => ({ id: x.id, scene: x.scene, start: starts[i], end: starts[i + 1] ?? t.duration }));
+}
+
+const stringsIn = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(Array.isArray(v) ? [] : [k]), ...stringsIn(x)]) : []);
+
+/** The planner can only choose: every text it uses must be in the catalogue, or word for word from its own scene. */
+export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue, format: string): string[] {
+  const out: string[] = [], known = new Set(stringsIn(catalogue.raw));
+  if (!known.has(s.backdrop)) out.push("the backdrop isn't in the catalogue");
+  if (new Set(s.shots.map(x => x.id)).size !== s.shots.length || s.shots.some(x => !/^[a-z][a-z0-9]{0,11}$/.test(x.id))) out.push("shot ids must be different, short and lower case");
+  for (const x of s.shots) {
+    const scene = d.scenes.find(c => c.id === x.scene), part = catalogue.parts.find(c => c.name === x.part);
+    if (!scene) { out.push(`shot ${x.id}: there's no such scene`); continue; }
+    if (!part?.formats.includes(format)) out.push(`shot ${x.id}: the catalogue doesn't have this part for ${format}`);
+    for (const text of stringsIn(x.props)) {
+      if (known.has(text)) continue;
+      if (plainProblems("", text).length || !text.trim() || ![scene.text, ...scene.limits].some(line => line.includes(text))) out.push(`shot ${x.id}: "props" has text that isn't in the catalogue or this scene`);
+    }
+  }
+  const times = shotTimes(s, t);
+  if (times.some((x, i) => !(x.end > x.start) || (i > 0 && !(x.start > times[i - 1].start)))) out.push("the shots aren't in time order, or one starts on a word that doesn't exist");
+  for (const scene of d.scenes) if (!s.shots.some(x => x.scene === scene.id)) out.push(`scene ${scene.id} has no shot`);
+  return [...new Set(out)];
+}
+
+interface RawShots { backdrop: string; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
+
+async function shots(p: Piece, d: Deps) {
+  const { kind, fix } = p.state, { catalogue, hash } = d.supported(), format = d.limits[kind].format;
+  const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), made = p.json<unknown>("script.json");
+  const read = (raw: RawShots): Shots => ({
+    format, backdrop: raw.backdrop,
+    shots: raw.shots.map(({ props_json, ...x }) => {
+      const props = JSON.parse(props_json);
+      if (!props || typeof props !== "object" || Array.isArray(props)) throw new Error("not an object");
+      return { ...x, props };
+    }),
+  });
+  const dir = `shots/${keyOf([p.sha("script.json"), p.sha("timing.json"), hash, fix.shots ?? null])}`;
+  const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => ({
+    name: "flat-shots", schema: shotsSchema, tries: 2,
+    input: {
+      format, script: made, timing, catalogue: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "shots").map(l => l.rule),
+      faults_to_fix: (fix.shots ?? []).map(({ line, problem, fix: how }) => ({ where: line, problem, fix: how })),
+      previous_shots: last ?? null, problems_to_fix: problems ?? [],
+    },
+  }), async x => {
+    let s: Shots;
+    try { s = read(x); } catch { return ["every props_json must be a JSON object"]; }
+    const problems = shotProblems(s, draft, timing, catalogue, format);
+    if (problems.length) return problems;
+    p.write("shots-try.json", s);
+    const said = await commands.validate(d.exec, p, "shots-try.json");
+    return said ? said.split("\n").filter(Boolean).slice(0, 40) : [];
+  });
+  p.write("shots.json", read(raw));
+}
+
+// ---------- post text ----------
+
+async function post(p: Piece, d: Deps) {
+  const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
+  const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null])}`;
+  const names = d.supported().names;
+  p.write("post.json", await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
+    name: "flat-post", schema: postSchema, tries: 2,
+    input: {
+      kind, title_idea: draft.title, script: draft.scenes.map(x => ({ scene: x.id, text: x.text, limits: x.limits })),
+      checked_claims: fact.out.claims.map(({ text, result, limits, wrong_readings }) => ({ text, result, limits, wrong_readings })),
+      answer_scene: draft.answer_scene, key_warning: draft.key_warning, disclaimer: disclaimer(), medicines: draft.medicines,
+      shots_for_the_cover: s.shots.map(x => ({ shot: x.id, scene: x.scene, part: x.part })),
+      problems_from_the_checks: fix.post ?? [], previous: last ?? (fix.post && p.has("post.json") ? p.json("post.json") : null), problems_to_fix: problems ?? [],
+    },
+  }), x => postProblems(x, { kind, draft, shots: s, names, disclaimer: disclaimer() })));
+}
+
+// ---------- render, mix and technical check ----------
+
+export interface OnScreen { kind: "caption" | "line" | "label" | "limit"; scene: string; text: string; start: number; end: number }
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Every spoken word must be on screen as a caption or a large line, near its own scene, and every limit must be there. */
+export function onScreenProblems(all: unknown, draft: Draft, t: Timing): string[] {
+  if (!Array.isArray(all) || !all.length || all.some(x => typeof x?.text !== "string" || !["caption", "line", "label", "limit"].includes(x.kind) || !(x.end > x.start))) return ["kit.json doesn't list the on-screen words"];
+  const out: string[] = [], list = all as OnScreen[];
+  for (const [i, s] of draft.scenes.entries()) {
+    const mine = list.filter(x => x.scene === s.id), said = mine.filter(x => x.kind === "caption" || x.kind === "line");
+    if (plain(said.map(x => x.text).join(" ")) !== plain(s.text)) out.push(`${s.id}: the captions don't match the script`);
+    if (said.some(x => x.start < t.scenes[i].start - 0.5 || x.start > t.scenes[i].end)) out.push(`${s.id}: a caption is at the wrong time`);
+    for (const limit of s.limits) if (!mine.some(x => x.kind === "limit" && plain(x.text) === plain(limit))) out.push(`${s.id}: a limit isn't on screen`);
+  }
+  return out;
+}
+
+/** Scenes that aren't "normal" have no hits, so music and effects stay calm there. */
+export function hitProblems(hits: unknown, draft: Draft, t: Timing): string[] {
+  if (!Array.isArray(hits) || hits.some(h => !(h?.t >= 0 && h.t <= t.duration))) return ["hits.json is damaged"];
+  return draft.scenes.flatMap((s, i) => (s.tone !== "normal" && hits.some(h => h.t >= t.scenes[i].start && h.t <= t.scenes[i].end) ? [`${s.id}: a ${s.tone} scene has a hit`] : []));
+}
+
+export interface Technical {
+  result: "PASS" | "FAIL"; video: string; cover: string; problems: string[]; warnings: string[];
+  /** measured from the file, not listened to */
+  measured: Record<string, number>; on_screen: OnScreen[];
+}
+
+async function technical(p: Piece, d: Deps) {
+  const { kind } = p.state, draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json");
+  const video = p.sha(p.video), cover = p.sha(p.cover);
+  await commands.hear(d.exec, p);
+  const m = await measure(d.exec, p.path(p.video));
+  const kitReport = p.json<{ frames?: number; checked_frames?: number; onscreen?: unknown }>("kit.json");
+  const frames = Math.round(timing.duration * d.limits.fps);
+
+  // the scoring kit's own machine checks. Their errors block; their warnings go to the trust check.
+  const gates = await runGates(p, d);
+  p.write("gates.json", gates);
+  const problems = [
+    ...reportProblems(p, "kit.json", "silent.mp4"), ...reportProblems(p, "mix.json", "mix.wav"), ...reportProblems(p, "finish.json", p.video),
+    ...reportProblems(p, "cover.json", p.cover), ...reportProblems(p, "heard.json", p.video),
+    ...(kitReport.frames === frames && kitReport.checked_frames === frames ? [] : ["the kit didn't check every frame"]),
+    ...onScreenProblems(kitReport.onscreen, draft, timing), ...hitProblems(p.json("hits.json"), draft, timing),
+    ...fileProblems(m, kind, timing.duration, d.limits), ...(await coverProblems(d.exec, p.path(p.cover), kind)),
+    ...gates.errors,
+    ...(p.sha(p.video) === video && p.sha(p.cover) === cover && video && cover ? [] : ["a file changed during the technical check"]),
+  ];
+  p.write("technical.json", {
+    result: problems.length ? "FAIL" : "PASS", video, cover, problems, warnings: gates.warnings,
+    measured: { seconds: m.seconds, frames: m.frames, loudness_lufs: m.lufs, true_peak_dbtp: m.peak, loudness_range_lu: m.range },
+    on_screen: problems.length ? [] : (kitReport.onscreen as OnScreen[]),
+  } satisfies Technical);
+  // no writer or planner can fix a broken file, so there's no fix round for this
+  if (problems.length) throw new Skip(`failed: ${problems.slice(0, 6).join("; ")}`);
+}
+
+export interface Gates { file: string; sha256: string; errors: string[]; warnings: string[] }
+export async function runGates(p: Piece, d: Deps): Promise<Gates> {
+  const r = await d.exec(python(), ["-I", d.kit().file("gates_tool"), p.path(p.video), "--format", p.state.kind, "--json"], { minutes: 30 });
+  let g: Gates;
+  try { g = JSON.parse(r.out.toString("utf8")); } catch { throw new Error("the kit's machine check gave no report"); }
+  if (!Array.isArray(g.errors) || !Array.isArray(g.warnings) || g.sha256 !== p.sha(p.video) || (r.code === 0) !== (g.errors.length === 0)) throw new Error("the kit's machine check gave a bad report");
+  return g;
+}
+
+// ---------- the steps ----------
+
+const shas = (p: Piece, ...names: string[]) => names.map(n => p.sha(n));
+
+export const makeSteps: FlatStep[] = [
+  {
+    name: "script", needs: "claude", minutes: p => (p.state.kind === "short" ? 60 : 120),
+    in: p => [p.state.topic, p.state.fix.script ?? null], out: () => ["draft.json", "script.json", "facts.json"], run: script,
+  },
+  {
+    name: "voice", needs: "voice", minutes: p => (p.state.kind === "short" ? 30 : 150),
+    in: p => shas(p, "script.json", "draft.json"), out: () => ["narration.wav", "timing.json"],
+    run: async (p, d) => {
+      await commands.voice(d.exec, p);
+      const problems = timingProblems(p.json("draft.json"), p.json("timing.json"), p.state.kind, d.limits);
+      if (problems.length) throw new Skip(problems.slice(0, 6).join("; "));
+    },
+  },
+  {
+    name: "shots", needs: "claude", minutes: p => (p.state.kind === "short" ? 20 : 50),
+    in: (p, d) => [shas(p, "script.json", "draft.json", "timing.json"), d.supported().hash, p.state.fix.shots ?? null], out: () => ["shots.json"], run: shots,
+  },
+  {
+    name: "post", needs: "claude", minutes: () => 15,
+    in: p => [shas(p, "draft.json", "facts.json", "shots.json"), p.state.fix.post ?? null], out: () => ["post.json"], run: post,
+  },
+  {
+    name: "render", needs: "local", minutes: p => (p.state.kind === "short" ? 30 : 200),
+    in: p => shas(p, "script.json", "timing.json", "shots.json"), out: () => ["silent.mp4", "hits.json", "kit.json"], run: (p, d) => commands.render(d.exec, p),
+  },
+  {
+    name: "mix", needs: "local", minutes: () => 40,
+    in: p => [shas(p, "script.json", "narration.wav", "timing.json", "hits.json"), MOOD], out: () => ["mix.wav", "mix.json"],
+    run: async (p, d) => {
+      const problems = hitProblems(p.json("hits.json"), p.json("draft.json"), p.json("timing.json"));
+      if (problems.length) throw new Skip(problems[0]);
+      await commands.mix(d.exec, p, MOOD);
+    },
+  },
+  {
+    name: "finish", needs: "local", minutes: () => 15,
+    in: p => shas(p, "silent.mp4", "mix.wav"), out: p => [p.video, "finish.json"], run: (p, d) => commands.finish(d.exec, p),
+  },
+  {
+    name: "cover", needs: "local", minutes: () => 10,
+    in: (p, d) => [shas(p, "script.json", "timing.json", "shots.json"), d.limits[p.state.kind].format, p.json<PostText>("post.json").cover], out: p => [p.cover, "cover.json"],
+    run: async (p, d) => {
+      p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...p.json<PostText>("post.json").cover });
+      await commands.cover(d.exec, p);
+    },
+  },
+  {
+    name: "technical", needs: "local", minutes: p => (p.state.kind === "short" ? 20 : 60),
+    in: (p, d) => [shas(p, p.video, p.cover, "silent.mp4", "mix.wav", "draft.json", "timing.json", "hits.json", "kit.json", "mix.json", "finish.json", "cover.json"), d.kit().hash],
+    out: () => ["technical.json", "gates.json", "heard.json"], run: technical,
+  },
+];
+
+/** The lessons a piece uses are fixed when it starts, so new ones can't change it part-way. */
+export function freezeLessons(p: Piece, root: string) {
+  const all = join(root, "lessons.json");
+  if (p.has("lessons-in.json")) return;
+  if (existsSync(all)) { loadJson(all); copyFileSync(all, p.path("lessons-in.json")); } else p.write("lessons-in.json", []);
+}
+

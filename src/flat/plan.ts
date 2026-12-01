@@ -1,0 +1,94 @@
+/**
+ * Chooses what to make. Each run makes pieces for the posting date two days ahead, and first continues any piece that
+ * stopped part-way. A piece that was skipped, or found no topic, still counts for its date, so nothing retries forever.
+ */
+import { config } from "../lib/config.js";
+import type { ContentItem } from "../lib/items.js";
+import { addDays, localDate } from "../lib/time.js";
+import { assertPieceId } from "../plan/pieceIds.js";
+import type { CoveredTopic } from "../plan/planDay.js";
+import { sourceUrl, type Agent } from "./agent.js";
+import { slotDay } from "./release.js";
+import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
+import { flatQuota, type Limits, type Mode, type VideoKind } from "./settings.js";
+import type { State } from "./state.js";
+import type { Supported } from "./tools.js";
+import { topicProblems } from "./words.js";
+
+/** A date and id that found no topic. Its slot stays empty. */
+export interface NoTopic { date: string; piece: string; reason: string }
+export interface Ref { date: string; piece: string }
+
+export const targetDate = (now: number) => addDays(localDate(config.audience.timezone, new Date(now)), 2);
+
+const unfinished = (s: State) => s.status === "making" || s.status === "paused";
+const letter = { short: "S", long: "L" } as const;
+
+export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind }[] }
+
+/** What this run should do, worked out by code. `testKind` is set only in a test run. */
+export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind }): Work {
+  const date = targetDate(o.now), states = o.states.filter(s => s.mode === o.mode);
+  // a real piece isn't continued while its kind is switched off, or the owner has paused the format
+  const resume = states.filter(s => unfinished(s) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
+  const used = new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
+
+  if (o.mode === "test") {
+    if (resume.length || !o.testKind) return { resume, fresh: [] };
+    // test ids count down from 99, so they're never a real piece's id
+    let n = 99;
+    while (used.has(`${letter[o.testKind]}${n}`)) n--;
+    if (n < 50) throw new Error("too many test pieces for one date");
+    return { resume, fresh: [{ date, piece: `${letter[o.testKind]}${n}`, kind: o.testKind }] };
+  }
+
+  const queued = new Set(o.items.filter(i => i.date === date).map(i => String(i.id).split("-")[0]));
+  const fresh: Work["fresh"] = [];
+  for (const kind of ["short", "long"] as const) {
+    const planned = [...used].filter(id => id[0] === letter[kind]).length;
+    // an earlier piece that was late may already have a slot on this date
+    const others = o.items.filter(i => i.kind === kind && i.status === "ready" && !(i.date === date && used.has(String(i.id).split("-")[0]))
+      && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status) && slotDay(x.slot) === date)).length;
+    for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {
+      const piece = `${letter[kind]}${n}`;
+      assertPieceId(piece);
+      if (!used.has(piece) && !queued.has(piece)) { fresh.push({ date, piece, kind }); need--; }
+    }
+  }
+  return { resume, fresh };
+}
+
+/** Topics from the last 45 days: the channel's list, the queue, and every piece that's being made. */
+export function coveredTopics(list: CoveredTopic[], items: ContentItem[], states: State[], now: number): string[] {
+  const since = now - 45 * 86400_000, recent = (d: string) => Date.parse(d) > since;
+  return [...new Set([
+    ...list.filter(c => recent(c.date)).map(c => `${c.topic} ${c.title ?? ""}`),
+    ...items.filter(i => recent(i.date) && i.plan?.topic).map(i => `${i.plan.topic} ${i.package?.title ?? ""}`),
+    ...states.map(s => `${s.topic.topic} ${s.topic.working_title}`),
+  ].map(s => s.trim()))];
+}
+
+export interface TopicInput { kind: VideoKind; agent: Agent; supported: Supported; radar: unknown[]; covered: string[]; limits: Limits }
+
+/** One call suggests up to four topics. They're tried in order, and the first that passes the rules and the check is used. */
+export async function pickTopic(o: TopicInput): Promise<{ topic?: Topic; reasons: string[] }> {
+  const { kind, supported } = o, format = o.limits[kind].format, reasons: string[] = [];
+  const pillars = (config.youtube?.playlists ?? []).map(x => x.pillar);
+  const { out } = await o.agent<{ topics: Topic[] }>({
+    name: "flat-topic", schema: topicsSchema, tries: 2,
+    input: { kind, format, pillars, names_the_voice_can_say: supported.names, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250) },
+  });
+  for (const t of out.topics.slice(0, o.limits.topics)) {
+    const problems = topicProblems(t, { format, catalogue: supported.catalogue, names: supported.names, covered: o.covered, pillars });
+    if (problems.length) { reasons.push(problems[0]); continue; }
+    const r = await o.agent<TopicCheck>({
+      name: "flat-topic-check", schema: topicCheckSchema,
+      input: { kind, topic: t, what_the_pictures_can_show: supported.catalogue.raw, already_covered: o.covered.slice(-120) },
+    });
+    const c = r.out, cited = c.sources.map(s => sourceUrl(s.url));
+    if (c.verdict !== "approve" || !c.sentence_ok || !c.name_ok || !c.new_for_channel || !c.can_be_shown || !c.safe) reasons.push("the topic check said no");
+    else if (!cited.length || cited.some(u => !u) || !cited.some(u => r.opened.includes(u))) reasons.push("the topic check didn't open an allowed source");
+    else return { topic: t, reasons };
+  }
+  return { reasons };
+}
