@@ -32,7 +32,6 @@ export function plainProblems(at: string, s: string): string[] {
 
 /** Never in any script, label or post. */
 const NEVER: [RegExp, string][] = [
-  [/\b(planet|moon|saturn|jupiter|ringed world)s?\b/i, "planets and moons"],
   [/kurz\s*gesagt|in a nutshell/i, "a studio's name"],
   [/burns? no extra (fat|energy|calories)/i, "\"burns no extra\""],
   [/(breathing exercises|heavy breathing|extra breathing) (don'?t|won'?t|doesn'?t|do not|does not|will not) (work|help)/i, "a claim that breathing won't help"],

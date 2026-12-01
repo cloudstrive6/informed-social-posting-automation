@@ -18,6 +18,7 @@ import { dirname, join, relative } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Mode } from "./settings.js";
+import type { Shots } from "./schema.js";
 import { fileSha, loadJson, Piece, sha256, stable, type State } from "./state.js";
 
 export interface Store {
@@ -121,15 +122,29 @@ export async function restorePiece(store: Store, root: string, mode: Mode, date:
 }
 
 /** The newest state of every piece saved for these dates. */
-export async function savedStates(store: Store, mode: Mode, dates: string[]): Promise<State[]> {
-  const out: State[] = [];
+export const savedStates = async (store: Store, mode: Mode, dates: string[]): Promise<State[]> => (await savedPieces(store, mode, dates)).map(x => x.state);
+
+/** The shots of the newest finished real videos. They were saved with each piece. */
+export async function recentShots(store: Store, dates: string[], most = 5): Promise<Shots[]> {
+  const done = (await savedPieces(store, "real", dates)).filter(x => (x.state.status === "ready" || x.state.status === "queued") && x.files["shots.json"]);
+  const newest = done.sort((a, b) => `${b.state.date} ${b.state.piece}`.localeCompare(`${a.state.date} ${a.state.piece}`)).slice(0, most), out: Shots[] = [];
+  for (const { files: list } of newest) {
+    const data = await store.get(`blobs/${list["shots.json"]}`);
+    if (!data || sha256(data) !== list["shots.json"]) throw new Error("a saved file is missing or damaged");
+    out.push(JSON.parse(data.toString("utf8")));
+  }
+  return out;
+}
+
+async function savedPieces(store: Store, mode: Mode, dates: string[]): Promise<{ state: State; files: Record<string, string> }[]> {
+  const out: { state: State; files: Record<string, string> }[] = [];
   for (const date of dates) {
     const newest = new Map((await store.list(`pieces/${mode}/${date}/`)).map(k => [k.split("/")[3], k]));
     for (const key of newest.values()) {
       const saved = JSON.parse((await store.get(key))!.toString("utf8")) as { files: Record<string, string> };
       const data = await store.get(`blobs/${saved.files["state.json"]}`);
       if (!data || sha256(data) !== saved.files["state.json"]) throw new Error("a saved state is missing or damaged");
-      out.push(JSON.parse(data.toString("utf8")));
+      out.push({ state: JSON.parse(data.toString("utf8")), files: saved.files });
     }
   }
   return out;

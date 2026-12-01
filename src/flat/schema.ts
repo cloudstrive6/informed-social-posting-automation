@@ -142,10 +142,10 @@ export const factSchema = obj({
 
 export interface Shot { id: string; scene: string; at: number; part: string; props: Record<string, unknown> }
 /** `peak` is the one spoken word where the video peaks. The kit's validator decides whether it's a good place. */
-export interface Shots { format: string; backdrop: string; peak: { scene: string; at: number }; shots: Shot[] }
-/** Props come as JSON text, because each part has its own. The kit's validator checks them. */
+export interface Shots { format: string; peak: { scene: string; at: number }; shots: Shot[]; [choice: string]: unknown }
+/** Props and any other choices come as JSON text, because only the catalogue names them. The kit's validator checks them. */
 export const shotsSchema = obj({
-  backdrop: text(2, 60),
+  choices_json: text(2, 500),
   peak: obj({ scene: text(2, 5), at: num(0, 60) }),
   shots: list(obj({ id: text(1, 12), scene: text(2, 5), at: num(0, 60), part: text(2, 80), props_json: text(2, 1500) }), 2, 500),
 });

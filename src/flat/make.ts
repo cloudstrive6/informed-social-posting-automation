@@ -149,6 +149,18 @@ export function shotTimes(s: Shots, t: Timing): { id: string; scene: string; sta
   return s.shots.map((x, i) => ({ id: x.id, scene: x.scene, start: starts[i], end: starts[i + 1] ?? t.duration }));
 }
 
+/** Every name in the catalogue's lists, such as its parts and settings. The lists themselves can change. */
+const catalogueNames = (raw: unknown) => new Set(Object.values(raw as object).flatMap(x => (x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x) : [])));
+
+/** Catalogue names used in recent videos, with how many of them used each one. None of their words are kept. */
+export function recentChoices(recent: Shots[], raw: unknown): Record<string, number> {
+  const names = catalogueNames(raw), out: Record<string, number> = {};
+  for (const { format: _f, peak: _p, shots: list, ...choices } of recent) {
+    for (const n of new Set([...stringsIn(Object.values(choices)), ...list.flatMap(x => [x.part, ...stringsIn(Object.values(x.props))])])) if (names.has(n)) out[n] = (out[n] ?? 0) + 1;
+  }
+  return out;
+}
+
 /** What a prop may say without using the scene's words: the catalogue's names, its choices for props, and its fixed labels. */
 function catalogueWords(raw: any): Set<string> {
   const names = (v: unknown): string[] => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(Array.isArray(v) ? [] : [k]), ...names(x)]) : []);
@@ -159,7 +171,9 @@ const stringsIn = (v: unknown): string[] => (typeof v === "string" ? [v] : v && 
 /** The planner can only choose: every text it uses must be in the catalogue, or word for word from its own scene. */
 export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue, format: string): string[] {
   const out: string[] = [], known = catalogueWords(catalogue.raw);
-  if (!Object.hasOwn((catalogue.raw as { backdrops?: object }).backdrops ?? {}, s.backdrop)) out.push("the backdrop isn't in the catalogue");
+  // other choices can only be catalogue names. The kit decides which fields there are, and what each may be.
+  const { format: _f, peak: _p, shots: _s, ...choices } = s, names = catalogueNames(catalogue.raw);
+  if (Object.values(choices).some(v => typeof v !== "string" || !names.has(v))) out.push("choices_json has something that isn't a name from the catalogue");
   if (new Set(s.shots.map(x => x.id)).size !== s.shots.length || s.shots.some(x => !/^[a-z][a-z0-9]{0,11}$/.test(x.id))) out.push("shot ids must be different, short and lower case");
   for (const x of s.shots) {
     const scene = d.scenes.find(c => c.id === x.scene), part = catalogue.parts.find(c => c.name === x.part);
@@ -174,34 +188,33 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
   // only that the word exists. The kit's validator decides whether it's a good place for the peak.
   if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");
   if (times.some((x, i) => !(x.end > x.start) || (i > 0 && !(x.start > times[i - 1].start)))) out.push("the shots aren't in time order, or one starts on a word that doesn't exist");
-  for (const scene of d.scenes) if (!s.shots.some(x => x.scene === scene.id)) out.push(`scene ${scene.id} has no shot`);
   return [...new Set(out)];
 }
 
-interface RawShots { backdrop: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
+interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
 
 async function shots(p: Piece, d: Deps) {
   const { kind, fix } = p.state, { catalogue, hash } = d.supported(), format = d.limits[kind].format;
   const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), made = p.json<unknown>("script.json");
-  const read = (raw: RawShots): Shots => ({
-    format, backdrop: raw.backdrop, peak: raw.peak,
-    shots: raw.shots.map(({ props_json, ...x }) => {
-      const props = JSON.parse(props_json);
-      if (!props || typeof props !== "object" || Array.isArray(props)) throw new Error("not an object");
-      return { ...x, props };
-    }),
-  });
+  const object = (text: string): Record<string, unknown> => {
+    const v = JSON.parse(text);
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not an object");
+    return v;
+  };
+  // the fixed fields go last, so a choice can never replace one
+  const read = (raw: RawShots): Shots => ({ ...object(raw.choices_json), format, peak: raw.peak, shots: raw.shots.map(({ props_json, ...x }) => ({ ...x, props: object(props_json) })) });
   const dir = `shots/${keyOf([p.sha("script.json"), p.sha("timing.json"), hash, fix.shots ?? null])}`;
   const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => ({
     name: "flat-shots", schema: shotsSchema, tries: 2,
     input: {
       format, script: made, timing, catalogue: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "shots").map(l => l.rule),
+      choices_in_recent_videos: p.has("recent-in.json") ? recentChoices(p.json<Shots[]>("recent-in.json"), catalogue.raw) : {},
       faults_to_fix: (fix.shots ?? []).map(({ line, problem, fix: how }) => ({ where: line, problem, fix: how })),
       previous_shots: last ?? null, problems_to_fix: problems ?? [],
     },
   }), async x => {
     let s: Shots;
-    try { s = read(x); } catch { return ["every props_json must be a JSON object"]; }
+    try { s = read(x); } catch { return ["choices_json and every props_json must be a JSON object"]; }
     const problems = shotProblems(s, draft, timing, catalogue, format);
     if (problems.length) return problems;
     p.write("shots-try.json", s);

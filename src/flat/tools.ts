@@ -117,12 +117,12 @@ export interface Supported { catalogue: Catalogue; names: string[]; hash: string
 export function supported(catalogueFile = CATALOGUE, namesFile = NAMES): Supported {
   if (!existsSync(catalogueFile)) throw new Error("the kit's catalogue is missing");
   if (!existsSync(namesFile)) throw new Error("the voice's list of names is missing");
-  // the kit's parts are a map from each part's name to its rules
-  const raw = loadJson<{ parts?: Record<string, { formats: string[] }>; fixedLabels?: unknown; backdrops?: object }>(catalogueFile);
+  // the kit's parts are a map from each part's name to its rules. Its other lists can change, so nothing here names them.
+  const raw = loadJson<{ parts?: Record<string, { formats: string[] }>; fixedLabels?: unknown }>(catalogueFile);
   const names = loadJson<{ names?: string[] }>(namesFile).names;
   const ok = (x: unknown): x is string[] => Array.isArray(x) && x.length > 0 && x.every(s => typeof s === "string" && s !== "");
   const parts = Object.entries(raw.parts ?? {}).map(([name, x]) => ({ name, formats: x?.formats }));
-  if (Array.isArray(raw.parts) || !parts.length || !parts.every(x => ok(x.formats)) || !ok(raw.fixedLabels) || Object.keys(raw.backdrops ?? {}).length === 0) throw new Error("the kit's catalogue has an unexpected layout");
+  if (Array.isArray(raw.parts) || !parts.length || !parts.every(x => ok(x.formats)) || (raw.fixedLabels !== undefined && !ok(raw.fixedLabels))) throw new Error("the kit's catalogue has an unexpected layout");
   if (!ok(names)) throw new Error("the voice's list of names has an unexpected layout");
   return { catalogue: { parts, raw }, names, hash: hashOf([fileSha(catalogueFile), fileSha(namesFile)]) };
 }

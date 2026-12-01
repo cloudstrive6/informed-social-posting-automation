@@ -9,6 +9,8 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 4. Cite full web addresses. For each source, say exactly what it supports. At least one source for each factual claim must be a page you opened.
 5. Think about what each line could wrongly make someone believe or do, including when it's the only line they hear. Write that in `wrong_readings`, and say whether the script corrects it soon enough.
 
+6. Look for any action, such as "stop" or "call", that comes before the cause or sign that calls for it, or without it. That's a must-fix.
+
 ## Results
 - `supported`: a source you opened supports this exact wording, for this group.
 - `inference`: no source says it directly, but it follows from sources you opened. Explain each step in `explained`, and say it isn't proven.

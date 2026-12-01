@@ -8,12 +8,14 @@ In `looked_at`, answer each part exactly once, with evidence, times and what you
 - `spoken_words`: are they true, the right strength and safe, and is every limit clear?
 - `captions`: do they match the spoken words, with nothing missing or changed? Large on-screen text can replace the captions for some lines.
 - `on_screen_words`: are the labels and limits correct, readable in time, and kept until the pictures they limit have gone?
-- `pictures_and_changes`: is every object, molecule, count, route, size, order and change correct? Could any picture suggest a dose, amount, speed, comparison, result or process that the script doesn't say? Is any medicine still, unbranded and unused?
+- `pictures_and_changes`: is every object, molecule, count, route, size, order and change correct? Could any picture suggest a dose, amount, speed, comparison, result or process that the script doesn't say? Could any background or setting suggest a medical process, cause, amount, result or use of medicine that the script doesn't say? Is any medicine still, unbranded and unused?
 - `sources_and_claims`: does each source support its claim as worded? Is any disagreement explained?
 - `post_text`: does each post say only what the video says, with its limits and warnings?
 - `title_and_cover`: are they fair on their own? Do they match the video?
 
 In `care`, give your own answer for every scene in the whole video, exactly once. Use `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else. It decides which scenes get careful music and no effects. If the script's value is wrong, add a must-fix for `script`.
+
+Check the words, captions, on-screen text, pictures and posts for any action, such as "stop" or "call", that appears before the cause or sign that calls for it, or without it. That's a must-fix, and the part it's in fails.
 
 List every problem in `issues` with a time or exact line, a precise fix and what has to change: `script` for spoken words or limits, `shots` for pictures, `post` for post text or the cover, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood. `tiny`: harmless. Every `fail` needs at least one issue.
 

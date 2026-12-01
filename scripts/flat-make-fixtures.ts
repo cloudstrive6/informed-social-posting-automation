@@ -99,7 +99,8 @@ export const catalogue = {
     "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] } } },
     lungs: { formats: ["9:16", "16:9"], props: { label: { type: "text" } } }, "wide-only": { formats: ["16:9"], props: {} },
   },
-  backdrops: { "soft-cells": { for: "anything" } }, fixedLabels: ["Not to scale"],
+  // made-up list names, because the code mustn't depend on the kit's
+  scenery: { "soft-cells": { for: "anything" }, park: { for: "anything" }, planets: { for: "anything" } }, fixedLabels: ["Not to scale"],
 };
 export const parts = Object.entries(catalogue.parts).map(([name, x]) => ({ name, formats: x.formats }));
 export const SOURCE = "https://pubmed.ncbi.nlm.nih.gov/12345";
@@ -179,7 +180,7 @@ export function world(o: { real?: boolean } = {}): World {
           against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
         })),
       };
-      case "flat-shots": return { backdrop: "soft-cells", peak: { scene: "s4", at: 1 }, shots: i.script.scenes.map((s: any, n: number) => ({ id: `a${n + 1}`, scene: s.id, at: 0, part: n % 2 ? "lungs" : "fat-cell", props_json: "{}" })) };
+      case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: { scene: "s4", at: 1 }, shots: i.script.scenes.map((s: any, n: number) => ({ id: `a${n + 1}`, scene: s.id, at: 0, part: n % 2 ? "lungs" : "fat-cell", props_json: "{}" })) };
       case "flat-post": return postText(i.kind);
       case "flat-medical": return {
         verdict: "PASS", issues: [], care: i.spoken.map((s: any) => ({ scene: s.scene, care: s.care })), looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),

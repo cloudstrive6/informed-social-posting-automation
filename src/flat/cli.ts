@@ -31,7 +31,7 @@ import { findAlerts, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Piece, runSteps, saveJson, type State } from "./state.js";
-import { b2Store, claimOnce, fetchKit, openKit, putOnce, readAll, restorePiece, savedStates, savePiece, type Store } from "./store.js";
+import { b2Store, claimOnce, fetchKit, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, type Store } from "./store.js";
 import { exec, supported } from "./tools.js";
 
 /** Every step, in order. */
@@ -131,6 +131,11 @@ const commands: Record<string, () => Promise<void>> = {
     const lessons = await readAll<Parameters<typeof activeLessons>[0][number]>(store, "lessons/");
     saveJson(join(privateDir(), "lessons.json"), activeLessons(lessons, await readAll(store, "results/")));
     freezeLessons(p, privateDir());
+    if (!p.has("recent-in.json")) {
+      // only helps with variety, so a problem reading it never stops a piece
+      try { p.write("recent-in.json", await recentShots(store, dates())); }
+      catch { p.write("recent-in.json", []); log.warn("recent videos' choices couldn't be read, so the planner won't get them"); }
+    }
     saveJson(join(privateDir(), "ledger.json"), await readLedger(store));
     await fetchKit(store, join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
     await savePiece(store, p, run()); // so this run counts, even if its runner is lost

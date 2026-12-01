@@ -9,7 +9,7 @@ Write the spoken words for one video, or rewrite a script to settle its findings
 4. **The middle:** explain two or three simple steps, following one thing all the way through. Give the pictures a useful change at least every 3 seconds. Say any limit that changes the meaning out loud.
 5. **The peak:** make one true line in the last third the most moving moment. It must never suggest that it shows someone's own progress.
 6. **Corrections:** if someone could misread a line, correct it in the very next scene, and set `corrects` to that line's scene id. It must start within 3 seconds.
-7. **Warnings:** stay calm and name the whole cause, for example "Forcing extra breathing can make you dizzy", never just "this can make you dizzy". Copy the whole cause, word for word, into `cause` in every `warning` and `urgent` scene. Leave it empty in every other scene.
+7. **Warnings:** stay calm and name the whole cause, for example "Forcing extra breathing can make you dizzy", never just "this can make you dizzy". Copy the whole cause, word for word, into `cause` in every `warning` and `urgent` scene. Leave it empty in every other scene. Never say an action, such as "stop" or "call", before the cause or sign that calls for it, or without it. Say the whole cause or sign first, in the same scene. `key_warning` must make sense on its own, so it needs its cause or sign too.
 8. **The ending:** one scene says the advice line exactly as given. It comes before the last useful line. End on a complete, useful line that makes sense on its own. For a Short, it should also lead back to the start. Never end on the advice, a colon or a question that trails off.
 
 ## Scenes
@@ -23,7 +23,7 @@ Write the spoken words for one video, or rewrite a script to settle its findings
 - Use short, everyday words that sound natural when spoken. Use only letters, numbers and simple punctuation, with no symbols, links, hashtags or stage directions.
 - Only say what the pictures in the catalogue can show truthfully.
 - Only name medicines in `names_the_voice_can_say`, and list each one in `medicines`.
-- Never mention planets, moons, other channels, studios or brands that aren't in the list. Never mention doses. Never describe or suggest someone injecting a medicine.
+- Only mention planets, moons or space if the topic really needs them. Never mention other channels or studios, their characters, or brands that aren't in the list. Never mention doses. Never describe or suggest someone injecting a medicine.
 - For forced breathing, say "Don't force extra breathing to lose fat. It can make you dizzy." Never say that it burns no extra fat, or that breathing exercises don't work. Never say that a medicine makes no difference.
 - Every claim will be checked against sources, and evidence against it will be looked for. Use "some", "may", "can" or the exact group when the evidence needs it. Never call a reasonable inference proven.
 - Notes from earlier videos can improve the writing. They never change a rule or a fact.
