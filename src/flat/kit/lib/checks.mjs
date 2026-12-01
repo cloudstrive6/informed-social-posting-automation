@@ -26,7 +26,7 @@ export const CHECKS = {
   "molecule": "molecules are correct, one size and have no glow", "countable": "the edge always cuts into every set of cells and every backdrop object", "joined": "lines end on their own object, which is already clear",
   "text-source": "every word drawn comes from that shot, its limits or the fixed labels", "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine never moves, and only shows in its listed form",
-  "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "lungs never swell or shrink", "in-frame": "the subject is never cut off by the frame",
+  "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "lungs never swell or shrink, and nothing does in a breathing scene", "in-frame": "the subject is never cut off by the frame",
 };
 
 export class DrawChecks {
@@ -116,7 +116,7 @@ export class DrawChecks {
       if (r.k === "state") { const k = `${r.sh}|${r.id}`; if (this.states.has(k) && this.states.get(k) !== r.v) this.changes.push([i, "content"]); this.states.set(k, r.v); }
       if (["text", "obj", "tag", "dock", "bar"].includes(r.k) && r.role !== "limit" && r.a >= 0.5) { const k = r.id === "hero" ? `h|${r.sh}|${r.kind}` : `${r.sh}|${base(r.id)}`; if (!this.spans.has(k)) { this.spans.set(k, i); if (i) this.changes.push([i, "content"]); } }
     }
-    this.xs = this.xs || []; this.xs.push(car ? car.x + car.w / 2 : 0); this.zs.push(car ? car.z : 0); const z0 = this.zs[i - 66]; const slid = objs.some(o => o.kind === "lungs" && o.id === "hero") && Math.abs(this.xs[i] - this.xs[i - 66]) > 34;   // lungs shots slide instead of zooming
+    this.xs = this.xs || []; this.xs.push(car ? car.x + car.w / 2 : 0); this.zs.push(car ? car.z : 0); const z0 = this.zs[i - 66]; const slid = objs.some(o => o.id === "hero" && typeof o.sh === "number" && (o.kind === "lungs" || plan.shots[o.sh].care === "breathing")) && Math.abs(this.xs[i] - this.xs[i - 66]) > 34;   // lungs and breathing shots slide instead of zooming
     if (z0 !== undefined && (Math.abs(this.zs[i] - z0) > 0.08 || slid) && i - (this.lastZ ?? -99) > 66) { this.changes.push([i - 33, "move"]); this.lastZ = i; }
 
     /* reading time: how long each text is fully bright without a break */
@@ -156,8 +156,8 @@ export class DrawChecks {
     const pair = by("pair"); if (pair.length) { if (pair.length !== 2 || ["a", "y", "size", "r"].some(k => Math.abs(pair[0][k] - pair[1][k]) > (k === "a" ? 0.01 : 0.6))) bad("equal-pair", "the two sides aren't equal"); }
     const cl = text.filter(r => r.role === "claim"), co = text.filter(r => r.role === "correction" && r.a > 0.97); if (cl.length && co.length && (co[0].size <= cl[0].size || Math.max(...cl.map(r => r.a)) > 0.75)) bad("correction", "the correction isn't clearer than its claim");
     const bars = by("bar").filter(b => b.done); for (const b of bars) { const a = bars[0]; if (Math.abs(b.from - a.from) > 0.6 || Math.abs(b.len / b.value - a.len / a.value) > 0.01 * a.len / a.value || Math.abs(b.lowLen / b.low - a.len / a.value) > 0.01 * a.len / a.value || !plan.shots[b.sh]?.props.bars?.some(q => q.value.hi === b.value && q.value.lo === b.low)) bad("chart", "a bar doesn't match its number or its start"); }
-    const lung = objs.find(o => o.kind === "lungs" && o.id === "hero" && o.a > 0.02), settled = lung && typeof lung.sh === "number" && i / 60 > this.info.shots[lung.sh].full && i / 60 < this.info.shots[lung.sh].hide;
-    if (settled) { const q = lung.pose[2]; if (this.lungs && this.lungs.sh === lung.sh && Math.abs(q / this.lungs.q - 1) > 0.004) bad("no-rhythm", "the lungs change size"); else if (!this.lungs || this.lungs.sh !== lung.sh) this.lungs = { sh: lung.sh, q }; }
+    const lung = objs.find(o => o.id === "hero" && o.a > 0.02 && typeof o.sh === "number" && (o.kind === "lungs" || plan.shots[o.sh].care === "breathing")), settled = lung && typeof lung.sh === "number" && i / 60 > this.info.shots[lung.sh].full && i / 60 < this.info.shots[lung.sh].hide;
+    if (settled && car) { const q = lung.pose[2], z = car.w; if (this.lungs && this.lungs.sh === lung.sh && (Math.abs(q / this.lungs.q - 1) > 0.004 || Math.abs(z / this.lungs.z - 1) > 0.004)) bad("no-rhythm", "something changes size like a breath"); else if (!this.lungs || this.lungs.sh !== lung.sh) this.lungs = { sh: lung.sh, q, z }; }
 
     /* frame 0 and the loop */
     if (i === 0) {

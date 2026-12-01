@@ -2,6 +2,7 @@
 // Problems name the shot and the prop, never the script's words, so logs stay private.
 import fs from "node:fs"; import path from "node:path";
 import { KIT } from "./browser.mjs";
+import { CARES, clearWord, peakPlace } from "./music.mjs";
 import { chartValue, clean, display, findAll, losesHedge, losesNot, squash, toDigits, tokens } from "./text.mjs";
 
 const load = f => JSON.parse(fs.readFileSync(path.join(KIT, f), "utf8"));
@@ -39,7 +40,7 @@ export function buildPlan(script, timing, shots) {
   const ids = new Set();
   scenes.forEach((s, i) => {
     if (!isObj(s) || typeof s.id !== "string" || typeof s.text !== "string" || !s.text.trim()) return bad(`scene ${i + 1}: needs an id and text`);
-    keys(s, ["id", "text", "limits"], `scene ${s.id}`); if (ids.has(s.id)) bad(`scene ${s.id}: repeated id`); ids.add(s.id);
+    keys(s, ["id", "text", "care", "limits"], `scene ${s.id}`); if (!CARES.includes(s.care)) bad(`scene ${s.id}: care must be ${CARES.join(", ")}`); if (ids.has(s.id)) bad(`scene ${s.id}: repeated id`); ids.add(s.id);
     if (s.limits !== undefined && !(Array.isArray(s.limits) && s.limits.every(l => typeof l === "string" && l.trim() && l.length <= CAT.limits.maxCharsPerLimit))) bad(`scene ${s.id}: bad limits`);
   });
 
@@ -51,6 +52,7 @@ export function buildPlan(script, timing, shots) {
   let last = 0;
   ts.forEach((s, i) => {
     if (!scenes[i] || s.id !== scenes[i].id) return bad(`timing: scene ${i + 1} doesn't match the script`);
+    if (!(s.start >= (ts[i - 1]?.end ?? 0) && s.end <= timing.duration + 1e-6)) bad(`timing ${s.id}: scene times overlap or run past the end`);   // the mixer needs this too
     const w = Array.isArray(s.words) ? s.words : [];
     if (!w.length || !w.every(x => typeof x.w === "string" && x.w.trim() && Number.isFinite(x.start) && Number.isFinite(x.end))) return bad(`timing ${s.id}: bad words`);
     if (squash(w.map(x => x.w).join("")) !== squash(scenes[i].text)) bad(`timing ${s.id}: the words don't match the script's text`);
@@ -60,7 +62,7 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
 
   /* shots */
-  keys(shots, ["format", "backdrop", "shots"], "shots");
+  keys(shots, ["format", "backdrop", "peak", "shots"], "shots");
   const fmt = own(CAT.formats, shots.format) ? CAT.formats[shots.format] : null; if (!fmt) bad("shots: format must be 9:16 or 16:9"); else if (fmt.kind !== script.kind) bad(`shots: a ${script.kind} video can't use ${shots.format}`);
   if (!own(CAT.backdrops, shots.backdrop)) bad("shots: unknown backdrop");
   const list = Array.isArray(shots.shots) ? shots.shots : []; if (!list.length) bad("shots: none listed");
@@ -81,14 +83,24 @@ export function buildPlan(script, timing, shots) {
   });
   if (problems.length) return { problems, plan: null };
   const first = metas[0]; if (first.si !== 0 || first.s.at !== 0) bad(`${first.where}: the first shot must start at the first word`); first.t0 = 0;
-  /* a scene may share the shot before it, but only with exactly the same limits (for example, a short closing line) */
-  const covered = new Set(metas.map(m => m.si)), limitKey = i => JSON.stringify(scenes[i].limits || []);
-  scenes.forEach((s, i) => { if (!covered.has(i) && (i === 0 || limitKey(i) !== limitKey(i - 1))) bad(`scene ${s.id}: no shot starts in it, and its limits differ from the scene before`); });
+  /* a scene may share the shot before it, but only with the same limits and care. A short `none` line may also stay on the advice shot */
+  const covered = new Set(metas.map(m => m.si)), limitKey = i => JSON.stringify(scenes[i].limits || []), care = i => scenes[i].care;
+  scenes.forEach((s, i) => {
+    if (covered.has(i)) return; const m = metas.filter(x => x.si < i).at(-1);
+    if (!m || limitKey(i) !== limitKey(m.si)) bad(`scene ${s.id}: no shot starts in it, and its limits differ from the shot before`);
+    else if (care(i) !== care(m.si) && !(care(i) === "none" && m.s.part === "advice")) bad(`scene ${s.id}: no shot starts in it, and its care differs from the shot before`);
+  });
+  for (let i = 0; i < scenes.length;) {                    // each run of warning, advice or urgent scenes must use its own part
+    let end = i + 1; while (end < scenes.length && care(end) === care(i)) end++;
+    const need = CAT.care[care(i)].needs; if (need && !metas.some(m => m.si >= i && m.si < end && m.s.part === need)) bad(`scene ${scenes[i].id}: ${care(i)} scenes need the ${need} part`);
+    i = end;
+  }
   metas.forEach((m, i) => {
     const n = metas[i + 1]; m.t1 = n ? n.t0 : timing.duration; if (n && !(n.si > m.si || (n.si === m.si && n.s.at > m.s.at))) bad(`${n.where}: shots are out of order`);
     if (i && metas[i - 1].si !== m.si && m.s.at !== 0) bad(`${m.where}: the first shot in a scene must start at its first word`);
     m.until = n && n.si === m.si ? n.s.at : m.words.length;        // the first word that belongs to the next shot
     const def = CAT.parts[m.s.part], len = m.t1 - m.t0;
+    if (!def.care.includes(care(m.si))) bad(`${m.where}: ${m.s.part} doesn't suit a scene whose care is ${care(m.si)}`);
     if (!def.formats.includes(shots.format)) bad(`${m.where}: ${m.s.part} isn't allowed in ${shots.format}`);
     if (len < def.seconds[0] - 1e-6 || len > def.seconds[1] + 1e-6) bad(`${m.where}: ${m.s.part} lasts ${len.toFixed(1)} s (allowed ${def.seconds.join(" to ")})`);
     if (def.once && (used[m.s.part] = (used[m.s.part] || 0) + 1) > 1) bad(`${m.where}: ${m.s.part} can only be used once`);
@@ -98,7 +110,21 @@ export function buildPlan(script, timing, shots) {
     if (i && m.s.part === "chapter" && metas[i - 1].s.part === "chapter") bad(`${m.where}: two chapters in a row`);
     if (def.sceneNeeds && !def.sceneNeeds.some(w => tokens(scenes[m.si].text).includes(w))) bad(`${m.where}: the scene doesn't say what ${m.s.part} would show`);
   });
-  if (!used.advice && scenes.some(s => findAll(s.text.split(/\s+/), "not personal advice").length)) bad("shots: the advice line is missing");
+  /* the one peak: a clear word that the planner chooses, where its picture has settled and the music can put it on a bar line */
+  let peak = null;
+  if (!isObj(shots.peak)) bad("peak: shots.json needs one peak, such as {\"scene\": \"s5\", \"at\": 3}");
+  else {
+    keys(shots.peak, ["scene", "at"], "peak"); const si = ti.get(shots.peak.scene), w = Number.isInteger(shots.peak.at) ? ts[si]?.words[shots.peak.at] : undefined;
+    if (!w) bad("peak: it isn't one of the script's words");
+    else {
+      const t = +w.start.toFixed(3), why = peakPlace(script.kind, N, ts.map((s, i) => ({ start: s.start, end: s.end, care: care(i) })), t), m = metas.filter(x => x.t0 <= t).at(-1);
+      if (why) bad(`peak: ${why}`);
+      if (!clearWord(w)) bad("peak: choose a clear word of at least 4 letters and 0.2 s, not a small linking word");
+      if (care(si) !== "none" || care(m.si) !== "none") bad("peak: its scene and shot must both have care none");
+      if (t < m.t0 + 0.4 || t > m.t1 - 1.2) bad("peak: its word must start at least 0.4 s after its shot does, and 1.2 s before the shot ends");
+      peak = { t, shot: metas.indexOf(m) };
+    }
+  }
   if (["chapter", "medicine"].includes(metas[0].s.part)) bad(`${metas[0].where}: the first shot can't be ${metas[0].s.part}`);   // it must move, and a medicine never does
 
   /* props */
@@ -110,6 +136,8 @@ export function buildPlan(script, timing, shots) {
       if (spec.must && !new RegExp(`\\b(${spec.must})\\b`, "i").test(v)) { bad(`${at}: doesn't include a word this prop needs`); return null; }
       const hits = findAll(raw, v), inShot = hits.find(h => h.start >= m.s.at && h.start < m.until), early = hits.filter(h => h.start < m.s.at).at(-1), hit = inShot || early;
       const isValue = spec.type === "value" || spec.type === "chartValue", text = display(v, isValue);
+      const ends = w => /[.?!]["')\]]*$/.test(w);
+      if (spec.sentence && !(hit && (hit.start === 0 || ends(raw[hit.start - 1])) && (hit.end === raw.length || ends(raw[hit.end - 1])))) { bad(`${at}: must be a whole sentence from the scene`); return null; }
       if (hit) {
         if (losesNot(raw, hit)) bad(`${at}: leaves out a "not" beside it, which changes the meaning`);
         if (losesHedge(raw, hit) && /^\d/.test(text)) bad(`${at}: leaves out a word in front of the number, such as "about" or "up to"`);
@@ -162,9 +190,7 @@ export function buildPlan(script, timing, shots) {
     if (m.s.part === "chart") { const units = new Set(props.bars.map(b => b.value.unit)); if (units.size > 1) bad(`${where}: the bars have different units`); else [props.unit] = units; }
     if (m.s.part === "correction" && (props.correction.t <= props.claim.t || props.correction.t - props.claim.end > 3)) bad(`${where}: the correction must come after the claim, within 3 s`);
     if (m.s.part === "signal" && props.bind.t + 1 > m.t1) bad(`${where}: there's no time left to show the signal fitting`);
-    if (m.s.part === "advice") m.advice = true;
-    const shared = scenes.filter((_, q) => q > si && q < (metas[i + 1]?.si ?? scenes.length)), hitless = !!def.noHits || [scene, ...shared].some(q => /\bbreath/i.test(q.text));
-    return { id: m.s.id, part: m.s.part, props, t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, limits, form, hitless, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
+    return { id: m.s.id, part: m.s.part, props, t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
   });
   if (molecules && shots.backdrop === "molecules") bad("shots: molecules can't be both a subject and the backdrop");
   let backdropForm = null;
@@ -177,7 +203,7 @@ export function buildPlan(script, timing, shots) {
   const seed = hash(script.id);
   return { problems, plan: {
     id: script.id, seed, theme: hash(script.id + "/theme") % 5, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
-    backdrop: shots.backdrop, backdropForm, shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, limits: scenes[i].limits || [] })),
+    backdrop: shots.backdrop, backdropForm, shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
   } };
 }
 
