@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { CHECKS, contrast } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
-import { checkVideo } from "../lib/media.mjs";
+import { checkVideo, join, joinList, startEncoder } from "../lib/media.mjs";
 import { openKit } from "../lib/browser.mjs";
 import { BAR, careZones, checkHits, makeHits, peakPlace } from "../lib/music.mjs";
 import { PIXEL_CHECKS, PopScan, makeGrid, wholeVideo, worstContrast } from "../lib/pixels.mjs";
@@ -129,6 +129,10 @@ await draw("read-time", "a label that shows for half a second", ["subject"], aft
 await draw("limits", "limits at 80%", ["number"], wrap("text", 'if (a[5]?.role !== "limit") return real(...a); K.A(0.8, () => real(...a));'));
 await draw("advice", "the advice line starts 3.4 s before its shot ends", ["subject", "advice"], '{ const real = K.PARTS.advice; K.PARTS.advice = (s, Z) => { const L = real(s, Z); L.stack[0].t = s.t1 - 3.4; return L; }; }');
 await draw("advice", "a frozen picture behind the advice", ["subject", "advice"], wrap("subject", "a[1] = 1; a[2] = 500; a[3] = 600; a[4] = 200; return real(...a);"));
+const actionFirst = { text: "Call your local emergency number right away if someone faints and does not wake up.", care: "urgent", shots: [[0, "urgent-help", { sign: "if someone faints and does not wake up", action: "Call your local emergency number right away" }]] };
+await draw("cause-first", "an urgent action that shows before its sign, when the script says the action first", ["subject", actionFirst], '{ const real = K.PARTS["urgent-help"]; K.PARTS["urgent-help"] = (s, Z) => { const L = real(s, Z); L.stack.forEach(b => { b.t = b.cause ? s.props.sign.t : s.props.action.t; b.after = b.cause = false; }); return L; }; }');
+await draw("cause-first", "a warning's effect that shows before its cause", ["subject", "warning"], '{ const real = K.PARTS.warning; K.PARTS.warning = (s, Z) => { const L = real(s, Z); L.stack.forEach(b => { b.t = b.cause ? s.t0 + 3 : s.t0; b.after = b.cause = false; }); return L; }; }');
+await draw("cause-first", "a cause with a line missing", ["subject", "warning"], wrap("log", 'if (a[0].role === "title" && /cause#1$/.test(a[0].id)) return; return real(...a);'));
 await draw("under-label", "a picture behind the title", ["subject"], 'K.hooks.after = t => { const q = K.rec && K.rec.find(r => r.role === "title"); if (q) { K.cur = 0; K.subject("cell", t, q.x + q.w / 2, q.y, 60, { id: "extra" }); K.cur = null; } };');
 await draw("under-label", "a backdrop object behind the logo", ["subject"], after('K.log({ k: "bg", id: "bgx", kind: "cell", a: 0.5, x: 540, y: 140, hull: [[540, 140, 80]], cut: true })'));
 await draw("caption-clear", "a picture behind the caption", ["subject"], after('K.subject("cell", t, 500, 1500, 60, { id: "extra" })'));
@@ -220,6 +224,12 @@ if (!only || "file".includes(only)) {
   const make = async (name, o = {}) => { const f = path.join(dir, name + ".mp4"), raw = path.join(dir, "raw.mp4"), tags = o.range === "pc" ? "range=pc" : "range=tv"; execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `color=c=0x0a2c40:s=1080x1920:r=${o.fps || 60}`, "-frames:v", String(o.n || 30), "-vf", `format=yuv420p,setparams=${tags}:color_primaries=bt709:color_trc=bt709:colorspace=bt709`, "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-video_track_timescale", "15360", "-color_range", o.range || "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", raw]);
     execFileSync("ffmpeg", ["-v", "error", "-y", "-i", raw, "-c", "copy", "-map_metadata", "-1", "-video_track_timescale", "15360", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-empty_hdlr_name", "1", ...(o.sei ? [] : ["-bsf:v", "filter_units=remove_types=6"]), ...(o.meta ? ["-metadata", "title=private"] : []), f]); return checkVideo(f, want); };
   result(!(await make("clean")).length, "file: a clean file passes", (await make("clean")).join("; ")); for (const [name, o, re] of [["30 fps", { fps: 30 }, /60 fps/], ["a missing frame", { n: 29 }, /29 frames/], ["full-range colour", { range: "pc" }, /limited range/], ["a title tag", { meta: true }, /metadata/], ["encoder settings inside", { sei: true }, /encoder/]]) { const got = await make(name.replace(/\W/g, "_"), o); result(got.some(x => re.test(x)), `file: ${name}`, got.join("; ")); }
+  /* a 15-minute video in 77-frame batches. Each batch lasts 1283.33 ms, so any rounding adds up over 702 joins */
+  const size = 64, encoder = startEncoder(path.join(dir, "seg.mp4"), size, size); for (let i = 0; i < 77; i++) await encoder.write(Buffer.alloc(size * size * 4, 40 + i)); await encoder.end();
+  const list = joinList(Array(702).fill({ file: "seg.mp4", frames: 77 })), listFile = path.join(dir, "list.txt"), joined = path.join(dir, "joined.mp4");
+  const joins = async text => { fs.writeFileSync(listFile, text); await join(listFile, joined); return checkVideo(joined, { W: size, H: size, N: 702 * 77 }); };
+  const right = await joins(list), rounded = await joins(list.replace(/^duration.*\n/gm, ""));
+  result(!right.length, "file: 702 joined batches keep exact frame times", right.join("; ")); result(rounded.some(x => /even/.test(x)), "file: joined without each batch's exact length", rounded.join("; "));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 if (!only) { const missing = [...Object.keys(CHECKS), ...Object.keys(PIXEL_CHECKS)].filter(id => !caught.has(id)); result(!missing.length, "every check has a planted fault", missing.join(", ")); }

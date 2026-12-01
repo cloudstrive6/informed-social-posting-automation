@@ -177,13 +177,13 @@
       "props": { "object": { "type": "enum", "values": ["talk", "clipboard", "phone"] }, "who": { "type": "text", "max": 40, "must": "prescribers?|doctors?|clinicians?|pharmacists?|providers?|dermatologist|team", "optional": true }, "question": { "type": "text", "max": 110 }, "highlight": { "type": "highlight", "of": "question", "optional": true } }
     },
     "warning": {
-      "use": "A calm warning. 'cause' is the whole cause, 'effect' is what can happen and 'action' is what to do.",
+      "use": "A calm warning. 'cause' is the whole cause, 'effect' is what can happen and 'action' is what to do. The cause always shows first, even if the script says it last. Never put an effect or action in a different part, because its cause wouldn't be there.",
       "never": "For an emergency sign (use 'urgent-help'), or with a shortened cause.",
       "care": ["warning", "breathing"], "formats": ["9:16", "16:9"], "seconds": [3.5, 10],
       "props": { "subject": { "type": "subject" }, "cause": { "type": "text", "max": 110 }, "effect": { "type": "text", "max": 110, "optional": true }, "action": { "type": "text", "max": 90, "optional": true } }
     },
     "urgent-help": {
-      "use": "A sign that needs urgent help. 'sign' is the whole sign and 'action' is the script's exact action.",
+      "use": "A sign that needs urgent help. 'sign' is the whole sign and 'action' is the script's exact action. The sign always shows first, even if the script says it last.",
       "never": "With a shortened sign or action, or for anything less than urgent.",
       "care": ["urgent"], "formats": ["9:16", "16:9"], "seconds": [4.5, 15],
       "props": { "sign": { "type": "text", "max": 150 }, "action": { "type": "text", "max": 110 } }

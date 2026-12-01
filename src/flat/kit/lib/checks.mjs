@@ -26,7 +26,7 @@ export const CHECKS = {
   "molecule": "molecules are correct, one size and have no glow", "countable": "the edge always cuts into every set of cells and every backdrop object", "joined": "lines end on their own object, which is already clear",
   "text-source": "every word drawn comes from that shot, its limits or the fixed labels", "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine never moves, and only shows in its listed form",
-  "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "lungs never swell or shrink, and nothing does in a breathing scene", "in-frame": "the subject is never cut off by the frame",
+  "equal-pair": "compared things have the same size, height and opacity", "cause-first": "a warning's effect or action, and an urgent action, only show with their whole cause or sign", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "lungs never swell or shrink, and nothing does in a breathing scene", "in-frame": "the subject is never cut off by the frame",
 };
 
 export class DrawChecks {
@@ -122,6 +122,11 @@ export class DrawChecks {
     /* reading time: how long each text is fully bright without a break */
     const groupsT = new Map(); for (const r of text) if (r.sh !== "loop") { const k = `${r.sh ?? "L"}|${base(r.id)}`, g = groupsT.get(k) || { min: 1, words: [], role: r.role, r }; g.min = Math.min(g.min, r.a); g.words.push(r.s); groupsT.set(k, g); }
     for (const [k, g] of groupsT) { const q = this.read.get(k) || { run: 0, best: 0, words: 0, last: -1, rows: 0 }; q.rows = Math.max(q.rows, g.words.length); const okNow = g.min >= 0.97 && g.words.length === q.rows; q.run = okNow ? (q.last === i - 1 ? q.run + 1 : 1) : 0; if (okNow) q.last = i; q.best = Math.max(q.best, q.run); q.words = Math.max(q.words, g.words.join(" ").split(/\s+/).length); q.role = g.role; q.name = name(g.r); this.read.set(k, q); }
+    for (const [sh, s] of plan.shots.entries()) {
+      const key = { warning: "cause", "urgent-help": "sign" }[s.part]; if (!key) continue;
+      const rows = text.filter(r => r.sh === sh && r.role !== "limit"), own = r => base(r.id) === s.props[key].key, cause = rows.filter(own), rest = rows.filter(r => !own(r) && r.a > 0.02); if (!rest.length) continue;
+      if (squash(cause.map(r => r.s).join("")) !== squash(s.props[key].text) || Math.min(...cause.map(r => r.a)) < Math.max(...rest.map(r => r.a)) - 0.02) bad("cause-first", `shot ${s.id}: it shows without its whole ${key}`);
+    }
     const adv = plan.shots.findIndex(s => s.part === "advice");
     if (adv >= 0) {
       const rows = text.filter(r => r.sh === adv && /^props\.text/.test(r.id)), want = squash(plan.shots[adv].props.text.text), got = squash(rows.filter(r => r.a >= 0.97).map(r => r.s).join("")), hero = objs.find(o => o.sh === adv && o.a >= 0.9);

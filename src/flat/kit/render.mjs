@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { KIT, REPO, openKit } from "./lib/browser.mjs";
 import { contrast } from "./lib/checks.mjs";
-import { CLEAN, ENCODE, JOIN, brief, checkVideo, run, sha256, startEncoder } from "./lib/media.mjs";
+import { ENCODE, brief, checkVideo, join, joinList, run, sha256, startEncoder } from "./lib/media.mjs";
 import { PopScan, makeGrid, wholeVideo, worstContrast } from "./lib/pixels.mjs";
 import { say, validate } from "./validate.mjs";
 
@@ -102,8 +102,8 @@ try {
   if (low.ratio < low.need) bad.push(`pixel-contrast: unboxed words have a contrast of ${low.ratio.toFixed(1)} at frame ${low.frame}`);
   const whole = wholeVideo(thumbs, grid, { loop: plan.loop }); bad.push(...whole.problems.map(say)); if (bad.length) fail("the checks after rendering", bad);
 
-  fs.writeFileSync(path.join(work, "list.txt"), batches.map(x => `file '${path.basename(seg(x.b, "mp4"))}'`).join("\n") + "\n");
-  const made = path.join(work, "joined.mp4"); await run("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(work, "list.txt"), "-map", "0:v:0", "-c", "copy", ...JOIN, "-video_track_timescale", "15360", ...CLEAN, "-movflags", "+faststart", made]);
+  fs.writeFileSync(path.join(work, "list.txt"), joinList(batches.map(x => ({ file: path.basename(seg(x.b, "mp4")), frames: x.to - x.from }))));
+  const made = path.join(work, "joined.mp4"); await join(path.join(work, "list.txt"), made);
   const fileBad = await checkVideo(made, { W: plan.W, H: plan.H, N: plan.N }); if (fileBad.length) fail("the joined file", fileBad);
   clearInterval(alarm); fs.renameSync(made, opt.out); atomic(opt.hits, JSON.stringify(hits)); fs.rmSync(work, { recursive: true, force: true });
   Object.assign(report, { ok: true, sha256: await sha256(opt.out), framesDigest: all.digest("hex"), bytes: fs.statSync(opt.out).size, batches: batches.length, batchSize: opt.batch, sharedFrames: SHARED, batchesReused: reused, workers: opt.workers, framesDrawn: drawn, framesPerSecond: +(drawn / report.renderSeconds).toFixed(2), retries, peakWorkFolderGB: +(peakDisk / 1e9).toFixed(2), lowestFreeDiskGB: +(lowDisk / 1e9).toFixed(1), peakSystemMemoryGB: +(peak / 1e9).toFixed(1), nodeMemoryGB: +(process.resourceUsage().maxRSS / 1e6).toFixed(2), longestDullSeconds: whole.longestDull, lowestContrast: low.frame === undefined ? null : +low.ratio.toFixed(2), hits: hits.length });

@@ -19,7 +19,7 @@ const A = await render("a", 120), B = await render("b", 77);
 result(A.code === 0 && B.code === 0, "both batch sizes render");
 result(A.report.framesDigest && A.report.framesDigest === B.report.framesDigest, "every drawn frame is identical (120 and 77 frames a batch)", String(A.report.framesDigest).slice(0, 16));
 const [da, db] = A.code || B.code ? [[], [0]] : [await decoded(A.out), await decoded(B.out)]; result(da.length === db.length && da.length === A.report.frames && da.join("|") === db.join("|"), "both files have the same frame times", `${da.length} frames`);
-result(fs.readFileSync(A.out + ".hits.json", "utf8") === fs.readFileSync(B.out + ".hits.json", "utf8"), "the hits are the same");
+const hits = x => (fs.existsSync(x.out + ".hits.json") ? fs.readFileSync(x.out + ".hits.json", "utf8") : ""); result(hits(A) && hits(A) === hits(B), "the hits are the same");
 result(!fs.readdirSync(dir).some(f => f.includes(".work-")), "no work folders or frames are left");
 
 await render("c", 120, 2); const work = fs.readdirSync(dir).find(f => f.startsWith("c.mp4.work-")), seg = work && path.join(dir, work, "seg_0000.mp4"), before = seg && createHash("sha256").update(fs.readFileSync(seg)).digest("hex");

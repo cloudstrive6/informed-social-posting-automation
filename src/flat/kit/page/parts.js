@@ -296,8 +296,11 @@ const one = (name, blocks, o = {}) => (s, Z) => { const p = s.props, b = blocks(
 P.calendar = one(p => p.object, p => [title(p.time, null, { color: C.hi }), body(p.text)]);
 P.medicine = one((p, s) => s.form, p => [title(p.name, null, { lines: 2 }), tag(p.text, 0, { lines: 3 }), tag(p.also, 1, { lines: 3 })], { k: 0.92, plain: true });
 P.ask = one(p => p.object, p => [tag(p.who, 1), title(p.question, p.highlight, { sizes: [80, 46], lines: 4 })]);
-P.warning = one(p => p.subject, p => [title(p.cause, null, { sizes: [78, 46], lines: 4 }), body(p.effect, { color: C.hi, lines: 4 }), tag(p.action, 1, { lines: 3 })], { tilt: p => [(p.effect || p.cause).t + 0.1, p.action?.t ?? 1e9] });
-P["urgent-help"] = one("phone", p => [title(p.action, null, { sizes: [72, 46], lines: 4, color: C.hi }), body(p.sign, { lines: 5, sizes: [58, 42] })].sort((a, b) => a.t - b.t));   // in the order they are spoken
+/* the cause shows first, whatever order it's spoken in. Nothing else shows until all of it does (see drawStack).
+   If it's spoken later, it turns yellow then, like the captions */
+const causeFirst = (cause, ...rest) => { const list = rest.filter(Boolean), other = Math.min(...list.map(b => b.t)), late = cause.t > other; return [{ ...cause, t: late ? other - 0.02 : cause.t, lit: late ? cause.t : null, cause: true }, ...list.map(b => ({ ...b, after: true }))]; };
+P.warning = one(p => p.subject, p => causeFirst(title(p.cause, null, { sizes: [78, 46], lines: 4 }), body(p.effect, { color: C.hi, lines: 4 }), tag(p.action, 1, { lines: 3 })), { tilt: p => [(p.effect || p.cause).t + 0.1, p.action?.t ?? 1e9] });
+P["urgent-help"] = one("phone", p => causeFirst(body(p.sign, { lines: 5, sizes: [58, 42] }), title(p.action, null, { sizes: [72, 46], lines: 4, color: C.hi })));
 P.source = one(p => p.object, p => [tag(p.source, 0), body(p.text, { lines: 5 })]);
 P.advice = one(p => p.subject, p => [title(p.text, null, { sizes: [82, 52], lines: 4 })]);
 P.chapter = one(p => p.subject, p => [title(p.title, p.highlight, { sizes: [108, 60] })], { k: 1.06 });
@@ -319,14 +322,16 @@ function marks(b) {
   if (!b.hi) return null; const w = b.rows.join(" ").split(" "), q = b.hi.split(" "), n = x => x.toLowerCase().replace(/[^a-z0-9%]/g, "");
   for (let i = 0; i + q.length <= w.length; i++) if (q.every((x, j) => n(x) === n(w[i + j]))) return [i, i + q.length]; return null;
 }
+const blend = (a, b, k) => "#" + [1, 3, 5].map(i => Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), k)).toString(16).padStart(2, "0")).join("");
 function titleBlock(b, t, t0, out) {
-  const lh = b.size * 1.12, hl = marks(b); let wi = 0;
+  const lh = b.size * 1.12, hl = marks(b), lit = b.lit ? pr(t, b.lit, 0.4) : 0; let wi = 0;
+  if (b.lit) K.log({ k: "state", id: `${b.id} lit`, v: lit > 0.5 ? 1 : 0 });
   b.rows.forEach((r, i) => {
     const a = Math.min(pr(t, t0 + 0.05 * i, 0.3), out), y = b.y + (i - (b.rows.length - 1) / 2) * lh + (1 - pr(t, t0 + 0.05 * i, 0.3)) * 16, words = r.split(" "), first = wi; wi += words.length;
     if (a <= 0.004) return;
     const parts = []; words.forEach((w, j) => { const on = hl && first + j >= hl[0] && first + j < hl[1], last = parts.at(-1); if (last && last.on === on) last.s += " " + w; else parts.push({ s: w, on }); });
     const space = K.textW(" ", b.size, b.weight), widths = parts.map(q => K.textW(q.s, b.size, b.weight)), total = widths.reduce((x, y2) => x + y2, 0) + space * (parts.length - 1);
-    let x = b.align === "left" ? b.x : b.x - total / 2; const col = b.color || C.off;
+    let x = b.align === "left" ? b.x : b.x - total / 2; const col = lit ? blend(b.color || C.off, C.hi, lit) : b.color || C.off;
     A(a, () => {
       K.log({ k: "text", s: r, id: `${b.id}#${i}`, role: "title", size: b.size * K.scaleNow(), a: K.alpha(), color: col, bg: b.bg || null, on: b.on || null, group: null, ...K.box(x, y - b.size * 0.42, total, b.size * 0.84) });
       if (K.onText && !K.ctx.dry && !b.bg) K.onText(K.ctx, K.box(x, y - b.size * 0.42, total, b.size * 0.84), r, col, b.size);
@@ -334,5 +339,5 @@ function titleBlock(b, t, t0, out) {
     });
   });
 }
-K.drawStack = (L, t, s, out) => { for (const b0 of L.stack) { const b = L.stackIn ? { ...b0, on: "carrier", bg: DARK } : b0; const t0 = Math.max(b.t ?? s.show, s.show); if (b.k === "tag") tagBlock(b, Math.min(pr(t, t0, 0.28), out), (1 - pr(t, t0, 0.28)) * -14); else titleBlock(b, t, t0, out); } };
+K.drawStack = (L, t, s, out) => { let whole = 0; for (const b0 of L.stack) { const b = L.stackIn ? { ...b0, on: "carrier", bg: DARK } : b0; const t0 = Math.max(b.t ?? s.show, s.show, b.after ? whole : -9); if (b.cause) whole = t0 + 0.3 + 0.05 * b.rows.length; if (b.k === "tag") tagBlock(b, Math.min(pr(t, t0, 0.28), out), (1 - pr(t, t0, 0.28)) * -14); else titleBlock(b, t, t0, out); } };
 })();
