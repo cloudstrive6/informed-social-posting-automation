@@ -550,14 +550,9 @@ def hear_video(video, script, ears):
     heard, words = ears.hear(sound.to16(y))
     bad = [f"whole video: {p}" for p in text.compare(" ".join(c["text"] for c in chunks), heard)[0]]
     try:
-        rough = timing.align([r for c in chunks for r in c["said"]], words)
+        cuts = timing.chunk_cuts(chunks, words, len(y) / sound.SR)
     except timing.TimingProblem as e:
         return bad + [str(e)], len(chunks)
-    spans, at = [], 0
-    for c in chunks:
-        spans.append((rough[at][0], rough[at + len(c["said"]) - 1][1]))
-        at += len(c["said"])
-    cuts = [0.0] + [(a[1] + b[0]) / 2 for a, b in zip(spans, spans[1:])] + [len(y) / sound.SR]
     for c, a, b in zip(chunks, cuts, cuts[1:]):
         if b - a < 0.2:
             bad.append(f"chunk {c['n']}: not found")

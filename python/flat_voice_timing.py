@@ -71,6 +71,50 @@ def align(said, heard):
     return out
 
 
+def chunk_cuts(chunks, heard, seconds):
+    """Where to cut a whole soundtrack so each part holds one chunk. The parts cover all of it, from 0 to `seconds`.
+    The words are matched in order, with the fewest changes, so a phrase the script repeats can't be mistaken for an
+    earlier or later one. Each cut is at the longest pause between the last matched word of a chunk and the first of the next."""
+    heard = join_parts(heard)
+    got = []
+    for (_, r), (_, a, b) in zip(text.read(" ".join(re.sub(r"\s", "", w) for w, _, _ in heard), strict=False), heard, strict=True):
+        ws = text.norm(r)
+        got += [(w, a + (b - a) * k / len(ws), a + (b - a) * (k + 1) / len(ws)) for k, w in enumerate(ws)]
+    want = [(w, c["n"]) for c in chunks for w in text.norm(c["text"])]
+    if not got:
+        raise TimingProblem("no words heard")
+    n, m = len(want), len(got)
+    words, back, row = [g[0] for g in got], [], list(range(m + 1))
+    for i in range(1, n + 1):                       # the fewest changes; `back` remembers each step: 0 both, 1 script only, 2 heard only
+        w, steps, new = want[i - 1][0], bytearray(m + 1), [i] + [0] * m
+        steps[0] = 1
+        for j in range(1, m + 1):
+            both, script, sound_ = row[j - 1] + (w != words[j - 1]), row[j] + 1, new[j - 1] + 1
+            best = min(both, script, sound_)
+            new[j], steps[j] = best, 0 if best == both else 1 if best == script else 2
+        back.append(steps)
+        row = new
+    first, last, i, j = {}, {}, n, m
+    while i and j:
+        step = back[i - 1][j]
+        if step == 0:
+            if want[i - 1][0] == words[j - 1]:
+                first[want[i - 1][1]] = j - 1
+                last.setdefault(want[i - 1][1], j - 1)
+            i, j = i - 1, j - 1
+        elif step == 1:
+            i -= 1
+        else:
+            j -= 1
+    cuts = [0.0]
+    for a, b in zip(chunks, chunks[1:]):
+        if a["n"] not in last or b["n"] not in first:
+            raise TimingProblem("a whole chunk couldn't be found")
+        k = max(range(last[a["n"]], first[b["n"]]), key=lambda x: got[x + 1][1] - got[x][2])
+        cuts.append((got[k][2] + got[k + 1][1]) / 2)
+    return cuts + [seconds]
+
+
 def correct(words, rough, gaps, first, last):
     """Word edges inside one chunk. `gaps` are the real silences; `first` and `last` are where its sound starts and ends."""
     n, joined = len(words), []

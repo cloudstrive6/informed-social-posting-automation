@@ -725,6 +725,25 @@ class Times(Quiet):
             with self.assertRaises(timing.TimingProblem):
                 timing.align(["fabulous"], heard)
 
+    def test_chunk_cuts_stay_in_order_when_the_script_repeats(self):
+        lines = ["We take a day for your plan now.", "Foundayo helps in 72 weeks.", "We take a week for your plan."]
+        chunks, heard, at, ends = text.chunks(lines * 3), [], 1.0, []
+        for k, c in enumerate(chunks):
+            said = c["text"].replace("Foundayo", "found AO").replace("seventy two", "72")
+            if k == 3:                                                      # one wrong word, and one missing word, change nothing
+                said = said.replace("take a day", "make day")
+            n = len(said.split())
+            heard += heard_in(said, at, at + .3 * n)
+            ends.append((at, at + .3 * n))
+            at += .3 * n + .4
+        cuts = timing.chunk_cuts(chunks, heard, at)
+        self.assertEqual((cuts[0], cuts[-1], len(cuts)), (0.0, at, len(chunks) + 1))
+        for cut, (_, before), (after, _) in zip(cuts[1:], ends, ends[1:]):
+            self.assertTrue(before <= cut <= after, (before, cut, after))
+        for bad in ([], [h for k, h in enumerate(heard) if not ends[4][0] <= h[1] < ends[4][1]][:12]):
+            with self.assertRaises(timing.TimingProblem):
+                timing.chunk_cuts(chunks, bad, at)
+
     def test_real_gaps_win_over_whisper(self):
         rough = [(0, .3, 1), (.3, .62, 1), (.9, 1.2, 1), (1.2, 1.6, 1)]
         out = timing.correct(["a", "b,", "c", "d"], rough, [(.72, .95)], .05, 1.5)
