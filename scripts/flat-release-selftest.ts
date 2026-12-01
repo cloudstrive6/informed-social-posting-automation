@@ -1104,8 +1104,9 @@ try {
   await test("a pull still works when the rest of the publisher fails", async () => {
     const i = await bookedShort();
     await pullItem(i, "owner"); pull();
-    rmSync(join(work, "data", "queue"), { recursive: true }); write(join(work, "data", "queue"), "not a folder");
-    try { await publishDue().catch(() => undefined); } finally { rmSync(join(work, "data", "queue")); }
+    config.audience.timezone = "Not/A_Zone"; // everything that works out today's date throws
+    await assert.rejects(publishDue(), /time zone/i, "control: the rest of the publisher really fails");
+    assert.equal(alerts(/publisher stopped with an error/), 1);
     assert.equal(videos.YT1.privacyStatus, "private");
   });
   await test("YouTube wrongly lists nothing: it's still made private", async () => {
@@ -1209,6 +1210,7 @@ try {
         const i = await bookedShort();
         rawMain(itemFile(i), data); pull();
         await how(i);
+        assert.ok(onMain(pullFile(i)), "pulled straight away, not only later because its file is missing");
         await assertPulled(i);
       }
     }
