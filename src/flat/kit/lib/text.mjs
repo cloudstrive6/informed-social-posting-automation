@@ -18,6 +18,24 @@ export function losesNot(words, { start, end }) {
   for (let i = start - 1; i >= Math.max(0, start - 5); i--) { if (STOP.test(words[i])) break; if (NEG.test(clean(words[i]))) return true; }
   return end < words.length && !STOP.test(words[end - 1]) && /^(not|never)$/.test(clean(words[end]));
 }
+const CONDITION = /^(if|unless)$/, AFTER = /^(if|unless|when|whenever|while|until|except|before|after|once|only)$/, OPENS = /^(if|unless|when|whenever|while|until|except|once|for|before|after)$/;
+/** A phrase must keep its condition. This only looks at grammar and word order, never at medical meaning:
+ *   "If you feel dizzy, call them"      can't become "call them"     (the sentence opens with a condition, so a phrase must start there)
+ *   "Call them if you feel dizzy"       can't become "Call them"     (a condition comes next in the same part of the sentence)
+ *   "Drink more, unless told not to"    can't become "Drink more"    (a later part is a condition), unless the limits on screen hold it
+ * Returns the words that are missing, or null. */
+export function losesCondition(words, { start, end }, limits = []) {
+  let a = start, b = end; while (a > 0 && !/[.?!]["')\]]*$/.test(words[a - 1])) a--; while (b < words.length && !/[.?!]["')\]]*$/.test(words[b - 1])) b++;
+  const shown = list => limits.some(l => findAll(l.split(/\s+/), list.join(" ")).length), say = list => list.join(" ");
+  if (start > a && OPENS.test(clean(words[a]))) { const list = words.slice(a, start); if (!shown(list)) return say(list); }
+  let from = start; while (from > a && !/[,;:]["')\]]*$/.test(words[from - 1])) from--;
+  for (let i = from; i < start; i++) if (CONDITION.test(clean(words[i]))) { const list = words.slice(i, start); if (!shown(list)) return say(list); }
+  if (end < b) {                                           // the rest of this part of the sentence, then each later part
+    let i = end; if (!/[,;:]["')\]]*$/.test(words[end - 1])) { while (i < b && !/[,;:]["')\]]*$/.test(words[i])) i++; i = Math.min(b, i + 1); const list = words.slice(end, i), k = list.findIndex((w, n) => (n === 0 ? AFTER : CONDITION).test(clean(w))); if (k >= 0 && !shown(list.slice(k))) return say(list.slice(k)); }
+    while (i < b) { let j = i; while (j < b && !/[,;:]["')\]]*$/.test(words[j])) j++; j = Math.min(b, j + 1); const list = words.slice(i, j), w = clean(list[0]), open = ["and", "but", "then"].includes(w) ? clean(list[1] || "") : w; if (CONDITION.test(open) && !shown(list)) return say(list); i = j; }
+  }
+  return null;
+}
 /** A number must keep the "about", "up to" or "at least" in front of it. */
 export const losesHedge = (words, { start }) => start > 0 && !STOP.test(words[start - 1]) && (HEDGE.test(clean(words[start - 1])) || (clean(words[start - 1]) === "to" && clean(words[start - 2] || "") === "up"));
 

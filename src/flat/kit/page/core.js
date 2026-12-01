@@ -125,6 +125,7 @@ K.text = (str, x, y, size, color, o = {}) => {
   if (!str) return 0;
   const w = o.weight || 700, q = sprite(str, size, color, w), k = size / q.base, tw = q.tw * k, cx = o.align === "left" ? x + tw / 2 : o.align === "right" ? x - tw / 2 : x;
   const b = K.box(cx - tw / 2, y - size * 0.42, tw, size * 0.84);
+  if (!o.quiet && o.shadow) K.halo({ rows: [str], size, weight: w, w: tw, h: size, align: "center" }, cx, y, 0.82, K.placeTone);
   if (!o.quiet) {
     K.log({ k: "text", s: str, id: o.id || str, role: o.role || "label", size: size * sc(), a: K.alpha(), color, bg: o.bg || null, on: o.on || null, group: o.group || null, ...b });
     if (K.onPlain && !ctx.dry && !o.bg) K.onPlain(b, color, size * sc());
@@ -133,7 +134,7 @@ K.text = (str, x, y, size, color, o = {}) => {
   if (K.still) PAINTS.push(str); else K.inked(str, K.alpha() * (color === null ? 0 : 1));
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   if (o.shadow) { ctx.shadowColor = "rgba(0,12,22,.7)"; ctx.shadowBlur = size * 0.22 * sc(); ctx.shadowOffsetY = size * 0.06 * sc(); }
-  ctx.drawImage(q.c, cx - q.c.width * k / 2, y - q.c.height * k / 2, q.c.width * k, q.c.height * k); ctx.restore(); return tw;
+  ctx.drawImage(q.c, cx - q.c.width * k / 2, y - q.c.height * k / 2, q.c.width * k, q.c.height * k); ctx.restore(); if (K.onDrawn && !o.quiet) K.onDrawn(str, b); return tw;
 };
 /* break text into at most `lines` balanced rows at the largest size that fits; ok is false when even the smallest size doesn't */
 K.fit = (str, maxW, lines, sizes, w = 700) => {

@@ -95,8 +95,18 @@ export function wholeVideo(thumbs, g, { loop }) {
 /** The worst of the unboxed words the page sampled: {ratio, need}. Large words (40 px and up) need 3, smaller ones 4.5. */
 export const worstContrast = (seen, contrast) => seen.filter(x => x.back).map(x => ({ ratio: contrast(x.color, x.back), need: x.size >= 40 ? 3 : 4.5 })).reduce((a, b) => (b.ratio / b.need < a.ratio / a.need ? b : a), { ratio: 99, need: 1 });
 /** the busiest background behind any words (how much its brightness varies), and the dimmest line of the limits */
-export const wordTrouble = seen => ({ busy: Math.max(0, ...seen.filter(x => x.back).map(x => x.busy || 0)), limit: Math.min(255, ...seen.filter(x => x.limit !== undefined).map(x => x.limit)) });
-export const BUSIEST = 34, LIMIT_LEAST = 222;              // brightness steps out of 255. Both are judgement calls: the limits' own colour is 241
+export const wordTrouble = seen => ({ busy: Math.max(0, ...seen.filter(x => x.back).map(x => x.busy || 0)), limit: Math.min(255, ...seen.filter(x => x.limit !== undefined).map(x => x.limit)), covered: Math.max(0, ...seen.map(x => x.covered || 0)) });
+export const BUSIEST = 34, LIMIT_LEAST = 222, MOST_COVERED = 0.03;              // brightness steps out of 255. Both are judgement calls: the limits' own colour is 241
+/** One frame's problems with its words. A frame is only kept when this list is empty */
+export function wordProblems(seen, contrast) {
+  const low = worstContrast(seen, contrast), q = wordTrouble(seen), out = [];
+  if (low.ratio < low.need) out.push({ id: "pixel-contrast", msg: `unboxed words have a contrast of ${low.ratio.toFixed(1)}, but they need ${low.need}` });
+  if (q.busy > BUSIEST) out.push({ id: "pixel-busy", msg: `the background behind some words is too busy (${q.busy.toFixed(0)}, but it must be at most ${BUSIEST})` });
+  if (q.limit < LIMIT_LEAST) out.push({ id: "pixel-limits", msg: `a line of the limits isn't fully bright (${q.limit.toFixed(0)})` });
+  if (q.covered > MOST_COVERED) out.push({ id: "pixel-covered", msg: `something covers ${Math.round(q.covered * 100)}% of some words inside a place` });
+  return out;
+}
 export const PIXEL_CHECKS = {
+  "pixel-covered": "nothing is drawn over the words inside a place",
   "pixel-busy": "nothing too busy is behind any words", "pixel-limits": "every line of the limits is fully bright in the finished picture",
   "pixel-pop": "no one-frame jumps or flashes, including across every batch join", "pixel-frozen": "something moves in every 0.5 s", "pixel-dull": "a clear change on screen at least every 3.3 s", "pixel-blank": "no empty frame", "pixel-loop": "a Short's last frame matches its first", "pixel-contrast": "words and captions stand out from what is really behind them" };

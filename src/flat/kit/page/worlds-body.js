@@ -51,7 +51,7 @@ function tunnel(o, q) {
 }
 
 /* ---------- 1. the gut: a tunnel of folds and villi, or a valley between villi */
-W.gut = o => {
+W["inside-gut"] = o => {
   const c = pick(o, { cols: ["#3c1230", "#7d2a45", "#c9535a", "#f08f6c", "#ffcf8e"], lift: "#ff9d86", edge: "#ffd9b0", shade: "#2a0b28", light: "#ffe6a8", sky: ["#4a1840", "#a03a55", "#f3a37c"], villi: ["#f0917c", "#8f2f4a", "#ffc4a0"] }, { cols: ["#171a44", "#5a2358", "#b24468", "#ec7f74", "#ffd09a"], lift: "#ff8f95", edge: "#ffdcc0", shade: "#150d38", light: "#ffe9bd", sky: ["#1d1c4a", "#70305f", "#e98579"], villi: ["#e77f86", "#6e2858", "#ffbfae"] });
   if (o.view === 0) return { base: c.cols[0], layers: [L(9, tunnel(o, { ...c, speed: 0.34, villi: 30, fold: true, ratio: 1.2 }), { free: true }), floaters(o, 26, ["#ffe6b8", "#ffc7a1", "#a9e2cf"], 0.8, o.seed)], door: { ...o.door, rim: "tissue", col: c.cols[2] }, tone: c.cols[0], tunnel: true };
   const { hw, hh, lay } = o, floor = o.wide ? hh * 0.6 : hh * 0.42, roof = o.wide ? -hh * 0.98 : -hh * 0.94;
@@ -78,7 +78,7 @@ W.gut = o => {
 };
 
 /* ---------- 2. the stomach from inside: a cavern of long, soft folds, or a long view between its two walls. It has no ring and no opening */
-W.stomach = o => {
+W["inside-stomach"] = o => {
   const c = pick(o, { cols: ["#3b1237", "#8c2f4f", "#d9625f", "#f49c80"], deep: "#260a2b", light: "#ffd9a6", hi: "#ffc9b0" }, { cols: ["#10294a", "#6d2f5e", "#c95768", "#f2958a"], deep: "#0a1c38", light: "#ffe0b5", hi: "#ffc4bd" });
   const { hw, hh, lay } = o, R = rng(o.seed), reach = Math.hypot(hw, hh);
   if (o.view === 1) {                                      // a long view: waves of muscle run along both walls. wave(t) says how far they have moved
@@ -112,7 +112,7 @@ const redCell = (tilt, blur) => K.ctx.dry ? null : P.sprite(`red${tilt}${blur}`,
   const sq = [0.96, 0.78, 0.55, 0.34][tilt]; K.shaded(oval(0, 0, 100, 100 * sq), "#e2483f", "#8d1f2c", 18, 18 * sq + 4, 0.55, 0.2);
   if (tilt < 3) { fill(oval(3, 3 * sq, 56, 52 * sq), "#b02b34"); fill(oval(8, 9 * sq, 46, 42 * sq), "#c93a3a"); } A(0.55, () => fill(oval(-42, -58 * sq, 26, 9 * sq + 2, -0.5), "#ffb4a0"));
 }, { blur, res: 0.8 });
-W.blood = o => {
+W["inside-vessel"] = o => {
   const c = pick(o, { cols: ["#2a0b22", "#6f1a30", "#b93a3f", "#ea7a5e", "#ffc891"], lift: "#f0705f", edge: "#ffb39a", shade: "#1d0619", light: "#ffdf9e" }, { cols: ["#0d1740", "#4a1a4c", "#a83252", "#e6685f", "#ffc193"], lift: "#e86a72", edge: "#ffb0a8", shade: "#0a0d2c", light: "#ffd9a8" });
   const { hw, hh, lay } = o, reach = Math.hypot(hw, hh), R = rng(o.seed), speed = 0.085;
   if (o.view === 0) {
@@ -144,7 +144,7 @@ W["cell-surface"] = o => {
   };
   const rowOf = (yOff, n, spread, rad) => range(n, i => { const x = ((i + 0.5) / n - 0.5) * 2 * spread; return [x, arc(x) + yOff, i, rad]; });
   const heads = rowOf(0, o.wide ? 64 : 46, hw * 1.45, 25), feet = rowOf(112, o.wide ? 64 : 46, hw * 1.45, 24);
-  const others = range(o.wide ? 4 : 2, i => ({ x: (i % 2 ? 1 : -1) * (o.wide ? 420 + 330 * Math.floor(i / 2) : 400) + lay.hx * 0.4, k: 0.72 }));
+  const others = range(o.wide ? 4 : 2, i => ({ x: (i % 2 ? 1 : -1) * (o.wide ? 420 + 330 * Math.floor(i / 2) : 400) + lay.hx * 0.4, k: 0.72 })).filter(q => Math.abs(q.x - lay.hx) > (o.lone ? 640 : 330));
   const soft = (x, y, r, col) => K.shaded(lump(x, y, r, r * 0.8, 0.07, x), col, mix(col, "#000022", 0.45), r * 0.16, r * 0.16, 0.5, 0.16);
   return { base: c.sky[0], receptor, spot: { x: lay.hx, y: arc(lay.hx) }, inside: c.in[1], layers: [
     S(8, (w, h) => { K.ctx.fillStyle = P.lin(0, -h, 0, base + 200, [c.sky[0], c.sky[1], c.sky[2]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); P.shafts(-hw * 1.2, -hh * 1.1, hh * 2.4, c.light, 0.22, 5, o.seed); }),
@@ -182,7 +182,7 @@ W.fat = o => {
 };
 
 /* ---------- 6. muscle: long striped fibres that run off both sides of the frame, or a close view of packed fibres */
-W.muscle = o => {
+W["muscle-fibres"] = o => {
   const c = pick(o, { sky: ["#0f2147", "#4b2f6b", "#f08a6b"], fib: ["#e2665d", "#7c2440", "#ffb59c"], light: "#ffd2a0" }, { sky: ["#08303f", "#1d6a78", "#ffb37d"], fib: ["#e0623f", "#6e1f38", "#ffc493"], light: "#ffe3b0" });
   const { hw, hh, lay } = o, tilt = (o.seed % 2 ? 1 : -1) * (o.wide ? 0.2 : 0.42), far = v => mix(v, c.sky[1], 0.5);
   const base = S(8, (w, h) => { K.ctx.fillStyle = P.lin(-w, -h, w, h, [c.sky[0], c.sky[1], mix(c.sky[1], c.sky[2], 0.5)]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); P.shafts(-hw * 1.2, -hh * 1.1, hh * 2.4, c.light, 0.25, 5, o.seed); });

@@ -4,7 +4,7 @@ export const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 export const REPO = path.resolve(KIT, "../../..");
 const FILES = { "/": "page/index.html", "/Montserrat.ttf": "assets/Montserrat.ttf" };
 /** Every drawing script, in the order it loads. render.mjs also uses this list, so a change to any of them starts the work again. */
-export const PAGES = ["core", "paint", "anatomy", "objects", "objects-more", "stage", "worlds-body", "worlds-tissue", "worlds-places", "worlds-study", "words", "changes", "acts", "film"];
+export const PAGES = ["core", "paint", "anatomy", "objects", "objects-more", "stage", "worlds-body", "worlds-tissue", "worlds-places", "worlds-ideas", "worlds-study", "words", "changes", "acts", "film"];
 for (const f of PAGES) FILES[`/${f}.js`] = `page/${f}.js`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".ttf": "font/ttf", ".png": "image/png" };
 

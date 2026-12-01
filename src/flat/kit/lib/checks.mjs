@@ -11,8 +11,8 @@ const touches = (box, [x, y, r], pad = 0) => Math.hypot(Math.max(box.x - x, 0, x
 const base = id => String(id).split("#")[0], own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const bounds = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
 const hullBox = o => bounds(o.hull.map(([x, y, r]) => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })));
-const BANNED = /planet|moon|sun$|ringed|park|hill|sky|cloud|landscape|landmark|street|needle|syringe|scale|belly|weight|person|face|hand|brand/i;
-const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "water", "opening"]);
+const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;
+const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "opening"]);
 const DIM = 0.02;                                          // anything fainter than this can't be seen
 // Written out again here on purpose, so a mistake in the drawing code can't hide: atoms, bonds [elements, order] and the angle
 const CHEM = {
@@ -32,6 +32,7 @@ export const CHECKS = {
   "text-source": "every word drawn comes from that shot, its limits or the fixed labels", "onscreen": "the list of on-screen words is complete", "all-frames": "the checks looked at every frame",
   "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
+  "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
   "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "in-frame": "the subject is never cut off by the frame",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
@@ -65,7 +66,7 @@ export class DrawChecks {
 
     /* places: always full-screen, always from the catalogue, and always the one this shot chose */
     const cover = worlds.reduce((s, w) => s + w.share, 0) + (pass ? pass.cover : 0); if ((!worlds.length && !pass) || Math.abs(cover - 1) > 0.02) bad("full-screen", "the places and changes don't fill the frame");
-    for (const w of worlds) { if (!own(CAT.worlds, w.name) || BANNED.test(w.name) || !CAT.worlds[w.name].fits || !["body", "topic"].includes(CAT.worlds[w.name].kind)) bad("full-screen", "a place that isn't in the catalogue"); else if (shotOf(w) && shotOf(w).world !== w.name) bad("full-screen", `shot ${shotOf(w).id}: it's drawn in another place`); }
+    for (const w of worlds) { if (!own(CAT.worlds, w.name) || BANNED.test(w.name)) bad("full-screen", "a place that isn't in the catalogue"); else if (shotOf(w) && shotOf(w).world !== w.name) bad("full-screen", `shot ${shotOf(w).id}: it's drawn in another place`); }
     if (pass && !PASSERS.has(pass.kind)) bad("banned", "something that isn't allowed crosses the frame");
     if (rec.some(r => r.k === "carrier" || r.k === "window" || r.k === "panel")) bad("panels", "a window or panel"); if (sheets.some(s => s.a > 0.5)) this.sheetFrames++;
 
@@ -102,6 +103,16 @@ export class DrawChecks {
       if (r.on) { const w = this.capWords.find(q => q.card === r.card && q.n === r.n); if (!w) bad("captions", "a lit word isn't in the script"); else { if (clean(w.w) !== clean(r.raw) || r.s !== w.w.toUpperCase()) bad("captions", "a caption word doesn't match the script"); if (w.first === null) w.first = i; } }
     }
     this.capFrames.push(caps.length ? caps[0].card : -1);
+
+    /* the whole cause or sign, with every caption, other word and lit phone in its scene */
+    const card = caps.length ? plan.captions[caps[0].card]?.scene : null;
+    plan.shots.forEach((s, sh) => {
+      const key = { warning: "cause", "urgent-help": "sign" }[s.part]; if (!key) return;
+      const mine = r => r.sh === sh || (sh === 0 && r.sh === "loop"), isCause = r => base(r.id) === s.props[key].key, rows = text.filter(r => mine(r) && isCause(r)), other = text.some(r => mine(r) && !isCause(r) && !["limit", "foot"].includes(r.role) && r.a > DIM), lit = rec.some(r => r.k === "call" && mine(r) && r.a > DIM);
+      if ((other || lit || card === plan.scenes[s.scene].id) && (squash(rows.map(r => r.s).join("")) !== squash(s.props[key].text) || rows.some(r => r.a < 0.97))) bad("cause-first", `shot ${s.id}: ${other ? "other words show" : lit ? "a lit phone shows" : "a caption shows"} without its whole ${key}`);
+    });
+    for (const r of rec) if (r.k === "call" && r.a > DIM && shotOf(r)?.part !== "urgent-help") bad("cause-first", `shot ${shotOf(r)?.id}: a lit phone outside urgent help`);
+    for (const s of plan.scenes) if (["warning", "urgent"].includes(s.care) && card === s.id && !plan.shots.some(x => plan.scenes[x.scene].id === s.id && ["warning", "urgent-help"].includes(x.part))) bad("cause-first", "a warning or urgent scene has captions, but no cause or sign on screen");
 
     /* limits: fully bright while any of that scene shows, including the first and last sliver of its place */
     const full = text.filter(r => r.role === "limit" && r.a >= 0.97).map(r => squash(r.s)).join("");

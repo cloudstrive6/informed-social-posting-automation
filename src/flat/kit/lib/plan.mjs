@@ -3,7 +3,7 @@
 import fs from "node:fs"; import path from "node:path";
 import { KIT } from "./browser.mjs";
 import { CARES, clearWord, peakPlace } from "./music.mjs";
-import { chartValue, clean, display, findAll, losesHedge, losesNot, squash, toDigits, tokens } from "./text.mjs";
+import { chartValue, clean, display, findAll, losesCondition, losesHedge, losesNot, squash, toDigits, tokens } from "./text.mjs";
 
 const load = f => JSON.parse(fs.readFileSync(path.join(KIT, f), "utf8"));
 export const CAT = load("catalogue.json"), MEDS = load("medicines.json").medicines;
@@ -26,7 +26,7 @@ export function makeCaptions(scene, wide) {
   return out.map(words => ({ scene: scene.id, words: words.map(w => ({ w: w.w, start: w.start, end: w.end })) }));
 }
 
-const UP = /\b(up|higher|highest|rose|rises?|rising|risen|increas(e|es|ed|ing)|climbed|climbs?|grew|grows?|gained|more common)\b/, DOWN = /\b(down|downward|lower|lowest|fell|falls?|falling|fallen|decreas(e|es|ed|ing)|dropp(ed|ing)|drops?|declin(e|es|ed|ing)|descend(s|ed|ing)?|reduced|eased|lost|fewer|less common)\b/, LEVEL = /\b(flat|level|levels|leveled|levelled|leveling|levelling|plateau|plateaus|plateaued|steady|same|stable|unchanged)\b/, GENTLE = /\b(gentl(e|er|y)|slow(er|ly|ed|s)?|slightly|gradual(ly)?|little)\b/, NOT = /\b(not|never|no|without|n't)\b|n't\b/;
+const UP = /\b(up|higher|highest|rose|rises?|rising|risen|climbing|increas(e|es|ed|ing)|climbed|climbs?|grew|grows?|gained|more common)\b/, DOWN = /\b(down|downward|lower|lowest|fell|falls?|falling|fallen|decreas(e|es|ed|ing)|dropp(ed|ing)|drops?|declin(e|es|ed|ing)|descend(s|ed|ing)?|reduced|eased|lost|fewer|less common)\b/, LEVEL = /\b(flat|level|levels|leveled|levelled|leveling|levelling|plateau|plateaus|plateaued|steady|same|stable|unchanged)\b/, GENTLE = /\b(gentl(e|er|y)|slow(er|ly|ed|s)?|slightly|gradual(ly)?|little)\b/, NOT = /\b(not|never|no|without|n't)\b|n't\b/;
 /** Do a stage's own words say the direction it's drawn in? A mixed or negative phrase never counts. */
 export function sameWay(text, dir) {
   const t = String(text).toLowerCase().replace(/[‘’]/g, "'"), up = UP.test(t), down = DOWN.test(t), level = LEVEL.test(t); if (NOT.test(t) || +up + +down + +level !== 1) return false;
@@ -68,19 +68,19 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
 
   /* shots */
-  keys(shots, ["format", "backdrop", "peak", "shots"], "shots");
+  keys(shots, Object.keys(CAT.fields), "shots"); for (const k of Object.keys(CAT.fields)) if (shots[k] === undefined) bad(`shots: "${k}" is missing. See 'fields' in the catalogue`);
   const fmt = own(CAT.formats, shots.format) ? CAT.formats[shots.format] : null; if (!fmt) bad("shots: format must be 9:16 or 16:9"); else if (fmt.kind !== script.kind) bad(`shots: a ${script.kind} video can't use ${shots.format}`);
-  if (!own(CAT.backdrops, shots.backdrop)) bad("shots: unknown backdrop");
+  if (!own(CAT.backdrops, shots.backdrop)) bad(`shots: unknown backdrop. Use ${Object.keys(CAT.backdrops).join(", ")}`);
   const list = Array.isArray(shots.shots) ? shots.shots : []; if (!list.length) bad("shots: none listed");
   if (problems.length) return { problems, plan: null };
   const wide = shots.format === "16:9", allWords = new Set(scenes.flatMap(s => [...tokens(s.text), ...tokens(s.text.replace(/-/g, " "))])), hasAny = need => !need.length || need.some(w => allWords.has(w));
   const sceneWords = scenes.map(s => new Set([...tokens(s.text), ...tokens(s.text.replace(/-/g, " "))])), inScene = (i, need) => !need.length || need.some(w => sceneWords[i].has(w));
-  if (!hasAny(CAT.backdrops[shots.backdrop].needs)) bad("shots: the backdrop doesn't fit the script's topic");
+  if (!hasAny(CAT.backdrops[shots.backdrop].needs)) bad("shots: the backdrop doesn't fit the script's topic. Use mixed-cells");
   const ti = new Map(ts.map((s, i) => [s.id, i])), seenIds = new Set(), used = {};
   const metas = list.map((s, i) => {
     const where = `shot ${typeof s?.id === "string" ? s.id.slice(0, 20) : i + 1}`;
     if (!isObj(s)) { bad(`${where}: not an object`); return null; }
-    keys(s, ["id", "scene", "at", "part", "props"], where);
+    keys(s, Object.keys(CAT.fields.shots.each), where);
     if (typeof s.id !== "string" || !s.id || seenIds.has(s.id)) bad(`${where}: missing or repeated id`); seenIds.add(s.id);
     if (!ti.has(s.scene)) { bad(`${where}: unknown scene`); return null; }
     const si = ti.get(s.scene), words = ts[si].words;
@@ -97,6 +97,13 @@ export function buildPlan(script, timing, shots) {
     if (!m || limitKey(i) !== limitKey(m.si)) bad(`scene ${s.id}: no shot starts in it, and its limits differ from the shot before`);
     else if (care(i) !== care(m.si) && !(care(i) === "none" && m.s.part === "advice")) bad(`scene ${s.id}: no shot starts in it, and its care differs from the shot before`);
   });
+  const FIRST = { warning: "cause", "urgent-help": "sign" };   // these parts keep their whole cause or sign on screen
+  scenes.forEach((s, i) => {
+    const mine = metas.filter(m => m.si === i), need = { warning: "warning", urgent: "urgent-help" }[s.care]; if (!need) return;
+    if (mine.length !== 1 || mine[0].s.part !== need || mine[0].s.at !== 0) bad(`scene ${s.id}: a ${s.care} scene needs exactly one shot for the whole scene: ${need}, starting at word 0. Its ${FIRST[need]} then stays on screen with everything else`);
+  });
+  for (const m of metas) if (care(m.si) !== "none" && !FIRST[m.s.part] && m.s.part !== "advice" && m.s.props && Object.keys(m.s.props).some(k => CAT.parts[m.s.part]?.props[k] && ["text", "list", "object", "value"].includes(CAT.parts[m.s.part].props[k].type))) bad(`${m.where}: in a ${care(m.si)} scene, only its own part can have words. Leave the text out`);
+  for (const m of metas) if (FIRST[m.s.part] && (metas.filter(x => x.si === m.si).length !== 1 || m.s.at !== 0)) bad(`${m.where}: ${m.s.part} must be its scene's only shot and start at word 0, so its ${FIRST[m.s.part]} shows before anything else`);
   for (let i = 0; i < scenes.length;) {                    // each run of warning, advice or urgent scenes must use its own part
     let end = i + 1; while (end < scenes.length && care(end) === care(i)) end++;
     const need = CAT.care[care(i)].needs; if (need && !metas.some(m => m.si >= i && m.si < end && m.s.part === need)) bad(`scene ${scenes[i].id}: ${care(i)} scenes need the ${need} part`);
@@ -134,11 +141,10 @@ export function buildPlan(script, timing, shots) {
     }
   }
   const places = new Set(metas.map(m => m.world)).size, want = script.kind === "short" ? (metas.length >= 8 ? 4 : 1) : Math.min(8, Math.floor(timing.duration / 15));
-  /* the owner's background rule: enough of the video is inside the body. Care scenes must use their own calm places, so they don't count */
-  const free = metas.filter(m => care(m.si) === "none"), time = list => list.reduce((s, m) => s + m.t1 - m.t0, 0), inside = time(free.filter(m => CAT.worlds[m.world]?.kind === "body")) / Math.max(0.001, time(free));
-  if (metas.length >= 8 && inside < CAT.bodyShare[script.kind]) bad(`shots: only ${Math.round(100 * inside)}% of the ordinary scenes are inside the body, but at least ${Math.round(100 * CAT.bodyShare[script.kind])}% must be`);
   const looks = metas.filter(m => m.s.part === "look"); if (looks.length >= 4 && looks.filter(m => m.s.props?.text !== undefined).length > Math.ceil(looks.length / 2)) bad("shots: more than half of the 'look' shots have text. Let the picture tell some of them");
+  const most = Object.entries(metas.reduce((o, m) => ({ ...o, [m.world]: (o[m.world] || 0) + m.t1 - m.t0 }), {})).sort((x, y) => y[1] - x[1])[0]; if (metas.length >= 8 && most[1] > 0.34 * timing.duration) bad(`shots: '${most[0]}' fills ${Math.round(100 * most[1] / timing.duration)}% of the video, so it's becoming a fixed background. Keep every world to 34% or less`);
   if (places < want) bad(`shots: ${places} different worlds, but this video needs at least ${want}`);
+  if (metas[0].s.part === "urgent-help") bad(`${metas[0].where}: the first shot can't be urgent-help, because its sign must show before anything else`);
   if (["chapter", "medicine"].includes(metas[0].s.part)) bad(`${metas[0].where}: the first shot can't be ${metas[0].s.part}`);   // it must move, and a medicine never does
 
   /* props */
@@ -152,7 +158,8 @@ export function buildPlan(script, timing, shots) {
       const ends = w => /[.?!]["')\]]*$/.test(w);
       if (spec.sentence && !(hit && (hit.start === 0 || ends(raw[hit.start - 1])) && (hit.end === raw.length || ends(raw[hit.end - 1])))) { bad(`${at}: must be a whole sentence from the scene`); return null; }
       if (hit) {
-        if (losesNot(raw, hit)) bad(`${at}: leaves out a "not" beside it, which changes the meaning`);
+        if (losesNot(raw, hit)) bad(`${at}: leaves out a "not" beside it, which changes the meaning. Start the phrase at the "not", or choose another`);
+        if (!spec.timingOnly && scene.care === "none") { const gone = losesCondition(raw, hit, limits); if (gone) bad(`${at}: leaves out its condition (${gone.split(" ").length} words ${findAll(raw, gone)[0]?.start < hit.start ? "before" : "after"} it). Include them, or leave this text out and let the picture tell this part`); }
         if (losesHedge(raw, hit) && /^\d/.test(text)) bad(`${at}: leaves out a word in front of the number, such as "about" or "up to"`);
         return { text, t: inShot ? words[hit.start].start : m.t0, end: words[hit.end - 1].end, key, source: "script" };
       }
@@ -172,7 +179,7 @@ export function buildPlan(script, timing, shots) {
       if (spec.type === "highlight") { const of = parent[spec.of]; if (typeof v !== "string" || typeof of !== "string" || !findAll(of.split(/\s+/), v).length) { bad(`${at}: isn't part of ${spec.of}`); return null; } return { text: toDigits(v), t: m.t0, key }; }
       if (spec.type === "world") {
         if (!spec.values.includes(v) || !own(CAT.worlds, v)) { bad(`${at}: not a world this part can use`); return null; }
-        if (!inScene(si, CAT.worlds[v].needs)) bad(`${at}: this scene doesn't mention this world's topic, so it doesn't fit the line`);
+        if (!inScene(si, CAT.worlds[v].needs)) bad(`${at}: '${v}' shows one part of the body, but this scene doesn't name it (${CAT.worlds[v].needs.slice(0, 4).join(", ")}...). Use a neutral world, such as drifting-cells, lab, desk, path or consult`);
         const holds = CAT.worlds[v].holds, sub = parent.subject; if (def.props.subject?.type === "subject") { if (sub === undefined ? CAT.worlds[v].must : !holds?.includes(CAT.subjects[own(CAT.subjects, sub) ? sub : ""]?.group)) bad(`${at}: ${sub === undefined ? "this world needs a subject" : "this world can't hold that subject"}`); }
         return v;
       }
@@ -223,10 +230,21 @@ export function buildPlan(script, timing, shots) {
   } };
 }
 
-/** How much of the video is set inside the body, in a place the line is about, or anywhere else (which must always be 0). For the report */
+/** How much of the video is set inside the body, in an everyday or open place, and in each world. For the report */
 export function placeShares(plan) {
-  const out = { body: 0, topic: 0, other: 0, worlds: {} }; for (const s of plan.shots) { const len = (s.t1 - s.t0) / plan.T, kind = CAT.worlds[s.world]?.kind; out[kind === "body" || kind === "topic" ? kind : "other"] += len; out.worlds[s.world] = (out.worlds[s.world] || 0) + len; }
-  const round = v => +v.toFixed(3); return { body: round(out.body), topic: round(out.topic), other: round(out.other), worlds: Object.fromEntries(Object.entries(out.worlds).map(([k, v]) => [k, round(v)])) };
+  const out = { body: 0, place: 0, worlds: {} }; for (const s of plan.shots) { const len = (s.t1 - s.t0) / plan.T, kind = CAT.worlds[s.world]?.kind; out[kind === "body" ? "body" : "place"] += len; out.worlds[s.world] = (out.worlds[s.world] || 0) + len; }
+  const round = v => +v.toFixed(3); return { body: round(out.body), place: round(out.place), worlds: Object.fromEntries(Object.entries(out.worlds).map(([k, v]) => [k, round(v)])) };
+}
+/** What this video looks like, for later videos to be compared with: its first world, its main world and all its worlds */
+export function habit(plan) { const w = placeShares(plan).worlds; return { id: plan.id, first: plan.shots[0].world, main: Object.entries(w).sort((a, b) => b[1] - a[1])[0][0], worlds: Object.keys(w) }; }
+/** recent: earlier videos' habits, newest last. No background may become a fixed one from video to video */
+export function habitProblems(plan, recent) {
+  if (!Array.isArray(recent) || recent.some(r => typeof r?.first !== "string" || typeof r.main !== "string" || !Array.isArray(r.worlds))) return ["recent: the list of earlier videos is damaged"];
+  const me = habit(plan), past = recent.filter(r => r.id !== plan.id), out = [], last = n => past.slice(-n);
+  if (last(2).length === 2 && last(2).every(r => r.first === me.first)) out.push(`recent: the last 2 videos also opened in '${me.first}'. Open in a different world`);
+  if (last(2).length === 2 && last(2).every(r => r.main === me.main)) out.push(`recent: '${me.main}' was also the main world of the last 2 videos. Use it less`);
+  if (last(1).some(r => r.worlds.length === me.worlds.length && r.worlds.every(w => me.worlds.includes(w)))) out.push("recent: this video uses exactly the same worlds as the last one. Change at least one");
+  return out;
 }
 /** Every piece of text each shot may draw: its own phrases, its scene's limits and the fixed labels. */
 export function allowedText(plan) {

@@ -6,16 +6,16 @@ import { createHash } from "node:crypto"; import fs from "node:fs"; import os fr
 import { KIT, PAGES, REPO, openKit } from "./lib/browser.mjs";
 import { contrast } from "./lib/checks.mjs";
 import { filmProblems, measure } from "./lib/film.mjs";
-import { CLEAN, ENCODE, JOIN, brief, checkVideo, run, sha256, startEncoder } from "./lib/media.mjs";
-import { placeShares } from "./lib/plan.mjs";
+import { ENCODE, brief, checkVideo, join, joinList, run, sha256, startEncoder } from "./lib/media.mjs";
+import { habit, placeShares } from "./lib/plan.mjs";
 import { framesChecked, unlisted } from "./lib/onscreen.mjs";
-import { BUSIEST, LIMIT_LEAST, PopScan, makeGrid, wholeVideo, wordTrouble, worstContrast } from "./lib/pixels.mjs";
+import { PopScan, makeGrid, wholeVideo, wordProblems, wordTrouble, worstContrast } from "./lib/pixels.mjs";
 import { say, validate } from "./validate.mjs";
 
 const SHARED = 4, TRIES = 3, STALL_MS = 120_000;            // a frame gets one try and at most two more
 const args = process.argv.slice(2), opt = { workers: 4, batch: 240 }, files = [];
-const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json [--workers 4] [--batch 240]"); process.exit(2); };
-for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
+const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json [--workers 4] [--batch 240] [--recent habits.json]"); process.exit(2); };
+for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch", "recent"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
 opt.workers = Number(opt.workers); opt.batch = Number(opt.batch);
 if (files.length !== 3 || !opt.out || !opt.hits || !opt.report || !(opt.workers >= 1 && opt.workers <= 8) || !(Number.isInteger(opt.batch) && opt.batch >= 30 && opt.batch <= 600)) usage();
 
@@ -27,8 +27,8 @@ let kit = null, encoder = null;
 
 try {
   for (const f of [opt.out, opt.hits]) { fs.mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); fs.rmSync(f, { force: true }); }   // an old result never looks like a new one
-  const { problems, plan, info, hits, onscreen, frames: drawing } = await validate(files, { workers: Math.min(opt.workers, 4) }); if (problems.length) fail("the checks before rendering", problems);
-  report.places = placeShares(plan); report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
+  const { problems, plan, info, hits, onscreen, frames: drawing } = await validate(files, { workers: Math.min(opt.workers, 4), recent: opt.recent }); if (problems.length) fail("the checks before rendering", problems);
+  report.places = placeShares(plan); report.habit = habit(plan); report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
 
   /* the work folder's name is made from everything that decides the picture, so old work is never mixed in */
   const key = createHash("sha256"); key.update(JSON.stringify([plan, ENCODE, SHARED, opt.batch]));
@@ -63,6 +63,7 @@ try {
             const c = await Promise.race([pages[w].evaluate(([i, u, s]) => K.send(i, u, s), [i, `${kit.frameUrl}?b=${b}`, true]), new Promise((_, no) => setTimeout(() => no(new Error("a frame took over 60 s")), 60_000).unref())]);
             if (!post.delete(`${b}/${i}`)) throw new Error("a frame wasn't saved");
             const missing = unlisted(onscreen, c.words, i); if (missing) throw Object.assign(new Error("words that aren't in the list"), { list: [`onscreen: frame ${i} draws ${missing} words or phrases that aren't in the list`] });   // every painted frame is checked, not only the dry run
+            const wrong = wordProblems(c.seen, contrast); if (wrong.length) throw Object.assign(new Error("words that can't be read"), { list: wrong.map(q => `${q.id}: ${q.msg} at ${(i / 60).toFixed(2)} s`) });   // before the frame is kept, so a resumed render can't skip this
             fs.renameSync(newFrame(b, i), frameFile(b, i)); const x = worstContrast(c.seen, contrast); if (x.ratio / x.need < low.ratio / low.need) low = { ...x, frame: i }; const w2 = wordTrouble(c.seen); if (w2.busy > words.busy) Object.assign(words, { busy: w2.busy, busyAt: i }); if (w2.limit < words.limit) Object.assign(words, { limit: w2.limit, limitAt: i });
             break;
           } catch (e) { if (e.list) throw e; retries++; await pages[w]?.context().close().catch(() => {}); pages[w] = null; if (n >= TRIES) throw new Error(`frame ${i} failed ${TRIES} times: ${brief(e)}`); }
@@ -104,15 +105,13 @@ try {
     const q = fs.readFileSync(seg(b, "looks")); for (let o = 0; o < q.length; o += grid.n * 4) looks.push(q.subarray(o, o + grid.n * 4));
   });
   if (next !== plan.N || thumbs.length !== plan.N) bad.push("the number of frames is wrong");
-  if (low.ratio < low.need) bad.push(`pixel-contrast: unboxed words have a contrast of ${low.ratio.toFixed(1)} at frame ${low.frame}`);
-  if (words.busy > BUSIEST) bad.push(`pixel-busy: the background behind some words is too busy (${words.busy.toFixed(0)}, but it must be at most ${BUSIEST}) at frame ${words.busyAt}`); if (words.limit < LIMIT_LEAST) bad.push(`pixel-limits: a line of the limits isn't fully bright (${words.limit.toFixed(0)}) at frame ${words.limitAt}`);
   report.words = { busiest: +words.busy.toFixed(1), dimmestLimit: +words.limit.toFixed(0) };
   const counted = framesChecked(plan.N, { "drawing checks": drawing, "pixel checks": thumbs.length, "word checks": metas.reduce((s, m) => s + m.audited, 0) }); report.checked_frames = counted.checked; bad.push(...counted.problems);
   const film = measure(looks, grid); report.film = film; bad.push(...filmProblems(film).map(say));
   const whole = wholeVideo(thumbs, grid, { loop: plan.loop }); bad.push(...whole.problems.map(say)); if (bad.length) fail("the checks after rendering", bad);
 
-  fs.writeFileSync(path.join(work, "list.txt"), batches.map(x => `file '${path.basename(seg(x.b, "mp4"))}'`).join("\n") + "\n");
-  const made = path.join(work, "joined.mp4"); await run("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(work, "list.txt"), "-map", "0:v:0", "-c", "copy", ...JOIN, "-video_track_timescale", "15360", ...CLEAN, "-movflags", "+faststart", made]);
+  fs.writeFileSync(path.join(work, "list.txt"), joinList(batches.map(x => ({ file: path.basename(seg(x.b, "mp4")), frames: x.to - x.from }))));
+  const made = path.join(work, "joined.mp4"); await join(path.join(work, "list.txt"), made);
   const fileBad = await checkVideo(made, { W: plan.W, H: plan.H, N: plan.N }); if (fileBad.length) fail("the joined file", fileBad);
   clearInterval(alarm); fs.renameSync(made, opt.out); atomic(opt.hits, JSON.stringify(hits)); fs.rmSync(work, { recursive: true, force: true });
   Object.assign(report, { ok: true, onscreen, sha256: await sha256(opt.out), framesDigest: all.digest("hex"), bytes: fs.statSync(opt.out).size, batches: batches.length, batchSize: opt.batch, sharedFrames: SHARED, batchesReused: reused, workers: opt.workers, framesDrawn: drawn, framesPerSecond: +(drawn / report.renderSeconds).toFixed(2), retries, peakWorkFolderGB: +(peakDisk / 1e9).toFixed(2), lowestFreeDiskGB: +(lowDisk / 1e9).toFixed(1), peakSystemMemoryGB: +(peak / 1e9).toFixed(1), nodeMemoryGB: +(process.resourceUsage().maxRSS / 1e6).toFixed(2), longestDullSeconds: whole.longestDull, lowestContrast: low.frame === undefined ? null : +low.ratio.toFixed(2), hits: hits.length });

@@ -48,12 +48,17 @@ K.setup = p => {
   }
   const nv = visits.length; visits.forEach((v, i) => { v.t0 = v.shots[0].t0; v.t1 = v.shots.at(-1).t1; v.calm = v.shots[0].calm; v.steady = v.shots[0].steady; v.medicine = !!v.shots[0].form; v.wide = wide; });
 
+  caps = p.captions.map((c, i) => { const n = p.captions[i + 1], on = c.words[0].start - LEAD, end = c.words.at(-1).end; let off = end + 0.25; if (n) { const next = n.words[0].start - LEAD; if (next - off < 0.34) off = next; if (n.scene !== c.scene && shots.some(s => s.act.causeFirst && p.scenes[s.scene].id === c.scene)) off = Math.min(end + 0.04, next); } return { ...c, i, on: Math.max(0, on), off: p.loop ? Math.min(off, p.T - 0.05) : off }; });
+  const firstCaption = sc => Math.min(...caps.filter(c => c.scene === p.scenes[sc].id).map(c => c.on)), lastCaption = sc => Math.max(...caps.filter(c => c.scene === p.scenes[sc].id).map(c => c.off));
+
   /* when each change happens */
   joins = [];
   const join = (a, b, B, loop) => {
-    const sa = a.shots.at(-1), sb = b.shots[0], hold = sa.key !== sb.key && !!sa.key && !!sb.key, calm = a.calm || b.calm, early = loop ? 0 : clamp(sb.pause - 0.12, 0, sb.part === "advice" ? 0.36 : 0.22);
-    const len = hold ? 1.3 : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
-    if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key) j.newNote = j.t0 - 0.19; else j.oldNote = end + 0.02; }
+    const sa = a.shots.at(-1), sb = b.shots[0], tight = !loop && !!sa.act.causeFirst && !!sb.act.causeFirst, hold = tight || (sa.key !== sb.key && !!sa.key && !!sb.key), calm = a.calm || b.calm, early = loop ? 0 : sb.act.causeFirst ? 0.3 : clamp(sb.pause - 0.12, 0, sb.part === "advice" ? 0.36 : 0.22);   // a cause or sign is fully bright before its scene's first caption
+    const len = hold ? 1.3 : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
+    /* a cause leaves with its scene's last word, and only then does the next place come in. When another cause follows, the frame is covered while they swap */
+    if (tight) { const out = lastCaption(sa.scene), on = firstCaption(sb.scene), mid = (out + on) / 2; j.fade = clamp((on - out) / 2, 0.06, 0.18); j.t0 = mid - len / 2; j.t1 = mid + len / 2; j.mid = mid; } else if (!loop && sa.act.causeFirst) { j.t0 = Math.max(j.t0, lastCaption(sa.scene) + 0.12); j.t1 = j.t0 + len; }
+    if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key) j.newNote = j.t0 - 0.19; else j.oldNote = j.t1 + 0.02; }
     return j;
   };
   visits.forEach((v, i) => { if (i) joins.push(join(visits[i - 1], v, v.t0, false)); }); if (p.loop) joins.push(join(visits.at(-1), visits[0], p.T, true));
@@ -63,8 +68,9 @@ K.setup = p => {
     v.shots.forEach((s, n) => {
       const first = n === 0, last = n === v.shots.length - 1;
       s.show = first ? (v.from ? v.from.t1 - (v.from.spoken ? 0.04 : 0.42) : -9) : s.t0 - 0.02; s.full = first ? (v.from ? v.from.t1 : 0) : s.t0 + 0.28;
-      s.hide = last ? (v.to ? (s.part === "advice" ? v.to.t0 + (v.to.loop ? 0.36 : 0.2) : v.to.t0 - (v.to.spoken ? 0.2 : 0.02)) : p.T + 9) : s.t1 - 0.22; s.gone = s.hide + 0.18;
+      s.hide = last ? (v.to ? (s.part === "advice" ? v.to.t0 + (v.to.loop ? 0.36 : 0.2) : v.to.t0 - (v.to.spoken ? 0.2 : 0.02)) : p.T + 9) : s.t1 - 0.22; if (s.act.causeFirst && last && v.to) s.hide = Math.max(s.hide, lastCaption(s.scene)); s.fade = last && v.to?.tight ? v.to.fade : 0.18; s.gone = s.hide + s.fade; if (first && v.from?.tight) { s.show = v.from.mid; s.quick = v.from.fade; }
     });
+    const before = visits[i - 1]?.shots.at(-1); if (before?.act.causeFirst && !v.from.tight) v.shots[0].show = Math.max(v.shots[0].show, before.gone + 0.02);
     const near = [v, visits[i - 1] || (p.loop && visits.at(-1)), visits[i + 1] || (p.loop && visits[0])].filter(Boolean).flatMap(q => q.shots).filter(s => s.note).map(s => s.note.y - s.note.h / 2 - (wide ? 22 : 26));
     v.bottom = Math.min(wide ? 900 : 1386, ...near);       // neighbours' limits keep their space too
   });
@@ -73,7 +79,7 @@ K.setup = p => {
   const used = new Map(), seen = new Map(), bump = (m, k) => m.set(k, (m.get(k) || 0) + 1); let prev = null;
   for (const v of visits) {
     const acts = v.shots.map(s => s.act), room = ROOM_LAYOUTS[v.name]?.[wide ? 1 : 0], allow = [...acts.map(a => a.layouts), room].filter(Boolean).reduce((a, b) => a.filter(x => b.includes(x)), LAYOUTS(wide)), view = acts.find(a => a.view !== undefined)?.view, nth = seen.get(v.name) || 0, start = (p.seed >>> 3) + K.hash(v.name);
-    const options = allow.map(k => layout(v, k, wide)).flatMap((q, n) => (view === undefined ? (v.name === "cells" && !GROUND.has(v.shots[0].part) ? [0, 1, 2] : [0, 1]) : [view]).map(w => ({ q, w, sig: `${v.name}|${w}|${q.kind}`, cost: (q.ok ? 0 : 1000) + 30 * (used.get(`${v.name}|${w}|${q.kind}`) || 0) + 9 * (used.get(`${v.name}|${w}`) || 0) + (prev === q.kind ? 7 : 0) + 2 * (used.get(q.kind) || 0) / Math.max(1, v.i) * 3 + ((start + n * 5 + w * 3 + nth) % 7) * 0.6 + (!v.i ? (w !== 0 ? 60 : 0) + (430 - q.lay.hr) / 4 : 0) + (q.lay.hr < 260 ? (260 - q.lay.hr) / 12 : 0) })));
+    const options = allow.map(k => layout(v, k, wide)).flatMap((q, n) => (view === undefined ? (v.name === "drifting-cells" && !GROUND.has(v.shots[0].part) ? [0, 1, 2] : [0, 1]) : [view]).map(w => ({ q, w, sig: `${v.name}|${w}|${q.kind}`, cost: (q.ok ? 0 : 1000) + 30 * (used.get(`${v.name}|${w}|${q.kind}`) || 0) + 9 * (used.get(`${v.name}|${w}`) || 0) + (prev === q.kind ? 7 : 0) + 2 * (used.get(q.kind) || 0) / Math.max(1, v.i) * 3 + ((start + n * 5 + w * 3 + nth) % 7) * 0.6 + (!v.i ? (w !== 0 ? 60 : 0) + (430 - q.lay.hr) / 4 : 0) + (q.lay.hr < 260 ? (260 - q.lay.hr) / 12 : 0) })));
     const pick = options.sort((a, b) => a.cost - b.cost)[0], { q } = pick; Object.assign(v, { lay: q.lay, R: q.R, footY: q.footY, layout: q.kind, view: pick.w, mix: (start + nth) % 3, sig: pick.sig, fits: q.ok && v.shots.every(s => s.rows.length <= (wide ? 3 : 4)) });
     for (const k of [pick.sig, `${v.name}|${pick.w}`, q.kind]) bump(used, k); bump(seen, v.name); prev = q.kind;
     v.shots.forEach((s, n) => { s.blocks = q.sets[n].blocks; if (SPOKEN.has(s.part)) for (const b of s.blocks) b.tight = true; });
@@ -95,7 +101,6 @@ K.setup = p => {
   visits.forEach((v, i) => { const s = v.shots[0]; if (!s.rows.length) return; const last = notes.at(-1); if (last && last.end === i - 1 && !joins[i - 1].swap) last.end = i; else notes.push({ start: i, end: i, rows: s.rows, box: s.note, sh: s.i }); });
   for (const n of notes) { n.in = n.start ? joins[n.start - 1].newNote : -9; const j = joins[n.end]; n.out = j && j.swap ? j.oldNote : 1e9; }
   if (p.loop && joins.at(-1).newNote !== undefined) notes.push({ rows: shots[0].rows, box: shots[0].note, in: joins.at(-1).newNote, out: 1e9, sh: 0 });
-  caps = p.captions.map((c, i) => { const n = p.captions[i + 1], on = c.words[0].start - LEAD, end = c.words.at(-1).end; let off = end + 0.25; if (n) { const next = n.words[0].start - LEAD; if (next - off < 0.34) off = next; } return { ...c, i, on: Math.max(0, on), off: p.loop ? Math.min(off, p.T - 0.05) : off }; });
   if (!K.ctx.dry) dark = null;
   return { shots: shots.map(s => ({ id: s.id, part: s.part, world: s.world, visit: s.visit.i, t0: s.t0, t1: s.t1, show: s.show, full: s.full, hide: s.hide, gone: s.gone, fits: s.visit.fits, calm: s.calm, events: s.events })),
     visits: visits.map(v => ({ name: v.name, view: v.view, mix: v.mix, layout: v.layout, sig: v.sig, t0: v.t0, t1: v.t1, shots: v.shots.map(s => s.i) })), joins: joins.map(j => ({ B: j.B, t0: j.t0, t1: j.t1, loop: j.loop, swap: j.swap, hold: j.hold, kind: j.kind, a: j.a.i, b: j.b.i })) };
@@ -104,7 +109,10 @@ K.setup = p => {
 /* words arrive as they are said, or up to 0.9 s early if they need longer to read */
 function timeWords(s) {
   for (const b of [...s.blocks].reverse()) { const n = b.next && s.blocks.find(q => q.id === b.next); b.from = !s.i && b.k === "title" && b === s.blocks[0] ? -2 : s.when(b, 0.9, n ? n.from - 0.19 : undefined); }
-  const first = Math.min(...s.blocks.map(b => b.from)); if (s.i && s.blocks.length && first - s.show < 0.9) for (const b of s.blocks) if (b.from === first) b.from = s.show;   // a place doesn't wait long for its first words
+  /* the cause or sign comes first, and the action also leaves first */
+  const cause = s.blocks.find(b => b.cause); if (cause) { cause.from = s.i ? s.show : -2; if (s.quick) cause.rise = s.quick; for (const b of s.blocks) if (b.after) { b.from = Math.max(b.from, cause.from + 0.34); b.until = s.hide - 0.2; } s.wake = cause.from + 0.34; }
+  const first = Math.min(...s.blocks.map(b => b.from)); if (!cause && s.i && s.blocks.length && first - s.show < 0.9) for (const b of s.blocks) if (b.from === first) b.from = s.show;   // a place doesn't wait long for its first words
+  for (const b of s.blocks) if (b.next) { const n = s.blocks.find(q => q.id === b.next); n.from = Math.max(n.from, Math.min(n.from + 0.5, b.from + reads(b.text) + 0.12)); }   // the next words wait a moment if these still need it
   for (const b of s.blocks) if (b.next) b.until = s.blocks.find(q => q.id === b.next).from - 0.19;
   const ev = s.act.events.map(e => ({ ...e, t: Math.max(e.t, s.i ? s.t0 : 0) })).filter(e => e.t < s.hide);
   s.events = [...ev, ...(s.peak === null ? [] : [{ t: s.peak, kind: "peak", weight: 1 }])].map(e => ({ ...e, shot: s.i })).sort((a, b) => a.t - b.t);
@@ -114,7 +122,7 @@ function timeWords(s) {
 const FRAMES = {
   hero: [[0.94, 0, 0, 0], [1.2, -12, 4, 0.006], [1, 44, -6, 0], [1.22, 6, 6, -0.006], [0.96, -46, 2, 0], [1.16, 24, 8, 0.006]],
   open: [[0.96, 0, 0, 0], [1.4, -34, 16, 0.014], [1.06, 120, -14, -0.012], [1.5, 24, 26, 0], [0.98, -126, 0, 0.014], [1.3, 76, -26, -0.014]],
-  hold: [[1, 0, 0, 0], [1.07, -12, 0, 0], [1.008, 18, -3, 0], [1.075, 6, 2, 0]],
+  hold: [[1, 0, 0, 0], [1.085, -12, 0, 0], [1, 22, -3, 0], [1.09, 6, 2, 0]],
   slide: [[1.05, -64, 0, 0], [1.05, 64, 0, 0], [1.05, -30, 0, 0], [1.05, 70, 0, 0]],   // breathing and lungs: only sideways, because a zoom could look like a breath
   still: [[1, -26, 0, 0], [1.1, 10, 2, 0], [1.04, 30, -4, 0], [1.12, -16, 2, 0]],
 };
@@ -137,18 +145,19 @@ function camera(v, t) {
 
 /* ---------- the main object in a place. It answers each event with a small lift. Medicine never moves at all */
 function heroLayer(v) {
-  const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const inside = v.name === "body", r = v.lay.hr * (inside ? 1 : STANDS[v.name] || 0.97), low = Math.max(...art.hull.map(h => h[1] + h[2])) / 100, x = v.lay.hx, talk = v.hero === "talk";
+  const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const inside = v.name === "organ-space", r = v.lay.hr * (inside ? 1 : STANDS[v.name] || 0.97), low = Math.max(...art.hull.map(h => h[1] + h[2])) / 100, x = v.lay.hx, talk = v.hero === "talk";
   const y = inside ? v.lay.hy : (talk && v.name === "consult" ? v.rest - r * 1.16 : v.rest - r * Math.min(1, low) * 0.98), fixed = art.medicine || v.steady;
   return { Z: 1.1, logs: true, draw: t => {
     let up = 0, tip = 0, grow = 0; const c = K.ctx, s = v.shots.filter(q => q.t0 <= t + 0.2).at(-1) || v.shots[0];
     if (!fixed) for (const q of v.shots) { if (!v.calm) q.events.forEach((e, n) => { const b = K.hop(t, e.t, e.kind === "peak" ? 1.3 : 0.95), w = e.kind === "peak" ? 1.9 : 1; up += 26 * w * b; tip += (n % 2 ? 1 : -1) * 0.035 * w * b; grow += 0.03 * w * Math.max(0, b); }); if (q.act.lift) up += 30 * (pr(t, q.act.lift, 1.1) - pr(t, q.act.lift + 2.4, 1.2)); if (q.act.tilt) tip += 0.12 * (pr(t, q.act.tilt[0], 1.2) - pr(t, Math.min(q.act.tilt[1], q.hide - 1), 1)); }
     if (!c.dry) {
-      if (!inside && !talk) A(0.45, () => fill(P.oval(x + 22, v.rest + 12, r * (0.74 - up / 900), 26), "#12061a"));
+      if (!inside && !talk) A(0.45, () => P.fill(P.oval(x + 22, v.rest + 12, r * (0.74 - up / 900), 26), "#12061a"));
       if (art.medicine) { if (v.hero === "pen") P.form(P.poly([[x - r * 0.92, v.rest + 4], [x + r * 0.92, v.rest + 4], [x + r * 0.92, y - r * 0.28], [x + r * 0.8, y - r * 0.28]]), "#f2dcb8", "#a3794f", 16, [x - r, y - r, 2 * r, 2.4 * r]); else P.block(x - r * 0.95, v.rest - r * 0.16, r * 1.9, r * 0.2, 14, "#f2dcb8", "#a3794f", 10); }
       const ring = s.act.ring; if (ring !== undefined && t > ring) for (let i = 0; i < 3; i++) { const u = ((t - ring) * 0.28 + i / 3) % 1; A((0.5 + (s.act.lift ? 0.4 * pr(t, s.act.lift, 0.8) : 0)) * pr(t, ring, 0.6) * (1 - u) * Math.min(1, u * 6), () => { circ(x, y - r * 0.12, r * (0.5 + 0.75 * u)); c.lineWidth = 9; c.strokeStyle = C.mint; c.stroke(); }); }
     }
-    K.subject(v.hero, t, x, y - up, r * (art.medicine ? 0.84 : 1) * (1 + grow), { rot: tip, steady: fixed || v.calm && v.steady, id: "hero", scene: s.scene });
-    const q = v.shots.find(z => z.act.search !== undefined); if (q && !c.dry) { const u = sm((t - q.t0) / Math.max(1.4, q.t1 - q.t0 - 1)), k = r / 100, rows = q.act.search ? [-44, -27, -10, 7] : [-42, -25, -8, 9]; A(0.4, () => at(x, y - up, k, tip - 0.035, () => rows.forEach((yy, i) => { const w = clamp(u * 4 - i); if (w > 0) fill(P.rr(-50, yy - 5, 92 * w, 14, 6), C.hi); }))); }   // a marker pen moves along its lines
+    const off = v.hero === "phone" && s.wake !== undefined ? 1 - Math.min(pr(t, s.wake, 0.5), 1 - pr(t, s.hide - 0.4, 0.35)) : 0; if (v.hero === "phone") K.log({ k: "call", id: "call", a: (1 - off) * K.alpha() }); K.phoneOff = off;
+    K.subject(v.hero, t, x, y - up, r * (art.medicine ? 0.84 : 1) * (1 + grow), { rot: tip, steady: fixed || v.calm && v.steady, id: "hero", scene: s.scene }); K.phoneOff = 0;
+    const q = v.shots.find(z => z.act.search !== undefined); if (q && !c.dry) { const u = sm((t - q.t0) / Math.max(1.4, q.t1 - q.t0 - 1)), k = r / 100, rows = q.act.search ? [-44, -27, -10, 7] : [-42, -25, -8, 9]; A(0.4, () => at(x, y - up, k, tip - 0.035, () => rows.forEach((yy, i) => { const w = clamp(u * 4 - i); if (w > 0) P.fill(P.rr(-50, yy - 5, 92 * w, 14, 6), C.hi); }))); }   // a marker pen moves along its lines
   } };
 }
 
@@ -159,7 +168,7 @@ function place(v, t, move = {}, share = 1) {
   K.log({ k: "world", id: `w${v.i}`, name: v.name, sig: v.sig, share, still: v.medicine, cam: [cam.x, cam.y, cam.z, cam.go] });
   K.ctx.save(); if (K.lens(cam, 1)) { const { hx, hy, hr } = v.lay; if (!v.shots.some(z => z.act.track)) K.log({ k: "focus", id: "focus", a: 1, ...K.box(hx - hr, hy - hr, 2 * hr, 2 * hr) }); } K.ctx.restore();
   for (const z of v.shots) if (z.act.state && z === s) K.log({ k: "state", id: "state", v: z.act.state(t) });
-  K.world = K.lensNow = cam; K.drawScene(v.scene, t, cam, v.extra); K.part = part; K.cur = cur;
+  K.placeTone = v.scene.tone; K.world = K.lensNow = cam; K.drawScene(v.scene, t, cam, v.extra); K.part = part; K.cur = cur;
 }
 /* only the very corners are a little darker, like a lens. The scene fills the rest of the frame, right to the bottom */
 function lensShade() {
@@ -178,14 +187,14 @@ function drawNotes(t) {
   }
 }
 function drawWords(t) {
-  const live = []; for (const s of shots) { const out = 1 - pr(t, s.hide, 0.18); if (t < s.show - 0.3 || out <= 0.004) continue; live.push([s, t, out]); }
+  const live = []; for (const s of shots) { const out = 1 - pr(t, s.hide, s.fade); if (t < s.show - 0.3 || out <= 0.004) continue; live.push([s, t, out]); }
   if (plan.loop && t > joins.at(-1).t1 - 0.26) { const a = pr(t, joins.at(-1).t1 - 0.22, 0.22); live.push([shots[0], t - K.T, a]); }
-  for (const [s, tt, out] of live) for (const b of s.blocks) K.shadeBlock(b, tt, out);   // all the shadows first, so none falls on other words
+  for (const [s, tt, out] of live) for (const b of s.blocks) K.shadeBlock(b, tt, out, s.visit.scene.tone);   // all the shadows first, so none falls on other words
   K.sampleBlocks(live.flatMap(([s, tt, out]) => s.blocks.map(b => [b, out])), t);
   for (const [s, tt, out] of live) {
     K.cur = tt < 0 ? "loop" : s.i;
     for (const b of s.blocks) K.drawBlock(b, tt, out * (b.dimAt !== undefined ? 1 - 0.38 * pr(tt, b.dimAt, 0.4) : 1));
-    if (s.act.foot) { const wide = K.W > K.H, size = wide ? 34 : 36, a = Math.min(out, pr(tt, s.show, 0.28)), x = wide ? 960 : 505, w = K.textW(s.act.foot, size); if (a > 0.004) A(a, () => { K.shadeBox(x, s.visit.footY, w * 1.4 + 60, 170, 0.9); K.text(s.act.foot, x, s.visit.footY, size, "#e3f1f4", { role: "foot", id: "foot", shadow: true }); }); }
+    if (s.act.foot) { const wide = K.W > K.H, size = wide ? 34 : 36, a = Math.min(out, pr(tt, s.show, 0.12)), x = wide ? 960 : 505, w = K.textW(s.act.foot, size); if (a > 0.004) A(a, () => { K.shadeBox(x, s.visit.footY, w * 1.4 + 60, 170, 0.9); K.text(s.act.foot, x, s.visit.footY, size, "#e3f1f4", { role: "foot", id: "foot", shadow: true }); }); }
     K.cur = null;
   }
 }
@@ -200,10 +209,12 @@ function layCard(c) {
   return { size, pos };
 }
 /* the captions' shadow follows each card smoothly, so it never jumps when a card changes */
+const measure = c => { const l = layCard(c), ys0 = [...new Set(l.pos.map(p => p.y))]; c.shape = { rows: ys0.map(v => l.pos.filter(p => p.y === v).map(p => p.s).join(" ")), size: l.size, weight: 900, align: "center", lh: 1.14, deep: true, w: 0, h: 0 }; const xs = l.pos.map(p => p.x), ys = l.pos.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...l.pos.map(p => p.x + p.w)), y0 = Math.min(...ys) - l.size * 0.74, y1 = Math.max(...ys) + l.size * 0.2; c.shape.w = x1 - x0; c.shape.h = y1 - y0; return [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]; };
 function captionShade(t) {
   if (K.ctx.dry) return; let a = 0, x = 0, y = 0, w = 0, h = 0;
-  for (const c of caps) { const v = Math.min(pr(t, c.on - 0.14, 0.28), 1 - pr(t, c.off - 0.14, 0.28)); if (v <= 0.003) continue; const q = (c.size ||= (() => { const l = layCard(c), xs = l.pos.map(p => p.x), ys = l.pos.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...l.pos.map(p => p.x + p.w)), y0 = Math.min(...ys) - l.size * 0.74, y1 = Math.max(...ys) + l.size * 0.2; return [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]; })()); a += v; x += v * q[0]; y += v * q[1]; w += v * q[2]; h += v * q[3]; }
-  if (a > 0.003) K.shadeBox(x / a, y / a + 4, w / a * 1.4 + 260, h / a * 1.9 + 190, 0.92 * Math.min(1, a));
+  for (const c of caps) { const v = Math.min(pr(t, c.on - 0.14, 0.28), 1 - pr(t, c.off - 0.14, 0.28)); if (v <= 0.003) continue; const q = (c.size ||= measure(c)); a += v; x += v * q[0]; y += v * q[1]; w += v * q[2]; h += v * q[3]; }
+  if (a > 0.003) K.shadeBox(x / a, y / a + 4, w / a * 1.4 + 260, h / a * 1.9 + 190, 0.62 * Math.min(1, a));
+  const now = caps.find(q => t >= q.on && t < q.off); if (now) { now.size ||= measure(now); K.halo(now.shape, now.size[0], now.size[1], 0.96); }   // the halo belongs to the card's own letters, so it changes with them
 }
 function captions(t) {
   const c = caps.find(q => t >= q.on && t < q.off); if (!c) return;
@@ -218,7 +229,7 @@ function captions(t) {
     K.letters(() => { for (const p of q.pos) { g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 12; g.shadowOffsetY = 4; g.strokeStyle = "rgba(6,20,32,.95)"; g.lineWidth = 8; g.strokeText(p.s, p.x, p.y); g.restore(); }
     for (const p of q.pos) { g.fillStyle = "#fff"; g.fillText(p.s, p.x, p.y); } });
   }
-  if (K.onCaption) K.onCaption(q.ox + 30, q.oy + 30, q.img.width - 60, q.img.height - 60);
+  if (K.onCaption) for (const y of new Set(q.pos.map(p => p.y))) { const row = q.pos.filter(p => p.y === y), x = row[0].x - 4; K.onCaption(x, y - q.size * 0.76, row.at(-1).x + row.at(-1).w + 4 - x, q.size * 0.82); }   // each row by itself
   ctx.drawImage(q.img, q.ox, q.oy); for (const p of q.pos) K.inked(p.s);
   if (lit >= 0) { const p = q.pos[lit]; ctx.font = `900 ${q.size}px Brand`; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"; ctx.fillStyle = C.hi; K.letters(() => ctx.fillText(p.s, p.x, p.y)); }
 }
@@ -230,12 +241,12 @@ K.renderAt = (t, o = {}) => {
   const c = K.ctx, W = K.W, H = K.H, wide = W > H; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; K.part = undefined; K.cur = null;
   if (K.hooks.time) t = K.hooks.time(t);
   const j = joins.find(q => t >= q.t0 && t < q.t1), last = joins.at(-1), back = plan.loop && last && t >= last.t1 ? t - K.T : null;
-  if (K.hooks.before) K.hooks.before(t, { j, visits });
+  if (K.hooks.before) K.hooks.before(t, { j, visits }); K.joining = !!j;
   if (j) { const tb = j.loop ? t - K.T : t; K.change(j, (t - j.t0) / (j.t1 - j.t0), (m, sh) => place(j.a, t, m, sh), (m, sh) => place(j.b, tb, m, sh), camera(j.a, t), camera(j.b, tb)); } else if (back !== null) place(visits[0], back); else place(visits.filter(v => !v.from || t >= v.from.t1).at(-1), t);
   const lw = wide ? 190 : 230, lx = wide ? 60 : (W - 230) / 2, ly = wide ? 40 : 118; lensShade();
   K.tone = P.mix(...(j ? [j.a.scene.tone, j.b.scene.tone, sm((t - j.t0) / (j.t1 - j.t0))] : [visits.filter(v => !v.from || t >= v.from.t1).at(-1).scene.tone, "#07152b", 0])); if (back !== null) K.tone = visits[0].scene.tone;
   logoShade(lx, ly, lw); if (o.captions !== false) captionShade(t); drawWords(t); drawNotes(t); drawLogo(lx, ly, lw);
-  for (const s of shots) if (t >= s.show && t < s.gone) K.log({ k: "shot", id: s.id, i: s.i, a: 1 - pr(t, s.hide, 0.18), calm: s.calm, form: s.form || null });
+  for (const s of shots) if (t >= s.show && t < s.gone) K.log({ k: "shot", id: s.id, i: s.i, a: 1 - pr(t, s.hide, s.fade), calm: s.calm, form: s.form || null });
   if (K.hooks.after) K.hooks.after(t);
   if (o.captions !== false) captions(t);
   if (K.onLimits && !c.dry) for (const n of notes) if (t > n.in + 0.2 && t < n.out) K.onLimits(n.box);
@@ -272,11 +283,16 @@ K.records = (from, to) => { const out = []; for (let i = from; i < to; i++) { K.
 /* paint one frame and send its raw pixels to the renderer. Some frames also report the colour really behind their words and captions */
 K.send = async (i, url, look) => {
   const seen = [], c = K.ctx;
-  K.onText = look ? b => sample(c, b.align === "left" ? b.x : b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, (back, busy) => seen.push({ color: C.off, size: b.size, back, busy })) : null;
-  K.onCaption = look ? (x, y, w, h) => sample(c, x, y, w, h, (back, busy) => seen.push({ color: "#ffffff", size: 44, back, busy })) : null;
-  K.onPlain = look ? (b, color, size) => { if (K.ctx === c && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
+  K.onText = look ? b => b.rows.forEach((r, i) => { const w = K.textW(r, b.size, b.weight); sample(c, b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84, (back, busy) => seen.push({ color: b.paint || C.off, size: b.size, back, busy, s: r })); }) : null;   // each row by itself
+  K.onCaption = look ? (x, y, w, h) => sample(c, x, y, w, h, (back, busy) => seen.push({ color: "#ffffff", size: 44, back, busy, s: "caption" })) : null;
+  K.onPlain = look ? (b, color, size) => { if (K.ctx === c && K.part === undefined && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
   K.onLimits = look ? q => { const d = c.getImageData(Math.floor(q.x - q.w / 2 + 16), Math.floor(q.y - q.h / 2 + 4), Math.floor(q.w - 32), Math.floor(q.h - 8)).data, W1 = Math.floor(q.w - 32), rows = Math.round((q.h - 14) / q.lh); for (let r = 0; r < rows; r++) { let top = 0; const y0 = Math.floor(r * (d.length / 4 / W1) / rows), y1 = Math.floor((r + 1) * (d.length / 4 / W1) / rows); for (let y = y0; y < y1; y += 2) for (let x = 0; x < W1; x += 2) { const p = (y * W1 + x) * 4; top = Math.max(top, 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]); } seen.push({ limit: top }); } } : null;   // the brightest part of each line
-  K.ink = []; K.strays.length = 0; K.renderAt(i / 60); const words = [...new Set([...K.ink, ...K.strays])]; K.ink = null; K.onText = K.onCaption = K.onPlain = K.onLimits = null; const d = K.ctx.getImageData(0, 0, K.W, K.H).data;
+  /* words drawn inside a place: were any covered or dimmed by something drawn later? */
+  const taken = [], grab = b => { const x = Math.max(0, Math.floor(b.x)), y = Math.max(0, Math.floor(b.y)), d = c.getImageData(x, y, Math.max(1, Math.min(K.W - x, Math.ceil(b.w))), Math.max(1, Math.min(K.H - y, Math.ceil(b.h)))).data, out = []; for (let p = 0; p < d.length; p += 4 * 13) out.push(d[p], d[p + 1], d[p + 2]); return out; };
+  K.onDrawn = look ? (s, b) => { if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x + b.w > 0 && b.y + b.h > 0) taken.push([s, b, grab(b)]); } : null;
+  K.ink = []; K.strays.length = 0; K.renderAt(i / 60); K.onDrawn = null;
+  for (const [s, b, was] of taken) { const now = grab(b); let n = 0; for (let p = 0; p < was.length; p += 3) if (Math.max(Math.abs(was[p] - now[p]), Math.abs(was[p + 1] - now[p + 1]), Math.abs(was[p + 2] - now[p + 2])) > 60) n++; seen.push({ covered: n / (was.length / 3), s }); }
+   const words = [...new Set([...K.ink, ...K.strays])]; K.ink = null; K.onText = K.onCaption = K.onPlain = K.onLimits = null; const d = K.ctx.getImageData(0, 0, K.W, K.H).data;
   const r = await fetch(`${url}&i=${i}`, { method: "POST", body: new Blob([d]) });   // a Blob is sent about 7 times faster than the bare bytes
   if (!r.ok) throw new Error("frame " + i + " was not saved");
   return { seen, words };

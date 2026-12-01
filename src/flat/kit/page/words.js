@@ -24,16 +24,28 @@ const shade = tone => P.sprite(`shade${tone}`, 100, 100, () => { K.ctx.fillStyle
 K.shadeBox = (x, y, w, h, a) => { const c = K.ctx; if (c.dry || a <= 0.004) return; c.save(); c.globalAlpha *= a; c.translate(x, y); c.scale(w / 200, h / 200); P.put(shade(P.mix(K.tone, "#040a1c", 0.45))); c.restore(); };
 
 /** each word rises a little as it arrives; a marker line is then drawn under the highlight */
-const showing = (b, t, out) => [b.until === undefined ? 1 : 1 - pr(t, b.until, 0.16), pr(t, b.from, 0.3), out];
-K.shadeBlock = (b, t, out) => { const a = Math.min(...showing(b, t, out)); K.shadeBox(b.align === "left" ? b.x + b.w / 2 : b.x, b.y, b.w * (b.tight ? 1.1 : 1.45) + (b.tight ? 130 : 330), b.h * (b.tight ? 1.1 : 1.7) + (b.tight ? 70 : 250), 0.9 * a); };
+const showing = (b, t, out) => [b.until === undefined ? 1 : 1 - pr(t, b.until, 0.16), pr(t, b.from, b.rise || 0.3), out];
+/* a soft dark halo that follows the letters, so bright scenery can sit right behind them. Painted once, at half size. Only the shadow is drawn: the letters themselves are far off its canvas */
+const HALOS = new Map();
+function halo(b, tone) {
+  const key = [b.rows.join("|"), b.size, b.weight, b.align, b.lh, b.deep, tone].join(); if (HALOS.has(key)) return HALOS.get(key); if (HALOS.size > 60) HALOS.clear();
+  const pad = Math.min(110, b.size * 1.4), s = 0.5, lh = b.lh || 1.12, c = document.createElement("canvas"), x0 = b.align === "left" ? 0 : -b.w / 2; c.width = Math.ceil((b.w + 2 * pad) * s); c.height = Math.ceil((b.h + 2 * pad) * s);
+  const g = c.getContext("2d"), far = 4000; g.font = `${b.weight} ${b.size * s}px Brand`; g.textBaseline = "middle"; g.textAlign = "left"; g.lineJoin = "round"; g.shadowOffsetX = far; g.shadowColor = P.mix(tone, "#040a1c", 0.5);
+  K.letters(() => { for (const [blur, line, n] of [[0.5, 0.16, 2], [0.2, 0.3, b.deep ? 4 : 2]]) for (let k = 0; k < n; k++) { g.shadowBlur = b.size * blur * s * 2; g.lineWidth = b.size * line * s; b.rows.forEach((r, i) => { const w = K.textW(r, b.size, b.weight), x = (b.align === "left" ? 0 : -w / 2) - x0, y = b.h / 2 + (i - (b.rows.length - 1) / 2) * b.size * lh; g.strokeText(r, (x + pad) * s - far, (y + pad) * s); }); } });
+  const q = { c, x: x0 - pad, y: -b.h / 2 - pad, w: c.width / s, h: c.height / s }; HALOS.set(key, q); return q;
+}
+/** (x, y): the block's anchor, and the middle of its height */
+K.halo = (b, x, y, a, tone = K.tone) => { if (a > 0.004 && !K.ctx.dry) { const q = halo(b, tone); A(a, () => K.ctx.drawImage(q.c, x + q.x, y + q.y, q.w, q.h)); } };
+K.shadeBlock = (b, t, out, tone = K.tone) => { const a = Math.min(...showing(b, t, out)); K.halo(b, b.x, b.y, 0.82 * a, tone); K.shadeBox(b.align === "left" ? b.x + b.w / 2 : b.x, b.y, b.w * (b.tight ? 1.1 : 1.45) + (b.tight ? 130 : 330), b.h * (b.tight ? 1.1 : 1.7) + (b.tight ? 70 : 250), 0.62 * a); };
 K.drawBlock = (b, t, out) => {
-  const until = b.until === undefined ? 1 : 1 - pr(t, b.until, 0.16), gone = Math.min(out, until), inn = pr(t, b.from, 0.3); if (Math.min(gone, inn) <= 0.004) return;
-  const lh = b.size * 1.12, hl = marks(b), col = b.color || C.off, words = b.rows.map(r => r.split(" ")), space = K.textW(" ", b.size, b.weight); let wi = 0;
+  const until = b.until === undefined ? 1 : 1 - pr(t, b.until, 0.16), gone = Math.min(out, until), inn = pr(t, b.from, b.rise || 0.3); if (Math.min(gone, inn) <= 0.004) return;
+  const lh = b.size * 1.12, hl = marks(b), lit = b.lit === undefined ? 0 : pr(t, Math.max(b.lit, b.from + 1), 0.5), col = P.mix(b.color || C.off, C.hi, lit), words = b.rows.map(r => r.split(" ")), space = K.textW(" ", b.size, b.weight); let wi = 0;
+  if (b.lit !== undefined) K.log({ k: "state", id: `${b.id} lit`, v: lit > 0.5 ? 1 : 0 });
   b.rows.forEach((r, i) => {
     const y = b.y + (i - (b.rows.length - 1) / 2) * lh, widths = words[i].map(w => K.textW(w, b.size, b.weight)), total = widths.reduce((x, q) => x + q, 0) + space * (widths.length - 1), left = b.align === "left" ? b.x : b.x - total / 2;
     let x = left, low = 1, from = null, to = null;
     words[i].forEach((w, j) => {
-      const at0 = b.from + 0.03 * wi * (b.quick ? 0 : 1), a = pr(t, at0, 0.26), on = hl && wi >= hl[0] && wi < hl[1]; low = Math.min(low, a); if (on) { from ??= x; to = x + widths[j]; }
+      const at0 = b.from + 0.03 * wi * (b.quick ? 0 : 1), a = pr(t, at0, b.rise || 0.26), on = hl && wi >= hl[0] && wi < hl[1]; low = Math.min(low, a); if (on) { from ??= x; to = x + widths[j]; }
       A(Math.min(a, gone), () => K.text(w, x, y + (1 - a) * 30, b.size, b.paint || (on ? C.hi : col), { weight: b.weight, align: "left", quiet: true, shadow: true })); x += widths[j] + space; wi++;
     });
     if (from !== null && b.k === "title") { const u = pr(t, b.from + 0.03 * wi + 0.1, 0.45) * gone; if (u > 0.01) { const yy = y + b.size * 0.5; A(0.95, () => P.curve([[from, yy + 3], [from + (to - from) * 0.5 * u, yy - 4], [from + (to - from) * u, yy + 2]], b.size * 0.085, C.coral)); } }

@@ -36,7 +36,7 @@ W.nerves = o => {
 };
 
 /* ---------- 8. the pancreas: clusters of cells round small ducts, with one paler island of hormone cells */
-W.pancreas = o => {
+W["pancreas-cells"] = o => {
   const c = pick(o, { sky: ["#3d1a3f", "#8c4350", "#e8a05c"], cell: ["#f5c06a", "#9c5a2c", "#ffe9b0"], isle: ["#ffd9c9", "#c9788a"], duct: ["#fff0cc", "#c99248"], light: "#ffe2a0" }, { sky: ["#0c2c45", "#25667a", "#8fc9a0"], cell: ["#f0b25c", "#8f5534", "#ffe3a3"], isle: ["#d9f0ff", "#6f9ccc"], duct: ["#fdf3d6", "#b98a4a"], light: "#fff0b8" });
   const { hw, hh, lay } = o;
   const cluster = (x, y, r, haze, seed) => { const col = v => mix(v, c.sky[1], haze), n = 8, q = rng(seed); fill(lump(x + r * 0.08, y + r * 0.12, r * 1.12, r * 1.06, 0.05, seed), col(mix(c.cell[1], c.sky[0], 0.5)), 0.85);
@@ -50,7 +50,7 @@ W.pancreas = o => {
 };
 
 /* ---------- 9. the liver: six-sided units, each with a vein in the middle and fine channels */
-W.liver = o => {
+W["liver-tissue"] = o => {
   const c = pick(o, { sky: ["#2b0f2c", "#6d2436", "#b8503f"], unit: ["#b9574d", "#5c1f30", "#ee9a78"], vein: ["#5f93ad", "#274e66"], bile: "#a3c95f", light: "#ffc08f" }, { sky: ["#0c2536", "#3c3550", "#8f4558"], unit: ["#a84a55", "#451a38", "#e88b86"], vein: ["#6fb3c9", "#25566e"], bile: "#b5d96a", light: "#ffd0a8" });
   const { hw, hh, lay } = o;
   const unit = (x, y, r, haze, seed) => { const col = v => mix(v, c.sky[1], haze), at = (i, k) => [x + Math.cos(i / 6 * TAU + 0.52) * k, y + Math.sin(i / 6 * TAU + 0.52) * k], q = rng(seed), f = k => () => { K.ctx.beginPath(); for (let i = 0; i <= 6; i++) { const a = at(i - 0.5, r * k * 0.88), b = at(i, r * k); if (!i) K.ctx.moveTo(...a); else K.ctx.quadraticCurveTo(...b, ...at(i + 0.5, r * k * 0.88)); if (i === 6) K.ctx.closePath(); } };
@@ -101,7 +101,7 @@ W["air-sacs"] = o => {
 };
 
 /* ---------- 12. a soft space that holds one whole organ, with vessels and folds of tissue round it */
-W.body = o => {
+W["organ-space"] = o => {
   const c = pick(o, { sky: ["#0e3a7a", "#2493b5", "#8ff0dc"], drape: ["#8a3f63", "#3f1a48", "#d97a86"], mid: ["#2f6f8f", "#123a5c"], light: "#a9f0e2" }, { sky: ["#4a1f7d", "#b04a94", "#ffb08f"], drape: ["#1f5f7c", "#0c2c4a", "#6fc3c9"], mid: ["#9c4674", "#4a1d4f"], light: "#ffd0b8" }, { sky: ["#085a66", "#27a892", "#f2f09a"], drape: ["#b55a52", "#5c2238", "#f5a583"], mid: ["#3a8f7c", "#125048"], light: "#f5ffc4" });
   const { hw, hh, lay } = o, branch = (x, y, a, len, w, n, col, R) => { const b = a + (R() - 0.5) * 0.6, e = [x + Math.cos(b) * len, y + Math.sin(b) * len]; pipe([[x, y], [x + Math.cos(a) * len * 0.5, y + Math.sin(a) * len * 0.5], e], w, ...col, 0.25); if (n) for (const s of [-1, 1]) branch(...e, b + s * (0.3 + 0.3 * R()), len * 0.74, w * 0.66, n - 1, col, R); };
   const drape = (Z, reach, cols, seed, s) => S(Z, (w, h) => { for (const m of s) { const edge = range(9, i => [m * (w - (w - hw) - (reach + 70 * Math.sin(i * 1.5 + seed) - 60 * Math.cos(i * 0.9 + seed * 2)) * (1 + 0.5 * Math.abs(i / 4 - 1))), (i / 4 - 1) * h * 1.02]), f = () => { K.ctx.beginPath(); P.through(edge); K.ctx.lineTo(m * w * 1.1, h * 1.1); K.ctx.lineTo(m * w * 1.1, -h * 1.1); K.ctx.closePath(); }; form(f, cols[0], cols[1], m * 24, [m > 0 ? 0 : -w, -h, w, 2 * h], { n: 2600 }); for (let k = 1; k < 5; k++) A(0.55, () => curve(edge.map(([x, y], i) => [x + m * (k * 58 + 16 * Math.sin(i * 1.2 + k)), y]), 17, k % 2 ? cols[1] : cols[2])); curve(edge.map(([x, y]) => [x + m * 9, y]), 12, cols[2]); } });

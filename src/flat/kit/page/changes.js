@@ -5,39 +5,42 @@
  * Fixed code chooses the change. The planner never does. */
 (() => {
 const { P, C, TAU, clamp, lerp, sm, rng, A, circ } = K, { mix, range, lump, blob, curve, fill, form, oval, block } = P;
-const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar"]), PAPER = new Set(["desk", "lab", "calendar"]);
+const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar-pages", "path", "landmark", "park"]), OPEN = new Set(["path", "landmark", "park"]), PAPER = new Set(["desk", "lab", "calendar-pages"]);
 K.BODY = { has: n => !TOPIC.has(n) };
-const INSIDE = { gut: ["gut"], stomach: ["stomach"], brain: ["nerves"], pancreas: ["pancreas"], liver: ["liver"], kidneys: ["kidney"], lungs: ["air-sacs"], heart: ["blood"], cell: ["cell-surface", "cells"] };
+const INSIDE = { gut: ["inside-gut"], stomach: ["inside-stomach"], brain: ["nerves"], pancreas: ["pancreas-cells"], liver: ["liver-tissue"], kidneys: ["kidney"], lungs: ["air-sacs"], heart: ["inside-vessel"], cell: ["cell-surface", "drifting-cells"] };
 K.CHANGES = {
   "into-part": { door: "into", says: "the camera goes into an organ or cell, and the next place is inside it" },
   "out-of-part": { door: "out", says: "the camera pulls back out of an organ or cell" },
   "through-lens": { door: "into", says: "the camera goes through the microscope, or the study's magnifying glass" },
+  "through-arch": { door: "into", says: "the camera flies through a stone arch" },
   "cell-carries": { glide: "cell", calm: true, says: "one large cell glides in, with the next place inside it" },
   "along-vessel": { glide: "vessel", says: "the camera goes along a blood vessel into the next place" },
   "tissue-opens": { glide: "tissue", calm: true, says: "a soft ring of tissue opens, with the next place behind it" },
   "drop-carries": { glide: "drop", calm: true, says: "a drop of water glides in, with the next place inside it" },
   "glass-carries": { glide: "lens", calm: true, says: "a magnifying glass glides in, with the next place inside it" },
   "red-cells": { pass: 1, says: "a crowd of red blood cells sweeps past" },
-  cells: { pass: 1, says: "large cells for this topic sweep past" },
+  cells: { pass: 1, says: "large cells, chosen by the backdrop, sweep past" },
   fold: { pass: 1, says: "a fold of tissue crosses the lens" },
   bend: { pass: 1, says: "the camera follows a vessel round a bend" },
   skin: { pass: 1, calm: true, says: "a cell's thin skin passes the lens" },
   nerve: { pass: 1, says: "a nerve fibre crosses the lens" },
   page: { pass: 1, calm: true, says: "a page of a study, label or calendar turns across the frame" },
+  trunk: { pass: 1, calm: true, says: "a tree close to the lens passes by" },
   water: { pass: 1, up: true, says: "water rises past the lens" },
 };
 /** Which changes fit this pair of visits. hold: the limits change, so the frame must be covered for a moment, and only passers can do that */
 K.fitting = (a, b, { hold, calm, medicine, watery }) => {
-  const A1 = a.name, B1 = b.name, ba = !TOPIC.has(A1), bb = !TOPIC.has(B1), blood = [A1, B1].includes("blood") || [a.hero, b.hero].includes("heart"), paper = PAPER.has(A1) || PAPER.has(B1);
+  const A1 = a.name, B1 = b.name, ba = !TOPIC.has(A1), bb = !TOPIC.has(B1), blood = [A1, B1].includes("inside-vessel") || [a.hero, b.hero].includes("heart"), paper = PAPER.has(A1) || PAPER.has(B1);
   if (hold) return { list: [...(blood ? ["red-cells", "bend"] : []), "cells", ...(ba || bb ? ["fold"] : []), ...(watery ? ["water"] : []), ...(paper ? ["page"] : []), ...(ba && bb ? ["nerve"] : [])].filter(n => !medicine || n === "page" || n === "cells"), strong: null };
   if (medicine) return { list: ["cell-carries", "skin", ...(paper ? ["page", "glass-carries"] : ["glass-carries"])], strong: null };
-  if (calm) return { list: ["cell-carries", "tissue-opens", "skin", ...(paper ? ["page", "glass-carries"] : []), ...(watery ? ["drop-carries"] : [])], strong: null };
+  if (calm) return { list: ["cell-carries", "tissue-opens", "skin", ...(OPEN.has(A1) || OPEN.has(B1) ? ["trunk"] : []), ...(paper ? ["page", "glass-carries"] : []), ...(watery ? ["drop-carries"] : [])], strong: null };
   const out = [];
-  if (ba && a.scene.door && (A1 === "body" ? (INSIDE[a.hero] || []).includes(B1) : bb && ["cells", "cell-surface", "gut", "blood"].includes(A1))) out.push("into-part");
-  if (bb && b.scene.door && (B1 === "body" ? (INSIDE[b.hero] || []).includes(A1) : false)) out.push("out-of-part");
+  if (ba && a.scene.door && (A1 === "organ-space" ? (INSIDE[a.hero] || []).includes(B1) : bb && ["drifting-cells", "cell-surface", "inside-gut", "inside-vessel"].includes(A1))) out.push("into-part");
+  if (bb && b.scene.door && (B1 === "organ-space" ? (INSIDE[b.hero] || []).includes(A1) : false)) out.push("out-of-part");
   if ((A1 === "desk" && a.hero === "study") || a.scene.door?.rim === "lens") out.push("through-lens");
+  if (a.scene.door?.rim === "arch") out.push("through-arch");
   const strong = out.length ? out.slice() : null;          // going into this very organ, cell or lens is always the best story
-  out.push("cell-carries", "cells", "skin"); if (ba || bb) out.push("tissue-opens"); if (blood || (ba && bb)) out.push("along-vessel", "bend"); if (blood) out.push("red-cells"); if (ba && bb) out.push("fold"); if (A1 === "nerves" || B1 === "nerves" || a.hero === "brain" || b.hero === "brain") out.push("nerve"); if (paper) out.push("glass-carries", "page"); if (watery) out.push("water", "drop-carries");
+  out.push("cell-carries", "cells", "skin"); if (ba || bb) out.push("tissue-opens"); if (blood || (ba && bb)) out.push("along-vessel", "bend"); if (blood) out.push("red-cells"); if (ba && bb) out.push("fold"); if (A1 === "nerves" || B1 === "nerves" || a.hero === "brain" || b.hero === "brain") out.push("nerve"); if (paper) out.push("glass-carries", "page"); if (watery) out.push("water", "drop-carries"); if (OPEN.has(A1) || OPEN.has(B1)) out.push("trunk");
   if (!ba !== !bb && !paper) out.push("bend", "fold"); if (!ba && !bb && !paper) out.push("along-vessel");
   return { list: [...new Set(out)], strong };
 };
@@ -51,7 +54,7 @@ const crowd = (h, v, step, one, back, seed) => {
 const strip = (h, v, w, seed, bow = 0) => { const e = s => range(9, i => { const y = lerp(-v, v, i / 8); return [s * h * w + 36 * Math.sin(i * 1.3 + seed + s) + bow * (1 - (y / v) ** 2) - bow / 2, y]; }); return () => { K.ctx.beginPath(); P.through(e(-1)); P.through(e(1).reverse(), false, false); K.ctx.closePath(); }; };
 const PAINT = {
   "red-cells": (h, v, c, seed) => crowd(h, v, 400, (x, y, r, q) => P.stamp(P.red(Math.floor(q * 9)), x, y, r / 290, q * 3), "#6f1a30", seed),
-  cells: (h, v, c, seed, topic) => crowd(h, v, 470, (x, y, r, q) => (topic === "fat-cells" ? P.stamp(P.fatCell(Math.floor(q * 3)), x, y, r / 290, q) : topic === "blood-vessels" || topic === "heart" ? P.stamp(P.red(Math.floor(q * 9)), x, y, r / 290, q * 3) : P.stamp(P.cell("pass", [c[0], mix(c[0], "#081028", 0.62), mix(c[0], "#ffffff", 0.72), mix(c[1], "#5f55c9", 0.5)], Math.floor(q * 4)), x, y, r / 285, q * 6)), topic === "fat-cells" ? "#7d4130" : mix(c[0], "#081028", 0.55), seed),
+  cells: (h, v, c, seed, topic) => crowd(h, v, 470, (x, y, r, q) => (topic === "fat-cells" ? P.stamp(P.fatCell(Math.floor(q * 3)), x, y, r / 290, q) : topic === "red-blood-cells" ? P.stamp(P.red(Math.floor(q * 9)), x, y, r / 290, q * 3) : P.stamp(P.cell("pass", [c[0], mix(c[0], "#081028", 0.62), mix(c[0], "#ffffff", 0.72), mix(c[1], "#5f55c9", 0.5)], Math.floor(q * 4)), x, y, r / 285, q * 6)), topic === "fat-cells" ? "#7d4130" : mix(c[0], "#081028", 0.55), seed),
   fold: (h, v, c, seed) => { const dark = "#14081f"; form(strip(h, v, 0.98, seed), c[0], mix(c[0], dark, 0.6), 40, [-h, -v, 2 * h, 2 * v], { n: 2600 }); for (let k = -5; k <= 5; k++) { const p = range(9, i => [k * h * 0.165 + 40 * Math.sin(i * 1.3 + seed + k * 0.6), lerp(-v, v, i / 8)]); curve(p, h * 0.1, mix(c[0], dark, 0.32)); curve(p.map(([x, y]) => [x - 14, y]), h * 0.06, mix(c[0], "#ffffff", 0.12)); curve(p.map(([x, y]) => [x - 24, y]), h * 0.012, mix(c[0], "#ffffff", 0.45)); } },
   bend: (h, v, c, seed) => { form(strip(h, v, 0.98, seed, 120), "#c8504a", "#5c1a2e", 46, [-h, -v, 2 * h, 2 * v], { n: 2600 }); const at = (k, j) => { const y = lerp(-v, v, j / 8); return [k * h + 120 * (1 - (y / v) ** 2) - 60, y]; }; for (const [k, w, col] of [[-0.86, 60, "#f0a08a"], [-0.6, 26, "#8f2f3c"], [0.6, 26, "#8f2f3c"], [0.86, 60, "#f0a08a"]]) curve(range(9, j => at(k, j)), w, col); const R = rng(seed); for (let i = 0; i < 46; i++) { const y = (R() * 2 - 1) * v; P.stamp(P.red(i), (R() * 1.06 - 0.53) * h + 120 * (1 - (y / v) ** 2) - 60, y, (62 + 40 * R()) / 290, R() * 3); } },
   nerve: (h, v, c, seed) => { form(strip(h, v, 0.96, seed, 60), "#4a63c9", "#16205c", 40, [-h, -v, 2 * h, 2 * v], { n: 2600 }); for (const k of [-0.62, 0, 0.62]) { curve(range(9, i => [k * h + 26 * Math.sin(i * 1.1 + seed + k), lerp(-v, v, i / 8)]), h * 0.16, "#8a4532"); curve(range(9, i => [k * h + 26 * Math.sin(i * 1.1 + seed + k) - 8, lerp(-v, v, i / 8)]), h * 0.11, "#f2955e"); for (let y = -v * 1.1, i = 0; y < v * 1.2; y += 330, i++) block(k * h - h * 0.19 + 20 * Math.sin(i + seed), y, h * 0.38, 250, h * 0.16, "#dbeaff", "#6f8fd0", 26, { n: 700 }); } },
@@ -61,8 +64,15 @@ const PAINT = {
     for (let y = -v * 1.05; y < v * 1.05; y += 92) for (const s of [-1, 1]) { const x = xOf(s * 0.76, y), r = Math.min(58, h * 0.17); K.circ(x + 4, y + 8, r + 6); fill(() => K.circ(x + 4, y + 8, r + 6), dark); K.ball(x, y, r, i2(y) ? light : mix(light, col, 0.45), mix(col, dark, 0.4)); }
   },
   page: (h, v) => {
-    K.ctx.save(); K.ctx.shadowColor = "rgba(0,8,20,.5)"; K.ctx.shadowBlur = 60; fill(P.rr(-h * 0.97, -v * 1.2, h * 1.94, v * 2.4, 60), "#e9e4d8"); K.ctx.restore(); form(P.rr(-h * 0.97, -v * 1.2, h * 1.94, v * 2.4, 60), "#f2ece0", "#a9b4b8", 40, [-h, -v, 2 * h, 2 * v], { n: 2600, a: 0.16 });
+    const e = s => range(13, i => { const y = lerp(-v, v, i / 12); return [s * h * 0.9 + h * 0.16 * (1 - (y / v) ** 2) - h * 0.08, y]; }), sheet = () => { K.ctx.beginPath(); P.through(e(-1)); P.through(e(1).reverse(), false, false); K.ctx.closePath(); };   // bent, like a page being turned
+    K.ctx.save(); K.ctx.shadowColor = "rgba(0,8,20,.5)"; K.ctx.shadowBlur = 60; fill(sheet, "#e9e4d8"); K.ctx.restore(); form(sheet, "#f2ece0", "#a9b4b8", 40, [-h, -v, 2 * h, 2 * v], { n: 2600, a: 0.16 });
     for (let y = -v * 1.1, i = 0; y < v * 1.2; y += 92, i++) { if (i % 7 === 0) fill(P.rr(-h * 0.74, y, h * 0.8, 46, 20), i % 2 ? C.coral : "#3fa39c"); else fill(P.rr(-h * 0.74, y, h * [1.46, 1.3, 1.4, 1.0][i % 4], 24, 12), "#b7c4c8"); }
+  },
+  trunk: (h, v, c, seed) => {
+    form(strip(h, v, 0.98, seed), "#8a5a52", "#3b2238", 60, [-h, -v, 2 * h, 2 * v], { n: 2600, st: "#2c1830" }); const R = rng(seed);
+    for (let k = -8; k <= 8; k++) { const p = range(9, i => [k * h * 0.112 + 26 * Math.sin(i * 1.3 + k) + 14 * Math.sin(i * 2.7 + k * 2), lerp(-v, v, i / 8)]); curve(p, 14 + 18 * R(), "#5c3846"); curve(p.map(([a, b]) => [a - 16, b]), 6, "#b98272"); }
+    for (let i = 0; i < 4; i++) { const x = (R() * 1.3 - 0.65) * h, y = lerp(-0.8, 0.8, i / 3) * v; for (const [k, col] of [[1, "#4a2c3c"], [0.72, "#7d5050"], [0.42, "#4a2c3c"]]) fill(oval(x, y, 84 * k, 130 * k, 0.1), col); }
+    for (let i = 0; i < 26; i++) { const s = K.LEAF("trunk", "#5fae6b", "#1d5f55"), side = i % 2 ? 1 : -1; K.ctx.save(); K.ctx.translate(side * h * (0.8 + 0.12 * R()), (R() * 2.1 - 1.05) * v); K.ctx.rotate(side * (1.2 + R())); K.ctx.scale(1.1, 1); P.put(s); K.ctx.restore(); }
   },
   water: (h, v, c, seed) => {
     const R = rng(seed), e = (s, k) => range(13, i => [s * h * 0.98 + 34 * Math.sin(i * 1.5 + k), lerp(-v, v, i / 12)]);
@@ -87,10 +97,10 @@ function pass(j, u, drawA, drawB, q) {
 }
 
 /* ---------- openings. Their edge is always a real thing: a ring of tissue, a vessel's wall, a cell's skin, a drop or a magnifying glass */
-const shape = (kind, x, y, r, k = 1) => (kind === "lens" ? oval(x, y, r * k, r * k) : lump(x, y, r * k, r * 0.97 * k, kind === "drop" ? 0.012 : 0.025, 3, 14));
+const shape = (kind, x, y, r, k = 1) => (kind === "arch" ? () => { const q = r * k * 0.72, c = K.ctx; c.beginPath(); c.moveTo(x - q, y + r * k * 1.3); c.lineTo(x - q, y - r * k * 0.35); c.arc(x, y - r * k * 0.35, q, Math.PI, 0); c.lineTo(x + q, y + r * k * 1.3); c.closePath(); } : kind === "lens" ? oval(x, y, r * k, r * k) : lump(x, y, r * k, r * 0.97 * k, kind === "drop" ? 0.012 : 0.025, 3, 14));
 function rim(kind, x, y, r, col) {
   const c = K.ctx, ring = (k, w, color) => { c.lineWidth = r * w; c.strokeStyle = color; shape(kind, x, y, r, k)(); c.stroke(); }, dark = mix(col, "#0a0a22", 0.6), light = mix(col, "#ffffff", 0.5);
-  if (kind === "lens") { c.save(); c.translate(x, y); c.rotate(0.8); fill(P.rr(r * 1.08, -r * 0.13, r * 0.9, r * 0.26, r * 0.12), "#14293a"); c.restore(); ring(1.06, 0.19, "#14293a"); ring(1.06, 0.1, C.mint); }
+  if (kind === "arch") { ring(1.12, 0.34, dark); ring(1.1, 0.26, col); ring(1.02, 0.05, light); } else if (kind === "lens") { c.save(); c.translate(x, y); c.rotate(0.8); fill(P.rr(r * 1.08, -r * 0.13, r * 0.9, r * 0.26, r * 0.12), "#14293a"); c.restore(); ring(1.06, 0.19, "#14293a"); ring(1.06, 0.1, C.mint); }
   else if (kind === "cell") { ring(1.15, 0.32, dark); ring(1.14, 0.27, col); ring(1.26, 0.035, light); ring(1.01, 0.045, light); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + 0.3; fill(oval(x + Math.cos(a) * r * 1.14, y + Math.sin(a) * r * 1.11, r * 0.07, r * 0.045, a), i % 3 ? mix(col, "#ffffff", 0.35) : "#f2a070"); } }
   else if (kind === "vessel") { ring(1.2, 0.42, "#5c1a2e"); ring(1.18, 0.36, "#d8635a"); ring(1.3, 0.05, "#f4ab96"); ring(1.03, 0.07, "#f4ab96"); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; fill(oval(x + Math.cos(a) * r * 1.18, y + Math.sin(a) * r * 1.15, r * 0.045, r * 0.1, a), "#8f2f3c", 0.7); } }
   else if (kind === "drop") { ring(1.03, 0.09, "#1a7fae"); ring(1.02, 0.06, "#8fe0ee"); A(0.7, () => K.line([[x - r * 0.86, y - r * 0.2], [x - r * 0.76, y - r * 0.66, x - r * 0.24, y - r * 0.88]], r * 0.05, "#ffffff")); }
@@ -98,7 +108,7 @@ function rim(kind, x, y, r, col) {
 }
 /** draws outer, with inner seen through an opening at x, y with radius r */
 function opening(kind, x, y, r, col, outer, inner, moveOut, moveIn) {
-  const c = K.ctx, W = K.W, H = K.H, diag = Math.hypot(W, H) / 2, full = r > diag * 1.12 + Math.hypot(x - W / 2, y - H / 2), seen = r > 1 ? clamp(Math.PI * r * r / (W * H)) : 0, share = full ? 1 : Math.min(seen, 0.9999);
+  const c = K.ctx, W = K.W, H = K.H, diag = Math.hypot(W, H) / 2, full = r * (kind === "arch" ? 0.6 : 1) > diag * 1.12 + Math.hypot(x - W / 2, y - H / 2), seen = r > 1 ? clamp(Math.PI * r * r / (W * H)) : 0, share = full ? 1 : Math.min(seen, 0.9999);
   if (!full) outer(moveOut, 1 - share);
   if (r > 1) { c.save(); if (!c.dry && !full) { shape(kind, x, y, r)(); c.clip(); } inner(moveIn, share); c.restore(); }
   if (!full && r > 1 && !c.dry) rim(kind, x, y, r, col);
@@ -108,7 +118,7 @@ function opening(kind, x, y, r, col, outer, inner, moveOut, moveIn) {
 function door(sc, cam, z, outer, inner, kind) {
   const W = K.W, H = K.H, d = sc.door, Zp = d.Z || 1, diag = Math.hypot(W, H) / 2, e = sm(z) * 0.55 + z * z * 0.45; let sx, sy, r, move;
   if (sc.tunnel) { sx = W / 2 + d.x * 1.05 * (1 - e); sy = H / 2 + d.y * 1.05 * (1 - e); r = 34 * (diag * 1.3 / 34) ** e * sm(z / 0.3); move = { go: 9 * e * e }; } else {
-    const k0 = Zp / (Zp - cam.z), k1 = diag * 1.32 / d.r, k = k0 * (k1 / k0) ** e, g = sm(Math.min(1, e * 1.7)), x = lerp(cam.x, d.x * Zp, g), y = lerp(cam.y, d.y * Zp, g);
+    const k0 = Zp / (Zp - cam.z), k1 = diag * (kind === "arch" ? 2.3 : 1.32) / d.r, k = k0 * (k1 / k0) ** e, g = sm(Math.min(1, e * 1.7)), x = lerp(cam.x, d.x * Zp, g), y = lerp(cam.y, d.y * Zp, g);
     sx = W / 2 + (d.x - x / Zp) * k; sy = H / 2 + (d.y - y / Zp) * k; r = d.r * k * sm(z / 0.34); move = { set: { x, y, z: Zp - Zp / k, r: cam.r * (1 - e) } };
   }
   opening(kind, sx, sy, r, d.col, outer, inner, move, { z: -0.24 * (1 - e) });

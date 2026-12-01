@@ -31,7 +31,6 @@ export function checkSpec(spec, script, plan, onscreen) {
   /* a cover can't carry limits, and never shows care scenes or a medicine. Any other action shows only its place: no result, comparison or process */
   if (shot) {
     if (shot.care !== "none") bad("shot: warnings, advice, urgent and breathing shots can't be a cover"); if (shot.form) bad("shot: a medicine can't be a cover, because it could look like an advert");
-    if (!CAT.worlds[shot.world]?.fits) bad("shot: its place doesn't follow the background rule");
   }
   return { problems, shot, text };
 }

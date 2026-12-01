@@ -27,11 +27,11 @@ const cell = P.cell = (key, col, seed) => P.sprite(`cell${key}${col.join()}${see
 const fatCell = P.fatCell = seed => P.sprite(`fat${seed}`, 330, 330, () => { K.shaded(lump(0, 0, 290, 276, 0.035, seed), "#d99a3e", "#a3612a", 30, 30, 0.6, 0.1); form(lump(-9, -11, 254, 242, 0.035, seed), "#ffe0a0", "#d99a4a", 42, [-260, -260, 520, 520], { n: 1500, hi: 0.35 }); fill(oval(-116, -138, 64, 28, -0.7), "#ffffff", 0.7); fill(oval(200, 176, 48, 22, -0.8), "#8a4f86"); });
 const redCell = P.red = seed => P.sprite(`redbig${seed}`, 330, 330, () => { const s = [0.94, 0.72, 0.5][seed % 3]; K.shaded(oval(0, 0, 290, 290 * s), "#e2483f", "#8d1f2c", 50, 50 * s + 8, 0.55, 0.2); if (s > 0.6) { fill(oval(9, 9, 162, 150 * s), "#b02b34"); fill(oval(22, 26 * s, 134, 120 * s), "#cc3d3c"); } A(0.55, () => fill(oval(-122, -168 * s, 76, 24, -0.5), "#ffb4a0")); });
 /** the cells that fit this video's topic */
-const topical = (o, col, seed) => (o.topic === "fat-cells" ? fatCell(seed % 3) : o.topic === "blood-vessels" || o.topic === "heart" ? redCell(seed) : cell("t", col, seed % 4));
+const topical = (o, col, seed) => (o.topic === "fat-cells" ? fatCell(seed % 3) : o.topic === "red-blood-cells" ? redCell(seed) : cell("t", col, seed % 4));
 const tint = (col, c, k) => col.map(v => mix(v, c, k));
 
 /* ---------- 13. cells: large cells drift at four depths, or a sheet of cells opens on to a brighter one */
-W.cells = o => {
+W["drifting-cells"] = o => {
   const c = pick(o, { sky: ["#0a2858", "#17799c", "#6fd9c8"], col: ["#2fa39f", "#0b4a66", "#b9f5e2", "#8f7fe0"], alt: ["#4f8fd6", "#1c3a86", "#cfe6ff", "#f0899c"], light: "#d9fff2" }, { sky: ["#2a1556", "#8a3f93", "#ff9f94"], col: ["#e0708f", "#6b2462", "#ffd5d9", "#6f5fd0"], alt: ["#9a6fe0", "#3f2a8c", "#e6d9ff", "#f2a65c"], light: "#ffe6cf" }, { sky: ["#06405c", "#1fa08f", "#e6f59a"], col: ["#4fc08c", "#17655c", "#e0ffdf", "#e0709a"], alt: ["#2fa8c4", "#12557a", "#d0f5ff", "#f2b04a"], light: "#f9ffd5" });
   const { hw, hh, lay } = o, R = rng(o.seed), base = S(9, (w, h) => { K.ctx.fillStyle = P.lin(-w, -h, w, h, c.sky); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); P.shafts(-hw * 1.2, -hh * 1.1, hh * 2.4, c.light, 0.3, 6, o.seed); });
   const heart = o.clear ? L(1.3, t => P.dawn(lay.hx + 30 * Math.sin(t * 0.4), lay.hy, c.light, 0.45, lay.hr * 2.4, lay.hr * 1.8)) : L(1.3, t => { const s = cell("hero", c.col, o.seed % 4), k = lay.hr / 262; P.dawn(lay.hx, lay.hy, c.light, 0.75, lay.hr * 2, lay.hr * 1.7); P.stamp(s, lay.hx + 10 * Math.sin(t * 0.6), lay.hy + 12 * Math.cos(t * 0.5), k, 0.2 * Math.sin(t * 0.3)); });
@@ -95,14 +95,14 @@ W.lab = o => {
 
 /* ---------- 15. the calendar: large pages that sway and turn, in front of drifting cells. There are no dates and no boxes to count */
 const HEADS = ["#e2695f", "#3fb0a5", "#e8ac45", "#6f8fe0"];
-const page = (key, head, paper = "#f5efe2") => P.sprite(`page${key}${head}${paper}`, 330, 400, () => {
-  K.ctx.save(); K.ctx.shadowColor = "rgba(4,10,30,.4)"; K.ctx.shadowBlur = 26; K.ctx.shadowOffsetX = 12; K.ctx.shadowOffsetY = 18; fill(rr(-280, -330, 560, 680, 40), paper); K.ctx.restore(); form(rr(-280, -330, 560, 680, 40), paper, mix(paper, "#5a5a78", 0.45), 18, [-280, -330, 560, 680], { n: 1600, a: 0.14 });
+const page = (key, head, paper = "#f5efe2", cast = true) => P.sprite(`page${key}${head}${paper}${cast}`, 330, 400, () => {
+  K.ctx.save(); if (cast) K.ctx.shadowColor = "rgba(4,10,30,.4)"; K.ctx.shadowBlur = 26; K.ctx.shadowOffsetX = 12; K.ctx.shadowOffsetY = 18; fill(rr(-280, -330, 560, 680, 40), paper); K.ctx.restore(); form(rr(-280, -330, 560, 680, 40), paper, mix(paper, "#5a5a78", 0.45), 18, [-280, -330, 560, 680], { n: 1600, a: 0.14 });
   K.ctx.save(); rr(-280, -330, 560, 680, 40)(); K.ctx.clip(); K.ctx.fillStyle = head; K.ctx.fillRect(-280, -330, 560, 190); K.ctx.fillStyle = P.rgba("#0a1030", 0.2); K.ctx.fillRect(150, -330, 140, 190); stip(null, mix(head, "#0a1030", 0.6), 700, [-280, -330, 560, 190], { a: 0.3 }); K.ctx.restore();
   fill(rr(-210, -262, 250, 50, 25), "#ffffff", 0.75); for (const [y, w] of [[-66, 420], [26, 340], [118, 400]]) fill(rr(-210, y, w, 46, 23), mix(paper, "#3f5a86", 0.22)); form(lump(150, 246, 62, 60, 0.03, 2), head, mix(head, "#0a1030", 0.5), 12, null);
   for (const x of [-150, 150]) { block(x - 19, -392, 38, 130, 19, "#22365c", "#0a1530", 7, { n: 0 }); block(x - 10, -386, 20, 112, 10, "#cfe0ea", "#7d97a8", 4, { n: 0 }); }
 }, { res: 0.9 });
 P.calendarPage = page; P.HEADS = HEADS;
-W.calendar = o => {
+W["calendar-pages"] = o => {
   const c = pick(o, { sky: ["#0c1c56", "#2c5fb5", "#86d3e0"], col: ["#4a86d6", "#1b3a86", "#cfe6ff", "#f0899c"], alt: ["#3fb5a8", "#12606c", "#c9fff0", "#8f7fe0"], light: "#dff6ff" }, { sky: ["#2d1250", "#93407f", "#ffab85"], col: ["#cf6a9c", "#5c2068", "#ffd5e2", "#f2b04a"], alt: ["#f0a05c", "#9c4f38", "#ffe9c9", "#6f78e0"], light: "#ffe9cf" }, { sky: ["#06405c", "#1c998c", "#d5f2a0"], col: ["#4fb58c", "#176456", "#d9ffe0", "#e0739c"], alt: ["#2fa5c0", "#12557a", "#d0f5ff", "#f2b04a"], light: "#fdffd5" });
   const { hw, hh, lay } = o, hz = k => mix("#f5efe2", c.sky[1], k), head = (i, k) => mix(HEADS[((i % 4) + 4) % 4], c.sky[1], k);
   const back = (Z, step, k, haze, rowStep, off) => along(o, Z, step, (i, x, t) => { const rows = Math.ceil(hh * 2.4 / rowStep) + 1; for (let r = 0; r < rows; r++) { const q = Math.abs(i * 5 + r * 3 + off); P.stamp(page(`b${haze}`, head(q, haze), hz(haze)), x + (r % 2) * step * 0.5, (r + 0.5 - rows / 2) * rowStep + 12 * Math.sin(t * 0.5 + q), k, 0.1 * Math.sin(t * 0.6 + q * 1.3)); } });
@@ -110,9 +110,9 @@ W.calendar = o => {
   if (o.track) return { base: c.sky[0], track: "calendar", pal: { near: [c.col[0], c.col[1]], mid: [c.alt[0]], line: c.light }, layers: [...far, back(6, 420, 0.4, 0.5, 520, 1), floaters(o, 26, [c.light], 1.4, o.seed)], door: null, tone: c.sky[0] };
   /* one large calendar. Every few seconds its top page lifts and turns over */
   const big = L(1.15, t => {
-    if (K.ctx.dry) return; const k = lay.hr / 330, turn = 2.6, n = Math.floor((t + 60) / turn), u = K.sm((((t + 60) % turn) - 1.2) / 1.1), g = K.ctx, sway = 0.035 * Math.sin(t * 0.9); P.dawn(lay.hx, lay.hy, c.light, 0.7, lay.hr * 2.2, lay.hr * 1.8);
-    K.at(lay.hx, lay.hy, k, sway - 0.04, () => { for (let i = 3; i > 0; i--) P.stamp(page("big", HEADS[(n + 1) % 4], mix("#f5efe2", "#8fa3b5", 0.1 * i)), i * 9, i * 11, 1); P.stamp(page("big", HEADS[(n + 1) % 4]), 0, 0, 1);
-      if (u < 1) { g.save(); g.translate(0, -300); g.transform(1, 0, 0.18 * Math.sin(u * Math.PI), Math.cos(u * Math.PI * 0.97), 0, 0); g.translate(0, 300); if (u < 0.515) P.stamp(page("big", HEADS[n % 4]), 0, 0, 1); else P.stamp(page("blank", "#e4dccb", "#e9e1d0"), 0, 0, 1, 0, clamp((1 - u) * 5)); g.restore(); } });
+    if (K.ctx.dry) return; const k = lay.hr / 330, turn = 2.6, whole = (t + 60) / turn, n = Math.floor(whole + 1e-6), u = K.sm((Math.max(0, whole - n) * turn - 1.2) / 1.1), g = K.ctx, sway = 0.035 * Math.sin(t * 0.9); P.dawn(lay.hx, lay.hy, c.light, 0.7, lay.hr * 2.2, lay.hr * 1.8);
+    K.at(lay.hx, lay.hy, k, sway - 0.04, () => { for (let i = 3; i > 0; i--) P.stamp(page("stack", mix("#f5efe2", "#8fa3b5", 0.1 * i + 0.08), mix("#f5efe2", "#8fa3b5", 0.1 * i)), i * 9, i * 11, 1); P.stamp(page("big", HEADS[(n + 1) % 4]), 0, 0, 1);
+      if (u < 1) { g.save(); g.translate(0, -300); g.transform(1, 0, 0.18 * Math.sin(u * Math.PI), Math.cos(u * Math.PI * 0.97), 0, 0); g.translate(0, 300); if (u < 0.515) P.stamp(page("big", HEADS[n % 4], undefined, false), 0, 0, 1); else P.stamp(page("blank", "#e4dccb", "#e9e1d0", false), 0, 0, 1, 0, clamp((1 - u) * 5)); g.restore(); } });
   });
   return { base: c.sky[0], layers: [...far, back(5.5, 460, 0.42, 0.5, 560, 1), along(o, 2.6, 720, (i, x, t) => { const rows = o.wide ? 2 : 3; for (let r = 0; r < rows; r++) { const X = x + (r % 2) * 360, Y = (r + 0.5 - rows / 2) * 800 + 40, q = Math.abs(i * 3 + r * 2); if (Math.hypot(X - lay.hx, Y - lay.hy) > lay.hr * 1.15) P.stamp(page("m", head(q, 0.22), hz(0.22)), X, Y + 14 * Math.sin(t * 0.6 + q), 0.66, 0.09 * Math.sin(t * 0.7 + q * 1.7) + 0.08 * (q % 3 - 1)); } }),
     ...(o.empty ? [big] : [L(1.6, () => P.dawn(lay.hx, lay.hy, c.light, 0.75, lay.hr * 2.2, lay.hr * 1.8)), S(1.15, (w, h) => { const y = lay.hy + lay.hr * 0.93; form(rr(-w, y, 2 * w, h, 0), mix(c.col[0], c.col[1], 0.4), c.col[1], 0, [-w, y, 2 * w, h - y], { hi: 0, k: 0 }); K.ctx.fillStyle = mix(c.col[0], "#ffffff", 0.35); K.ctx.fillRect(-w, y, 2 * w, 14); for (let i = 0; i < 12; i++) A(0.3, () => curve([[-w, y + 90 + i * 70], [0, y + 120 + i * 70], [w, y + 90 + i * 70]], 16, i % 2 ? c.col[1] : c.col[0])); })]), floaters(o, 30, [c.light, "#ffffff"], 1.1, o.seed),
@@ -120,14 +120,14 @@ W.calendar = o => {
 };
 
 /* ---------- tracks inside the body, for a timeline only: a ridge of gut lining, or the inner wall of a vessel */
-const gut = W.gut, blood = W.blood;
-W.gut = o => {
+const gut = W["inside-gut"], blood = W["inside-vessel"];
+W["inside-gut"] = o => {
   if (!o.track) return gut(o); const c = pick(o, { sky: ["#4a1840", "#b5435c", "#ffb07f"], v: ["#f5917c", "#8f2f4a", "#ffcfae"], near: ["#c94f5f", "#531a3c"], light: "#ffe6a8" }, { sky: ["#1f1c54", "#8a3a78", "#ff9f8a"], v: ["#ee8590", "#6e2858", "#ffcdbd"], near: ["#a8406f", "#35164a"], light: "#ffe9bd" });
   const { hh, lay } = o, finger = (key, col) => P.sprite(`finger${key}${col.join()}`, 110, 330, () => { const f = blob([[-62, 320], [-58, 120], [-66, -60], [-50, -230], [0, -300], [50, -230], [66, -60], [58, 120], [62, 320]]); K.shaded(f, col[0], col[1], 22, 14, 0.55, 0.22); stip(f, col[1], 900, [-66, -300, 132, 620], { a: 0.3, dy: 0.25 }); A(0.55, () => curve([[0, 320], [4, 60], [-3, -120], [0, -225]], 15, col[2])); for (let i = 0; i < 7; i++) fill(oval((i % 2 ? 1 : -1) * 46, -170 + i * 62, 8, 12, 0.2), col[2], 0.7); });
   const row = (Z, step, y, k, haze, flip) => along(o, Z, step, (i, x, t) => P.stamp(finger(`${haze}`, tint(c.v, c.sky[1], haze)), x + 24 * Math.sin(i * 4.3), y + 40 * Math.sin(i * 2.7), k * (0.85 + 0.25 * Math.abs(Math.sin(i * 1.9))), (flip ? Math.PI : 0) + 0.07 * Math.sin(t * 0.9 + i * 1.7)));
   return { base: c.sky[0], track: "gut", pal: { near: c.near, mid: [c.v[0]], line: c.v[2] }, layers: [S(1e4, (w, h) => { K.ctx.fillStyle = P.lin(0, -h, 0, h, [c.sky[0], c.sky[1], c.sky[2]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); P.dawn(0, lay.hy, c.light, 0.8); }), row(5.5, 150, lay.hy + 40, 0.72, 0.5), row(4.4, 170, -hh * 0.95, 0.8, 0.42, true), row(2.6, 230, lay.hy + 190, 1.02, 0.18), row(2, 270, -hh * 1.12, 1.15, 0.12, true), floaters(o, 30, [c.light, c.v[2]], 1.4, o.seed), along(o, 0.72, 520, (i, x, t) => P.stamp(finger("near", [c.near[0], c.near[1], c.v[0]]), x, hh * 1.18, 1.25, 0.06 * Math.sin(t * 0.8 + i)))], door: null, tone: c.sky[0] };
 };
-W.blood = o => {
+W["inside-vessel"] = o => {
   if (!o.track) return blood(o); const c = pick(o, { sky: ["#4a1030", "#b53a48", "#ff9a78"], near: ["#e07566", "#6b1c30"], light: "#ffdf9e" }, { sky: ["#241a56", "#9a3560", "#ff8f80"], near: ["#c95a78", "#401a50"], light: "#ffd9a8" });
   const { hh, lay } = o, lane = (Z, step, k, speed, haze) => L(Z, (t, cam) => { if (K.ctx.dry) return; const off = t * speed, mid = cam.x / Z, half = o.hw * 1.7 + step, a = Math.floor((mid - half - off) / step), b = Math.ceil((mid + half - off) / step); for (let i = a; i <= b; i++) for (let r = 0; r < 4; r++) { const q = Math.abs(i * 7 + r * 5); P.stamp(redCell(q), i * step + off + (r % 2) * step * 0.5, (r - 1.6) * step * 0.78 + lay.hy * 0.5 - 120 + 30 * Math.sin(t * 0.5 + q), k * (0.8 + 0.1 * (q % 4)), q + t * 0.12 * (q % 2 ? 1 : -1), haze); } });
   return { base: c.sky[0], track: "blood", pal: { near: c.near, mid: ["#ffb59c"], line: "#ffd5c0" }, layers: [S(1e4, (w, h) => { K.ctx.fillStyle = P.lin(0, -h, 0, h, [c.sky[0], c.sky[1], c.sky[2]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); P.dawn(0, lay.hy, c.light, 0.75); }), lane(7, 230, 0.16, 26, 0.45), lane(4, 320, 0.27, 40, 0.75), S(2.4, (w, h) => { const top = -hh * 0.86, edge = range(13, i => [(i / 12 - 0.5) * 2400, top + 26 * Math.sin(i / 12 * TAU * 2)]); form(P.ground(edge, -h * 1.3), mix(c.near[0], c.sky[1], 0.3), c.near[1], -24, [-1200, -h, 2400, h]); curve(edge, 22, mix("#ffb59c", c.sky[1], 0.3)); for (let i = 0; i < 10; i++) fill(oval((i / 10 - 0.45) * 2400, top - 70, 60, 16, 0.05), c.near[1], 0.6); }, { tile: 2400 }), lane(1.9, 560, 0.42, 62, 1), floaters(o, 22, [c.light], 1.4, o.seed)], door: null, tone: c.sky[0] };
