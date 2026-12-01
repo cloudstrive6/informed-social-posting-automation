@@ -7,6 +7,7 @@ import copy
 import hashlib
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -116,6 +117,7 @@ class Base(unittest.TestCase):
         code, report = run(folder, **more)
         self.assertEqual(code, 1)
         self.assertIn(text, "; ".join(report["problems"]))
+        self.assertNotIn("sha256", report)
         self.assertFalse((folder / "mix.wav").exists(), "a failed mix must leave no file behind")
         self.assertFalse((folder / "mix.wav.part").exists())
 
@@ -176,6 +178,90 @@ class GoodMixes(Base):
         self.assertIn("music almost disappears", report["problems"])
         self.assertGreaterEqual(report["closest_second"], 17.0)
         self.assertFalse((f / "mix.wav").exists())
+        self.assertNotIn("sha256", report)
+
+
+class OutputFile(Base):
+    """The output file and its hash. make_mix runs once for real, then its result is reused to save time."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = write_piece(self.root)
+        result = []
+        real, save, replace = fm.make_mix, fm.sf.write, fm.os.replace
+
+        def once(*args):
+            if not result:
+                result.append(real(*args))
+            mix, report, parts = result[0]
+            return mix, dict(report), parts
+        fm.make_mix = once
+        self.write, self.replace = save, replace
+
+        def restore():
+            fm.make_mix, fm.sf.write, fm.os.replace = real, save, replace
+        self.addCleanup(restore)
+
+    def digest(self):
+        return hashlib.sha256((self.folder / "mix.wav").read_bytes()).hexdigest()
+
+    def test_hash_is_of_the_saved_file(self):
+        code, report = run(self.folder)
+        self.assertEqual((code, report["sha256"]), (0, self.digest()))
+        path = self.folder / "mix.wav"
+        data = bytearray(path.read_bytes())
+        data[len(data) // 2] ^= 1
+        path.write_bytes(bytes(data))
+        self.assertNotEqual(report["sha256"], self.digest())
+
+    def test_hash_is_read_from_disk_after_saving(self):
+        """If the file changes as it gets its final name, the hash must match the changed file, not the audio in memory."""
+        def replace_then_change(temp, out):
+            before.append(hashlib.sha256(Path(temp).read_bytes()).hexdigest())
+            self.replace(temp, out)
+            data = bytearray(Path(out).read_bytes())
+            data[-1] ^= 1
+            Path(out).write_bytes(bytes(data))
+        before, fm.os.replace = [], replace_then_change
+        code, report = run(self.folder)
+        self.assertEqual((code, report["sha256"]), (0, self.digest()))
+        self.assertNotEqual(report["sha256"], before[0])
+
+    def test_a_bad_output_file_stops(self):
+        def one_sample(path, mix, *args, **kw):
+            mix = mix.copy()
+            mix[len(mix) // 2] += 0.001
+            self.write(path, mix, *args, **kw)
+
+        def cut_short(path, mix, *args, **kw):
+            self.write(path, mix, *args, **kw)
+            os.truncate(path, os.path.getsize(path) // 2)
+
+        def disk_full(*args, **kw):
+            raise OSError("no space left")
+        for write, text in ((lambda p, m, *a, **k: self.write(p, m[:-1], *a, **k), "written wrongly"), (one_sample, "written wrongly"),
+                            (lambda p, m, *a, **k: self.write(p, m, SR, subtype="PCM_16", format="WAV"), "written wrongly"),
+                            (cut_short, "written wrongly"), (disk_full, "couldn't be saved")):
+            fm.sf.write = write
+            self.stops(self.folder, text)
+        fm.sf.write, fm.os.replace = self.write, disk_full
+        self.stops(self.folder, "couldn't be saved")
+
+    def test_no_report_means_no_mix(self):
+        (self.folder / "mix.json").unlink(missing_ok=True)
+        real = fm.Path.write_text
+
+        def fail(path, *args, **kw):
+            if path.name == "mix.json":
+                raise OSError("no space left")
+            return real(path, *args, **kw)
+        fm.Path.write_text = fail
+        try:
+            with self.assertRaises(FileNotFoundError):                # run() looks for a report, but there must not be one
+                run(self.folder)
+        finally:
+            fm.Path.write_text = real
+        self.assertFalse((self.folder / "mix.wav").exists())
 
 
 class Effects(Base):
@@ -237,6 +323,50 @@ class BadInputs(Base):
         self.stops(f, "missing or damaged")
         (f / "narration.wav").unlink()
         self.stops(f, "missing or damaged")
+
+    def test_no_speech(self):
+        """Noise, a hum or a tone at the right loudness isn't speech."""
+        f = write_piece(self.root)
+        n = sf.info(f / "narration.wav").frames
+        t, noise = np.arange(n) / SR, np.random.default_rng(0).standard_normal(n)
+        for x in (noise, np.sin(2 * np.pi * 150 * t), np.sin(2 * np.pi * 1000 * t)):
+            x = x * 0.1
+            x *= 10 ** ((-16 - me.loudness(me.blocks(x, me.K_WEIGHT))) / 20)
+            sf.write(f / "narration.wav", x, SR, subtype="PCM_24")
+            self.stops(f, "no speech")
+
+    def test_too_short(self):
+        for kind, pid, seconds in (("short", "S1-tiny", 10.0), ("long", "L1-tiny", 14.0)):
+            self.stops(write_piece(self.root, kind, pid=pid, seconds=seconds, care=(), hits=[]), "too short for the music", kind=kind)
+
+    def test_bad_peak_positions(self):
+        """Under 2 s from the start, near the end, and two peaks."""
+        for times, text in (((1.9,), "too close to the start or end"), ((44.0,), "too close to the start or end"),
+                            ((15.0, 25.0), "more than one peak")):
+            f = write_piece(self.root, care=(), hits=[{"t": t, "kind": "peak", "weight": 1.0} for t in times])
+            self.stops(f, text)
+
+    def test_care_too_soon_after_the_peak(self):
+        """A gap of 1.99 s stops, for every kind of care. At exactly 2 s, the plan goes ahead."""
+        for care in fm.CARE[1:]:
+            f = write_piece(self.root)
+            edit(f, "script", lambda d: d["scenes"][-2].update(care=care))
+            start = json.loads((f / "timing.json").read_text())["scenes"][-2]["start"]
+            edit(f, "hits", lambda h: [{"t": start - 1.99, "kind": "peak", "weight": 1.0}])
+            self.stops(f, "less than 2 s after the peak")
+        lib, care = fm.Library(), [{"start": 24.0, "end": 28.0, "care": "warning"}]
+        fm.plan_music(lib, 45 * SR, "short", "curious", care, 22.0, 0, 1)
+        with self.assertRaisesRegex(fm.Stop, "less than 2 s"):
+            fm.plan_music(lib, 45 * SR, "short", "curious", care, 22.01, 0, 1)
+
+    def test_care_values_match_the_contract(self):
+        self.assertEqual(fm.CARE, ("none", "warning", "advice", "urgent", "breathing"))
+        scene = lambda care: {"start": 1.0, "end": 2.0, "care": care}
+        self.assertEqual([len(fm.care_zones([scene(c)])) for c in fm.CARE], [0, 1, 1, 1, 1])
+        for bad in ("Warning", "warning ", "", None, True, ["warning"], "calm"):
+            f = write_piece(self.root)
+            edit(f, "script", lambda d: d["scenes"][0].update(care=bad))
+            self.stops(f, "no valid care value")
 
     def test_care_values_are_required(self):
         f = write_piece(self.root)

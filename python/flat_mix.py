@@ -11,6 +11,7 @@ stretched. The only exceptions are the peak, which can fade into a care scene on
 loop, which can be shorter. A Short ends on a held chord that rings into its first beat.
 
 Exits 0 only if every check passes. After one fixed adjustment it gives up, and it never leaves a failed mix.wav behind.
+mix.json has the SHA-256 of the finished mix.wav, read back from the disk. A failed mix has no hash.
 """
 import argparse
 import hashlib
@@ -240,6 +241,7 @@ def plan_music(lib, n, kind, mood, scenes, peak, turn, seed):
     zones = care_zones(scenes)
     if pb is not None:
         need(2 * SR < p and 1 <= pb <= full - 1, "the peak is too close to the start or end")
+        need(not any(0 <= start - peak < 2.0 for start, _ in zones), "a care scene starts less than 2 s after the peak")
 
     moods = [mood] * full
     if kind == "long":
@@ -260,7 +262,6 @@ def plan_music(lib, n, kind, mood, scenes, peak, turn, seed):
         for b in range(max(0, int(np.floor(where(start)))), min(full, int(np.ceil(where(end))))):
             if b == pb:
                 cut = grid + int((start * SR - grid) // beat) * beat   # care starts in the peak's own bar: fade over on a beat
-                need(start - peak >= 2.0, "a care scene starts less than 2 s after the peak")
             else:
                 state[b] = "care"
 
@@ -364,7 +365,6 @@ def smooth_zone(size, start, end, side=0.5):
 def ride_music(voice_k, voice_p, music_k, music_p, plan, kind, trim):
     """The music's gain (dB) every 10 ms: the planned shape, then rides that only ever lower it."""
     size, talk = len(music_p), me.speaking(voice_k)
-    need(talk.any(), "the narration has no speech")
     t, peak = np.arange(size) / 100, plan["peak"]
     # the planned gap under the voice
     shape = np.full(size, GAP)
@@ -660,10 +660,14 @@ def make_mix(voice, scenes, words, hits, kind, mood, turn, seed, lib):
     """Returns (mix, report, parts). parts holds the voice, music and effects exactly as they are in the mix."""
     n, zones = len(voice), care_zones(scenes)
     need(not any(a <= h["t"] <= b for h in hits for a, b in zones), "a hit is inside a care scene")
-    peaks = sorted((h for h in hits if h["kind"] == "peak"), key=lambda h: (-h["weight"], h["t"]))
+    peaks = [h for h in hits if h["kind"] == "peak"]
+    need(len(peaks) <= 1, "there's more than one peak")
+    sharp, voiced = me.pulse(voice)
+    level = me.windows(me.blocks(voice, me.PHONE), 0.05, 0.01)
+    need(voiced >= 10 * n / SR and np.percentile(level, 95) - np.percentile(level, 5) >= 12,
+         "the narration has no speech")                               # noise has few voiced frames, and a hum never changes level
     plan = plan_music(lib, n, kind, mood, scenes, peaks[0]["t"] if peaks else None, turn, seed)
     base = build_music(lib, n, plan, kind == "short")
-    sharp = me.pulse(voice)[0]
     vk, vp = (me.blocks(voice, s) * 2 for s in (me.K_WEIGHT, me.PHONE))
     mk, mp = (me.blocks(base, s) for s in (me.K_WEIGHT, me.PHONE))
     for attempt, (music_trim, fx_trim) in enumerate(((0.0, 0.0), (-0.4, -2.0))):     # the one fixed adjustment
@@ -687,6 +691,23 @@ def make_mix(voice, scenes, words, hits, kind, mood, turn, seed, lib):
     return mix, report, parts
 
 
+def save(mix, out, temp):
+    """Saves the mix and reads all of it back before giving it its real name. Returns the SHA-256 of the finished file on disk."""
+    try:
+        sf.write(temp, mix, SR, subtype="PCM_24", format="WAV")
+        info, at = sf.info(temp), 0
+        need((info.frames, info.channels, info.samplerate, info.subtype) == (len(mix), 2, SR, "PCM_24"), "the mix file was written wrongly")
+        for part in sf.blocks(temp, SR * 10, dtype="float32", always_2d=True):
+            need(np.abs(part - mix[at:at + len(part)]).max() < 2 ** -22, "the mix file was written wrongly")
+            at += len(part)
+        need(at == len(mix), "the mix file was written wrongly")
+        os.replace(temp, out)
+        with open(out, "rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest()
+    except (OSError, RuntimeError, ValueError):                       # soundfile's errors are RuntimeErrors
+        raise Stop("the mix file couldn't be saved")
+
+
 def main():
     ap = argparse.ArgumentParser()
     for name in ("narration", "timing", "hits", "out", "report"):
@@ -702,15 +723,19 @@ def main():
         voice, scenes, words, hits, turn, seed = read_inputs(a)
         mix, report, _ = make_mix(voice, scenes, words, hits, a.kind, a.mood, turn, seed, Library())
         if report["ok"]:
-            sf.write(temp, mix, SR, subtype="PCM_24", format="WAV")
-            info = sf.info(temp)
-            need((info.frames, info.channels, info.samplerate) == (len(voice), 2, SR), "the mix file was written wrongly")
-            os.replace(temp, out)
+            report["sha256"] = save(mix, out, temp)
     except Stop as e:
         report = {"ok": False, "problems": [str(e)]}
-    finally:
+    try:
         temp.unlink(missing_ok=True)
-    Path(a.report).write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+        if not report["ok"]:
+            out.unlink(missing_ok=True)
+        Path(a.report).write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    except OSError:
+        out.unlink(missing_ok=True)                                   # no report, so no mix
+        Path(a.report).unlink(missing_ok=True)
+        print("flat_mix: FAILED: the report couldn't be saved")
+        return 1
     print("flat_mix: ok" if report["ok"] else "flat_mix: FAILED: " + "; ".join(report["problems"]))
     return 0 if report["ok"] else 1
 
