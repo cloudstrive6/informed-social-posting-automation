@@ -193,7 +193,7 @@ P.number = (s, Z) => {
   const p = s.props, L = heroStack(s, Z, [body(p.measure && { ...p.measure, t: s.show }, { lines: 4, sizes: Z.wide ? [64, 42] : [62, 44] }), tag(p.group, 0, { lines: 3 }), tag(p.period, 1)], { looks: Z.wide ? (s.flip ? ["left", "right"] : ["right", "left"]) : s.flip ? ["below", "above"] : ["above", "below"], maxR: 370 }), R = L.box.r;
   const q = /^(about|around|roughly|nearly|almost|up to|at least|at most|more than|less than|fewer than|over|under|only|just) (.+)$/i.exec(p.value.text), fp = q && K.fit(q[1], R, 1, [Math.min(84, R * 0.24), 50], 800), up = fp ? fp.size * 0.6 : 0;
   let f; for (let top = 190; top >= 80; top -= 10) { f = K.fit(q ? q[2] : p.value.text, R * 1.55, 3, [top, 70], 800); if (f.rows.length * f.size * 1.18 + 2 * up < R * 1.45) break; }
-  return { ...L, fits: L.fits && f.ok && (!fp || fp.ok) && f.rows.length * f.size * 1.18 + 2 * up < R * 1.5, hero: null, events: [ev(p.value.t, "reveal", 0.9), ...texts(p.group, p.period)], inner(t) {
+  return { ...L, fits: L.fits && f.ok && (!fp || fp.ok) && f.rows.length * f.size * 1.18 + 2 * up < R * 1.5, hero: null, wait: p.value.t - 0.08, events: [ev(p.value.t, "reveal", 0.9), ...texts(p.group, p.period)], inner(t) {
     const v = seen(t, p.value.t, 0.3), k = back((t - p.value.t) / 0.5, 1.2);
     A(v, () => at(0, 0, 0.9 + 0.1 * k, 0, () => { if (fp) rows(fp, 0, up - f.rows.length * f.size * 0.59 - fp.size * 0.5, C.off, { id: "value-about", role: "value", weight: 800, group: "value" }); rows(f, 0, up, C.hi, { id: p.value.key, role: "value", weight: 800, group: "value" }); }));
     const y = up + f.rows.length * f.size * 0.59 + 30, u = pr(t, p.value.t + 0.2, 0.6); if (u > 0) line([[-110 * u, y], [110 * u, y]], 10, C.blue);
@@ -292,11 +292,11 @@ P.food = (s, Z) => {
 };
 
 /* ---------- the remaining parts: one subject with its own words and rules */
-const one = (name, blocks, o = {}) => (s, Z) => { const p = s.props, b = blocks(p, Z).filter(Boolean), nm = typeof name === "function" ? name(p, s) : name, L = heroStack(s, Z, b, { ...o, name: nm }); return { ...L, hero: { k: o.k, ...L.hero, name: nm }, calm: !!o.calm, events: b.map((x, i) => ev(x.t, i ? "label" : "reveal", i ? 0.45 : 0.6)) }; };
+const one = (name, blocks, o = {}) => (s, Z) => { const p = s.props, b = blocks(p, Z).filter(Boolean), nm = typeof name === "function" ? name(p, s) : name, L = heroStack(s, Z, b, { ...o, name: nm }); return { ...L, hero: { k: o.k, ...L.hero, name: nm }, calm: !!o.calm, tilt: o.tilt ? o.tilt(p) : null, events: b.map((x, i) => ev(x.t, i ? "label" : "reveal", i ? 0.45 : 0.6)) }; };
 P.calendar = one(p => p.object, p => [title(p.time, null, { color: C.hi }), body(p.text)]);
 P.medicine = one((p, s) => s.form, p => [title(p.name, null, { lines: 2 }), tag(p.text, 0, { lines: 3 }), tag(p.also, 1, { lines: 3 })], { k: 0.92, plain: true });
 P.ask = one(p => p.object, p => [tag(p.who, 1), title(p.question, p.highlight, { sizes: [80, 46], lines: 4 })]);
-P.warning = one(p => p.subject, p => [title(p.cause, null, { sizes: [78, 46], lines: 4 }), body(p.effect, { color: C.hi, lines: 4 }), tag(p.action, 1, { lines: 3 })], { calm: true });
+P.warning = one(p => p.subject, p => [title(p.cause, null, { sizes: [78, 46], lines: 4 }), body(p.effect, { color: C.hi, lines: 4 }), tag(p.action, 1, { lines: 3 })], { calm: true, tilt: p => [(p.effect || p.cause).t + 0.1, p.action?.t ?? 1e9] });
 P["urgent-help"] = one("phone", p => [title(p.action, null, { sizes: [72, 46], lines: 4, color: C.hi }), body(p.sign, { lines: 5, sizes: [58, 42] })], { calm: true });
 P.source = one(p => p.object, p => [tag(p.source, 0), body(p.text, { lines: 5 })]);
 P.advice = one(p => p.subject, p => [title(p.text, null, { sizes: [82, 52], lines: 4 })], { calm: true });

@@ -63,7 +63,8 @@ choice("a duration that isn't whole frames", /whole number of frames/, f => { f.
 choice("the wrong frame rate", /60/, f => { f.timing.fps = 30; });
 choice("a bad script id", /bad id/, f => { f.script.id = "../x"; });
 choice("a shot that isn't an object", /not an object/, f => { f.shots.shots[1] = 5; });
-choice("one part three times in a row", /three times in a row/, f => { for (const i of [1, 2, 3]) { shot(f, i).part = "subject"; shot(f, i).props = { text: f.script.scenes[i].text.split(" ").slice(0, 3).join(" "), subject: "label" }; } });
+choice("one part three times in a row", /ask 3 times in a row/, f => { for (const i of [1, 2, 3]) { shot(f, i).part = "ask"; shot(f, i).props = { object: "talk", question: "x" }; } });
+choice("subject five times in a row", /subject 5 times in a row/, f => { for (const i of [0, 1, 2, 3, 4]) shot(f, i).part = "subject"; });
 if (!only) {
   let ok = true; for (let n = 0; n < 1000; n++) if (toDigits(numberWords(n).replace(/(ty) (one|two|three|four|five|six|seven|eight|nine)\b/g, "$1-$2"), true) !== String(n)) ok = false; result(ok, "numbers: 0 to 999 turn into the right digits");
   result(["up to four percent", "more than thirty percent", "one and three-quarters percent", "a fifty-two-week trial"].every(s => chartValue(s) === null) && chartValue("about fifteen to twenty-one percent").hi === 21, "numbers: a bar refuses values it can't show honestly");
@@ -86,8 +87,8 @@ await draw("text-size", "a 20 px label", ["subject"], after('K.text("Not to scal
 await draw("text-contrast", "grey words on a dark box", ["subject"], after('K.text("Not to scale", 540, 1392, 40, "#35566b", { bg: "#0a2e43" })'));
 await draw("read-time", "a label that shows for half a second", ["subject"], after('K.A(K.pr(t, 2, 0.2) * (1 - K.pr(t, 2.5, 0.2)), () => K.text("Not to scale", 540, 1392, 40, "#ffffff", { id: "brief" }))'));
 await draw("limits", "limits at 80%", ["number"], wrap("text", 'if (a[5]?.role !== "limit") return real(...a); K.A(0.8, () => real(...a));'));
-await draw("advice", "the advice line starts 3.4 s before its shot ends", ["advice"], '{ const real = K.PARTS.advice; K.PARTS.advice = (s, Z) => { const L = real(s, Z); L.stack[0].t = s.t1 - 3.4; return L; }; }');
-await draw("advice", "a frozen picture behind the advice", ["advice"], wrap("subject", "a[1] = 1; a[2] = 500; a[3] = 600; a[4] = 200; return real(...a);"));
+await draw("advice", "the advice line starts 3.4 s before its shot ends", ["subject", "advice"], '{ const real = K.PARTS.advice; K.PARTS.advice = (s, Z) => { const L = real(s, Z); L.stack[0].t = s.t1 - 3.4; return L; }; }');
+await draw("advice", "a frozen picture behind the advice", ["subject", "advice"], wrap("subject", "a[1] = 1; a[2] = 500; a[3] = 600; a[4] = 200; return real(...a);"));
 await draw("under-label", "a picture behind the title", ["subject"], 'K.hooks.after = t => { const q = K.rec && K.rec.find(r => r.role === "title"); if (q) { K.cur = 0; K.subject("cell", t, q.x + q.w / 2, q.y, 60, { id: "extra" }); K.cur = null; } };');
 await draw("under-label", "a backdrop object behind the logo", ["subject"], after('K.log({ k: "bg", id: "bgx", kind: "cell", a: 0.5, x: 540, y: 140, hull: [[540, 140, 80]], cut: true })'));
 await draw("caption-clear", "a picture behind the caption", ["subject"], after('K.subject("cell", t, 500, 1500, 60, { id: "extra" })'));
@@ -96,6 +97,7 @@ await draw("pop", "a label that appears in one frame", ["subject"], after('if (t
 await draw("pop", "a picture that jumps", ["subject"], wrap("subject", 'if (a[1] > 3) a[2] += 130; return real(...a);'));
 await draw("blink", "a label that shows for 6 frames", ["subject"], after('const u = (t - 3) * 60; if (u > 0 && u < 6) K.A(u < 1 ? 0.2 : u > 5 ? 0.2 : 0.4, () => K.text("Not to scale", 540, 1392, 40, "#ffffff", { id: "blinker" }))'));
 await draw("empty", "the carrier almost vanishes", ["subject"], "K.hooks.before = (t, { g }) => { if (t > 3 && t < 3.3) { g.w = g.h = 40; g.r = 20; } };");
+await draw("empty", "the bead is missing from a change", ["subject", "food"], wrap("log", 'if (a[0].k === "bead") return; return real(...a);'));
 await draw("empty", "the picture and words are missing for 1.5 s", ["subject"], "K.hooks.before = (t, { live }) => { if (t > 2 && t < 3.5) live.length = 0; };");
 await draw("change", "nothing happens for 5 s", ["number", "food"], "K.hooks.time = t => (t > 5.2 && t < 10.2 ? 5.2 : t);");
 await draw("molecule", "carbon dioxide with a single bond", ["subject"], 'K.MOLS["carbon-dioxide"].bonds[0][2] = 1;' + after('K.molecule("carbon-dioxide", 540, 1392, 17)'));

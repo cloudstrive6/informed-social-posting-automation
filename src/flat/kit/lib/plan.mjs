@@ -12,7 +12,7 @@ export const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul
 
 /** Captions: short cards that break at pauses, never split a word, and use every word once. */
 export function makeCaptions(scene, wide) {
-  const W = scene.words, max = wide ? 44 : 34, ideal = wide ? 30 : 20, n = W.length, best = Array(n + 1).fill(null); best[0] = { cost: 0 };
+  const W = scene.words, max = wide ? 38 : 34, ideal = wide ? 28 : 20, n = W.length, best = Array(n + 1).fill(null); best[0] = { cost: 0 };
   const text = (i, j) => W.slice(i, j).map(w => w.w).join(" "), weak = /^(a|an|the|of|to|in|on|and|or|with|for|your|my|is|are|was|not|don't|at|by|from|if|that|than|about|up)$/;
   for (let j = 1; j <= n; j++) for (let i = j - 1; i >= 0 && j - i <= 8; i--) {
     const s = text(i, j); if (s.length > max && j - i > 1) break; if (!best[i]) continue;
@@ -90,7 +90,8 @@ export function buildPlan(script, timing, shots) {
     if (!def.formats.includes(shots.format)) bad(`${m.where}: ${m.s.part} isn't allowed in ${shots.format}`);
     if (len < def.seconds[0] - 1e-6 || len > def.seconds[1] + 1e-6) bad(`${m.where}: ${m.s.part} lasts ${len.toFixed(1)} s (allowed ${def.seconds.join(" to ")})`);
     if (def.once && (used[m.s.part] = (used[m.s.part] || 0) + 1) > 1) bad(`${m.where}: ${m.s.part} can only be used once`);
-    if (i > 1 && metas[i - 1].s.part === m.s.part && metas[i - 2].s.part === m.s.part) bad(`${m.where}: ${m.s.part} three times in a row`);
+    const run = m.s.part === "subject" ? 4 : 2;            // the honest fallback changes its layout each time, so it may repeat more
+    if (i >= run && metas.slice(i - run, i).every(x => x.s.part === m.s.part)) bad(`${m.where}: ${m.s.part} ${run + 1} times in a row`);
     if (i > 2 && typeof m.s.props?.subject === "string" && [1, 2, 3].every(q => metas[i - q].s.props?.subject === m.s.props.subject)) bad(`${m.where}: one subject four times in a row`);
     if (i && m.s.part === "chapter" && metas[i - 1].s.part === "chapter") bad(`${m.where}: two chapters in a row`);
     if (def.sceneNeeds && !def.sceneNeeds.some(w => tokens(scenes[m.si].text).includes(w))) bad(`${m.where}: the scene doesn't say what ${m.s.part} would show`);

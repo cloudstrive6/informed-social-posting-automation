@@ -9,7 +9,7 @@
     "Each phrase needs enough time to be read before its shot ends (about 0.3 s per word, and at least 1 s).",
     "All of a scene's limits together must fit 4 lines in 9:16 (about 150 characters) or 3 lines in 16:9 (about 210). They stay up for the whole scene, so don't repeat them as a prop.",
     "If nothing fits a claim exactly, use 'subject'. Never choose a process, chart, journey or signal that the script doesn't describe.",
-    "Vary the parts: never use one part three times in a row. In long videos, also vary the subjects.",
+    "Vary the parts. Use a part at most twice in a row ('subject' at most four times), and one subject at most three times in a row.",
     "The kit moves the camera, carries one object between shots and handles captions, the logo, the limits and the Short's loop. Don't plan them."
   ],
   "fixedLabels": ["The claim", "The correction", "0", "Not to scale", "Simplified illustration, not to scale", "Shown side by side, not ranked"],

@@ -141,7 +141,8 @@ function heroAt(s, t) {                                    // [size, x, y], as s
 function heroDraw(s, g, t, a, size) {
   const art = K.ART[s.hero.name], R = Math.min(g.w, g.h) * g.z / 2, tl = s.form ? 0 : 1, [k0, fx, fy] = heroAt(s, t), k = art.micro ? 0.998 : 0.76 * k0; let act = 0, tip = 0;
   if (!s.calm && !art.micro && !art.medicine && s.hero.name !== "lungs") s.events.forEach((e, n) => { if (!e.frame) { const b = bump((t - e.t) / 0.55); act += 0.055 * b; tip += (n % 2 ? 1 : -1) * 0.035 * b; } });
-  K.subject(s.hero.name, t, g.x + fx * g.w * g.z, g.y + fy * g.h * g.z, R * k * (1 + act) * (s.form || art.micro ? 1 : size), { a: s.form || art.micro ? a : clamp(size * 1.5), rot: tip * tl, id: "hero", scene: s.scene });
+  if (s.L.tilt && !art.micro && !art.medicine && s.hero.name !== "lungs") tip += 0.13 * (pr(t, s.L.tilt[0], 1.1) - pr(t, Math.min(s.L.tilt[1], s.hide - 1), 0.9));   // a warning is acted out calmly
+  K.subject(s.hero.name, t, g.x + fx * g.w * g.z, g.y + fy * g.h * g.z, R * k * (1 + act) * (s.form || art.micro ? 1 : size), { a: s.form || art.micro ? a : clamp(size * 3), rot: tip * tl, id: "hero", scene: s.scene });
 }
 function content(s, g, t, vis, heroA, size) {
   const art = s.hero && K.ART[s.hero.name];
@@ -153,6 +154,15 @@ function content(s, g, t, vis, heroA, size) {
     if (vis > 0.004) { if (s.L.stackIn) at(g.x, g.y, g.z, 0, () => K.drawStack(s.L, t, s, vis)); else K.drawStack(s.L, t, s, vis); }
     K.cur = null;
   };
+}
+/* the bead: a picture shrinks into it, it travels with the carrier, and the next picture grows out of it. Never beside a medicine */
+function bead(t, g, halo) {
+  for (const j of joins) {
+    if (j.same || j.a.form || j.b.form) continue;
+    const k = Math.min(pr(t, j.out1 - (j.a.hero ? 0.16 : 0.1), j.a.hero ? 0.16 : 0.13), 1 - pr(t, Math.max(j.in0 + (j.b.hero ? 0.04 : -0.03), j.b.L.wait ?? -9), j.b.hero ? 0.17 : 0.13)); if (k <= 0.004) continue;
+    const q = sm((t - j.m0) / (j.m1 - j.m0)), at0 = s => (s.hero ? [s.hero.fx || 0, s.hero.fy || 0] : [0, 0]), [ax, ay] = at0(j.a), [bx, by] = at0(j.b), x = g.x + lerp(ax, bx, q) * g.w * g.z, y = g.y + lerp(ay, by, q) * g.h * g.z, r = k * Math.min(g.w, g.h) * g.z * 0.058;   // it grows and shrinks, always solid and on top, so nothing shows through it
+    if (halo) { circ(x, y, r * (1.7 + 0.25 * cyc(t, 1.1))); fill(C.mint, 0.26); } else { K.ball(x, y, r, C.mint, "#4d9c93"); K.log({ k: "bead", id: "bead", a: 1, x: x - r, y: y - r, w: 2 * r, h: 2 * r }); }
+  }
 }
 function drawNotes(t) {
   for (const n of notes) {
@@ -166,7 +176,7 @@ function drawNotes(t) {
 
 /* ---------- captions: white capitals, dark outline and soft shadow, no box, spoken word in yellow */
 function layCard(c) {
-  const wide = K.W > K.H, words = c.words.map(w => w.w.toUpperCase()), max = wide ? 1240 : 840, len = words.join(" ").length, sizes = wide ? [52, 48, 44] : [52, 48, 44], size = wide ? (len <= 44 ? 52 : 46) : len <= 26 ? sizes[0] : len <= 40 ? sizes[1] : sizes[2];
+  const wide = K.W > K.H, words = c.words.map(w => w.w.toUpperCase()), max = wide ? 1240 : 840, len = words.join(" ").length, sizes = wide ? [52, 48, 44] : [52, 48, 44], size = wide ? Math.max(44, Math.min(52, Math.floor(52 * max / K.textW(words.join(" "), 52, 900)))) : len <= 26 ? sizes[0] : len <= 40 ? sizes[1] : sizes[2];
   const tw = x => K.textW(x, size, 900), sp = tw(" "), wid = (a, b) => words.slice(a, b).reduce((s, x) => s + tw(x), 0) + sp * Math.max(0, b - a - 1);
   let cut = 0; if (!wide && wid(0, words.length) > max) for (let i = 1, best = 1e9; i < words.length; i++) { const m = Math.max(wid(0, i), wid(i, words.length)); if (m < best) { best = m; cut = i; } }   // the most even two rows
   const all = words.map((_, n) => n), rows = cut ? [all.slice(0, cut), all.slice(cut)] : [all];
@@ -213,7 +223,7 @@ K.renderAt = (t, o = {}) => {
   K.drawBackdrop(t, cam, cam.rooms, g.cur.L.dim || 0);
   body_(g, t);
   const rest = live.map(([s, tt, v, h, z]) => content(s, g, tt, v, h, z));
-  ring(g, t); rest.forEach(f => f());
+  ring(g, t); bead(t, g, true); rest.forEach(f => f()); bead(t, g, false);
   drawNotes(t);
   if (!ctx.dry) { const lw = W > H ? 190 : 230, lh = lw * logo.height / logo.width, lx = W > H ? 60 : (W - lw) / 2, ly = W > H ? 40 : 118; A(0.92, () => { ctx.imageSmoothingQuality = "high"; ctx.drawImage(logo, lx, ly, lw, lh); }); }
   K.log({ k: "logo", id: "logo", a: 0.92, x: W > H ? 60 : (W - 230) / 2, y: W > H ? 40 : 118, w: W > H ? 190 : 230, h: W > H ? 42 : 51 });

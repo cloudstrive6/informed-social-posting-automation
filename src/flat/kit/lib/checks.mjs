@@ -22,7 +22,7 @@ export const CHECKS = {
   "limits": "a scene's limits are fully bright whenever its picture or words show", "advice": "the advice line is fully bright for at least 3.5 s, with a calm, moving picture",
   "under-label": "no picture, window or backdrop object is ever behind text that isn't printed on it", "caption-clear": "captions stay clear of every object, label and limit",
   "even-fade": "joined parts (a label with its box or line) fade together", "pop": "nothing appears, disappears or jumps in one frame", "blink": "nothing shows for only a moment",
-  "empty": "the carrier is always solid and on screen, and its picture is never missing for over 0.8 s", "change": "something useful changes at least every 3 s, and new content arrives at least every 6.5 s",
+  "empty": "the carrier is always solid and on screen, it always holds a picture, words or the bead (except beside a medicine), and nothing is missing for over 0.8 s", "change": "something useful changes at least every 3 s, and new content arrives at least every 6.5 s",
   "molecule": "molecules are correct, one size and have no glow", "countable": "the edge always cuts into every set of cells and every backdrop object", "joined": "lines end on their own object, which is already clear",
   "text-source": "every word drawn comes from that shot, its limits or the fixed labels", "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine never moves, and only shows in its listed form",
@@ -64,6 +64,7 @@ export class DrawChecks {
       if (car && r.role === "limit" && hitsCarrier(r, car)) bad("under-label", "the limits: the window is behind them");
       for (const o of objs) if (o.a > 0.02 && o.hull.some(c => touches(r, c, -1))) bad("under-label", `${name(r)}: ${o.kind} is behind it`);
       for (const d of docks) if (d.a > 0.02 && touches(r, d.c, -2)) bad("under-label", `${name(r)}: ${d.id} is behind it`);
+      for (const b of by("bead")) if (r.a > 0.25 && b.w > 10 && boxes(r, b, -1)) bad("under-label", `${name(r)}: the bead touches it`);
       for (const b of by("block")) if (b.a > 0.02 && boxes(r, b, -1)) bad("under-label", `${name(r)}: ${b.id} is behind it`);
       for (const b of bgs) if (b.a > 0.12 && !r.on && b.hull.some(c => touches(r, c, -4))) bad("under-label", `${name(r)}: backdrop ${b.kind} is behind it`);
     }
@@ -110,6 +111,7 @@ export class DrawChecks {
     const on = car ? Math.max(0, Math.min(W, car.x + car.w) - Math.max(0, car.x)) * Math.max(0, Math.min(H, car.y + car.h) - Math.max(0, car.y)) / (W * H) : 0;
     if (!car || car.a < 0.99 || on < 0.045) bad("empty", "the carrier is missing, faded or too small");
     const filled = rec.some(r => r.sh !== undefined && ["text", "obj", "dock", "bar", "tag"].includes(r.k) && r.a > 0.3); this.hollow = filled ? 0 : this.hollow + 1; if (this.hollow === 49) bad("empty", "no picture or words for over 0.8 s");
+    const inside = rec.some(r => (r.k === "bead" && r.w > 14) || (r.sh !== undefined && ["text", "obj", "dock", "bar", "tag", "block"].includes(r.k) && r.a > 0.12)); this.bare = inside || this.nearMedicine(i) ? 0 : (this.bare || 0) + 1; if (this.bare === 4) bad("empty", "the carrier has no picture, words or bead");
     for (const r of rec) {
       if (r.k === "state") { const k = `${r.sh}|${r.id}`; if (this.states.has(k) && this.states.get(k) !== r.v) this.changes.push([i, "content"]); this.states.set(k, r.v); }
       if (["text", "obj", "tag", "dock", "bar"].includes(r.k) && r.role !== "limit" && r.a >= 0.5) { const k = r.id === "hero" ? `h|${r.sh}|${r.kind}` : `${r.sh}|${base(r.id)}`; if (!this.spans.has(k)) { this.spans.set(k, i); if (i) this.changes.push([i, "content"]); } }
@@ -147,7 +149,7 @@ export class DrawChecks {
       const shot = plan.shots[o.sh === "loop" ? 0 : o.sh];
       if (BANNED.test(o.kind) || (!CAT.subjects[o.kind] && !(o.medicine && shot?.form === o.kind))) bad("banned", `${String(o.kind).slice(0, 20)} isn't an allowed picture`);
       if (o.medicine) { if (!shot || shot.form !== o.kind || !MEDS.some(m => m.forms[o.kind])) bad("medicine-still", "a medicine form that isn't in the list"); const p = this.prevMed; if (p && p.i === i - 1 && p.sh === o.sh && Math.abs(p.pose[0] - o.pose[0]) + Math.abs(p.pose[1] - o.pose[1]) + 100 * Math.abs(p.pose[2] - o.pose[2]) + 100 * Math.abs(p.pose[3] - o.pose[3]) > 0.05) bad("medicine-still", "a medicine moves"); this.prevMed = { i, pose: o.pose, sh: o.sh }; }
-      if (o.a >= 0.97 && o.hull.some(([x, y, r]) => x - r < -6 || x + r > W + 6 || y - r < -6 || y + r > H + 6)) bad("in-frame", `${o.kind} is cut off`);
+      if (o.a >= 0.97 && !o.micro && o.hull.some(([x, y, r]) => x - r < -6 || x + r > W + 6 || y - r < -6 || y + r > H + 6)) bad("in-frame", `${o.kind} is cut off`);
     }
     for (const b of bgs) { if (BANNED.test(b.kind) || !(ALLOWED_BG.has(b.kind) || (b.still && b.kind === plan.backdropForm))) bad("banned", `backdrop ${String(b.kind).slice(0, 20)} isn't allowed`); if (b.a > 0.7) bad("banned", "a backdrop object is too strong"); if (b.still) { const p = this.bgMed?.get(b.id); if (p && Math.hypot(p[0] - b.x, p[1] - b.y) > 0.05) bad("medicine-still", "the backdrop medicine moves"); (this.bgMed ||= new Map()).set(b.id, [b.x, b.y]); } }
     const pair = by("pair"); if (pair.length) { if (pair.length !== 2 || ["a", "y", "size", "r"].some(k => Math.abs(pair[0][k] - pair[1][k]) > (k === "a" ? 0.01 : 0.6))) bad("equal-pair", "the two sides aren't equal"); }
@@ -169,6 +171,8 @@ export class DrawChecks {
       if (B.length !== A.length) bad("loop", "something extra is on the last frame");
     }
   }
+  /** changes beside a medicine have no bead, because it could look like a pill */
+  nearMedicine(i) { return this.info.joins.some((j, n) => i / 60 > j.out0 - 0.1 && i / 60 < j.in1 + 0.1 && [n, (n + 1) % this.plan.shots.length].some(q => this.plan.shots[q].form)); }
   endRun(k, run, i) { if (run.start > 0 && run.max > 0.3 && run.last - run.start + 1 < 10 && i < this.plan.N) this.bad("blink", `${k.split("|").slice(0, 2).join(" ")}: shows for only ${run.last - run.start + 1} frames`, run.start); }
   finish() {
     const { plan } = this, N = plan.N;
