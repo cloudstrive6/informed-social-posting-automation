@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./config.js";
+import { listDirs } from "./fsx.js";
 import type { ContentItem, PostTarget } from "./items.js";
 
 export const FLAT_SPACE = "flat-space";
@@ -38,20 +39,40 @@ export function validRef(i: Ref): boolean {
 
 /** What the last run saved about one post. */
 export type PostRecord = { claim: string; at: string }
-  & Pick<PostTarget, "status" | "slot" | "remote_id" | "url" | "error" | "published_at" | "private_at">;
+  & Pick<PostTarget, "status" | "slot" | "remote_id" | "url" | "error" | "published_at" | "private_at" | "label">;
 
 // paths inside the repo
-const dirOf = (i: Ref) => `data/ops/flat-space/${refOf(i)}`;
+const RECORDS = "data/ops/flat-space";
+const dirOf = (i: Ref) => `${RECORDS}/${refOf(i)}`;
 export const itemFile = (i: Ref) => `data/queue/${refOf(i)}.json`;
 export const recordFile = (i: Ref, platform: string) => `${dirOf(i)}/${platform}.json`;
 export const pullFile = (i: Ref) => `${dirOf(i)}/pulled.json`;
 
 export const isPulled = (i: Ref) => validRef(i) && existsSync(join(ROOT, pullFile(i)));
 
-const PLATFORMS = ["youtube", "instagram", "tiktok", "facebook"];
+/** Every item with saved records or a pull, whatever has happened to its queue file. */
+export const savedRefs = (): Ref[] =>
+  listDirs(join(ROOT, RECORDS)).flatMap(date => listDirs(join(ROOT, RECORDS, date)).map(id => ({ date, id }))).filter(validRef);
+export const PLATFORMS = ["youtube", "instagram", "tiktok", "facebook"];
+/** At least one post was claimed, so it's certainly flat-space. A pull alone doesn't show that. */
+export const hasRecords = (i: Ref) => validRef(i) && PLATFORMS.some(p => existsSync(join(ROOT, recordFile(i, p))));
 const SAVED = ["sending", "unclear", "scheduled", "published", "held"];
 
-/** Put the saved records on top of an item just read from its JSON. A record that can't be read counts as unclear. */
+/** A JSON object, or undefined if the text is missing, damaged or something else. Never throws. */
+export function parseObject(text: string | undefined): Record<string, any> | undefined {
+  try { const x = JSON.parse(text ?? ""); return x && typeof x === "object" && !Array.isArray(x) ? x : undefined; } catch { return undefined; }
+}
+
+/** The saved record of one post in the working folder, or undefined if there's none. One that can't be read is unclear. */
+export function readRecord(i: Ref, platform: string): Partial<PostRecord> & { status: PostTarget["status"] } | undefined {
+  const file = join(ROOT, recordFile(i, platform));
+  if (!validRef(i) || !PLATFORMS.includes(platform) || !existsSync(file)) return undefined;
+  let r: Partial<PostRecord> | undefined;
+  try { r = parseObject(readFileSync(file, "utf8")); } catch { /* unclear */ }
+  return { ...r, status: SAVED.includes(r?.status ?? "") ? r!.status! : "unclear" };
+}
+
+/** Put the saved records on top of an item just read from its JSON. */
 export function applyRecords(item: ContentItem): ContentItem {
   if (!isFlat(item)) return item;
   // a damaged flat-space item can't post, and it mustn't stop the other items either
@@ -60,13 +81,10 @@ export function applyRecords(item: ContentItem): ContentItem {
   if (!validRef(item)) return item;
   if (isPulled(item)) item.status = "held";
   for (const p of item.posts) {
-    if (!PLATFORMS.includes(p.platform)) continue;
-    const file = join(ROOT, recordFile(item, p.platform));
-    if (!existsSync(file)) continue;
-    let r: Partial<PostRecord> = {};
-    try { r = JSON.parse(readFileSync(file, "utf8")) ?? {}; } catch { /* unclear, below */ }
+    const r = readRecord(item, p.platform);
+    if (!r) continue;
     const { claim, at, ...saved } = r;
-    Object.assign(p, saved, { status: SAVED.includes(saved.status!) ? saved.status : "unclear" });
+    Object.assign(p, saved);
   }
   return item;
 }

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { config, DATA, ScheduleKey } from "./config.js";
-import { applyRecords } from "./flat.js";
+import { applyRecords, isFlat } from "./flat.js";
 import { listDirs, readJson, writeJson } from "./fsx.js";
 import type { Carousel, FactCheck, PlannedPiece, Script, SocialCopy, ThumbConcept } from "./schemas.js";
 import { slotTime } from "./time.js";
@@ -19,6 +19,8 @@ export interface PostTarget {
   first_comment_id?: string;
   /** flat-space: when a pulled YouTube video was made private */
   private_at?: string;
+  /** flat-space, Instagram only: what reading its AI label back showed. Missing here = not answered yet. */
+  label?: "yes" | "missing" | "unconfirmed";
 }
 
 /** Per-post fields logged by the publisher and kept in analytics rows (growth strategy step 0). */
@@ -67,14 +69,34 @@ export const queueDir = (date: string) => join(DATA, "queue", date);
 export const itemPath = (date: string, id: string) => join(queueDir(date), `${id}.json`);
 export const saveItem = (item: ContentItem) => writeJson(itemPath(item.date, item.id), item);
 
-export function loadItems(dates?: string[]): ContentItem[] {
+/** Has what the publisher needs to handle it. A damaged flat-space item counts if it says which item it is, so it can still be held. */
+const usable = (i: any): boolean => {
+  const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
+  if (!object(i) || typeof i.id !== "string" || typeof i.date !== "string") return false;
+  return isFlat(i) || (object(i.package) && object(i.plan) && object(i.media)
+    && Array.isArray(i.posts) && i.posts.every((p: any) => object(p) && typeof p.slot === "string"));
+};
+
+/**
+ * `bad` collects the files that can't be read or used, and skips them, so one damaged file can't stop the others. The
+ * publisher tells the owner about each one. Without `bad`, a file that can't be read throws.
+ */
+export function loadItems(dates?: string[], bad?: string[]): ContentItem[] {
   const ds = dates ?? listDirs(join(DATA, "queue"));
   const out: ContentItem[] = [];
   for (const d of ds) {
     const dir = queueDir(d);
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)) {
-      if (f.endsWith(".json") && f !== "plan.json") out.push(applyRecords(readJson<ContentItem>(join(dir, f))));
+      if (!f.endsWith(".json") || f === "plan.json") continue;
+      try {
+        const item = applyRecords(readJson<ContentItem>(join(dir, f)));
+        if (bad && !usable(item)) bad.push(`${d}/${f}`);
+        else out.push(item);
+      } catch (e) {
+        if (!bad) throw e;
+        bad.push(`${d}/${f}`);
+      }
     }
   }
   return out;

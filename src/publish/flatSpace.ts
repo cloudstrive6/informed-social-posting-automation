@@ -7,7 +7,9 @@
  * 2. Send exactly what was approved: the text from buildPost, and the bytes whose hash was just checked.
  * 3. One time for every platform. YouTube is uploaded early and scheduled. Spacing may move the item only before
  *    anything is sent. A post more than 6 hours late is never sent.
- * 4. A pull is for good. It makes the YouTube video private and holds every post that hasn't gone out.
+ * 4. A pull is for good. It makes the YouTube video private and holds every post that hasn't gone out. It works from the
+ *    saved records, so a missing or damaged queue file can't stop it.
+ * 5. If Instagram's AI label is known to be missing, no other platform can be claimed.
  *
  * State goes straight to main (pushMain.ts) as one record per post (lib/flat.ts). Tested in scripts/flat-release-selftest.ts.
  */
@@ -15,9 +17,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { config, DATA, env, ROOT } from "../lib/config.js";
-import { FLAT_SPACE, isFlat, isPulled, itemFile, pullFile, recordFile, refOf, validRef, type PostRecord } from "../lib/flat.js";
-import { listDirs, readJson, writeJson, writeText } from "../lib/fsx.js";
-import { http } from "../lib/http.js";
+import { FLAT_SPACE, isFlat, isPulled, itemFile, parseObject, PLATFORMS, pullFile, readRecord, recordFile, refOf, savedRefs, validRef, type PostRecord } from "../lib/flat.js";
+import { listDirs, writeJson, writeText } from "../lib/fsx.js";
+import { http, sleep } from "../lib/http.js";
 import { loadItems, type ContentItem, type PostTarget } from "../lib/items.js";
 import { log } from "../lib/log.js";
 import { formatApproved, isPaused, pauseDamaged } from "../lib/pause.js";
@@ -28,7 +30,7 @@ import { facebookReelOnce, instagramAiLabel, instagramReelOnce } from "./meta.js
 import { addToPlaylists } from "./playlists.js";
 import { postForMeEnabled, tiktokAccount, tiktokOnce } from "./postforme.js";
 import { pushToMain, type Change, type Read } from "./pushMain.js";
-import { buildPost, lengthProblems, postKey, releaseProblems, sha256, slotProblems, stableJson } from "./release.js";
+import { buildPost, coverProblems, lengthProblems, postKey, releaseProblems, sha256, slotProblems, stableJson } from "./release.js";
 import { coverUrl, mediaFile, releaseAssetUrl } from "./storage.js";
 import { makePrivate, setThumbnail, uploadOnce, videoStatus, youtubeToken } from "./youtube.js";
 
@@ -37,40 +39,44 @@ const MAX_LATE = 6 * 60 * MIN;
 /** replaced in the tests */
 export const flatDeps = { push: pushToMain, duration: probeDuration, notify, now: () => Date.now() };
 
-/** Items from the last 30 days on: flat-space ones can be scheduled days ahead, and pulled long after they post. */
-export const recentItems = () => {
+/**
+ * Items from the last 30 days on: flat-space ones can be scheduled days ahead, and pulled long after they post. Files
+ * that can't be used are skipped, and added to `bad`.
+ */
+export const recentItems = (bad: string[] = []) => {
   const from = addDays(localDate(config.audience.timezone), -30);
-  return loadItems(listDirs(join(DATA, "queue")).filter(d => d >= from));
+  return loadItems(listDirs(join(DATA, "queue")).filter(d => d >= from), bad);
 };
 
-/** Something went out, is booked, or may have gone out. */
-const started = (i: ContentItem) => i.posts.some(p => ["sending", "unclear", "scheduled", "published"].includes(p.status));
+/** It went out, is booked, or may have gone out. */
+const OUT: string[] = ["sending", "unclear", "scheduled", "published"];
+const started = (i: ContentItem) => i.posts.some(p => OUT.includes(p.status));
 const iso = (t = flatDeps.now()) => new Date(t).toISOString();
 const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
-const esc = (t: string) => t.replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
+const esc = (t: string) => String(t).replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
 
 // ---------- owner alerts ----------
 
 const SEEN = join(DATA, "ops", "flat-alerts.json");
-const seen = (): Record<string, string> => { try { return readJson(SEEN, {}); } catch { return {}; } };
+const seen = (): Record<string, string> => parseObject(readLocal("data/ops/flat-alerts.json")) ?? {}; // damaged = start again
 const within = (key: string, ms: number) => { const t = seen()[key]; return !!t && flatDeps.now() - Date.parse(t) < ms; };
 function mark(key: string) {
   const s = { ...seen(), [key]: iso() };
   for (const [k, t] of Object.entries(s)) if (!(flatDeps.now() - Date.parse(t) < 60 * 24 * 60 * MIN)) delete s[k];
-  writeJson(SEEN, s);
+  try { writeJson(SEEN, s); } catch (e) { log.error(`alerts file: ${(e as Error).message}`); } // must never stop a pull
 }
 
 /** Tell the owner once, or again after `again` ms. It only counts as told when Telegram accepted the message. */
-export async function alertOwner(key: string, text: string, again = Infinity) {
+export async function alertOwner(key: string, text: string, again = Infinity, icon = "🚨") {
   if (within(key, again)) return;
   log.error(text);
-  if (await flatDeps.notify(`🚨 <b>Flat space</b>\n${esc(text)}`)) mark(key);
+  if (await flatDeps.notify(`${icon} <b>Flat space</b>\n${esc(text)}`)) mark(key);
 }
 
 // ---------- saving to main ----------
 
 /** Change the item's JSON as it is on main. */
-function editItem(read: Read, item: ContentItem, edit: (i: ContentItem) => void): Record<string, string> {
+function editItem(read: Read, item: { date: string; id: string }, edit: (i: ContentItem) => void): Record<string, string> {
   const text = read(itemFile(item));
   if (text === undefined) throw new Error(`${itemFile(item)} isn't on main`);
   const it = JSON.parse(text) as ContentItem;
@@ -78,19 +84,25 @@ function editItem(read: Read, item: ContentItem, edit: (i: ContentItem) => void)
   return { [itemFile(item)]: json(it) };
 }
 /** The same after something happened: the record still has to be saved, even if the item's JSON can't be changed. */
-function tryEdit(read: Read, item: ContentItem, edit: (i: ContentItem) => void): Record<string, string> {
+function tryEdit(read: Read, item: { date: string; id: string }, edit: (i: ContentItem) => void): Record<string, string> {
   try { return editItem(read, item, edit); } catch (e) { log.warn(`${refOf(item)}: ${(e as Error).message}`); return {}; }
 }
-const readLocal: Read = path => (existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), "utf8") : undefined);
+function readLocal(path: string): string | undefined {
+  return existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), "utf8") : undefined;
+}
 
-/** Save something that already happened. If main can't be reached, leave it in the working folder for commit-data.sh. */
-async function save(message: string, change: Change) {
-  try { await flatDeps.push(message, change); }
+/**
+ * Save something that already happened. If main can't be reached, leave it in the working folder for commit-data.sh.
+ * Only for a change no other run can also be making, because that copy wins when it's merged. True = it's on main.
+ */
+async function save(message: string, change: Change): Promise<boolean> {
+  try { await flatDeps.push(message, change); return true; }
   catch (e) {
     log.error(`${message}: ${(e as Error).message}`);
     try { for (const [path, text] of Object.entries(change(readLocal))) writeText(join(ROOT, path), text); }
     catch (e2) { log.error(`${message}: ${(e2 as Error).message}`); }
-    await alertOwner(`save:${message}`, `${message}: couldn't save to main. The run will try again when it commits its data.`, 60 * MIN);
+    await alertOwner("save", `results can't be saved to main right now (first: ${message}). The run will try again when it commits its data.`, 12 * 60 * MIN);
+    return false;
   }
 }
 
@@ -104,12 +116,15 @@ function assertSame(onMain: ContentItem, item: ContentItem) {
 async function claimPost(item: ContentItem, p: PostTarget, claim: string) {
   const file = recordFile(item, p.platform), at = iso();
   await flatDeps.push(`bot - flat-space claim ${refOf(item)} ${p.platform}`, read => {
+    if (read(pullFile(item)) !== undefined) throw new Error("the item was pulled"); // first, even if our claim is already there
     const old = read(file);
     if (old !== undefined) {
-      if (JSON.parse(old).claim === claim) return {}; // our push worked, but we didn't get the reply
+      if (parseObject(old)?.claim === claim) return {}; // our push worked, but we didn't get the reply
       throw new Error("another run has already claimed this post");
     }
-    if (read(pullFile(item)) !== undefined) throw new Error("the item was pulled");
+    const ig = parseObject(read(recordFile(item, "instagram")));
+    if (ig?.label === "missing") throw new Error("Instagram doesn't show the AI label");
+    if (ig?.status === "published" && !ig.label && item.posts.find(x => x.platform === "instagram")?.status !== "published") throw new Error("another run posted to Instagram, and this one hasn't checked its label yet");
     const live = JSON.parse(read("config/channel.json") ?? "{}");
     if (stableJson([live.paused, live.flatSpace]) !== stableJson([config.paused, config.flatSpace])) throw new Error("the pause or approval settings are different on main");
     const files = editItem(read, item, it => {
@@ -126,7 +141,7 @@ async function claimPost(item: ContentItem, p: PostTarget, claim: string) {
 /** Save a post's result, unless another run owns the claim. */
 const saveResult = (item: ContentItem, p: PostTarget, claim: string) => save(`bot - flat-space result ${refOf(item)} ${p.platform}`, read => {
   const { status, slot, remote_id, url, error, published_at } = p;
-  const old = JSON.parse(read(recordFile(item, p.platform)) ?? "{}") as Partial<PostRecord>;
+  const old = parseObject(read(recordFile(item, p.platform))) ?? {};
   if (old.claim && old.claim !== claim) return {};
   const result = { status, remote_id, url, error, published_at };
   return {
@@ -139,16 +154,17 @@ const saveResult = (item: ContentItem, p: PostTarget, claim: string) => save(`bo
 async function markUnclear(item: ContentItem, p: PostTarget) {
   p.status = "unclear";
   p.error ??= "a run stopped after claiming this post, so it may or may not be out";
-  await save(`bot - flat-space unclear ${refOf(item)} ${p.platform}`, read => {
-    const text = read(recordFile(item, p.platform));
-    const old = JSON.parse(text ?? "{}") as Partial<PostRecord>;
+  // No local copy if this fails: commit-data.sh could put it over the result (and the id) of a run that was still
+  // sending. Nothing is lost, because the next cycle finds "sending" again.
+  await flatDeps.push(`bot - flat-space unclear ${refOf(item)} ${p.platform}`, read => {
+    const text = read(recordFile(item, p.platform)), old = parseObject(text) ?? {};
     if (text !== undefined && old.status !== "sending") return {}; // the run that claimed it has saved its result
     const result = { status: p.status, error: p.error };
     return {
       ...tryEdit(read, item, it => { Object.assign(it.posts.find(x => x.platform === p.platform)!, result); }),
       [recordFile(item, p.platform)]: json({ claim: "none", at: iso(), slot: p.slot, ...old, ...result }),
     };
-  });
+  }).catch(e => log.error(`unclear ${refOf(item)} ${p.platform}: ${(e as Error).message}`));
   await alertUnclear(item, p);
 }
 const alertUnclear = (item: ContentItem, p: PostTarget) => alertOwner(`unclear:${refOf(item)}:${p.platform}`,
@@ -201,9 +217,7 @@ async function approvedFiles(item: ContentItem): Promise<Files> {
   if (hashes.video !== item.release!.video && videoPath.startsWith(cache)) rmSync(videoPath);
   if (coverPath && hashes.cover !== item.release!.cover && coverPath.startsWith(cache)) rmSync(coverPath);
   const problems = [...releaseProblems(item, hashes), ...lengthProblems(item, await flatDeps.duration(videoPath))];
-  // the platforms would only refuse a bad cover after the claim
-  const coverMB = item.kind === "long" ? 2 : 8; // YouTube's and Instagram's limits
-  if (files.cover && (files.cover.length > coverMB * 1024 * 1024 || files.cover.readUIntBE(0, 3) !== 0xffd8ff)) problems.push(`the cover must be a JPEG of ${coverMB} MB or less`);
+  if (files.cover) problems.push(...coverProblems(item, files.cover));
   if (problems.length) throw new Error(problems.join("; "));
   return files;
 }
@@ -272,15 +286,23 @@ export async function sendFlat(item: ContentItem, p: PostTarget, items: ContentI
   try {
     if (!started(item)) await makeRoom(item, items);
     if (!due()) return false;
+    if (slotProblems(item).length) throw new Error(slotProblems(item).join("; "));
     const files = await approvedFiles(item);
     send = await prepare(item, p, files);
+    if (p.platform !== "instagram") await checkLabel(item);
+    if ((p.status as PostTarget["status"]) !== "pending") return false; // the label is missing, so this was just stopped
     p.status = "sending";
     await claimPost(item, p, claim);
   } catch (e) {
     p.status = "pending"; // nothing was sent
     mark(`wait:${key}`);
     const why = (e as Error).message.slice(0, 600);
-    await alertOwner(`blocked:${key}:${sha256(why).slice(0, 12)}`, `${refOf(item)} wasn't sent to ${p.platform} (nothing was posted): ${why}`, 12 * 60 * MIN);
+    // One alert for each cause, whichever of the item's platforms hits it first. Words with a digit and long words
+    // (commit, request and folder ids) change every time, so they don't count. At most 6 different causes in 12 hours,
+    // in case something else keeps changing.
+    const group = `blocked:${refOf(item)}:`, cause = `${group}${sha256(why.replace(/\S*\d\S*|\S{25,}/g, "#")).slice(0, 12)}`;
+    const told = Object.keys(seen()).filter(k => k.startsWith(group) && within(k, 12 * 60 * MIN));
+    if (told.length < 6) await alertOwner(cause, `${refOf(item)} is waiting, first on ${p.platform} (nothing was posted there; the publisher keeps trying): ${why}`, 12 * 60 * MIN);
     return false;
   }
 
@@ -299,6 +321,7 @@ export async function sendFlat(item: ContentItem, p: PostTarget, items: ContentI
   }
   p.remote_id = sent.id; p.url = sent.url;
   await saveResult(item, p, claim);
+  if (p.platform === "instagram") await checkLabel(item); // before anything else that could fail
   if ((p.status as PostTarget["status"]) === "unclear") await alertUnclear(item, p);
   else {
     log.info(`✓ ${refOf(item)} → ${postKey(p)} ${p.status} ${p.url ?? ""}`);
@@ -307,39 +330,86 @@ export async function sendFlat(item: ContentItem, p: PostTarget, items: ContentI
       { silent: true, buttons: [[{ text: "🛑 Pull it", callback_data: `pull:${refOf(item)}` }]] });
     if (p.platform === "youtube") await addToPlaylists(item, p.remote_id!, true).catch(e => log.warn(`playlists: ${(e as Error).message}`));
   }
-  if (p.platform === "instagram" && p.remote_id) await checkInstagramLabel(item, p);
   return true;
 }
 
-/** If Instagram doesn't show the AI label, stop the platforms that haven't been sent yet. */
-async function checkInstagramLabel(item: ContentItem, p: PostTarget) {
-  let labelled: boolean;
-  try { labelled = await instagramAiLabel(p.remote_id!); }
-  catch (e) {
-    await alertOwner(`label-read:${refOf(item)}`, `${refOf(item)}: couldn't check Instagram's AI label, so please check it (${p.url ?? p.remote_id}). ${(e as Error).message.slice(0, 200)}`);
-    return;
+// ---------- Instagram's AI label ----------
+
+/** Save the label result with everything else we know about the post, because main may still say "sending". */
+const saveLabel = (item: ContentItem, ig: PostTarget, label: PostTarget["label"]) => {
+  ig.label = label;
+  const { status, slot, remote_id, url, published_at } = ig, result = { status, remote_id, url, published_at, label };
+  return save(`bot - flat-space label ${refOf(item)}`, read => ({
+    ...tryEdit(read, item, it => { Object.assign(it.posts.find(x => x.platform === "instagram")!, result); }),
+    [recordFile(item, "instagram")]: json({ claim: "none", at: iso(), ...parseObject(read(recordFile(item, "instagram"))), slot, ...result }),
+  }));
+};
+
+/**
+ * Read Instagram's AI label back, until there's an answer. Runs right after it posts, before every other platform is
+ * sent, and then in later cycles (recheckLabel), so a stopped run can't skip it. The answer is saved in its record:
+ * - yes: nothing more to do.
+ * - missing: saved the first time it reads false or absent, so no other platform can be claimed. It's read again for
+ *   about a minute, in case Instagram is slow. Then the platforms not yet sent are held for good.
+ * - unconfirmed: this API version doesn't know the field, so it can't confirm the label.
+ * If it can't be read, there's no answer yet. The others can still post, because each sends its own label.
+ */
+async function checkLabel(item: ContentItem) {
+  const ig = item.posts.find(x => x.platform === "instagram");
+  if (ig?.status !== "published" || !ig.remote_id || ig.label === "yes" || ig.label === "unconfirmed") return;
+  const where = `${refOf(item)} (${ig.url ?? ig.remote_id})`;
+  for (let n = 0; n < 4 && (ig.label !== "missing" || item.posts.some(x => x.status === "pending")); n++) {
+    if (n) await sleep(20_000);
+    let labelled = false;
+    try { labelled = await instagramAiLabel(ig.remote_id); }
+    catch (e) {
+      if (ig.label === "missing") continue; // we already know it's missing
+      const why = (e as Error).message;
+      if (/nonexist\w* field|unknown field/i.test(why)) {
+        await saveLabel(item, ig, "unconfirmed");
+        await alertOwner(`label-read:${refOf(item)}:unknown`, `${where}: this Instagram API version can't confirm the AI label, and it may have ignored the label when posting. Please check the post in Instagram now, and add the label if it's missing. The other platforms send their own labels and still post.`);
+      } else await alertOwner(`label-read:${refOf(item)}`, `${where}: couldn't read Instagram's AI label yet, so please check the post in Instagram. The publisher keeps trying for 24 hours. The other platforms send their own labels and still post. ${why.slice(0, 200)}`);
+      return;
+    }
+    if (labelled) { await saveLabel(item, ig, "yes"); return; }
+    if (!ig.label) await saveLabel(item, ig, "missing");
   }
-  if (labelled) return;
-  const rest = item.posts.filter(x => x.status === "pending");
-  for (const x of rest) { x.status = "held"; x.error = "Instagram didn't show the AI label"; }
-  await save(`bot - flat-space stop ${refOf(item)}`, read => {
+  const rest = item.posts.filter(x => x.status === "pending"), error = "Instagram doesn't show the AI label";
+  for (const x of rest) { x.status = "held"; x.error = error; }
+  // No local copy if this fails: "missing" already blocks every claim, and the next cycle tries again.
+  if (rest.length) await flatDeps.push(`bot - flat-space stop ${refOf(item)}`, read => {
     const stop = rest.filter(x => read(recordFile(item, x.platform)) === undefined);
     if (!stop.length) return {};
     return {
-      ...tryEdit(read, item, it => { for (const x of it.posts) if (stop.some(s => s.platform === x.platform)) Object.assign(x, { status: "held", error: "Instagram didn't show the AI label" }); }),
-      ...Object.fromEntries(stop.map(x => [recordFile(item, x.platform), json({ claim: "none", at: iso(), status: "held", slot: x.slot, error: x.error })])),
+      ...tryEdit(read, item, it => { for (const x of it.posts) if (stop.some(s => s.platform === x.platform)) Object.assign(x, { status: "held", error }); }),
+      ...Object.fromEntries(stop.map(x => [recordFile(item, x.platform), json({ claim: "none", at: iso(), status: "held", slot: x.slot, error })])),
     };
-  });
-  await alertOwner(`label:${refOf(item)}`, `${refOf(item)}: Instagram doesn't show the AI label (${p.url ?? p.remote_id}). Stopped: ${rest.map(x => x.platform).join(", ") || "nothing left to stop"}. Please add the label in Instagram.`);
+  }).catch(e => log.error(`stop ${refOf(item)}: ${(e as Error).message}`));
+  await alertOwner(`label:${refOf(item)}`, `${where}: Instagram doesn't show the AI label, so the platforms not yet sent are stopped. Please add the label in Instagram.`);
+}
+
+/** In later cycles: every minute for 15 minutes after it posts, then every 15 minutes for 24 hours. */
+async function recheckLabel(item: ContentItem) {
+  const ig = item.posts.find(x => x.platform === "instagram");
+  if (ig && !ig.label) {
+    const age = flatDeps.now() - Date.parse(ig.published_at ?? ""), key = `label-try:${refOf(item)}`;
+    if (age > 24 * 60 * MIN || (age > 15 * MIN && within(key, 15 * MIN))) return;
+    if (age > 15 * MIN) mark(key);
+  }
+  await checkLabel(item);
 }
 
 // ---------- pulls ----------
 
+type Ref = { date: string; id: string };
+const pulledAt = (i: Ref) => Date.parse(parseObject(readLocal(pullFile(i)))?.at) || 0;
+
 /**
  * Pull an item for good. Any workflow can do this, even one without posting keys: the pull goes straight to main, where
- * every claim looks for it. The publisher makes YouTube private on its next cycle. False = not on main yet.
+ * every claim looks for it. The publisher makes YouTube private on its next cycle. It needs nothing from the queue file.
+ * False = not on main yet.
  */
-export async function pullItem(item: { date: string; id: string }, by: "owner" | "issue" | "command" | "check"): Promise<boolean> {
+export async function pullItem(item: Ref, by: "owner" | "issue" | "command" | "check"): Promise<boolean> {
   if (!validRef(item)) throw new Error("not a flat-space item");
   const file = pullFile(item), text = readLocal(file) ?? json({ at: iso(), by });
   writeText(join(ROOT, file), text); // stops this run too, and is the backup if the push fails
@@ -353,75 +423,145 @@ export async function pullItem(item: { date: string; id: string }, by: "owner" |
   }
 }
 
-/** Hold every post of a held or pulled item that hasn't gone out, and make its YouTube video private. Safe to repeat. */
-export async function enforcePull(item: ContentItem) {
+/** Hold every post of a held or pulled item that hasn't gone out, so its JSON says so too. Safe to repeat. */
+export async function holdPosts(item: ContentItem) {
   const unsent = (p: PostTarget) => ["pending", "failed", "skipped"].includes(p.status);
-  const onDisk = JSON.parse(readLocal(itemFile(item)) ?? "{}") as Partial<ContentItem>;
-  if (item.posts.some(unsent) || (isPulled(item) && onDisk.status !== "held")) {
-    for (const p of item.posts) if (unsent(p)) p.status = "held";
-    await save(`bot - flat-space hold ${refOf(item)}`, read => editItem(read, item, it => {
-      it.status = "held";
-      it.hold_reason ??= "Pulled";
-      for (const p of it.posts) if (unsent(p) && read(recordFile(item, p.platform)) === undefined) p.status = "held";
-    }));
-  }
-  const yt = item.posts.find(p => p.platform === "youtube");
-  if (!yt || yt.private_at || !isPulled(item)) return;
-  if (!yt.remote_id) {
-    if (["sending", "unclear"].includes(yt.status)) await alertOwner(`private:${refOf(item)}`, `${refOf(item)} is pulled, but its YouTube upload is unclear and has no id. If it's in YouTube Studio, please make it private.`, 60 * MIN);
-    return;
-  }
-  // every minute at first, then every 15 minutes, so a long outage can't use up YouTube's daily quota
-  const pulledAt = Date.parse(JSON.parse(readLocal(pullFile(item)) ?? "{}").at ?? "") || 0;
-  if (flatDeps.now() - pulledAt > 15 * MIN && within(`try-private:${refOf(item)}`, 15 * MIN)) return;
-  mark(`try-private:${refOf(item)}`);
-  try {
-    await makePrivate(yt.remote_id, true);
-    const st = await videoStatus(yt.remote_id); // undefined = YouTube no longer has it
-    if (st && (st.privacyStatus !== "private" || st.publishAt)) throw new Error(`YouTube still says ${st.privacyStatus}${st.publishAt ? `, going public at ${st.publishAt}` : ""}`);
-  } catch (e) {
-    await alertOwner(`private:${refOf(item)}`, `${refOf(item)} is pulled, but its YouTube video ${yt.remote_id} could NOT be made private. Please do it in YouTube Studio now. The publisher keeps trying. ${(e as Error).message.slice(0, 300)}`, 60 * MIN);
-    return;
-  }
-  const result = { status: "held" as const, private_at: iso() };
-  Object.assign(yt, result);
-  await save(`bot - flat-space private ${refOf(item)}`, read => ({
-    ...tryEdit(read, item, it => { Object.assign(it.posts.find(p => p.platform === "youtube")!, result); }),
-    [recordFile(item, "youtube")]: json({ claim: "none", at: iso(), slot: yt.slot, remote_id: yt.remote_id, url: yt.url, ...JSON.parse(read(recordFile(item, "youtube")) ?? "{}"), ...result }),
+  if (!item.posts.some(unsent) && (!isPulled(item) || parseObject(readLocal(itemFile(item)))?.status === "held")) return;
+  for (const p of item.posts) if (unsent(p)) p.status = "held";
+  await save(`bot - flat-space hold ${refOf(item)}`, read => tryEdit(read, item, it => {
+    it.status = "held";
+    it.hold_reason ??= isPulled(item) ? "Pulled" : "Held";
+    for (const p of it.posts) if (unsent(p) && read(recordFile(item, p.platform)) === undefined) p.status = "held";
   }));
-  await flatDeps.notify(`🛑 <b>Pulled</b>: ${esc(refOf(item))}\nIts YouTube video is private, and nothing else will post.`);
 }
 
-/** Every publisher cycle, before anything is sent: settle interrupted posts, enforce pulls, report blocked items. */
-export async function tidyFlat(items: ContentItem[]) {
-  for (const item of items) {
+/** Made private in this cycle. The working folder only shows it after the next git pull. */
+const madePrivate = new Set<string>();
+export const isPrivate = (i: Ref) => madePrivate.has(refOf(i)) || !!readRecord(i, "youtube")?.private_at;
+
+/**
+ * Make every pulled video private. Called twice each cycle. The first time, with no items, it uses only the saved
+ * records, so nothing wrong with the queue can stop it. The second time, after the queue is read, it also looks in the
+ * items, in case a record is damaged, and tells the owner about pulls that have no video to make private.
+ */
+export async function privatePulled(items?: ContentItem[]) {
+  if (!items) madePrivate.clear(); // a new cycle
+  for (const ref of savedRefs().filter(isPulled)) {
+    const name = refOf(ref);
     try {
-      if (!validRef(item) || !item.posts.length) {
-        await alertOwner(`bad:${refOf(item)}`, `${refOf(item)} can't post: its id, date or posts aren't valid.`);
-        continue;
+      if (isPrivate(ref)) continue;
+      const posts = (items ?? []).filter(i => refOf(i) === name).flatMap(i => i.posts).filter(p => p.platform === "youtube");
+      const yt: Partial<PostTarget> = { ...(posts.find(p => p.remote_id) ?? posts[0]), ...readRecord(ref, "youtube") };
+      if (yt.remote_id) await privateVideo(ref, yt);
+      else if (items && flatDeps.now() - pulledAt(ref) < 30 * 24 * 60 * MIN) {
+        if (yt.status && OUT.includes(yt.status)) await alertOwner(`noid:${name}`, `${name} is pulled, but its YouTube video has no id in our records. If it's in YouTube Studio, please make it private.${alsoOut(ref)}`);
+        else await alertOwner(`pulled:${name}`, `${name} is pulled. There's no record of a YouTube upload.${alsoOut(ref)}`, Infinity, "🛑");
+      }
+    } catch (e) {
+      await alertOwner(`tidy:${name}`, `${name} is pulled, but something went wrong, so please check YouTube Studio: ${(e as Error).message.slice(0, 300)}`, 12 * 60 * MIN);
+    }
+  }
+}
+
+/** Posts on the other platforms that a pull can't take back. */
+function alsoOut(ref: Ref): string {
+  const out = PLATFORMS.filter(x => x !== "youtube" && OUT.includes(readRecord(ref, x)?.status ?? ""));
+  return out.length ? ` Already out, or may be out: ${out.join(", ")}. Please remove those by hand.` : "";
+}
+
+async function privateVideo(ref: Ref, yt: Partial<PostTarget>) {
+  const name = refOf(ref), id = yt.remote_id!, age = flatDeps.now() - pulledAt(ref);
+  // every minute at first, then every 15 minutes, so a long outage can't use up YouTube's daily quota
+  if (within(`try-private:${name}`, within(`gone:${name}`, 30 * MIN) ? 5 * MIN : age > 15 * MIN ? 15 * MIN : MIN / 2)) return; // half a minute: once each cycle
+  mark(`try-private:${name}`);
+  let gone = false;
+  try {
+    // always try this first: YouTube may wrongly list nothing for a video that's still booked
+    await makePrivate(id, true).catch(e => { if (!/^HTTP 404 /.test((e as Error).message)) throw e; gone = true; });
+    const st = await videoStatus(id); // undefined = not listed
+    if (st && (st.privacyStatus !== "private" || st.publishAt)) throw new Error(`YouTube still says ${st.privacyStatus}${st.publishAt ? `, going public at ${st.publishAt}` : ""}`);
+    if (st) gone = false;
+  } catch (e) {
+    await alertOwner(`private:${name}`, `${name} is pulled, but its YouTube video ${id} could NOT be made private. Please do it in YouTube Studio now. The publisher keeps trying. ${(e as Error).message.slice(0, 300)}`, (age < 3 * 60 * MIN ? 1 : 12) * 60 * MIN);
+    return;
+  }
+  if (gone) {
+    // not found and not listed: the owner may have deleted it, but a new upload can also look like this for a while
+    if (!seen()[`gone:${name}`]) mark(`gone:${name}`);
+    if (within(`gone:${name}`, 30 * MIN)) return;
+  }
+  madePrivate.add(name);
+  const result = { status: "held" as const, private_at: iso() };
+  const saved = await save(`bot - flat-space private ${name}`, read => ({
+    ...tryEdit(read, ref, it => { Object.assign(it.posts.find(p => p.platform === "youtube")!, result); }),
+    ...(read(pullFile(ref)) === undefined ? { [pullFile(ref)]: readLocal(pullFile(ref)) ?? json({ at: iso(), by: "check" }) } : {}),
+    // a record that can't be read is replaced, or this would run again every cycle
+    [recordFile(ref, "youtube")]: json({ claim: "none", at: iso(), slot: yt.slot, remote_id: id, url: yt.url, ...parseObject(read(recordFile(ref, "youtube"))), ...result }),
+  }));
+  await flatDeps.notify(`🛑 <b>Pulled</b>: ${esc(name)}\nIts YouTube video ${gone ? "is no longer on YouTube" : "is private"}. ${saved ? "No other post can start." : "The pull isn't on main yet, so another post could still start."}${esc(alsoOut(ref))}`);
+}
+
+/**
+ * A booked video whose queue file is missing, empty or damaged. Nothing shows whether it was held (deleting the file is
+ * a natural way to cancel a post), so it's pulled, unless main still has a readable copy of the item.
+ */
+async function pullLost(ref: Ref) {
+  let lost = true;
+  try {
+    await flatDeps.push(`bot - flat-space check ${refOf(ref)}`, read => {
+      const i = parseObject(read(itemFile(ref)));
+      lost = !(i && isFlat(i) && i.id === ref.id && i.date === ref.date);
+      return {};
+    });
+  } catch (e) { log.error(`${refOf(ref)}: ${(e as Error).message}`); } // main can't be reached: go by our own copy
+  if (!lost) return;
+  await pullItem(ref, "check"); // before the message, in case that fails
+  await alertOwner(`stop:${refOf(ref)}`, `${refOf(ref)} is being pulled because its queue file is missing or damaged, and its YouTube video hasn't gone out yet.`);
+}
+
+/** Every publisher cycle, before anything is sent: enforce holds and pulls, settle interrupted posts, report blocked items. */
+export async function tidyFlat(items: ContentItem[]) {
+  // YouTube was sent, and its slot hasn't passed (or can't be read)
+  const waiting = (yt: Partial<PostTarget> | undefined) =>
+    !!yt?.status && !yt.private_at && ["sending", "scheduled", "unclear"].includes(yt.status) && !(Date.parse(yt.slot ?? "") <= flatDeps.now());
+  for (const item of items) {
+    const name = refOf(item);
+    try {
+      if (!validRef(item)) { await alertOwner(`bad:${name}`, `${name} can't post: its id or date isn't valid.`); continue; }
+      // the records still count if their posts were removed from the item
+      const yt: Partial<PostTarget> = { ...item.posts.find(p => p.platform === "youtube"), ...readRecord(item, "youtube") };
+      const booked = waiting(yt) && !!yt.remote_id;
+      // Pull it if it's held after something went out. Also pull it if YouTube is booked and the owner pauses the format
+      // or a check is no longer a PASS. Any other problem only blocks it: a later code change must not pull what's booked.
+      const paused = !pauseDamaged() && !formatApproved(FLAT_SPACE);
+      const withdrawn = (["medical", "picture", "trust", "technical", "copy"] as const).some(c => item.release?.checks?.[c]?.result !== "PASS");
+      const wentOut = started(item) || PLATFORMS.some(x => OUT.includes(readRecord(item, x)?.status ?? ""));
+      const stop = item.status !== "ready" ? wentOut : booked && (paused || withdrawn);
+      if (stop && !isPulled(item)) {
+        await pullItem(item, "check"); // before the message, in case that fails
+        await alertOwner(`stop:${name}`, `${name} is being pulled because ${item.status !== "ready" ? "it's held" : paused ? "flat-space is paused" : "a check is no longer a PASS"}.`);
       }
       for (const p of item.posts) {
         if (p.status === "sending") await markUnclear(item, p);
         else if (p.status === "unclear") await alertUnclear(item, p); // only if the owner hasn't been told yet
       }
-      const yt = item.posts.find(p => p.platform === "youtube");
-      const booked = !!yt?.remote_id && ["scheduled", "unclear"].includes(yt.status) && Date.parse(yt.slot) > flatDeps.now();
-      // Pull it if it's held after something went out. Also pull it if YouTube is booked and the owner pauses the format
-      // or a check is no longer a PASS. Any other problem only blocks it: a later code change must not pull what's booked.
-      const paused = !pauseDamaged() && !formatApproved(FLAT_SPACE);
-      const withdrawn = (["medical", "picture", "trust", "technical", "copy"] as const).some(c => item.release?.checks?.[c]?.result !== "PASS");
-      const stop = item.status !== "ready" ? started(item) : booked && (paused || withdrawn);
-      if (stop && !isPulled(item)) {
-        await alertOwner(`stop:${refOf(item)}`, `${refOf(item)} is being pulled because ${item.status !== "ready" ? "it's held" : paused ? "flat-space is paused" : "a check is no longer a PASS"}.`);
-        await pullItem(item, "check");
-      }
-      if (item.status !== "ready" || isPulled(item)) { await enforcePull(item); continue; }
+      await recheckLabel(item);
+      if (!isPulled(item) && (!item.posts.length || !["ready", "held", "failed"].includes(item.status))) await alertOwner(`bad:${name}`, `${name} can't post: its posts or status are missing or damaged.${booked ? " Its YouTube video is still booked, so pull it if that's wrong." : ""}`);
+      if (item.status !== "ready" || isPulled(item)) { await holdPosts(item); continue; }
       const problems = releaseProblems(item);
-      if (problems.length && (booked || item.posts.some(p => p.status === "pending")) && formatApproved(FLAT_SPACE)) {
-        await alertOwner(`check:${refOf(item)}:${sha256(problems.join()).slice(0, 12)}`, `${refOf(item)} can't post${booked ? " anywhere else. Its YouTube video is still booked, so pull it if that's wrong" : ""}: ${problems.join("; ").slice(0, 1500)}`);
+      if (problems.length && (booked || !item.posts.length || item.posts.some(p => p.status === "pending")) && formatApproved(FLAT_SPACE)) {
+        await alertOwner(`check:${name}:${sha256(problems.join()).slice(0, 12)}`, `${name} can't post${booked ? " anywhere else. Its YouTube video is still booked, so pull it if that's wrong" : ""}: ${problems.join("; ").slice(0, 1500)}`);
       }
     } catch (e) {
-      await alertOwner(`tidy:${refOf(item)}`, `${refOf(item)}: ${(e as Error).message.slice(0, 500)}`, 60 * MIN);
+      await alertOwner(`tidy:${name}`, `${name}: ${(e as Error).message.slice(0, 500)}`, 12 * 60 * MIN);
     }
   }
+  for (const ref of savedRefs()) {
+    try {
+      if (!isPulled(ref) && waiting(readRecord(ref, "youtube")) && !items.some(i => refOf(i) === refOf(ref))) await pullLost(ref);
+    } catch (e) {
+      await alertOwner(`tidy:${refOf(ref)}`, `${refOf(ref)}: ${(e as Error).message.slice(0, 500)}`, 12 * 60 * MIN);
+    }
+  }
+  await privatePulled(items);
 }

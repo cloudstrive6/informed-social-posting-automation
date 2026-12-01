@@ -57,16 +57,22 @@ the planner and producer still make only carousels. The rules:
 - **Never post twice** (`src/publish/flatSpace.ts`): each post is claimed on `main` (`sending`) before anything is sent,
   with no retries after that. Any error means `unclear`. Never change `sending` or `unclear` back to `pending`. The
   records in `data/ops/flat-space/<date>/<id>/` win over the item's JSON, so never edit or delete them.
-- **One slot for every platform.** YouTube is uploaded early and scheduled. From the first post on, the slot can't move.
+- **Covers:** `npx tsx src/cli.ts release-cover <item.json> <cover.jpg>` (`publishCover` in `storage.ts`) puts a checked
+  Short's cover on the `media` branch. Use only that, never `gh api`: it checks the record and the bytes, never replaces
+  another file, and checks the public commit's name and dates before it's pushed.
+- **One slot for every platform**, within 28 days of the item's date. YouTube is uploaded early and scheduled. From the first post on, the slot can't move.
   `publish-now` can't post early. A post more than 6 hours late is never sent.
-- **Pulls are for good.** To pull an item, use the Telegram button, a `rejected` label, `unschedule_youtube`, or set its
-  `status` to `held`. Once something has gone out, a hold is a pull. Pausing the format, or changing a check from `PASS`,
-  also pulls an item whose YouTube video is still booked. Its YouTube video becomes private (never deleted) and nothing
-  else posts. To post it after all, make a new item with a new ID. The Editor-in-Chief, `approved` labels, Telegram
+- **Pulls are for good**, and work from the saved records even if the queue file is missing or damaged. To pull an item, use
+  the Telegram button, a `rejected` label, `unschedule_youtube`, or set its `status` to `held`. Wait for the message that
+  says its video is private. Don't delete its queue file: if its video is still booked, that pulls it too. Once something has gone out, a hold is a pull. Pausing the format, or changing a check from `PASS`,
+  also pulls an item whose YouTube video is still booked. Its YouTube video becomes private (never deleted), and no other
+  post can start. To post it after all, make a new item with a new ID. The Editor-in-Chief, `approved` labels, Telegram
   Approve and repair commands can't release or change a flat-space item, and the watchdog only reports on it.
-- **AI labels** go on all four platforms. If Instagram doesn't show its label, the platforms not yet sent are stopped.
+- **AI labels** go on all four platforms. Instagram's is read back before any other platform is sent, and again for 24
+  hours until there's an answer. If it's missing, that's saved first, and the platforms not yet sent are stopped for
+  good. If it can't be read, the owner is told, and the others still post with their own labels.
   A Short with a Facebook post must be 90 s or less, because Facebook's API for longer videos has no AI label.
-- Test: `npx tsx scripts/flat-release-selftest.ts` (about 10 minutes; a local git remote, every request faked).
+- Test: `npx tsx scripts/flat-release-selftest.ts` (20 to 40 minutes; a local git remote, every request faked).
 
 ## How things run
 - `daily.yml` (02:00 UTC + backups with a duplicate guard): plan → produce Shorts/carousel/long in parallel → finalize
@@ -100,7 +106,10 @@ the planner and producer still make only carousels. The rules:
   (post `status`, `slot`, `published_at`, `error`). Schedule is in New York time; NZ (owner) = NY + 17 h (NZDT).
 
 ## Gotchas
-- `data/` is committed by the bots; pull (`git pull --rebase`) before editing, and expect bot commits in between.
+- `data/` is committed by the bots; pull before editing, and expect bot commits in between. **The repo is public, so run
+  `export TZ=UTC0` before any git command, including `git pull --rebase`:** a rebase writes new committer dates, so
+  checking them earlier isn't enough. Just before every push, check `git log origin/main..HEAD --format='%an %ae %cn %ce %ad %cd' --date=iso`:
+  only public names and noreply emails, and every date ending in `+0000`.
 - Release assets are shared per day (`content-<date>`): file names must be item-unique (slides are `<id>-slide-NN.jpg`).
 - Chirp gets plain text (it spells out CAPS respellings); the pronunciation lexicon is for ElevenLabs/Chatterbox.
 - YouTube quota: ~6 uploads/day. Threads tokens last 60 days (renewed daily into B2 by `analytics.yml`).

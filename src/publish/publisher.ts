@@ -1,8 +1,8 @@
-import { appendFileSync, readdirSync, existsSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, existsSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { config, DATA, OUT } from "../lib/config.js";
 import { ContentItem, itemPath, loadItems, PostTarget, saveItem } from "../lib/items.js";
-import { isFlat, refOf, refuseFlat } from "../lib/flat.js";
+import { hasRecords, isFlat, parseObject, refOf, refuseFlat } from "../lib/flat.js";
 import { ensureDir, readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { isPaused } from "../lib/pause.js";
@@ -25,8 +25,8 @@ import { threadsCarousel, threadsText } from "./threads.js";
 import { makePublicNow, setThumbnail, uploadVideo } from "./youtube.js";
 import { addToPlaylists } from "./playlists.js";
 import { postMeta } from "../analytics/measure.js";
-import { alertOwner, recentItems, sendFlat, tidyFlat } from "./flatSpace.js";
-import { releaseProblems } from "./release.js";
+import { alertOwner, privatePulled, recentItems, sendFlat, tidyFlat } from "./flatSpace.js";
+import { releaseProblems, sha256 } from "./release.js";
 import { longDescription, refreshFunnel, rememberFunnel, shortDescription, watchNextFor } from "./funnel.js";
 
 const LOG = join(DATA, "published", "log.jsonl");
@@ -67,7 +67,7 @@ async function slideFiles(item: ContentItem): Promise<string[]> {
 const liveAt = (p: PostTarget) => new Date(Math.max(Date.parse(p.slot), Date.now()));
 
 /** Publish (or schedule) a single post. YouTube uses native scheduling (publishAt); others post at slot time. */
-async function publishOne(item: ContentItem, p: PostTarget) {
+export async function publishOne(item: ContentItem, p: PostTarget) { // exported for the tests
   refuseFlat(item, "the normal publisher"); // flat-space only goes through sendFlat
   item = { ...item, package: cleanDeep(item.package) }; // last guard: no mojibake or em/en dashes reach a platform (local copy, not saved)
   const s = item.package.social;
@@ -147,8 +147,14 @@ async function attemptFlat(item: ContentItem, p: PostTarget, items?: ContentItem
 
 /** Every cycle: pulls and interrupted posts first, then every flat-space post that's due. Never throws. */
 async function publishFlat() {
+  // before the queue is read, so nothing in it can stop a pull
+  await privatePulled().catch(e => log.error(`flat-space pulls: ${(e as Error).message}`));
   try {
-    const items = recentItems();
+    const bad: string[] = [], items = recentItems(bad);
+    for (const f of bad) {
+      const file = join(DATA, "queue", f);
+      await alertOwner(`file:${f}:${existsSync(file) ? sha256(readFileSync(file)).slice(0, 12) : ""}`, `data/queue/${f} can't be read or used, so nothing in it can post. Please fix it.`);
+    }
     const flat = items.filter(isFlat).sort((a, b) => String(a.posts?.[0]?.slot).localeCompare(String(b.posts?.[0]?.slot)));
     await tidyFlat(flat);
     for (const item of flat) {
@@ -159,7 +165,7 @@ async function publishFlat() {
     }
   } catch (e) {
     log.error(`flat-space: ${(e as Error).message}`);
-    await alertOwner("stopped", `the flat-space publisher stopped with an error: ${(e as Error).message.slice(0, 300)}`, 3600_000).catch(() => undefined);
+    await alertOwner("stopped", `the flat-space publisher stopped with an error: ${(e as Error).message.slice(0, 300)}`, 12 * 3600_000).catch(() => undefined);
   }
 }
 
@@ -174,7 +180,12 @@ export async function finalizeDay(date: string) {
   for (const id of ids) {
     const item = readJson<ContentItem>(join(dayOut, id, "item.json"));
     // this pipeline can't make flat-space items, or overwrite one (checked before any upload replaces its files)
-    if (isFlat(item) || [id, item.id].some(x => existsSync(itemPath(date, x)) && isFlat(readJson<ContentItem>(itemPath(date, x))))) {
+    const flatFile = (x: string) => { // one that can't be read might be flat-space, so it counts
+      if (!existsSync(itemPath(date, x))) return hasRecords({ date, id: x });
+      const there = parseObject(readFileSync(itemPath(date, x), "utf8"));
+      return !there || isFlat(there) || hasRecords({ date, id: x });
+    };
+    if (isFlat(item) || [id, item.id].some(flatFile)) {
       log.error(`${date}/${id} skipped: flat-space items don't come from this pipeline`);
       await notify(`🚨 <b>Flat space</b>\nDaily production tried to make or overwrite <code>${date}/${id}</code>. Nothing was changed.`);
       continue;
@@ -233,8 +244,8 @@ export async function finalizeDay(date: string) {
   await updateCraftNotes();
 
   // daily summary for the owner
-  const all = loadItems([date]);
-  const line = (i: ContentItem) => `${i.status === "ready" ? "🟢" : i.status === "held" ? "🟡" : "🔴"} ${i.kind} · ${(i.package.title ?? i.plan.working_title).replace(/[<>&]/g, "").slice(0, 80)}`;
+  const all = loadItems([date], []); // damaged files are skipped here, and the publisher reports them
+  const line = (i: ContentItem) => `${i.status === "ready" ? "🟢" : i.status === "held" ? "🟡" : "🔴"} ${i.kind} · ${String(i.package.title ?? i.plan.working_title ?? i.id).replace(/[<>&]/g, "").slice(0, 80)}`; // a damaged item may have no title
   await notify([
     `📦 <b>Daily production ${date}</b>`,
     `${all.filter(i => i.status === "ready").length} ready · ${all.filter(i => i.status === "held").length} held for review · ${all.filter(i => i.status === "failed").length} failed`,
@@ -246,7 +257,7 @@ export async function finalizeDay(date: string) {
   spaceOut();
 
   // YouTube supports native scheduling: upload now, it goes public exactly at the slot.
-  for (const item of loadItems([date])) {
+  for (const item of loadItems([date], [])) {
     if (item.status !== "ready" || isFlat(item) || isPaused(item)) continue;
     for (const p of item.posts) if (p.platform === "youtube" && p.status === "pending") await attempt(item, p);
   }
@@ -258,7 +269,7 @@ export async function finalizeDay(date: string) {
  */
 export async function publishNow(ref: string, platforms: string[]) {
   const [date, id] = ref.split("/");
-  const items = loadItems([date]);
+  const items = loadItems([date], []);
   const item = items.find(i => i.id === id) ?? items.find(i => !isFlat(i) && i.id.startsWith(`${id}-`)); // flat-space needs its full id
   if (!item) throw new Error(`item ${ref} not found in data/queue/${date}`);
   if (isFlat(item)) return publishFlatNow(item, platforms);
@@ -300,6 +311,7 @@ function lastPosted(items: ContentItem[]) {
     if (!["published", "scheduled", "sending", "unclear"].includes(p.status)) continue; // the last two may be out (flat-space)
     const t = Date.parse(p.status === "published" ? p.published_at ?? p.slot : p.slot);
     const k = `${p.platform}:${i.kind}`;
+    if (!Number.isFinite(t)) continue; // a damaged time can't switch the spacing off
     if (!last.has(k) || t > last.get(k)!) last.set(k, t);
   }
   return last;
@@ -311,7 +323,7 @@ function lastPosted(items: ContentItem[]) {
  */
 export function spaceOut() {
   const today = localDate(config.audience.timezone);
-  const items = loadItems([-3, -2, -1, 0, 1, 2].map(d => addDays(today, d)));
+  const items = loadItems([-3, -2, -1, 0, 1, 2].map(d => addDays(today, d)), []);
   const last = lastPosted(items);
   const earliest = Date.now() + 10 * 60_000;
   // flat-space items have their own spacing (makeRoom), because their slot is fixed once YouTube is scheduled
@@ -332,7 +344,7 @@ export async function publishDue() {
   await publishFlat();
   const today = localDate(config.audience.timezone);
   // a few days back so late human approvals still get published
-  const items = loadItems([-3, -2, -1, 0, 1].map(d => addDays(today, d)));
+  const items = loadItems([-3, -2, -1, 0, 1].map(d => addDays(today, d)), []); // publishFlat has reported the damaged ones
   const now = Date.now();
   const last = lastPosted(items);
   let n = 0, deferred = false;

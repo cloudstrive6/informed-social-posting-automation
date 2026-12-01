@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { runAnalytics } from "./analytics/analyze.js";
 import { config, OUT, ROOT } from "./lib/config.js";
-import { isFlat, refOf, refuseFlat } from "./lib/flat.js";
+import { hasRecords, isFlat, refOf, refuseFlat, validRef } from "./lib/flat.js";
 import { ContentItem } from "./lib/items.js";
 import { readJson, writeJson } from "./lib/fsx.js";
 import { log } from "./lib/log.js";
@@ -207,19 +207,25 @@ const commands: Record<string, () => Promise<unknown>> = {
     log.info(`REMAKE ${JSON.stringify(summary)}`);
   },
   // youtube-unschedule <date>/<item-id>: keep a scheduled video from going public (it stays private). A flat-space item
-  // is pulled for good: its video is made private now, and nothing else posts.
+  // is pulled for good: its video is made private now, and no other post can start. That works from its saved records,
+  // even if its queue file is missing or damaged.
   "youtube-unschedule": async () => {
     const { itemPath, loadItems } = await import("./lib/items.js");
     const { makePrivate } = await import("./publish/youtube.js");
     const [d, id] = rest[0].split("/");
-    const flat = loadItems([d]).find(i => i.id === id && isFlat(i));
-    if (flat) {
-      const { enforcePull, pullItem } = await import("./publish/flatSpace.js");
-      const saved = await pullItem(flat, "command");
-      await enforcePull(flat);
-      const yt = flat.posts.find(p => p.platform === "youtube");
-      if (!saved || (yt?.remote_id && !yt.private_at)) throw new Error(`${refOf(flat)} isn't fully pulled yet (see above); the publisher keeps trying`);
-      log.info(`${refOf(flat)} is pulled`);
+    const { existsSync, readFileSync } = await import("node:fs");
+    const { parseObject, readRecord } = await import("./lib/flat.js");
+    const ref = { date: d, id }, flat = loadItems([d], []).filter(i => i.id === id && isFlat(i));
+    const file = itemPath(d, id), there = existsSync(file) ? parseObject(readFileSync(file, "utf8")) : undefined;
+    // a file that's missing or can't be read might be flat-space
+    if (validRef(ref) && (!there || isFlat(there) || flat.length || hasRecords(ref))) {
+      const { holdPosts, isPrivate, privatePulled, pullItem } = await import("./publish/flatSpace.js");
+      const saved = await pullItem(ref, "command");
+      for (const i of flat) await holdPosts(i);
+      await privatePulled(flat);
+      const sent = !flat.length || !!readRecord(ref, "youtube") || flat.some(i => i.posts.some(p => p.platform === "youtube" && p.remote_id));
+      if (!saved || (sent && !isPrivate(ref))) throw new Error(`${refOf(ref)} isn't fully pulled yet: ${saved ? "its YouTube video isn't confirmed private, so check YouTube Studio" : "the pull isn't on main"}. The publisher keeps trying.`);
+      log.info(`${refOf(ref)} is pulled`);
       return;
     }
     const yt = readJson<ContentItem>(itemPath(d, id)).posts.find(p => p.platform === "youtube" && p.remote_id);
@@ -244,6 +250,15 @@ const commands: Record<string, () => Promise<unknown>> = {
         ...(item.media.thumbnail && item.kind === "short" ? { coverOnMediaBranch: coverPath(item) } : {}),
       },
     }, null, 2));
+  },
+  // release-cover <item.json> <cover.jpg>: put a checked flat-space Short's cover on the public media branch, at the
+  // address release-preview prints. It refuses a cover that isn't the one in the release record, and never replaces a
+  // different file. It's safe to run again.
+  "release-cover": async () => {
+    const { coverPath, publishCover } = await import("./publish/storage.js");
+    const item = readJson<ContentItem>(rest[0]);
+    await publishCover(item, rest[1]);
+    log.info(`the cover is on the media branch: ${coverPath(item)}`);
   },
   "publish-now": () => publishNow(rest[0], (flag("platforms") ?? "").split(",").filter(Boolean)),
   "review-sync": () => syncReviews(),

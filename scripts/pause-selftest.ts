@@ -80,7 +80,8 @@ assert.equal(isPaused({ kind: "carousel", posts: [post("instagram:carousel")], m
 assert.equal(isPaused({ kind: "carousel", posts: good, media: { video: "x.mp4" } }), true);
 
 // every real carousel still passes, and every real Short and long video is paused
-const real = loadItems();
+const bad: string[] = [], real = loadItems(undefined, bad);
+assert.deepEqual(bad, [], "the publisher can use every real queue file, so it skips none");
 const n = { carousel: 0, video: 0 };
 for (const item of real) {
   if (item.kind === "carousel") { n.carousel++; assert.equal(isPaused(item), false, `${item.date}/${item.id}`); }

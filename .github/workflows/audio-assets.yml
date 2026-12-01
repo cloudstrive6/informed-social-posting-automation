@@ -28,6 +28,7 @@ jobs:
         run: npx tsx scripts/audio-assets.ts music ${{ inputs.tracks_per_mood }} 300
         env: { ELEVENLABS_API_KEY: "${{ secrets.ELEVENLABS_API_KEY }}" }
       - run: |
+          export TZ=UTC0 # public commit dates are always UTC
           git config user.name "informed-bot"
           git config user.email "informed-bot@users.noreply.github.com"
           git add assets

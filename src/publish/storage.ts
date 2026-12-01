@@ -2,8 +2,11 @@ import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { OUT, ROOT } from "../lib/config.js";
 import { ensureDir } from "../lib/fsx.js";
+import type { ContentItem } from "../lib/items.js";
 import { log } from "../lib/log.js";
 import { run } from "../media/exec.js";
+import { addToMedia } from "./pushMain.js";
+import { coverProblems, releaseProblems, sha256 } from "./release.js";
 
 /**
  * Media lives outside git history:
@@ -49,6 +52,19 @@ export async function mediaFile(item: { date: string; id: string; release_tag?: 
 /** flat-space: public address of the cover. Instagram needs a real image type, so it's on the `media` branch, not the release. */
 export const coverPath = (item: { date: string; id: string }) => `covers/${item.date}/${item.id}-cover.jpg`;
 export const coverUrl = (item: { date: string; id: string }) => `https://raw.githubusercontent.com/${repo()}/media/${coverPath(item)}`;
+
+/**
+ * Put a checked flat-space Short's cover on the media branch, at coverPath, byte for byte. It needs a complete release
+ * record with this exact cover, and never replaces a different file, so it's safe to run again. Pushed with git, not the
+ * GitHub API, so the public commit can't carry the signed-in account's name (see pushMain.ts).
+ */
+export async function publishCover(item: ContentItem, file: string): Promise<void> {
+  const cover = readFileSync(file);
+  const problems = [...releaseProblems(item, { video: item.release?.video ?? "", cover: sha256(cover) }), ...coverProblems(item, cover)];
+  if (item.kind !== "short" || !item.release?.cover) problems.push("only a Short with a cover needs this");
+  if (problems.length) throw new Error(`the cover wasn't published: ${problems.join("; ")}`);
+  await addToMedia(coverPath(item), cover);
+}
 
 async function ensureMediaBranch() {
   try { await gh(["api", `repos/${repo()}/branches/media`]); }

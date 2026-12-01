@@ -256,7 +256,7 @@ async function checkProduction(once: Once, escalate: Escalate, notify: Notify) {
 /** Posts: give transient failures one more round, escalate the rest, and catch anything overdue. */
 async function checkPosts(once: Once, escalate: Escalate, notify: Notify) {
   const today = localDate(config.audience.timezone);
-  const items = loadItems([-2, -1, 0, 1].map(d => addDays(today, d)));
+  const items = loadItems([-2, -1, 0, 1].map(d => addDays(today, d)), []); // the publisher reports damaged files
   for (const item of items) {
     if (item.status !== "ready" || isPaused(item)) continue;
     if (isFlat(item)) continue; // never retried or sent to the Ops Engineer: its own publisher tells the owner (src/publish/flatSpace.ts)
@@ -287,7 +287,7 @@ async function checkPosts(once: Once, escalate: Escalate, notify: Notify) {
 async function checkYouTube(once: Once, escalate: Escalate, notify: Notify) {
   const { videoStatus, makePublicNow } = await import("../publish/youtube.js");
   const today = localDate(config.audience.timezone);
-  const items = loadItems([-2, -1, 0].map(d => addDays(today, d)));
+  const items = loadItems([-2, -1, 0].map(d => addDays(today, d)), []);
   const verified = readJson<Record<string, string>>(join(DATA, "ops", "youtube-verified.json"), {});
   let checked = 0;
   for (const item of items) {

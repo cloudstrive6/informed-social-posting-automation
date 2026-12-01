@@ -54,7 +54,7 @@ git(base, "init", "-q", "-b", "main", seed);
 git(seed, "remote", "add", "origin", bare);
 const baseConfig = JSON.parse(readFileSync(join(REPO, "config", "channel.json"), "utf8"));
 cpSync(join(REPO, "config"), join(seed, "config"), { recursive: true });
-git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "start"); git(seed, "push", "-q", "origin", "main");
+git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "start"); git(seed, "push", "-q", "origin", "main", "main:media");
 git(base, "clone", "-q", "--depth", "1", pathToFileURL(bare).href, work);
 process.chdir(work); // before the imports: the code works in the current folder
 
@@ -64,9 +64,10 @@ const { loadItems } = await import("../src/lib/items.js");
 const { canProduce, isPaused } = await import("../src/lib/pause.js");
 const { addDays, localDate } = await import("../src/lib/time.js");
 const { buildPost, lengthProblems, postHashes, releaseProblems, sha256, slotProblems } = await import("../src/publish/release.js");
-const { enforcePull, flatDeps, pullItem, sendFlat } = await import("../src/publish/flatSpace.js");
+const { flatDeps, holdPosts, privatePulled, pullItem, sendFlat } = await import("../src/publish/flatSpace.js");
+const { coverUrl, publishCover } = await import("../src/publish/storage.js");
 const { pushToMain } = await import("../src/publish/pushMain.js");
-const { publishDue, publishNow, spaceOut } = await import("../src/publish/publisher.js");
+const { publishDue, publishNow, publishOne, spaceOut } = await import("../src/publish/publisher.js");
 const { deleteAndRepost } = await import("../src/publish/repost.js");
 const { refreshFunnel } = await import("../src/publish/funnel.js");
 const { dueFirstComments } = await import("../src/publish/firstComment.js");
@@ -146,6 +147,7 @@ let count = 0;
 const files = new Map<string, { video: Buffer; cover: Buffer }>();
 const SHORT = ["youtube:short", "instagram:reel", "tiktok:short", "facebook:reel"];
 function make(kind: "short" | "long", o: { slot?: string; cover?: boolean; posts?: string[] } = {}): Item {
+  const slot = o.slot ?? at(5); // worked out once: the clock can move on between two posts
   const n = ++count, piece = `${kind === "short" ? "S" : "L"}${(n % 99) + 1}`, id = `${piece}-made-up-${n}`;
   files.set(id, { video: Buffer.from(`video of ${id}`), cover: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(`cover of ${id}`)]) });
   const item = {
@@ -156,7 +158,7 @@ function make(kind: "short" | "long", o: { slot?: string; cover?: boolean; posts
       social: { youtube_short_title: "A made-up Short", youtube_short_description: "Short text.\n#test", instagram_caption: "Instagram text", tiktok_caption: "TikTok text", facebook_caption: "Facebook text", threads_caption: "" },
     },
     media: { video: `${id}.mp4`, duration: 60, ...(kind === "short" ? { tiktok_cover_ms: 1500 } : {}), ...(o.cover ? { thumbnail: `${id}-cover.jpg` } : {}) },
-    posts: (o.posts ?? (kind === "short" ? SHORT : ["youtube:long"])).map(p => ({ platform: p.split(":")[0], format: p.split(":")[1], slotKey: kind, slot: o.slot ?? at(5), status: "pending", attempts: 0 })),
+    posts: (o.posts ?? (kind === "short" ? SHORT : ["youtube:long"])).map(p => ({ platform: p.split(":")[0], format: p.split(":")[1], slotKey: kind, slot, status: "pending", attempts: 0 })),
   } as unknown as Item;
   return sign(item);
 }
@@ -208,12 +210,14 @@ const raw = (re: RegExp) => calls(re).map(r => r.raw!.toString());
 const passed: string[] = [];
 /** `npx tsx scripts/flat-release-selftest.ts pull` runs only the tests with "pull" in their name. */
 const only = process.argv[2] ?? "";
+/** every test still runs after a failure, and all the failures are listed at the end */
+const failed: string[] = [];
 async function test(name: string, fn: () => unknown) {
   if (!name.includes(only)) return;
   const { log, warn, error } = console, out: string[] = [];
   console.log = console.warn = console.error = (...a: unknown[]) => { out.push(a.join(" ")); };
-  try { await fn(); assert.deepEqual(broken, []); passed.push(name); }
-  catch (e) { throw new Error(`${name}: ${(e as Error).message}\n${(e as Error).stack?.split("\n").filter(l => l.includes("selftest")).slice(0, 3).join("\n")}\n--- log\n${out.slice(-12).join("\n")}`); }
+  try { await fn(); assert.deepEqual(broken, []); assert.deepEqual(told.filter(t => /nothing (else )?(will|can) post\b(?! from it while)/i.test(t)), [], "a message promises too much"); passed.push(name); }
+  catch (e) { failed.push(`${name}: ${(e as Error).message}\n${(e as Error).stack?.split("\n").filter(l => l.includes("selftest")).slice(0, 3).join("\n")}\n--- log\n${out.slice(-12).join("\n")}`); }
   finally { Object.assign(console, { log, warn, error }); }
 }
 
@@ -245,6 +249,8 @@ try {
 
   await test("valid items pass", () => {
     start([]);
+    const tags30 = make("short"); tags30.package.social!.instagram_caption = Array.from({ length: 30 }, (_, n) => `#tag${n}`).join(" ");
+    assert.deepEqual(releaseProblems(sign(tags30)), []);
     const scoreOnly = make("short"); scoreOnly.release!.score = { result: "FAIL_SCORE_ONLY", override: "2026-12-01" };
     for (const i of [make("short"), make("short", { cover: true }), make("long"), make("long", { cover: true }), make("short", { posts: ["youtube:short", "tiktok:short"] }), scoreOnly]) {
       assert.deepEqual([...releaseProblems(i), ...slotProblems(i)], []);
@@ -324,6 +330,12 @@ try {
       ["a video link in a description", (i: Item) => { i.package.social!.youtube_short_description = "Text\nhttps://youtu.be/abc"; }, /the description/],
       ["a TikTok caption over 2,200", (i: Item) => { i.package.social!.tiktok_caption = "x".repeat(2201); }, /the caption/],
       ["an Instagram caption over 2,200", (i: Item) => { i.package.social!.instagram_caption = "x".repeat(2201); }, /the caption/],
+      ["31 hashtags on Instagram", (i: Item) => { i.package.social!.instagram_caption = Array.from({ length: 31 }, (_, n) => `#tag${n}`).join(" "); }, /30 hashtags at most/],
+      ["half an emoji in a caption", (i: Item) => { i.package.social!.instagram_caption = "hi " + String.fromCharCode(0xd83d); }, /half of an emoji/],
+      ["half an emoji in a tag", (i: Item) => { i.package.tags = ["hi " + String.fromCharCode(0xde00)]; }, /would change the tags/],
+      ["a number as the working_title", (i: Item) => { i.plan.working_title = 123 as any; }, /plan needs/],
+      ["an object as the topic", (i: Item) => { i.plan.topic = {} as any; }, /plan needs/],
+      ["an empty working_title", (i: Item) => { i.plan.working_title = " "; }, /plan needs/],
       ["a trailing space", (i: Item) => { i.package.social!.facebook_caption = "text "; }, /the caption/],
       ["an empty caption", (i: Item) => { i.package.social!.facebook_caption = ""; }, /no caption/],
       ["no TikTok cover time", (i: Item) => { delete i.media.tiktok_cover_ms; }, /tiktok_cover_ms/],
@@ -547,15 +559,15 @@ try {
   // ==================== 3. the slot ====================
 
   await test("spacing moves the whole item before YouTube is scheduled, and never after", async () => {
-    const old = make("short", { slot: at(-1) });
-    for (const p of old.posts) Object.assign(p, { status: "published", published_at: at(-1) });
+    const before = at(-1), old = make("short", { slot: before });
+    for (const p of old.posts) Object.assign(p, { status: "published", published_at: before });
     const a = make("short", { slot: at(1) }), b = make("short", { slot: at(1.5) });
     start([old, a, b]);
     await cycle();
     const [x, y] = [a, b].map(i => onMain(itemFile(i)) as Item);
     for (const i of [x, y]) assert.equal(new Set(i.posts.map(p => p.slot)).size, 1, "every platform moves together");
     const gap = 4 * HOUR - 60_000;
-    assert.ok(Math.abs(Date.parse(x.posts[0].slot) - (Date.parse(at(-1)) + gap)) < 60_000);
+    assert.equal(Date.parse(x.posts[0].slot), Date.parse(before) + gap);
     assert.equal(Date.parse(y.posts[0].slot) - Date.parse(x.posts[0].slot), gap, "the second item sees the first one's new time in the same run");
     assert.deepEqual(calls(/^POST .*upload\/youtube/).map(r => r.body.status.publishAt), [x.posts[0].slot, y.posts[0].slot]);
     // a piece that turns up later can't move it
@@ -795,7 +807,7 @@ try {
     const i = make("short", { slot: at(0) }); start([i]);
     fault = r => (/is_ai_generated/.test(r.url) && r.method === "GET" ? new Response("no", { status: 400 }) : undefined);
     await cycle();
-    assert.equal(alerts(/couldn't check Instagram's AI label/), 1);
+    assert.equal(alerts(/couldn't read Instagram's AI label/), 1);
     assert.equal(statuses(i).facebook, "published");
   });
 
@@ -1029,14 +1041,636 @@ try {
     assert.ok(alerts(/S96-damaged/) >= 1);
   });
 
-  // enforcePull alone never touches an item that's fine
-  await test("enforcing a pull on an item that isn't pulled does nothing to its video", async () => {
-    const i = make("short", { posts: ["youtube:short"] }); start([i]);
-    await cycle(); pull(); reqs = [];
-    await enforcePull(local(i));
+  // ==================== 8. a missing or damaged queue file can't stop a pull or a hold ====================
+
+  /** Change any file on main as text. undefined deletes it. */
+  function rawMain(path: string, data?: string) {
+    git(seed, "fetch", "-q", "origin", "main"); git(seed, "reset", "-q", "--hard", "FETCH_HEAD");
+    if (data === undefined) rmSync(join(seed, path)); else write(join(seed, path), data);
+    git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "raw"); git(seed, "push", "-q", "origin", "HEAD:main");
+  }
+  const edit = (i: Item, f: (it: any) => void) => { const it = onMain(itemFile(i)); f(it); editMain({ [itemFile(i)]: it }); };
+  const OTHER = `data/queue/${DAY}/C9-other.json`;
+  /** A Short whose YouTube video is booked. */
+  async function bookedShort(): Promise<Item> {
+    const i = make("short"); start([i]);
+    await cycle();
+    assert.equal(videos.YT1.publishAt, i.posts[0].slot);
+    pull(); reqs = []; told = [];
+    return i;
+  }
+  const privateCalls = () => calls(/^PUT .*part=status/).length;
+  async function assertPulled(i: Item, name = "") {
+    for (let n = 0; n < 4; n++) { await cycle(); clock += 60_000; }
+    assert.deepEqual([videos.YT1.privacyStatus, videos.YT1.publishAt], ["private", undefined], name);
+    assert.ok(onMain(pullFile(i)) && record(i, "youtube").private_at, name);
+    assert.deepEqual([changes().length, privateCalls()], [1, 1], `${name}: made private once, and nothing else`);
+    assert.equal(alerts(/<b>Pulled<\/b>/), 1, `${name}: the owner is told once`);
+    clock = Date.parse(i.posts[0].slot);
+    await cycle();
+    assert.equal(changes().length, 1, `${name}: nothing posts at the slot`);
+  }
+
+  const damage: [string, (i: Item) => void][] = [
+    ["its YouTube post was removed", i => edit(i, it => { it.posts.shift(); })],
+    ["its posts are [null]", i => edit(i, it => { it.posts = [null]; })],
+    ["its posts are missing", i => edit(i, it => { delete it.posts; })],
+    ["its queue file was deleted", i => rawMain(itemFile(i))],
+    ["its file isn't valid JSON", i => rawMain(itemFile(i), "{<<<<<<< ours")],
+    ["its file is empty", i => rawMain(itemFile(i), "")],
+    ["its file is null", i => rawMain(itemFile(i), "null")],
+    ["its file is {}", i => rawMain(itemFile(i), "{}")],
+    ["it lost its format and release", i => edit(i, it => { delete it.format; delete it.release; })],
+    ["its id was changed", i => edit(i, it => { it.id = "S1 other"; })],
+    ["another file isn't valid JSON", () => rawMain(OTHER, "{<<<")],
+    ["another file is empty", () => rawMain(OTHER, "")],
+    ["another file is null", () => rawMain(OTHER, "null")],
+    ["its YouTube record is damaged", i => rawMain(recordFile(i, "youtube"), "{<<<")],
+  ];
+  for (const [name, hurt] of damage) await test(`a pull still works when ${name}`, async () => {
+    const i = await bookedShort();
+    hurt(i); pull();
+    tap(`pull:${DAY}/${i.id}`); await pollTelegram(0);
+    assert.equal(alerts(/can still go public until it's made private/), 1, "Telegram only promises what's true");
+    await assertPulled(i, name);
+  });
+  await test("a pull still works when the pull file itself is damaged", async () => {
+    const i = await bookedShort();
+    rawMain(pullFile(i), "{<<<");
+    for (let n = 0; n < 2; n++) await cycle();
+    assert.equal(videos.YT1.privacyStatus, "private");
+    assert.equal(privateCalls(), 1);
+  });
+  await test("a pull still works when the rest of the publisher fails", async () => {
+    const i = await bookedShort();
+    await pullItem(i, "owner"); pull();
+    rmSync(join(work, "data", "queue"), { recursive: true }); write(join(work, "data", "queue"), "not a folder");
+    try { await publishDue().catch(() => undefined); } finally { rmSync(join(work, "data", "queue")); }
+    assert.equal(videos.YT1.privacyStatus, "private");
+  });
+  await test("YouTube wrongly lists nothing: it's still made private", async () => {
+    const i = await bookedShort();
+    await pullItem(i, "owner");
+    fault = r => (r.method === "GET" && /youtube\/v3\/videos/.test(r.url) ? ok({ items: [] }) : undefined);
+    await assertPulled(i);
+  });
+  await test("a 404 for a video that's still listed: an alert, and it keeps trying", async () => {
+    const i = await bookedShort();
+    await pullItem(i, "owner");
+    fault = r => (r.method === "PUT" && /part=status/.test(r.url) ? new Response("{}", { status: 404 }) : undefined);
+    await cycle(); clock += 60_000; await cycle();
+    assert.deepEqual([alerts(/could NOT be made private/), record(i, "youtube").private_at, privateCalls()], [1, undefined, 2]);
+    fault = () => undefined; clock += 60_000;
+    await cycle();
+    assert.equal(videos.YT1.privacyStatus, "private");
+  });
+  await test("a new upload looks missing for a while: it isn't taken for deleted, and ends up private", async () => {
+    const i = await bookedShort(), until = clock + 12 * 60_000;
+    await pullItem(i, "owner");
+    fault = r => (clock < until && /youtube\/v3\/videos/.test(r.url) ? (r.method === "PUT" ? new Response("{}", { status: 404 }) : ok({ items: [] })) : undefined);
+    for (let n = 0; n < 20; n++) { await cycle(); clock += 60_000; }
+    assert.deepEqual([videos.YT1.privacyStatus, videos.YT1.publishAt, alerts(/<b>Pulled/), alerts(/no longer on YouTube/)], ["private", undefined, 1, 0]);
+  });
+  await test("the owner already deleted the video in Studio: a few tries, one message, done", async () => {
+    const i = await bookedShort();
+    await pullItem(i, "owner");
+    fault = r => (/youtube\/v3\/videos/.test(r.url) ? (r.method === "PUT" ? new Response("{}", { status: 404 }) : ok({ items: [] })) : undefined);
+    for (let n = 0; n < 30; n++) { await cycle(); clock += n < 12 ? 5 * 60_000 : 20 * 60_000; } // 7 hours
+    assert.ok(privateCalls() <= 8, `${privateCalls()} write calls`);
+    assert.deepEqual([alerts(/no longer on YouTube/), told.length], [1, 1]);
+    assert.ok(record(i, "youtube").private_at);
+  });
+
+  const holds: [string, (i: Item) => void][] = [
+    ["a normal hold after booking", i => edit(i, it => { it.status = "held"; })],
+    ["a hold, while another file isn't valid JSON", i => { rawMain(OTHER, "{<<<"); edit(i, it => { it.status = "held"; }); }],
+    ["a hold that also removes the YouTube post", i => edit(i, it => { it.status = "held"; it.posts.shift(); })],
+    ["a hold that also empties the posts", i => edit(i, it => { it.status = "held"; it.posts = []; })],
+    ["a hold with a typo, so the file can't be read", i => rawMain(itemFile(i), text({ ...onMain(itemFile(i)), status: "held" }).replace('"held",', '"held"'))],
+    ["a hold that leaves the status out", i => edit(i, it => { delete it.status; })],
+    ["deleting the queue file to cancel it", i => rawMain(itemFile(i))],
+    ["emptying the queue file to cancel it", i => rawMain(itemFile(i), "")],
+  ];
+  for (const [name, hold] of holds) await test(`it's pulled after ${name}`, async () => {
+    const i = await bookedShort();
+    hold(i);
+    await assertPulled(i, name);
+    assert.equal(alerts(/is being pulled because/), 1, "the owner is told why, once");
+  });
+  await test("a hold before anything is sent isn't a pull", async () => {
+    const i = make("short"); i.status = "held"; start([i]);
+    await cycle(); await cycle();
+    assert.deepEqual([onMain(pullFile(i)), changes(), new Set(Object.values(statuses(i))), onMain(itemFile(i)).hold_reason], [undefined, [], new Set(["held"]), "Held"]);
+  });
+  await test("only our own copy of the queue file is missing: not pulled, because main still has it", async () => {
+    const i = await bookedShort();
+    for (const data of [undefined, "{<<<"]) {
+      pull();
+      if (data === undefined) rmSync(join(work, itemFile(i))); else write(join(work, itemFile(i)), data);
+      await publishDue();
+    }
+    assert.deepEqual([onMain(pullFile(i)), changes()], [undefined, []]);
+    git(work, "checkout", "-q", "--", "data");
+  });
+  await test("main can't be reached to check a missing file: it's pulled anyway", async () => {
+    const i = await bookedShort();
+    rawMain(itemFile(i)); pull();
+    flatDeps.push = () => Promise.reject(new Error("main can't be reached"));
+    await publishDue();
+    assert.equal(videos.YT1.privacyStatus, "private");
+    assert.equal(alerts(/another post could still start/), 1, "it doesn't promise more than it knows");
+  });
+  await test("a queue file deleted after the video is public changes nothing", async () => {
+    const i = await bookedShort();
+    clock = Date.parse(i.posts[0].slot) + HOUR;
+    rawMain(itemFile(i));
+    await cycle(); await cycle();
+    assert.deepEqual([onMain(pullFile(i)), changes()], [undefined, []]);
+  });
+  await test("held during an upload that never finished, with the YouTube post removed: pulled, and one message about the missing id", async () => {
+    const i = make("short"); start([i]);
+    editMain({ [recordFile(i, "youtube")]: { claim: "x", at: at(0), status: "sending", slot: i.posts[0].slot }, [itemFile(i)]: { ...i, status: "held", posts: i.posts.slice(1) } });
+    for (let n = 0; n < 12; n++) { await cycle(); clock += 2 * HOUR; } // a day
+    assert.ok(onMain(pullFile(i)));
+    assert.equal(alerts(/has no id in our records/), 1, "one message in a day, not one an hour");
     assert.deepEqual(changes(), []);
   });
 
+  await test("unschedule, veto and a rejected label all work when the queue file is deleted or damaged", async () => {
+    for (const data of [undefined, "{<<<"]) {
+      const a = await bookedShort();
+      rawMain(itemFile(a), data); pull();
+      const r = cli("youtube-unschedule", `${DAY}/${a.id}`);
+      assert.equal(r.code, 0, r.text.slice(-600));
+      assert.equal(r.requests.filter(q => /^PUT .*"privacyStatus":"private"/.test(q)).length, 1);
+      assert.ok(onMain(pullFile(a)) && record(a, "youtube").private_at);
+
+      for (const how of [async (i: Item) => { tap(`veto:${DAY}/${i.id}`); await pollTelegram(0); }, (i: Item) => syncReviews(labelled("rejected", i))]) {
+        const i = await bookedShort();
+        rawMain(itemFile(i), data); pull();
+        await how(i);
+        await assertPulled(i);
+      }
+    }
+  });
+  await test("a file that can't be read, with nothing sent yet: pulled, but never reported as stopped", async () => {
+    const i = make("short"); start([i]);
+    rawMain(itemFile(i), "{<<<"); pull();
+    tap(`veto:${DAY}/${i.id}`); await pollTelegram(0);
+    assert.deepEqual([alerts(/Can't confirm it's stopped/), alerts(/Pull saved/)], [1, 0]);
+    assert.ok(onMain(pullFile(i)));
+    for (const label of ["approved", "rejected"]) await assert.rejects(syncReviews(labelled(label, i)), /missing or can't be read/);
+    const r = cli("youtube-unschedule", `${DAY}/${i.id}`);
+    assert.notEqual(r.code, 0); assert.match(r.text, /isn't confirmed private/);
+    // fixed later: it still can't post
+    rawMain(itemFile(i), text(i));
+    await cycle();
+    assert.deepEqual(changes(), []);
+  });
+  await test("unschedule still works on another format's item that's only partly damaged", () => {
+    const old = { id: "S95-old-format", date: DAY, kind: "short", status: "ready", posts: [{ platform: "youtube", format: "short", status: "scheduled", remote_id: "YT9" }] } as unknown as Item;
+    start([old]);
+    const r = cli("youtube-unschedule", `${DAY}/${old.id}`);
+    assert.equal(r.code, 0, r.text.slice(-400));
+    assert.equal(r.requests.filter(q => /^PUT .*"id":"YT9","status":\{"privacyStatus":"private","selfDeclaredMadeForKids":false\}/.test(q)).length, 1, "exactly the same request as before");
+    assert.equal(onMain(pullFile(old)), undefined);
+  });
+  await test("one refused decision doesn't lose the others", async () => {
+    const i = make("short"), c = { ...copy(i), id: "C1-carousel", kind: "carousel", format: undefined, release: undefined, status: "held", posts: [{ ...i.posts[0], platform: "instagram", format: "carousel", status: "held" }] } as unknown as Item;
+    start([i, c]);
+    const both = async (args: string[]) => (args[1] === "list" ? JSON.stringify(args.includes("approved") ? [i, c].map((x, n) => ({ number: n, body: `<!-- informed-item:${x.date}/${x.id} -->` })) : []) : "");
+    await assert.rejects(syncReviews(both), /can't approve it/);
+    assert.equal(JSON.parse(readFileSync(itemFile(c), "utf8")).status, "ready");
+    assert.match(readFileSync(join(REPO, ".github", "workflows", "review.yml"), "utf8"), /- if: always\(\)\n {8}run: bash scripts\/commit-data\.sh/, "review.yml saves it even after the refusal");
+  });
+
+  await test("damaged queue files can't stop a carousel, the planner or finalize, and each is reported once", async () => {
+    const carousel = (id: string) => ({
+      id, date: DAY, kind: "carousel", status: "ready", plan: { id: "C1", kind: "carousel", topic: "t", working_title: "t" }, media: { slides: ["a.jpg", "b.jpg"] },
+      image_urls: ["https://example.invalid/a.jpg", "https://example.invalid/b.jpg"], package: { title: "t", social: { instagram_caption: "Carousel text" } },
+      posts: [{ platform: "instagram", format: "carousel", slotKey: "carousel", slot: at(-0.5), status: "pending", attempts: 0 }],
+    });
+    start([carousel("C1-due") as unknown as Item]);
+    const noPlan = { ...carousel("C2-bad"), plan: undefined }, noSlot = { ...carousel("C3-bad"), posts: [{ platform: "instagram", format: "carousel", status: "published" }] };
+    const badFiles = ["{<<<", "", "null", "5", "[]", "{}", '"text"', text({ ...carousel("C4-bad"), posts: [null] }), text(noPlan), text(noSlot), text({ ...carousel("C5-bad"), id: 5 }), text({ format: "flat-space" })];
+    git(seed, "fetch", "-q", "origin", "main"); git(seed, "reset", "-q", "--hard", "FETCH_HEAD");
+    badFiles.forEach((data, n) => write(join(seed, `data/queue/${DAY}/S${n + 10}-bad.json`), data));
+    write(join(seed, `data/queue/${DAY}/C6-damaged.json`), text({ id: "C6-damaged", date: DAY, kind: "carousel", format: "flat-space", posts: [{ platform: "instagram", format: "carousel", status: "published" }] }));
+    git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "bad files"); git(seed, "push", "-q", "origin", "HEAD:main");
+    checkClaims = false;
+    await cycle();
+    assert.equal(JSON.parse(readFileSync(itemFile({ date: DAY, id: "C1-due" }), "utf8")).posts[0].status, "published");
+    for (let n = 0; n < 5; n++) { clock += HOUR; await publishDue(); }
+    assert.equal(calls(/media_publish/).length, 1, "and the carousel posts only once");
+    assert.equal(alerts(/can't be read or used/), badFiles.length, "one message for each file, not one for each cycle");
+    assert.deepEqual(flatIds(DAY).filter(id => /^S1\d$/.test(id)).length, 10, "the planner doesn't throw, or reuse a damaged file's ID");
+    pull();
+    write(join(work, "out", DAY, "S10-bad", "item.json"), text(carousel("S10-bad")));
+    const r = cli("finalize", "--date", DAY);
+    assert.equal(r.code, 0, r.text.slice(-600));
+    assert.equal(readFileSync(`data/queue/${DAY}/S10-bad.json`, "utf8"), "{<<<", "finalize doesn't replace a file it can't read");
+  });
+
+  // ==================== 9. Instagram's label survives a stopped run ====================
+
+  /** Instagram is out and its result is saved, but a run stopped there. */
+  function stoppedAfterInstagram(extra: object = {}): Item {
+    const i = make("short", { slot: at(0), posts: SHORT.slice(1) }); start([i]);
+    const result = { status: "published", remote_id: "IG1", published_at: at(0), ...extra };
+    editMain({
+      [recordFile(i, "instagram")]: { claim: "stopped", at: at(0), slot: i.posts[0].slot, ...result },
+      [itemFile(i)]: { ...i, posts: i.posts.map(p => (p.platform === "instagram" ? { ...p, ...result, label: undefined } : p)) },
+    });
+    return i;
+  }
+  const reads = () => calls(/^GET .*is_ai_generated/).length;
+  const othersSent = () => calls(/postforme|video_reels/).length;
+  const unreadable = (r: Req) => (r.method === "GET" && /is_ai_generated/.test(r.url) ? new Response("no", { status: 400 }) : undefined);
+
+  for (const value of [false, undefined]) await test(`stopped after Instagram was saved, and its label is ${value}: nothing else is sent`, async () => {
+    const i = stoppedAfterInstagram(); label = value;
+    await cycle(); clock += HOUR; await cycle();
+    assert.deepEqual([othersSent(), statuses(i).tiktok, statuses(i).facebook, record(i, "instagram").label, alerts(/doesn't show the AI label/)], [0, "held", "held", "missing", 1]);
+  });
+  await test("stopped after the label read as missing: later failed reads can't let anything out", async () => {
+    const i = stoppedAfterInstagram({ label: "missing" });
+    fault = unreadable;
+    await cycle(); clock += HOUR; await cycle();
+    assert.deepEqual([othersSent(), statuses(i).tiktok, statuses(i).facebook, alerts(/doesn't show the AI label/)], [0, "held", "held", 1]);
+  });
+  await test("missing is on main before the second read, and one real answer after that is enough", async () => {
+    for (const second of ["true", "error"]) {
+      const i = make("short", { slot: at(0) }); start([i]);
+      let n = 0;
+      fault = r => {
+        if (r.method !== "GET" || !/is_ai_generated/.test(r.url)) return undefined;
+        if (++n === 1) return ok({});
+        if (n === 2) assert.equal(record(i, "instagram").label, "missing", "saved before anything else");
+        return second === "true" ? ok({ is_ai_generated: true }) : down();
+      };
+      await cycle();
+      if (second === "true") assert.deepEqual([record(i, "instagram").label, statuses(i).facebook, alerts(/label/)], ["yes", "published", 0], "a slow label isn't a missing one");
+      else assert.deepEqual([record(i, "instagram").label, othersSent(), statuses(i).facebook], ["missing", 0, "held"]);
+    }
+  });
+  await test("the stop can't be saved: missing still blocks every claim, and the next run finishes it", async () => {
+    const i = make("short", { slot: at(0) }); start([i]);
+    label = false;
+    flatDeps.push = (m, change) => (/flat-space stop/.test(m) ? Promise.reject(new Error("main can't be reached")) : pushToMain(m, change));
+    await cycle();
+    assert.deepEqual([othersSent(), statuses(i).tiktok], [0, "pending"]);
+    flatDeps.push = pushToMain; fault = unreadable; clock += 6 * 60_000;
+    await cycle();
+    assert.deepEqual([othersSent(), statuses(i).tiktok, statuses(i).facebook], [0, "held", "held"]);
+  });
+  await test("it can't be read: the others post, there's one message, and it keeps reading until there's an answer", async () => {
+    for (const answer of [true, false]) {
+      const i = make("short", { slot: at(0) }); start([i]);
+      fault = unreadable;
+      for (let n = 0; n < 12; n++) { await cycle(); clock += 10 * 60_000; }
+      assert.deepEqual([statuses(i).tiktok, statuses(i).facebook, alerts(/couldn't read Instagram's AI label/), record(i, "instagram").label], ["published", "published", 1, undefined]);
+      assert.ok(reads() >= 8, `${reads()} reads`);
+      fault = () => undefined; label = answer; clock += 16 * 60_000;
+      await cycle(); await cycle();
+      assert.deepEqual([record(i, "instagram").label, alerts(/doesn't show the AI label/)], answer ? ["yes", 0] : ["missing", 1]);
+      const n = reads(); clock += HOUR;
+      await cycle();
+      assert.equal(reads(), n, "an answer is final");
+    }
+  });
+  await test("it can't be read, then reads as missing before the next platform: that one is stopped", async () => {
+    const i = make("short", { slot: at(0) }); start([i]);
+    let n = 0;
+    fault = r => (r.method === "GET" && /is_ai_generated/.test(r.url) ? (++n === 1 ? new Response("no", { status: 400 }) : ok({ is_ai_generated: false })) : undefined);
+    await cycle();
+    assert.deepEqual([othersSent(), statuses(i).tiktok, statuses(i).facebook, record(i, "instagram").label], [calls(/social-accounts/).length, "held", "held", "missing"], "only the account lookup, which sends nothing");
+  });
+  await test("it stops reading after 24 hours", async () => {
+    stoppedAfterInstagram({ published_at: at(-25) });
+    fault = unreadable; clock += 7 * HOUR; // too late for the others to post
+    await cycle();
+    assert.equal(reads(), 0);
+  });
+  await test("an unknown field means unconfirmed: a clear message, no more reads, and the others post", async () => {
+    const i = make("short", { slot: at(0) }); start([i]);
+    const error = { error: { message: "(#100) Tried accessing nonexisting field (is_ai_generated)", code: 100 } };
+    fault = r => (r.method === "GET" && /is_ai_generated/.test(r.url) ? new Response(JSON.stringify(error), { status: 400 }) : undefined);
+    await cycle(); clock += HOUR; await cycle();
+    assert.deepEqual([record(i, "instagram").label, reads(), statuses(i).facebook, alerts(/can't confirm the AI label/)], ["unconfirmed", 1, "published", 1]);
+  });
+  await test("a message that throws after Instagram posts can't skip its label", async () => {
+    const i = make("short", { slot: at(0) }); start([i]);
+    label = false;
+    const real = flatDeps.notify;
+    flatDeps.notify = async () => { throw new Error("broken message"); };
+    try { await cycle(); } finally { flatDeps.notify = real; }
+    assert.deepEqual([othersSent(), record(i, "instagram").label], [0, "missing"]);
+  });
+  await test("a claim also checks Instagram's record on main, in case this run's copy is out of date", async () => {
+    for (const extra of [{ label: "missing" }, {}]) {
+      const i = make("short", { slot: at(0), posts: ["tiktok:short", "instagram:reel"] }); start([i]);
+      let n = 0;
+      flatDeps.push = (m, change) => {
+        if (n++ === 0) editMain({ [recordFile(i, "instagram")]: { claim: "other", at: at(0), slot: i.posts[0].slot, status: "published", remote_id: "IG9", ...extra } });
+        return pushToMain(m, change);
+      };
+      await publishDue();
+      assert.deepEqual([calls(/^POST .*postforme|pfm\.test/).length, record(i, "tiktok")], [0, undefined]);
+    }
+  });
+
+  // ==================== 10. one alert for each cause, and no lost results ====================
+
+  await test("main refuses every push for 30 minutes: one message, even though the error changes every time", async () => {
+    const i = make("short", { slot: at(0) }); start([i]);
+    let n = 0;
+    flatDeps.push = () => Promise.reject(new Error(`Command failed: git push -q origin ${sha256(String(++n))}:refs/heads/main\nrequest id AbCdEfGhIjKlMnOpQrStUvWxYz${n}`));
+    for (let m = 0; m < 30; m++) { await cycle(); clock += 60_000; }
+    assert.ok(n >= 20, `${n} refused pushes`);
+    assert.deepEqual([alerts(/nothing was posted/), told.length, changes()], [1, 1, []]);
+  });
+  await test("errors that keep changing send at most 6 messages for one item in 12 hours", async () => {
+    const i = make("short", { slot: at(0) }); start([i]);
+    let n = 0;
+    flatDeps.push = () => Promise.reject(new Error(`strange error ${"abcdefghijklmnopqrstuvwxyz"[n++ % 26]}`));
+    for (let m = 0; m < 12; m++) { await cycle(); clock += 6 * 60_000; }
+    assert.deepEqual([alerts(/nothing was posted/), n > 20], [6, true]);
+  });
+  await test("an alerts file that's null, a list or damaged doesn't block posts or pulls", async () => {
+    for (const data of ["null", "[]", "5", "{<<<"]) {
+      const i = make("short", { posts: ["youtube:short"] }); start([i]);
+      write(join(work, "data", "ops", "flat-alerts.json"), data);
+      await cycle();
+      assert.equal(statuses(i).youtube, "scheduled", data);
+      await pullItem(i, "owner"); write(join(work, "data", "ops", "flat-alerts.json"), data);
+      await cycle();
+      assert.equal(videos.YT1.privacyStatus, "private", data);
+    }
+  });
+  await test("marking a post unclear can't overwrite another run's result, even through commit-data.sh", async () => {
+    const i = make("short", { posts: ["youtube:short"] }); start([i]);
+    const rec = { claim: "run A", at: at(0), slot: i.posts[0].slot };
+    editMain({ [recordFile(i, "youtube")]: { ...rec, status: "sending" } }); pull();
+    flatDeps.push = () => Promise.reject(new Error("main can't be reached")); // run B finds "sending"
+    await publishDue();
+    editMain({ [recordFile(i, "youtube")]: { ...rec, status: "scheduled", remote_id: "YT1" } }); // run A finishes
+    commitData();
+    assert.deepEqual([record(i, "youtube").status, record(i, "youtube").remote_id], ["scheduled", "YT1"]);
+  });
+  await test("run B's out-of-date \"unclear\" doesn't replace a result that's already on main", async () => {
+    const i = make("short", { posts: ["youtube:short"] }); start([i]);
+    const rec = { claim: "run A", at: at(0), slot: i.posts[0].slot };
+    editMain({ [recordFile(i, "youtube")]: { ...rec, status: "sending" } }); pull();
+    editMain({ [recordFile(i, "youtube")]: { ...rec, status: "scheduled", remote_id: "YT1" } });
+    await publishDue();
+    assert.deepEqual([record(i, "youtube").status, record(i, "youtube").remote_id], ["scheduled", "YT1"]);
+  });
+  await test("a run can't save its result over another run's claim", async () => {
+    const i = make("short", { posts: ["youtube:short"] }); start([i]);
+    const theirs = { claim: "another run", at: at(0), slot: i.posts[0].slot, status: "published", remote_id: "THEIRS" };
+    fault = r => { if (/^https:\/\/upload\.test/.test(r.url)) editMain({ [recordFile(i, "youtube")]: theirs }); return undefined; };
+    checkClaims = false;
+    await cycle();
+    assert.deepEqual(record(i, "youtube"), theirs);
+  });
+
+  // ==================== 11. guards that had no test ====================
+
+  await test("spacing never moves an item that main says was already sent", async () => {
+    const old = make("short", { slot: at(-1) });
+    for (const p of old.posts) Object.assign(p, { status: "published", published_at: at(-1) });
+    const i = make("short", { slot: at(1) }); start([old, i]);
+    editMain({ [recordFile(i, "youtube")]: { claim: "other", at: at(0), status: "scheduled", slot: i.posts[0].slot, remote_id: "YT1" } });
+    await publishDue(); // this run hasn't seen that record yet
+    assert.deepEqual([new Set((onMain(itemFile(i)) as Item).posts.map(p => p.slot)), changes()], [new Set([i.posts[0].slot]), []]);
+  });
+  await test("a record can only hold a final status, and a pull always holds the item", async () => {
+    const i = make("short"); start([i]);
+    for (const status of ["pending", "failed", "", undefined, 5]) {
+      editMain({ [recordFile(i, "youtube")]: { claim: "x", at: at(0), status, slot: i.posts[0].slot } }); pull();
+      assert.equal(local(i).posts[0].status, "unclear", String(status));
+    }
+    editMain({ [pullFile(i)]: {} }); pull();
+    assert.deepEqual([local(i).status, onMain(itemFile(i)).status], ["held", "ready"]);
+  });
+  await test("sendFlat checks for itself, and the normal publisher refuses a flat-space item", async () => {
+    const i = make("short", { posts: ["youtube:short"] });
+    start([i]);
+    config.paused = { ...baseConfig.paused, formats: ["flat-vector", "flat-space"] };
+    editMain({ "config/channel.json": { ...baseConfig, paused: config.paused } });
+    assert.equal(await sendFlat(local(i), local(i).posts[0]), false, "the format is paused");
+    start([i]);
+    for (const hurt of [(x: Item) => { x.status = "held"; }, (x: Item) => { delete x.release; }, (x: Item) => { x.package.tags = ["other"]; }]) {
+      const x = local(i); hurt(x);
+      assert.equal(await sendFlat(x, x.posts[0]), false);
+    }
+    await assert.rejects(publishOne(local(i), local(i).posts[0]), /isn't allowed for flat-space/);
+    assert.deepEqual(changes(), []);
+  });
+  await test("the owner turns automatic approval off during a cycle: no claim", async () => {
+    const on = { flatSpace: { automationMayApprove: true } };
+    const i = make("short", { slot: at(0) }); rel(i).approved.by = "automation"; start([i], on);
+    editMain({ "config/channel.json": { ...baseConfig, flatSpace: { automationMayApprove: false } } });
+    await publishDue(); // this run still thinks it's on
+    assert.deepEqual([changes(), record(i, "youtube")], [[], undefined]);
+    start([i], on);
+    await cycle();
+    assert.equal(statuses(i).youtube, "published", "control: it posts while the switch is on");
+  });
+  for (const post of SHORT.slice(1)) await test(`${post} never goes out more than 3 minutes early`, async () => {
+    const i = make("short", { posts: [post] }); start([i]);
+    const slot = Date.parse(i.posts[0].slot);
+    for (const early of [120, 59, 45, 10, 4]) {
+      clock = slot - early * 60_000;
+      await cycle();
+      assert.deepEqual(changes(), [], `${early} minutes early`);
+    }
+    clock = slot - 2 * 60_000;
+    await cycle();
+    assert.equal(Object.values(statuses(i))[0], "published");
+  });
+  await test("YouTube never goes public more than 5 minutes early", async () => {
+    for (const [minutes, status] of [[180, "private"], [90, "private"], [30, "private"], [6, "private"], [4, "public"]] as const) {
+      const i = make("short", { posts: ["youtube:short"] }); start([i]);
+      clock = Date.parse(i.posts[0].slot) - minutes * 60_000;
+      await cycle();
+      const sent = calls(/^POST .*upload\/youtube/)[0].body.status;
+      assert.deepEqual([sent.privacyStatus, sent.publishAt], [status, status === "private" ? i.posts[0].slot : undefined], `${minutes} minutes before`);
+    }
+  });
+  await test("the push reply is lost and the owner pulls before the retry: nothing is sent", async () => {
+    const i = make("short", { posts: ["youtube:short"] }); start([i]);
+    flatDeps.push = async (m, change) => {
+      await pushToMain(m, change);
+      if (/claim/.test(m)) { editMain({ [pullFile(i)]: { at: at(0), by: "owner" } }); await pushToMain(m, change); }
+    };
+    await cycle();
+    assert.deepEqual(changes(), []);
+    flatDeps.push = pushToMain;
+    await cycle();
+    assert.deepEqual([record(i, "youtube").status, changes()], ["unclear", []]);
+  });
+  await test("a slot in the wrong year, or far from the item's date, is blocked", async () => {
+    const day = (n: number) => new Date(Date.parse(`${DAY}T12:00:00Z`) + n * 24 * HOUR).toISOString();
+    for (const [n, fits] of [[0, true], [27, true], [29, false], [365, false], [-3, false], [-365, false]] as const) {
+      assert.equal(slotProblems(make("short", { slot: day(n) })).length === 0, fits, `${n} days`);
+    }
+    const i = make("short", { slot: day(365) }); start([i]);
+    await cycle();
+    assert.deepEqual([changes(), alerts(/check its day and year/) > 0], [[], true]);
+  });
+
+  // ==================== 12. public commits: the cover, the queue, names and dates ====================
+
+  const media = (path: string) => execFileSync("git", ["show", `media:${path}`], { cwd: bare, stdio: ["ignore", "pipe", "pipe"] });
+  const mediaTip = () => git(bare, "rev-parse", "media");
+  const who = (branch: string) => git(bare, "log", "-1", "--format=%an <%ae> %ad|%cn <%ce> %cd", "--date=format:%z", branch);
+  const BOT = "informed-bot <informed-bot@users.noreply.github.com> +0000|informed-bot <informed-bot@users.noreply.github.com> +0000";
+  /** A machine with another time zone, and someone else's name and dates in its settings. */
+  async function elsewhere<T>(fn: () => Promise<T> | T): Promise<T> {
+    Object.assign(process.env, { TZ: "EST5", GIT_AUTHOR_NAME: "Someone", GIT_AUTHOR_EMAIL: "someone@example.invalid", GIT_COMMITTER_NAME: "Someone", GIT_AUTHOR_DATE: "2026-01-02T03:04:05+0900", GIT_COMMITTER_DATE: "2026-01-02T03:04:05+0900" });
+    try { return await fn(); }
+    finally { for (const k of ["TZ", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"]) delete process.env[k]; }
+  }
+
+  await test("publishCover: the same bytes at release-preview's address, as the bot, in UTC, and only once", async () => {
+    const i = make("short", { cover: true });
+    // bytes that change if anything treats them as text
+    files.get(i.id)!.cover = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(Array.from({ length: 512 }, (_, n) => n % 256)), Buffer.from("\r\n\r\n\n ")]);
+    sign(i); start([i]);
+    const file = join(base, "cover.jpg"), draft = join(base, "draft.json");
+    writeFileSync(file, files.get(i.id)!.cover); writeFileSync(draft, text(i));
+    const path = JSON.parse(cli("release-preview", draft).stdout).files.coverOnMediaBranch;
+    await elsewhere(() => publishCover(i, file));
+    assert.ok(media(path).equals(files.get(i.id)!.cover), "byte for byte");
+    assert.equal(who("media"), BOT);
+    assert.equal(coverUrl(i), `https://raw.githubusercontent.com/example/example/media/${path}`);
+    const tip = mediaTip();
+    await publishCover(i, file);
+    const r = cli("release-cover", draft, file); // the real command
+    assert.deepEqual([r.code, r.requests, mediaTip()], [0, [], tip], "running it again adds nothing, and it makes no API call");
+    assert.equal(git(work, "status", "--porcelain", "--untracked-files=no"), "", "the working folder isn't touched");
+  });
+  await test("publishCover refuses any cover that isn't the checked one, before it pushes anything", async () => {
+    const good = make("short", { cover: true }), file = join(base, "cover2.jpg"), other = join(base, "other.jpg");
+    start([good]);
+    writeFileSync(file, files.get(good.id)!.cover); writeFileSync(other, Buffer.concat([files.get(good.id)!.cover, Buffer.from("x")]));
+    const change = (f: (i: Item) => void) => { const i = copy(good); f(i); return i; };
+    const tip = mediaTip();
+    const refused: [string, Item, string][] = [
+      ["another cover", good, other],
+      ["another hash in the record", change(i => { i.release!.cover = H; }), file],
+      ["no record", change(i => { delete i.release; }), file],
+      ["a failed check", change(i => { rel(i).checks.copy.result = "FAIL"; }), file],
+      ["changed text", change(i => { i.package.social!.tiktok_caption += "!"; }), file],
+      ["a held item", change(i => { i.status = "held"; }), file],
+      ["another item's record", change(i => { i.id = "S1-another"; i.media.video = "S1-another.mp4"; i.media.thumbnail = "S1-another-cover.jpg"; i.plan.id = "S1"; }), file],
+      ["an unsafe id", change(i => { i.id = "../x"; }), file],
+      ["not a flat-space item", change(i => { delete i.format; }), file],
+    ];
+    for (const [name, i, f] of refused) { await assert.rejects(publishCover(i, f), /wasn't published/, name); assert.equal(mediaTip(), tip, name); }
+    const long = make("long", { cover: true }), png = make("short", { cover: true });
+    files.get(png.id)!.cover = Buffer.from("\x89PNG not a jpeg"); sign(png);
+    for (const i of [long, png]) {
+      writeFileSync(file, files.get(i.id)!.cover);
+      await assert.rejects(publishCover(i, file), i === long ? /only a Short/ : /must be a JPEG/);
+    }
+    await assert.rejects(publishCover(good, join(base, "missing.jpg")));
+    assert.equal(mediaTip(), tip);
+  });
+  await test("publishCover never replaces a different file, and keeps what others add at the same time", async () => {
+    const i = make("short", { cover: true }), file = join(base, "cover3.jpg"); start([i]);
+    const addMedia = (path: string, data: string) => {
+      git(seed, "fetch", "-q", "origin", "media"); git(seed, "checkout", "-q", "--detach", "FETCH_HEAD");
+      write(join(seed, path), data); git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "media"); git(seed, "push", "-q", "origin", "HEAD:media");
+      git(seed, "checkout", "-q", "-f", "main");
+    };
+    writeFileSync(file, files.get(i.id)!.cover);
+    // the branch moves between our read and our push, the first time only
+    const hook = join(bare, "hooks", "pre-receive");
+    write(hook, `#!/bin/sh\nif [ ! -f "${base.replace(/\\/g, "/")}/moved" ]; then touch "${base.replace(/\\/g, "/")}/moved"; exit 1; fi\n`); chmodSync(hook, 0o755);
+    try { await publishCover(i, file); } finally { rmSync(hook); }
+    addMedia("carousels/other.jpg", "other");
+    const b = make("short", { cover: true }), fileB = join(base, "cover4.jpg");
+    writeFileSync(fileB, files.get(b.id)!.cover);
+    await publishCover(b, fileB);
+    assert.equal(media("carousels/other.jpg").toString(), "other");
+    assert.ok(media(`covers/${i.date}/${i.id}-cover.jpg`).equals(files.get(i.id)!.cover));
+    const c = make("short", { cover: true }), fileC = join(base, "cover5.jpg"), taken = `covers/${c.date}/${c.id}-cover.jpg`;
+    writeFileSync(fileC, files.get(c.id)!.cover);
+    addMedia(taken, "someone else's file");
+    const tip = mediaTip();
+    await assert.rejects(publishCover(c, fileC), /a different file is already at/);
+    assert.deepEqual([media(taken).toString(), mediaTip()], ["someone else's file", tip]);
+  });
+
+  await test("pushToMain never replaces a different queue item, and posts as the bot in UTC", async () => {
+    const i = make("short"); start([i]);
+    const path = itemFile(i), put = (x: unknown) => pushToMain("save", () => ({ [path]: typeof x === "string" ? x : text(x), "data/published/topics.json": "[]\n" }));
+    const tip = git(bare, "rev-parse", "main");
+    const changed: [string, unknown][] = [
+      ["another item", make("short")], ["another video", { ...i, release: { ...i.release, video: H } }], ["other text", { ...i, package: {} }],
+      ["no format", { ...i, format: undefined }], ["a removed post", { ...i, posts: i.posts.slice(1) }], ["another platform", { ...i, posts: i.posts.map(p => ({ ...p, platform: "x" })) }],
+      ["no posts", { ...i, posts: undefined }], ["text that isn't JSON", "{<<<"], ["null", "null"],
+    ];
+    for (const [name, x] of changed) await assert.rejects(put(x), /wasn't replaced/, name);
+    assert.deepEqual([git(bare, "rev-parse", "main"), onMain("data/published/topics.json")], [tip, undefined], "nothing in that push is saved");
+    await put({ ...i, status: "held", hold_reason: "x", posts: i.posts.map(p => ({ ...p, status: "held", slot: at(9) })) });
+    assert.equal(onMain(path).status, "held", "results, holds and slots may change");
+    rawMain(path, "{<<<");
+    await assert.rejects(put(i), /wasn't replaced/, "a damaged file isn't replaced either");
+
+    // the way the producer queues an item: the item and its topic in one push, once
+    const b = make("long");
+    const queue = async () => {
+      let before = false;
+      await pushToMain("queue", (read): Record<string, string> => {
+        const old = read(itemFile(b)); before = old !== undefined;
+        if (old === undefined) return { [itemFile(b)]: text(b), "data/published/topics.json": text([b.plan.topic]) };
+        if (JSON.parse(old).release.video === b.release!.video) return {};
+        throw new Error("another item is there");
+      });
+      return before ? "already" : "queued";
+    };
+    assert.deepEqual([await elsewhere(queue), await queue(), onMain("data/published/topics.json")], ["queued", "already", [b.plan.topic]]);
+    assert.equal(who("main"), BOT);
+  });
+
+  /** The real commit-data.sh, in the publisher's folder. */
+  function commitData() {
+    const bash = process.platform === "win32" ? join(git(work, "--exec-path"), "..", "..", "..", "bin", "bash.exe") : "bash";
+    execFileSync(bash, [join(REPO, "scripts", "commit-data.sh").replace(/\\/g, "/"), "bot - test"], { cwd: work, stdio: "pipe", env: { ...process.env, GITHUB_REF_NAME: "main" } });
+  }
+  await test("commit-data.sh keeps UTC dates after a real rebase on a machine in another time zone", async () => {
+    start([]);
+    process.env.TZ = "EST5";
+    try {
+      write(join(work, "data", "mine.json"), "1\n");
+      git(seed, "fetch", "-q", "origin", "main"); git(seed, "reset", "-q", "--hard", "FETCH_HEAD");
+      write(join(seed, "data", "theirs.json"), "2\n");
+      git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "theirs"); git(seed, "push", "-q", "origin", "HEAD:main");
+      assert.match(who("main"), /-0500\|.*-0500/, "control: git on this machine really uses that time zone");
+      commitData();
+    } finally { delete process.env.TZ; }
+    assert.deepEqual([onMain("data/mine.json"), onMain("data/theirs.json"), who("main")], [1, 2, BOT]);
+  });
+  await test("everything that commits or rebases in public sets UTC first", () => {
+    for (const f of ["scripts/commit-data.sh", ...readdirSync(join(REPO, ".github", "workflows")).map(f => `.github/workflows/${f}`)]) {
+      const code = readFileSync(join(REPO, f), "utf8"), first = code.search(/git (commit|pull|rebase|merge|cherry-pick)\b/);
+      if (first >= 0) assert.ok(code.lastIndexOf("export TZ=UTC0", first) >= 0, `${f} must run "export TZ=UTC0" first`);
+    }
+  });
+
+  // a pull pass never touches an item that's fine
+  await test("enforcing a pull on an item that isn't pulled does nothing to its video", async () => {
+    const i = make("short", { posts: ["youtube:short"] }); start([i]);
+    await cycle(); pull(); reqs = [];
+    await holdPosts(local(i)); await privatePulled(); await privatePulled([local(i)]);
+    assert.deepEqual(changes(), []);
+  });
+
+  if (!failed.length && !passed.length) throw new Error(`no test has "${only}" in its name`);
+  if (failed.length) throw new Error(`${failed.length} failed, ${passed.length} passed\n\n${failed.join("\n\n")}`);
   console.log(`flat-release-selftest: ${only ? `only "${only}":` : "all"} ${passed.length} tests passed (${faults.length} planted record and text faults, ${steps.length + 1} errors after the claim, all requests faked)`);
 } finally {
   process.chdir(REPO);

@@ -14,7 +14,7 @@ content flowing again without them, safely, and tell them plainly what happened.
    `gh workflow run daily.yml -f date=<date> -f only=long`, or `npx tsx src/cli.ts <command>` directly.
 4. **Fix the cause in code** when it's a bug: minimal change matching the surrounding style, then
    `npm run typecheck` must pass, then commit with a clear message ending with a line `Fixed by: Ops Engineer agent`
-   and `git pull --rebase origin main && git push origin HEAD:main`. One focused fix; no refactors or features.
+   and `export TZ=UTC0 && git pull --rebase origin main && git push origin HEAD:main` (public commit dates are always UTC, so use `TZ=UTC0` for the commit too). One focused fix; no refactors or features.
 5. **Verify** the unblock worked where you can (the post went out, the run is progressing, the item JSON updated).
    Data changes you make to `data/` are committed by the workflow after you finish.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Commit pipeline state (data/) back to the repo, retrying on concurrent pushes.
 set -euo pipefail
+export TZ=UTC0 # these commits are public, and a rebase writes new dates: always UTC, whatever machine this runs on
 msg="${1:-bot: update data}"
 git config user.name "informed-bot"
 git config user.email "informed-bot@users.noreply.github.com"

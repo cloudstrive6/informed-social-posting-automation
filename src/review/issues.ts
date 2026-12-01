@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { ContentItem, itemPath, saveItem } from "../lib/items.js";
-import { isFlat } from "../lib/flat.js";
+import { hasRecords, isFlat, validRef } from "../lib/flat.js";
 import { ensureDir, readJson, writeText } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { run } from "../media/exec.js";
@@ -60,9 +60,18 @@ export async function syncReviews(gh: (args: string[]) => Promise<string> = ghCl
     for (const issue of list) {
       const m = /informed-item:(\d{4}-\d{2}-\d{2})\/([^\s]+) -->/.exec(issue.body ?? "");
       if (!m) continue;
-      const item = readJson<ContentItem>(itemPath(m[1], m[2]));
-      if (isFlat(item)) {
-        const pulled = label === "rejected" && await (await import("../publish/flatSpace.js")).pullItem(item, "issue");
+      const ref = { date: m[1], id: m[2] };
+      let item: ContentItem | undefined;
+      try { item = readJson<ContentItem>(itemPath(ref.date, ref.id)); } catch { /* missing or damaged */ }
+      const { pullItem } = await import("../publish/flatSpace.js");
+      if (!item && !hasRecords(ref)) {
+        // it may be a flat-space item that hasn't been sent yet, so a rejection is saved as a pull. The issue stays open.
+        if (label === "rejected" && validRef(ref)) await pullItem(ref, "issue");
+        refused.push(`the queue file of ${m[1]}/${m[2]} is missing or can't be read, so please fix it`);
+        continue;
+      }
+      if (!item || isFlat(item)) {
+        const pulled = label === "rejected" && await pullItem(ref, "issue");
         if (!pulled) refused.push(label === "approved" ? `${m[1]}/${m[2]} is a flat-space item, so a label or button can't approve it` : `the pull of ${m[1]}/${m[2]} isn't saved yet`);
         if (pulled || label === "approved") await gh(["issue", "close", String(issue.number), "--comment", pulled ? "🛑 Pulled. It will not be published." : "Flat-space items can't be approved here. Nothing was changed."]);
         continue;

@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { config, DATA, env } from "../lib/config.js";
-import { isFlat } from "../lib/flat.js";
+import { hasRecords, isFlat } from "../lib/flat.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { ContentItem, itemPath, saveItem } from "../lib/items.js";
 import { log } from "../lib/log.js";
@@ -153,16 +153,25 @@ async function handlePull(q: any, ref: string) {
   const [date, id] = ref.split("/");
   const { pullItem } = await import("../publish/flatSpace.js");
   const saved = await pullItem({ date, id }, "owner").catch(e => { log.error(`pull ${ref}: ${(e as Error).message}`); return false; });
-  if (!saved) { await notify(`🚨 <b>NOT pulled yet</b>: ${esc(ref)}\nThe pull couldn't be saved, so it could still post. Please press the button again and check YouTube Studio.`); return; }
+  if (!saved) { await notify(`🚨 <b>NOT pulled yet</b>: ${esc(ref)}\nThe pull couldn't be saved, so it can still post. Please press the button again and check YouTube Studio.`); return; }
   await tg("editMessageReplyMarkup", { chat_id: chatId(), message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
-  await notify(`🛑 <b>Pulling</b> ${esc(ref)}. Nothing else will post. You'll get another message when its YouTube video is private.`);
+  await notify(`🛑 <b>Pull saved</b>: ${esc(ref)}. No new post can start. A post already being sent can still go out, and a booked YouTube video can still go public until it's made private. <b>Wait for the next message</b>, which says what happened to the video. If it doesn't come within 30 minutes, check YouTube Studio.`);
 }
 
 /** Owner veto of an auto-approved item: nothing that hasn't gone out yet will be posted. */
 async function handleVeto(q: any, ref: string) {
   await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Stopping it 🛑" }).catch(() => undefined);
   const [date, id] = ref.split("/");
-  const item = readJson<ContentItem | undefined>(itemPath(date, id), undefined);
+  let item: ContentItem | undefined, readable = true;
+  try { item = existsSync(itemPath(date, id)) ? readJson<ContentItem>(itemPath(date, id)) : undefined; } catch { readable = false; }
+  // a flat-space item can be pulled even if its file is missing or damaged
+  if (!item && hasRecords({ date, id })) return handlePull(q, ref);
+  if (!readable) {
+    const { pullItem } = await import("../publish/flatSpace.js");
+    await pullItem({ date, id }, "owner").catch(() => false); // in case it's flat-space and nothing has been sent yet
+    await notify(`⚠️ <b>Can't confirm it's stopped</b>: ${esc(ref)}\nIts queue file can't be read. Nothing can post from it while it's damaged, but it could once the file is fixed. Please get it fixed and held, and check the platforms.`);
+    return;
+  }
   if (!item) { await notify(`⚠️ Couldn't find ${esc(ref)}`); return; }
   if (isFlat(item)) return handlePull(q, ref);
   const ytScheduled = item.posts.filter(p => p.platform === "youtube" && p.status === "scheduled");

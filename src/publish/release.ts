@@ -68,6 +68,7 @@ export function buildPost(item: ContentItem, p: Post): { body: PostBody; problem
   const problems: string[] = [];
   const text = (name: string, raw: unknown, max: number, ...clean: ((s: string) => string)[]): string => {
     if (typeof raw !== "string" || !raw.trim()) { problems.push(`${key}: no ${name}`); return ""; }
+    if (/\p{Cs}/u.test(raw)) problems.push(`${key}: the ${name} has half of an emoji or symbol, so it would be changed when it's sent`);
     const sent = clean.reduce((s, f) => f(s), cleanDeep(raw)).trim().slice(0, max);
     if (sent !== raw) problems.push(`${key}: cleaning or the ${max}-character limit would change the ${name}`);
     return sent;
@@ -80,13 +81,17 @@ export function buildPost(item: ContentItem, p: Post): { body: PostBody; problem
     };
     if (Buffer.byteLength(snippet.description) > 5000) problems.push(`${key}: the description is over YouTube's 5,000 bytes`);
     const tags = snippet.tags as unknown;
-    if (!Array.isArray(tags) || tags.some(t => typeof t !== "string") || stableJson(trimTags(cleanDeep(tags))) !== stableJson(tags)) problems.push(`${key}: cleaning or the length limit would change the tags`);
+    if (!Array.isArray(tags) || tags.some(t => typeof t !== "string" || /\p{Cs}/u.test(t)) || stableJson(trimTags(cleanDeep(tags))) !== stableJson(tags)) problems.push(`${key}: cleaning or the length limit would change the tags`);
     return { cover: cov, youtube: { snippet, status: { privacyStatus: "public", selfDeclaredMadeForKids: false, embeddable: true, license: "youtube", containsSyntheticMedia: true } } };
   };
   switch (key) {
     case "youtube:short": return { body: youtube(social.youtube_short_title, social.youtube_short_description, null), problems };
     case "youtube:long": return { body: youtube(pk.title, pk.description, cover), problems };
-    case "instagram:reel": return { problems, body: { cover, instagram: { media_type: "REELS", caption: text("caption", social.instagram_caption, 2200), share_to_feed: "true", is_ai_generated: "true" } } };
+    case "instagram:reel": {
+      const caption = text("caption", social.instagram_caption, 2200);
+      if ((caption.match(/#[\p{L}\p{N}_]/gu) ?? []).length > 30) problems.push(`${key}: Instagram allows 30 hashtags at most`);
+      return { problems, body: { cover, instagram: { media_type: "REELS", caption, share_to_feed: "true", is_ai_generated: "true" } } };
+    }
     case "tiktok:short": {
       const ms = item.media?.tiktok_cover_ms as number;
       if (!Number.isInteger(ms) || ms < 0 || !(ms < (item.media.duration ?? 0) * 1000)) problems.push(`${key}: media.tiktok_cover_ms must be a whole number of milliseconds inside the video`);
@@ -136,8 +141,9 @@ function findProblems(item: ContentItem, files?: FileHashes): string[] {
   need(validRef(item), "the id or date isn't valid");
   need((item.kind === "short" || item.kind === "long") && String(item.id)[0] === { short: "S", long: "L" }[item.kind], "kind must be short (S ids) or long (L ids)");
   const pillars = (config.youtube?.playlists ?? []).map(l => l.pillar);
-  need(isObject(item.plan) && item.plan.id === String(item.id).split("-")[0] && item.plan.kind === item.kind && !!item.plan.topic && !!item.plan.working_title
-    && pillars.includes(item.plan.pillar ?? ""), "plan needs the same id and kind, a topic, a working_title and a known pillar");
+  need(isObject(item.plan) && item.plan.id === String(item.id).split("-")[0] && item.plan.kind === item.kind
+    && [item.plan.topic, item.plan.working_title].every(t => typeof t === "string" && !!t.trim())
+    && pillars.includes(item.plan.pillar ?? ""), "plan needs the same id and kind, a topic and working_title (text), and a known pillar");
   const posts = Array.isArray(item.posts) ? item.posts : [];
   const keys = posts.map(postKey);
   need(keys.length > 0 && new Set(keys).size === keys.length, "posts must list each platform once");
@@ -213,8 +219,20 @@ export function lengthProblems(item: ContentItem, seconds: number): string[] {
   return out;
 }
 
-/** The whole item posts at one time. Once YouTube is scheduled its time is fixed, so a moved slot on any post is a problem. */
+/** Problems with the real cover. The platforms would only refuse it after the claim. */
+export function coverProblems(item: ContentItem, cover: Buffer): string[] {
+  const mb = item.kind === "long" ? 2 : 8; // YouTube's and Instagram's limits
+  return cover.length >= 3 && cover.length <= mb * 1024 * 1024 && cover.readUIntBE(0, 3) === 0xffd8ff ? [] : [`the cover must be a JPEG of ${mb} MB or less`];
+}
+
+/**
+ * The whole item posts at one time. Once YouTube is scheduled its time is fixed, so a moved slot on any post is a problem.
+ * It must also be near the item's date. That catches a wrong year, and the publisher only reads 30 days of items, so a
+ * hold on a booked video must come within that time.
+ */
 export function slotProblems(item: ContentItem): string[] {
   if (!item.posts.every(p => isTime(p.slot))) return ["every slot must be a UTC time like 2026-12-01T18:00:00.000Z"];
-  return new Set(item.posts.map(p => Date.parse(p.slot))).size === 1 ? [] : ["the posts don't all have the same slot"];
+  if (new Set(item.posts.map(p => Date.parse(p.slot))).size !== 1) return ["the posts don't all have the same slot"];
+  const days = (Date.parse(item.posts[0].slot) - Date.parse(`${item.date}T00:00:00Z`)) / 86400_000;
+  return days >= -1 && days <= 28 ? [] : [`the slot (${item.posts[0].slot}) is too far from the item's date (${item.date}), so check its day and year`];
 }

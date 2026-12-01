@@ -25,4 +25,6 @@ jobs:
       - run: npx tsx src/cli.ts review-sync
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: bash scripts/commit-data.sh "bot - review decisions"
+      # also when one decision was refused: the others have already been applied, and their issues closed
+      - if: always()
+        run: bash scripts/commit-data.sh "bot - review decisions"

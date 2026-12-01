@@ -5,6 +5,7 @@ Everything below is one-time. Budget about 2–3 hours, plus waiting time for pl
 ## 0. Put the code on GitHub (public repo)
 
 ```bash
+export TZ=UTC0   # the repo is public, so commit dates are always UTC
 git init && git add . && git commit -m "InforMed automation"
 gh repo create informed-social-automation --public --source . --push
 ```

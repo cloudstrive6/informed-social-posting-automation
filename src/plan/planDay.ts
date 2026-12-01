@@ -33,8 +33,11 @@ export function quotaFor(date: string) {
 }
 export const nothingToMake = (date: string) => Object.values(quotaFor(date)).every(n => n === 0);
 
-/** IDs (S1, L1) that flat-space items already use that day. The planner never reuses them. */
-export const flatIds = (date: string) => loadItems([date]).filter(isFlat).map(i => String(i.id).split("-")[0]);
+/** IDs (S1, L1) that flat-space items already use that day. The planner never reuses them, or the ID of a file it can't read. */
+export function flatIds(date: string): string[] {
+  const bad: string[] = [], items = loadItems([date], bad).filter(isFlat);
+  return [...items.map(i => i.id), ...bad.map(f => f.split("/")[1])].map(id => id.split("-")[0]);
+}
 
 export async function planDay(date: string): Promise<DayPlan> {
   log.step(`Planning ${date}`);
