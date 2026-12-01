@@ -134,6 +134,10 @@ class Store:
         return sum(json.loads(v)["used"] + json.loads(v)["held"] for k, v in self.d.items() if "/cost/" in k)
 
 
+REAL_EXIT = os._exit
+os._exit = lambda code: REAL_EXIT(99)               # so a test run that's ended early never looks like a pass
+
+
 class AuthError(Exception):
     pass
 
@@ -1010,8 +1014,13 @@ class Money(Quiet):
         self.addCleanup(setattr, worker, "say", real)
         worker.sys = types.SimpleNamespace(argv=["w", "1"])
         self.addCleanup(setattr, worker, "sys", sys)
+        real_threading = worker.threading                                    # a real timer would end this whole test run
+        worker.threading = types.SimpleNamespace(Timer=lambda *a: out.append("timer") or types.SimpleNamespace(start=lambda: None))
+        self.addCleanup(setattr, worker, "threading", real_threading)
+        real_inbox, worker.Inbox = worker.Inbox, lambda: types.SimpleNamespace(line=lambda s: None)
+        self.addCleanup(setattr, worker, "Inbox", real_inbox)
         self.assertIsNone(worker.main())
-        self.assertEqual((out, cloud.loads), ([], 0))
+        self.assertEqual((out, cloud.loads), ([], 0))                        # no timer, and it didn't even ask for approval
 
     def test_repeat_setups_are_counted_and_noticed(self):
         self.prove()
@@ -1298,7 +1307,9 @@ class Calls(Quiet):
         for e, why in ((AuthError("workspace secret-name"), "sign-in"), (OSError("workspace secret-name"), "couldn't start")):
             b = self.booth()
             b.parts.gpu_sandbox = lambda *a, e=e: (_ for _ in ()).throw(e)
-            self.assertIn(why, stops(self, 5, lambda: list(b.record(self.TAKES))))
+            said = stops(self, 5, lambda: list(b.record(self.TAKES)))
+            self.assertIn(why, said)
+            self.assertNotIn("secret", said)                                # main() prints this text, and sends it in the alert
         self.assertNotIn("secret", self.log.getvalue())
 
 
@@ -1505,10 +1516,10 @@ class Job(Quiet):
                         "-c:a", "aac", "-b:a", "192k", str(self.dir / name)], check=True)
         return self.dir / name
 
-    def hear(self, video, said, heard=None, argv=()):
-        """`heard` is what Whisper hears in each part. For the whole video, it always hears `said`."""
+    def hear(self, video, said, heard=None, argv=(), whole=None):
+        """`heard` is what Whisper hears in each part. For the whole video, it hears `whole`, or else `said`."""
         (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(self.SCENES)]}))
-        ears = Ears(heard or [], said, said)
+        ears = Ears(heard or [], whole or said, said)
         real, voice.Ears = voice.Ears, lambda: ears
         clean = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("MODAL_", "B2_"))}
         sys.modules["modal"] = None                                         # any use of Modal or B2 would fail
@@ -1537,7 +1548,11 @@ class Job(Quiet):
             self.assertTrue(any(p.startswith("chunk 0: ") for p in report["problems"]) and not any("chunk 1" in p for p in report["problems"]))
         for wrong in (said[1].replace("Foundayo", "Foundio"), said[1].replace("seventy two", "seventy"), said[1].replace("weeks", "days")):
             self.assertEqual(self.hear(video, said, [said[0], wrong]), 6)
-        self.assertEqual(self.hear(video, [said[0], "blorple blorple"]), 6)      # the whole-video check, with no chunk check
+        self.assertEqual(self.hear(video, [said[0], "blorple blorple"]), 6)
+        self.assertIn("a whole chunk couldn't be found", (self.dir / "heard.json").read_text())
+        self.assertEqual(self.hear(video, said, whole=[said[0], said[1].replace("Foundayo", "Foundio")]), 6)
+        report = json.loads((self.dir / "heard.json").read_text())          # each chunk passes, but the whole-video check doesn't
+        self.assertTrue(report["problems"] and all(p.startswith("whole video: ") for p in report["problems"]), report)
 
     def test_hear_proves_the_checked_narration_is_in_the_video(self):
         said = [c["text"] for c in text.chunks(self.SCENES)]
