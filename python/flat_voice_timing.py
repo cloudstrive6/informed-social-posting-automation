@@ -9,9 +9,12 @@ import re
 import flat_voice_sound as sound
 import flat_voice_text as text
 
-GAP = 0.08                        # a quiet gap this long between words is a real pause; shorter ones are usually part of a word
+GAP = 0.075                       # a quiet gap of 80 ms is a real pause (less one 5 ms measuring step); shorter ones are usually part of a word
+GAP_MARK = 0.06                   # a shorter one only counts after a punctuation mark, where Whisper hears a gap too
+BURST = 0.06                      # a sound this short between two real gaps is the end of a word, not a word
 LONG_GAP = 0.25                   # one this long must lie between two words
 NEAR, NEAR_MARK = 0.20, 0.35      # how far Whisper's word edge may be from a real gap (and after a punctuation mark)
+MOVE = 0.20                       # a word with no punctuation before it can't move further than this
 SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
 EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
 
@@ -70,17 +73,22 @@ def align(said, heard):
 
 def correct(words, rough, gaps, first, last):
     """Word edges inside one chunk. `gaps` are the real silences; `first` and `last` are where its sound starts and ends."""
-    n = len(words)
+    n, joined = len(words), []
+    for a, b in gaps:
+        if joined and a - joined[-1][1] < BURST and min(b - a, joined[-1][1] - joined[-1][0]) > GAP - 1e-6:
+            joined[-1] = (joined[-1][0], b)
+        else:
+            joined.append((a, b))
     after = {}                                      # the real gap after each word, if there is one
-    for a, b in sorted((g for g in gaps if g[0] > first and g[1] < last and g[1] - g[0] >= GAP), key=lambda g: g[0] - g[1]):
+    for a, b in sorted((g for g in joined if g[0] > first and g[1] < last and g[1] - g[0] > GAP_MARK - 1e-6), key=lambda g: g[0] - g[1]):
         best = None
         for i in range(n - 1):
             mark = bool(re.search(r"[.,:;?!][\"')]*$", words[i]))
             lo, hi = sorted((rough[i][1], rough[i + 1][0]))
             away = max(0.0, a - hi, lo - b)
             in_order = all(g[1] <= a if j < i else g[0] >= b for j, g in after.items())
-            if i not in after and in_order and away <= (NEAR_MARK if mark else NEAR):
-                best = min(best or (9, 0), (away - 0.1 * mark, i))
+            if i not in after and in_order and away <= (NEAR_MARK if mark else NEAR) and (b - a > GAP - 1e-6 or (mark and away < 0.02)):
+                best = min(best or (9, 0), (away - NEAR * mark, i))      # a pause belongs to a nearby mark first
         if best:
             after[best[1]] = (a, b)
         elif b - a >= LONG_GAP:
@@ -95,6 +103,9 @@ def correct(words, rough, gaps, first, last):
             before = cuts[i - 1][1] if i - 1 > a else lo
             t = min(max(cuts[i][0], before + SHORTEST), hi - SHORTEST * (b - i))
             cuts[i] = (t, t)
+    for i in range(1, n):
+        if not re.search(r"[.,:;?!][\"')]*$", words[i - 1]) and abs(cuts[i][1] - rough[i][0] - EARLY) > MOVE:
+            raise TimingProblem("a pause moved a word too far")
     return [(cuts[i][1], cuts[i + 1][0]) for i in range(n)]
 
 
