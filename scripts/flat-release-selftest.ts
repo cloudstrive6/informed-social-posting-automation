@@ -207,6 +207,8 @@ const record = (i: Item, platform: string) => onMain(recordFile(i, platform));
 const local = (i: Item) => loadItems([i.date]).find(x => x.id === i.id)!;
 const alerts = (re: RegExp) => told.filter(t => re.test(t)).length;
 const raw = (re: RegExp) => calls(re).map(r => r.raw!.toString());
+/** Private with no publish time. A booked video is already "private", so that alone proves nothing. */
+const assertUnbooked = (name = "") => assert.deepEqual([videos.YT1.privacyStatus, videos.YT1.publishAt], ["private", undefined], name);
 const passed: string[] = [];
 /** `npx tsx scripts/flat-release-selftest.ts pull` runs only the tests with "pull" in their name. */
 const only = process.argv[2] ?? "";
@@ -859,7 +861,7 @@ try {
     const realNow = Date.now; Date.now = () => clock;
     try { await cycle(); await watchdog(true); await cycle(); } finally { Date.now = realNow; }
     assert.deepEqual(changes(), []);
-    assert.equal(videos.YT1.privacyStatus, "private");
+    assertUnbooked();
     await assert.rejects(publishNow(`${DAY}/${i.id}`, []), /pulled/);
   });
 
@@ -871,7 +873,7 @@ try {
     assert.equal(onMain(pullFile(i)), undefined);
     config.paused = { ...baseConfig.paused, formats: ["flat-vector", "flat-space"] };
     await cycle(); await cycle();
-    assert.equal(videos.YT1.privacyStatus, "private");
+    assertUnbooked();
     assert.ok(onMain(pullFile(i)));
   });
 
@@ -903,7 +905,7 @@ try {
     assert.equal(alerts(/could NOT be made private/), 2);
     fault = () => undefined; clock += 16 * 60_000;
     await cycle();
-    assert.equal(videos.YT1.privacyStatus, "private");
+    assertUnbooked();
     assert.ok(record(i, "youtube").private_at);
   });
 
@@ -1098,7 +1100,7 @@ try {
     const i = await bookedShort();
     rawMain(pullFile(i), "{<<<");
     for (let n = 0; n < 2; n++) await cycle();
-    assert.equal(videos.YT1.privacyStatus, "private");
+    assertUnbooked();
     assert.equal(privateCalls(), 1);
   });
   await test("a pull still works when the rest of the publisher fails", async () => {
@@ -1107,7 +1109,7 @@ try {
     config.audience.timezone = "Not/A_Zone"; // everything that works out today's date throws
     await assert.rejects(publishDue(), /time zone/i, "control: the rest of the publisher really fails");
     assert.equal(alerts(/publisher stopped with an error/), 1);
-    assert.equal(videos.YT1.privacyStatus, "private");
+    assertUnbooked();
   });
   await test("YouTube wrongly lists nothing: it's still made private", async () => {
     const i = await bookedShort();
@@ -1123,7 +1125,7 @@ try {
     assert.deepEqual([alerts(/could NOT be made private/), record(i, "youtube").private_at, privateCalls()], [1, undefined, 2]);
     fault = () => undefined; clock += 60_000;
     await cycle();
-    assert.equal(videos.YT1.privacyStatus, "private");
+    assertUnbooked();
   });
   await test("a new upload looks missing for a while: it isn't taken for deleted, and ends up private", async () => {
     const i = await bookedShort(), until = clock + 12 * 60_000;
@@ -1178,7 +1180,7 @@ try {
     rawMain(itemFile(i)); pull();
     flatDeps.push = () => Promise.reject(new Error("main can't be reached"));
     await publishDue();
-    assert.equal(videos.YT1.privacyStatus, "private");
+    assertUnbooked();
     assert.equal(alerts(/another post could still start/), 1, "it doesn't promise more than it knows");
   });
   await test("a queue file deleted after the video is public changes nothing", async () => {
@@ -1406,7 +1408,7 @@ try {
       assert.equal(statuses(i).youtube, "scheduled", data);
       await pullItem(i, "owner"); write(join(work, "data", "ops", "flat-alerts.json"), data);
       await cycle();
-      assert.equal(videos.YT1.privacyStatus, "private", data);
+      assertUnbooked(data);
     }
   });
   await test("marking a post unclear can't overwrite another run's result, even through commit-data.sh", async () => {
