@@ -2,8 +2,9 @@
 //   pops: a patch that changes in one frame and stays changed (jump), or changes and comes straight back (flash)
 //   frozen: nothing at all moves for 0.5 s     dull: no clear change for over 3.6 s     blank: an empty frame     loop: last against first
 // Captions change in one frame on purpose, so their area is left out. The drawing checks cover it.
+import { EVERY, look } from "./film.mjs";
 const Q = 4, PW = 10, PH = 30;                              // quarter size, then patches of 40 x 120 px, like the approved pop scanner
-const FLOOR = 1.5, RATIO = 3, LEAST = 8, LONE = 14;        // LONE: a slowing edge that enters a new patch can look like a small jump in that one patch
+const FLOOR = 1.1, RATIO = 3.4, LEAST = 4, LONE = 9;       // a faint pop (4) counts in two patches; a lone patch needs 9, because a slowing edge that enters it can look like a small jump
 
 export function makeGrid(W, H) {
   const w = W / Q, h = H / Q, gx = Math.floor(w / PW), gy = Math.floor(h / PH), skip = new Uint8Array(gx * gy), cap = W > H ? [300, 925, 1620, 1010] : [60, 1405, 965, 1550];
@@ -42,18 +43,20 @@ function thumb(a, g) {
 
 /** One batch. Feed its frames in order, starting with the frames it shares with the batch before. */
 export class PopScan {
-  constructor(g) { this.g = g; this.small = []; this.one = []; this.two = []; this.first = null; this.problems = []; this.thumbs = []; }
+  /** busy(i): is frame i inside a scene change? */
+  constructor(g, busy = () => false) { this.g = g; this.isBusy = busy; this.small = []; this.one = []; this.two = []; this.first = null; this.problems = []; this.thumbs = []; this.looks = []; }
   push(i, buf) {
     const g = this.g, s = shrink(buf, g), n = this.small.length; if (this.first === null) this.first = i;
-    this.one.push(n ? change(s, this.small[n - 1], g) : null); this.two.push(n > 1 ? change(s, this.small[n - 2], g) : null); this.small.push(s); this.thumbs.push(thumb(s, g));
+    this.one.push(n ? change(s, this.small[n - 1], g) : null); this.two.push(n > 1 ? change(s, this.small[n - 2], g) : null); this.small.push(s); this.thumbs.push(thumb(s, g)); if (i % EVERY === 0) this.looks.push([i, look(s, g)]);
     if (n >= 3) this.look(n - 1);                          // everything about the frame before is now known
     if (n === 1 && i === 1) this.look(1, true);
     if (n > 3) { this.small[n - 4] = null; this.one[n - 4] = this.two[n - 4] = null; }
   }
-  /* something that sweeps past comes in from one neighbour and leaves into the opposite one. A real pop or flash stays in its place */
+  /* something that sweeps past comes in from one neighbour and leaves into the opposite one, and is about as strong in both.
+   * A real pop or flash stays in its place, and is stronger than whatever moves beside it */
   sweeps(p, before, b, after) {
-    const { gx, gy } = this.g, x = p % gx, y = Math.floor(p / gx), min = LEAST * 0.4, at = (X, Y) => (X < 0 || Y < 0 || X >= gx || Y >= gy ? -1 : Y * gx + X);
-    const was = q => q >= 0 && before[q] > min && b[q] > min, next = q => q >= 0 && after[q] > min, some = (list, f) => list.some(([X, Y]) => f(at(X, Y))), off = list => list.every(([X, Y]) => at(X, Y) < 0);
+    const { gx, gy } = this.g, x = p % gx, y = Math.floor(p / gx), min = Math.max(3, 0.5 * b[p]), at = (X, Y) => (X < 0 || Y < 0 || X >= gx || Y >= gy ? -1 : Y * gx + X);
+    const was = q => q >= 0 && before[q] > min, next = q => q >= 0 && after[q] > min, some = (list, f) => list.some(([X, Y]) => f(at(X, Y))), off = list => list.every(([X, Y]) => at(X, Y) < 0);
     for (const s of [-1, 1]) {
       const beside = d => [1, 2, 3].flatMap(n => [-1, 0, 1].map(m => [x + d * n, y + m])), above = d => [-1, 0, 1].map(m => [x + m, y + d]);
       for (const side of [beside, above]) { const from = side(-s), to = side(s), a = some(from, was), c = some(to, next); if ((a && c) || (a && off(to)) || (c && off(from))) return true; }
@@ -68,7 +71,7 @@ export class PopScan {
       if (b[p] > LEAST && b[p] > RATIO * Math.max(before[p], after[p], FLOOR) && !this.sweeps(p, before, b, after)) { jump++; at = p; top = Math.max(top, b[p]); }
       const both = Math.min(b[p], after[p]); if (both > LEAST && both > RATIO * Math.max(back[p], FLOOR) && !this.sweeps(p, before, b, after)) { flash++; at = p; }
     }
-    const f = this.first + k, where = `near ${(at % g.gx) * PW * Q}, ${Math.floor(at / g.gx) * PH * Q}`; if (jump > 1 || top > LONE) this.problems.push({ id: "pixel-pop", msg: `${jump} patches jump in one frame, ${where}`, first: f, frames: 1 }); if (flash) this.problems.push({ id: "pixel-pop", msg: `${flash} patches flash for one frame, ${where}`, first: f, frames: 1 });
+    const f = this.first + k, crossing = this.isBusy(f), enough = crossing ? jump > 9 : jump > 1 || top > LONE; if (crossing && flash < 4) flash = 0; const where = `near ${(at % g.gx) * PW * Q}, ${Math.floor(at / g.gx) * PH * Q}`; if (enough) this.problems.push({ id: "pixel-pop", msg: `${jump} patches jump in one frame, ${where}`, first: f, frames: 1, top }); if (flash) this.problems.push({ id: "pixel-pop", msg: `${flash} patches flash for one frame, ${where}`, first: f, frames: 1 });
   }
 }
 
@@ -85,10 +88,15 @@ export function wholeVideo(thumbs, g, { loop }) {
     }
   }
   if (N - last > worst) { worst = N - last; worstAt = last; }
-  if (worst > 216) out.push({ id: "pixel-dull", msg: `no clear change for ${(worst / 60).toFixed(1)} s`, first: worstAt, frames: worst });
+  if (worst > 198) out.push({ id: "pixel-dull", msg: `no clear change for ${(worst / 60).toFixed(1)} s`, first: worstAt, frames: worst });
   if (loop) { const d = diff(thumbs[0], thumbs[N - 1]); if (d.mean > 1.2 || d.max > 12) out.push({ id: "pixel-loop", msg: `the last frame doesn't match the first (${d.mean.toFixed(2)} on average, ${d.max.toFixed(1)} at most)`, first: N - 1, frames: 1 }); }
   return { problems: out, longestDull: +(worst / 60).toFixed(2) };
 }
 /** The worst of the unboxed words the page sampled: {ratio, need}. Large words (40 px and up) need 3, smaller ones 4.5. */
-export const worstContrast = (seen, contrast) => seen.map(x => ({ ratio: contrast(x.color, x.back), need: x.size >= 40 ? 3 : 4.5 })).reduce((a, b) => (b.ratio / b.need < a.ratio / a.need ? b : a), { ratio: 99, need: 1 });
-export const PIXEL_CHECKS = { "pixel-pop": "no one-frame jumps or flashes, including across every batch join", "pixel-frozen": "something moves in every 0.5 s", "pixel-dull": "a clear change on screen at least every 3.6 s", "pixel-blank": "no empty frame", "pixel-loop": "a Short's last frame matches its first", "pixel-contrast": "unboxed words stand out from what is really behind them" };
+export const worstContrast = (seen, contrast) => seen.filter(x => x.back).map(x => ({ ratio: contrast(x.color, x.back), need: x.size >= 40 ? 3 : 4.5 })).reduce((a, b) => (b.ratio / b.need < a.ratio / a.need ? b : a), { ratio: 99, need: 1 });
+/** the busiest background behind any words (how much its brightness varies), and the dimmest line of the limits */
+export const wordTrouble = seen => ({ busy: Math.max(0, ...seen.filter(x => x.back).map(x => x.busy || 0)), limit: Math.min(255, ...seen.filter(x => x.limit !== undefined).map(x => x.limit)) });
+export const BUSIEST = 34, LIMIT_LEAST = 222;              // brightness steps out of 255. Both are judgement calls: the limits' own colour is 241
+export const PIXEL_CHECKS = {
+  "pixel-busy": "nothing too busy is behind any words", "pixel-limits": "every line of the limits is fully bright in the finished picture",
+  "pixel-pop": "no one-frame jumps or flashes, including across every batch join", "pixel-frozen": "something moves in every 0.5 s", "pixel-dull": "a clear change on screen at least every 3.3 s", "pixel-blank": "no empty frame", "pixel-loop": "a Short's last frame matches its first", "pixel-contrast": "words and captions stand out from what is really behind them" };

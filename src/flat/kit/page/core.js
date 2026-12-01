@@ -104,6 +104,12 @@ K.tube = (pts, w, base, dark, o = {}) => {
 K.bez = (p, s) => { const u = 1 - s, a = u * u * u, b = 3 * u * u * s, c = 3 * u * s * s, d = s * s * s; return [a * p[0][0] + b * p[1][0] + c * p[2][0] + d * p[3][0], a * p[0][1] + b * p[1][1] + c * p[2][1] + d * p[3][1]]; };
 
 /* ---------- text: always drawn from a large sprite, because fillText snaps to whole pixels and moving letters would shake */
+/* every string that's painted on a frame, for the list of on-screen words. Text drawn in any other way is caught as well */
+K.ink = null; let allow = false;
+K.inked = (s, a = 1) => { if (K.ink && s && a > 0.02) K.ink.push(String(s)); };
+K.letters = fn => { const was = allow; allow = true; try { return fn(); } finally { allow = was; } };
+const PAINTS = []; K.strays = PAINTS;
+for (const fn of ["fillText", "strokeText"]) { const real = CanvasRenderingContext2D.prototype[fn]; CanvasRenderingContext2D.prototype[fn] = function (s, ...a) { if (!allow) PAINTS.push(String(s)); return real.call(this, s, ...a); }; }
 const SPR = new Map();
 function sprite(str, size, color, w) {
   const base = Math.max(64, Math.ceil(size * 1.5)), tw = K.textW(str, base, w);
@@ -111,7 +117,7 @@ function sprite(str, size, color, w) {
   const id = `${str}|${base}|${w}|${color}`; let q = SPR.get(id); if (q) return q;
   if (SPR.size > 400) SPR.clear();
   const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = Math.ceil(tw + base * 0.5); c.height = Math.ceil(base * 1.6);
-  g.font = `${w} ${base}px Brand`; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(str, c.width / 2, c.height / 2);
+  g.font = `${w} ${base}px Brand`; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle"; K.letters(() => g.fillText(str, c.width / 2, c.height / 2));
   q = { c, tw, base }; SPR.set(id, q); return q;
 }
 /* y is the middle of the line. o: align, weight, id, role, bg (the box colour behind it), on (the object it is printed on), group, shadow */
@@ -124,6 +130,7 @@ K.text = (str, x, y, size, color, o = {}) => {
     if (K.onPlain && !ctx.dry && !o.bg) K.onPlain(b, color, size * sc());
   }
   if (ctx.dry) return tw;
+  if (K.still) PAINTS.push(str); else K.inked(str, K.alpha() * (color === null ? 0 : 1));
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   if (o.shadow) { ctx.shadowColor = "rgba(0,12,22,.7)"; ctx.shadowBlur = size * 0.22 * sc(); ctx.shadowOffsetY = size * 0.06 * sc(); }
   ctx.drawImage(q.c, cx - q.c.width * k / 2, y - q.c.height * k / 2, q.c.width * k, q.c.height * k); ctx.restore(); return tw;

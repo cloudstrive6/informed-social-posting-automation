@@ -74,6 +74,7 @@ export function buildPlan(script, timing, shots) {
   const list = Array.isArray(shots.shots) ? shots.shots : []; if (!list.length) bad("shots: none listed");
   if (problems.length) return { problems, plan: null };
   const wide = shots.format === "16:9", allWords = new Set(scenes.flatMap(s => [...tokens(s.text), ...tokens(s.text.replace(/-/g, " "))])), hasAny = need => !need.length || need.some(w => allWords.has(w));
+  const sceneWords = scenes.map(s => new Set([...tokens(s.text), ...tokens(s.text.replace(/-/g, " "))])), inScene = (i, need) => !need.length || need.some(w => sceneWords[i].has(w));
   if (!hasAny(CAT.backdrops[shots.backdrop].needs)) bad("shots: the backdrop doesn't fit the script's topic");
   const ti = new Map(ts.map((s, i) => [s.id, i])), seenIds = new Set(), used = {};
   const metas = list.map((s, i) => {
@@ -132,7 +133,11 @@ export function buildPlan(script, timing, shots) {
       peak = { t, shot: metas.indexOf(m) };
     }
   }
-  const places = new Set(metas.map(m => m.world)).size, want = script.kind === "short" ? (metas.length >= 8 ? 4 : 1) : Math.min(10, Math.floor(timing.duration / 12));
+  const places = new Set(metas.map(m => m.world)).size, want = script.kind === "short" ? (metas.length >= 8 ? 4 : 1) : Math.min(8, Math.floor(timing.duration / 15));
+  /* the owner's background rule: enough of the video is inside the body. Care scenes must use their own calm places, so they don't count */
+  const free = metas.filter(m => care(m.si) === "none"), time = list => list.reduce((s, m) => s + m.t1 - m.t0, 0), inside = time(free.filter(m => CAT.worlds[m.world]?.kind === "body")) / Math.max(0.001, time(free));
+  if (metas.length >= 8 && inside < CAT.bodyShare[script.kind]) bad(`shots: only ${Math.round(100 * inside)}% of the ordinary scenes are inside the body, but at least ${Math.round(100 * CAT.bodyShare[script.kind])}% must be`);
+  const looks = metas.filter(m => m.s.part === "look"); if (looks.length >= 4 && looks.filter(m => m.s.props?.text !== undefined).length > Math.ceil(looks.length / 2)) bad("shots: more than half of the 'look' shots have text. Let the picture tell some of them");
   if (places < want) bad(`shots: ${places} different worlds, but this video needs at least ${want}`);
   if (["chapter", "medicine"].includes(metas[0].s.part)) bad(`${metas[0].where}: the first shot can't be ${metas[0].s.part}`);   // it must move, and a medicine never does
 
@@ -167,13 +172,13 @@ export function buildPlan(script, timing, shots) {
       if (spec.type === "highlight") { const of = parent[spec.of]; if (typeof v !== "string" || typeof of !== "string" || !findAll(of.split(/\s+/), v).length) { bad(`${at}: isn't part of ${spec.of}`); return null; } return { text: toDigits(v), t: m.t0, key }; }
       if (spec.type === "world") {
         if (!spec.values.includes(v) || !own(CAT.worlds, v)) { bad(`${at}: not a world this part can use`); return null; }
-        if (!hasAny(CAT.worlds[v].needs)) bad(`${at}: the script never mentions this world's topic`);
+        if (!inScene(si, CAT.worlds[v].needs)) bad(`${at}: this scene doesn't mention this world's topic, so it doesn't fit the line`);
         const holds = CAT.worlds[v].holds, sub = parent.subject; if (def.props.subject?.type === "subject") { if (sub === undefined ? CAT.worlds[v].must : !holds?.includes(CAT.subjects[own(CAT.subjects, sub) ? sub : ""]?.group)) bad(`${at}: ${sub === undefined ? "this world needs a subject" : "this world can't hold that subject"}`); }
         return v;
       }
       if (spec.type === "enum" || spec.type === "subject") {
         if (spec.type === "enum" ? !spec.values.includes(v) : !own(CAT.subjects, v) || (spec.groups && !spec.groups.includes(CAT.subjects[v].group))) { bad(`${at}: not an allowed choice`); return null; }
-        if (own(CAT.subjects, v) && !hasAny(CAT.subjects[v].needs)) bad(`${at}: the script never mentions this subject`);
+        if (own(CAT.subjects, v) && !inScene(si, CAT.subjects[v].needs)) bad(`${at}: this scene never mentions this subject`);
         if (own(CAT.subjects, v) && CAT.subjects[v].avoid?.some(w => tokens(scene.text).includes(w))) bad(`${at}: this subject could mislead in this scene`);
         return v;
       }
@@ -218,6 +223,11 @@ export function buildPlan(script, timing, shots) {
   } };
 }
 
+/** How much of the video is set inside the body, in a place the line is about, or anywhere else (which must always be 0). For the report */
+export function placeShares(plan) {
+  const out = { body: 0, topic: 0, other: 0, worlds: {} }; for (const s of plan.shots) { const len = (s.t1 - s.t0) / plan.T, kind = CAT.worlds[s.world]?.kind; out[kind === "body" || kind === "topic" ? kind : "other"] += len; out.worlds[s.world] = (out.worlds[s.world] || 0) + len; }
+  const round = v => +v.toFixed(3); return { body: round(out.body), topic: round(out.topic), other: round(out.other), worlds: Object.fromEntries(Object.entries(out.worlds).map(([k, v]) => [k, round(v)])) };
+}
 /** Every piece of text each shot may draw: its own phrases, its scene's limits and the fixed labels. */
 export function allowedText(plan) {
   const fixed = CAT.fixedLabels.map(squash), walk = o => (Array.isArray(o) ? o.flatMap(walk) : o && typeof o === "object" ? [...(typeof o.text === "string" ? [o.text] : []), ...Object.entries(o).filter(([k, v]) => k !== "text" || typeof v !== "string").flatMap(([, v]) => walk(v))] : []);

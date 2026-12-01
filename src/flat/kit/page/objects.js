@@ -153,7 +153,7 @@ K.subject = (name, t, x, y, R, o = {}) => {
   const wob = still || o.steady ? 0 : 1, kx = 1 + 0.012 * wob * cyc(t, 4.3, ph), ky = 1 - 0.012 * wob * cyc(t, 4.3, ph), rot = (o.rot || 0) + (still || o.level ? 0 : 0.022 * cyc(t, 6.1, ph + 0.3)), dy = still || o.level ? 0 : R * 0.022 * cyc(t, 5.2, ph);
   K.G(o.a ?? 1, () => {
     K.ctx.save(); K.ctx.translate(x, y + dy); K.ctx.rotate(rot); K.ctx.scale(s * kx, s * ky);
-    K.log({ k: "obj", id: o.id || name, kind: name, role: o.role || "subject", a: K.alpha(), medicine: !!a.medicine, micro: !!a.micro, pair: o.pair || null, group: o.group || null, scene: o.scene ?? null, pose: [...K.pt(0, 0), s, rot], hull: a.hull.map(([hx, hy, hr]) => [...K.pt(hx, hy), hr * K.scaleNow()]) });
+    K.log({ k: "obj", id: o.id || name, kind: name, role: o.role || "subject", a: K.alpha(), medicine: !!a.medicine, micro: !!a.micro, pair: o.pair || null, group: o.group || null, scene: o.scene ?? null, pose: [...K.pt(0, 0), s * K.scaleNow() / s, rot], fixed: a.medicine ? [x, y, R, o.rot || 0].map(v => +v.toFixed(3)) : undefined, hull: a.hull.map(([hx, hy, hr]) => [...K.pt(hx, hy), hr * K.scaleNow()]) });
     a.draw(t); K.ctx.restore();
   }, [x, y, R * 1.25, R * 1.25]);
 };

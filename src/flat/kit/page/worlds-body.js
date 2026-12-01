@@ -108,7 +108,7 @@ W.stomach = o => {
 };
 
 /* ---------- 3. inside a blood vessel: looking along it, or beside it. Cells always pass both edges */
-const redCell = (tilt, blur) => P.sprite(`red${tilt}${blur}`, 130, 130, () => {
+const redCell = (tilt, blur) => K.ctx.dry ? null : P.sprite(`red${tilt}${blur}`, 130, 130, () => {
   const sq = [0.96, 0.78, 0.55, 0.34][tilt]; K.shaded(oval(0, 0, 100, 100 * sq), "#e2483f", "#8d1f2c", 18, 18 * sq + 4, 0.55, 0.2);
   if (tilt < 3) { fill(oval(3, 3 * sq, 56, 52 * sq), "#b02b34"); fill(oval(8, 9 * sq, 46, 42 * sq), "#c93a3a"); } A(0.55, () => fill(oval(-42, -58 * sq, 26, 9 * sq + 2, -0.5), "#ffb4a0"));
 }, { blur, res: 0.8 });
@@ -118,9 +118,10 @@ W.blood = o => {
   if (o.view === 0) {
     const cells = range(52, i => ({ a: i * 2.399 + R(), d: 0.2 + 0.58 * R(), u: i / 52, p: R() * 9, w: 0.3 + R() * 0.5 }));
     return { base: c.cols[0], layers: [L(9, tunnel(o, { ...c, speed: 0.3, villi: 0, ratio: 1.24, n: 17, spots: true }), { free: true }), L(8, (t, cam) => {
-      if (K.ctx.dry) return; const go = speed * t + (cam.go || 0) * 0.16 + cam.z * 0.2, vx = lay.hx * 1.05 - cam.x * 0.22, vy = lay.hy * 1.05 - cam.y * 0.22;
-      for (const q of cells.map(q => ({ ...q, v: (q.u + go) % 1 })).sort((a, b) => a.v - b.v)) { const s = 0.06 * 34 ** q.v, k = clamp(s * 0.92), x = vx * (1 - k) - cam.x * k * 0.75 + Math.cos(q.a + 0.12 * Math.sin(t * q.w + q.p)) * reach * q.d * s * (o.wide ? 1.1 : 0.82), y = vy * (1 - k) - cam.y * k * 0.75 + Math.sin(q.a) * reach * q.d * s * (o.wide ? 0.85 : 1.1), a = Math.min(clamp(q.v * 8), clamp((1 - q.v) * 14)); P.stamp(redCell(Math.floor(q.p) % 4, 0), x, y, s * 0.95, q.p + t * q.w * 0.6, a); }
-    }, { free: true }), floaters(o, 18, ["#ffd9a0", "#ffb59b"], 0.9, o.seed)], door: { ...o.door, rim: "vessel", col: c.cols[2] }, tone: c.cols[0], tunnel: true };
+      let cut = 0, n = 0; const go = speed * t + (cam.go || 0) * 0.16 + cam.z * 0.2, vx = lay.hx * 1.05 - cam.x * 0.22, vy = lay.hy * 1.05 - cam.y * 0.22;
+      for (const q of cells.map(q => ({ ...q, v: (q.u + go) % 1 })).sort((a, b) => a.v - b.v)) { const s = 0.06 * 34 ** q.v, k = clamp(s * 0.92), x = vx * (1 - k) - cam.x * k * 0.75 + Math.cos(q.a + 0.12 * Math.sin(t * q.w + q.p)) * reach * q.d * s * (o.wide ? 1.1 : 0.82), y = vy * (1 - k) - cam.y * k * 0.75 + Math.sin(q.a) * reach * q.d * s * (o.wide ? 0.85 : 1.1), a = Math.min(clamp(q.v * 8), clamp((1 - q.v) * 14)); const r = 95 * s; if (a > 0.1 && x + r > -hw && x - r < hw && y + r > -hh && y - r < hh) { n++; if (x - r < -hw || x + r > hw || y - r < -hh || y + r > hh || s < 0.2) cut++; } P.stamp(redCell(Math.floor(q.p) % 4, 0), x, y, s * 0.95, q.p + t * q.w * 0.6, a); }
+      K.log({ k: "set", id: "red-cells", n, cut, a: 1 });
+    }, { free: true, logs: true }), floaters(o, 18, ["#ffd9a0", "#ffb59b"], 0.9, o.seed)], door: { ...o.door, rim: "vessel", col: c.cols[2] }, tone: c.cols[0], tunnel: true };
   }
   const lane = (Z, n, k, y, v, blur, a = 1) => { const q = range(n, i => ({ u: (i + 0.6 * R()) / n, y: y + (R() - 0.5) * 2 * (o.wide ? 210 : 330), p: R() * 9, w: 0.2 + 0.4 * R(), k: k * (0.85 + 0.3 * R()) })); return L(Z, (t, cam) => { for (const z of q) { const span = 2 * (hw * Z + 420), x = (((z.u + (v * t + (cam.go || 0) * 0.12)) % 1) + 1) % 1 * span - span / 2; P.stamp(redCell(Math.floor(z.p) % 4, blur), x, z.y + 20 * Math.sin(t * z.w + z.p), z.k, z.p + t * z.w * 0.5, a); } }); };
   const wallY = s => range(9, i => [(i / 4 - 1) * 1.6 * hw, lay.hy + s * ((o.wide ? 350 : 520) + 26 * Math.sin(i * 1.7 + s))]);

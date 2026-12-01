@@ -5,8 +5,11 @@
 import { createHash } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { KIT, PAGES, REPO, openKit } from "./lib/browser.mjs";
 import { contrast } from "./lib/checks.mjs";
+import { filmProblems, measure } from "./lib/film.mjs";
 import { CLEAN, ENCODE, JOIN, brief, checkVideo, run, sha256, startEncoder } from "./lib/media.mjs";
-import { PopScan, makeGrid, wholeVideo, worstContrast } from "./lib/pixels.mjs";
+import { placeShares } from "./lib/plan.mjs";
+import { framesChecked, unlisted } from "./lib/onscreen.mjs";
+import { BUSIEST, LIMIT_LEAST, PopScan, makeGrid, wholeVideo, wordTrouble, worstContrast } from "./lib/pixels.mjs";
 import { say, validate } from "./validate.mjs";
 
 const SHARED = 4, TRIES = 3, STALL_MS = 120_000;            // a frame gets one try and at most two more
@@ -24,18 +27,18 @@ let kit = null, encoder = null;
 
 try {
   for (const f of [opt.out, opt.hits]) { fs.mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); fs.rmSync(f, { force: true }); }   // an old result never looks like a new one
-  const { problems, plan, hits } = await validate(files, { workers: Math.min(opt.workers, 4) }); if (problems.length) fail("the checks before rendering", problems);
-  report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
+  const { problems, plan, info, hits, onscreen, frames: drawing } = await validate(files, { workers: Math.min(opt.workers, 4) }); if (problems.length) fail("the checks before rendering", problems);
+  report.places = placeShares(plan); report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
 
   /* the work folder's name is made from everything that decides the picture, so old work is never mixed in */
   const key = createHash("sha256"); key.update(JSON.stringify([plan, ENCODE, SHARED, opt.batch]));
   for (const f of PAGES.map(n => path.join(KIT, `page/${n}.js`)).concat(path.join(KIT, "assets/Montserrat.ttf"), path.join(REPO, "brand/logo-horizontal-white.png"))) key.update(fs.readFileSync(f));
   const id = key.digest("hex"), work = `${path.resolve(opt.out)}.work-${id.slice(0, 12)}`, size = plan.W * plan.H * 4, grid = makeGrid(plan.W, plan.H); fs.mkdirSync(work, { recursive: true });
-  const frameFile = (b, i) => path.join(work, `b${b}_f${String(i).padStart(6, "0")}.rgba`), seg = (b, ext) => path.join(work, `seg_${String(b).padStart(4, "0")}.${ext}`);
+  const newFrame = (b, i) => path.join(work, `b${b}_f${String(i).padStart(6, "0")}.new`), frameFile = (b, i) => path.join(work, `b${b}_f${String(i).padStart(6, "0")}.rgba`), seg = (b, ext) => path.join(work, `seg_${String(b).padStart(4, "0")}.${ext}`);
   const batches = []; for (let s = 0; s < plan.N; s += opt.batch) batches.push({ b: batches.length, from: s, to: Math.min(plan.N, s + opt.batch), draw: Math.max(0, s - SHARED) });
   if (batches.length > 1 && batches.at(-1).to - batches.at(-1).from < 8) { const x = batches.pop(); batches.at(-1).to = x.to; }          // never a tiny last batch
 
-  let lastFrame = Date.now(), peak = 0, peakDisk = 0, lowDisk = Infinity, low = { ratio: 99, need: 1 }, stamp = 0, retries = 0, drawn = 0; const t1 = Date.now();
+  let lastFrame = Date.now(), peak = 0, peakDisk = 0, lowDisk = Infinity, low = { ratio: 99, need: 1 }, words = { busy: 0, limit: 255 }, stamp = 0, retries = 0, drawn = 0; const t1 = Date.now();
   const alarm = setInterval(() => {
     peak = Math.max(peak, os.totalmem() - os.freemem());
     if (Date.now() - lastFrame > STALL_MS) { console.error("STALLED: nothing has finished for 2 minutes"); report.failed = "stalled"; finish(3); }
@@ -43,7 +46,7 @@ try {
   const post = new Map();
   kit = await openKit({ onFrame: async (q, body) => {
     const i = Number(q.get("i")), b = Number(q.get("b")); if (body.length !== size) throw new Error("wrong frame size");
-    const f = frameFile(b, i); await fs.promises.writeFile(f + ".part", body); await fs.promises.rename(f + ".part", f); post.set(`${b}/${i}`, true);
+    const f = newFrame(b, i); await fs.promises.writeFile(f + ".part", body); await fs.promises.rename(f + ".part", f); post.set(`${b}/${i}`, true);
   } });
   const newPage = async () => { const p = await kit.page(); await p.evaluate(q => K.open(q), plan); return p; };
   const pages = Array(opt.workers).fill(null), uses = Array(opt.workers).fill(0);
@@ -57,18 +60,19 @@ try {
         for (let n = 1; ; n++) {
           try {
             if (!pages[w] || uses[w] > 900) { await pages[w]?.context().close(); pages[w] = await newPage(); uses[w] = 0; }          // a fresh page now and then keeps memory flat
-            const c = await Promise.race([pages[w].evaluate(([i, u, s]) => K.send(i, u, s), [i, `${kit.frameUrl}?b=${b}`, i % 15 === 0]), new Promise((_, no) => setTimeout(() => no(new Error("a frame took over 60 s")), 60_000).unref())]);
+            const c = await Promise.race([pages[w].evaluate(([i, u, s]) => K.send(i, u, s), [i, `${kit.frameUrl}?b=${b}`, true]), new Promise((_, no) => setTimeout(() => no(new Error("a frame took over 60 s")), 60_000).unref())]);
             if (!post.delete(`${b}/${i}`)) throw new Error("a frame wasn't saved");
-            const x = worstContrast(c, contrast); if (x.ratio / x.need < low.ratio / low.need) low = { ...x, frame: i };
+            const missing = unlisted(onscreen, c.words, i); if (missing) throw Object.assign(new Error("words that aren't in the list"), { list: [`onscreen: frame ${i} draws ${missing} words or phrases that aren't in the list`] });   // every painted frame is checked, not only the dry run
+            fs.renameSync(newFrame(b, i), frameFile(b, i)); const x = worstContrast(c.seen, contrast); if (x.ratio / x.need < low.ratio / low.need) low = { ...x, frame: i }; const w2 = wordTrouble(c.seen); if (w2.busy > words.busy) Object.assign(words, { busy: w2.busy, busyAt: i }); if (w2.limit < words.limit) Object.assign(words, { limit: w2.limit, limitAt: i });
             break;
-          } catch (e) { retries++; await pages[w]?.context().close().catch(() => {}); pages[w] = null; if (n >= TRIES) throw new Error(`frame ${i} failed ${TRIES} times: ${brief(e)}`); }
+          } catch (e) { if (e.list) throw e; retries++; await pages[w]?.context().close().catch(() => {}); pages[w] = null; if (n >= TRIES) throw new Error(`frame ${i} failed ${TRIES} times: ${brief(e)}`); }
         }
         uses[w]++; drawn++; lastFrame = Date.now();
       }
     }));
   }
   async function pack({ b, from, to, draw: start }) {                                  // check, encode, check the segment, then delete this batch's own frames
-    const scan = new PopScan(grid), hashes = [], tmp = seg(b, "part.mp4"); encoder = startEncoder(tmp, plan.W, plan.H); let bytes = 0, head = null;
+    const scan = new PopScan(grid, i => info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 - 0.02)), hashes = [], tmp = seg(b, "part.mp4"); encoder = startEncoder(tmp, plan.W, plan.H); let bytes = 0, head = null;
     for (let i = start; i < to; i++) {
       const buf = await fs.promises.readFile(frameFile(b, i)); if (buf.length !== size) throw new Error("a saved frame is the wrong size"); bytes += buf.length;
       hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
@@ -78,13 +82,13 @@ try {
     const back = await run("ffmpeg", ["-v", "error", "-i", tmp, "-frames:v", "1", "-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgba", "-f", "rawvideo", "-"], { raw: true });   // the colours must survive
     let d = 0, n = 0; for (let p = 0; p < size; p += 4 * 97, n++) d += Math.abs(back[p] - head[p]) + Math.abs(back[p + 1] - head[p + 1]) + Math.abs(back[p + 2] - head[p + 2]); if (!(d / (3 * n) < 2.5)) bad.push("its colours changed");
     if (bad.length) throw Object.assign(new Error(`segment ${b}`), { list: bad });
-    fs.renameSync(tmp, seg(b, "mp4")); const thumbs = scan.thumbs.slice(from - start); atomic(seg(b, "thumbs"), Buffer.concat(thumbs.map(t => Buffer.from(t.buffer, t.byteOffset, t.byteLength))));
-    const meta = { id, from, to, shared: hashes.slice(0, from - start), hashes: hashes.slice(from - start), sha: await sha256(seg(b, "mp4")), thumbs: await sha256(seg(b, "thumbs")), contrast: low };
+    fs.renameSync(tmp, seg(b, "mp4")); const thumbs = scan.thumbs.slice(from - start); atomic(seg(b, "thumbs"), Buffer.concat(thumbs.map(t => Buffer.from(t.buffer, t.byteOffset, t.byteLength)))); atomic(seg(b, "looks"), Buffer.concat(scan.looks.filter(([i]) => i >= from).map(([, l]) => Buffer.from(l))));
+    const meta = { id, from, to, shared: hashes.slice(0, from - start), hashes: hashes.slice(from - start), sha: await sha256(seg(b, "mp4")), thumbs: await sha256(seg(b, "thumbs")), looks: await sha256(seg(b, "looks")), audited: to - from, contrast: low, words: { ...words } };
     peakDisk = Math.max(peakDisk, fs.readdirSync(work).reduce((s, f) => { try { return s + fs.statSync(path.join(work, f)).size; } catch { return s; } }, 0));
     atomic(seg(b, "json"), JSON.stringify(meta)); for (let i = start; i < to; i++) fs.rmSync(frameFile(b, i), { force: true });
     if (secs() - stamp > 30 || to === plan.N) { stamp = secs(); console.log(`${to} of ${plan.N} frames (${(drawn / ((Date.now() - t1) / 1000)).toFixed(1)} per second)`); }
   }
-  const finished = async ({ b, from, to }) => { try { const m = JSON.parse(fs.readFileSync(seg(b, "json"), "utf8")); if (m.id !== id || m.from !== from || m.to !== to || m.sha !== await sha256(seg(b, "mp4")) || m.thumbs !== await sha256(seg(b, "thumbs"))) return false; if (m.contrast && m.contrast.ratio / m.contrast.need < low.ratio / low.need) low = m.contrast; return true; } catch { return false; } };
+  const finished = async ({ b, from, to }) => { try { const m = JSON.parse(fs.readFileSync(seg(b, "json"), "utf8")); if (m.id !== id || m.from !== from || m.to !== to || m.sha !== await sha256(seg(b, "mp4")) || m.thumbs !== await sha256(seg(b, "thumbs")) || m.looks !== await sha256(seg(b, "looks"))) return false; if (m.contrast && m.contrast.ratio / m.contrast.need < low.ratio / low.need) low = m.contrast; if (m.words.busy > words.busy) Object.assign(words, { busy: m.words.busy, busyAt: m.words.busyAt }); if (m.words.limit < words.limit) Object.assign(words, { limit: m.words.limit, limitAt: m.words.limitAt }); return true; } catch { return false; } };
 
   let packing = Promise.resolve(), reused = 0;                                         // one batch is packed while the next is drawn
   for (const x of batches) { if (await finished(x)) { reused++; lastFrame = Date.now(); continue; } await draw(x); await packing; packing = pack(x); packing.catch(() => {}); }
@@ -92,21 +96,26 @@ try {
   report.renderSeconds = +((Date.now() - t1) / 1000).toFixed(1);
 
   /* joins, whole-video checks and one digest of every frame, which doesn't depend on the batch size */
-  const metas = batches.map(x => JSON.parse(fs.readFileSync(seg(x.b, "json"), "utf8"))), all = createHash("sha256"), bad = [], per = grid.n * 2, thumbs = []; let next = 0;
+  const metas = batches.map(x => JSON.parse(fs.readFileSync(seg(x.b, "json"), "utf8"))), all = createHash("sha256"), bad = [], per = grid.n * 2, thumbs = [], looks = []; let next = 0;
   metas.forEach((m, b) => {
     if (b) for (const [i, h] of m.shared) { const p = metas[b - 1].hashes.find(q => q[0] === i); if (!p || p[1] !== h) bad.push(`frame ${i} was drawn differently in the next batch`); }
     for (const [i, h] of m.hashes) { if (i !== next++) bad.push("frames are missing or out of order"); all.update(h); }
     const t = fs.readFileSync(seg(b, "thumbs")); for (let o = 0; o < t.length; o += per) thumbs.push(new Uint16Array(t.buffer.slice(t.byteOffset + o, t.byteOffset + o + per)));
+    const q = fs.readFileSync(seg(b, "looks")); for (let o = 0; o < q.length; o += grid.n * 4) looks.push(q.subarray(o, o + grid.n * 4));
   });
   if (next !== plan.N || thumbs.length !== plan.N) bad.push("the number of frames is wrong");
   if (low.ratio < low.need) bad.push(`pixel-contrast: unboxed words have a contrast of ${low.ratio.toFixed(1)} at frame ${low.frame}`);
+  if (words.busy > BUSIEST) bad.push(`pixel-busy: the background behind some words is too busy (${words.busy.toFixed(0)}, but it must be at most ${BUSIEST}) at frame ${words.busyAt}`); if (words.limit < LIMIT_LEAST) bad.push(`pixel-limits: a line of the limits isn't fully bright (${words.limit.toFixed(0)}) at frame ${words.limitAt}`);
+  report.words = { busiest: +words.busy.toFixed(1), dimmestLimit: +words.limit.toFixed(0) };
+  const counted = framesChecked(plan.N, { "drawing checks": drawing, "pixel checks": thumbs.length, "word checks": metas.reduce((s, m) => s + m.audited, 0) }); report.checked_frames = counted.checked; bad.push(...counted.problems);
+  const film = measure(looks, grid); report.film = film; bad.push(...filmProblems(film).map(say));
   const whole = wholeVideo(thumbs, grid, { loop: plan.loop }); bad.push(...whole.problems.map(say)); if (bad.length) fail("the checks after rendering", bad);
 
   fs.writeFileSync(path.join(work, "list.txt"), batches.map(x => `file '${path.basename(seg(x.b, "mp4"))}'`).join("\n") + "\n");
   const made = path.join(work, "joined.mp4"); await run("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(work, "list.txt"), "-map", "0:v:0", "-c", "copy", ...JOIN, "-video_track_timescale", "15360", ...CLEAN, "-movflags", "+faststart", made]);
   const fileBad = await checkVideo(made, { W: plan.W, H: plan.H, N: plan.N }); if (fileBad.length) fail("the joined file", fileBad);
   clearInterval(alarm); fs.renameSync(made, opt.out); atomic(opt.hits, JSON.stringify(hits)); fs.rmSync(work, { recursive: true, force: true });
-  Object.assign(report, { ok: true, sha256: await sha256(opt.out), framesDigest: all.digest("hex"), bytes: fs.statSync(opt.out).size, batches: batches.length, batchSize: opt.batch, sharedFrames: SHARED, batchesReused: reused, workers: opt.workers, framesDrawn: drawn, framesPerSecond: +(drawn / report.renderSeconds).toFixed(2), retries, peakWorkFolderGB: +(peakDisk / 1e9).toFixed(2), lowestFreeDiskGB: +(lowDisk / 1e9).toFixed(1), peakSystemMemoryGB: +(peak / 1e9).toFixed(1), nodeMemoryGB: +(process.resourceUsage().maxRSS / 1e6).toFixed(2), longestDullSeconds: whole.longestDull, lowestContrast: low.frame === undefined ? null : +low.ratio.toFixed(2), hits: hits.length });
+  Object.assign(report, { ok: true, onscreen, sha256: await sha256(opt.out), framesDigest: all.digest("hex"), bytes: fs.statSync(opt.out).size, batches: batches.length, batchSize: opt.batch, sharedFrames: SHARED, batchesReused: reused, workers: opt.workers, framesDrawn: drawn, framesPerSecond: +(drawn / report.renderSeconds).toFixed(2), retries, peakWorkFolderGB: +(peakDisk / 1e9).toFixed(2), lowestFreeDiskGB: +(lowDisk / 1e9).toFixed(1), peakSystemMemoryGB: +(peak / 1e9).toFixed(1), nodeMemoryGB: +(process.resourceUsage().maxRSS / 1e6).toFixed(2), longestDullSeconds: whole.longestDull, lowestContrast: low.frame === undefined ? null : +low.ratio.toFixed(2), hits: hits.length });
   console.log(`ok: ${plan.N} frames in ${secs()} s, ${report.framesPerSecond} frames per second, ${(report.bytes / 1e6).toFixed(1)} MB`); finish(0);
 } catch (e) {
   encoder?.kill(); await kit?.close().catch(() => {}); fail(brief(e), e.list || []);

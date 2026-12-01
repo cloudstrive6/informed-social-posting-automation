@@ -11,7 +11,7 @@ export const say = p => `${p.id}: ${p.msg} (${p.frames} frames, from ${(p.first 
 export async function validate(files, opts = {}) {
   const { problems, plan } = buildPlan(...files.map(readJson)); if (!plan) return { problems, plan: null };
   const dry = await dryRun(plan, opts), hits = makeHits(plan, dry.info);
-  return { problems: [...checkHits(plan, hits), ...dry.problems.map(say)], plan, hits };
+  return { problems: [...checkHits(plan, hits), ...dry.problems.map(say)], plan, info: dry.info, hits, onscreen: dry.onscreen, frames: dry.frames };
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const a = process.argv.slice(2), w = a.indexOf("--workers"), workers = w >= 0 ? Number(a.splice(w, 2)[1]) : 2;

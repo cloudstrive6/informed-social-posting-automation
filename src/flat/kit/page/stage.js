@@ -33,10 +33,10 @@ K.drawScene = (sc, t, cam, extra = []) => {
     if (c.dry && !l.logs) continue;
     c.save();
     if (l.free) { c.translate(K.W / 2, K.H / 2); if (cam.r) c.rotate(cam.r); l.draw(t, cam); } else {
-      const a = clamp((l.Z - cam.z - 0.06) / 0.2); c.globalAlpha *= l.Z < 0.9 ? a : 1;       // things that pass the lens fade as they go
+      const a = l.bmp && l.tile && l.Z > 50 ? 1 : clamp((l.Z - cam.z - 0.05) / (l.Z < 0.9 ? 0.25 : 0.6)); c.globalAlpha *= a;       // things fade as they near the lens
       if (a > 0.004 && K.lens(cam, l.Z)) {
         const m = l.move ? l.move(t) : [0, 0]; if (m) c.translate(m[0], m[1]);
-        if (!m) { /* it has moved out of the way */ } else if (l.bmp && l.tile) { const d = l.Z - cam.z, half = K.W * 0.56 * d / l.Z, mid = cam.x / l.Z, from = Math.floor((mid - half) / l.tile + 0.5), to = Math.ceil((mid + half) / l.tile - 0.5); for (let i = from; i <= to; i++) { c.save(); c.translate(i * l.tile, 0); P.put(l.bmp); c.restore(); } } else if (l.bmp) P.put(l.bmp); else if (l.draw) l.draw(t, cam); }
+        if (!m) { /* it has moved out of the way */ } else if (l.bmp && l.tile) { const d = l.Z - cam.z, half = K.W * 0.56 * d / l.Z, slide = l.slide ? l.slide(t) : 0, mid = cam.x / l.Z - slide, from = Math.floor((mid - half) / l.tile + 0.5), to = Math.ceil((mid + half) / l.tile - 0.5); for (let i = from; i <= to; i++) { c.save(); c.translate(i * l.tile + slide, 0); P.put(l.bmp); c.restore(); } } else if (l.bmp) P.put(l.bmp); else if (l.draw) l.draw(t, cam); }
     }
     c.restore();
   }

@@ -1,0 +1,76 @@
+// node src/flat/kit/cover.mjs script.json timing.json shots.json --spec cover.json --out cover.jpg --report cover-report.json
+// Draws a cover from one shot's own place: its main subject large, at most 4 words from the script, and the logo.
+// Covers are 1080x1920 (9:16, which also works cropped to 3:4) or 1280x720 (16:9). Exits 0 only when there are no problems.
+import fs from "node:fs"; import path from "node:path"; import { pathToFileURL } from "node:url";
+import { openKit } from "./lib/browser.mjs";
+import { contrast } from "./lib/checks.mjs";
+import { dryRun } from "./lib/dry.mjs";
+import { brief, sha256 } from "./lib/media.mjs";
+import { CAT, buildPlan } from "./lib/plan.mjs";
+import { display, findAll, losesHedge, losesNot, squash, tokens } from "./lib/text.mjs";
+import { readJson } from "./validate.mjs";
+
+const PHONE = 168, LEAST = 16;                             // at 168 px wide, capitals must be at least 16 px tall on a Short's cover, and 11 px on a 16:9 one
+const same = s => squash(s).toLowerCase().replace(/[^a-z0-9%]/g, "");
+
+/** Checks the spec. Returns {problems, shot, text}. onscreen is the video's list of on-screen words. */
+export function checkSpec(spec, script, plan, onscreen) {
+  const problems = [], bad = m => problems.push(m);
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return { problems: ["the spec isn't a JSON object"] };
+  for (const k of Object.keys(spec)) if (!["format", "words", "shot"].includes(k)) bad(`spec: unknown field "${k.replace(/[^\w-]/g, "").slice(0, 20)}"`);
+  if (spec.format !== plan.format) bad("spec: the format isn't the video's format");
+  const i = plan.shots.findIndex(s => s.id === spec.shot), shot = plan.shots[i]; if (!shot) bad("spec: there's no such shot");
+  if (typeof spec.words !== "string" || !spec.words.trim() || spec.words.length > 60 || /[\r\n\t]/.test(spec.words)) { bad("spec: words must be 1 to 60 characters"); return { problems }; }
+  const text = display(spec.words.trim()), n = text.split(/\s+/).length; if (n > 4 || tokens(spec.words).length > 4) bad("words: more than 4");
+  const hit = script.scenes.flatMap(s => { const raw = s.text.split(/\s+/); return findAll(raw, spec.words).map(h => ({ raw, h, s })); });
+  if (!hit.length) bad("words: they aren't in the script, in this order");
+  else if (hit.every(({ raw, h }) => losesNot(raw, h))) bad("words: they leave out a \"not\" beside them, which changes the meaning");
+  else if (/^\d/.test(text) && hit.every(({ raw, h }) => losesHedge(raw, h))) bad("words: they leave out a word in front of the number, such as \"about\"");
+  else if (hit.every(({ s }) => s.limits?.length || s.care !== "none")) bad("words: their scene has limits or needs care, and a cover can't carry those");
+  if (onscreen.some(x => x.kind !== "limit" && same(x.text) === same(text)) || script.scenes.some(s => same(s.text) === same(text))) bad("words: they repeat a whole line that's on screen");
+  /* a cover can't carry limits, and never shows care scenes or a medicine. Any other action shows only its place: no result, comparison or process */
+  if (shot) {
+    if (shot.care !== "none") bad("shot: warnings, advice, urgent and breathing shots can't be a cover"); if (shot.form) bad("shot: a medicine can't be a cover, because it could look like an advert");
+    if (!CAT.worlds[shot.world]?.fits) bad("shot: its place doesn't follow the background rule");
+  }
+  return { problems, shot, text };
+}
+/** Checks what was drawn: size, place, 3:4 crop, phone size and contrast. */
+export function checkCover(got, records, plan, shot, text) {
+  const bad = [], { W, H } = plan, wide = W > H, b = got.box, crop = wide ? { t: 0, b: H } : { t: (H - W * 4 / 3) / 2, b: (H + W * 4 / 3) / 2 }, pad = wide ? 70 : 50;
+  if (!got.fits) bad.push("words: they don't fit at a size that can be read");
+  if (got.size * 0.72 * PHONE / W < (wide ? 11 : LEAST)) bad.push(`words: their capitals are only ${(got.size * 0.72 * PHONE / W).toFixed(0)} px tall at ${PHONE} px wide`);
+  if (b.x < pad || b.x + b.w > W - pad || b.y < crop.t + 30 || b.y + b.h > crop.b - 30) bad.push("words: they're too close to an edge, or outside the 3:4 crop");
+  if (!got.back || contrast("#f2f1f0", got.back) < 4.5 || contrast("#ffd83d", got.back) < 3) bad.push("words: they don't stand out from what's behind them");
+  const logo = records.find(r => r.k === "logo"); if (!logo || logo.y < crop.t + 16 || logo.y + logo.h > crop.b - 16) bad.push("the logo is missing, or outside the 3:4 crop");
+  if (logo && b.x < logo.x + logo.w && logo.x < b.x + b.w && b.y < logo.y + logo.h + 10 && logo.y < b.y + b.h) bad.push("the words and the logo overlap");
+  const world = records.find(r => r.k === "world"); if (!world || world.name !== shot.world || world.share < 0.999) bad.push("the cover isn't this shot's own full-screen place");
+  const objects = records.filter(r => r.k === "obj"); for (const o of objs(objects)) { if (!Object.hasOwn(CAT.subjects, o.kind) || o.medicine) bad.push("a picture that isn't allowed"); if (o.hull.some(([x, y, r]) => x + r > b.x && x - r < b.x + b.w && y + r > b.y && y - r < b.y + b.h)) bad.push("the main subject is behind the words"); if (o.hull.some(([x, y, r]) => y - r < crop.t - 4 || y + r > crop.b + 4)) bad.push("the main subject is outside the 3:4 crop"); }
+  const words = records.filter(r => r.k === "text"); if (words.some(r => !same(text).includes(same(r.s)))) bad.push("words: the cover has other words on it"); if (records.some(r => r.k === "mol" && r.glow)) bad.push("a molecule glows");
+  const span = Math.max(0, ...objects.map(o => Math.max(...o.hull.map(c => c[1] + c[2])) - Math.min(...o.hull.map(c => c[1] - c[2])))), focus = records.find(r => r.k === "focus"), size = Math.max(span, objects.length ? 0 : focus?.h || 0) / Math.min(W, H);
+  if (size < 0.42) bad.push(`the main subject is only ${Math.round(100 * size)}% of the short side`);
+  return [...new Set(bad)];
+}
+const objs = list => list.filter(o => o.a > 0.02);
+
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+  const args = process.argv.slice(2), files = [], opt = {}; for (let i = 0; i < args.length; i++) if (args[i].startsWith("--")) opt[args[i].slice(2)] = args[++i]; else files.push(args[i]);
+  if (files.length !== 3 || Object.keys(opt).sort().join() !== "out,report,spec" || Object.values(opt).some(v => !v)) { console.error("use: cover.mjs script.json timing.json shots.json --spec cover.json --out cover.jpg --report cover-report.json"); process.exit(2); }
+  const report = { ok: false, problems: [] }, part = opt.out + ".part"; let kit = null;
+  const done = async code => { await kit?.close().catch(() => {}); fs.rmSync(part, { force: true }); if (code) fs.rmSync(opt.out, { force: true }); fs.mkdirSync(path.dirname(path.resolve(opt.report)), { recursive: true }); fs.writeFileSync(opt.report, JSON.stringify(report, null, 1)); for (const p of report.problems) console.error("PROBLEM " + p); process.exit(code); };
+  try {
+    fs.rmSync(opt.out, { force: true }); const [script, timing, shots] = files.map(readJson), spec = readJson(opt.spec), { problems, plan } = buildPlan(script, timing, shots);
+    if (!plan) { report.problems = problems; await done(1); }
+    const { onscreen } = await dryRun(plan), { problems: wrong, shot, text } = checkSpec(spec, script, plan, onscreen); if (wrong.length) { report.problems = wrong; await done(1); }
+    kit = await openKit(); const page = await kit.page(), wide = plan.W > plan.H;
+    const r = await page.evaluate(async ([p, id, words, w, h]) => {
+      const load = K.load; await load(); const c = K.canvas(p); K.rec = []; const got = K.cover(p, id, words), records = K.rec; K.rec = null;
+      let out = c; if (w !== p.W) { out = document.createElement("canvas"); out.width = w; out.height = h; const g = out.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h); }
+      return { got, records, jpg: out.toDataURL("image/jpeg", 0.93).split(",")[1] };
+    }, [plan, shot.id, text, wide ? 1280 : 1080, wide ? 720 : 1920]);
+    if (kit.errors.length) throw new Error("page error: " + kit.errors[0]);
+    report.problems = checkCover(r.got, r.records, plan, shot, text); if (report.problems.length) await done(1);
+    fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true }); fs.writeFileSync(part, Buffer.from(r.jpg, "base64")); fs.renameSync(part, opt.out);
+    report.ok = true; report.sha256 = await sha256(opt.out); console.log("ok: the cover is ready"); await done(0);
+  } catch (e) { report.problems.push(brief(e)); await done(1); }
+}

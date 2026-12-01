@@ -71,12 +71,12 @@ const grain = () => {
 /** hw, hh: half the size of the area to paint. res: pixels per unit. The result is drawn centred on 0,0 */
 P.still = (hw, hh, paint, o = {}) => {
   const res = o.res || 1, make = () => { const c = document.createElement("canvas"); c.width = Math.ceil(hw * 2 * res); c.height = Math.ceil(hh * 2 * res); return c; };
-  const c = make(), g = c.getContext("2d", { willReadFrequently: true }), keep = K.ctx, rec = K.rec, W = K.W, H = K.H;
-  K.rec = null; K.useCanvas(g); K.W = c.width; K.H = c.height;
+  const c = make(), g = c.getContext("2d", { willReadFrequently: true }), keep = K.ctx, rec = K.rec, W = K.W, H = K.H, inside = K.still;
+  K.rec = null; K.useCanvas(g); K.W = c.width; K.H = c.height; K.still = true;   // words are never painted into a still layer
   try {
     g.scale(res, res); g.translate(hw, hh); g.lineJoin = "round"; paint(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
     if (o.grain !== 0) { g.globalCompositeOperation = "source-atop"; g.fillStyle = g.createPattern(grain(), "repeat"); g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = "source-over"; }
-  } finally { K.W = W; K.H = H; K.useCanvas(keep); K.rec = rec; }
+  } finally { K.W = W; K.H = H; K.useCanvas(keep); K.rec = rec; K.still = inside; }
   if (!o.blur) return { c, hw, hh };
   const b = make(), f = b.getContext("2d", { willReadFrequently: true }); f.filter = `blur(${o.blur * res}px)`; f.drawImage(c, 0, 0); return { c: b, hw, hh };
 };

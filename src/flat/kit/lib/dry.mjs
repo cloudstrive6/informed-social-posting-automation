@@ -19,6 +19,6 @@ export async function dryRun(plan, { workers = 2, inject = null } = {}) {
       r.forEach((rec, i) => checks.frame(c * CHUNK + i, rec));
     }
     if (kit.errors.length) throw new Error("page error: " + kit.errors[0]);
-    return { info, problems: checks.finish() };
+    const problems = checks.finish(); return { info, problems, onscreen: checks.onscreen, frames: checks.seen };
   } finally { await kit.close(); }
 }

@@ -1,0 +1,61 @@
+// Does it look like a film or a slideshow? These measures read only pixels, so they work on any video, four times a second.
+// Each "look" keeps every patch's average colour and how much detail it has. The caption and logo areas are left out.
+export const EVERY = 15;                                   // one look for every 15 frames
+const PER = 4;                                             // looks a second
+
+/** the patches of one quarter-size picture (see pixels.mjs): red, green, blue and detail, one byte each */
+export function look(a, g) {
+  const PW = g.w / g.gx | 0, PH = g.h / g.gy | 0, out = new Uint8Array(g.n * 4);
+  for (let py = 0, k = 0; py < g.gy; py++) for (let px = 0; px < g.gx; px++, k++) {
+    let r = 0, gr = 0, b = 0, s = 0, s2 = 0; const n = PW * PH;
+    for (let j = 0; j < PH; j++) { let p = ((py * PH + j) * g.w + px * PW) * 3; for (let i = 0; i < PW; i++, p += 3) { r += a[p]; gr += a[p + 1]; b += a[p + 2]; const l = 0.2126 * a[p] + 0.7152 * a[p + 1] + 0.0722 * a[p + 2]; s += l; s2 += l * l; } }
+    out[k * 4] = r / n; out[k * 4 + 1] = gr / n; out[k * 4 + 2] = b / n; out[k * 4 + 3] = Math.min(255, 4 * Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2)));
+  }
+  return out;
+}
+const part = (list, f) => list.filter(f).length / Math.max(1, list.length), at = (list, p) => { const s = [...list].sort((a, b) => a - b); return s[Math.floor(p * (s.length - 1))] ?? 0; };
+function areas(g) {                                        // patches that aren't behind the captions or the logo
+  const tall = g.H > g.W, cellW = g.W / g.gx, cellH = g.H / g.gy, out = [];
+  for (let k = 0; k < g.n; k++) { const x = (k % g.gx + 0.5) * cellW, y = (Math.floor(k / g.gx) + 0.5) * cellH; if (!(tall ? (y > 1340 && y < 1580) || (y < 210 && x > 360 && x < 720) : (y > 910 && x > 260 && x < 1660) || (y < 110 && x < 290))) out.push(k); }
+  return out;
+}
+const apart = (a, b, k) => Math.abs(a[k * 4] - b[k * 4]) + Math.abs(a[k * 4 + 1] - b[k * 4 + 1]) + Math.abs(a[k * 4 + 2] - b[k * 4 + 2]);
+/** how much of the frame changes between two looks: patches whose colour moves by more than 14 in total */
+const moved = (a, b, use) => part(use, k => apart(a, b, k) > 14);
+/** the frame's main colour family, 0 to 11 round the colour wheel */
+function family(a, use) { let x = 0, y = 0; for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; x += r - (g + b) / 2; y += (g - b) * 0.866; } return Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * 12); }
+
+/** looks: one Uint8Array for each 0.25 s, in order */
+export function measure(looks, g) {
+  const use = areas(g), N = looks.length, fill = looks.map(a => part(use, k => a[k * 4 + 3] >= 16)), move = [], change = [], pick = [], round = v => +v.toFixed(3);   // detail of 4 or more
+  for (let i = 2; i < N; i++) move.push(moved(looks[i - 2], looks[i], use));                       // 0.5 s apart
+  for (let i = 10; i < N; i++) change.push(moved(looks[i - 10], looks[i], use));                   // 2.5 s apart
+  for (let i = PER; i < N; i += 2 * PER) pick.push(looks[i]);                                      // a picture every 2 s
+  /* fixed: patches that keep nearly the same colour for the whole video, like a slideshow's background */
+  let fixed = 0; for (const k of use) { let v = 0; for (let c = 0; c < 3; c++) { const m = pick.reduce((s, a) => s + a[k * 4 + c], 0) / pick.length; v += pick.reduce((s, a) => s + (a[k * 4 + c] - m) ** 2, 0) / pick.length; } if (Math.sqrt(v) < 25) fixed++; }
+  /* fresh: how different each picture is from the most similar one at least 6 s away */
+  const fresh = pick.map((a, i) => Math.min(765, ...pick.filter((_, j) => Math.abs(i - j) >= 3).map(b => use.reduce((s, k) => s + apart(a, b, k), 0) / use.length)));
+  const second = []; for (let i = 0; i + PER <= move.length; i += PER) second.push(Math.max(...move.slice(i, i + PER)));
+  return {
+    seconds: round(N / PER), fillLowest: round(at(fill, 0.02)), fillMedian: round(at(fill, 0.5)), moveMedian: round(at(move, 0.5)), stillSeconds: round(part(second, v => v < 0.06)),
+    changeMedian: round(at(change, 0.5)), fixed: round(fixed / use.length), fresh: round(at(fresh, 0.5)), colours: new Set(pick.map(a => family(a, use))).size,
+  };
+}
+
+/** [limit, whether the value must be at least it, what it means, shortest video in seconds].
+ * `fixed` and `stillSeconds` come from the approved Short (0.44 and 0.11). The other limits are our own full-screen standard:
+ * they sit between the rejected videos and the first good ones, and the approved Short doesn't meet them either. They are judgement calls. */
+export const FILM_LIMITS = {
+  "film-fixed": ["fixed", 0.46, false, "too much of the frame stays the same for the whole video", 30],
+  "film-still": ["stillSeconds", 0.2, false, "too many seconds where almost nothing moves", 10],
+  "film-fill": ["fillMedian", 0.53, true, "the pictures don't fill the frame", 10],
+  "film-empty": ["fillLowest", 0.3, true, "some frames are nearly empty", 10],
+  "film-move": ["moveMedian", 0.11, true, "too little of the picture moves", 10],
+  "film-change": ["changeMedian", 0.6, true, "the picture changes too little every 2.5 s", 10],
+  "film-fresh": ["fresh", 45, true, "the same compositions keep coming back", 30],
+  "film-colours": ["colours", 3, true, "the whole video is one colour", 30],
+};
+/** problems: the limits this video misses. m: the result of measure() */
+export function filmProblems(m) {
+  return Object.entries(FILM_LIMITS).filter(([, [key, limit, least, , from]]) => m.seconds >= from && (least ? m[key] < limit : m[key] > limit)).map(([id, [key, limit, least, what]]) => ({ id, msg: `${what} (${m[key]}, but it must be at ${least ? "least" : "most"} ${limit})`, first: 0, frames: 1 }));
+}
