@@ -28,7 +28,7 @@ const media = await import("../src/flat/media.js");
 const faults = await import("../src/flat/faults.js");
 const tools = await import("../src/flat/tools.js");
 const cli = await import("../src/flat/cli.js");
-const { Pause, runSteps } = await import("../src/flat/state.js");
+const { nextStep, Pause } = await import("../src/flat/state.js");
 const { quotaFor } = await import("../src/plan/planDay.js");
 const { produceShort } = await import("../src/produce/short.js");
 const { produceLong } = await import("../src/produce/long.js");
@@ -223,7 +223,7 @@ await test("prompts: every agent has one, and none has a pass score, a planted f
   for (const name of [...agents.ALL_AGENTS, "flat-shared"]) {
     const text = readFileSync(join(REPO, "agents", `${name}.md`), "utf8");
     assert.ok(text.length > 300, name);
-    assert.ok(!/[–—]/.test(text), name);
+    assert.ok(!/[\u2013\u2014]/.test(text), name);
     assert.ok(!/pass (score|mark)|threshold|\bfloor\b|planted|control clip/i.test(text), name);
   }
   const picture = readFileSync(join(REPO, "agents/flat-picture.md"), "utf8");
@@ -314,7 +314,7 @@ await rules("post text", () => postText("short") as any, post, {
   "no key warning": x => { x.social.facebook_caption = x.social.facebook_caption.replace("Forcing extra breathing can make you dizzy.", ""); }, "a late key warning": x => { x.social.facebook_caption = `${"A long start. ".repeat(17)}${x.social.facebook_caption}`; },
   "4 emojis": x => { x.social.instagram_caption += " 😀😀😀😀"; }, "a link": x => { x.social.facebook_caption += " https://example.com"; }, "a bare link": x => { x.social.facebook_caption += " Visit example.com"; }, "an account name": x => { x.social.facebook_caption += " @someone"; },
   "engagement bait": x => { x.social.facebook_caption += " Share this with a friend."; }, "a request to comment": x => { x.social.facebook_caption += " Comment YES below."; }, "link in bio": x => { x.social.instagram_caption += " Link in bio"; },
-  "an em dash that cleaning would change": x => { x.social.facebook_caption += " Fat — gone."; }, "a line that cleaning would remove": x => { each(x, s => s); x.social.youtube_short_description += "\nWatch the full video"; x.description = x.social.youtube_short_description; },
+  "an em dash that cleaning would change": x => { x.social.facebook_caption += " Fat \u2014 gone."; }, "a line that cleaning would remove": x => { each(x, s => s); x.social.youtube_short_description += "\nWatch the full video"; x.description = x.social.youtube_short_description; },
   "hidden characters": x => { x.social.facebook_caption += "​"; }, "look-alike letters": x => { x.social.facebook_caption += " а"; }, "markup": x => { x.social.facebook_caption += " <b>hi</b>"; },
   "a title over 70 characters": x => { x.social.youtube_short_title = x.title = "a".repeat(71); }, "a command in a title": x => { x.social.youtube_short_title = x.title = "Where does it go `id`?"; },
   "6 hashtags": x => { x.social.facebook_caption += " #a #b #c #d #e"; }, "a long TikTok caption": x => { x.social.tiktok_caption = `${"Long words here. ".repeat(9)}${x.social.tiktok_caption}`; },
@@ -715,6 +715,15 @@ await test("ready: an unchanged piece passes every check for its exact files", (
   const r = checks.assertPassed(p, w.deps);
   assert.deepEqual([r.video, r.cover, r.score, Object.keys(r.posts).length], [fileSha(p.path(p.video)), fileSha(p.path(p.cover)), "FAIL_SCORE_ONLY", 4]);
 });
+for (const [file, step] of Object.entries({ "script.json": "script", "narration.wav": "voice", "shots.json": "shots", "post.json": "post", "silent.mp4": "render", "mix.wav": "mix", video: "finish", cover: "cover", "technical.json": "technical", "check-picture.json": "picture", "score.json": "score" })) {
+  await test(`resume: if ${file} changes, ${step} isn't done any more`, () => {
+    const { w, p } = copyReady(), name = file === "video" ? p.video : file === "cover" ? p.cover : file;
+    assert.equal(nextStep(p, steps, w.deps), undefined);
+    // same meaning, different bytes, so only the saved hash can notice
+    writeFileSync(p.path(name), Buffer.concat([readFileSync(p.path(name)), Buffer.from(" ")]));
+    assert.equal(nextStep(p, steps, w.deps)?.step.name, step);
+  });
+}
 const tamper: Record<string, (p: PieceT, w: World) => void> = {
   "the video": p => writeFileSync(p.path(p.video), "other"), "the cover": p => writeFileSync(p.path(p.cover), "other"), "a missing video": p => rmSync(p.path(p.video)),
   "a word in a caption": p => edit("post.json", x => { x.social.facebook_caption += "!"; })(p), "the title": p => edit("post.json", x => { x.title = "Another good title"; })(p), "a tag": p => edit("post.json", x => { x.tags.push("x"); })(p), "the cover's shot": p => edit("post.json", x => { x.cover.shot = "a2"; })(p),
