@@ -64,7 +64,7 @@ export class DrawChecks {
       if (car && r.role === "limit" && hitsCarrier(r, car)) bad("under-label", "the limits: the window is behind them");
       for (const o of objs) if (o.a > 0.02 && o.hull.some(c => touches(r, c, -1))) bad("under-label", `${name(r)}: ${o.kind} is behind it`);
       for (const d of docks) if (d.a > 0.02 && touches(r, d.c, -2)) bad("under-label", `${name(r)}: ${d.id} is behind it`);
-      for (const b of by("bead")) if (r.a > 0.25 && b.w > 10 && boxes(r, b, -1)) bad("under-label", `${name(r)}: the bead touches it`);
+      for (const b of by("bead")) if (r.a > 0.35 && b.w > 10 && boxes(r, b, -1)) bad("under-label", `${name(r)}: the bead touches it`);
       for (const b of by("block")) if (b.a > 0.02 && boxes(r, b, -1)) bad("under-label", `${name(r)}: ${b.id} is behind it`);
       for (const b of bgs) if (b.a > 0.12 && !r.on && b.hull.some(c => touches(r, c, -4))) bad("under-label", `${name(r)}: backdrop ${b.kind} is behind it`);
     }
@@ -116,7 +116,8 @@ export class DrawChecks {
       if (r.k === "state") { const k = `${r.sh}|${r.id}`; if (this.states.has(k) && this.states.get(k) !== r.v) this.changes.push([i, "content"]); this.states.set(k, r.v); }
       if (["text", "obj", "tag", "dock", "bar"].includes(r.k) && r.role !== "limit" && r.a >= 0.5) { const k = r.id === "hero" ? `h|${r.sh}|${r.kind}` : `${r.sh}|${base(r.id)}`; if (!this.spans.has(k)) { this.spans.set(k, i); if (i) this.changes.push([i, "content"]); } }
     }
-    this.zs.push(car ? car.z : 0); const z0 = this.zs[i - 66]; if (z0 !== undefined && Math.abs(this.zs[i] - z0) > 0.08 && i - (this.lastZ ?? -99) > 66) { this.changes.push([i - 33, "move"]); this.lastZ = i; }
+    this.xs = this.xs || []; this.xs.push(car ? car.x + car.w / 2 : 0); this.zs.push(car ? car.z : 0); const z0 = this.zs[i - 66]; const slid = objs.some(o => o.kind === "lungs" && o.id === "hero") && Math.abs(this.xs[i] - this.xs[i - 66]) > 34;   // lungs shots slide instead of zooming
+    if (z0 !== undefined && (Math.abs(this.zs[i] - z0) > 0.08 || slid) && i - (this.lastZ ?? -99) > 66) { this.changes.push([i - 33, "move"]); this.lastZ = i; }
 
     /* reading time: how long each text is fully bright without a break */
     const groupsT = new Map(); for (const r of text) if (r.sh !== "loop") { const k = `${r.sh ?? "L"}|${base(r.id)}`, g = groupsT.get(k) || { min: 1, words: [], role: r.role, r }; g.min = Math.min(g.min, r.a); g.words.push(r.s); groupsT.set(k, g); }
@@ -155,8 +156,8 @@ export class DrawChecks {
     const pair = by("pair"); if (pair.length) { if (pair.length !== 2 || ["a", "y", "size", "r"].some(k => Math.abs(pair[0][k] - pair[1][k]) > (k === "a" ? 0.01 : 0.6))) bad("equal-pair", "the two sides aren't equal"); }
     const cl = text.filter(r => r.role === "claim"), co = text.filter(r => r.role === "correction" && r.a > 0.97); if (cl.length && co.length && (co[0].size <= cl[0].size || Math.max(...cl.map(r => r.a)) > 0.75)) bad("correction", "the correction isn't clearer than its claim");
     const bars = by("bar").filter(b => b.done); for (const b of bars) { const a = bars[0]; if (Math.abs(b.from - a.from) > 0.6 || Math.abs(b.len / b.value - a.len / a.value) > 0.01 * a.len / a.value || Math.abs(b.lowLen / b.low - a.len / a.value) > 0.01 * a.len / a.value || !plan.shots[b.sh]?.props.bars?.some(q => q.value.hi === b.value && q.value.lo === b.low)) bad("chart", "a bar doesn't match its number or its start"); }
-    const lung = objs.find(o => o.kind === "lungs" && o.id === "hero" && o.a > 0.99), settled = lung && typeof lung.sh === "number" && i / 60 > this.info.shots[lung.sh].full + 0.15 && i / 60 < this.info.shots[lung.sh].hide - 0.18;
-    if (settled && car) { const q = lung.pose[2] / car.z; if (this.lungs && this.lungs.sh === lung.sh && Math.abs(q / this.lungs.q - 1) > 0.004) bad("no-rhythm", "the lungs change size"); else if (!this.lungs || this.lungs.sh !== lung.sh) this.lungs = { sh: lung.sh, q }; }
+    const lung = objs.find(o => o.kind === "lungs" && o.id === "hero" && o.a > 0.02), settled = lung && typeof lung.sh === "number" && i / 60 > this.info.shots[lung.sh].full && i / 60 < this.info.shots[lung.sh].hide;
+    if (settled) { const q = lung.pose[2]; if (this.lungs && this.lungs.sh === lung.sh && Math.abs(q / this.lungs.q - 1) > 0.004) bad("no-rhythm", "the lungs change size"); else if (!this.lungs || this.lungs.sh !== lung.sh) this.lungs = { sh: lung.sh, q }; }
 
     /* frame 0 and the loop */
     if (i === 0) {

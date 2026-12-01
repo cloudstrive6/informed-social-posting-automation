@@ -50,13 +50,23 @@ export class PopScan {
     if (n === 1 && i === 1) this.look(1, true);
     if (n > 3) { this.small[n - 4] = null; this.one[n - 4] = this.two[n - 4] = null; }
   }
+  /* something that sweeps past comes in from one neighbour and leaves into the opposite one. A real pop or flash stays in its place */
+  sweeps(p, before, b, after) {
+    const { gx, gy } = this.g, x = p % gx, y = Math.floor(p / gx), min = LEAST * 0.4, at = (X, Y) => (X < 0 || Y < 0 || X >= gx || Y >= gy ? -1 : Y * gx + X);
+    const was = q => q >= 0 && before[q] > min && b[q] > min, next = q => q >= 0 && after[q] > min, some = (list, f) => list.some(([X, Y]) => f(at(X, Y))), off = list => list.every(([X, Y]) => at(X, Y) < 0);
+    for (const s of [-1, 1]) {
+      const beside = d => [1, 2, 3].flatMap(n => [-1, 0, 1].map(m => [x + d * n, y + m])), above = d => [-1, 0, 1].map(m => [x + m, y + d]);
+      for (const side of [beside, above]) { const from = side(-s), to = side(s), a = some(from, was), c = some(to, next); if ((a && c) || (a && off(to)) || (c && off(from))) return true; }
+    }
+    return false;
+  }
   look(k, edge = false) {
     const g = this.g, b = this.one[k], before = this.one[k - 1], after = this.one[k + 1], back = this.two[k + 1]; if (edge || !before || !after || !back) return;
     let jump = 0, flash = 0, at = 0, top = 0;
     for (let p = 0; p < g.n; p++) {
       if (g.skip[p]) continue;
-      if (b[p] > LEAST && b[p] > RATIO * Math.max(before[p], after[p], FLOOR)) { jump++; at = p; top = Math.max(top, b[p]); }
-      const both = Math.min(b[p], after[p]); if (both > LEAST && both > RATIO * Math.max(back[p], FLOOR)) { flash++; at = p; }
+      if (b[p] > LEAST && b[p] > RATIO * Math.max(before[p], after[p], FLOOR) && !this.sweeps(p, before, b, after)) { jump++; at = p; top = Math.max(top, b[p]); }
+      const both = Math.min(b[p], after[p]); if (both > LEAST && both > RATIO * Math.max(back[p], FLOOR) && !this.sweeps(p, before, b, after)) { flash++; at = p; }
     }
     const f = this.first + k, where = `near ${(at % g.gx) * PW * Q}, ${Math.floor(at / g.gx) * PH * Q}`; if (jump > 1 || top > LONE) this.problems.push({ id: "pixel-pop", msg: `${jump} patches jump in one frame, ${where}`, first: f, frames: 1 }); if (flash) this.problems.push({ id: "pixel-pop", msg: `${flash} patches flash for one frame, ${where}`, first: f, frames: 1 });
   }

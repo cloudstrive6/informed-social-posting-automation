@@ -81,7 +81,9 @@ export function buildPlan(script, timing, shots) {
   });
   if (problems.length) return { problems, plan: null };
   const first = metas[0]; if (first.si !== 0 || first.s.at !== 0) bad(`${first.where}: the first shot must start at the first word`); first.t0 = 0;
-  const covered = new Set(metas.map(m => m.si)); scenes.forEach((s, i) => { if (!covered.has(i)) bad(`scene ${s.id}: no shot starts in it, so its limits and claim would share another scene's picture`); });
+  /* a scene may share the shot before it, but only with exactly the same limits (for example, a short closing line) */
+  const covered = new Set(metas.map(m => m.si)), limitKey = i => JSON.stringify(scenes[i].limits || []);
+  scenes.forEach((s, i) => { if (!covered.has(i) && (i === 0 || limitKey(i) !== limitKey(i - 1))) bad(`scene ${s.id}: no shot starts in it, and its limits differ from the scene before`); });
   metas.forEach((m, i) => {
     const n = metas[i + 1]; m.t1 = n ? n.t0 : timing.duration; if (n && !(n.si > m.si || (n.si === m.si && n.s.at > m.s.at))) bad(`${n.where}: shots are out of order`);
     if (i && metas[i - 1].si !== m.si && m.s.at !== 0) bad(`${m.where}: the first shot in a scene must start at its first word`);
@@ -160,8 +162,8 @@ export function buildPlan(script, timing, shots) {
     if (m.s.part === "correction" && (props.correction.t <= props.claim.t || props.correction.t - props.claim.end > 3)) bad(`${where}: the correction must come after the claim, within 3 s`);
     if (m.s.part === "signal" && props.bind.t + 1 > m.t1) bad(`${where}: there's no time left to show the signal fitting`);
     if (m.s.part === "advice") m.advice = true;
-    const hitless = !!def.noHits || /\bbreath/i.test(scene.text);
-    return { id: m.s.id, part: m.s.part, props, t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, limits, form, hitless, words: words.filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
+    const shared = scenes.filter((_, q) => q > si && q < (metas[i + 1]?.si ?? scenes.length)), hitless = !!def.noHits || [scene, ...shared].some(q => /\bbreath/i.test(q.text));
+    return { id: m.s.id, part: m.s.part, props, t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, limits, form, hitless, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
   });
   if (molecules && shots.backdrop === "molecules") bad("shots: molecules can't be both a subject and the backdrop");
   let backdropForm = null;

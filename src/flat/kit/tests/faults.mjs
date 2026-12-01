@@ -9,6 +9,7 @@ import { PIXEL_CHECKS, PopScan, makeGrid, wholeVideo, worstContrast } from "../l
 import { buildPlan } from "../lib/plan.mjs";
 import { chartValue, numberWords, toDigits } from "../lib/text.mjs";
 import { LINES, build } from "./gallery.mjs";
+import { fakeTiming } from "./timing.mjs";
 
 const only = process.argv[2] || "", caught = new Set(); let failed = 0, count = 0;
 const result = (ok, name, why = "") => { count++; if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : "  " + why}`); };
@@ -42,7 +43,7 @@ choice("a shot that's too short", /lasts/, f => { f.shots.shots.splice(1, 0, { i
 choice("a chapter in a Short", /isn't allowed in 9:16/, f => { shot(f, 1).part = "chapter"; shot(f, 1).props = { title: "every single day", subject: "kidneys" }; });
 choice("a Short in 16:9", /can't use/, f => { f.shots.format = "16:9"; });
 choice("a first shot that isn't at the start", /first word/, f => { shot(f, 0).at = 2; });
-choice("a scene with no shot", /no shot starts/, f => { f.shots.shots.splice(1, 1); });
+choice("a scene that shares a shot but has other limits", /no shot starts/, f => { f.shots.shots.splice(2, 1); });
 choice("shots out of order", /out of order/, f => { [f.shots.shots[1], f.shots.shots[2]] = [f.shots.shots[2], f.shots.shots[1]]; });
 choice("no advice line", /advice line is missing/, f => { shot(f, 4).part = "subject"; shot(f, 4).props = { text: "Not personal advice", subject: "talk" }; });
 choice("guesses out of order", /spoken order/, f => { P(f, 0).guesses.reverse(); });
@@ -65,6 +66,10 @@ choice("a bad script id", /bad id/, f => { f.script.id = "../x"; });
 choice("a shot that isn't an object", /not an object/, f => { f.shots.shots[1] = 5; });
 choice("one part three times in a row", /ask 3 times in a row/, f => { for (const i of [1, 2, 3]) { shot(f, i).part = "ask"; shot(f, i).props = { object: "talk", question: "x" }; } });
 choice("subject five times in a row", /subject 5 times in a row/, f => { for (const i of [0, 1, 2, 3, 4]) shot(f, i).part = "subject"; });
+if (!only || "sharing".includes(only)) {
+  const f = base(); f.script.scenes.at(-1).text = "Remember that."; f.timing = fakeTiming(f.script, 0.82); f.shots.shots.pop(); f.shots.shots.at(-1).props.text = "Not personal advice, so ask your prescriber"; const got = plan(f);
+  result(!!got.plan && got.plan.shots.length === 5 && got.plan.captions.at(-1).words.at(-1).w === "that.", "sharing: a short closing scene can share the shot before it", JSON.stringify(got.problems));
+}
 if (!only) {
   let ok = true; for (let n = 0; n < 1000; n++) if (toDigits(numberWords(n).replace(/(ty) (one|two|three|four|five|six|seven|eight|nine)\b/g, "$1-$2"), true) !== String(n)) ok = false; result(ok, "numbers: 0 to 999 turn into the right digits");
   result(["up to four percent", "more than thirty percent", "one and three-quarters percent", "a fifty-two-week trial"].every(s => chartValue(s) === null) && chartValue("about fifteen to twenty-one percent").hi === 21, "numbers: a bar refuses values it can't show honestly");
@@ -140,7 +145,10 @@ if (!only || "pixel".includes(only)) {
   const pops = change => { const s = new PopScan(g); for (let i = 0; i < 14; i++) { const b = Buffer.from(bg); square(b, 200 + 4 * i, 700, 200, [240, 240, 240]); change(i, b); s.push(i + 300, b); } return s.problems.length; };
   result(pops(() => {}) === 0, "pixel-pop: steady movement passes");
   result(pops((i, b) => i >= 7 && square(b, 600, 1200, 60, [255, 216, 61])) > 0, "pixel-pop: a 60 px square that appears"); result(pops((i, b) => i === 7 && square(b, 600, 1200, 60, [255, 216, 61])) > 0, "pixel-pop: a 60 px square that flashes");
-  result(pops((i, b) => i >= 7 && square(b, 640, 1230, 26, [255, 255, 255])) > 0, "pixel-pop: a 26 px dot that appears"); result(pops((i, b) => i >= 11 && square(b, 600, 1200, 60, [255, 216, 61])) > 0, "pixel-pop: a jump 3 frames before the end of a batch"); caught.add("pixel-pop");
+  result(pops((i, b) => i >= 7 && square(b, 640, 1230, 26, [255, 255, 255])) > 0, "pixel-pop: a 26 px dot that appears"); result(pops((i, b) => i >= 11 && square(b, 600, 1200, 60, [255, 216, 61])) > 0, "pixel-pop: a jump 3 frames before the end of a batch");
+  result(pops((i, b) => { for (let q = 0; q < 60; q++) 40 + 46 * i < 1070 && square(b, 40 + 46 * i, 900 + 4 * q, 4, [200, 255, 230]); }) === 0, "pixel-pop: a thin line sweeping past at 46 px a frame passes");
+  result(pops((i, b) => { for (let q = 0; q < 60; q++) 40 + 46 * i < 1070 && square(b, 40 + 46 * i, 900 + 4 * q, 4, [200, 255, 230]); if (i === 7) square(b, 600, 1500 + 80, 60, [255, 216, 61]); }) > 0, "pixel-pop: a flash is still caught while a line sweeps past elsewhere");
+  result(pops((i, b) => { for (let q = 0; q < 8; q++) i === 7 && square(b, 560, 1000 + 30 * q, 24, [255, 255, 255]); }) > 0, "pixel-pop: a tall thin shape that flashes"); caught.add("pixel-pop");
   const still = () => { const t = new Uint16Array(g.n); for (let i = 0; i < g.n; i++) t[i] = 64 * (20 + (i % 37) * 2); return t; }, lively = n => Array.from({ length: n }, (_, f) => { const t = still(), on = Math.floor(f / 90) % 2; for (let i = 0; i < 60; i++) t[i] += 64 * (on ? 20 : 0); for (let i = 100; i < 140; i++) t[i] += Math.round(60 * Math.sin(f / 12 + i)); return t; });
   const whole = (t, loop = false) => wholeVideo(t, g, { loop }).problems.map(p => p.id);
   result(!whole(lively(720)).length, "pixels: a lively video passes", whole(lively(720)).join()); const test = (id, name, t, loop) => { caught.add(id); result(whole(t, loop).includes(id), `${id}: ${name}`); };
