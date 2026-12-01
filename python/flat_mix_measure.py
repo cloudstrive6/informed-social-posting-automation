@@ -17,6 +17,11 @@ POOL = ThreadPoolExecutor(4)                                      # only used by
 PHONE = signal.butter(4, [300, 3400], "band", fs=SR, output="sos")
 K_WEIGHT = np.array([[1.53512485958697, -2.69169618940638, 1.19839281085285, 1.0, -1.69065929318241, 0.73248077421585],
                      [1.0, -2.0, 1.0, 1.0, -1.99004745483398, 0.99007225036621]])
+SHARP = signal.firwin(2001, [300, 3400], pass_zero=False, fs=SR)
+# An effect must clear the voice with all four filters. The first is music_mix_qa.py's phone band, which lets in some voice
+# energy from below 300 Hz. The next two are steeper, so they also protect words that are weak inside the band.
+EFFECT_FILTERS = (lambda x: signal.sosfilt(PHONE, x, axis=0), lambda x: signal.sosfiltfilt(PHONE, x, axis=0),
+                  lambda x: signal.oaconvolve(x, SHARP[:, None], "same", axes=0), lambda x: signal.sosfilt(K_WEIGHT, x, axis=0))
 CLICK = signal.butter(4, 12000, "high", fs=SR, output="sos")
 
 
@@ -112,6 +117,13 @@ def standout(music_phone):
     return np.arange(len(x)) / 100 + 0.025, x - median_filter(x, 101, mode="nearest")
 
 
+def dropout(music_k, skip_end):
+    """How far the quietest 100 ms of music is under its middle level, checked every 10 ms. Returns (dB, seconds)."""
+    w = windows(music_k, 0.1, 0.01)
+    part = w[:len(w) - skip_end]
+    return float(part.min() - np.median(w)), float(part.argmin() / 100)
+
+
 def click_score(x, wrap):
     """How much the sharpest sound stands out from the 5 ms on both sides of it, above 12 kHz. Returns (ratio, seconds).
 
@@ -175,22 +187,22 @@ def voice_windows(voice, at, word_mask):
     words, out, w = total(word_mask(at, at + len(voice))), [], 9600
     if len(voice) < w:
         return at, []
-    for sos in (PHONE, K_WEIGHT):
-        v = total((signal.sosfilt(sos, voice.astype(np.float64), axis=0) ** 2).sum(1))
+    for band in EFFECT_FILTERS:
+        v = total((band(voice.astype(np.float64)) ** 2).sum(1))
         v = db((v[w:] - v[:-w]) / w)
-        out.append((sos, v, (v > -40) | ((words[w:] - words[:-w] >= w / 2) & (v > -60))))
+        out.append((band, v, (v > -40) | ((words[w:] - words[:-w] >= w / 2) & (v > -60))))
     return at, out
 
 
 def effect_gap(voice_side, fx):
-    """The smallest voice minus effects gap (dB) in any 200 ms window, at any start sample, in the phone band and K-weighted.
+    """The smallest voice minus effects gap (dB) in any 200 ms window, at any start sample, with any of the EFFECT_FILTERS.
     voice_side comes from voice_windows for the same part. Returns (gap, seconds), or (99, 0) if no window counts."""
     at, sides = voice_side
     w, worst = 9600, (99.0, 0.0)
     if len(fx) < w or not np.any(fx):
         return worst
-    for sos, v, count in sides:
-        f = np.concatenate([[0.0], np.cumsum((signal.sosfilt(sos, fx.astype(np.float64), axis=0) ** 2).sum(1))])
+    for band, v, count in sides:
+        f = np.concatenate([[0.0], np.cumsum((band(fx.astype(np.float64)) ** 2).sum(1))])
         f = db((f[w:] - f[:-w]) / w)
         both = count & (f > -90)
         if both.any():

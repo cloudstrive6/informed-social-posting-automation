@@ -49,7 +49,7 @@ EFFECT_MARGIN, MAX_SOFTEN, TOO_SOON, SOON = 0.7, 6.0, 0.30, 0.70
 LUFS, CEILING = -14.0, -1.6
 
 LIMITS = {"gap": (17.0, 23.0), "second_gap": 17.0, "five_second_gap": (17.0, 23.0), "effect_gap": 10.0, "lufs": 0.5, "true_peak": -1.5,
-          "limiter": 1.0, "pulse": 0.90, "step": 6.0, "pause_rise": 4.0, "care_standout": 5.5, "care_lower": 0.5, "quietest": -5.0,
+          "limiter": 1.0, "pulse": 0.90, "step": 6.0, "pause_rise": 4.0, "care_standout": 5.5, "care_lower": 0.5, "quietest": -5.0, "dropout": -11.0,
           "click": 16.0, "seam": 3.0, "peak_rise_1s": 2.5, "peak_rise_bar": 2.5, "repeat_s": 35.0}
 
 
@@ -211,11 +211,13 @@ class Picker:
                 out.append(self.phrase(piece, m + "b"))
                 left -= 4
             since_calm += 1
-        for size, names in ((2, ("link2", "pre")), (1, ("link1", "lead"))):   # the last few bars take turns between two units
+        # the last few bars take turns: for two bars, one 2-bar unit or two 1-bar ones; for one bar, a 1-bar unit
+        two = (("link2",), ("pre",)) + (() if left & 1 else (("link1", "lead"),))      # a 1-bar unit never plays twice in a row
+        for size, choices in ((2, two), (1, (("link1",), ("lead",)))):
             if left & size:
-                u = min(names, key=lambda q: self.used.get((piece, q), -1))
-                self.heard(piece, u)
-                out.append((u, ""))
+                for u in min(choices, key=lambda c: max(self.used.get((piece, q), -1) for q in c)):
+                    self.heard(piece, u)
+                    out.append((u, ""))
         return out
 
 
@@ -278,6 +280,7 @@ def plan_music(lib, n, kind, mood, scenes, peak, turn, seed):
             picker.heard(pc, "pre")                                  # it plays next, so don't also use it to fill the bars before it
         if kind_of == "pre":
             todo = [("pre", "")] if e - b == 2 else [("link1", "")] * (e - b)
+            picker.heard(pc, todo[0][0])
         elif kind_of == "peak":
             todo = [("peak", "")]
         elif b == 0 and e - b >= 4 and kind_of != "care":
@@ -292,15 +295,17 @@ def plan_music(lib, n, kind, mood, scenes, peak, turn, seed):
         if kind_of == "peak":
             limit_at = cut if cut is not None else grid + e * bar
             if cut is not None or e - b < 2:
+                # the next piece's held notes come in as the peak fades, and ring over the join, so there's no gap
                 puts[-1].update(cut_out=limit_at, fade_out=fade)
-            if cut is not None:
-                put(piece["careful"], "link1", "", grid + b * bar, cut_in=cut, fade_in=fade)
-                if e - b == 2:
-                    put(piece["careful"], "link1", "", grid + (b + 1) * bar)
+                after = piece["careful"] if cut is not None or (e < full and state[e] == "care") else pc
+                put(after, "link1", "", grid + b * bar, cut_in=limit_at, fade_in=fade)
+            if cut is not None and e - b == 2:
+                put(piece["careful"], "link1", "", grid + (b + 1) * bar)
         b = e
     end_pc = piece["careful"] if state[-1] == "care" or any(a < n / SR and z > (stop - bar) / SR for a, z in zones) else piece[moods[-1]]
     if odd:
         put(end_pc, "link1", "", stop - odd * beat, cut_out=stop, fade_out=fade)
+        put(end_pc, "lead", "", stop - bar, cut_in=stop, fade_in=fade)            # the loop's chord comes in as this fades
     if kind == "short":
         put(end_pc, "loop", "", stop, cut_out=n + first + int(0.3 * SR), fade_out=int(0.45 * SR))
     else:
@@ -572,6 +577,7 @@ def measure(voice, music, fx, mix, plan, kind, words, narration_pulse, limiter, 
     edge = 0 if kind == "short" else 15                             # a long video fades out
     one = one[:len(one) - edge]
     r.update(quietest_second=float(one.min() - np.median(one)), quietest_second_at=float(one.argmin() / 10))
+    r["dropout"], r["dropout_at"] = me.dropout(mk, 0 if kind == "short" else 300)
     r["care_effects"] = float(max([np.abs(fx[round(a * SR):round(b * SR)]).max(initial=0) for a, b in plan["zones"]], default=0))
     ts, out = me.standout(mp)
     inside = lambda ts, pad: np.any([(ts > a + pad) & (ts < b - pad) for a, b in plan["zones"]], axis=0) if plan["zones"] else np.zeros(len(ts), bool)
@@ -635,6 +641,7 @@ def problems(r, n, kind):
     rule(r["biggest_step"] <= lim["step"], "sudden music change")
     rule(r["pause_rise"] <= lim["pause_rise"], "music rises in a pause")
     rule(r["quietest_second"] >= lim["quietest"], "music almost disappears")
+    rule(r["dropout"] >= lim["dropout"], "gap in the music")
     rule(r["care_effects"] == 0, "effect in a care scene")
     rule(r["care_standout"] <= lim["care_standout"], "accent in a care scene")
     rule(r["care_lower"] is None or r["care_lower"] >= lim["care_lower"], "care scene music not lower")

@@ -405,6 +405,11 @@ class PlantedFaults(Base):
         a = self.away(3)
         self.check("music almost disappears", music=self.shaped([(a, a + 1.8, -14.0)], 0.4))
 
+    def test_gap_in_the_music(self):
+        """A 0.2 s gap between parts, too short to change any 1 s level much."""
+        a = self.away(2)
+        self.check("gap in the music", music=self.shaped([(a, a + 0.12, -30.0)], 0.04))
+
     def test_effect_in_care(self):
         fx = self.parts[2].copy()
         fx[round((self.plan["zones"][0][0] + 0.5) * SR)] = 1e-4

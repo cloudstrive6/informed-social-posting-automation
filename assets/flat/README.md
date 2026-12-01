@@ -24,7 +24,7 @@ Everything is in **G major** at **108.108 bpm in 4/4**. A bar is exactly **106,5
 | `start` | 4 | opening |
 | `m1a`, `m1b`, `m2a`, `m2b`, `m3a`, `m3b` | 4 each | three 8-bar middles (`careful` has three 4-bar middles: `m1a`, `m2a`, `m3a`) |
 | `m1a.top1`, `m1a.top2` and so on | 4 each | two melody layers for each middle, played one at a time (not in `careful`) |
-| `link2`, `link1` | 2, 1 | fill the last few bars before a change |
+| `link2`, `link1` | 2, 1 | fill the last few bars before a change, taking turns with `pre` and `lead` |
 | `pre`, `peak` | 2, 2 | thinner music before the peak, then the fullest part |
 | `calm` | 4 | low and quiet |
 | `end` | 2, plus ring | ending for a long video |
@@ -32,6 +32,7 @@ Everything is in **G major** at **108.108 bpm in 4/4**. A bar is exactly **106,5
 
 Each part starts with 4,800 samples of pre-roll for early notes and ends with at least 79,920 samples (three beats) of ring. Parts are added together, so notes ring over a join and nothing is stretched.
 
-`careful` is for warnings and urgent signs. It has flat held notes, no plucked strings, no low pulse and no bass.
+`careful` is for warnings and urgent signs. It has flat held notes, no plucked strings, no low pulse and no bass. Its
+marimba notes have no steady beat, and its chords don't settle into a two-bar cycle.
 
 Effects use G, B and D over G, Gadd9, G/B, Em7 and Cmaj7, and A and D over every other chord.
