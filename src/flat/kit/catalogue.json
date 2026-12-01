@@ -39,7 +39,7 @@
     "meal": { "group": "food", "shows": "a plate with greens, beans and grains", "needs": ["meal", "meals", "eat", "eating", "food", "foods", "diet", "dinner", "lunch", "breakfast", "protein", "fibre", "fiber", "beans"] },
     "fruit": { "group": "food", "shows": "fruit", "needs": ["fruit", "fibre", "fiber"] },
     "calendar": { "group": "object", "shows": "a calendar with no dates", "needs": ["week", "weeks", "month", "months", "day", "days", "year", "years", "time", "period", "early", "later", "weekly"] },
-    "clock": { "group": "object", "shows": "a clock", "needs": ["minute", "minutes", "hour", "hours", "wait", "time", "morning", "night", "before", "after"] },
+    "clock": { "group": "object", "shows": "a clock. Never in a scene about weight, because its dial could look like a scale", "avoid": ["weigh", "weighs", "weighed", "weighing", "weigh-in", "weigh-ins", "weight", "scale", "scales", "pounds", "kilograms"], "needs": ["minute", "minutes", "hour", "hours", "wait", "time", "morning", "night", "before", "after"] },
     "bed": { "group": "object", "shows": "an empty bed with its head end raised", "needs": ["bed", "bedtime", "lie", "sleep", "sleeping", "night"] },
     "cuff": { "group": "object", "shows": "a home blood pressure cuff with a blank display", "needs": ["pressure", "cuff"] },
     "dumbbell": { "group": "object", "shows": "a dumbbell", "needs": ["strength", "training", "exercise", "muscle", "resistance", "lift"] },

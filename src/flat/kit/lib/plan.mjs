@@ -132,6 +132,7 @@ export function buildPlan(script, timing, shots) {
       if (spec.type === "enum" || spec.type === "subject") {
         if (spec.type === "enum" ? !spec.values.includes(v) : !own(CAT.subjects, v) || (spec.groups && !spec.groups.includes(CAT.subjects[v].group))) { bad(`${at}: not an allowed choice`); return null; }
         if (own(CAT.subjects, v) && !hasAny(CAT.subjects[v].needs)) bad(`${at}: the script never mentions this subject`);
+        if (own(CAT.subjects, v) && CAT.subjects[v].avoid?.some(w => tokens(scene.text).includes(w))) bad(`${at}: this subject could mislead in this scene`);
         if (own(CAT.subjects, v) && CAT.subjects[v].group === "molecule") molecules = true;
         return v;
       }

@@ -37,6 +37,7 @@ choice("a phrase that loses its 'not'", /leaves out a "not"/, f => { f.shots.sho
 choice("words spoken after the shot ends", /spoken after this shot/, f => { f.shots.shots.splice(2, 0, { id: "late", scene: "g2", at: 5, part: "subject", props: { text: "every single day", subject: "kidneys" } }); }, base);
 choice("a banned subject", /not an allowed choice/, f => { P(f, 1).subject = "planet"; });
 choice("a subject the script never mentions", /never mentions/, f => { P(f, 1).subject = "lungs"; });
+choice("a clock dial in a scene about weight", /could mislead/, f => { P(f, 1).subject = "clock"; }, () => { const l = { text: "Your weight can change from morning to night, and that is normal.", shots: [["", "subject", { text: "that is normal", subject: "label" }]] }; return build("short", { lines: [...part("hero-question"), l, LINES.at(-1)] }); });
 choice("an unknown backdrop", /unknown backdrop/, f => { f.shots.backdrop = "planets"; });
 choice("a backdrop off the topic", /doesn't fit/, f => { f.shots.backdrop = "heart"; });
 choice("a shot that's too short", /lasts/, f => { f.shots.shots.splice(1, 0, { id: "q", scene: "g1", at: 1, part: "hero-question", props: P(f, 0) }); });
