@@ -56,6 +56,8 @@ assert.equal(isPaused({ kind: "carousel" }), false);
 config.paused = { formats: [], approvedFormats: ["flat-vector"], since: "", reason: "test" };
 assert.equal(isPaused({ kind: "short" }), false);
 assert.equal(isPaused({ kind: "short", format: "flat-space" }), true);
+assert.deepEqual(quotaFor(WED), { long: 0, short: 0, carousel: 0 }, "un-pausing alone isn't enough while the videos are flat-space");
+Object.assign(config, { videos: { format: "flat-vector" } });
 assert.deepEqual(quotaFor(WED), { long: config.cadence.longPerDay, short: config.cadence.shortPerDay, carousel: 0 });
 
 // a carousel is slides and carousel posts only
