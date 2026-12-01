@@ -9,10 +9,20 @@
     "Each phrase needs enough time to be read before its shot ends (about 0.3 s per word, and at least 1 s).",
     "All of a scene's limits together must fit 4 lines in 9:16 (about 150 characters) or 3 lines in 16:9 (about 210). They stay up for the whole scene, so don't repeat them as a prop.",
     "If nothing fits a claim exactly, use 'subject'. Never choose a process, chart, journey or signal that the script doesn't describe.",
-    "Each scene normally starts its own shot, at its first word. If a scene is too short for one, let the shot before it continue, but only if both scenes have exactly the same limits.",
+    "Each scene's 'care' comes from script.json. Never change it or work it out from the words. Each part lists the 'care' values it suits. Each run of warning scenes needs the 'warning' part, advice scenes need 'advice' and urgent scenes need 'urgent-help'. Never use those parts in a scene whose care is 'none'. Breathing scenes may use 'warning'.",
+    "Mark one peak at the top of shots.json, such as \"peak\": {\"scene\": \"s5\", \"at\": 3}. 'at' counts that scene's words from 0, like a shot's. Choose the clearest, most important word of a true line, with at least 4 letters and 0.2 s, and never a small linking word. Its scene and shot must both have care 'none'. It must start at least 0.4 s after its shot starts and 1.2 s before its shot ends, at least 2 s before any scene that needs care, and not right after one.",
+    "The peak must start at least 2.3 s into the video. It must also be at least 5.1 s before the end of a Short, or 6.8 s before the end of a long video. The music lines up with it, so a video under about 21 s is too short.",
+    "Each scene normally starts its own shot, at its first word. If a scene is too short for one, let the shot before it continue, but only if both have exactly the same limits and the same care. A short closing scene with care 'none' can also stay on the advice shot.",
     "Vary the parts. Use a part at most twice in a row ('subject' at most four times), and one subject at most three times in a row.",
     "The kit moves the camera, carries one object between shots and handles captions, the logo, the limits and the Short's loop. Don't plan them."
   ],
+  "care": {
+    "none": { "needs": null, "about": "an ordinary scene" },
+    "warning": { "needs": "warning", "about": "a warning: calm, with its cause in full" },
+    "advice": { "needs": "advice", "about": "the advice line" },
+    "urgent": { "needs": "urgent-help", "about": "a sign that needs urgent help" },
+    "breathing": { "needs": null, "about": "breathing: nothing zooms, pulses, swells or shrinks" }
+  },
   "fixedLabels": ["The claim", "The correction", "0", "Not to scale", "Simplified illustration, not to scale", "Shown side by side, not ranked"],
   "limits": { "maxCharsPerLimit": 160 },
   "formats": { "9:16": { "kind": "short" }, "16:9": { "kind": "long" } },
@@ -73,133 +83,133 @@
     "hero-question": {
       "use": "The opening, or a new question part way through. One large subject, a short title and up to 3 guesses.",
       "never": "For guesses that aren't in the script, or to call a partly true guess wrong.",
-      "formats": ["9:16", "16:9"], "seconds": [2.6, 7.5],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.6, 7.5],
       "props": { "title": { "type": "text", "max": 64 }, "highlight": { "type": "highlight", "of": "title", "optional": true }, "subject": { "type": "subject" }, "guesses": { "type": "list", "min": 1, "max": 3, "optional": true, "item": { "type": "text", "max": 26 } } }
     },
     "subject": {
       "use": "The safe choice for any claim: one subject with the script's own words, and an optional second phrase.",
       "never": "With a subject that isn't what the words are about.",
-      "formats": ["9:16", "16:9"], "seconds": [2.2, 7],
+      "care": ["none", "warning", "advice", "urgent", "breathing"], "formats": ["9:16", "16:9"], "seconds": [2.2, 7],
       "props": { "text": { "type": "text", "max": 90 }, "highlight": { "type": "highlight", "of": "text", "optional": true }, "subject": { "type": "subject" }, "also": { "type": "text", "max": 80, "optional": true } }
     },
     "close-up": {
       "use": "A closer look at one body part, with 1 to 3 short callouts as they are said.",
       "never": "To suggest that something is happening inside it. The picture stays the same.",
-      "formats": ["9:16", "16:9"], "seconds": [3, 9],
+      "care": ["none", "breathing"], "formats": ["9:16", "16:9"], "seconds": [3, 9],
       "props": { "name": { "type": "text", "max": 60 }, "subject": { "type": "subject", "groups": ["anatomy", "molecule"] }, "callouts": { "type": "list", "min": 1, "max": 3, "item": { "type": "text", "max": 44 } } }
     },
     "journey": {
       "use": "Something the script says travels between 2 or 3 named body parts, in spoken order.",
       "never": "If the scene doesn't describe movement from place to place. It shows order, not speed or amount.",
-      "formats": ["9:16", "16:9"], "seconds": [4, 12], "sceneNeeds": ["moves", "move", "moving", "travels", "travel", "goes", "passes", "flows", "reaches", "reach", "carries", "carried", "carry", "leaves", "enters", "empties"],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 12], "sceneNeeds": ["moves", "move", "moving", "travels", "travel", "goes", "passes", "flows", "reaches", "reach", "carries", "carried", "carry", "leaves", "enters", "empties"],
       "props": { "stops": { "type": "list", "min": 2, "max": 3, "item": { "type": "object", "props": { "subject": { "type": "subject", "groups": ["anatomy"] }, "label": { "type": "text", "max": 34 } } } } }
     },
     "steps": {
       "use": "2 or 3 steps the script gives in order, with one object moving along them.",
       "never": "For body processes the script doesn't describe, or for things that have no order.",
-      "formats": ["9:16", "16:9"], "seconds": [4, 13], "sceneNeeds": ["first", "second", "third", "then", "step", "next", "after", "before", "finally", "start"],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 13], "sceneNeeds": ["first", "second", "third", "then", "step", "next", "after", "before", "finally", "start"],
       "props": { "steps": { "type": "list", "min": 2, "max": 3, "item": { "type": "text", "max": 60 } }, "subject": { "type": "subject" }, "title": { "type": "text", "max": 50, "optional": true } }
     },
     "signal": {
       "use": "A hormone or medicine that the script says binds to, attaches to, activates or acts on a named receptor.",
       "never": "For any claim that doesn't name the receptor and say this. It doesn't show a drug's structure, an amount or an effect.",
-      "formats": ["9:16", "16:9"], "seconds": [4.5, 11], "sceneNeeds": ["binds", "bind", "binding", "attaches", "attach", "activates", "activate", "activating", "acts", "fits"],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4.5, 11], "sceneNeeds": ["binds", "bind", "binding", "attaches", "attach", "activates", "activate", "activating", "acts", "fits"],
       "props": { "signal": { "type": "text", "max": 40 }, "receptor": { "type": "text", "max": 40, "must": "receptors?" }, "bind": { "type": "text", "max": 40, "must": "binds?|binding|attach(es)?|activat(es?|ing)|acts|fits", "timingOnly": true }, "result": { "type": "text", "max": 60, "optional": true } }
     },
     "compare": {
       "use": "Two things the script treats as equal or just different, shown the same size at the same time.",
       "never": "For results, amounts, risks, or anything one side could win. Use a chart for numbers.",
-      "formats": ["9:16", "16:9"], "seconds": [3, 8],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [3, 8],
       "props": { "left": { "type": "object", "props": { "subject": { "type": "subject", "groups": ["anatomy", "object", "food"] }, "label": { "type": "text", "max": 44 } } }, "right": { "type": "object", "props": { "subject": { "type": "subject", "groups": ["anatomy", "object", "food"] }, "label": { "type": "text", "max": 44 } } }, "same": { "type": "text", "max": 60, "optional": true } }
     },
     "number": {
       "use": "One number or range, with what it measures. Add the group and period when the scene gives them.",
       "never": "Without its measure, or when it only makes sense beside another number. Use a chart for that.",
-      "formats": ["9:16", "16:9"], "seconds": [2.6, 8],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.6, 8],
       "props": { "value": { "type": "value", "max": 40 }, "measure": { "type": "text", "max": 90 }, "group": { "type": "text", "max": 90, "optional": true }, "period": { "type": "text", "max": 44, "optional": true } }
     },
     "chart": {
       "use": "2 to 4 numbers from this scene, with one unit and one measure. Bars start at 0. A range shows its low and high ends.",
       "never": "For numbers from different trials, groups, times or units, a curve or trend, or 'up to', 'at least' or 'more than'.",
-      "formats": ["9:16", "16:9"], "seconds": [4, 14],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 14],
       "props": { "title": { "type": "text", "max": 90 }, "bars": { "type": "list", "min": 2, "max": 4, "item": { "type": "object", "props": { "label": { "type": "text", "max": 44 }, "value": { "type": "chartValue", "max": 36 } } } }, "group": { "type": "text", "max": 90, "optional": true } }
     },
     "timeline": {
       "use": "2 to 4 times or stages in the script's order. They're equally spaced and marked 'Not to scale'.",
       "never": "To suggest a size, speed or trend.",
-      "formats": ["9:16", "16:9"], "seconds": [4, 12],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 12],
       "props": { "points": { "type": "list", "min": 2, "max": 4, "item": { "type": "text", "max": 56 } } }
     },
     "checklist": {
       "use": "2 to 4 actions or items with no order. Each is ticked as it is said.",
       "never": "For symptoms, warnings or things to avoid, because a tick looks like approval.",
-      "formats": ["9:16", "16:9"], "seconds": [3.5, 14],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [3.5, 14],
       "props": { "items": { "type": "list", "min": 2, "max": 4, "item": { "type": "text", "max": 60 } }, "title": { "type": "text", "max": 50, "optional": true } }
     },
     "correction": {
       "use": "A claim people make, followed by its correction in the same shot. The correction is larger and brighter.",
       "never": "If the correction starts more than 3 s after the claim ends, or the claim is partly true.",
-      "formats": ["9:16", "16:9"], "seconds": [4, 13],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [4, 13],
       "props": { "claim": { "type": "text", "max": 90 }, "correction": { "type": "text", "max": 120 } }
     },
     "food": {
       "use": "1 to 3 foods or drinks, each with the script's words about it.",
       "never": "To show a portion, an amount or someone eating, or to suggest that a food treats something.",
-      "formats": ["9:16", "16:9"], "seconds": [2.4, 10],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.4, 10],
       "props": { "items": { "type": "list", "min": 1, "max": 3, "item": { "type": "object", "props": { "object": { "type": "subject", "groups": ["food"] }, "label": { "type": "text", "max": 60 } } } } }
     },
     "calendar": {
       "use": "A date, length of time or wait that the script says.",
       "never": "To count days, or to promise when something will happen.",
-      "formats": ["9:16", "16:9"], "seconds": [2.2, 7],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.2, 7],
       "props": { "object": { "type": "enum", "values": ["calendar", "clock"] }, "time": { "type": "text", "max": 50 }, "text": { "type": "text", "max": 80, "optional": true } }
     },
     "medicine": {
       "use": "A medicine from the fixed list, named in this scene. The kit draws it plain and completely still.",
       "never": "As the first shot (it can't move), for a medicine that isn't in the list, for how to take it, or to suggest one is better.",
-      "formats": ["9:16", "16:9"], "seconds": [2.4, 6.5],
+      "care": ["none"], "formats": ["9:16", "16:9"], "seconds": [2.4, 6.5],
       "props": { "name": { "type": "medicine", "max": 40 }, "form": { "type": "enum", "values": ["pen", "vial", "tablet"] }, "text": { "type": "text", "max": 90, "optional": true }, "also": { "type": "text", "max": 90, "optional": true } }
     },
     "ask": {
       "use": "A question to ask, or a reason to talk to, the professional the script names.",
       "never": "To suggest what they will decide.",
-      "formats": ["9:16", "16:9"], "seconds": [2.4, 8],
+      "care": ["none", "warning", "advice", "urgent", "breathing"], "formats": ["9:16", "16:9"], "seconds": [2.4, 8],
       "props": { "object": { "type": "enum", "values": ["talk", "clipboard", "phone"] }, "who": { "type": "text", "max": 40, "must": "prescribers?|doctors?|clinicians?|pharmacists?|providers?|dermatologist|team", "optional": true }, "question": { "type": "text", "max": 110 }, "highlight": { "type": "highlight", "of": "question", "optional": true } }
     },
     "warning": {
       "use": "A calm warning. 'cause' is the whole cause, 'effect' is what can happen and 'action' is what to do.",
       "never": "For an emergency sign (use 'urgent-help'), or with a shortened cause.",
-      "formats": ["9:16", "16:9"], "seconds": [3.5, 10], "noHits": true,
+      "care": ["warning", "breathing"], "formats": ["9:16", "16:9"], "seconds": [3.5, 10],
       "props": { "subject": { "type": "subject" }, "cause": { "type": "text", "max": 110 }, "effect": { "type": "text", "max": 110, "optional": true }, "action": { "type": "text", "max": 90, "optional": true } }
     },
     "urgent-help": {
       "use": "A sign that needs urgent help. 'sign' is the whole sign and 'action' is the script's exact action.",
       "never": "With a shortened sign or action, or for anything less than urgent.",
-      "formats": ["9:16", "16:9"], "seconds": [4.5, 15], "noHits": true,
-      "props": { "sign": { "type": "text", "max": 150 }, "action": { "type": "text", "max": 110, "must": "call|emergency|urgent|contact|tell|stop" } }
+      "care": ["urgent"], "formats": ["9:16", "16:9"], "seconds": [4.5, 15],
+      "props": { "sign": { "type": "text", "max": 150 }, "action": { "type": "text", "max": 110 } }
     },
     "source": {
       "use": "Who says it, or what a study measured: a label, guide, health service or trial, with what it says.",
       "never": "To make evidence look stronger than the script says.",
-      "formats": ["9:16", "16:9"], "seconds": [2.4, 8.5],
+      "care": ["none", "warning", "urgent", "breathing"], "formats": ["9:16", "16:9"], "seconds": [2.4, 8.5],
       "props": { "object": { "type": "enum", "values": ["label", "study"] }, "source": { "type": "text", "max": 60 }, "text": { "type": "text", "max": 130, "optional": true } }
     },
     "advice": {
-      "use": "The 'Not personal advice' line, once in every video. It must be the whole line, fully bright for at least 3.5 s. Put it before the last useful line if you can, and let it run until the next shot.",
-      "never": "For anything else, or in under 4.2 s.",
-      "formats": ["9:16", "16:9"], "seconds": [4.1, 9], "noHits": true, "once": true,
-      "props": { "text": { "type": "text", "max": 90, "must": "not personal advice" }, "subject": { "type": "enum", "values": ["talk", "clipboard"] } }
+      "use": "The advice line, once in a video. It must be a whole sentence from its scene, fully bright for at least 3.5 s. Put it before the last useful line if you can, and let it run until the next shot.",
+      "never": "For anything else. It lasts 4.1 to 6.5 s.",
+      "care": ["advice"], "formats": ["9:16", "16:9"], "seconds": [4.1, 6.5], "once": true,
+      "props": { "text": { "type": "text", "max": 110, "sentence": true }, "subject": { "type": "enum", "values": ["talk", "clipboard"] } }
     },
     "chapter": {
       "use": "The start of a chapter in a long video.",
       "never": "In Shorts, or two in a row.",
-      "formats": ["16:9"], "seconds": [2, 5],
+      "care": ["none"], "formats": ["16:9"], "seconds": [2, 5],
       "props": { "title": { "type": "text", "max": 60 }, "highlight": { "type": "highlight", "of": "title", "optional": true }, "subject": { "type": "subject" } }
     },
     "recap": {
       "use": "2 to 4 points the scene repeats at the end of a chapter or long video.",
       "never": "In Shorts, or for points this scene doesn't say.",
-      "formats": ["16:9"], "seconds": [5, 16],
+      "care": ["none"], "formats": ["16:9"], "seconds": [5, 16],
       "props": { "items": { "type": "list", "min": 2, "max": 4, "item": { "type": "text", "max": 70 } }, "title": { "type": "text", "max": 50, "optional": true } }
     }
   }

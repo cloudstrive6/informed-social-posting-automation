@@ -5,7 +5,6 @@
 import { createHash } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { KIT, REPO, openKit } from "./lib/browser.mjs";
 import { contrast } from "./lib/checks.mjs";
-import { makeHits } from "./lib/dry.mjs";
 import { CLEAN, ENCODE, JOIN, brief, checkVideo, run, sha256, startEncoder } from "./lib/media.mjs";
 import { PopScan, makeGrid, wholeVideo, worstContrast } from "./lib/pixels.mjs";
 import { say, validate } from "./validate.mjs";
@@ -25,7 +24,7 @@ let kit = null, encoder = null;
 
 try {
   for (const f of [opt.out, opt.hits]) { fs.mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); fs.rmSync(f, { force: true }); }   // an old result never looks like a new one
-  const { problems, plan, info } = await validate(files, { workers: Math.min(opt.workers, 4) }); if (problems.length) fail("the checks before rendering", problems);
+  const { problems, plan, hits } = await validate(files, { workers: Math.min(opt.workers, 4) }); if (problems.length) fail("the checks before rendering", problems);
   report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
 
   /* the work folder's name is made from everything that decides the picture, so old work is never mixed in */
@@ -106,7 +105,7 @@ try {
   fs.writeFileSync(path.join(work, "list.txt"), batches.map(x => `file '${path.basename(seg(x.b, "mp4"))}'`).join("\n") + "\n");
   const made = path.join(work, "joined.mp4"); await run("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(work, "list.txt"), "-map", "0:v:0", "-c", "copy", ...JOIN, "-video_track_timescale", "15360", ...CLEAN, "-movflags", "+faststart", made]);
   const fileBad = await checkVideo(made, { W: plan.W, H: plan.H, N: plan.N }); if (fileBad.length) fail("the joined file", fileBad);
-  const hits = makeHits(plan, info); clearInterval(alarm); fs.renameSync(made, opt.out); atomic(opt.hits, JSON.stringify(hits)); fs.rmSync(work, { recursive: true, force: true });
+  clearInterval(alarm); fs.renameSync(made, opt.out); atomic(opt.hits, JSON.stringify(hits)); fs.rmSync(work, { recursive: true, force: true });
   Object.assign(report, { ok: true, sha256: await sha256(opt.out), framesDigest: all.digest("hex"), bytes: fs.statSync(opt.out).size, batches: batches.length, batchSize: opt.batch, sharedFrames: SHARED, batchesReused: reused, workers: opt.workers, framesDrawn: drawn, framesPerSecond: +(drawn / report.renderSeconds).toFixed(2), retries, peakWorkFolderGB: +(peakDisk / 1e9).toFixed(2), lowestFreeDiskGB: +(lowDisk / 1e9).toFixed(1), peakSystemMemoryGB: +(peak / 1e9).toFixed(1), nodeMemoryGB: +(process.resourceUsage().maxRSS / 1e6).toFixed(2), longestDullSeconds: whole.longestDull, lowestContrast: low.frame === undefined ? null : +low.ratio.toFixed(2), hits: hits.length });
   console.log(`ok: ${plan.N} frames in ${secs()} s, ${report.framesPerSecond} frames per second, ${(report.bytes / 1e6).toFixed(1)} MB`); finish(0);
 } catch (e) {

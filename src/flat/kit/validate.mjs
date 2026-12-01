@@ -4,12 +4,14 @@ import fs from "node:fs"; import { pathToFileURL } from "node:url";
 import { buildPlan } from "./lib/plan.mjs";
 import { dryRun } from "./lib/dry.mjs";
 import { brief } from "./lib/media.mjs";
+import { checkHits, makeHits } from "./lib/music.mjs";
 
 export function readJson(file) { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw new Error("a JSON file can't be read"); } }
 export const say = p => `${p.id}: ${p.msg} (${p.frames} frames, from ${(p.first / 60).toFixed(2)} s)`;
 export async function validate(files, opts = {}) {
   const { problems, plan } = buildPlan(...files.map(readJson)); if (!plan) return { problems, plan: null };
-  const dry = await dryRun(plan, opts); return { problems: dry.problems.map(say), plan, info: dry.info };
+  const dry = await dryRun(plan, opts), hits = makeHits(plan, dry.info);
+  return { problems: [...checkHits(plan, hits), ...dry.problems.map(say)], plan, hits };
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const a = process.argv.slice(2), w = a.indexOf("--workers"), workers = w >= 0 ? Number(a.splice(w, 2)[1]) : 2;

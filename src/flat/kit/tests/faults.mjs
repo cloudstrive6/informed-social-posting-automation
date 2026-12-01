@@ -2,13 +2,14 @@
 //   node tests/faults.mjs [part of a name]      exits 0 only when every fault is caught
 import { execFileSync } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { CHECKS, contrast } from "../lib/checks.mjs";
-import { dryRun, makeHits } from "../lib/dry.mjs";
+import { dryRun } from "../lib/dry.mjs";
 import { checkVideo } from "../lib/media.mjs";
 import { openKit } from "../lib/browser.mjs";
+import { BAR, careZones, checkHits, makeHits, peakPlace } from "../lib/music.mjs";
 import { PIXEL_CHECKS, PopScan, makeGrid, wholeVideo, worstContrast } from "../lib/pixels.mjs";
 import { buildPlan } from "../lib/plan.mjs";
 import { chartValue, numberWords, toDigits } from "../lib/text.mjs";
-import { LINES, build } from "./gallery.mjs";
+import { FILL, LINES, build } from "./gallery.mjs";
 import { fakeTiming } from "./timing.mjs";
 
 const only = process.argv[2] || "", caught = new Set(); let failed = 0, count = 0;
@@ -46,7 +47,38 @@ choice("a Short in 16:9", /can't use/, f => { f.shots.format = "16:9"; });
 choice("a first shot that isn't at the start", /first word/, f => { shot(f, 0).at = 2; });
 choice("a scene that shares a shot but has other limits", /no shot starts/, f => { f.shots.shots.splice(2, 1); });
 choice("shots out of order", /out of order/, f => { [f.shots.shots[1], f.shots.shots[2]] = [f.shots.shots[2], f.shots.shots[1]]; });
-choice("no advice line", /advice line is missing/, f => { shot(f, 4).part = "subject"; shot(f, 4).props = { text: "Not personal advice", subject: "talk" }; });
+choice("an advice scene without the advice part", /advice scenes need the advice part/, f => { shot(f, 4).part = "subject"; shot(f, 4).props = { text: "Not personal advice", subject: "talk" }; });
+choice("part of the advice line", /whole sentence/, f => { P(f, 4).text = "so ask your prescriber"; });
+/* care comes only from script.json */
+const careful = () => build("short", { lines: [...part("subject", "food", "warning", "urgent-help", "advice"), LINES.at(-1), ...FILL.slice(0, 3)] });
+choice("a scene with no care", /care must be/, f => { delete f.script.scenes[1].care; });
+choice("a care value that isn't allowed", /care must be/, f => { f.script.scenes[1].care = "careful"; });
+choice("a care value that isn't text", /care must be/, f => { f.script.scenes[1].care = ["none"]; });
+choice("the warning part in a scene with care none", /warning doesn't suit a scene whose care is none/, f => { f.script.scenes[2].care = "none"; }, careful);
+choice("the urgent-help part in a warning scene", /urgent-help doesn't suit a scene whose care is warning/, f => { f.script.scenes[3].care = "warning"; }, careful);
+choice("the advice part in a scene with care none", /advice doesn't suit a scene whose care is none/, f => { f.script.scenes[4].care = "none"; }, careful);
+choice("a food part in a warning scene", /food doesn't suit a scene whose care is warning/, f => { f.script.scenes[1].care = "warning"; }, careful);
+for (const [i, care, need] of [[2, "warning", "warning"], [3, "urgent", "urgent-help"]]) choice(`a ${care} scene without its own part`, new RegExp(`${care} scenes need the ${need} part`), f => { shot(f, i).part = "subject"; shot(f, i).props = { text: f.script.scenes[i].text.split(" ").slice(0, 4).join(" "), subject: "label" }; }, careful);
+choice("an urgent scene that shares the shot before it", /its care differs/, f => { f.shots.shots.splice(3, 1); }, careful);
+choice("a scene with care none that stays on an urgent shot", /its care differs/, f => { f.script.scenes[4].care = "none"; f.shots.shots.splice(4, 1); }, careful);
+choice("overlapping scene times", /scene times overlap/, f => { f.timing.scenes[1].start = f.timing.scenes[0].end - 0.2; });
+/* the one peak */
+const word = (f, t, ok = () => true) => { const all = f.timing.scenes.flatMap(s => s.words.map((w, at) => ({ scene: s.id, at, w }))).filter(x => ok(x.w)); const { scene, at } = all.reduce((a, b) => (Math.abs(b.w.start - t) < Math.abs(a.w.start - t) ? b : a)); return { scene, at }; };
+choice("no peak", /needs one peak/, f => { delete f.shots.peak; });
+choice("a list of two peaks", /needs one peak/, f => { f.shots.peak = [f.shots.peak, f.shots.peak]; });
+choice("a peak with an extra field", /peak: unknown field/, f => { f.shots.peak.t = 9; });
+choice("a peak on a word that doesn't exist", /isn't one of the script's words/, f => { f.shots.peak.at = 99; });
+choice("a peak in an unknown scene", /isn't one of the script's words/, f => { f.shots.peak.scene = "g99"; });
+choice("a peak in the first 2 s", /too close to the start/, f => { f.shots.peak = word(f, 1.4); });
+choice("a peak near the end", /too close to the end/, f => { f.shots.peak = word(f, f.timing.duration - 3); });
+choice("a peak in a care scene", /in or beside a care scene/, f => { f.shots.peak = word(f, (f.timing.scenes[2].start + f.timing.scenes[2].end) / 2); }, careful);
+choice("a peak just after a care scene", /in or beside a care scene/, f => { f.shots.peak = { scene: "g6", at: 0 }; f.timing.scenes[4].end = f.timing.scenes[5].words[0].start - 0.1; }, careful);
+choice("a peak 1.5 s before a care scene", /less than 2 s before a care scene/, f => { f.shots.peak = word(f, f.timing.scenes[2].start - 1.5); }, careful);
+choice("a peak on a small linking word", /choose a clear word/, f => { f.shots.peak = word(f, f.timing.duration / 2, w => /^(the|and|your|about|with|then)$/i.test(w.w)); });
+choice("a peak on a word that's too quick", /choose a clear word/, f => { const w = f.timing.scenes.find(s => s.id === f.shots.peak.scene).words[f.shots.peak.at]; w.end = w.start + 0.12; });
+choice("a peak on its shot's first word", /at least 0.4 s after/, f => { f.shots.peak = { scene: "g3", at: 0 }; });
+choice("a peak as its shot ends", /1.2 s before the shot ends/, f => { f.shots.peak = word(f, f.timing.scenes[3].words[0].start - 0.5); });
+choice("a video too short for the music", /too short for the music/, f => { f.shots.peak = word(f, 6); }, () => ({ ...build("short", { lines: part("hero-question", "subject"), pad: false }) }));
 choice("guesses out of order", /spoken order/, f => { P(f, 0).guesses.reverse(); });
 choice("a medicine that isn't in the list", /fixed list/, f => { P(f, 1).name = "this picture"; }, () => build("short", { lines: part("subject", "medicine") }));
 choice("the wrong form of a medicine", /fixed list/, f => { P(f, 1).form = "tablet"; }, () => build("short", { lines: part("subject", "medicine") }));
@@ -68,8 +100,10 @@ choice("a shot that isn't an object", /not an object/, f => { f.shots.shots[1] =
 choice("one part three times in a row", /ask 3 times in a row/, f => { for (const i of [1, 2, 3]) { shot(f, i).part = "ask"; shot(f, i).props = { object: "talk", question: "x" }; } });
 choice("subject five times in a row", /subject 5 times in a row/, f => { for (const i of [0, 1, 2, 3, 4]) shot(f, i).part = "subject"; });
 if (!only || "sharing".includes(only)) {
-  const f = base(); f.script.scenes.at(-1).text = "Remember that."; f.timing = fakeTiming(f.script, 0.82); f.shots.shots.pop(); f.shots.shots.at(-1).props.text = "Not personal advice, so ask your prescriber"; const got = plan(f);
-  result(!!got.plan && got.plan.shots.length === 5 && got.plan.captions.at(-1).words.at(-1).w === "that.", "sharing: a short closing scene can share the shot before it", JSON.stringify(got.problems));
+  const f = build("short", { lines: [...FILL, ...part("advice"), { ...LINES.at(-1), text: "Remember that." }], pad: false }), end = f.shots.shots.pop(), got = plan(f);
+  result(!!got.plan && got.plan.shots.length === f.shots.shots.length && got.plan.captions.at(-1).words.at(-1).w === "that.", "sharing: a short closing scene with care none can stay on the advice shot", JSON.stringify([end.id, got.problems]));
+  const g = build("short", { lines: [...part("hero-question", "subject", "food"), ...FILL] }); g.script.scenes[1].text = "Not personal advice, but a warning about breathing and urgent signs."; g.script.scenes[1].care = "none"; g.timing = fakeTiming(g.script, 0.82); Object.assign(g.shots.shots[1], { part: "subject", props: { text: "Not personal advice", subject: "label" } }); const free = plan(g).problems.filter(p => !/^peak/.test(p));
+  result(!free.length, "sharing: care is never guessed from the words", JSON.stringify(free));
 }
 if (!only) {
   let ok = true; for (let n = 0; n < 1000; n++) if (toDigits(numberWords(n).replace(/(ty) (one|two|three|four|five|six|seven|eight|nine)\b/g, "$1-$2"), true) !== String(n)) ok = false; result(ok, "numbers: 0 to 999 turn into the right digits");
@@ -131,14 +165,27 @@ await draw("equal-pair", "one side drawn larger", ["compare"], wrap("log", 'if (
 await draw("correction", "a correction smaller than its claim", ["correction"], wrap("text", 'if (a[5]?.role === "correction") a[3] *= 0.5; return real(...a);'));
 await draw("chart", "a bar longer than its number", ["chart"], wrap("setup", "a[0] = JSON.parse(JSON.stringify(a[0])); a[0].shots[0].props.bars[1].value.hi = a[0].shots[0].props.bars[1].value.lo = 30; return real(...a);"));
 await draw("no-rhythm", "lungs that swell and shrink", [{ text: "Your lungs move air in and out all day and all night long.", shots: [["", "subject", { text: "Your lungs move air in and out", subject: "lungs", also: "all night long" }]] }, LINES.at(-1)], wrap("subject", 'if (a[0] === "lungs") a[4] *= 1 + 0.04 * Math.sin(a[1] * 2); return real(...a);'));
+const restful = { text: "Sit down somewhere quiet and let your shoulders drop as you rest for a while.", care: "breathing", shots: [["", "subject", { text: "let your shoulders drop", subject: "label", also: "as you rest for a while" }]] };
+await draw("no-rhythm", "a picture that pulses in a breathing scene", ["subject", restful], wrap("subject", 'if (a[0] === "label") a[4] *= 1 + 0.03 * Math.sin(a[1] * 2); return real(...a);'));
+await draw("no-rhythm", "a window that pulses in a breathing scene", ["subject", restful], "K.hooks.before = (t, { g, live }) => { if (live.some(l => l[0].care === 'breathing')) g.z *= 1 + 0.02 * Math.sin(t * 2); };");
 await draw("in-frame", "a subject cut off by the edge", ["subject"], wrap("subject", 'if (a[5]?.id === "hero") a[2] -= 420; return real(...a);'));
 
-/* ---------- music hits stay out of warnings, advice and breathing scenes */
+/* ---------- hits.json: none in care scenes, whatever the words say, and exactly one peak */
 if (!only || "hits".includes(only)) {
-  const f = build("short", { lines: [...part("subject", "warning", "advice"), { text: "Then your breathing slows down by itself as you rest for a while.", shots: [["", "subject", { text: "as you rest for a while", subject: "label" }]] }, LINES.at(-1)] }), p = plan(f);
-  if (!p.plan) result(false, "hits", p.problems.join("; ")); else { const { info } = await dryRun(p.plan), hits = makeHits(p.plan, info), quiet = [1, 2, 3].map(i => [info.shots[i].t0 - 0.5, info.shots[i].t1]); const loud = hs => hs.some(h => quiet.some(([a, b]) => h.t >= a && h.t < b)), off = { ...p.plan, shots: p.plan.shots.map(s => ({ ...s, hitless: false })) };
-    result(loud(makeHits(off, info)), "hits: with the quiet rule switched off, hits land in those scenes and are caught");
-    result(hits.length >= 2 && !loud(hits) && hits.every(h => ["reveal", "change", "label", "peak", "move"].includes(h.kind)), "hits: none in warnings, advice or breathing scenes"); }
+  const quiet = { text: "Sit down somewhere quiet and let your shoulders drop as you rest for a while.", care: "breathing", shots: [["", "subject", { text: "as you rest for a while", subject: "label", also: "for a while" }]] };
+  quiet.shots[0][2] = { text: "let your shoulders drop", subject: "label", also: "as you rest for a while" };
+  const wordy = { text: "Here breathing is only a word, and so is warning, so this scene keeps its sounds.", shots: [["", "subject", { text: "Here breathing is only a word", subject: "book", also: "this scene keeps its sounds" }]] };
+  const f = build("short", { lines: [...part("subject", "warning", "advice"), quiet, wordy, ...FILL] }), p = plan(f);
+  if (!p.plan) result(false, "hits", p.problems.join("; ")); else {
+    const { info, problems } = await dryRun(p.plan), hits = makeHits(p.plan, info), zones = careZones(p.plan.scenes), w = p.plan.scenes[4], peak = hits.find(h => h.kind === "peak");
+    result(!problems.length && !checkHits(p.plan, hits).length && hits.length > 4, "hits: the real list passes", JSON.stringify([problems[0]?.msg, checkHits(p.plan, hits)]));
+    result(zones.length === 1 && hits.some(h => h.t > w.start && h.t < w.end), "hits: a scene with care none keeps its hits, whatever its words say", JSON.stringify(zones));
+    const off = { ...p.plan, scenes: p.plan.scenes.map(s => ({ ...s, care: "none" })) }, says = (hs, re) => checkHits(p.plan, hs).some(m => re.test(m));
+    result(says(makeHits(off, info), /inside a care scene/), "hits: a hit in a care scene, including one that never says 'breathing'"); result(says(hits.filter(h => h !== peak), /0 peaks/), "hits: a list without its peak");
+    result(says([...hits, { ...peak, t: peak.t + 1 }].sort((a, b) => a.t - b.t), /2 peaks/), "hits: a list with two peaks"); result(says(hits.map(h => (h === peak ? { ...h, t: h.t + 0.2 } : h)).sort((a, b) => a.t - b.t), /planner's word/), "hits: a peak that isn't on the planner's word"); result(says([...hits].reverse(), /isn't valid or in order/), "hits: a list out of order");
+  }
+  const none = [{ start: 0, end: 60, care: "none" }], at = (kind, t) => peakPlace(kind, 3600, none, t), bar = BAR / 48000;
+  result(!at("short", bar + 0.001) && /start/.test(at("short", bar - 0.001)) && !at("short", 60 - 2.3 * bar) && /end/.test(at("short", 60 - 1.5 * bar)) && !at("long", 60 - 3 * bar) && /end/.test(at("long", 60 - 2.99 * bar)), "hits: the peak's limits are exact, to the bar, for both kinds");
 }
 
 /* ---------- pixels: made-up frames with one fault each */

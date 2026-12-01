@@ -292,14 +292,14 @@ P.food = (s, Z) => {
 };
 
 /* ---------- the remaining parts: one subject with its own words and rules */
-const one = (name, blocks, o = {}) => (s, Z) => { const p = s.props, b = blocks(p, Z).filter(Boolean), nm = typeof name === "function" ? name(p, s) : name, L = heroStack(s, Z, b, { ...o, name: nm }); return { ...L, hero: { k: o.k, ...L.hero, name: nm }, calm: !!o.calm, tilt: o.tilt ? o.tilt(p) : null, events: b.map((x, i) => ev(x.t, i ? "label" : "reveal", i ? 0.45 : 0.6)) }; };
+const one = (name, blocks, o = {}) => (s, Z) => { const p = s.props, b = blocks(p, Z).filter(Boolean), nm = typeof name === "function" ? name(p, s) : name, L = heroStack(s, Z, b, { ...o, name: nm }); return { ...L, hero: { k: o.k, ...L.hero, name: nm }, tilt: o.tilt ? o.tilt(p) : null, events: b.map((x, i) => ev(x.t, i ? "label" : "reveal", i ? 0.45 : 0.6)) }; };
 P.calendar = one(p => p.object, p => [title(p.time, null, { color: C.hi }), body(p.text)]);
 P.medicine = one((p, s) => s.form, p => [title(p.name, null, { lines: 2 }), tag(p.text, 0, { lines: 3 }), tag(p.also, 1, { lines: 3 })], { k: 0.92, plain: true });
 P.ask = one(p => p.object, p => [tag(p.who, 1), title(p.question, p.highlight, { sizes: [80, 46], lines: 4 })]);
-P.warning = one(p => p.subject, p => [title(p.cause, null, { sizes: [78, 46], lines: 4 }), body(p.effect, { color: C.hi, lines: 4 }), tag(p.action, 1, { lines: 3 })], { calm: true, tilt: p => [(p.effect || p.cause).t + 0.1, p.action?.t ?? 1e9] });
-P["urgent-help"] = one("phone", p => [title(p.action, null, { sizes: [72, 46], lines: 4, color: C.hi }), body(p.sign, { lines: 5, sizes: [58, 42] })].sort((a, b) => a.t - b.t), { calm: true });   // in the order they are spoken
+P.warning = one(p => p.subject, p => [title(p.cause, null, { sizes: [78, 46], lines: 4 }), body(p.effect, { color: C.hi, lines: 4 }), tag(p.action, 1, { lines: 3 })], { tilt: p => [(p.effect || p.cause).t + 0.1, p.action?.t ?? 1e9] });
+P["urgent-help"] = one("phone", p => [title(p.action, null, { sizes: [72, 46], lines: 4, color: C.hi }), body(p.sign, { lines: 5, sizes: [58, 42] })].sort((a, b) => a.t - b.t));   // in the order they are spoken
 P.source = one(p => p.object, p => [tag(p.source, 0), body(p.text, { lines: 5 })]);
-P.advice = one(p => p.subject, p => [title(p.text, null, { sizes: [82, 52], lines: 4 })], { calm: true });
+P.advice = one(p => p.subject, p => [title(p.text, null, { sizes: [82, 52], lines: 4 })]);
 P.chapter = one(p => p.subject, p => [title(p.title, p.highlight, { sizes: [108, 60] })], { k: 1.06 });
 
 /* ---------- drawing the text blocks */

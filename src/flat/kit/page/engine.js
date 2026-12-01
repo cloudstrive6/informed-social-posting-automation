@@ -48,7 +48,7 @@ K.setup = p => {
     const tidy = o => { if (Array.isArray(o)) return o.map(tidy); if (o && typeof o === "object") { if (typeof o.text === "string" && "t" in o) { const need = Math.max(1, 0.15 + 0.23 * o.text.split(" ").length) + 0.42, said = o.t - LEAD, latest = Math.max(said - 0.9, Math.min(said, s.hide - need));   // up to 0.9 s early, if that's what it takes to read it
       return { ...o, t: i ? (o.t < s.t0 + 0.7 ? s.show : Math.max(latest, s.show)) : o.key === "props.title" || o.key === "props.text" ? -1 : Math.max(latest, 0.35) }; }
       return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, tidy(v)])); } return o; };
-    s.props = tidy(s.raw); s.L = K.PARTS[s.part](s, s.Z); s.hero = s.L.hero; s.calm = !!s.L.calm;
+    s.props = tidy(s.raw); s.L = K.PARTS[s.part](s, s.Z); s.hero = s.L.hero; s.calm = s.care !== "none"; s.steady = s.care === "breathing" || s.hero?.name === "lungs";   // steady: nothing that could look like a breath
     if (i && s.hero && s.L.stack.length) {                 // a picture doesn't wait alone for long: its first words may arrive up to 1.8 s early
       const t = Math.min(...s.L.stack.map(b => b.t)); if (t - s.show < 1.8) { for (const b of s.L.stack) if (b.t === t) b.t = s.show; for (const e of s.L.events) if (e.t === t) e.t = s.show; }
     }
@@ -60,7 +60,7 @@ K.setup = p => {
       const g = marks[k] - marks[k - 1], n = Math.ceil(g / 2.65) - 1;
       for (let q = 1; q <= n; q++) { const want = marks[k - 1] + g * q / (n + 1) - 0.35, near = s.words.reduce((m, w) => (Math.abs(w - want) < Math.abs(m - want) ? w : m), 1e9), t = Math.abs(near - want) < 0.3 ? near : want; if (t > (s.frames.at(-1) ?? -9) + 1.3 && t < s.hide - 0.55) s.frames.push(t); }
     }
-    s.events = [...ev.map(e => ({ ...e, shot: i })), ...s.frames.map(t => ({ t, kind: "move", weight: 0.3, shot: i, frame: true }))].sort((a, b) => a.t - b.t);
+    s.events = [...ev.map(e => ({ ...e, shot: i })), ...(s.peak === null ? [] : [{ t: s.peak, kind: "peak", weight: 1, shot: i }]), ...s.frames.map(t => ({ t, kind: "move", weight: 0.3, shot: i, frame: true }))].sort((a, b) => a.t - b.t);
   }
   for (const j of joins) j.same = !j.swap && !!j.a.hero && !!j.b.hero && j.a.hero.name === j.b.hero.name && !j.a.form && !j.b.form;
   notes = [];                                              // one box per run of shots with the same limits
@@ -84,9 +84,9 @@ const steady = x => { x = clamp(x); const a = 0.3, v = 1 / (1 - a); return x < a
 const bump = u => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2);
 function pose(s, t) {                                      // the carrier for one shot
   let z = LOW, up = false; for (const f of s.frames) { const q = pr(t, f, s.calm ? 1.2 : 0.8); z = lerp(z, up ? LOW : 1, q); up = !up; }
-  const slide = s.hero?.name === "lungs" ? 46 * (z - LOW) / (1 - LOW) * (s.L.box.x > K.W / 2 ? 1 : -1) : 0; if (s.hero?.name === "lungs") z = LOW;   // a zoom could look like breathing, so the camera slides instead
+  const slide = s.steady ? 46 * (z - LOW) / (1 - LOW) * (s.L.box.x > K.W / 2 ? 1 : -1) : 0; if (s.steady) z = LOW;   // a zoom could look like breathing, so the camera slides instead
   const b = s.L.box, still = s.form ? 0 : 1, big = b.w > b.h * 1.02 || b.r < b.h / 2 - 1;
-  if (still && !s.calm && s.hero?.name !== "lungs") for (const e of s.events) if (!e.frame) z += 0.014 * e.weight * bump((t - e.t) / 0.5);
+  if (still && !s.calm && !s.steady) for (const e of s.events) if (!e.frame) z += 0.014 * e.weight * bump((t - e.t) / 0.5);
   return { x: b.x + slide + still * (big ? 4 : 9) * cyc(t, 6.4, s.i * 0.17), y: b.y + still * (big ? 5 : 9) * cyc(t, 5.1, s.i * 0.29), w: b.w, h: b.h, r: b.r, z };
 }
 function carrier(t) {                                      // the one carrier: its pose, and how much it looks like each shot's own style
@@ -146,9 +146,10 @@ function heroAt(s, t) {                                    // [size, x, y], as s
 }
 function heroDraw(s, g, t, a, size) {
   const art = K.ART[s.hero.name], R = Math.min(g.w, g.h) * g.z / 2, tl = s.form ? 0 : 1, [k0, fx, fy] = heroAt(s, t), k = art.micro ? 0.998 : 0.76 * k0; let act = 0, tip = 0;
-  if (!s.calm && !art.micro && !art.medicine && s.hero.name !== "lungs") s.events.forEach((e, n) => { if (!e.frame) { const b = bump((t - e.t) / 0.55); act += 0.055 * b; tip += (n % 2 ? 1 : -1) * 0.035 * b; } });
+  if (!s.calm && !s.steady && !art.micro && !art.medicine) s.events.forEach((e, n) => { if (!e.frame) { const big = e.kind === "peak", b = bump((t - e.t) / (big ? 0.9 : 0.55)); act += (big ? 0.1 : 0.055) * b;   // the picture answers the peak most
+       tip += (n % 2 ? 1 : -1) * 0.035 * b; } });
   if (s.L.tilt && !art.micro && !art.medicine && s.hero.name !== "lungs") tip += 0.13 * (pr(t, s.L.tilt[0], 1.1) - pr(t, Math.min(s.L.tilt[1], s.hide - 1), 0.9));   // a warning is acted out calmly
-  K.subject(s.hero.name, t, g.x + fx * g.w * g.z, g.y + fy * g.h * g.z, R * k * (1 + act) * (fades(s, art) ? 1 : size), { a: fades(s, art) ? a : clamp(size * 3), rot: tip * tl, id: "hero", scene: s.scene });
+  K.subject(s.hero.name, t, g.x + fx * g.w * g.z, g.y + fy * g.h * g.z, R * k * (1 + act) * (fades(s, art) ? 1 : size), { a: fades(s, art) ? a : clamp(size * 3), rot: tip * tl, steady: s.steady, id: "hero", scene: s.scene });
 }
 function content(s, g, t, vis, heroA, size) {
   const art = s.hero && K.ART[s.hero.name];
@@ -207,7 +208,7 @@ function captions(t) {
   if (lit >= 0) { const p = q.pos[lit]; ctx.font = `900 ${q.size}px Brand`; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"; ctx.fillStyle = C.hi; ctx.fillText(p.s, p.x, p.y); }
 }
 
-const fades = (s, art) => s.form || art.micro || s.hero.name === "lungs";   // these never grow or shrink
+const fades = (s, art) => s.form || art.micro || s.steady;   // these never grow or shrink
 /* with no change of limits, one picture hands over to the next almost at once; otherwise each waits for its own limits */
 const meet = j => (j.m0 + j.m1) / 2 - 0.02;
 const soft = u => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u));
