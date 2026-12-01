@@ -227,7 +227,7 @@ def tokens(text):
     """(script word, opening marks, the word itself, closing marks) for each word."""
     out = []
     for w in text.split():
-        t = w.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"').replace("…", "...")
+        t = w.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"').replace("\u2026", "...")
         out.append((w, *re.fullmatch(r"([\"'(]*)(.*?)([\"').,;:?!]*)", t).groups()))
     return out
 
@@ -311,7 +311,7 @@ def chunks(scenes):
 
 
 def norm(t):
-    t = re.sub(r"\ba (hundred|thousand|million)\b", r"one \1", t.lower().replace("’", "'"))
+    t = re.sub(r"\ba (hundred|thousand|million)\b", r"one \1", t.lower().replace("\u2019", "'"))
     return re.sub(r"[^a-z\s]", "", t.replace("-", " ").replace("'", "")).split()
 
 
@@ -330,9 +330,13 @@ EXACT = (NEG | TURN | set(ONES) | set(TENS[2:]) | set(ORDINAL.values()) | {ordin
          | {w + s for u in UNITS.values() for w in [u.split()[0]] for s in ("", "s")}) - {"second"}
 
 
+PROBLEMS = ("words", "medicine name", "medical term", "negative", "turning word", "number or unit")      # what compare() can find
+
+
 def compare(text, heard):
     """Compares the read text with what Whisper wrote. Returns (problem codes, letter match). Codes never hold words."""
-    said = speak(heard, strict=False)
+    # Whisper sometimes puts a space inside a number: "15 -21 %", "1 ,800"
+    said = speak(re.sub(r"(?<=\d)\s+(?=%|-\d|,\d{3}\b)", "", heard), strict=False)
     want, got = letters(text), fix_names(letters(said))
     ratio = difflib.SequenceMatcher(None, got, want, autojunk=False).ratio()
     ws, gs = norm(text), norm(said)

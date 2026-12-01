@@ -13,6 +13,7 @@ GAP = 0.08                        # a quiet gap this long between words is a rea
 LONG_GAP = 0.25                   # one this long must lie between two words
 NEAR, NEAR_MARK = 0.20, 0.35      # how far Whisper's word edge may be from a real gap (and after a punctuation mark)
 SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
+EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
 
 
 class TimingProblem(ValueError):
@@ -84,7 +85,7 @@ def correct(words, rough, gaps, first, last):
             after[best[1]] = (a, b)
         elif b - a >= LONG_GAP:
             raise TimingProblem("a long pause that isn't between two words")
-    cuts = [(first, first)] + [after.get(i) or (rough[i + 1][0],) * 2 for i in range(n - 1)] + [(last, last)]
+    cuts = [(first, first)] + [after.get(i) or (rough[i + 1][0] + EARLY,) * 2 for i in range(n - 1)] + [(last, last)]
     real = [0] + [i + 1 for i in sorted(after)] + [n]
     for a, b in zip(real, real[1:]):                # between two real edges, keep the estimates in order and inside
         lo, hi = cuts[a][1], cuts[b][0]
