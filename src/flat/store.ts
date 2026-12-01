@@ -6,11 +6,13 @@
  * - blobs/<sha256>: a file, stored once under its own hash
  * - pieces/<real|test>/<date>/<piece>/<time>-<run>.json: a saved piece. It's a list of files and their hashes, saved
  *   after those files, so a save that was cut off doesn't count. The newest one is used.
+ * - claims/: one-time claims, saved before a voice is paid for
  * - ledger/<file hash>.json: one video's score, and lessons/, results/, reports/ and alerts/
  * - kit/<sha256>/: the scoring kit. Its list of files must match the hash that flat.yml pins.
  */
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
+import { randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { Readable } from "node:stream";
@@ -170,6 +172,17 @@ export async function putOnce(store: Store, key: string, value: unknown): Promis
   if ((await store.list(key)).includes(key)) return false;
   await store.put(key, Buffer.from(stable(value)));
   return true;
+}
+/**
+ * A one-time claim, saved before anything is paid for. Each run saves its own claim first and then lists them all, so
+ * if two start together, neither goes on. A claim is never removed. If it can't be saved or read, this throws.
+ */
+export async function claimOnce(store: Store, name: string, run: string): Promise<boolean> {
+  const folder = `claims/${name}/`, mine = `${folder}${run}-${randomBytes(6).toString("hex")}.json`;
+  if ((await store.list(folder)).length) return false;
+  await store.put(mine, Buffer.from("{}"));
+  const all = await store.list(folder);
+  return all.length === 1 && all[0] === mine;
 }
 export async function readAll<T>(store: Store, prefix: string): Promise<T[]> {
   const out: T[] = [];

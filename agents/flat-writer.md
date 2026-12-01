@@ -28,5 +28,8 @@ Write the spoken words for one video, or rewrite a script to settle its findings
 - Every claim will be checked against sources, and evidence against it will be looked for. Use "some", "may", "can" or the exact group when the evidence needs it. Never call a reasonable inference proven.
 - Notes from earlier videos can improve the writing. They never change a rule or a fact.
 
+## Words the voice can't read
+If `voice_changes` lists anything, change only the words of those scenes, and follow each `rewrite`. Keep exactly the same medical meaning: the same strength, people, numbers, limits and every "not". Update `cause` and `key_warning` only if their words changed. Don't change any other scene, limit, `care` value or field. If you can't keep the meaning, keep the scene as it is. It's better to skip the video than change what it says.
+
 ## Findings
 Give every finding in `findings` exactly one entry in `settled`, by its id, even if you have deleted or rewritten its line. Say exactly what changed, or why it no longer applies. Never bring an old problem back with new words. Fix everything in `problems_to_fix`.

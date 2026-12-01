@@ -24,14 +24,14 @@ import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
 import { countedAgent, makeAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
-import { freezeLessons, makeSteps, type Deps, type FlatStep } from "./make.js";
+import { freezeLessons, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
 import { finalizePiece, notConnected, type FinalizeDeps } from "./release.js";
 import { findAlerts, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Piece, runSteps, saveJson, type State } from "./state.js";
-import { b2Store, fetchKit, openKit, putOnce, readAll, restorePiece, savedStates, savePiece, type Store } from "./store.js";
+import { b2Store, claimOnce, fetchKit, openKit, putOnce, readAll, restorePiece, savedStates, savePiece, type Store } from "./store.js";
 import { exec, supported } from "./tools.js";
 
 /** Every step, in order. */
@@ -74,6 +74,7 @@ function deps(p?: Piece): Deps {
     agent: p ? countedAgent(agent, p, LIMITS.calls[p.state.kind]) : agent,
     kit: () => openKit(join(privateDir(), "kit"), env.FLAT_KIT_SHA256),
     ledger: () => loadJson<object[]>(join(privateDir(), "ledger.json")),
+    claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
   };
 }
 

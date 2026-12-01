@@ -27,8 +27,9 @@ export function findAlerts(o: ReportInput): Alert[] {
   for (const f of o.finalize) add(`finalize-${f.piece}`, `${f.piece}: ${f.problem}`);
   for (const l of o.lessons.filter(x => x.file.failed)) add(`lessons-${l.piece}`, `${l.piece}: its lessons couldn't be made. The video wasn't held.`, false);
   for (const kind of ["short", "long"] as const) {
-    const want = flatQuota(kind) * 2, have = buffered(o.items, kind, o.now);
-    if (have < want) add(`buffer-${kind}`, `The ${kind} video buffer is ${have ? "low" : "empty"}: ${have} of ${want} ready. Two days of videos should be ready.`);
+    // two days of Shorts. Long videos aren't made every day, so one is enough.
+    const want = flatQuota(kind) * (kind === "short" ? 2 : 1), have = buffered(o.items, kind, o.now);
+    if (have < want) add(`buffer-${kind}`, `The ${kind} video buffer is ${have ? "low" : "empty"}: ${have} of ${want} ready.`);
   }
   return out;
 }

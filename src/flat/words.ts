@@ -147,18 +147,49 @@ export function settledProblems(earlier: Finding[], settled: Settled[]): string[
   });
 }
 
+/** Both medical checks must confirm every scene's care value. Nothing is ever guessed from the words. */
+export function careProblems(scenes: Scene[], answers: { scene: string; care: string }[]): string[] {
+  const out = answers.length === scenes.length ? [] : ["the care values don't match the scenes one to one"];
+  for (const s of scenes) {
+    const care = answers.filter(a => a.scene === s.id);
+    if (care.length !== 1 || care[0].care !== s.care) out.push(`${s.id}: the checker doesn't agree that its care value is ${s.care}`);
+  }
+  return out;
+}
+
+/** One thing the voice can't read, exactly as it's listed in text_report.json. */
+export interface VoiceChange { scene: string; place: number; word: string; problem: string; rewrite: string }
+export interface Reworded { scene: string; before: string; after: string }
+export const rewordingsOf = (before: Draft, after: Draft): Reworded[] => after.scenes.flatMap((s, i) =>
+  (before.scenes[i] && before.scenes[i].text !== s.text ? [{ scene: s.id, before: before.scenes[i].text, after: s.text }] : []));
+
+const NOT = /\b(no|not|never|none|nothing|nobody|neither|nor|without|cannot)\b|n't\b/gi;
+
+/** A rewrite for the voice may only change the words of the listed scenes, and can't add or remove a "not". */
+export function rewriteProblems(before: Draft, after: Draft, listed: string[]): string[] {
+  const rest = ({ settled: _s, key_warning: _k, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
+  return [
+    ...(rest(before) === rest(after) ? [] : ["a rewrite for the voice may only change the words of the listed scenes"]),
+    ...rewordingsOf(before, after).filter(r => (r.before.match(NOT) ?? []).length !== (r.after.match(NOT) ?? []).length).map(r => `${r.scene}: a rewrite for the voice can't add or remove a "not"`),
+  ];
+}
+
 const FACTUAL = ["supported", "inference", "conflict_explained"];
 
 /** `opened` and `searches` come from code, not from the checker. */
-export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[]): string[] {
+export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[], reworded: Reworded[] = []): string[] {
   const out: string[] = [];
   if (r.verdict !== "PASS") out.push(`the verdict is ${r.verdict}`);
   for (const f of r.findings) if (f.severity !== "tiny") out.push(`an open ${f.severity}-fix`);
   for (const s of d.scenes) {
     const mine = r.claims.filter(c => c.scene === s.id).map(c => flat(c.text));
     for (const line of [...sentences(s.text), ...s.limits.map(flat)]) if (!mine.includes(line)) out.push(`a line in ${s.id} wasn't checked`);
-    const care = r.care.filter(t => t.scene === s.id);
-    if (care.length !== 1 || care[0].care !== s.care) out.push(`${s.id}: the checker doesn't agree that its care value is ${s.care}`);
+  }
+  out.push(...careProblems(d.scenes, r.care));
+  if (r.rewordings.length !== reworded.length) out.push("the rewordings for the voice weren't all checked, or others were added");
+  for (const x of reworded) {
+    const a = r.rewordings.filter(y => y.scene === x.scene);
+    if (a.length !== 1 || a[0].meaning !== "same") out.push(`${x.scene}: rewording it for the voice changed its meaning, or wasn't checked`);
   }
   for (const c of r.claims) out.push(...claimProblems(d.scenes, c, opened));
   if (r.claims.some(c => FACTUAL.includes(c.result)) && searches < 1) out.push("it didn't search for evidence against the claims");

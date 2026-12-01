@@ -9,7 +9,7 @@ import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
 import { cleanEnv } from "./agent.js";
 import { fileSha, hashOf, loadJson, Skip, writeWhole, type Piece } from "./state.js";
-import type { Catalogue } from "./words.js";
+import type { Catalogue, VoiceChange } from "./words.js";
 
 export interface Ran { code: number; out: Buffer; err: string }
 export interface ExecOptions { keys?: RegExp; env?: Record<string, string>; minutes?: number }
@@ -19,11 +19,13 @@ export type Exec = (cmd: string, args: string[], o?: ExecOptions) => Promise<Ran
 export const exec: Exec = (cmd, args, o = {}) => new Promise((resolve, reject) => {
   const p = spawn(cmd, args, { cwd: ROOT, shell: false, env: { ...cleanEnv(process.env, o.keys), ...o.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   const out: Buffer[] = []; let err = "";
-  const timer = setTimeout(() => p.kill("SIGKILL"), (o.minutes ?? 10) * 60_000);
+  // first ask it to stop, so the voice can stop its own Modal Sandbox. After a minute, force it to stop.
+  let force: NodeJS.Timeout | undefined;
+  const timer = setTimeout(() => { p.kill("SIGTERM"); force = setTimeout(() => p.kill("SIGKILL"), 60_000); }, (o.minutes ?? 10) * 60_000);
   p.stdout.on("data", d => out.push(d));
   p.stderr.on("data", d => { err = (err + d).slice(-4_000_000); });
   p.on("error", () => { clearTimeout(timer); reject(new Error(`${cmd.split(/[\\/]/).pop()} couldn't start`)); });
-  p.on("close", code => { clearTimeout(timer); resolve({ code: code ?? 1, out: Buffer.concat(out), err }); });
+  p.on("close", code => { clearTimeout(timer); clearTimeout(force); resolve({ code: code ?? 1, out: Buffer.concat(out), err }); });
 });
 
 export const python = () => process.env.PYTHON || "python";
@@ -41,18 +43,34 @@ const KIT = "src/flat/kit";
 /** The voice's cost guard keeps its records in the private store, so nothing goes to Modal without those keys. */
 const VOICE_KEYS = /^(MODAL_TOKEN_(ID|SECRET)|B2_(KEY_ID|APPLICATION_KEY))$/;
 
+const paidVoice = (run: Exec, p: Piece) => command(run, p, "voice", python(), ["python/flat_voice.py", "--script", p.path("script.json"),
+  "--work", p.path("voice/take"), "--out", p.path("narration.wav"), "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 });
+
+/** text_report.json must be exactly {ok, changes: [{scene, place, word, problem, rewrite}]}. Anything else stops the piece. */
+export function readTextReport(file: string, code: number, scenes: string[]): VoiceChange[] {
+  if (code !== 0 && code !== 2) throw new Skip(`the voice's word check failed (exit ${code})`);
+  let r: { ok?: unknown; changes?: VoiceChange[] };
+  try { r = loadJson(file); } catch { throw new Skip("the voice's word check gave no report"); }
+  const good = Array.isArray(r?.changes) && r.ok === (code === 0) && (r.changes.length === 0) === (code === 0)
+    && r.changes.every(c => scenes.includes(c?.scene) && Number.isInteger(c.place) && [c.word, c.problem, c.rewrite].every(x => typeof x === "string"));
+  if (!good) throw new Skip("the voice's word check gave a report that doesn't make sense");
+  return r.changes!;
+}
+
 export const commands = {
-  voice: (run: Exec, p: Piece) => command(run, p, "voice", python(), ["python/flat_voice.py", "--script", p.path("script.json"), "--work", p.path("voice"),
-    "--out", p.path("narration.wav"), "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 }),
-  /** The voice's free word check, with no key. Returns the words it can't read, or [] if it can read them all. */
-  words: async (run: Exec, p: Piece, script: string): Promise<string[]> => {
+  /**
+   * The paid step. Only call it after the one-time claim. The voice refuses to replace its output files, so old ones
+   * go first. It only uses its own temporary Modal app: nothing here deploys or detaches one.
+   */
+  voice: (run: Exec, p: Piece) => {
+    for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true });
+    return paidVoice(run, p);
+  },   /** The voice's free word check. It gets no keys, so it can't start anything. [] means the voice can read every word. */
+  words: async (run: Exec, p: Piece, script: string, scenes: string[]): Promise<VoiceChange[]> => {
     const work = p.path("voice/words");
     rmSync(work, { recursive: true, force: true });
     const r = await run(python(), ["python/flat_voice.py", "--script", p.path(script), "--work", work, "--text-only"]);
-    if (r.code === 0) return [];
-    if (r.code !== 2 || !existsSync(join(work, "problems.json"))) throw new Skip(`the voice's word check failed (exit ${r.code})`);
-    const list = loadJson<{ problem: string; word: string }[]>(join(work, "problems.json"));
-    return [`the voice can't read: ${list.slice(0, 20).map(x => `${x.word} (${x.problem})`).join(", ")}`];
+    return readTextReport(join(work, "text_report.json"), r.code, scenes);
   },
   /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
   validate: async (run: Exec, p: Piece, shots: string): Promise<string> => {

@@ -119,8 +119,11 @@ export interface ClaimCheck {
 }
 export interface FactResult {
   verdict: "PASS" | "REVISE" | "HOLD"; claims: ClaimCheck[]; care: { scene: string; care: Care }[];
+  /** one for each scene reworded for the voice */
+  rewordings: { scene: string; meaning: "same" | "changed"; why: string }[];
   findings: Omit<Finding, "id" | "from">[]; settled: Settled[];
 }
+const careList = list(obj({ scene: text(2, 5), care: oneOf(...CARE) }), 1, 140);
 export const factSchema = obj({
   verdict: oneOf("PASS", "REVISE", "HOLD"),
   claims: list(obj({
@@ -129,7 +132,8 @@ export const factSchema = obj({
     sources: list(obj({ title: text(3, 300), url: text(10, 500), supports: text(5, 800) }), 0, 6),
     against: str, explained: str, limits: str, wrong_readings: str,
   }), 1, 400),
-  care: list(obj({ scene: text(2, 5), care: oneOf(...CARE) }), 1, 140),
+  care: careList,
+  rewordings: list(obj({ scene: text(2, 5), meaning: oneOf("same", "changed"), why: text(10, 800) }), 0, 140),
   findings: list(obj({ line: text(2, 400), severity, problem: text(5, 1500), fix: text(3, 1500) }), 0, 60),
   settled,
 });
@@ -137,10 +141,12 @@ export const factSchema = obj({
 // ---------- shots and post text ----------
 
 export interface Shot { id: string; scene: string; at: number; part: string; props: Record<string, unknown> }
-export interface Shots { format: string; backdrop: string; shots: Shot[] }
+/** `peak` is the one spoken word where the video peaks. The kit's validator decides whether it's a good place. */
+export interface Shots { format: string; backdrop: string; peak: { scene: string; at: number }; shots: Shot[] }
 /** Props come as JSON text, because each part has its own. The kit's validator checks them. */
 export const shotsSchema = obj({
   backdrop: text(2, 60),
+  peak: obj({ scene: text(2, 5), at: num(0, 60) }),
   shots: list(obj({ id: text(1, 12), scene: text(2, 5), at: num(0, 60), part: text(2, 80), props_json: text(2, 1500) }), 2, 500),
 });
 
@@ -167,11 +173,11 @@ const issues = list(obj({ line: text(2, 400), severity, problem: text(5, 1500), 
 const passFail = oneOf("pass", "fail");
 
 export const MEDICAL_PARTS = ["spoken_words", "captions", "on_screen_words", "pictures_and_changes", "sources_and_claims", "post_text", "title_and_cover"] as const;
-export interface MedicalResult { verdict: "PASS" | "REVISE" | "HOLD"; looked_at: { part: string; result: "pass" | "fail"; evidence: string }[]; issues: Issue[]; settled: Settled[] }
+export interface MedicalResult { verdict: "PASS" | "REVISE" | "HOLD"; looked_at: { part: string; result: "pass" | "fail"; evidence: string }[]; care: { scene: string; care: Care }[]; issues: Issue[]; settled: Settled[] }
 export const medicalSchema = obj({
   verdict: oneOf("PASS", "REVISE", "HOLD"),
   looked_at: list(obj({ part: oneOf(...MEDICAL_PARTS), result: passFail, evidence: text(10, 2000) }), MEDICAL_PARTS.length, MEDICAL_PARTS.length),
-  issues, settled,
+  care: careList, issues, settled,
 });
 
 export const PICTURE_LINES = ["text_and_spelling", "cut_off_parts", "overlap_and_see_through", "joins_and_gaps", "missing_or_floating_parts",

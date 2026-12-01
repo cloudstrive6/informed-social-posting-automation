@@ -87,8 +87,8 @@ const first = (fn: (out: any) => void) => (out: any, _t: unknown, n: number) => 
 // ---------- 1. settings, planner and the original pipeline ----------
 
 const setVideos = (v: unknown) => { (config as any).videos = v; };
-await test("settings: the real amounts are 1 Short and 0 long videos", () => {
-  assert.deepEqual(videos && [videos.format, videos.shortPerDay, videos.longPerDay], ["flat-space", 1, 0]);
+await test("settings: the real amounts are 1 Short a day and 0 long videos a week", () => {
+  assert.deepEqual(videos && [videos.format, videos.shortPerDay, videos.longPerWeek], ["flat-space", 1, 0]);
   assert.deepEqual([settings.flatQuota("short"), settings.flatQuota("long")], [1, 0]);
 });
 await test("settings: anything unexpected makes no videos", () => {
@@ -96,10 +96,11 @@ await test("settings: anything unexpected makes no videos", () => {
     setVideos(v);
     assert.equal(settings.flatQuota("short"), 0, JSON.stringify(v));
   }
+  setVideos({ format: "flat-space", shortPerDay: 3, longPerWeek: 3 });
+  assert.deepEqual([settings.flatQuota("short"), settings.flatQuota("long")], [3, 1], "never more than one long video a day");
+  for (const longPerWeek of [4, 7, -1, 1.5, "3", undefined]) { setVideos({ format: "flat-space", shortPerDay: 3, longPerWeek }); assert.equal(settings.flatQuota("long"), 0, String(longPerWeek)); }
   setVideos({ format: "flat-space", shortPerDay: 3, longPerDay: 1 });
-  assert.deepEqual([settings.flatQuota("short"), settings.flatQuota("long")], [3, 1]);
-  setVideos({ format: "flat-space", shortPerDay: 3, longPerDay: 2 });
-  assert.equal(settings.flatQuota("long"), 0);
+  assert.equal(settings.flatQuota("long"), 0, "the old daily setting does nothing");
   setVideos({ ...videos });
   for (const p of [undefined, { formats: "x" }, { formats: ["flat-vector", "flat-space"], since: "", reason: "" }]) { config.paused = p as never; assert.equal(settings.flatQuota("short"), 0); }
   config.paused = clone(paused);
@@ -268,7 +269,7 @@ await rules("timing", () => timingFor(draft()), t => words.timingProblems(draft(
 });
 
 const factFor = (): any => ({
-  verdict: "PASS", findings: [], settled: [{ finding: "F1", how: "fixed", why: "The line was rewritten." }], care: draft().scenes.map(s => ({ scene: s.id, care: s.care })),
+  verdict: "PASS", findings: [], rewordings: [], settled: [{ finding: "F1", how: "fixed", why: "The line was rewritten." }], care: draft().scenes.map(s => ({ scene: s.id, care: s.care })),
   claims: draft().scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({
     scene: s.id, text, result: text.endsWith("?") ? "question" : text === ADVICE ? "advice" : "supported", sources: text.endsWith("?") || text === ADVICE ? [] : [{ title: "A trial", url: SOURCE, supports: "All of it." }],
     against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
@@ -287,16 +288,17 @@ await rules("fact check", factFor, r => { const out = words.factProblems(draft()
   "no search for evidence against it": () => { searches = 0; }, "no record of looking for evidence against it": r => { claim(r).against = "none"; }, "no limits recorded": r => { claim(r).limits = ""; },
   "a line left out": r => { r.claims.pop(); }, "a limit left out": r => { r.claims = r.claims.filter((c: any) => !c.text.startsWith("Amounts")); },
   "a fact hidden as \"no claim\"": r => { claim(r).result = "no_claim"; }, "a fact hidden as a question": r => { claim(r).result = "question"; }, "a fact hidden as advice": r => { claim(r).result = "advice"; },
-  "a claim that isn't in the script": r => { claim(r).text = "Fat leaves as carbon dioxide."; }, "a different care value": r => { r.care[4].care = "none"; }, "a care value left out": r => { r.care.pop(); },
+  "a claim that isn't in the script": r => { claim(r).text = "Fat leaves as carbon dioxide."; }, "a different care value": r => { r.care[4].care = "none"; }, "a care value left out": r => { r.care.pop(); }, "two care values for one scene": r => { r.care.push({ scene: "s1", care: "none" }); }, "a rewording that never happened": r => { r.rewordings.push({ scene: "s1", meaning: "same", why: "It's the same." }); },
   "an earlier finding with no answer": r => { r.settled = []; }, "an earlier finding still open": r => { r.settled[0].how = "still_open"; }, "two answers to one finding": r => { r.settled.push({ ...r.settled[0], how: "still_open" }); },
 });
 
-const shots0 = (): any => ({ format: "9:16", backdrop: "soft-cells", shots: draft().scenes.map((s, i) => ({ id: `a${i + 1}`, scene: s.id, at: 0, part: "lungs", props: {} as any })) });
+const shots0 = (): any => ({ format: "9:16", backdrop: "soft-cells", peak: { scene: "s4", at: 1 }, shots: draft().scenes.map((s, i) => ({ id: `a${i + 1}`, scene: s.id, at: 0, part: "lungs", props: {} as any })) });
 const cat = { parts, raw: catalogue };
 await rules("shots", shots0, s => make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), {
   "a part that doesn't exist": s => { s.shots[0].part = "rocket"; }, "a part for the other format": s => { s.shots[0].part = "wide-only"; }, "a made-up backdrop": s => { s.backdrop = "planets"; },
   "invented words": s => { s.shots[0].props = { label: "Melts fat fast" }; }, "an invented number": s => { s.shots[0].props = { label: "84 percent" }; }, "words from the catalogue's notes": s => { s.shots[0].props = { label: "for comparisons" }; }, "part of a word": s => { s.shots[0].props = { label: "your bod" }; }, "another scene's words": s => { s.shots[0].props = { label: "Your blood" }; },
   "invented words deeper down": s => { s.shots[0].props = { many: [{ many: "proven" }] }; }, "an invented prop name": s => { s.shots[0].props = { drawing_code: "soft-cells" }; },
+  "no peak": s => { delete s.peak; }, "a peak on a word that doesn't exist": s => { s.peak.at = 50; }, "a peak between words": s => { s.peak.at = 1.5; }, "a peak in a scene that doesn't exist": s => { s.peak.scene = "s99"; },
   "a scene with no shot": s => { s.shots.splice(3, 1); }, "a scene that doesn't exist": s => { s.shots[0].scene = "s99"; }, "a word that doesn't exist": s => { s.shots[1].at = 50; }, "out of order": s => { s.shots.reverse(); },
   "a repeated id": s => { s.shots[1].id = "a1"; }, "an unsafe id": s => { s.shots[1].id = "a;id"; },
 });
@@ -383,9 +385,51 @@ await blocks("a fact check that ignores earlier findings", w => {
   w.answer["flat-fact-check"] = (o, _t, n) => { if (n === 0) { o.verdict = "REVISE"; o.findings = [{ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." }]; } else o.settled = []; };
 }, /F1 has no single answer/);
 await blocks("a writer that ignores the word limits", w => { w.answer["flat-writer"] = o => { o.scenes[2].text = `${"word ".repeat(35).trim()}.`; }; }, /more than 34 words/, w => assert.equal(w.counts["flat-fact-check"], undefined));
+const change = { scene: "s4", place: 3, word: "carries", problem: "unknown word", rewrite: "Use a plain word." };
+const textReport = (list: (n: number) => object[]) => (_p: PieceT, args: string[], n: number) => {
+  const changes = list(n);
+  writeFileSync(join(args[args.indexOf("--work") + 1], "text_report.json"), JSON.stringify({ ok: !changes.length, changes }));
+  return changes.length ? 2 : 0;
+};
+await rules("rewording for the voice", () => { const x = draft(); x.scenes[3].text = "Your blood moves the carbon there."; return x; }, x => words.rewriteProblems(draft(), x, ["s4"]), {
+  "another scene's words": x => { x.scenes[2].text = "But how does carbon get to your lungs?"; }, "a limit": x => { x.scenes[3].limits = ["Amounts aren't compared."]; }, "a care value": x => { x.scenes[3].care = "breathing"; },
+  "a scene removed": x => { x.scenes.pop(); }, "the title": x => { x.title = "Another good title"; }, "the medicines": x => { x.medicines = ["tirzepatide"]; },
+  "a \"not\" added": x => { x.scenes[3].text = "Your blood doesn't move the carbon there."; },
+});
+await test("rewording for the voice: a \"not\" can't be removed", () => {
+  const a = draft(), b = draft();
+  a.scenes[3].text = "Your blood does not move it there."; b.scenes[3].text = "Your blood does move it there.";
+  assert.notDeepEqual(words.rewriteProblems(a, b, ["s4"]), []);
+});
+await test("the voice's word report: only its exact layout is accepted", () => {
+  const file = join(base, "text_report.json"), read = (r: unknown, code: number) => { writeFileSync(file, JSON.stringify(r)); return tools.readTextReport(file, code, ["s4"]); };
+  assert.deepEqual([read({ ok: true, changes: [] }, 0), read({ ok: false, changes: [change] }, 2)], [[], [change]]);
+  for (const [r, code] of [[{ ok: true, changes: [] }, 2], [{ ok: false, changes: [change] }, 0], [{ ok: true, changes: [change] }, 0], [{ ok: false, changes: [] }, 2], [{}, 0], [{ ok: true }, 0], [null, 0], [{ ok: false, changes: [change] }, 1], [{ ok: true, changes: [] }, 4],
+    ...["scene", "place", "word", "problem", "rewrite"].map(k => [{ ok: false, changes: [{ ...change, [k]: undefined }] }, 2]), [{ ok: false, changes: [{ ...change, scene: "s99" }] }, 2]] as [unknown, number][]) assert.throws(() => read(r, code), /word check/, JSON.stringify([r, code]));
+  rmSync(file); assert.throws(() => tools.readTextReport(file, 0, ["s4"]), /no report/);
+});
 await blocks("words the voice can't read, before any fact check", w => {
-  w.tool.words = (_p, args) => { const dir = args[args.indexOf("--work") + 1]; mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "problems.json"), '[{"problem":"unknown word","word":"zzyx"}]'); return 2; };
-}, /can't read: zzyx/, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [3, undefined, undefined]));
+  w.tool.words = textReport(() => [change]);
+}, /still can't read: "carries"/, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [3, undefined, undefined], "two rewrites at most, then it stops"));
+const reword = (o: any, t: any) => { if (t.input.voice_changes.length) o.scenes[3].text = "Your blood moves the carbon there."; };
+await allows("a rewording for the voice, with the exact list and a full new fact check", w => {
+  w.tool.words = textReport(n => (n === 0 ? [change] : []));
+  w.answer["flat-writer"] = reword;
+}, w => {
+  const t = w.tasks.filter(x => x.name === "flat-writer")[1].input as any;
+  assert.deepEqual([t.voice_changes, /same medical meaning/.test(t.job)], [[change], true]);
+  const f = w.tasks.find(x => x.name === "flat-fact-check")!.input as any;
+  assert.deepEqual(f.reworded_for_the_voice, [{ scene: "s4", before: "Your blood carries the carbon there.", after: "Your blood moves the carbon there." }]);
+  assert.ok(f.lines_to_check.some((l: any) => l.text === "Your blood moves the carbon there."));
+  assert.ok(!w.envs.words.B2_KEY_ID && !w.envs.words.MODAL_TOKEN_ID, "the word check is free, and gets no keys");
+});
+for (const [label, meaning] of Object.entries({ "changed its meaning": (o: any) => { o.rewordings[0].meaning = "changed"; }, "wasn't checked": (o: any) => { o.rewordings = []; } })) {
+  await blocks(`a rewording for the voice that ${label}`, w => {
+    w.tool.words = textReport(n => (n % 2 === 0 ? [change] : []));
+    w.answer["flat-writer"] = reword;
+    w.answer["flat-fact-check"] = o => { if (o.rewordings.length) meaning(o); };
+  }, /changed its meaning, or wasn't checked|weren't all checked/, w => assert.equal(w.counts.voice, undefined));
+}
 await blocks("a voice word check that can't run", w => { w.tool.words = () => 1; }, /word check failed/);
 await test("folders: each piece uses the contract's <date>/<full id>/ folder, and a second one for the same piece is refused", () => {
   const { p, dir } = newPiece(world());
@@ -422,6 +466,7 @@ await allows("shots the kit refuses once", w => { w.tool.validate = (_p, _a, n) 
 await blocks("shots with invented words", w => { w.answer["flat-shots"] = o => { o.shots[0].props_json = '{"label":"Melts fat"}'; }; }, /isn't in the catalogue/, w => assert.equal(w.counts.validate, undefined));
 await blocks("shots with broken props", w => { w.answer["flat-shots"] = o => { o.shots[0].props_json = "[1]"; }; }, /must be a JSON object/);
 await blocks("post text that keeps breaking a rule", w => { w.answer["flat-post"] = o => { o.social.facebook_caption += " Share this now."; }; }, /engagement bait/, w => assert.equal(w.counts["flat-post"], 3));
+for (const [label, peaks] of [["no peak", 0], ["two peaks", 2]] as const) await blocks(`${label} from the kit`, w => { w.tool.render = p => p.write("hits.json", Array.from({ length: peaks }, (_, i) => ({ t: 0.5 + i, kind: "peak" }))); }, /exactly one peak/, w => assert.equal(w.counts.mix, undefined));
 await blocks("a hit in the warning", w => { w.tool.render = p => { const t = p.json<any>("timing.json"); p.write("hits.json", [{ t: t.scenes[5].start + 0.2 }]); }; }, /warning scene has a hit/, w => assert.equal(w.counts.mix, undefined));
 
 const edit = (file: string, fn: (x: any) => void) => (p: PieceT) => { const x = p.json<any>(file); fn(x); p.write(file, x); };
@@ -459,6 +504,8 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
 const badCheck = (name: string, label: string, change: (o: any) => void, why: RegExp) => blocks(`${name}: ${label}`, w => { w.answer[name] = o => { if (o.issues || o.clips) change(o); }; }, why);
 await badCheck("flat-medical", "a HOLD", o => { o.verdict = "HOLD"; }, /gave no fix/);
 await badCheck("flat-medical", "PASS with a failed part", o => { o.looked_at[2].result = "fail"; }, /on_screen_words didn't pass/);
+await badCheck("flat-medical", "a wrong care value", o => { o.care[4].care = "none"; }, /care value is breathing/);
+await badCheck("flat-medical", "a care value left out", o => { o.care.pop(); }, /care value/);
 await badCheck("flat-medical", "one part answered twice and another left out", o => { o.looked_at[0].part = o.looked_at[1].part; }, /exactly one answer/);
 await blocks("flat-medical: an earlier finding with no answer", w => {
   w.answer["flat-fact-check"] = first(o => { o.findings = [{ line: "A line.", severity: "tiny", problem: "A small problem.", fix: "Fix it." }]; });
@@ -605,16 +652,18 @@ await test("lessons: each one is judged by its own area, and dropped after faili
 // ---------- 8. stopping and continuing ----------
 
 /** Copy the folder the moment a step first does something, as if the runner was lost. Then continue the copy. */
-const EXTERNAL: Record<string, string> = {
+const EXTERNAL: Record<string, string> = { // timing and the gate only run code
   script: "flat-writer", voice: "voice", shots: "flat-shots", post: "flat-post", render: "render", mix: "mix", finish: "finish", cover: "cover", technical: "hear",
   medical: "flat-medical", picture: "flat-picture", copy: "flat-copy", trust: "flat-trust", score: "flat-predict", followup: "flat-trust#1", lessons: "flat-lessons",
 };
 for (const step of steps.map(s => s.name)) {
   await test(`continues after a lost runner during ${step}`, async () => {
     const w = world(), { p } = newPiece(w), copyRoot = join(base, `lost-${step}`), copyDir = join(copyRoot, p.state.date, p.state.id);
-    const snap = () => { if (!existsSync(copyDir)) cpSync(p.dir, copyDir, { recursive: true }); };
+    let claims = new Set<string>(); // the private store keeps these, even when a runner is lost
+    const snap = () => { if (!existsSync(copyDir)) { cpSync(p.dir, copyDir, { recursive: true }); claims = new Set(w.claims); } };
     const [name, at] = (EXTERNAL[step] ?? "").split("#");
-    if (step === "gate") { await runJob(w, "trust"); snap(); }
+    const before0 = ({ gate: "trust", timing: "voice" } as Record<string, string>)[step];
+    if (before0) { await runJob(w, before0); snap(); }
     else {
       if (name.startsWith("flat-")) w.answer[name] = (_o, _t, n) => { if (n === Number(at ?? 0)) snap(); };
       else w.tool[name] = () => snap();
@@ -623,15 +672,64 @@ for (const step of steps.map(s => s.name)) {
     const again = Piece.open(copyRoot, p.state.date, p.state.piece), w2 = world();
     assert.equal(again.state.status, "making");
     w2.piece = again;
+    w2.claims = claims;
     beginRun(again);
     await runJob(w2);
+    if (step === "voice") {
+      // it may already have been paid for, so it's never started again
+      assert.deepEqual([again.state.status, w2.counts.voice, w2.counts["flat-shots"]], ["skipped", undefined, undefined]);
+      assert.match(again.state.reason!, /may have been paid for/);
+      return;
+    }
+    assert.equal(w2.counts.voice, step === "script" ? 1 : undefined, "a finished voice is never bought again");
     assert.equal(again.state.status, "ready", String(again.state.reason));
     const before = steps.slice(0, steps.findIndex(s => s.name === step)).map(s => EXTERNAL[s.name]).filter(x => x && !x.includes("#") && x !== name);
     // the one trust call left is the follow-up, which comes later
     for (const x of before) assert.equal(w2.counts[x], x === "flat-trust" && step !== "lessons" ? 1 : undefined, `${x} ran again`);
-    assert.equal(again.state.starts[step], step === "gate" ? 1 : 2, "the lost start still counts");
+    assert.equal(again.state.starts[step], before0 ? 1 : 2, "the lost start still counts");
   });
 }
+await test("voice: a failed, lost or re-run job never pays for the same voice twice", async () => {
+  // it failed, and then someone made the saved piece look unfinished
+  const w = world(), { p } = newPiece(w);
+  w.tool.voice = () => 5;
+  await runJob(w);
+  assert.deepEqual([p.state.status, w.counts.voice], ["skipped", 1]);
+  beginRun(p); await runJob(w);
+  assert.equal(w.counts.voice, 1, "a skipped piece never starts again");
+  p.state.status = "making"; w.tool = {}; await runJob(w);
+  assert.equal(w.counts.voice, 1, "and the claim blocks it too");
+  // a damaged voice file also never buys a new one
+  const b = world(), q = newPiece(b).p;
+  await runJob(b, "voice"); writeFileSync(q.path("narration.wav"), "damaged"); await runJob(b);
+  assert.deepEqual([q.state.status, b.counts.voice], ["skipped", 1]);
+  // if the claim can't be saved, nothing starts
+  const c = world(), r = newPiece(c).p;
+  c.deps.claimVoice = async () => { throw new Error("the store is down"); };
+  await runJob(c);
+  assert.deepEqual([r.state.status, c.counts.voice], ["skipped", undefined]);
+});
+await test("voice: only new spoken words need a new claim and a new voice", async () => {
+  const w = world(), { p } = newPiece(w);
+  await runJob(w, "voice");
+  const name = make.voiceClaim(p), edited = (fn: (x: any) => void) => { const old = readFileSync(p.path("draft.json")); edit("draft.json", fn)(p); const n = make.voiceClaim(p); writeFileSync(p.path("draft.json"), old); return n; };
+  assert.equal(edited(x => { x.title = "Another good title"; x.scenes[0].care = "urgent"; x.scenes[0].limits = ["Adults only."]; }), name);
+  assert.notEqual(edited(x => { x.scenes[0].text = "Where does fat go?"; }), name);
+  const fix = world(); newPiece(fix);
+  fix.answer["flat-medical"] = first(o => fail(o, "script"));
+  fix.answer["flat-writer"] = (o, _t, n) => { if (n > 0) o.scenes[1].limits = ["Amounts and speeds aren't compared."]; };
+  await runJob(fix);
+  assert.deepEqual([fix.piece!.state.status, fix.counts.voice, fix.counts.render, fix.counts["flat-fact-check"]], ["ready", 1, 2, 2], String(fix.piece!.state.reason));
+});
+await test("voice claims: only one run can win, and a lost reply, a second run or two at once never pay twice", async () => {
+  const { s } = newStore();
+  assert.deepEqual([await store.claimOnce(s, "real-x", "1-1"), await store.claimOnce(s, "real-x", "1-2"), await store.claimOnce(s, "real-y", "1-1")], [true, false, true]);
+  const both = await Promise.all([store.claimOnce(s, "real-z", "1-1"), store.claimOnce(s, "real-z", "2-1")]);
+  assert.ok(both.filter(Boolean).length <= 1);
+  const lost = { ...s, put: async (k: string, d: Buffer) => { await s.put(k, d); throw new Error("no reply"); } };
+  await assert.rejects(store.claimOnce(lost, "real-w", "1-1"));
+  assert.equal(await store.claimOnce(s, "real-w", "1-2"), false);
+});
 await test("continues in the middle of the picture check without asking for the finished part again", async () => {
   const w = world(), { p } = newPiece(w);
   w.answer["flat-picture"] = (_o, _t, n) => { if (n === 1) throw new Pause("claude"); };
@@ -852,10 +950,10 @@ await test("finalize: no code uses the old finalizer, the Editor-in-Chief or a p
 
 // ---------- 10. private store, planning and alerts ----------
 
-const newStore = () => { const dir = join(base, "stores", String(Math.random()).slice(2)); return { dir, s: store.folderStore(dir) }; };
+function newStore() { const dir = join(base, "stores", String(Math.random()).slice(2)); return { dir, s: store.folderStore(dir) }; }
 await test("store: a saved piece comes back the same, and only the newest complete save counts", async () => {
   const { s, dir } = newStore(), { p } = copyReady(), back = join(base, "back");
-  p.write("silent.mp4.work-0a1b/frame.json", {}); p.write("voice/words/x.json", {});
+  p.write("silent.mp4.work-0a1b/frame.json", {}); p.write("voice/take/x.json", {}); p.write("voice/words/x.json", {});
   await store.savePiece(s, p, "1-1", 1000);
   const listed = Object.keys(JSON.parse((await s.get((await s.list("pieces/"))[0]))!.toString()).files);
   assert.ok(listed.includes("state.json") && !listed.some(f => /^(look|voice)|work-/.test(f)), "raw frames, checker pictures and voice work aren't saved");
@@ -919,10 +1017,28 @@ await test("planning: an empty buffer gets the daily amount, two days ahead, and
   assert.equal(work({ items: [item("S7", "2026-12-02", at("2026-12-03", 1), { status: "held" })] }).fresh.length, 1);
   assert.deepEqual(work({ states: [state("S1", "paused", { date: "2026-12-02" })] }), { resume: [{ date: "2026-12-02", piece: "S1" }], fresh: [{ date: "2026-12-03", piece: "S1", kind: "short" }] });
   assert.equal(work({ items: [item("S1", "2026-12-03", at("2026-12-05", 1))] }).fresh[0].piece, "S2", "a queued id is never used again");
-  setVideos({ ...videos, shortPerDay: 3, longPerDay: 1 });
+  setVideos({ ...videos, shortPerDay: 3, longPerWeek: 3 });
   assert.deepEqual(work({ states: [state("S1", "skipped")] }).fresh.map(x => x.piece), ["S2", "S3", "L1"]);
   setVideos({ ...videos, format: "flat-vector" }); assert.deepEqual(work({ states: [state("S1", "paused")] }), { resume: [], fresh: [] }, "a paused format makes nothing and continues nothing");
   setVideos(clone(videos));
+});
+await test("schedule: at most three long videos in any 7 days, for both planning and slots", () => {
+  setVideos({ ...videos, longPerWeek: 3 });
+  const long = (date: string): any => item("L1", date, slotTime(date, config.schedule.long[0], tz).toISOString(), { kind: "long", posts: [{ platform: "youtube", format: "long", slot: slotTime(date, config.schedule.long[0], tz).toISOString(), status: "published" }] });
+  const L = (date: string, status = "skipped") => state("L1", status, { date, id: `L1-${date}` });
+  const longs = (o: object) => work(o).fresh.filter(x => x.kind === "long").length;
+  assert.equal(longs({ states: [L("2026-11-30"), L("2026-12-01")] }), 1);
+  assert.equal(longs({ states: [L("2026-11-27"), L("2026-11-30"), L("2026-12-01")] }), 0, "a skipped video still counts, because its voice may have been paid for");
+  assert.equal(longs({ states: [L("2026-11-26"), L("2026-11-30"), L("2026-12-01")] }), 1, "8 days is too long ago to count");
+  assert.equal(longs({ items: ["2026-11-28", "2026-12-01", "2026-12-02"].map(long) }), 0);
+  assert.equal(longs({ items: ["2026-12-04", "2026-12-06", "2026-12-09"].map(long) }), 0, "the 7 days after it count too");
+  const slot = (list: any[]) => { const s = release.pickSlot("long", list, NOW, 48)?.[0].slot; return s && release.slotDay(s); };
+  assert.equal(slot([]), "2026-12-03");
+  assert.equal(slot(["2026-11-29", "2026-12-01", "2026-12-02"].map(long)), "2026-12-06");
+  for (const longPerWeek of [0, 4]) { setVideos({ ...videos, longPerWeek }); assert.deepEqual([longs({}), slot([])], [0, undefined]); }
+  setVideos({ ...videos, longPerWeek: 1 });
+  assert.deepEqual([longs({ states: [L("2026-11-27")] }), longs({ states: [L("2026-11-26")] })], [0, 1]);
+  resetConfig();
 });
 await test("planning: a test run makes one test piece and never touches real ones", () => {
   const t = (o: object = {}) => work({ mode: "test", testKind: "long", ...o });
@@ -998,13 +1114,18 @@ await test("workflow: each step gets only its own keys, with no agent text in an
   const B2 = ["B2_APPLICATION_KEY", "B2_KEY_ID"], seen: Record<string, number> = {};
   for (const s of parts) {
     const cmd = /cli\.ts ([a-z-]+(?: [a-z]+)?)/.exec(s.replace(/\n.*(?=\n)/g, m => m))?.[1];
-    const want = cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN"] : cmd === "run voice" ? [...B2, "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"] : cmd === "run local" ? []
+    const want = s.includes("modal app stop") ? ["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"] : cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN"] : cmd === "run voice" ? [...B2, "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"] : cmd === "run local" ? []
       : cmd === "finish" ? [...B2, "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] : B2;
     assert.deepEqual(keys(s.split(/\n {2}[a-z]+:\n/)[0].split(/\n\n {2}#/)[0]), want, cmd ?? s.slice(0, 60));
     if (cmd) seen[cmd] = (seen[cmd] ?? 0) + 1;
     if (cmd !== "finish") assert.ok(!s.includes("github.token"), String(cmd));
     if (cmd) assert.ok(!/cli\.ts [^\n]*[$`;|&]/.test(s), cmd);
   }
+  // one more step uses Modal's keys. It only stops this job's own temporary app, and nothing deploys or detaches one.
+  const cleanup = parts.filter(s => s.includes("modal app stop"));
+  assert.equal(cleanup.length, 1);
+  assert.ok(cleanup[0].includes("if: always()") && cleanup[0].includes('"$RUNNER_TEMP/flat-voice-app"') && cleanup[0].includes("^ap-[A-Za-z0-9]{22}$"));
+  assert.ok(!/--detach|modal (deploy|run|serve)/.test(text + readFileSync(join(REPO, "src/flat/tools.ts"), "utf8")));
   assert.deepEqual(seen, { "plan-pull": 1, plan: 1, "plan-push": 1, pull: 1, "run claude": 5, save: 5, "run voice": 2, "run local": 2, finish: 1 });
   assert.equal(parts.reduce((n, s) => n + keys(s).length, 0), keys(text).length, "no key is set outside a step");
   // nothing from GitHub or an agent is placed inside a command
@@ -1147,7 +1268,7 @@ if (!process.argv.includes("--fast")) {
     const back = join(base, `e2e-${kind}`);
     await store.restorePiece(s, back, "real", p.state.date, p.state.piece);
     const q = Piece.open(back, p.state.date, p.state.piece), z = finalizeWorld();
-    if (kind === "long") setVideos({ ...videos, longPerDay: 1 });
+    if (kind === "long") setVideos({ ...videos, longPerWeek: 1 });
     assert.equal(await release.finalizePiece(q, w.deps, z.f, "real"), undefined);
     setVideos(clone(videos));
     assert.deepEqual([q.state.status, z.assets[`${q.state.id}.mp4`], w.queued[0].release.video, w.queued[0].posts.length], ["queued", sha, sha, kind === "short" ? 4 : 1]);

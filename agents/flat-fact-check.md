@@ -19,7 +19,10 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 - Put what the evidence can't show in `limits`, such as who was studied, for how long and how strong it was.
 
 ## Care
-In `care`, give your own answer for every scene. Use `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else.
+In `care`, give your own answer for every scene, exactly once, even if you agree with the script. If the script's value is wrong, also add a must-fix. Use `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else.
+
+## Scenes reworded for the voice
+Every scene in `reworded_for_the_voice` was changed only so the voice could read it. In `rewordings`, give each one exactly one entry. Compare its old and new words. Use `same` only if its medical meaning is exactly the same: its strength, people, numbers, limits and every "not". If you aren't sure, use `changed`. Check the new words in full as well, like every other line. If the list is empty, return an empty list.
 
 ## Findings
 List every problem in `findings`, with the exact line and a fix that can be pasted in. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood, or stronger than its evidence. `tiny`: harmless wording.

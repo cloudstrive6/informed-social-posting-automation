@@ -15,7 +15,7 @@ import { addDays, localDate } from "../lib/time.js";
 import { assertPassed } from "./checks.js";
 import { shotTimes, type Deps } from "./make.js";
 import type { PostText, Shots } from "./schema.js";
-import { FLAT, flatQuota, OVERRIDE_DATE, type VideoKind } from "./settings.js";
+import { FLAT, flatQuota, OVERRIDE_DATE, weekHasRoom, type VideoKind } from "./settings.js";
 import { fileSha, hashOf, stable, type Piece } from "./state.js";
 import { postFields, type Timing } from "./words.js";
 
@@ -82,11 +82,13 @@ const OFF = ["failed", "held", "skipped"];
 const live = (i: ContentItem) => (i.status === "ready" ? i.posts.filter(x => !OFF.includes(x.status)) : []);
 /** The New York date of a slot, or "" if its time can't be read. */
 export const slotDay = (slot: string) => (Number.isFinite(Date.parse(slot)) ? localDate(config.audience.timezone, new Date(slot)) : "");
+/** The posting date of every long video that has a slot. */
+export const longDays = (items: ContentItem[]) => items.filter(i => i.kind === "long").flatMap(i => [...new Set(live(i).map(x => slotDay(x.slot)))]);
 const bookedOn = (items: ContentItem[], kind: VideoKind, date: string) =>
   items.filter(i => i.kind === kind && live(i).some(x => slotDay(x.slot) === date)).length;
 
 /**
- * The first free schedule slot at least `leadHours` away that fits the daily amount and the spacing on every platform.
+ * The first free schedule slot at least `leadHours` away that fits the daily and weekly amounts, and the spacing on every platform.
  * A skipped piece's slot stays empty unless a finished piece can still use it. undefined means there's no free slot, or
  * that a booked slot's time can't be read, so the spacing can't be checked.
  */
@@ -95,7 +97,7 @@ export function pickSlot(kind: VideoKind, items: ContentItem[], now: number, lea
   if (!(gap > 0) || !flatQuota(kind)) return undefined;
   for (let day = 0; day < 10; day++) {
     const date = addDays(today, day);
-    if (bookedOn(items, kind, date) >= flatQuota(kind)) continue;
+    if (bookedOn(items, kind, date) >= flatQuota(kind) || (kind === "long" && !weekHasRoom(longDays(items), date))) continue;
     for (let i = 0; i < config.schedule[kind].length; i++) {
       const posts = targetsFor(kind, i, date), t = Date.parse(posts[0]?.slot ?? "");
       if (!(t >= now + leadHours * 3600_000)) continue;

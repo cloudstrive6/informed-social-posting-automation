@@ -16,12 +16,15 @@ import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./s
 import type { Kit } from "./store.js";
 import { commands, python, reportProblems, type Exec, type Supported } from "./tools.js";
 import {
-  bare, disclaimer, factProblems, plainProblems, postProblems, scriptFile, scriptProblems, sentences, timingProblems, type Catalogue, type Timing,
+  bare, disclaimer, factProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, timingProblems,
+  type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
 export interface Deps extends RunDeps {
   agent: Agent; exec: Exec; limits: Limits; posting: PostingCheck;
   kit: () => Kit; supported: () => Supported;
+  /** Save the one-time claim for paying for this voice. False means it may already have been paid for. */
+  claimVoice: (p: Piece) => Promise<boolean>;
   /** the private ledger rows from earlier videos */
   ledger: () => object[];
 }
@@ -29,17 +32,16 @@ export type FlatStep = Step<Deps>;
 
 /**
  * Ask an agent, check its answer with fixed code, and give it the problems to fix, at most `fixes` times. Every answer is
- * saved first, so a stopped run doesn't get extra tries. `then` runs only if `check` finds nothing.
+ * saved first, so a stopped run doesn't get extra tries.
  */
 async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task,
-  check: (t: T) => string[] | Promise<string[]>, then?: (t: T) => Promise<string[]>): Promise<T> {
+  check: (t: T) => string[] | Promise<string[]>): Promise<T> {
   let last: T | undefined, problems: string[] = [];
   for (let n = 0; n <= fixes; n++) {
     const file = `${dir}/try-${n}.json`;
     if (!p.has(file)) p.write(file, (await d.agent<T>(task(last, problems))).out);
     last = p.json<T>(file);
     problems = await check(last);
-    if (!problems.length && then) problems = await then(last);
     if (!problems.length) return last;
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
@@ -80,37 +82,52 @@ async function script(p: Piece, d: Deps) {
     const known = `${dir}/known-${round}.json`;
     if (!p.has(known)) p.write(known, findingsOf(p));
     const earlier = p.json<Finding[]>(known), previous = draft;
-    draft = await attempts<Draft>(p, d, `${dir}/draft-${round}`, 2, (last, problems) => ({
-      name: "flat-writer", schema: draftSchema, tries: 2,
-      input: {
-        job: previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords }, names_the_voice_can_say: names, advice_line: ADVICE,
-        what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
-        findings: earlier, previous_script: last ?? previous ?? null, problems_to_fix: problems ?? [],
-      },
-    }), x => [
+    const rules = (x: Draft) => [
       ...scriptProblems(x, kind, names, L),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
-    ], x => {
-      p.write("script-try.json", scriptFile(p.state.id, kind, x));
-      return commands.words(d.exec, p, "script-try.json");
-    });
+    ];
+    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[]) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
+      name: "flat-writer", schema: draftSchema, tries: 2,
+      input: {
+        job,
+        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords }, names_the_voice_can_say: names, advice_line: ADVICE,
+        what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
+        findings: earlier, previous_script: last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
+      },
+    }), x => [...rules(x), ...extra(x)]);
 
-    const file = `${dir}/fact-${round}.json`, current = draft;
+    const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
+      previous, [], `${dir}/draft-${round}`, () => []);
+
+    // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
+    let current = written;
+    for (let n = 0; ; n++) {
+      p.write("script-try.json", scriptFile(p.state.id, kind, current));
+      const changes = await commands.words(d.exec, p, "script-try.json", current.scenes.map(s => s.id));
+      if (!changes.length) break;
+      if (n >= L.voiceFixes) throw new Skip(`the voice still can't read: ${changes.slice(0, 8).map(c => `"${c.word}" (${c.problem})`).join(", ")}`);
+      const before = current;
+      current = await write("Reword only the scenes in `voice_changes`, so the voice can read them. Keep exactly the same medical meaning. Change nothing else.",
+        before, changes, `${dir}/voice-${round}-${n}`, x => rewriteProblems(before, x, changes.map(c => c.scene)));
+    }
+    draft = current;
+    const reworded = rewordingsOf(written, current);
+
+    const file = `${dir}/fact-${round}.json`;
     if (!p.has(file)) {
       const r = await d.agent<FactResult>({
         name: "flat-fact-check", schema: factSchema,
         input: {
           kind, title: current.title, sentence: current.sentence, scenes: current.scenes,
           lines_to_check: current.scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))),
-          advice_line: ADVICE, earlier_findings: earlier,
+          advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
         },
       });
       p.write(file, { out: r.out, opened: r.opened, searches: r.searches } satisfies FactFile);
     }
     const fact = p.json<FactFile>(file);
     addFindings(p, file, fact.out.findings);
-    const problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier);
+    const problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
     if (!problems.length) {
       p.write("draft.json", current);
       p.write("script.json", scriptFile(p.state.id, kind, current));
@@ -154,18 +171,20 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
     }
   }
   const times = shotTimes(s, t);
+  // only that the word exists. The kit's validator decides whether it's a good place for the peak.
+  if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");
   if (times.some((x, i) => !(x.end > x.start) || (i > 0 && !(x.start > times[i - 1].start)))) out.push("the shots aren't in time order, or one starts on a word that doesn't exist");
   for (const scene of d.scenes) if (!s.shots.some(x => x.scene === scene.id)) out.push(`scene ${scene.id} has no shot`);
   return [...new Set(out)];
 }
 
-interface RawShots { backdrop: string; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
+interface RawShots { backdrop: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
 
 async function shots(p: Piece, d: Deps) {
   const { kind, fix } = p.state, { catalogue, hash } = d.supported(), format = d.limits[kind].format;
   const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), made = p.json<unknown>("script.json");
   const read = (raw: RawShots): Shots => ({
-    format, backdrop: raw.backdrop,
+    format, backdrop: raw.backdrop, peak: raw.peak,
     shots: raw.shots.map(({ props_json, ...x }) => {
       const props = JSON.parse(props_json);
       if (!props || typeof props !== "object" || Array.isArray(props)) throw new Error("not an object");
@@ -233,6 +252,10 @@ export function hitProblems(hits: unknown, draft: Draft, t: Timing): string[] {
   return draft.scenes.flatMap((s, i) => (s.care !== "none" && hits.some(h => h.t >= t.scenes[i].start && h.t <= t.scenes[i].end) ? [`${s.id}: a ${s.care} scene has a hit`] : []));
 }
 
+/** The kit must give exactly one peak. Its validator checks where it is. */
+export const peakProblems = (hits: unknown): string[] =>
+  (Array.isArray(hits) && hits.filter(h => h?.kind === "peak").length === 1 ? [] : ["hits.json needs exactly one peak"]);
+
 export interface Technical {
   result: "PASS" | "FAIL"; video: string; cover: string; problems: string[]; warnings: string[];
   /** measured from the file, not listened to */
@@ -254,7 +277,7 @@ async function technical(p: Piece, d: Deps) {
     ...reportProblems(p, "kit.json", "silent.mp4"), ...reportProblems(p, "mix.json", "mix.wav"), ...reportProblems(p, "finish.json", p.video),
     ...reportProblems(p, "cover.json", p.cover), ...reportProblems(p, "heard.json", p.video),
     ...(kitReport.frames === frames && kitReport.checked_frames === frames ? [] : ["the kit didn't check every frame"]),
-    ...onScreenProblems(kitReport.onscreen, draft, timing), ...hitProblems(p.json("hits.json"), draft, timing),
+    ...onScreenProblems(kitReport.onscreen, draft, timing), ...hitProblems(p.json("hits.json"), draft, timing), ...peakProblems(p.json("hits.json")),
     ...fileProblems(m, kind, timing.duration, d.limits), ...(await coverProblems(d.exec, p.path(p.cover), kind)),
     ...gates.errors,
     ...(p.sha(p.video) === video && p.sha(p.cover) === cover && video && cover ? [] : ["a file changed during the technical check"]),
@@ -279,6 +302,10 @@ export async function runGates(p: Piece, d: Deps): Promise<Gates> {
 
 // ---------- the steps ----------
 
+const spokenWords = (p: Piece) => p.json<Draft>("draft.json").scenes.map(s => [s.id, s.text]);
+/** The name of the one-time claim for this piece's voice. New spoken words need a new claim, and nothing else does. */
+export const voiceClaim = (p: Piece) => `${p.state.mode}-${p.state.date}-${p.state.id}-${keyOf(spokenWords(p))}`;
+
 const shas = (p: Piece, ...names: string[]) => names.map(n => p.sha(n));
 
 export const makeSteps: FlatStep[] = [
@@ -288,11 +315,23 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "voice", needs: "voice", minutes: p => (p.state.kind === "short" ? 30 : 150),
-    in: p => shas(p, "script.json", "draft.json"), out: () => ["narration.wav", "timing.json"],
+    // only the spoken words, so a new title, limit or care value never buys the same voice again
+    in: spokenWords, out: () => ["narration.wav", "timing.json"],
     run: async (p, d) => {
+      // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
+      // never starts again by itself.
+      if (!(await d.claimVoice(p))) throw new Skip("this voice was already started once, and may have been paid for, so it isn't started again");
       await commands.voice(d.exec, p);
+    },
+  },
+  {
+    // free, and separate from the paid step, so it can run again when only the script's details change
+    name: "timing", needs: "claude", minutes: () => 1,
+    in: p => shas(p, "draft.json", "timing.json"), out: () => ["timing-check.json"],
+    run: async (p, d) => {
       const problems = timingProblems(p.json("draft.json"), p.json("timing.json"), p.state.kind, d.limits);
       if (problems.length) throw new Skip(problems.slice(0, 6).join("; "));
+      p.write("timing-check.json", { ok: true });
     },
   },
   {
@@ -311,7 +350,7 @@ export const makeSteps: FlatStep[] = [
     name: "mix", needs: "local", minutes: () => 40,
     in: p => [shas(p, "script.json", "narration.wav", "timing.json", "hits.json"), MOOD], out: () => ["mix.wav", "mix.json"],
     run: async (p, d) => {
-      const problems = hitProblems(p.json("hits.json"), p.json("draft.json"), p.json("timing.json"));
+      const problems = [...hitProblems(p.json("hits.json"), p.json("draft.json"), p.json("timing.json")), ...peakProblems(p.json("hits.json"))];
       if (problems.length) throw new Skip(problems[0]);
       await commands.mix(d.exec, p, MOOD);
     },

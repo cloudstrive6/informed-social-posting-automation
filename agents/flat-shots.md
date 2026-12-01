@@ -9,6 +9,7 @@ Choose the pictures for a finished script from the catalogue. You only choose. Y
 - Follow one object through each change, so the screen is never empty. Show one main label at a time.
 - Show each limit before the picture it limits, and keep it on screen until that picture has gone.
 - Give the most moving true line in the last third the largest, clearest picture, for the whole line.
+- `peak` is the video's one high point, for its picture and music. Choose one clearly spoken word in that line: `scene` is its scene id and `at` is the word's number, counting from 0. It must be more than 2 seconds from the start, not near the end, in a scene whose `care` is `none`, and at least 2 seconds before any scene whose `care` isn't `none`. Use the word times.
 - Keep warnings, advice and breathing scenes calm. Only show a medicine if the script names it. It must be still and unused.
 - A Short's last shot should lead smoothly back into its first one.
 - Choose a catalogue backdrop that fits the topic. Never use planets or moons.

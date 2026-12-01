@@ -18,7 +18,7 @@ import {
 } from "./schema.js";
 import { hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
 import type { Kit } from "./store.js";
-import { cutVersions, settledProblems, type Timing } from "./words.js";
+import { careProblems, cutVersions, settledProblems, type Timing } from "./words.js";
 
 // ---------- what a check is for ----------
 
@@ -100,13 +100,13 @@ async function covers(p: Piece, d: Deps): Promise<Picture[]> {
 
 // ---------- medical ----------
 
-export function medicalProblems(r: MedicalResult, earlier: Parameters<typeof settledProblems>[0]): string[] {
+export function medicalProblems(r: MedicalResult, earlier: Parameters<typeof settledProblems>[0], scenes: Draft["scenes"]): string[] {
   const out: string[] = [];
   if (r.verdict !== "PASS") out.push(`the verdict is ${r.verdict}`);
   times(out, "what it looked at", r.looked_at.map(x => x.part), MEDICAL_PARTS);
   for (const x of r.looked_at) if (x.result !== "pass") out.push(`${x.part} didn't pass`);
   for (const i of r.issues.filter(blocking)) out.push(`${i.severity}-fix: ${i.problem}`);
-  return [...out, ...settledProblems(earlier, r.settled)];
+  return [...out, ...careProblems(scenes, r.care), ...settledProblems(earlier, r.settled)];
 }
 
 /** One part of a check failing to run mustn't lose what the other parts found. */
@@ -145,7 +145,7 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
       return { r: reply.out, frames: look.frames, pictures: images.length };
     }));
     if (!part) continue;
-    problems.push(...medicalProblems(part.r, earlier)); issues.push(...part.r.issues);
+    problems.push(...medicalProblems(part.r, earlier, p.json<Draft>("draft.json").scenes)); issues.push(...part.r.issues);
     looked.frames += part.frames; looked.pictures += part.pictures;
   }
   return { ...verdict(noResult, problems), issues, looked };

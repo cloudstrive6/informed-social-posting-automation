@@ -8,9 +8,9 @@ import { addDays, localDate } from "../lib/time.js";
 import { assertPieceId } from "../plan/pieceIds.js";
 import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
-import { slotDay } from "./release.js";
+import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import type { State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { topicProblems } from "./words.js";
@@ -49,6 +49,10 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
     // an earlier piece that was late may already have a slot on this date
     const others = o.items.filter(i => i.kind === kind && i.status === "ready" && !(i.date === date && used.has(String(i.id).split("-")[0]))
       && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status) && slotDay(x.slot) === date)).length;
+    // every long video started in the last 7 days counts for the week, even if it was skipped, because it may have cost money
+    const started = states.filter(s => s.kind === "long");
+    const taken = [...started.map(s => s.date), ...longDays(o.items.filter(i => !started.some(s => s.id === i.id && s.date === i.date)))];
+    if (kind === "long" && !weekHasRoom(taken, date)) continue;
     for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {
       const piece = `${letter[kind]}${n}`;
       assertPieceId(piece);

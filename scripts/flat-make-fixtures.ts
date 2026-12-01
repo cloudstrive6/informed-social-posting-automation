@@ -27,6 +27,7 @@ const { Piece, runSteps, beginRun, fileSha, hashOf, sha256, stable } = await imp
 const { cleanEnv } = await import("../src/flat/agent.js");
 const { openKit } = await import("../src/flat/store.js");
 const { steps } = await import("../src/flat/cli.js");
+const { voiceClaim } = await import("../src/flat/make.js");
 const { disclaimer, sentences } = await import("../src/flat/words.js");
 const schema = await import("../src/flat/schema.js");
 const { packKit } = await import("./flat-make-kit.js");
@@ -136,6 +137,8 @@ export interface World {
   scoreErrors: string[]; gateErrors: string[];
   measured: { out: any; err: string } | undefined;
   tasks: Task[]; counts: Record<string, number>; envs: Record<string, Record<string, string>>;
+  /** one-time voice claims. Share them between worlds to test a lost runner. */
+  claims: Set<string>;
   sent: string[]; queued: any[]; piece?: PieceT;
   real: boolean;
 }
@@ -157,7 +160,7 @@ export function plantedIn(filter: string): Planted[] {
 export function world(o: { real?: boolean } = {}): World {
   const planted = new Map<string, Planted[]>(), controls = new Map<string, Planted[]>();
   const w: World = {
-    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, sent: [], queued: [], real: !!o.real,
+    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, claims: new Set(), sent: [], queued: [], real: !!o.real,
     deps: undefined as never,
   };
   const count = (k: string) => { const n = w.counts[k] ?? 0; w.counts[k] = n + 1; return n; };
@@ -168,6 +171,7 @@ export function world(o: { real?: boolean } = {}): World {
       case "flat-writer": return { ...draft(), settled: i.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
       case "flat-fact-check": return {
         verdict: "PASS", findings: [], care: i.scenes.map((s: any) => ({ scene: s.id, care: s.care })),
+        rewordings: i.reworded_for_the_voice.map((r: any) => ({ scene: r.scene, meaning: "same", why: "It says the same thing." })),
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "The line was rewritten." })),
         claims: i.lines_to_check.map((l: any) => ({
           ...l, result: l.text.endsWith("?") ? "question" : l.text === ADVICE ? "advice" : "supported",
@@ -175,10 +179,10 @@ export function world(o: { real?: boolean } = {}): World {
           against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
         })),
       };
-      case "flat-shots": return { backdrop: "soft-cells", shots: i.script.scenes.map((s: any, n: number) => ({ id: `a${n + 1}`, scene: s.id, at: 0, part: n % 2 ? "lungs" : "fat-cell", props_json: "{}" })) };
+      case "flat-shots": return { backdrop: "soft-cells", peak: { scene: "s4", at: 1 }, shots: i.script.scenes.map((s: any, n: number) => ({ id: `a${n + 1}`, scene: s.id, at: 0, part: n % 2 ? "lungs" : "fat-cell", props_json: "{}" })) };
       case "flat-post": return postText(i.kind);
       case "flat-medical": return {
-        verdict: "PASS", issues: [], looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
+        verdict: "PASS", issues: [], care: i.spoken.map((s: any) => ({ scene: s.scene, care: s.care })), looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final words." })),
       };
       case "flat-picture": return {
@@ -288,12 +292,15 @@ export function world(o: { real?: boolean } = {}): World {
     const save = (r: object[]) => writeFileSync(ledger!, r.map(x => JSON.stringify(x) + "\n").join(""));
 
     switch (what) {
-      case "voice": put(arg(args, "--out"), `narration ${sha256(readFileSync(arg(args, "--script")))}`); put(arg(args, "--timing"), JSON.stringify(timingFor(JSON.parse(readFileSync(arg(args, "--script"), "utf8"))))); break;
-      case "words": case "validate": out = ""; break;
+      case "voice":
+        assert.ok(!existsSync(arg(args, "--out")) && !existsSync(arg(args, "--timing")), "the real voice refuses to replace its files");
+        put(arg(args, "--out"), `narration ${sha256(readFileSync(arg(args, "--script")))}`); put(arg(args, "--timing"), JSON.stringify(timingFor(JSON.parse(readFileSync(arg(args, "--script"), "utf8"))))); break;
+      case "words": put(join(arg(args, "--work"), "text_report.json"), '{"ok": true, "changes": []}'); break;
+      case "validate": out = ""; break;
       case "render": {
         const d = p.json<Draft>("draft.json"), t = p.json<any>("timing.json"), l = limits[p.state.kind], to = arg(args, "--out");
         if (w.real) video(to, t.duration, `${l.width}x${l.height}`); else put(to, `silent ${p.sha("shots.json")} ${p.sha("timing.json")}`);
-        put(arg(args, "--hits"), JSON.stringify([{ t: t.scenes[0].start + 0.5, kind: "reveal", weight: 0.6 }]));
+        put(arg(args, "--hits"), JSON.stringify([{ t: t.scenes[0].start + 0.5, kind: "reveal", weight: 0.6 }, { t: t.scenes[3].words[1].start, kind: "peak", weight: 1 }]));
         const frames = Math.round(t.duration * 60), onscreen = d.scenes.flatMap((s, i) => [
           { kind: s.care === "none" ? "caption" : "line", scene: s.id, text: s.text, start: t.scenes[i].start, end: t.scenes[i].end },
           ...s.limits.map(text => ({ kind: "limit", scene: s.id, text, start: t.scenes[i].start, end: t.scenes[i].end }))]);
@@ -357,6 +364,7 @@ export function world(o: { real?: boolean } = {}): World {
   w.deps = {
     now: () => NOW, deadline: NOW + 400 * 60_000, limits, agent, exec,
     kit: () => openKit(openedKit, kitHash), ledger: () => [],
+    claimVoice: async p => { const c = voiceClaim(p); if (w.claims.has(c)) return false; w.claims.add(c); return true; },
     supported: () => ({ catalogue: { parts, raw: catalogue }, names: ["tirzepatide", "Zepbound"], hash: hashOf(catalogue) }),
     posting: { connected: true, preview, problems: () => [], publishCover: async () => { w.sent.push("cover"); }, queue: async item => { w.sent.push("queue"); w.queued.push(structuredClone(item)); return "queued"; } },
   };

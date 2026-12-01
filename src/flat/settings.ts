@@ -10,17 +10,26 @@ export const FLAT = "flat-space";
 export type VideoKind = "short" | "long";
 export type Mode = "real" | "test";
 
-/** The most the owner allows in a day. The setting can ask for less, never more. */
-const MOST = { short: 3, long: 1 } as const;
+/** The most the owner allows. The setting can ask for less, never more. It doesn't depend on any cost estimate. */
+const MOST = { shortPerDay: 3, longPerWeek: 3 } as const;
 
 const videos = () => (config as unknown as { videos?: Record<string, unknown> }).videos;
 export const videoFormat = (): string => (typeof videos()?.format === "string" ? (videos()!.format as string) : "");
 
-/** Flat space videos to make for one posting date. Anything unexpected counts as 0. */
-export function flatQuota(kind: VideoKind): number {
+/** One of the amounts. Anything unexpected counts as 0. */
+function amount(name: keyof typeof MOST): number {
   if (videoFormat() !== FLAT || pauseDamaged() || config.paused!.formats.includes(FLAT)) return 0;
-  const n = videos()?.[kind === "short" ? "shortPerDay" : "longPerDay"];
-  return Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MOST[kind] ? (n as number) : 0;
+  const n = videos()?.[name];
+  return Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MOST[name] ? (n as number) : 0;
+}
+
+/** The most flat space videos of this kind for one posting date. Long videos have a weekly limit too: see weekHasRoom. */
+export const flatQuota = (kind: VideoKind): number => (kind === "short" ? amount("shortPerDay") : Math.min(1, amount("longPerWeek")));
+
+/** Would one more long video on this date keep every 7 days in a row within the weekly limit? */
+export function weekHasRoom(taken: string[], date: string): boolean {
+  const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86400_000, t = day(date), days = taken.map(day), most = amount("longPerWeek");
+  return [0, 1, 2, 3, 4, 5, 6].every(n => days.filter(x => x >= t - n && x <= t - n + 6).length < most);
 }
 
 /** May the original pipeline (plan, produce, replacements) make this kind? Carousels don't depend on the video format. */
@@ -40,6 +49,8 @@ export const LIMITS = {
   /** a correction starts this soon after the line it corrects, in seconds */
   correctionGap: 3,
   scriptFixes: 2, shotFixes: 2, postFixes: 2,
+  /** times the writer may rewrite words the voice can't read */
+  voiceFixes: 2,
   /** Claude calls for one piece, including the one fix round. Over this, the piece is skipped. */
   calls: { short: 60, long: 120 },
   /** times one step may start (resumes and lost runners count), and steps in one piece, so nothing can loop */
