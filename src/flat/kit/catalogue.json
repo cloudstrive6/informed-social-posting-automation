@@ -46,8 +46,12 @@
     "phone": { "group": "object", "shows": "a phone ready to call", "needs": [] },
     "label": { "group": "object", "shows": "a printed medicine leaflet or label", "needs": [] },
     "study": { "group": "object", "shows": "a study paper under a magnifying glass", "needs": [] },
-    "clipboard": { "group": "object", "shows": "a checklist on a clipboard", "needs": [] },
-    "talk": { "group": "object", "shows": "two speech bubbles", "needs": [] }
+    "clipboard": { "group": "object", "shows": "notes on a clipboard, with no ticks", "needs": [] },
+    "talk": { "group": "object", "shows": "two speech bubbles", "needs": [] },
+    "notebook": { "group": "object", "shows": "a notebook and pencil", "needs": [] },
+    "book": { "group": "object", "shows": "an open book", "needs": [] },
+    "bulb": { "group": "object", "shows": "a light bulb, for an idea or question", "needs": [] },
+    "home": { "group": "object", "shows": "a house, for daily life", "needs": [] }
   },
   "backdrops": {
     "molecules": { "for": "chemistry in the body, when no molecule is used as a subject", "needs": ["molecule", "molecules", "carbon", "oxygen", "atoms", "chemical", "reaction"] },
@@ -151,7 +155,7 @@
     },
     "medicine": {
       "use": "A medicine from the fixed list, named in this scene. The kit draws it plain and completely still.",
-      "never": "For a medicine that isn't in the list, for how to take it, or to suggest one is better.",
+      "never": "As the first shot (it can't move), for a medicine that isn't in the list, for how to take it, or to suggest one is better.",
       "formats": ["9:16", "16:9"], "seconds": [2.4, 6.5],
       "props": { "name": { "type": "medicine", "max": 40 }, "form": { "type": "enum", "values": ["pen", "vial", "tablet"] }, "text": { "type": "text", "max": 90, "optional": true }, "also": { "type": "text", "max": 90, "optional": true } }
     },

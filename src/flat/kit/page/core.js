@@ -43,7 +43,8 @@ K.alpha = () => ctx.globalAlpha * layerA;
 const pt = K.pt = (x, y) => { const m = ctx.getTransform(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
 const sc = K.scaleNow = () => { const m = ctx.getTransform(); return Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)); };
 K.box = (x, y, w, h) => { const q = [pt(x, y), pt(x + w, y), pt(x, y + h), pt(x + w, y + h)], xs = q.map(p => p[0]), ys = q.map(p => p[1]), X = Math.min(...xs), Y = Math.min(...ys); return { x: X, y: Y, w: Math.max(...xs) - X, h: Math.max(...ys) - Y }; };
-K.log = o => { if (K.rec && (o.a === undefined || o.a > 0.004)) K.rec.push(o); };
+K.cur = null;                                              // which shot is being drawn, so the checks can tell shots apart
+K.log = o => { if (K.rec && (o.a === undefined || o.a > 0.004)) { if (K.cur !== null) o.sh = K.cur; K.rec.push(o); } };
 
 /* ---------- painting helpers */
 K.A = (a, fn) => { if (a <= 0.004) return; ctx.save(); ctx.globalAlpha *= clamp(a); fn(); ctx.restore(); };

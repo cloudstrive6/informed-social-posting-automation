@@ -84,6 +84,7 @@ export function display(phrase, all = false) {
 export function chartValue(phrase) {
   const s = toDigits(phrase, true).replace(/[,;:.]+$/, "").trim(), low = s.toLowerCase();
   if (/\b(up to|at least|at most|more|less|fewer|over|under|nearly|almost|between|minus|below|above|half|third|thirds|quarter|quarters|dozen)\b/.test(low)) return null;
+  if (!/^(?:about |around |roughly |approximately )?\d/.test(low)) return null;      // "in group two" isn't a value of 2
   const nums = low.match(/\d+(?:\.\d+)?/g) || [], of = /(\d+(?:\.\d+)?) in (\d+)/.exec(low);
   if (of) return nums.length === 2 ? { text: s, lo: +of[1], hi: +of[1], unit: `in ${of[2]}` } : null;
   const range = /(\d+(?:\.\d+)?)%? to (?:about )?(\d+(?:\.\d+)?)/.exec(low);

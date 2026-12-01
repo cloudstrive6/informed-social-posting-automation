@@ -24,11 +24,11 @@ K.setup = p => {
   joins = [];
   const join = (a, b, B, loop) => {
     /* old words and picture leave, limits change if they must, the carrier travels, then the new words arrive in clear space */
-    const swap = a.key !== b.key, early = loop ? 0 : clamp(b.pause - 0.12, 0, 0.22), j = { a, b, B, swap, loop };
+    const swap = a.key !== b.key, early = loop ? 0 : clamp(b.pause - 0.12, 0, b.part === "advice" ? 0.36 : 0.22), j = { a, b, B, swap, loop };
     const lay = out0 => {
-      j.out0 = out0; j.out1 = out0 + 0.18; let c = j.out1 + 0.01; delete j.oldNote; delete j.newNote;
+      j.out0 = out0; j.out1 = out0 + (loop ? 0.15 : 0.18); let c = j.out1 + 0.01; delete j.oldNote; delete j.newNote;
       if (swap && a.rows.length) { j.oldNote = c; c += 0.15; } if (swap && b.rows.length) { j.newNote = c; c += 0.17; }
-      j.m0 = a.form ? j.out1 + 0.01 : j.out1 - 0.05; j.m1 = j.m0 + 0.44; j.in0 = Math.max(j.m0 + 0.36, swap ? c + 0.01 : 0, b.form ? j.m1 + 0.01 : 0); j.in1 = j.in0 + 0.24;
+      j.m0 = a.form ? j.out1 + 0.01 : j.out1 - 0.05; j.m1 = j.m0 + (loop ? 0.37 : 0.44); j.in0 = Math.max(j.m0 + (loop ? 0.3 : 0.36), swap ? c + 0.01 : 0, b.form ? j.m1 + 0.01 : 0); j.in1 = j.in0 + (loop ? 0.21 : 0.24);
     };
     lay(0); lay(loop ? B - 0.03 - j.in1 : B + 0.3 - early - j.in1);
     j.sw = loop ? B - 0.28 : B;                            // when the same picture is on both sides, the new shot takes it over here
@@ -42,8 +42,13 @@ K.setup = p => {
     s.show = i ? before.in0 : -9; s.hide = after ? after.out0 : p.T + 9; s.gone = after ? after.out1 : p.T + 9; s.full = i ? before.in1 : 0;
     const near = [s, shots[i - 1] || (p.loop && shots.at(-1)), shots[i + 1] || (p.loop && shots[0])].filter(q => q && q.note).map(q => q.note.y - q.note.h / 2 - (wide ? 34 : 38));   // neighbours' limits keep their space too
     s.Z = { wide, top: wide ? 122 : 226, bottom: Math.min(wide ? 890 : 1368, ...near) };
-    const tidy = o => { if (Array.isArray(o)) return o.map(tidy); if (o && typeof o === "object") { if (typeof o.text === "string" && "t" in o) return { ...o, t: i ? Math.max(o.t - LEAD, s.show + 0.02) : o.key === "props.title" || o.key === "props.text" ? -1 : Math.max(o.t - LEAD, 0.35) }; return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, tidy(v)])); } return o; };
+    const tidy = o => { if (Array.isArray(o)) return o.map(tidy); if (o && typeof o === "object") { if (typeof o.text === "string" && "t" in o) { const need = Math.max(1, 0.15 + 0.23 * o.text.split(" ").length) + 0.42, said = o.t - LEAD, latest = Math.max(said - 0.9, Math.min(said, s.hide - need));   // up to 0.9 s early, if that's what it takes to read it
+      return { ...o, t: i ? (o.t < s.t0 + 0.7 ? s.show : Math.max(latest, s.show)) : o.key === "props.title" || o.key === "props.text" ? -1 : Math.max(latest, 0.35) }; }
+      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, tidy(v)])); } return o; };
     s.props = tidy(s.props); s.L = K.PARTS[s.part](s, s.Z); s.hero = s.L.hero; s.calm = !!s.L.calm;
+    if (i && s.hero && s.L.stack.length) {                 // a picture doesn't wait alone for long: its first words may arrive up to 1.8 s early
+      const t = Math.min(...s.L.stack.map(b => b.t)); if (t - s.show < 1.8) { for (const b of s.L.stack) if (b.t === t) b.t = s.show; for (const e of s.L.events) if (e.t === t) e.t = s.show; }
+    }
     s.fits = s.L.fits && s.rows.length <= (wide ? 3 : 4);
     for (const b of s.L.stack) if (i === 0 && (b.k === "title")) b.t = -1;                                   // the first frame is complete
     /* fill long gaps with a clear camera push or pull, on a word where possible */
@@ -79,16 +84,16 @@ function pose(s, t) {                                      // the carrier for on
   if (still && !s.calm) for (const e of s.events) if (!e.frame) z += 0.014 * e.weight * bump((t - e.t) / 0.5);
   return { x: b.x + still * (big ? 4 : 9) * cyc(t, 6.4, s.i * 0.17), y: b.y + still * (big ? 5 : 9) * cyc(t, 5.1, s.i * 0.29), w: b.w, h: b.h, r: b.r, z };
 }
-function carrier(t) {                                      // the one carrier: its pose, and how much it looks like each style
-  let g = pose(shots[0], t), st = [0, 0, 0], cur = shots[0]; st[shots[0].style] = 1;
+function carrier(t) {                                      // the one carrier: its pose, and how much it looks like each shot's own style
+  let busy = 0, g = pose(shots[0], t), mix = [[shots[0], 1]], cur = shots[0];
   for (const j of joins) {
     if (t < j.m0) break;
     const q = sm((t - j.m0) / (j.m1 - j.m0)), to = pose(j.b, j.loop ? t - K.T : t), bend = Math.sin(Math.PI * q) * (j.b.i % 2 ? 46 : -46), from = g, dx = to.x - from.x, dy = to.y - from.y, d = Math.hypot(dx, dy) || 1;
     g = {}; for (const k of ["x", "y", "w", "h", "r", "z"]) g[k] = lerp(from[k], to[k], q);
     g.r = Math.min(g.r, g.w / 2, g.h / 2); g.x += -dy / d * bend * Math.min(1, d / 300); g.y += dx / d * bend * Math.min(1, d / 300); g.z *= 1 - 0.06 * Math.sin(Math.PI * q);
-    const now = [0, 0, 0]; now[j.b.style] = 1; st = st.map((v, i) => lerp(v, now[i], q)); if (q > 0.5) cur = j.b;
+    mix = q >= 1 ? [[j.b, 1]] : [...mix.map(([s, v]) => [s, v * (1 - q)]), [j.b, q]]; if (q > 0.5) cur = j.b; busy = Math.max(busy, q < 1 ? sm((0.5 - Math.abs(q - 0.5)) / 0.12) : 0);
   }
-  return { ...g, st, cur };
+  return { ...g, mix, cur, busy };
 }
 function camera(t) {
   let x = 0, y = 0; const rooms = [], w = joins.map(j => sm((t - (j.m0 - 0.1)) / (j.m1 - j.m0 + 0.2)));
@@ -109,7 +114,7 @@ function body_(g, t) {
   rr(X, Y, w, h, r); fill(K.PANEL_BG);
   A(round, () => { const q = ctx.createRadialGradient(g.x - w * 0.14, g.y - h * 0.16, 8, g.x, g.y, w * 0.56); q.addColorStop(0, "#155069"); q.addColorStop(1, "#0b344a"); ctx.fillStyle = q; rr(X, Y, w, h, r); ctx.fill(); });
   A(0.34 * round, () => {                                  // instrument marks: this is a window, and can't be taken for a planet
-    ctx.strokeStyle = "#5fb0c8"; ctx.lineWidth = 2; for (const k of [0.4, 0.8]) { ctx.save(); ctx.setLineDash(k < 0.5 ? [] : [3, 13]); rr(g.x - w * k / 2, g.y - h * k / 2, w * k, h * k, Math.max(4, r * k)); ctx.stroke(); ctx.restore(); }
+    ctx.strokeStyle = "#5fb0c8"; ctx.lineWidth = 2; for (const k of [0.4, 0.8]) { ctx.save(); const bit = TAU * r * k / 120; ctx.setLineDash(k < 0.5 ? [] : [bit * 0.25, bit * 0.75]); rr(g.x - w * k / 2, g.y - h * k / 2, w * k, h * k, Math.max(4, r * k)); ctx.stroke(); ctx.restore(); }
     for (let i = 0; i < 24; i++) { const an = i * TAU / 24 + TAU * Math.max(1, Math.round(K.T / 60)) * t / K.T, c = Math.cos(an), s = Math.sin(an), m = i % 6 ? 0.93 : 0.87; line([[g.x + c * w / 2 * m, g.y + s * h / 2 * m], [g.x + c * w / 2 * 0.97, g.y + s * h / 2 * 0.97]], 3, "#8fd0dc"); }
   });
   for (let i = 0; i < 16; i++) { const an = i * 2.4 + 0.25 * cyc(t, 11, i / 16), d = 0.2 + 0.7 * ((i * 0.618) % 1), sx = g.x + Math.cos(an) * w * 0.46 * d + 6 * cyc(t, 5 + i % 4, i * 0.3), sy = g.y + Math.sin(an) * h * 0.46 * d + 7 * cyc(t, 6 + i % 3, i * 0.21); circ(sx, sy, 2 + (i % 4)); fill(i % 3 ? "#5fb0c8" : C.mint, 0.34); }
@@ -118,10 +123,14 @@ function ring(g, t) {                                      // three looks: a riv
   const ctx = K.ctx; if (ctx.dry) return;
   const w = g.w * g.z, h = g.h * g.z, r = g.r * g.z, X = g.x - w / 2, Y = g.y - h / 2, turn = Math.max(1, Math.round(K.T / 3));
   const edge = (o, lw, col) => { rr(X - o, Y - o, w + 2 * o, h + 2 * o, Math.max(4, r + o)); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.stroke(); };
-  const dots = (o, size, gap, col, dir) => { const R0 = r + o, len = 2 * (w + 2 * o - 2 * R0) + 2 * (h + 2 * o - 2 * R0) + TAU * R0, n = Math.max(8, Math.round(len / gap)), step = len / n; ctx.save(); ctx.lineCap = "round"; ctx.setLineDash([0.01, step - 0.01]); ctx.lineDashOffset = -dir * step * ((turn * t / K.T) % 1); edge(o, size, col); ctx.restore(); };
-  A(g.st[0], () => { edge(8, 16, C.slate); ctx.save(); ctx.beginPath(); ctx.moveTo(X + w + 80, Y + h * 0.2); ctx.lineTo(X + w + 80, Y + h + 80); ctx.lineTo(X + w * 0.2, Y + h + 80); ctx.closePath(); ctx.clip(); A(0.6, () => edge(8, 16, "#1b3444")); ctx.restore(); edge(20, 4, C.mint); dots(8, 9, 118, C.mint, 1); });
-  A(g.st[1], () => { edge(2, 5, C.mint); A(0.55, () => edge(18, 3, "#5fb0c8")); dots(18, 11, 190, C.hi, -1); });
-  A(g.st[2], () => { edge(13, 22, "#1a5a6c"); dots(4, 13, 23, "#6fb9ab", 0); dots(22, 15, 23.6, C.mint, 0); edge(13, 3, "#4d9c93"); });
+  /* each shot keeps its own number of dots while it zooms, or they would all jump.
+   * While it travels they are hidden: moving about half a gap per frame, they would flicker in place */
+  const dots = (box, o, size, gap, col, dir) => { const around = (w, h, r) => 2 * (w - 2 * r) + 2 * (h - 2 * r) + TAU * r, n = Math.max(8, Math.round(around(box.w, box.h, box.r) / gap)), step = around(w + 2 * o, h + 2 * o, r + o) / n;
+    if (g.busy > 0.99) return; ctx.save(); ctx.globalAlpha *= 1 - g.busy; ctx.lineCap = "round"; ctx.setLineDash([0.01, step - 0.01]); ctx.lineDashOffset = -dir * step * ((turn * t / K.T) % 1); edge(o, size, col); ctx.restore(); };
+  const looks = [b => { edge(8, 16, C.slate); ctx.save(); ctx.beginPath(); ctx.moveTo(X + w + 80, Y + h * 0.2); ctx.lineTo(X + w + 80, Y + h + 80); ctx.lineTo(X + w * 0.2, Y + h + 80); ctx.closePath(); ctx.clip(); A(0.6, () => edge(8, 16, "#1b3444")); ctx.restore(); edge(20, 4, C.mint); dots(b, 8, 9, 118, C.mint, 1); },
+    b => { edge(2, 5, C.mint); A(0.55, () => edge(18, 3, "#5fb0c8")); dots(b, 18, 11, 190, C.hi, -1); },
+    b => { edge(13, 22, "#1a5a6c"); dots(b, 4, 13, 23, "#6fb9ab", 0); dots(b, 22, 15, 23.6, C.mint, 0); edge(13, 3, "#4d9c93"); A(0.8 * g.busy, () => edge(21, 5, C.mint)); }];
+  for (const [s, v] of g.mix) A(v, () => looks[s.style](s.L.box));
 }
 /* a picture that carries through a change also changes size smoothly */
 function heroAt(s, t) {                                    // [size, x, y], as shares of the carrier
@@ -132,15 +141,17 @@ function heroAt(s, t) {                                    // [size, x, y], as s
 function heroDraw(s, g, t, a, size) {
   const art = K.ART[s.hero.name], R = Math.min(g.w, g.h) * g.z / 2, tl = s.form ? 0 : 1, [k0, fx, fy] = heroAt(s, t), k = art.micro ? 0.998 : 0.76 * k0; let act = 0, tip = 0;
   if (!s.calm && !art.micro && !art.medicine && s.hero.name !== "lungs") s.events.forEach((e, n) => { if (!e.frame) { const b = bump((t - e.t) / 0.55); act += 0.055 * b; tip += (n % 2 ? 1 : -1) * 0.035 * b; } });
-  K.subject(s.hero.name, t, g.x + fx * g.w * g.z, g.y + fy * g.h * g.z, R * k * (1 + act) * (s.form || art.micro ? 1 : size), { a: s.form || art.micro ? a : clamp(size * 4), rot: tip * tl, id: "hero", scene: s.scene });
+  K.subject(s.hero.name, t, g.x + fx * g.w * g.z, g.y + fy * g.h * g.z, R * k * (1 + act) * (s.form || art.micro ? 1 : size), { a: s.form || art.micro ? a : clamp(size * 1.5), rot: tip * tl, id: "hero", scene: s.scene });
 }
 function content(s, g, t, vis, heroA, size) {
   const art = s.hero && K.ART[s.hero.name];
-  if (art && art.micro && heroA > 0) heroDraw(s, g, t, heroA, size);
+  K.cur = t < 0 ? "loop" : s.i; if (art && art.micro && heroA > 0) heroDraw(s, g, t, heroA, size); K.cur = null;
   return () => {
+    K.cur = t < 0 ? "loop" : s.i;
     if (art && !art.micro && (s.form ? heroA : size) > 0.01) heroDraw(s, g, t, heroA, size);
     if (s.L.inner && vis > 0.004) G(vis, () => at(g.x, g.y, g.z, 0, () => s.L.inner(t)), [g.x, g.y, g.w * 0.6, g.h * 0.6]);
     if (vis > 0.004) { if (s.L.stackIn) at(g.x, g.y, g.z, 0, () => K.drawStack(s.L, t, s, vis)); else K.drawStack(s.L, t, s, vis); }
+    K.cur = null;
   };
 }
 function drawNotes(t) {
@@ -182,21 +193,22 @@ function captions(t) {
 
 /* with no change of limits, one picture hands over to the next almost at once; otherwise each waits for its own limits */
 const meet = j => j.m0 + 0.2;
-const leave = (t, j) => { const u = clamp((t - j.out0) / ((j.swap ? j.out1 : meet(j)) - j.out0)); return 1 - u * u * u * (4 - 3 * u); };
-const grow = (t, j) => { const a = j.swap || j.b.form ? j.in0 : meet(j), end = j.in1, u = 1 - clamp((t - a) / (end - a)); return 1 - u * u * u * (4 - 3 * u); };
+const soft = u => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u));
+const leave = (t, j) => { const a = j.out0 - 0.12, b = j.swap ? j.out1 : meet(j); return 1 - soft((t - a) / (b - a)); };
+const grow = (t, j) => { const a = j.swap || j.b.form ? j.in0 : meet(j), b = j.loop ? j.in1 : j.in1 + 0.1; return soft((t - a) / (b - a)); };
 K.hooks = { before: null, after: null };                   // used only by the tests, to plant faults
 K.renderAt = (t, o = {}) => {
   const ctx = K.ctx, W = K.W, H = K.H; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
   if (K.hooks.time) t = K.hooks.time(t);
   const g = carrier(t), cam = camera(t), live = [];
   for (const s of shots) {                                 // which shots show, and how strongly
-    const before = joins[s.i - 1], after = joins[s.i], vis = Math.min(s.i ? pr(t, before.in0, 0.24) : 1, after ? 1 - pr(t, after.out0, 0.2) : 1);
+    const before = joins[s.i - 1], after = joins[s.i], vis = Math.min(s.i ? pr(t, before.in0, 0.24) : 1, after ? 1 - pr(t, after.out0, after.out1 - after.out0) : 1);
     let hero = vis; if (before?.same && t < before.in1) hero = t >= before.sw ? 1 : 0; if (after?.same && t >= after.out0) hero = t < after.sw ? 1 : 0;
-    let size = Math.min(before ? grow(t, before) : 1, after ? leave(t, after) : 1); if (before?.same && t < before.in1) size = hero; if (after?.same && t >= after.out0) size = hero;
+    let size = Math.min(before ? grow(t, before) : 1, after ? leave(t, after) : 1); if (before?.same && t < before.in1 + 0.2) size = hero; if (after?.same && t >= after.out0 - 0.2) size = hero;
     if (vis > 0.004 || hero > 0.004 || (s.hero && size > 0.01)) live.push([s, t, vis, hero, size]);
   }
   const last = joins.at(-1);
-  if (plan.loop && last && t >= last.out0) { const v = pr(t, last.in0, 0.24), h = last.same ? (t >= last.sw ? 1 : 0) : v; const z = last.same ? h : grow(t, last); if (v > 0.004 || h > 0.004 || z > 0.01) live.push([shots[0], t - K.T, v, h, z]); }
+  if (plan.loop && last && t >= last.out0) { const v = pr(t, last.in0, last.in1 - last.in0), h = last.same ? (t >= last.sw ? 1 : 0) : v; const z = last.same ? h : grow(t, last); if (v > 0.004 || h > 0.004 || z > 0.01) live.push([shots[0], t - K.T, v, h, z]); }
   if (K.hooks.before) K.hooks.before(t, { live, g });
   K.drawBackdrop(t, cam, cam.rooms, g.cur.L.dim || 0);
   body_(g, t);
@@ -204,7 +216,7 @@ K.renderAt = (t, o = {}) => {
   ring(g, t); rest.forEach(f => f());
   drawNotes(t);
   if (!ctx.dry) { const lw = W > H ? 190 : 230, lh = lw * logo.height / logo.width, lx = W > H ? 60 : (W - lw) / 2, ly = W > H ? 40 : 118; A(0.92, () => { ctx.imageSmoothingQuality = "high"; ctx.drawImage(logo, lx, ly, lw, lh); }); }
-  K.log({ k: "logo", id: "logo", a: 0.92, x: W > H ? 60 : (W - 230) / 2, y: W > H ? 40 : 118, w: W > H ? 190 : 230, h: W > H ? 50 : 60 });
+  K.log({ k: "logo", id: "logo", a: 0.92, x: W > H ? 60 : (W - 230) / 2, y: W > H ? 40 : 118, w: W > H ? 190 : 230, h: W > H ? 42 : 51 });
   for (const s of live) K.log({ k: "shot", id: s[0].id, i: s[0].i, a: s[2], calm: s[0].calm, form: s[0].form || null });
   if (K.hooks.after) K.hooks.after(t);
   if (o.captions !== false) captions(t);
@@ -224,8 +236,17 @@ K.open = async p => {
 K.openDry = async p => { await K.load(); K.useCanvas(K.newDry()); return K.setup(p); };
 K.records = (from, to) => { const out = []; for (let i = from; i < to; i++) { K.rec = []; K.renderAt(i / 60); out.push(K.rec); } K.rec = null; return out; };
 /* paint one frame and send its raw pixels to the renderer */
-K.send = async (i, url, o) => {
-  K.renderAt(i / 60, o); const d = K.ctx.getImageData(0, 0, K.W, K.H).data;
-  const r = await fetch(`${url}?i=${i}`, { method: "POST", body: d }); if (!r.ok) throw new Error("frame " + i + " was not saved");
+K.send = async (i, url, sample) => {
+  const seen = [], main = K.ctx;                           // sometimes also read what is really behind the unboxed words: the brightest part counts
+  K.onText = !sample ? null : (c, b, s, color, size) => {
+    if (c !== main || K.alpha() < 0.99 || b.x < 0 || b.y < 0) return;
+    const d = c.getImageData(Math.floor(b.x), Math.floor(b.y), Math.ceil(b.w), Math.ceil(b.h)).data, v = [];
+    for (let p = 0; p < d.length; p += 4 * 23) v.push([0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2], d[p], d[p + 1], d[p + 2]]);
+    const q = v.sort((m, n) => m[0] - n[0])[Math.floor(v.length * 0.97)]; seen.push({ color, size, back: "#" + q.slice(1).map(x => x.toString(16).padStart(2, "0")).join("") });
+  };
+  K.renderAt(i / 60); K.onText = null; const d = K.ctx.getImageData(0, 0, K.W, K.H).data;
+  const r = await fetch(`${url}&i=${i}`, { method: "POST", body: new Blob([d]) });   // a Blob is sent about 7 times faster than the bare bytes
+  if (!r.ok) throw new Error("frame " + i + " was not saved");
+  return seen;
 };
 })();

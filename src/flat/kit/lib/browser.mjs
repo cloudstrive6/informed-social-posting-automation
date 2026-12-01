@@ -27,13 +27,13 @@ export async function openKit({ onFrame } = {}) {
   });
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`, errors = [];
-  const browser = await chromium.launch({ args: ["--disable-gpu", "--force-color-profile=srgb", "--disable-lcd-text"] });
+  // the page can't reach the internet: every name but this computer's fails. (Playwright's own blocking would copy every 8 MB frame)
+  const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--disable-gpu", "--force-color-profile=srgb", "--disable-lcd-text"] });
   return {
     browser, errors, frameUrl: `${base}/frame-${key}`,
     async page() {
       const p = await browser.newPage({ viewport: { width: 800, height: 600 } });
       p.on("pageerror", e => errors.push(e.message));
-      await p.route("**/*", r => (r.request().url().startsWith(base) ? r.continue() : r.abort()));   // the page can never reach the internet
       await p.goto(base + "/");
       if (errors.length) throw new Error("page error: " + errors[0]);
       return p;

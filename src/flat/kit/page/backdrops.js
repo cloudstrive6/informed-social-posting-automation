@@ -19,7 +19,7 @@ const EXTRA = {
   },
   neuron: () => {
     for (const p of [[[0, 0], [-40, -30, -50, -60, -90, -80]], [[-52, -50], [-60, -30, -84, -30, -98, -36]], [[0, 0], [-40, 10, -60, 30, -96, 28]], [[-58, 24], [-64, 44, -80, 54, -92, 70]], [[0, 0], [0, -40, 20, -60, 16, -98]], [[8, -58], [28, -66, 40, -80, 54, -92]], [[0, 0], [-10, 40, -20, 60, -26, 96]]]) line(p, 9, "#8fc7d8");
-    line([[0, 0], [60, 10, 90, 60, 230, 40], [300, 30, 340, 60, 400, 50]], 11, "#8fc7d8"); for (const [x, y] of [[92, 32], [152, 43], [212, 42], [272, 36], [332, 46]]) { oval(x, y, 24, 12, 0.05); fill("#d7ecf2"); }
+    line([[0, 0], [40, 10, 60, 40, 98, 62]], 10, "#8fc7d8"); for (const [x, y, r] of [[50, 27, 0.7], [80, 49, 0.62]]) { oval(x, y, 15, 8, r); fill("#d7ecf2"); }
     S([[-34, 0], [-34, -24, -20, -36, 0, -36], [24, -36, 40, -20, 40, 2], [40, 26, 20, 36, 0, 36], [-22, 36, -34, 22, -34, 0]], "#5fb0c8", "#1f5f78", 9); ball(2, 0, 14, "#7c6fb5", "#3d3470");
   },
   alveoli: () => {
@@ -59,7 +59,7 @@ const HALF = 380;                                          // half size of a pai
 
 function painted(kind, hue, tint, blur) {                       // painted once, tinted towards the background and softened
   const make = () => { const c = document.createElement("canvas"); c.width = c.height = HALF * 2; return c; };
-  const R = LONG.has(kind) ? 0.95 : kind === "neuron" ? 0.9 : 3, a = make(), g = a.getContext("2d"), keep = K.ctx, rec = K.rec, w = K.W, h = K.H;
+  const R = LONG.has(kind) ? 0.95 : 3, a = make(), g = a.getContext("2d"), keep = K.ctx, rec = K.rec, w = K.W, h = K.H;
   K.rec = null; K.useCanvas(g); g.translate(HALF, HALF); g.scale(R, R); K.W = K.H = HALF * 2;
   if (K.MOLS[kind]) K.molecule(kind, 0, kind === "water-molecule" ? -8 : 0, 30, 0, { plain: true }); else (EXTRA[kind] || (() => K.ART[kind].draw(1.3)))();
   K.W = w; K.H = h; K.useCanvas(keep); K.rec = rec;
@@ -85,7 +85,7 @@ K.prepareBackdrop = plan => {
     V.rooms.push(mix[(start + i) % mix.length].slice(0, med ? 1 : 3).map((e, n) => {   // one medicine at most: two could look like a dose
       let kind = list[(i + n) % list.length]; const [ex, ey, es] = at[e];
       if (LONG.has(kind)) { if (longUsed || ey < 0.5) kind = list.find(k => !LONG.has(k)) || kind; else longUsed = true; }
-      const o = { kind, x: ex * W, y: ey * H, size: es * unit * 1.15, rot: med ? 0 : jit(0.5), dep: med ? 0 : 0.2 + 0.12 * R(), ph: R(), sec: 9 + R() * 6, hue: n % 2 };
+      const o = { kind, x: ex * W, y: ey * H, size: es * unit * 1.15, rot: med ? 0 : jit(0.5), dep: med ? 0 : 0.045 + 0.03 * R(), ph: R(), sec: 9 + R() * 6, hue: n % 2 };
       if (mol) { o.size = unit * 0.2; o.rot = jit(0.8) + (ey < 0.5 ? 0.5 : -0.5); o.y = ey < 0.5 ? 14 : H - 14; }   // one size, and the edge goes through the middle
       if (LONG.has(kind)) {                                // a band across a bottom corner, below the captions
         const left = ex < 0.5, k = wide ? 1.2 : 1.5, d = wide ? 66 : 112, flat = kind === "muscle-bands" ? 0 : -Math.PI / 2;
@@ -119,10 +119,11 @@ K.drawBackdrop = (t, cam, rooms, dim) => {
   }
   for (const room of rooms) for (const [n, o] of V.rooms[room.i].entries()) {
     const m = V.med ? 0 : 1, x = o.x + (room.x - cam.x) * o.dep + 7 * m * cyc(t, o.sec, o.ph), y = o.y + (room.y - cam.y) * o.dep + 8 * m * cyc(t, o.sec, o.ph + 0.25);
-    const a = 0.66 * room.a * (1 - 0.45 * dim), rot = o.rot + 0.035 * m * cyc(t, o.sec + 3, o.ph), long = LONG.has(o.kind), h = o.size * 0.8;
+    const a = 0.66 * room.a ** 2 * (1 - 0.45 * dim), rot = o.rot + 0.035 * m * cyc(t, o.sec + 3, o.ph), long = LONG.has(o.kind), h = o.size * 0.8;
     if (!long && (x + h < -40 || x - h > W + 40 || y + h < -40 || y - h > H + 40)) continue;
     const cut = long || x - h < 0 || x + h > W || y - h < 0 || y + h > H;
-    K.log({ k: "bg", id: `bg${room.i}-${n}`, kind: o.kind, a, x, y, r: o.size, cut, still: V.med });
+    const hull = long ? [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(q => { const an = rot + (o.kind === "muscle-bands" ? 0 : Math.PI / 2); return [x + Math.cos(an) * q * o.size * 0.95, y + Math.sin(an) * q * o.size * 0.95, o.size * (o.kind === "muscle-bands" ? 1.2 : 0.8)]; }) : [[x, y, o.size * 0.86]];
+    K.log({ k: "bg", id: `bg${room.i}-${n}`, kind: o.kind, a, x, y, hull, cut, still: V.med });
     if (K.MOLS[o.kind]) { const r = o.size * 0.3, M = K.MOLS[o.kind], cs = Math.cos(rot), sn = Math.sin(rot); K.log({ k: "mol", type: o.kind, set: "backdrop", r, a, glow: 0, bonds: M.bonds, atoms: M.atoms.map(q => ({ el: q[0], x: x + (q[1] * cs - q[2] * sn) * r, y: y + (q[1] * sn + q[2] * cs) * r, r })) }); }
     if (ctx.dry || a < 0.005) continue;
     const q = V.spr[o.kind][o.hue], k = o.size / (100 * q.R);

@@ -28,7 +28,7 @@ export function makeCaptions(scene, wide) {
 /** Returns {problems, plan}. The plan is null when there are problems. */
 export function buildPlan(script, timing, shots) {
   const problems = [], bad = m => problems.push(m), isObj = o => o && typeof o === "object" && !Array.isArray(o);
-  const keys = (o, allowed, where) => { for (const k of Object.keys(o)) if (!allowed.includes(k)) bad(`${where}: unknown field "${k.slice(0, 30)}"`); };
+  const keys = (o, allowed, where) => { for (const k of Object.keys(o)) if (!allowed.includes(k)) bad(`${where}: unknown field "${k.replace(/[^\w-]/g, "").slice(0, 20)}"`); };
   if (![script, timing, shots].every(isObj)) return { problems: ["a file isn't a JSON object"], plan: null };
 
   /* script */
@@ -91,11 +91,12 @@ export function buildPlan(script, timing, shots) {
     if (len < def.seconds[0] - 1e-6 || len > def.seconds[1] + 1e-6) bad(`${m.where}: ${m.s.part} lasts ${len.toFixed(1)} s (allowed ${def.seconds.join(" to ")})`);
     if (def.once && (used[m.s.part] = (used[m.s.part] || 0) + 1) > 1) bad(`${m.where}: ${m.s.part} can only be used once`);
     if (i > 1 && metas[i - 1].s.part === m.s.part && metas[i - 2].s.part === m.s.part) bad(`${m.where}: ${m.s.part} three times in a row`);
+    if (i > 2 && typeof m.s.props?.subject === "string" && [1, 2, 3].every(q => metas[i - q].s.props?.subject === m.s.props.subject)) bad(`${m.where}: one subject four times in a row`);
     if (i && m.s.part === "chapter" && metas[i - 1].s.part === "chapter") bad(`${m.where}: two chapters in a row`);
     if (def.sceneNeeds && !def.sceneNeeds.some(w => tokens(scenes[m.si].text).includes(w))) bad(`${m.where}: the scene doesn't say what ${m.s.part} would show`);
   });
   if (!used.advice && scenes.some(s => findAll(s.text.split(/\s+/), "not personal advice").length)) bad("shots: the advice line is missing");
-  if (metas[0].s.part === "chapter") bad(`${metas[0].where}: the first shot needs a large subject, not a chapter title`);
+  if (["chapter", "medicine"].includes(metas[0].s.part)) bad(`${metas[0].where}: the first shot can't be ${metas[0].s.part}`);   // it must move, and a medicine never does
 
   /* props */
   let molecules = false;
@@ -154,7 +155,7 @@ export function buildPlan(script, timing, shots) {
     keys(m.s.props, Object.keys(def.props), `${where} props`);
     const props = Object.fromEntries(Object.entries(def.props).map(([k, spec]) => [k, read(m.s.props[k], spec, `${where} ${k}`, `props.${k}`, m.s.props)]));
     if (problems.length) return null;
-    if (m.s.part === "chart") { const units = new Set(props.bars.map(b => b.unit)); if (units.size > 1) bad(`${where}: the bars have different units`); else props.unit = [...units][0] === "%" ? "%" : [...units][0]; }
+    if (m.s.part === "chart") { const units = new Set(props.bars.map(b => b.value.unit)); if (units.size > 1) bad(`${where}: the bars have different units`); else [props.unit] = units; }
     if (m.s.part === "correction" && (props.correction.t <= props.claim.t || props.correction.t - props.claim.end > 3)) bad(`${where}: the correction must come after the claim, within 3 s`);
     if (m.s.part === "signal" && props.bind.t + 1 > m.t1) bad(`${where}: there's no time left to show the signal fitting`);
     if (m.s.part === "advice") m.advice = true;
@@ -178,6 +179,6 @@ export function buildPlan(script, timing, shots) {
 
 /** Every piece of text each shot may draw: its own phrases, its scene's limits and the fixed labels. */
 export function allowedText(plan) {
-  const fixed = CAT.fixedLabels.map(squash), walk = o => (Array.isArray(o) ? o.flatMap(walk) : o && typeof o === "object" ? [...(typeof o.text === "string" ? [o.text] : []), ...Object.entries(o).filter(([k]) => k !== "text").flatMap(([, v]) => walk(v))] : []);
+  const fixed = CAT.fixedLabels.map(squash), walk = o => (Array.isArray(o) ? o.flatMap(walk) : o && typeof o === "object" ? [...(typeof o.text === "string" ? [o.text] : []), ...Object.entries(o).filter(([k, v]) => k !== "text" || typeof v !== "string").flatMap(([, v]) => walk(v))] : []);
   return plan.shots.map(s => [...fixed, ...walk(s.props).map(squash), ...s.limits.map(squash), ...(s.props.unit ? [squash(s.props.unit)] : [])]);
 }
