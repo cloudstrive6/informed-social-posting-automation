@@ -1,0 +1,2397 @@
+{
+ "pieces": {
+  "curious-a": {
+   "mood": "curious",
+   "set": "a",
+   "file": "curious-a.flac",
+   "frames": 12144240,
+   "sha256": "6b1f6258b20cf46a6b9a10544e3914bb2f913dd1d33165fc9daf7291db898d3e",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "Dsus"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "G",
+      "G/B",
+      "Am7",
+      "D"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "G",
+      "G/B",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top1",
+     "bars": 4,
+     "chords": [
+      "G",
+      "G/B",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top2",
+     "bars": 4,
+     "chords": [
+      "G",
+      "G/B",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "m1b",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "Am7",
+      "D"
+     ],
+     "at": 2235120,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "Am7",
+      "D"
+     ],
+     "at": 2746080,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "Am7",
+      "D"
+     ],
+     "at": 3257040,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "G/B",
+      "Am7"
+     ],
+     "at": 3768000,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "G/B",
+      "Am7"
+     ],
+     "at": 4278960,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "G/B",
+      "Am7"
+     ],
+     "at": 4789920,
+     "frames": 510960
+    },
+    {
+     "name": "m2b",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "C",
+      "Dsus"
+     ],
+     "at": 5300880,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "C",
+      "Dsus"
+     ],
+     "at": 5811840,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "C",
+      "Dsus"
+     ],
+     "at": 6322800,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Bm7",
+      "Am7",
+      "G/B"
+     ],
+     "at": 6833760,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top1",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Bm7",
+      "Am7",
+      "G/B"
+     ],
+     "at": 7344720,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top2",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Bm7",
+      "Am7",
+      "G/B"
+     ],
+     "at": 7855680,
+     "frames": 510960
+    },
+    {
+     "name": "m3b",
+     "bars": 4,
+     "chords": [
+      "C",
+      "D/F#",
+      "Em7",
+      "D"
+     ],
+     "at": 8366640,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top1",
+     "bars": 4,
+     "chords": [
+      "C",
+      "D/F#",
+      "Em7",
+      "D"
+     ],
+     "at": 8877600,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top2",
+     "bars": 4,
+     "chords": [
+      "C",
+      "D/F#",
+      "Em7",
+      "D"
+     ],
+     "at": 9388560,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "D"
+     ],
+     "at": 9899520,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "Dsus"
+     ],
+     "at": 10197360,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "Dsus"
+     ],
+     "at": 10388640,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "Em7",
+      "C"
+     ],
+     "at": 10686480,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "G/B",
+      "Dsus"
+     ],
+     "at": 10984320,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "Dsus",
+      "Gadd9"
+     ],
+     "at": 11495280,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "Dsus"
+     ],
+     "at": 11899680,
+     "frames": 244560
+    }
+   ]
+  },
+  "careful-a": {
+   "mood": "careful",
+   "set": "a",
+   "file": "careful-a.flac",
+   "frames": 4479840,
+   "sha256": "c26d327006d7f701df1786471381bd80f458603df6f63e258454b3b348d3b37a",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "G",
+      "C",
+      "G",
+      "C"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "G",
+      "C",
+      "Em7",
+      "C"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G/B",
+      "C",
+      "G"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G/B",
+      "C"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "C",
+      "G"
+     ],
+     "at": 2235120,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 2532960,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "C",
+      "G"
+     ],
+     "at": 2724240,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "C",
+      "G"
+     ],
+     "at": 3022080,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G",
+      "C",
+      "G"
+     ],
+     "at": 3319920,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "C",
+      "G"
+     ],
+     "at": 3830880,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 4235280,
+     "frames": 244560
+    }
+   ]
+  },
+  "curious-b": {
+   "mood": "curious",
+   "set": "b",
+   "file": "curious-b.flac",
+   "frames": 12144240,
+   "sha256": "f1fa1da8db49516acc86dacea0a0f5ef2799f1b013eeba03239f38a44e402a86",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "Am7"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "Gadd9",
+      "C",
+      "G/B",
+      "Dsus"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "Gadd9",
+      "C",
+      "Gadd9",
+      "Am7"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top1",
+     "bars": 4,
+     "chords": [
+      "Gadd9",
+      "C",
+      "Gadd9",
+      "Am7"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top2",
+     "bars": 4,
+     "chords": [
+      "Gadd9",
+      "C",
+      "Gadd9",
+      "Am7"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "m1b",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "Am7",
+      "D"
+     ],
+     "at": 2235120,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "Am7",
+      "D"
+     ],
+     "at": 2746080,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "Am7",
+      "D"
+     ],
+     "at": 3257040,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "D/F#",
+      "G/B",
+      "C"
+     ],
+     "at": 3768000,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "D/F#",
+      "G/B",
+      "C"
+     ],
+     "at": 4278960,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "D/F#",
+      "G/B",
+      "C"
+     ],
+     "at": 4789920,
+     "frames": 510960
+    },
+    {
+     "name": "m2b",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Bm7",
+      "Cmaj7",
+      "D"
+     ],
+     "at": 5300880,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Bm7",
+      "Cmaj7",
+      "D"
+     ],
+     "at": 5811840,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Bm7",
+      "Cmaj7",
+      "D"
+     ],
+     "at": 6322800,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "G/B",
+      "Am7",
+      "Bm7"
+     ],
+     "at": 6833760,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "G/B",
+      "Am7",
+      "Bm7"
+     ],
+     "at": 7344720,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "G/B",
+      "Am7",
+      "Bm7"
+     ],
+     "at": 7855680,
+     "frames": 510960
+    },
+    {
+     "name": "m3b",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 8366640,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top1",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 8877600,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top2",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 9388560,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "C",
+      "Dsus"
+     ],
+     "at": 9899520,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "D"
+     ],
+     "at": 10197360,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "Cmaj7",
+      "D"
+     ],
+     "at": 10388640,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "G/B",
+      "C"
+     ],
+     "at": 10686480,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Am7",
+      "D"
+     ],
+     "at": 10984320,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "G"
+     ],
+     "at": 11495280,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "Am7"
+     ],
+     "at": 11899680,
+     "frames": 244560
+    }
+   ]
+  },
+  "wonder-a": {
+   "mood": "wonder",
+   "set": "a",
+   "file": "wonder-a.flac",
+   "frames": 12144240,
+   "sha256": "ffa7cb074321fe03191c2c2657eed79e43821aef80d972d899da184d47b829ef",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "Dsus"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Em7",
+      "D"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Am7",
+      "Em7"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top1",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Am7",
+      "Em7"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top2",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "G/B",
+      "Am7",
+      "Em7"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "m1b",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "Bm7",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 2235120,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top1",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "Bm7",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 2746080,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top2",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "Bm7",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 3257040,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "Cmaj7",
+      "Gadd9"
+     ],
+     "at": 3768000,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "Cmaj7",
+      "Gadd9"
+     ],
+     "at": 4278960,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Bm7",
+      "Cmaj7",
+      "Gadd9"
+     ],
+     "at": 4789920,
+     "frames": 510960
+    },
+    {
+     "name": "m2b",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "G/B",
+      "C",
+      "D"
+     ],
+     "at": 5300880,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "G/B",
+      "C",
+      "D"
+     ],
+     "at": 5811840,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "G/B",
+      "C",
+      "D"
+     ],
+     "at": 6322800,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "Gadd9",
+      "D/F#",
+      "Em7",
+      "Cmaj7"
+     ],
+     "at": 6833760,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top1",
+     "bars": 4,
+     "chords": [
+      "Gadd9",
+      "D/F#",
+      "Em7",
+      "Cmaj7"
+     ],
+     "at": 7344720,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top2",
+     "bars": 4,
+     "chords": [
+      "Gadd9",
+      "D/F#",
+      "Em7",
+      "Cmaj7"
+     ],
+     "at": 7855680,
+     "frames": 510960
+    },
+    {
+     "name": "m3b",
+     "bars": 4,
+     "chords": [
+      "G/B",
+      "Am7",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 8366640,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top1",
+     "bars": 4,
+     "chords": [
+      "G/B",
+      "Am7",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 8877600,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top2",
+     "bars": 4,
+     "chords": [
+      "G/B",
+      "Am7",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 9388560,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "Cmaj7",
+      "D"
+     ],
+     "at": 9899520,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "Dsus"
+     ],
+     "at": 10197360,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "Bm7",
+      "Dsus"
+     ],
+     "at": 10388640,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "C",
+      "G/B"
+     ],
+     "at": 10686480,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Em7",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 10984320,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "Gadd9"
+     ],
+     "at": 11495280,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "Dsus"
+     ],
+     "at": 11899680,
+     "frames": 244560
+    }
+   ]
+  },
+  "wonder-b": {
+   "mood": "wonder",
+   "set": "b",
+   "file": "wonder-b.flac",
+   "frames": 12144240,
+   "sha256": "18cd14e584ae5bc2498a8b7e1ef625d80e815af7930229d6bf34fe907a6e897c",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "D"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "Gadd9",
+      "D/F#"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "Gadd9",
+      "D/F#"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "Gadd9",
+      "D/F#"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Cmaj7",
+      "Gadd9",
+      "D/F#"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "m1b",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Am7",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 2235120,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Am7",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 2746080,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "Am7",
+      "Cmaj7",
+      "Dsus"
+     ],
+     "at": 3257040,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "Am7",
+      "G/B",
+      "Em7"
+     ],
+     "at": 3768000,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top1",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "Am7",
+      "G/B",
+      "Em7"
+     ],
+     "at": 4278960,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top2",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "Am7",
+      "G/B",
+      "Em7"
+     ],
+     "at": 4789920,
+     "frames": 510960
+    },
+    {
+     "name": "m2b",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "D/F#",
+      "G/B",
+      "D"
+     ],
+     "at": 5300880,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top1",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "D/F#",
+      "G/B",
+      "D"
+     ],
+     "at": 5811840,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top2",
+     "bars": 4,
+     "chords": [
+      "Cmaj7",
+      "D/F#",
+      "G/B",
+      "D"
+     ],
+     "at": 6322800,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Cmaj7",
+      "Em7",
+      "Bm7"
+     ],
+     "at": 6833760,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Cmaj7",
+      "Em7",
+      "Bm7"
+     ],
+     "at": 7344720,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Cmaj7",
+      "Em7",
+      "Bm7"
+     ],
+     "at": 7855680,
+     "frames": 510960
+    },
+    {
+     "name": "m3b",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "G/B",
+      "C",
+      "Dsus"
+     ],
+     "at": 8366640,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "G/B",
+      "C",
+      "Dsus"
+     ],
+     "at": 8877600,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "G/B",
+      "C",
+      "Dsus"
+     ],
+     "at": 9388560,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "Dsus"
+     ],
+     "at": 9899520,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "D"
+     ],
+     "at": 10197360,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "Em7",
+      "Bm7"
+     ],
+     "at": 10388640,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "C"
+     ],
+     "at": 10686480,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "G/B",
+      "Cmaj7",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 10984320,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "Cmaj7",
+      "G"
+     ],
+     "at": 11495280,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "D"
+     ],
+     "at": 11899680,
+     "frames": 244560
+    }
+   ]
+  },
+  "reassuring-a": {
+   "mood": "reassuring",
+   "set": "a",
+   "file": "reassuring-a.flac",
+   "frames": 12144240,
+   "sha256": "0c1e2e7426988aa48a815083a016316e13216e0fd8c911c4ded23dff96c729b1",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "G",
+      "C",
+      "G/B",
+      "C"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "G",
+      "C",
+      "Em7",
+      "C"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top1",
+     "bars": 4,
+     "chords": [
+      "G",
+      "C",
+      "Em7",
+      "C"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top2",
+     "bars": 4,
+     "chords": [
+      "G",
+      "C",
+      "Em7",
+      "C"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "m1b",
+     "bars": 4,
+     "chords": [
+      "G/B",
+      "C",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 2235120,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top1",
+     "bars": 4,
+     "chords": [
+      "G/B",
+      "C",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 2746080,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top2",
+     "bars": 4,
+     "chords": [
+      "G/B",
+      "C",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 3257040,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G/B",
+      "Am7",
+      "G"
+     ],
+     "at": 3768000,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top1",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G/B",
+      "Am7",
+      "G"
+     ],
+     "at": 4278960,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top2",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G/B",
+      "Am7",
+      "G"
+     ],
+     "at": 4789920,
+     "frames": 510960
+    },
+    {
+     "name": "m2b",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Em7",
+      "C",
+      "D"
+     ],
+     "at": 5300880,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top1",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Em7",
+      "C",
+      "D"
+     ],
+     "at": 5811840,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top2",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Em7",
+      "C",
+      "D"
+     ],
+     "at": 6322800,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G",
+      "D/F#"
+     ],
+     "at": 6833760,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G",
+      "D/F#"
+     ],
+     "at": 7344720,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G",
+      "D/F#"
+     ],
+     "at": 7855680,
+     "frames": 510960
+    },
+    {
+     "name": "m3b",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G/B",
+      "Dsus"
+     ],
+     "at": 8366640,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top1",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G/B",
+      "Dsus"
+     ],
+     "at": 8877600,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top2",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G/B",
+      "Dsus"
+     ],
+     "at": 9388560,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "C",
+      "Dsus"
+     ],
+     "at": 9899520,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 10197360,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "D"
+     ],
+     "at": 10388640,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "G",
+      "C"
+     ],
+     "at": 10686480,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G/B",
+      "C",
+      "Dsus"
+     ],
+     "at": 10984320,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "C",
+      "G"
+     ],
+     "at": 11495280,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 11899680,
+     "frames": 244560
+    }
+   ]
+  },
+  "reassuring-b": {
+   "mood": "reassuring",
+   "set": "b",
+   "file": "reassuring-b.flac",
+   "frames": 12144240,
+   "sha256": "cc5de4ab0f740ec40a8b320be69992e0a4bc5c77564d0fa62f935f5935071c96",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G",
+      "Am7",
+      "G/B"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G",
+      "Am7",
+      "G/B"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top1",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G",
+      "Am7",
+      "G/B"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m1a.top2",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G",
+      "Am7",
+      "G/B"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "m1b",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Em7",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 2235120,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top1",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Em7",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 2746080,
+     "frames": 510960
+    },
+    {
+     "name": "m1b.top2",
+     "bars": 4,
+     "chords": [
+      "C",
+      "Em7",
+      "Am7",
+      "Dsus"
+     ],
+     "at": 3257040,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "G",
+      "Em7",
+      "C",
+      "G"
+     ],
+     "at": 3768000,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top1",
+     "bars": 4,
+     "chords": [
+      "G",
+      "Em7",
+      "C",
+      "G"
+     ],
+     "at": 4278960,
+     "frames": 510960
+    },
+    {
+     "name": "m2a.top2",
+     "bars": 4,
+     "chords": [
+      "G",
+      "Em7",
+      "C",
+      "G"
+     ],
+     "at": 4789920,
+     "frames": 510960
+    },
+    {
+     "name": "m2b",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Em7",
+      "C",
+      "Dsus"
+     ],
+     "at": 5300880,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Em7",
+      "C",
+      "Dsus"
+     ],
+     "at": 5811840,
+     "frames": 510960
+    },
+    {
+     "name": "m2b.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "Em7",
+      "C",
+      "Dsus"
+     ],
+     "at": 6322800,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "C",
+      "G/B",
+      "Em7"
+     ],
+     "at": 6833760,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "C",
+      "G/B",
+      "Em7"
+     ],
+     "at": 7344720,
+     "frames": 510960
+    },
+    {
+     "name": "m3a.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "C",
+      "G/B",
+      "Em7"
+     ],
+     "at": 7855680,
+     "frames": 510960
+    },
+    {
+     "name": "m3b",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "C",
+      "G",
+      "D"
+     ],
+     "at": 8366640,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top1",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "C",
+      "G",
+      "D"
+     ],
+     "at": 8877600,
+     "frames": 510960
+    },
+    {
+     "name": "m3b.top2",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "C",
+      "G",
+      "D"
+     ],
+     "at": 9388560,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "G/B",
+      "C"
+     ],
+     "at": 9899520,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "Dsus"
+     ],
+     "at": 10197360,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "C",
+      "Dsus"
+     ],
+     "at": 10388640,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "C",
+      "Em7"
+     ],
+     "at": 10686480,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "Em7",
+      "C",
+      "G",
+      "C"
+     ],
+     "at": 10984320,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "C",
+      "Gadd9"
+     ],
+     "at": 11495280,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "C"
+     ],
+     "at": 11899680,
+     "frames": 244560
+    }
+   ]
+  },
+  "careful-b": {
+   "mood": "careful",
+   "set": "b",
+   "file": "careful-b.flac",
+   "frames": 4479840,
+   "sha256": "a114f70d223d92ae38aef7338681fdd7dcc04d4b8823443572d6e45c456c69cd",
+   "units": [
+    {
+     "name": "lead",
+     "bars": 1,
+     "chords": [
+      "G"
+     ],
+     "at": 0,
+     "frames": 191280
+    },
+    {
+     "name": "start",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G",
+      "C",
+      "G"
+     ],
+     "at": 191280,
+     "frames": 510960
+    },
+    {
+     "name": "m1a",
+     "bars": 4,
+     "chords": [
+      "C",
+      "G",
+      "Am7",
+      "G"
+     ],
+     "at": 702240,
+     "frames": 510960
+    },
+    {
+     "name": "m2a",
+     "bars": 4,
+     "chords": [
+      "G",
+      "Em7",
+      "C",
+      "G"
+     ],
+     "at": 1213200,
+     "frames": 510960
+    },
+    {
+     "name": "m3a",
+     "bars": 4,
+     "chords": [
+      "Am7",
+      "C",
+      "G",
+      "C"
+     ],
+     "at": 1724160,
+     "frames": 510960
+    },
+    {
+     "name": "link2",
+     "bars": 2,
+     "chords": [
+      "G",
+      "C"
+     ],
+     "at": 2235120,
+     "frames": 297840
+    },
+    {
+     "name": "link1",
+     "bars": 1,
+     "chords": [
+      "G"
+     ],
+     "at": 2532960,
+     "frames": 191280
+    },
+    {
+     "name": "pre",
+     "bars": 2,
+     "chords": [
+      "Am7",
+      "G"
+     ],
+     "at": 2724240,
+     "frames": 297840
+    },
+    {
+     "name": "peak",
+     "bars": 2,
+     "chords": [
+      "G",
+      "C"
+     ],
+     "at": 3022080,
+     "frames": 297840
+    },
+    {
+     "name": "calm",
+     "bars": 4,
+     "chords": [
+      "G",
+      "C",
+      "G",
+      "C"
+     ],
+     "at": 3319920,
+     "frames": 510960
+    },
+    {
+     "name": "end",
+     "bars": 2,
+     "chords": [
+      "C",
+      "G"
+     ],
+     "at": 3830880,
+     "frames": 404400
+    },
+    {
+     "name": "loop",
+     "bars": 1,
+     "chords": [
+      "G"
+     ],
+     "at": 4235280,
+     "frames": 244560
+    }
+   ]
+  }
+ },
+ "made_for": "InforMed",
+ "sample_rate": 48000,
+ "bar": 106560,
+ "beats_per_bar": 4,
+ "preroll": 4800,
+ "key": "G major",
+ "tempo_bpm": 108.108,
+ "unit_phone_db": -42.0,
+ "effects": {
+  "file": "effects.flac",
+  "frames": 1425600,
+  "sha256": "cdfab1d51fc4fa1de844b005690292f102a7cdd1a7f068dbca7c57aa9f7268be",
+  "sounds": [
+   {
+    "kind": "reveal",
+    "notes": "home",
+    "version": 1,
+    "at": 0,
+    "frames": 52800
+   },
+   {
+    "kind": "reveal",
+    "notes": "home",
+    "version": 2,
+    "at": 52800,
+    "frames": 52800
+   },
+   {
+    "kind": "reveal",
+    "notes": "home",
+    "version": 3,
+    "at": 105600,
+    "frames": 52800
+   },
+   {
+    "kind": "reveal",
+    "notes": "open",
+    "version": 1,
+    "at": 158400,
+    "frames": 52800
+   },
+   {
+    "kind": "reveal",
+    "notes": "open",
+    "version": 2,
+    "at": 211200,
+    "frames": 52800
+   },
+   {
+    "kind": "reveal",
+    "notes": "open",
+    "version": 3,
+    "at": 264000,
+    "frames": 52800
+   },
+   {
+    "kind": "change",
+    "notes": "home",
+    "version": 1,
+    "at": 316800,
+    "frames": 36000
+   },
+   {
+    "kind": "change",
+    "notes": "home",
+    "version": 2,
+    "at": 352800,
+    "frames": 36000
+   },
+   {
+    "kind": "change",
+    "notes": "home",
+    "version": 3,
+    "at": 388800,
+    "frames": 36000
+   },
+   {
+    "kind": "change",
+    "notes": "open",
+    "version": 1,
+    "at": 424800,
+    "frames": 36000
+   },
+   {
+    "kind": "change",
+    "notes": "open",
+    "version": 2,
+    "at": 460800,
+    "frames": 36000
+   },
+   {
+    "kind": "change",
+    "notes": "open",
+    "version": 3,
+    "at": 496800,
+    "frames": 36000
+   },
+   {
+    "kind": "label",
+    "notes": "home",
+    "version": 1,
+    "at": 532800,
+    "frames": 14400
+   },
+   {
+    "kind": "label",
+    "notes": "home",
+    "version": 2,
+    "at": 547200,
+    "frames": 14400
+   },
+   {
+    "kind": "label",
+    "notes": "home",
+    "version": 3,
+    "at": 561600,
+    "frames": 14400
+   },
+   {
+    "kind": "label",
+    "notes": "open",
+    "version": 1,
+    "at": 576000,
+    "frames": 14400
+   },
+   {
+    "kind": "label",
+    "notes": "open",
+    "version": 2,
+    "at": 590400,
+    "frames": 14400
+   },
+   {
+    "kind": "label",
+    "notes": "open",
+    "version": 3,
+    "at": 604800,
+    "frames": 14400
+   },
+   {
+    "kind": "peak",
+    "notes": "home",
+    "version": 1,
+    "at": 619200,
+    "frames": 105600
+   },
+   {
+    "kind": "peak",
+    "notes": "home",
+    "version": 2,
+    "at": 724800,
+    "frames": 105600
+   },
+   {
+    "kind": "peak",
+    "notes": "home",
+    "version": 3,
+    "at": 830400,
+    "frames": 105600
+   },
+   {
+    "kind": "peak",
+    "notes": "open",
+    "version": 1,
+    "at": 936000,
+    "frames": 105600
+   },
+   {
+    "kind": "peak",
+    "notes": "open",
+    "version": 2,
+    "at": 1041600,
+    "frames": 105600
+   },
+   {
+    "kind": "peak",
+    "notes": "open",
+    "version": 3,
+    "at": 1147200,
+    "frames": 105600
+   },
+   {
+    "kind": "move",
+    "notes": "home",
+    "version": 1,
+    "at": 1252800,
+    "frames": 28800
+   },
+   {
+    "kind": "move",
+    "notes": "home",
+    "version": 2,
+    "at": 1281600,
+    "frames": 28800
+   },
+   {
+    "kind": "move",
+    "notes": "home",
+    "version": 3,
+    "at": 1310400,
+    "frames": 28800
+   },
+   {
+    "kind": "move",
+    "notes": "open",
+    "version": 1,
+    "at": 1339200,
+    "frames": 28800
+   },
+   {
+    "kind": "move",
+    "notes": "open",
+    "version": 2,
+    "at": 1368000,
+    "frames": 28800
+   },
+   {
+    "kind": "move",
+    "notes": "open",
+    "version": 3,
+    "at": 1396800,
+    "frames": 28800
+   }
+  ]
+ }
+}
