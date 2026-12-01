@@ -1,0 +1,377 @@
+/**
+ * Fakes for scripts/flat-make-selftest.ts. Everything is made by code, with no private data. Import this file first: it
+ * blocks all network, and moves to a temporary folder that has no .env file before anything loads the config.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const base = mkdtempSync(join(tmpdir(), "flat-make-"));
+export const root = join(base, "repo");
+export const blocked: string[] = [];
+globalThis.fetch = (async (url: unknown) => { blocked.push(String(url)); throw new Error("network blocked by the test"); }) as typeof fetch;
+net.Socket.prototype.connect = function () { blocked.push("socket"); throw new Error("network blocked by the test"); } as never;
+
+mkdirSync(join(root, "data", "queue"), { recursive: true });
+for (const d of ["config", "agents"]) cpSync(join(REPO, d), join(root, d), { recursive: true });
+process.chdir(root);
+process.on("exit", () => { process.chdir(tmpdir()); try { rmSync(base, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Windows can keep a file open for a moment */ } });
+
+const { LIMITS, ADVICE } = await import("../src/flat/settings.js");
+const { Piece, runSteps, beginRun, fileSha, hashOf, sha256, stable } = await import("../src/flat/state.js");
+const { cleanEnv } = await import("../src/flat/agent.js");
+const { openKit } = await import("../src/flat/store.js");
+const { steps } = await import("../src/flat/cli.js");
+const { disclaimer, sentences } = await import("../src/flat/words.js");
+const schema = await import("../src/flat/schema.js");
+const { packKit } = await import("./flat-make-kit.js");
+type Deps = import("../src/flat/make.js").Deps;
+type PieceT = import("../src/flat/state.js").Piece;
+type Task = import("../src/flat/agent.js").Task;
+type Draft = import("../src/flat/schema.js").Draft;
+type Planted = { start: number; end: number; x: number; y: number; w: number; h: number };
+
+export const NOW = Date.parse("2026-12-01T07:00:00Z");
+export const CANARY = { script: "canaryscript", lesson: "canarylesson", kit: "canarykit", key: "canarykey", report: "canaryreport" };
+
+/** Smaller limits, so the test videos can be short. Every other rule is the real one. */
+export const limits = structuredClone(LIMITS) as typeof LIMITS;
+Object.assign(limits.short, { words: [40, 160], seconds: [8, 88] });
+Object.assign(limits.long, { words: [40, 2200], seconds: [8, 910], scenes: [5, 130] });
+
+// ---------- good data ----------
+
+export const topic = {
+  topic: "Where stored body fat goes when it is burned", angle: "Follow the carbon from stored fat to the lungs.", working_title: "Where Does Stored Fat Go?",
+  target_keyword: "where does fat go", pillar: "", why: "A common question.", trend_stage: "evergreen" as const,
+  sentence: "After this, someone curious about weight will understand where most stored fat goes about their own body.",
+  medicine: "", name_reason: "no_name" as const, parts: ["fat-cell", "lungs"],
+};
+topic.pillar = JSON.parse(readFileSync("config/channel.json", "utf8")).youtube.playlists[0].pillar;
+
+const scene = (id: string, text: string, more: object = {}) => ({ id, text, limits: [] as string[], tone: "normal" as Draft["scenes"][number]["tone"], cause: "", corrects: "", ...more });
+export const draft = (): Draft => ({
+  title: "Where Does Stored Fat Go?", sentence: topic.sentence, medicines: [], answer_scene: "s2", key_warning: "Forcing extra breathing can make you dizzy.",
+  scenes: [
+    scene("s1", "When your body burns stored fat, where does it go?"),
+    scene("s2", "Most of its mass leaves as carbon dioxide.", { limits: ["Amounts aren't compared."] }),
+    scene("s3", "But how does the carbon reach your lungs?"),
+    scene("s4", "Your blood carries the carbon there."),
+    scene("s5", "Then your lungs let it out as you breathe.", { tone: "breathing" }),
+    scene("s6", "Don't force extra breathing to lose fat. Forcing extra breathing can make you dizzy.", { tone: "warning", cause: "Forcing extra breathing can make you dizzy", corrects: "s5" }),
+    scene("s7", ADVICE, { tone: "advice" }),
+    scene("s8", "So stored fat can leave as a gas."),
+  ],
+  settled: [],
+});
+
+export function timingFor(script: { scenes: { id: string; text: string }[] }) {
+  let t = 0.17;
+  const scenes = script.scenes.map(s => {
+    const start = t, w = s.text.split(" ").map(x => { const word = { w: x, start: +t.toFixed(3), end: +(t + 0.26).toFixed(3) }; t += 0.28; return word; });
+    const end = w.at(-1)!.end;
+    t = end + 0.3;
+    return { id: s.id, start, end, words: w };
+  });
+  return { fps: 60, duration: Math.ceil((t + 0.5) * 60) / 60, scenes };
+}
+
+export const postText = (kind: "short" | "long") => {
+  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${disclaimer()}`;
+  const title = "Where Does Stored Fat Go?";
+  return {
+    title, description: text(), tags: ["where does fat go", "human body"], cover: { words: "Follow the fat", shot: "a1" },
+    social: kind === "long" ? { youtube_short_title: "", youtube_short_description: "", instagram_caption: "", tiktok_caption: "", facebook_caption: "" } : {
+      youtube_short_title: title, youtube_short_description: text(), instagram_caption: text(" What was your guess?"),
+      tiktok_caption: "Where does stored fat go? Forcing extra breathing can make you dizzy. Not medical advice: ask your prescriber. #HumanBody", facebook_caption: text(),
+    },
+  };
+};
+
+export const catalogue = {
+  parts: [{ name: "fat-cell", formats: ["9:16", "16:9"], never: "comparisons" }, { name: "lungs", formats: ["9:16", "16:9"] }, { name: "wide-only", formats: ["16:9"] }],
+  backdrops: ["soft-cells"], labels: ["many steps"],
+};
+export const SOURCE = "https://pubmed.ncbi.nlm.nih.gov/12345";
+const AREAS = ["hook", "payoff"];
+
+// ---------- a fake scoring kit ----------
+
+export const kitDir = join(base, "kit");
+export const kitHash = (() => {
+  const src = join(base, "kit-src");
+  mkdirSync(src);
+  const put = (name: string, text: string) => { writeFileSync(join(src, name), text); return join(src, name); };
+  const files = {
+    "tools/score.py": put("score.py", "# fake"), "tools/gates.py": put("gates.py", "# fake"),
+    "team/rubric.json": put("rubric.json", JSON.stringify({ pass_score: 77, floor: 2, system_floor: 66, trust_gate: ["rule one", "rule two"], criteria: AREAS.map(id => ({ id, name: id, weight: 44, anchors: { 1: "poor", 5: "good" } })) })),
+    "team/ethics.md": put("ethics.md", `ethics ${CANARY.kit}`), "team/channel.md": put("channel.md", "the channel"),
+    "team/picture.md": put("picture.md", `method ${CANARY.kit}`), "team/words.txt": put("words.txt", "the owner's words"),
+  };
+  const roles = { score_tool: "tools/score.py", gates_tool: "tools/gates.py", rubric: "team/rubric.json", ethics: "team/ethics.md", channel: "team/channel.md", picture_guide: "team/picture.md", override_words: "team/words.txt" };
+  return packKit({ files, roles }, kitDir);
+})();
+export const openedKit = join(base, "kit-open");
+cpSync(join(kitDir, "files"), openedKit, { recursive: true });
+cpSync(join(kitDir, "manifest.json"), join(openedKit, "manifest.json"));
+
+// ---------- the world ----------
+
+export interface World {
+  deps: Deps;
+  /** change one agent's answer. `n` counts that agent's calls from 0. */
+  answer: Record<string, (out: any, task: Task, n: number) => any>;
+  /** run after a command made its files, or instead of it by throwing or returning an exit code */
+  tool: Record<string, (p: PieceT, args: string[], n: number) => number | void>;
+  /** errors from the fake scoring tool (none = PASS) */
+  scoreErrors: string[]; gateErrors: string[];
+  measured: { out: any; err: string } | undefined;
+  tasks: Task[]; counts: Record<string, number>; envs: Record<string, Record<string, string>>;
+  sent: string[]; queued: any[]; piece?: PieceT;
+  real: boolean;
+}
+
+const arg = (args: string[], name: string) => args[args.indexOf(name) + 1];
+const JPEG = Buffer.from("ffd8ffe000104a464946", "hex");
+
+/** The faults in a control clip, read from its ffmpeg command. A real checker can never see this. */
+export function plantedIn(filter: string): Planted[] {
+  const out: Planted[] = [];
+  const re = /drawbox=x=(\d+):y=(\d+):w=(\d+):h=(\d+)[^']*'between\(t,([\d.]+),([\d.]+)\)'|crop=(\d+):(\d+):\d+:\d+[^;]*;\[m\d\]\[p\d\]overlay=(\d+):(\d+):enable='between\(t,([\d.]+),([\d.]+)\)'/g;
+  for (const m of filter.matchAll(re)) {
+    const n = m.slice(1).map(Number);
+    out.push(m[1] !== undefined ? { x: n[0], y: n[1], w: n[2], h: n[3], start: n[4], end: n[5] } : { w: n[6], h: n[7], x: n[8], y: n[9], start: n[10], end: n[11] });
+  }
+  return out;
+}
+
+export function world(o: { real?: boolean } = {}): World {
+  const planted = new Map<string, Planted[]>(), controls = new Map<string, Planted[]>();
+  const w: World = {
+    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, sent: [], queued: [], real: !!o.real,
+    deps: undefined as never,
+  };
+  const count = (k: string) => { const n = w.counts[k] ?? 0; w.counts[k] = n + 1; return n; };
+
+  const good = (t: Task): any => {
+    const i = t.input as any;
+    switch (t.name) {
+      case "flat-writer": return { ...draft(), settled: i.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+      case "flat-fact-check": return {
+        verdict: "PASS", findings: [], tones: i.scenes.map((s: any) => ({ scene: s.id, tone: s.tone })),
+        settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "The line was rewritten." })),
+        claims: i.lines_to_check.map((l: any) => ({
+          ...l, result: l.text.endsWith("?") ? "question" : l.text === ADVICE ? "advice" : "supported",
+          sources: l.text.endsWith("?") || l.text === ADVICE ? [] : [{ title: "A trial", url: SOURCE, supports: "It supports this line." }],
+          against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
+        })),
+      };
+      case "flat-shots": return { backdrop: "soft-cells", shots: i.script.scenes.map((s: any, n: number) => ({ id: `a${n + 1}`, scene: s.id, at: 0, part: n % 2 ? "lungs" : "fat-cell", props_json: "{}" })) };
+      case "flat-post": return postText(i.kind);
+      case "flat-medical": return {
+        verdict: "PASS", issues: [], looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
+        settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final words." })),
+      };
+      case "flat-picture": return {
+        clips: i.clips.map((clip: string) => ({
+          clip, checklist: schema.PICTURE_LINES.map(line => ({ line, answer: "Checked, none." })),
+          faults: (controls.get(clip) ?? []).map(f => ({ ...f, severity: "must", what: "Something is out of place.", fix: "Choose another shot." })),
+        })),
+        loop: { result: i.loop.startsWith("shown") ? "clean" : "not_shown", why: "Compared both ends." },
+      };
+      case "flat-copy": return {
+        posts: Object.keys(i.posts_as_sent).map(post => ({ post, facts: "pass", trust: "pass", cuts: "pass", settings: "pass", evidence: "Read the exact text." })),
+        cover: { result: "pass", evidence: "Looked at both images." }, issues: [],
+      };
+      case "flat-trust": {
+        const answers = i.issues_to_answer.map((x: any) => ({ issue: x.id, decision: "note", why: "Fair as it is, because of the limits." }));
+        if (i.only) return { answers };
+        return {
+          lines: schema.TRUST_LINES.map(line => ({ line, result: "pass", evidence: "Checked against the words." })),
+          gate: i.trust_rules.map((r: any) => ({ rule: r.rule, result: "pass", evidence: "Not in this video." })), answers, issues: [],
+        };
+      }
+      case "flat-predict": return { band: "median", p: { under: 0.3, median: 0.4, over: 0.2, breakout: 0.2 }, bet: "It does about as well as usual." };
+      case "flat-panel": return { viewers: Array.from({ length: i.viewers }, (_, n) => ({
+        profile: `Viewer number ${n + 1}`, watching: { at_1s: true, at_3s: true, at_30s: false, at_end: false, why: "Got the answer." },
+        feeling: { what: "surprise", strength: 3, when: "5 s" }, share: { would: false, who_and_message: "no" }, comment: { would: false, text: "no" },
+        confused_or_misread: `Might think it's about them ${CANARY.report}`,
+      })) };
+      case "flat-review": return {
+        scores: Object.fromEntries(AREAS.map(a => [a, 3])), notes: Object.fromEntries(AREAS.map(a => [a, "Evidence for and against this score."])),
+        trust_issues: ["Someone could think this shows their progress."], lessons: [{ area: "hook", change: "Start with a moving subject." }],
+      };
+      case "flat-visual": return { scores: Object.fromEntries(schema.VISUAL_AREAS.map(a => [a, 4])), reasons: Object.fromEntries(schema.VISUAL_AREAS.map(a => [a, "It looks planned."])), trust_issues: [] };
+      case "flat-lessons": return { lessons: [{ area: "hook", for: "script", rule: "Open with one clear question about the body." }] };
+      case "flat-lessons-check": return { checks: i.lessons.map((l: any) => ({ n: l.n, keep: true, why: "Clear and safe." })) };
+      case "flat-topic": return { topics: [topic] };
+      case "flat-topic-check": return { verdict: "approve", sentence_ok: true, name_ok: true, new_for_channel: true, can_be_shown: true, safe: true, sources: [{ title: "A trial", url: SOURCE }], why: "Supported." };
+    }
+  };
+
+  /** Like the real one: an answer that breaks its schema throws. */
+  const agent: Deps["agent"] = async <T>(task: Task) => {
+    w.tasks.push(structuredClone({ ...task, images: task.images }));
+    for (const i of task.images ?? []) assert.ok(existsSync(i.file), `${task.name} got a picture that doesn't exist`);
+    const n = count(task.name);
+    let out = good(task);
+    const change = w.answer[task.name];
+    const reply: any = { opened: [SOURCE], searches: 2, tokens: { in: 1000, out: 100 } };
+    if (change) { const r = await change(out, task, n); if (r?.reply) { Object.assign(reply, r.reply); out = r.out ?? out; } else if (r !== undefined) out = r; }
+    const problems = schema.schemaProblems(out, task.schema);
+    if (problems.length) throw new Error(`${task.name}: ${problems[0]}`);
+    if (w.piece) { w.piece.state.calls++; w.piece.save(); }
+    return { out: out as T, ...reply };
+  };
+
+  const ffmpegReal = (cmd: string, args: string[]) => {
+    const r = spawnSync(cmd, args, { env: cleanEnv(process.env), maxBuffer: 1 << 28, windowsHide: true });
+    return { code: r.status ?? 1, out: r.stdout ?? Buffer.alloc(0), err: String(r.stderr ?? r.error) };
+  };
+  const video = (file: string, seconds: number, size: string) => {
+    mkdirSync(dirname(file), { recursive: true });
+    const r = ffmpegReal("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `testsrc2=s=${size}:r=60:d=${seconds}`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p", "-y", file]);
+    assert.equal(r.code, 0, r.err);
+  };
+
+  const exec: Deps["exec"] = async (cmd, args, opt = {}) => {
+    const name = cmd.split(/[\\/]/).pop()!.replace(/\.exe$/i, ""), p = w.piece!;
+    const ok = (out = "", code = 0) => ({ code, out: Buffer.from(out), err: "" });
+
+    if (name === "ffmpeg" || name === "ffprobe") {
+      // remember the planted faults, and which clip's pictures come from the control
+      const filter = arg(args, "-filter_complex") ?? "", found = plantedIn(filter), to = args.at(-1)!;
+      if (found.length) planted.set(to, found);
+      const from = planted.get(arg(args, "-i"));
+      if (from && to.endsWith("%03d.jpg")) controls.set(dirname(to).split(/[\\/]/).pop()!, from);
+      count(found.length ? "control" : name);
+      if (w.real) return ffmpegReal(cmd, args);
+      if (name === "ffprobe") {
+        if (to.endsWith(".jpg")) return ok(JSON.stringify({ streams: [p.state.kind === "short" ? { codec_name: "mjpeg", width: 1080, height: 1920 } : { codec_name: "mjpeg", width: 1280, height: 720 }] }));
+        if (w.measured) return ok(JSON.stringify(w.measured.out));
+        const l = limits[p.state.kind], { duration } = p.json<any>("timing.json");
+        return ok(JSON.stringify({ format: { duration: String(duration), tags: { encoder: "x" } }, streams: [
+          { codec_type: "video", codec_name: "h264", pix_fmt: "yuv420p", width: l.width, height: l.height, r_frame_rate: "60/1", nb_read_packets: String(Math.round(duration * 60)) }, { codec_type: "audio", codec_name: "aac" }] }));
+      }
+      if (to.endsWith("%03d.jpg")) { const first = Number(arg(args, "-start_number")); for (let i = 0; i < 12; i++) writeFileSync(join(dirname(to), `${String(first + i).padStart(3, "0")}.jpg`), JPEG); return ok(); }
+      if (to === "-" && args.includes("rawvideo")) {
+        const [, width, height] = /crop=(\d+):(\d+)/.exec(arg(args, "-vf"))!;
+        return { code: 0, out: Buffer.alloc(Number(width) * Number(height), planted.has(arg(args, "-i")) ? 200 : 20), err: "" };
+      }
+      if (to === "-") return { code: 0, out: Buffer.alloc(0), err: w.measured?.err ?? "Summary:\n I: -14.0 LUFS\n LRA: 5.0 LU\n Peak: -1.6 dBFS\n" };
+      mkdirSync(dirname(to), { recursive: true });
+      writeFileSync(to, JPEG);
+      return ok();
+    }
+
+    const script = args.find(a => /\.(py|mjs)$/.test(a))!.split(/[\\/]/).pop()!;
+    const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : "voice") : script === "flat_mix.py" ? "mix" : script === "score.py" ? args[2] : script.replace(/\.(py|mjs)$/, "");
+    const n = count(what);
+    w.envs[what] = { ...cleanEnv({ ...process.env, MODAL_TOKEN_ID: CANARY.key, B2_KEY_ID: CANARY.key, CLAUDE_CODE_OAUTH_TOKEN: CANARY.key }, opt.keys), ...opt.env };
+    const report = (file: string, sha: string, more: object = {}) => writeFileSync(file, JSON.stringify({ result: "PASS", problems: [], sha256: sha, ...more }));
+    const put = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+    let code: number | void = 0, out = `private output ${CANARY.script}`;
+    const ledger = opt.env?.VIRALITY_LEDGER;
+    const rows = () => (ledger ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map(x => JSON.parse(x)) : []);
+    const save = (r: object[]) => writeFileSync(ledger!, r.map(x => JSON.stringify(x) + "\n").join(""));
+
+    switch (what) {
+      case "voice": put(arg(args, "--out"), `narration ${sha256(readFileSync(arg(args, "--script")))}`); put(arg(args, "--timing"), JSON.stringify(timingFor(JSON.parse(readFileSync(arg(args, "--script"), "utf8"))))); break;
+      case "validate": out = ""; break;
+      case "render": {
+        const d = p.json<Draft>("draft.json"), t = p.json<any>("timing.json"), l = limits[p.state.kind], to = arg(args, "--out");
+        if (w.real) video(to, t.duration, `${l.width}x${l.height}`); else put(to, `silent ${p.sha("shots.json")} ${p.sha("timing.json")}`);
+        put(arg(args, "--hits"), JSON.stringify([{ t: t.scenes[0].start + 0.5, kind: "reveal", weight: 0.6 }]));
+        const frames = Math.round(t.duration * 60), onscreen = d.scenes.flatMap((s, i) => [
+          { kind: s.tone === "normal" ? "caption" : "line", scene: s.id, text: s.text, start: t.scenes[i].start, end: t.scenes[i].end },
+          ...s.limits.map(text => ({ kind: "limit", scene: s.id, text, start: t.scenes[i].start, end: t.scenes[i].end }))]);
+        report(arg(args, "--report"), fileSha(to), { frames, checked_frames: frames, onscreen });
+        break;
+      }
+      case "mix": {
+        const t = p.json<any>("timing.json"), to = arg(args, "--out");
+        if (w.real) {
+          const r = ffmpegReal("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `anoisesrc=c=pink:r=48000:d=${t.duration}:a=0.5:seed=3`, "-af", "lowpass=f=3000,loudnorm=I=-14:TP=-2:LRA=5", "-ac", "2", "-ar", "48000", "-t", String(t.duration), "-y", to]);
+          assert.equal(r.code, 0, r.err);
+        } else put(to, "mix");
+        report(arg(args, "--report"), fileSha(to));
+        break;
+      }
+      case "finish": {
+        const to = arg(args, "--out");
+        mkdirSync(dirname(to), { recursive: true });
+        if (w.real) { const r = ffmpegReal("ffmpeg", ["-v", "error", "-i", arg(args, "--video"), "-i", arg(args, "--audio"), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-map", "0:v", "-map", "1:a", "-y", to]); assert.equal(r.code, 0, r.err); }
+        else put(to, `final ${fileSha(arg(args, "--video"))}`);
+        report(arg(args, "--report"), fileSha(to));
+        break;
+      }
+      case "cover": {
+        const to = arg(args, "--out"), size = p.state.kind === "short" ? "1080x1920" : "1280x720";
+        if (w.real) { const r = ffmpegReal("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `testsrc2=s=${size}:r=1:d=1`, "-frames:v", "1", "-y", to]); assert.equal(r.code, 0, r.err); }
+        else put(to, `cover ${readFileSync(arg(args, "--spec"), "utf8")}`);
+        report(arg(args, "--report"), fileSha(to));
+        break;
+      }
+      case "hear": report(arg(args, "--report"), fileSha(arg(args, "--hear"))); break;
+      case "gates": {
+        const file = args[2];
+        out = JSON.stringify({ file, sha256: fileSha(file), errors: w.gateErrors, warnings: ["few cuts"] }); code = w.gateErrors.length ? 1 : 0;
+        break;
+      }
+      case "score": {
+        const card = JSON.parse(readFileSync(args[3], "utf8")), gates = JSON.parse(readFileSync(arg(args, "--gates-json"), "utf8"));
+        const { channel, video: id, version, stage, trust_gate, scores } = card;
+        save([...rows(), { channel, video: id, version, stage, trust_gate, scores, vscore: w.scoreErrors.length ? 55 : 88, systems: { attention: 60 }, reconstructed: false, gates: { sha256: gates.sha256 }, result: w.scoreErrors.length ? "FAIL" : "PASS", errors: w.scoreErrors }]);
+        code = w.scoreErrors.length ? 1 : 0;
+        break;
+      }
+      case "override": { const r = rows(); Object.assign(r.at(-1)!, { result: "OVERRIDE", override: { words: arg(args, "--words") } }); save(r); break; }
+      case "check": { const r = rows().at(-1)!; code = ["PASS", "OVERRIDE"].includes(r.result) && r.gates.sha256 === fileSha(arg(args, "--file")) ? 0 : 1; break; }
+      default: throw new Error(`no fake for ${what}`);
+    }
+    const change = w.tool[what];
+    if (change) { const r = change(p, args, n); if (typeof r === "number") code = r; }
+    return { code: code as number, out: Buffer.from(what === "validate" && code ? `shot a1: the kit refused it` : out), err: "" };
+  };
+
+  const preview: Deps["posting"]["preview"] = (item, cover) => Object.fromEntries(item.posts.map(x => {
+    const key = `${x.platform}:${x.format}`, body = { key, package: item.package, cover, ms: item.media.tiktok_cover_ms ?? null, ai_label: true };
+    return [key, { body, hash: hashOf(body) }];
+  }));
+  w.deps = {
+    now: () => NOW, deadline: NOW + 400 * 60_000, limits, agent, exec,
+    kit: () => openKit(openedKit, kitHash), ledger: () => [],
+    supported: () => ({ catalogue: { parts: catalogue.parts, raw: catalogue }, names: ["tirzepatide", "Zepbound"], hash: hashOf(catalogue) }),
+    posting: { connected: true, preview, problems: () => [], publishCover: async () => { w.sent.push("cover"); }, queue: async item => { w.sent.push("queue"); w.queued.push(structuredClone(item)); return "queued"; } },
+  };
+  return w;
+}
+
+let made = 0;
+/** A new piece in its own folder. */
+export function newPiece(w: World, o: { kind?: "short" | "long"; mode?: "real" | "test"; lessons?: object[] } = {}) {
+  const dir = join(base, "pieces", String(++made)), kind = o.kind ?? "short";
+  const p = Piece.create(dir, { date: "2026-12-03", piece: kind === "short" ? "S1" : "L1", kind, mode: o.mode ?? "real", topic: structuredClone(topic) });
+  p.write("lessons-in.json", o.lessons ?? []);
+  w.piece = p;
+  return { p, dir };
+}
+
+/** Run the same commands as flat.yml, in the same order. */
+export async function runJob(w: World, stopAfter?: string) {
+  const p = w.piece!, list = stopAfter ? steps.slice(0, steps.findIndex(s => s.name === stopAfter) + 1) : steps;
+  for (const needs of ["claude", "voice", "claude", "local", "claude", "voice", "claude", "local", "claude"] as const) {
+    if (stopAfter && list.every(s => p.state.steps[s.name])) return p;
+    const status = p.state.status;
+    await runSteps(p, list, w.deps, needs);
+    if (stopAfter && status === "making" && (p.state.status === "ready" || p.state.status === "made")) { p.state.status = "making"; p.save(); return p; }
+  }
+  return p;
+}
+
+export { ADVICE, beginRun, disclaimer, fileSha, hashOf, LIMITS, Piece, sentences, sha256, stable, steps };
