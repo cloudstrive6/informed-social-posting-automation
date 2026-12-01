@@ -1,0 +1,78 @@
+name: Flat voice setup
+# Manual only, and safe to run again. Puts the private voice files and the pinned model on this repo's own Modal volume,
+# deploys modal_apps/flat_voice.py and runs one small parity test. It prints numbers only, and never uploads or caches
+# anything. It uses no third-party actions: the repo is public, so it fetches its own exact commit without a token.
+
+on:
+  workflow_dispatch:
+    inputs:
+      parity_only:
+        description: "Only run the parity test on the voice that's already deployed"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: flat-voice-setup
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this exact commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q modal==1.6.4 faster-whisper==1.2.1 ctranslate2==4.8.2 numpy==1.26.4 scipy==1.17.1 soundfile==0.14.0
+          # only its English word list is used
+          "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps misaki==0.9.4
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Voice files from private B2 (checked)
+        if: ${{ !inputs.parity_only }}
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+        run: |
+          install -d -m 700 "$RUNNER_TEMP/refs"
+          python python/flat_voice_setup.py refs "$RUNNER_TEMP/refs"
+
+      - name: Volume, model and app on Modal
+        if: ${{ !inputs.parity_only }}
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          # it may already exist; if it couldn't be made for another reason, the next line fails
+          modal volume create informed-flat-voice > /dev/null 2>&1 || true
+          for f in prompt.wav prompt.txt full.wav; do
+            modal volume put --force informed-flat-voice "$RUNNER_TEMP/refs/$f" "/refs/$f" > /dev/null
+          done
+          # checks the model and the voice files on the volume before the app can use them (processor only)
+          modal run modal_apps/flat_voice.py::warm
+          modal deploy modal_apps/flat_voice.py
+
+      - name: Remove the voice files from this machine
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/refs"
+
+      - name: Parity test (numbers only)
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+        run: python python/flat_voice_setup.py parity
