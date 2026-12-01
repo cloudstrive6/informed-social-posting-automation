@@ -27,6 +27,37 @@ def read_wav(data):
     return y if sr == SR else signal.resample_poly(y, SR, sr)
 
 
+def from_video(path):
+    """A finished video's own sound, as 48 kHz mono."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    y = np.frombuffer(raw, dtype="<f4").astype("float64")
+    if len(y) < SR or not np.isfinite(y).all() or np.abs(y).max() < 0.01:
+        raise ValueError("the video has no usable sound")
+    return y
+
+
+SAME_SOUND, WINDOW = 0.90, 0.25         # real mixes were 0.937 or more in every window. A sound moved by 1 ms never passed 0.53
+MAX_EXTRA = 1024                        # samples that AAC can add at the end; real videos added 704 or fewer
+
+
+def same_voice(mix, voice):
+    """Proves that the checked narration is inside a finished mix, at the right time, from start to finish. It compares the
+    voice band (300 to 3,400 Hz) in every 0.25 s of speech. Returns (problems, the lowest match). It can't find something
+    added on top of the voice, or a change shorter than about 0.1 s: the word check is for those."""
+    bad = [] if 0 <= len(mix) - len(voice) <= MAX_EXTRA else ["the mix and the narration aren't the same length"]
+    m, v = band(mix, 300, 3400), band(voice, 300, 3400)
+    k, loud, low = int(WINDOW * SR), 0.3 * np.sqrt((v ** 2).mean()), []
+    for i in range(0, len(v) - k + 1, k // 2):
+        x, z = v[i:i + k], m[i:i + k]
+        if np.sqrt((x ** 2).mean()) > loud:
+            same = len(z) == k and float((x * z).sum() / np.sqrt((x ** 2).sum() * (z ** 2).sum() + 1e-12))
+            low.append(same if same and math.isfinite(same) else -1.0)
+    if not low or min(low) < SAME_SOUND:
+        bad.append(f"the checked narration isn't inside the mix in {sum(x < SAME_SOUND for x in low)} of {len(low)} places")
+    return bad, min(low, default=-1.0)
+
+
 def to16(y):
     """16 kHz, rounded to 16 bits, as Whisper and the pitch check were tuned on."""
     z = signal.resample_poly(y, 1, 3)
