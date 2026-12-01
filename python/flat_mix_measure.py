@@ -1,8 +1,11 @@
 """Sound measurements for flat_mix.py. numpy and scipy only.
 
 Filters run once, in chunks, and their power is kept in 10 ms blocks. Level rides and most checks use those blocks, which
-keeps a 15-minute video fast and small in memory. Loudness follows BS.1770, and stereo channels are added as power.
+keeps a 15-minute video fast and small in memory. Separate parts of the work run side by side and are joined in a fixed
+order, so the numbers don't depend on timing. Loudness follows BS.1770, and stereo channels are added as power.
 """
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 from scipy import signal
 from scipy.ndimage import median_filter, minimum_filter1d, uniform_filter1d
@@ -10,6 +13,7 @@ from scipy.ndimage import median_filter, minimum_filter1d, uniform_filter1d
 SR = 48000
 BLOCK = 480                                                       # 10 ms
 EPS = 1e-12
+POOL = ThreadPoolExecutor(4)                                      # only used by functions that don't call each other
 PHONE = signal.butter(4, [300, 3400], "band", fs=SR, output="sos")
 K_WEIGHT = np.array([[1.53512485958697, -2.69169618940638, 1.19839281085285, 1.0, -1.69065929318241, 0.73248077421585],
                      [1.0, -2.0, 1.0, 1.0, -1.99004745483398, 0.99007225036621]])
@@ -23,14 +27,15 @@ def db(power):
 def blocks(x, sos):
     """Power in each 10 ms block after a filter, with channels added. x: (samples,) or (samples, channels)."""
     x = x[:, None] if x.ndim == 1 else x
-    out = np.zeros(len(x) // BLOCK)
-    for c in range(x.shape[1]):
-        zi = np.zeros((len(sos), 2))
+
+    def channel(c):
+        out, zi = np.zeros(len(x) // BLOCK), np.zeros((len(sos), 2))
         for a in range(0, len(out), 2000):
             y, zi = signal.sosfilt(sos, x[a * BLOCK:(a + 2000) * BLOCK, c].astype(np.float64), zi=zi)
             y = y[:len(y) // BLOCK * BLOCK]
-            out[a:a + len(y) // BLOCK] += (y.reshape(-1, BLOCK) ** 2).mean(1)
-    return out
+            out[a:a + len(y) // BLOCK] = (y.reshape(-1, BLOCK) ** 2).mean(1)
+        return out
+    return sum(POOL.map(channel, range(x.shape[1])))
 
 
 def windows(power, seconds, hop=0.1):
@@ -133,12 +138,14 @@ def oversampled_peaks(x, floor=0.5):
     """4x oversampled peak of each sample. Only 100 ms parts within 6 dB of the loudest sample are oversampled."""
     top = np.abs(x).max(axis=1)
     pk, limit_at = top.astype(np.float64), floor * float(top.max())
-    for a in range(0, len(x), 4800):
+
+    def part(a):
         if top[a:a + 4800].max(initial=0) >= limit_at:
             s, e = max(0, a - 64), min(len(x), a + 4864)
             up = np.abs(signal.resample_poly(x[s:e].astype(np.float64), 4, 1, axis=0)).max(axis=1).reshape(-1, 4).max(axis=1)
             n = min(4800, len(x) - a)
             pk[a:a + n] = np.maximum(pk[a:a + n], up[a - s:a - s + n])
+    list(POOL.map(part, range(0, len(x), 4800)))
     return pk
 
 
@@ -158,25 +165,36 @@ def limit(x, ceiling_db):
     return float(-20 * np.log10(g.min())), None
 
 
-def effect_gap(voice, fx, at, word_mask):
-    """The smallest voice minus effects gap (dB) in any 200 ms window, at any start sample, in the phone band and K-weighted.
+def voice_windows(voice, at, word_mask):
+    """The voice side of effect_gap: its level and which 200 ms windows count, starting at sample `at`.
 
-    voice and fx are short matching parts that start at sample `at`. A window counts if the voice is over -40 dB there, or if
-    it's at least half spoken words and the voice is over -60 dB. That way, quiet words are protected too.
-    word_mask(a, b) gives 1 for each sample inside a word. Returns (gap, seconds), or (99, 0) if no window counts.
+    A window counts if the voice is over -40 dB there, or if it's at least half spoken words and the voice is over -60 dB.
+    That way, quiet words are protected too. word_mask(a, b) gives 1 for each sample inside a word.
     """
+    total = lambda p: np.concatenate([[0.0], np.cumsum(p)])
+    words, out, w = total(word_mask(at, at + len(voice))), [], 9600
+    if len(voice) < w:
+        return at, []
+    for sos in (PHONE, K_WEIGHT):
+        v = total((signal.sosfilt(sos, voice.astype(np.float64), axis=0) ** 2).sum(1))
+        v = db((v[w:] - v[:-w]) / w)
+        out.append((sos, v, (v > -40) | ((words[w:] - words[:-w] >= w / 2) & (v > -60))))
+    return at, out
+
+
+def effect_gap(voice_side, fx):
+    """The smallest voice minus effects gap (dB) in any 200 ms window, at any start sample, in the phone band and K-weighted.
+    voice_side comes from voice_windows for the same part. Returns (gap, seconds), or (99, 0) if no window counts."""
+    at, sides = voice_side
     w, worst = 9600, (99.0, 0.0)
     if len(fx) < w or not np.any(fx):
         return worst
-    total = lambda p: np.concatenate([[0.0], np.cumsum(p)])
-    words = total(word_mask(at, at + len(voice)))
-    words = words[w:] - words[:-w]
-    for sos in (PHONE, K_WEIGHT):
-        v, f = (total((signal.sosfilt(sos, x.astype(np.float64), axis=0) ** 2).sum(1)) for x in (voice, fx))
-        v, f = db((v[w:] - v[:-w]) / w), db((f[w:] - f[:-w]) / w)
-        count = ((v > -40) | ((words >= w / 2) & (v > -60))) & (f > -90)
-        if count.any():
-            g = np.where(count, v - f, 99.0)
+    for sos, v, count in sides:
+        f = np.concatenate([[0.0], np.cumsum((signal.sosfilt(sos, fx.astype(np.float64), axis=0) ** 2).sum(1))])
+        f = db((f[w:] - f[:-w]) / w)
+        both = count & (f > -90)
+        if both.any():
+            g = np.where(both, v - f, 99.0)
             k = int(g.argmin())
             worst = min(worst, (float(g[k]), (at + k) / SR))
     return worst
@@ -193,14 +211,15 @@ def pulse(x):
     at = np.arange(0, len(z) - n, hop)
     level = db((c[at + n] - c[at]) / n)
     at = at[level > db(np.percentile(10 ** (level / 10), 95)) - 14]
-    out, hann = [], np.hanning(n)
+    hann = np.hanning(n)
     corr = lambda f: np.fft.irfft(np.abs(np.fft.rfft(f, 1024)) ** 2, 1024)
-    for a in range(0, len(at), 2000):
-        idx = at[a:a + 2000, None] + np.arange(n)
+
+    def part(a):
+        idx = at[a:a + 1000, None] + np.arange(n)
         r = corr(low[idx])
         f = z[idx][r[:, sr // 330:sr // 70].max(1) >= 0.55 * r[:, 0]]
         if not len(f):
-            continue
+            return np.zeros(0)
         r = corr(np.concatenate([f[:, :1], f[:, 1:] - 0.97 * f[:, :-1]], 1) * hann)[:, :19]
         r[:, 0] = r[:, 0] * 1.0001 + 1e-12
         k = np.arange(18)
@@ -209,5 +228,6 @@ def pulse(x):
         for m in range(18):
             res -= lpc[:, m:m + 1] * f[:, 19 - m:n - 1 - m]
         res -= res.mean(1, keepdims=True)
-        out.append((res ** 4).mean(1) / ((res ** 2).mean(1) ** 2 + 1e-20))
-    return (float(np.median(np.concatenate(out))), sum(map(len, out))) if out else (0.0, 0)
+        return (res ** 4).mean(1) / ((res ** 2).mean(1) ** 2 + 1e-20)
+    out = np.concatenate(list(POOL.map(part, range(0, len(at), 1000))) or [np.zeros(0)])
+    return (float(np.median(out)), len(out)) if len(out) else (0.0, 0)

@@ -203,7 +203,7 @@ class Effects(Base):
         mask = fm.word_mask(self.words)
         for w in self.words[::9]:
             fx, _ = self.place((w[0] + 0.03, "reveal", 1.0))
-            gap, _ = me.effect_gap(np.repeat(self.voice[:, None], 2, 1), fx, 0, mask)
+            gap, _ = me.effect_gap(me.voice_windows(np.repeat(self.voice[:, None], 2, 1), 0, mask), fx)
             self.assertGreaterEqual(gap, 10.0)
 
     def test_a_loud_effect_over_a_word_is_dropped(self):
@@ -376,7 +376,7 @@ class PlantedFaults(Base):
         t = np.arange(48000) / SR
         v[:, :] = (0.1 * np.sin(2 * np.pi * 700 * t) * np.where((t > 0.43) & (t < 0.57), 0.15, 1))[:, None]
         fx = (0.017 * np.sin(2 * np.pi * 1100 * t) * np.exp(-((t - 0.5) / 0.05) ** 2))[:, None] * np.ones(2)
-        gap, _ = me.effect_gap(v, fx, 0, lambda a, b: np.zeros(b - a))
+        gap, _ = me.effect_gap(me.voice_windows(v, 0, lambda a, b: np.zeros(b - a)), fx)
         grid = []
         for a in range(0, 38400, 4800):
             p = [(signal.sosfilt(me.PHONE, x, axis=0)[a:a + 9600] ** 2).sum(1).mean() for x in (v, fx)]

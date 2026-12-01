@@ -180,9 +180,12 @@ class Picker:
         if piece not in self.order:
             self.order[piece] = list(self.rng.permutation(names))
         m = min(self.order[piece], key=lambda q: (self.used.get((piece, q), -1), self.order[piece].index(q)))
-        self.count += 1
-        self.used[piece, m] = self.count
+        self.heard(piece, m)
         return m
+
+    def heard(self, piece, name):
+        self.count += 1
+        self.used[piece, name] = self.count
 
     def phrase(self, piece, name):
         n = self.plays[piece, name] = self.plays.get((piece, name), -1) + 1
@@ -211,8 +214,7 @@ class Picker:
         for size, names in ((2, ("link2", "pre")), (1, ("link1", "lead"))):   # the last few bars take turns between two units
             if left & size:
                 u = min(names, key=lambda q: self.used.get((piece, q), -1))
-                self.count += 1
-                self.used[piece, u] = self.count
+                self.heard(piece, u)
                 out.append((u, ""))
         return out
 
@@ -266,11 +268,14 @@ def plan_music(lib, n, kind, mood, scenes, peak, turn, seed):
     if grid > first:
         pc = piece["careful"] if state[0] == "care" else piece[moods[0]]
         put(pc, "lead", "", grid - bar, cut_in=first, fade_in=fade // 3)
+        picker.heard(pc, "lead")
     while b < full:
         e = b
         while e < full and state[e] == state[b] and (state[b] in ("care", "pre", "peak") or moods[e] == moods[b]):
             e += 1
         kind_of, pc = state[b], piece["careful"] if state[b] == "care" else piece[moods[min(b, full - 1)]]
+        if e < full and state[e] == "pre":
+            picker.heard(pc, "pre")                                  # it plays next, so don't also use it to fill the bars before it
         if kind_of == "pre":
             todo = [("pre", "")] if e - b == 2 else [("link1", "")] * (e - b)
         elif kind_of == "peak":
@@ -502,7 +507,7 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
             level -= 3
             h["why"] = "softened: soon after another effect"
         a, b = max(0, at - 14400), min(n, at + len(x) + 14400)
-        before, v, tries = out[a:b].copy(), np.repeat(voice[a:b, None], 2, 1), []
+        before, side, tries = out[a:b].copy(), me.voice_windows(np.repeat(voice[a:b, None], 2, 1), a, mask), []
         for length in (1.0, 0.6, 0.35):                              # a shorter ring can clear a quiet syllable after the hit
             y, f = x[:int(len(x) * length)].copy(), SR // 10
             if length < 1:
@@ -512,7 +517,7 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
             while soft <= MAX_SOFTEN:
                 out[a:b] = before
                 out[at:at + len(y)] += y * np.float32(10 ** ((level - soft) / 20))
-                gap, _ = me.effect_gap(v, out[a:b], a, mask)
+                gap, _ = me.effect_gap(side, out[a:b])
                 if gap >= LIMITS["effect_gap"] + EFFECT_MARGIN:
                     tries.append((soft + 3 * (1 - length), soft, length, y))
                     break
@@ -553,11 +558,13 @@ def measure(voice, music, fx, mix, plan, kind, words, narration_pulse, limiter, 
     r["finite"] = bool(np.isfinite(mix).all())
     kept, frames = me.pulse(mix.mean(1))
     r.update(pulse=kept, pulse_kept=kept / max(narration_pulse, 1e-9), pulse_frames=frames)
-    gap_fx, at_fx = (99.0, 0.0)
     mask, loud = word_mask(words), np.flatnonzero(me.blocks(fx, me.PHONE) > 0)
-    for s, e in me.runs(np.isin(np.arange(n // me.BLOCK + 1), loud)):
-        a, b = max(0, s * me.BLOCK - 14400), min(n, e * me.BLOCK + 14400)
-        gap_fx, at_fx = min((gap_fx, at_fx), me.effect_gap(np.repeat(voice[a:b, None], 2, 1), fx[a:b], a, mask))
+
+    def check_part(span):
+        a, b = max(0, span[0] * me.BLOCK - 14400), min(n, span[1] * me.BLOCK + 14400)
+        return me.effect_gap(me.voice_windows(np.repeat(voice[a:b, None], 2, 1), a, mask), fx[a:b])
+    spans = me.runs(np.isin(np.arange(n // me.BLOCK + 1), loud))
+    gap_fx, at_fx = min(me.POOL.map(check_part, spans), default=(99.0, 0.0))
     r.update(effect_gap=gap_fx, effect_gap_at=at_fx)
     t, d = me.steps(mk, kind == "long")
     r.update(biggest_step=float(np.abs(d).max()), biggest_step_at=float(t[np.abs(d).argmax()]), pause_rise=me.pause_rise(mk, talk))
