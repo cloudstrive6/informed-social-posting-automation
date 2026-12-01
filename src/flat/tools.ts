@@ -3,7 +3,7 @@
  * A command's output can hold private text, so it's saved in the piece's private folder and never printed.
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
@@ -38,11 +38,22 @@ async function command(run: Exec, p: Piece, name: string, cmd: string, args: str
 }
 
 const KIT = "src/flat/kit";
-const VOICE_KEYS = /^MODAL_TOKEN_(ID|SECRET)$/;
+/** The voice's cost guard keeps its records in the private store, so nothing goes to Modal without those keys. */
+const VOICE_KEYS = /^(MODAL_TOKEN_(ID|SECRET)|B2_(KEY_ID|APPLICATION_KEY))$/;
 
 export const commands = {
   voice: (run: Exec, p: Piece) => command(run, p, "voice", python(), ["python/flat_voice.py", "--script", p.path("script.json"), "--work", p.path("voice"),
     "--out", p.path("narration.wav"), "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 }),
+  /** The voice's free word check, with no key. Returns the words it can't read, or [] if it can read them all. */
+  words: async (run: Exec, p: Piece, script: string): Promise<string[]> => {
+    const work = p.path("voice/words");
+    rmSync(work, { recursive: true, force: true });
+    const r = await run(python(), ["python/flat_voice.py", "--script", p.path(script), "--work", work, "--text-only"]);
+    if (r.code === 0) return [];
+    if (r.code !== 2 || !existsSync(join(work, "problems.json"))) throw new Skip(`the voice's word check failed (exit ${r.code})`);
+    const list = loadJson<{ problem: string; word: string }[]>(join(work, "problems.json"));
+    return [`the voice can't read: ${list.slice(0, 20).map(x => `${x.word} (${x.problem})`).join(", ")}`];
+  },
   /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
   validate: async (run: Exec, p: Piece, shots: string): Promise<string> => {
     const r = await run(NODE, [`${KIT}/validate.mjs`, p.path("script.json"), p.path("timing.json"), p.path(shots)]);
@@ -51,7 +62,7 @@ export const commands = {
   },
   render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
     "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4"], { minutes: 200 }),
-  /** --script is the one addition to the contract: it gives the mix each scene's tone. */
+  /** The mixer also needs --script, for each scene's care value. */
   mix: (run: Exec, p: Piece, mood: string) => command(run, p, "mix", python(), ["python/flat_mix.py", "--narration", p.path("narration.wav"), "--timing", p.path("timing.json"),
     "--hits", p.path("hits.json"), "--script", p.path("script.json"), "--kind", p.state.kind, "--mood", mood, "--out", p.path("mix.wav"), "--report", p.path("mix.json")], { minutes: 40 }),
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),
@@ -65,15 +76,15 @@ export const commands = {
 };
 
 /**
- * Every report must say it passed, with no problems, and name the SHA-256 of the file it checked. A report with an
- * old or missing hash counts as a failed check.
+ * Every report must say ok, list no problems, and give the SHA-256 of the file it checked. A report with an old or
+ * missing hash counts as a failed check.
  */
-export interface Report { result: string; problems: unknown[]; sha256: string; [k: string]: unknown }
+export interface Report { ok: boolean; problems: unknown[]; sha256: string; [k: string]: unknown }
 export function reportProblems(p: Piece, name: string, file: string): string[] {
   try {
     const r = p.json<Report>(name);
     return [
-      ...(r.result === "PASS" && Array.isArray(r.problems) && r.problems.length === 0 ? [] : [`${name} isn't a clean PASS`]),
+      ...(r.ok === true && Array.isArray(r.problems) && r.problems.length === 0 ? [] : [`${name} isn't clean`]),
       ...(r.sha256 && r.sha256 === p.sha(file) ? [] : [`${name} is for another file`]),
     ];
   } catch { return [`${name} is missing or damaged`]; }
@@ -88,10 +99,12 @@ export interface Supported { catalogue: Catalogue; names: string[]; hash: string
 export function supported(catalogueFile = CATALOGUE, namesFile = NAMES): Supported {
   if (!existsSync(catalogueFile)) throw new Error("the kit's catalogue is missing");
   if (!existsSync(namesFile)) throw new Error("the voice's list of names is missing");
-  const raw = loadJson<{ parts?: { name: string; formats: string[] }[] }>(catalogueFile);
+  // the kit's parts are a map from each part's name to its rules
+  const raw = loadJson<{ parts?: Record<string, { formats: string[] }>; fixedLabels?: unknown; backdrops?: object }>(catalogueFile);
   const names = loadJson<{ names?: string[] }>(namesFile).names;
   const ok = (x: unknown): x is string[] => Array.isArray(x) && x.length > 0 && x.every(s => typeof s === "string" && s !== "");
-  if (!Array.isArray(raw.parts) || !raw.parts.length || !raw.parts.every(x => x && typeof x.name === "string" && ok(x.formats))) throw new Error("the kit's catalogue has an unexpected layout");
+  const parts = Object.entries(raw.parts ?? {}).map(([name, x]) => ({ name, formats: x?.formats }));
+  if (Array.isArray(raw.parts) || !parts.length || !parts.every(x => ok(x.formats)) || !ok(raw.fixedLabels) || Object.keys(raw.backdrops ?? {}).length === 0) throw new Error("the kit's catalogue has an unexpected layout");
   if (!ok(names)) throw new Error("the voice's list of names has an unexpected layout");
-  return { catalogue: { parts: raw.parts, raw }, names, hash: hashOf([fileSha(catalogueFile), fileSha(namesFile)]) };
+  return { catalogue: { parts, raw }, names, hash: hashOf([fileSha(catalogueFile), fileSha(namesFile)]) };
 }

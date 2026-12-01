@@ -54,7 +54,7 @@ export function sourceUrl(raw: unknown): string {
 
 const CLAUDE_KEY = "CLAUDE_CODE_OAUTH_TOKEN";
 const KEYLIKE = /KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|^(B2|AWS|MODAL|YOUTUBE|META|TIKTOK|THREADS|TELEGRAM|POSTFORME|ANTHROPIC|ELEVENLABS)_/i;
-const PLAIN_ENV = ["PATH", "HOME", "LANG", "TZ", "TMPDIR", "TEMP", "TMP", "SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PYTHON", "PLAYWRIGHT_BROWSERS_PATH"];
+const PLAIN_ENV = ["PATH", "HOME", "LANG", "TZ", "TMPDIR", "TEMP", "TMP", "SystemRoot", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PYTHON", "PLAYWRIGHT_BROWSERS_PATH", "FLAT_VOICE_WHISPER", "FLAT_VOICE_WORDS"];
 
 /** Names (never values) of key-like variables this process can see, apart from the allowed ones. */
 export const keysSeen = (env: NodeJS.ProcessEnv, allowed: RegExp): string[] => Object.keys(env).filter(k => env[k] && KEYLIKE.test(k) && !allowed.test(k));

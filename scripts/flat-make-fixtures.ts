@@ -54,7 +54,7 @@ export const topic = {
 };
 topic.pillar = JSON.parse(readFileSync("config/channel.json", "utf8")).youtube.playlists[0].pillar;
 
-const scene = (id: string, text: string, more: object = {}) => ({ id, text, limits: [] as string[], tone: "normal" as Draft["scenes"][number]["tone"], cause: "", corrects: "", ...more });
+const scene = (id: string, text: string, more: object = {}) => ({ id, text, limits: [] as string[], care: "none" as Draft["scenes"][number]["care"], cause: "", corrects: "", ...more });
 export const draft = (): Draft => ({
   title: "Where Does Stored Fat Go?", sentence: topic.sentence, medicines: [], answer_scene: "s2", key_warning: "Forcing extra breathing can make you dizzy.",
   scenes: [
@@ -62,9 +62,9 @@ export const draft = (): Draft => ({
     scene("s2", "Most of its mass leaves as carbon dioxide.", { limits: ["Amounts aren't compared."] }),
     scene("s3", "But how does the carbon reach your lungs?"),
     scene("s4", "Your blood carries the carbon there."),
-    scene("s5", "Then your lungs let it out as you breathe.", { tone: "breathing" }),
-    scene("s6", "Don't force extra breathing to lose fat. Forcing extra breathing can make you dizzy.", { tone: "warning", cause: "Forcing extra breathing can make you dizzy", corrects: "s5" }),
-    scene("s7", ADVICE, { tone: "advice" }),
+    scene("s5", "Then your lungs let it out as you breathe.", { care: "breathing" }),
+    scene("s6", "Don't force extra breathing to lose fat. Forcing extra breathing can make you dizzy.", { care: "warning", cause: "Forcing extra breathing can make you dizzy", corrects: "s5" }),
+    scene("s7", ADVICE, { care: "advice" }),
     scene("s8", "So stored fat can leave as a gas."),
   ],
   settled: [],
@@ -94,9 +94,13 @@ export const postText = (kind: "short" | "long") => {
 };
 
 export const catalogue = {
-  parts: [{ name: "fat-cell", formats: ["9:16", "16:9"], never: "comparisons" }, { name: "lungs", formats: ["9:16", "16:9"] }, { name: "wide-only", formats: ["16:9"] }],
-  backdrops: ["soft-cells"], labels: ["many steps"],
+  parts: {
+    "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] } } },
+    lungs: { formats: ["9:16", "16:9"], props: { label: { type: "text" } } }, "wide-only": { formats: ["16:9"], props: {} },
+  },
+  backdrops: { "soft-cells": { for: "anything" } }, fixedLabels: ["Not to scale"],
 };
+export const parts = Object.entries(catalogue.parts).map(([name, x]) => ({ name, formats: x.formats }));
 export const SOURCE = "https://pubmed.ncbi.nlm.nih.gov/12345";
 const AREAS = ["hook", "payoff"];
 
@@ -163,7 +167,7 @@ export function world(o: { real?: boolean } = {}): World {
     switch (t.name) {
       case "flat-writer": return { ...draft(), settled: i.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
       case "flat-fact-check": return {
-        verdict: "PASS", findings: [], tones: i.scenes.map((s: any) => ({ scene: s.id, tone: s.tone })),
+        verdict: "PASS", findings: [], care: i.scenes.map((s: any) => ({ scene: s.id, care: s.care })),
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "The line was rewritten." })),
         claims: i.lines_to_check.map((l: any) => ({
           ...l, result: l.text.endsWith("?") ? "question" : l.text === ADVICE ? "advice" : "supported",
@@ -261,7 +265,10 @@ export function world(o: { real?: boolean } = {}): World {
       if (to.endsWith("%03d.jpg")) { const first = Number(arg(args, "-start_number")); for (let i = 0; i < 12; i++) writeFileSync(join(dirname(to), `${String(first + i).padStart(3, "0")}.jpg`), JPEG); return ok(); }
       if (to === "-" && args.includes("rawvideo")) {
         const [, width, height] = /crop=(\d+):(\d+)/.exec(arg(args, "-vf"))!;
-        return { code: 0, out: Buffer.alloc(Number(width) * Number(height), planted.has(arg(args, "-i")) ? 200 : 20), err: "" };
+        const out = Buffer.alloc(Number(width) * Number(height), 250);
+        // an uneven picture for the real video, and something else for a control clip
+        if (!planted.has(arg(args, "-i"))) for (let i = 0; i < out.length; i++) out[i] = (i * 7919) % 101;
+        return { code: 0, out, err: "" };
       }
       if (to === "-") return { code: 0, out: Buffer.alloc(0), err: w.measured?.err ?? "Summary:\n I: -14.0 LUFS\n LRA: 5.0 LU\n Peak: -1.6 dBFS\n" };
       mkdirSync(dirname(to), { recursive: true });
@@ -270,10 +277,10 @@ export function world(o: { real?: boolean } = {}): World {
     }
 
     const script = args.find(a => /\.(py|mjs)$/.test(a))!.split(/[\\/]/).pop()!;
-    const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : "voice") : script === "flat_mix.py" ? "mix" : script === "score.py" ? args[2] : script.replace(/\.(py|mjs)$/, "");
+    const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : args.includes("--text-only") ? "words" : "voice") : script === "flat_mix.py" ? "mix" : script === "score.py" ? args[2] : script.replace(/\.(py|mjs)$/, "");
     const n = count(what);
     w.envs[what] = { ...cleanEnv({ ...process.env, MODAL_TOKEN_ID: CANARY.key, B2_KEY_ID: CANARY.key, CLAUDE_CODE_OAUTH_TOKEN: CANARY.key }, opt.keys), ...opt.env };
-    const report = (file: string, sha: string, more: object = {}) => writeFileSync(file, JSON.stringify({ result: "PASS", problems: [], sha256: sha, ...more }));
+    const report = (file: string, sha: string, more: object = {}) => writeFileSync(file, JSON.stringify({ ok: true, problems: [], sha256: sha, ...more }));
     const put = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
     let code: number | void = 0, out = `private output ${CANARY.script}`;
     const ledger = opt.env?.VIRALITY_LEDGER;
@@ -282,18 +289,22 @@ export function world(o: { real?: boolean } = {}): World {
 
     switch (what) {
       case "voice": put(arg(args, "--out"), `narration ${sha256(readFileSync(arg(args, "--script")))}`); put(arg(args, "--timing"), JSON.stringify(timingFor(JSON.parse(readFileSync(arg(args, "--script"), "utf8"))))); break;
-      case "validate": out = ""; break;
+      case "words": case "validate": out = ""; break;
       case "render": {
         const d = p.json<Draft>("draft.json"), t = p.json<any>("timing.json"), l = limits[p.state.kind], to = arg(args, "--out");
         if (w.real) video(to, t.duration, `${l.width}x${l.height}`); else put(to, `silent ${p.sha("shots.json")} ${p.sha("timing.json")}`);
         put(arg(args, "--hits"), JSON.stringify([{ t: t.scenes[0].start + 0.5, kind: "reveal", weight: 0.6 }]));
         const frames = Math.round(t.duration * 60), onscreen = d.scenes.flatMap((s, i) => [
-          { kind: s.tone === "normal" ? "caption" : "line", scene: s.id, text: s.text, start: t.scenes[i].start, end: t.scenes[i].end },
+          { kind: s.care === "none" ? "caption" : "line", scene: s.id, text: s.text, start: t.scenes[i].start, end: t.scenes[i].end },
           ...s.limits.map(text => ({ kind: "limit", scene: s.id, text, start: t.scenes[i].start, end: t.scenes[i].end }))]);
         report(arg(args, "--report"), fileSha(to), { frames, checked_frames: frames, onscreen });
         break;
       }
       case "mix": {
+        // the real mixer's own rules
+        const s = JSON.parse(readFileSync(arg(args, "--script"), "utf8")), folder = dirname(arg(args, "--script"));
+        assert.ok(s.id === folder.split(/[\\/]/).pop() && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dirname(folder).split(/[\\/]/).pop()!), "the mixer needs <date>/<full id>/");
+        assert.ok(s.scenes.every((x: any) => schema.CARE.includes(x.care)));
         const t = p.json<any>("timing.json"), to = arg(args, "--out");
         if (w.real) {
           const r = ffmpegReal("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `anoisesrc=c=pink:r=48000:d=${t.duration}:a=0.5:seed=3`, "-af", "lowpass=f=3000,loudnorm=I=-14:TP=-2:LRA=5", "-ac", "2", "-ar", "48000", "-t", String(t.duration), "-y", to]);
@@ -346,7 +357,7 @@ export function world(o: { real?: boolean } = {}): World {
   w.deps = {
     now: () => NOW, deadline: NOW + 400 * 60_000, limits, agent, exec,
     kit: () => openKit(openedKit, kitHash), ledger: () => [],
-    supported: () => ({ catalogue: { parts: catalogue.parts, raw: catalogue }, names: ["tirzepatide", "Zepbound"], hash: hashOf(catalogue) }),
+    supported: () => ({ catalogue: { parts, raw: catalogue }, names: ["tirzepatide", "Zepbound"], hash: hashOf(catalogue) }),
     posting: { connected: true, preview, problems: () => [], publishCover: async () => { w.sent.push("cover"); }, queue: async item => { w.sent.push("queue"); w.queued.push(structuredClone(item)); return "queued"; } },
   };
   return w;

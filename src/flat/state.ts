@@ -6,7 +6,7 @@
  * Files are written whole and then renamed, so a stopped run never leaves half a file that looks finished.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { slugify } from "../lib/fsx.js";
 import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
@@ -69,17 +69,26 @@ const ID = /^[SL][1-9][0-9]?(-[a-z0-9]+)+$/;
 export class Piece {
   private constructor(readonly dir: string, readonly state: State) {}
 
-  static folder(root: string, date: string, piece: string) {
+  /** The contract's folder, <date>/<full id>/. The other parts also check this name. */
+  static folder(root: string, date: string, id: string) {
+    assertContentDate(date);
+    if (!ID.test(id) || id.length > 48) throw new Error("unsafe full id");
+    return join(root, date, id);
+  }
+
+  /** Every folder that belongs to this piece. There should never be more than one. */
+  static folders(root: string, date: string, piece: string): string[] {
     assertContentDate(date); assertPieceId(piece);
-    return join(root, date, piece);
+    const day = join(root, date);
+    return existsSync(day) ? readdirSync(day).filter(f => ID.test(f) && f.startsWith(`${piece}-`)).map(f => join(day, f)) : [];
   }
 
   static create(root: string, o: { date: string; piece: string; kind: VideoKind; mode: Mode; topic: Topic }): Piece {
-    const dir = Piece.folder(root, o.date, o.piece);
-    if (existsSync(join(dir, "state.json"))) throw new Error("this piece already exists");
+    if (Piece.folders(root, o.date, o.piece).length) throw new Error("this piece already exists");
     if (o.piece[0] !== { short: "S", long: "L" }[o.kind]) throw new Error("the piece's id and kind don't match");
-    const p = new Piece(dir, {
-      v: 1, date: o.date, piece: o.piece, id: `${o.piece}-${slugify(o.topic.topic, 40) || "video"}`, kind: o.kind, mode: o.mode, topic: o.topic,
+    const id = `${o.piece}-${slugify(o.topic.topic, 40) || "video"}`;
+    const p = new Piece(Piece.folder(root, o.date, id), {
+      v: 1, date: o.date, piece: o.piece, id, kind: o.kind, mode: o.mode, topic: o.topic,
       status: "making", steps: {}, starts: {}, total: 0, runs: 0, fixRound: 0, fix: {}, rerun: [], calls: 0, tokens: { in: 0, out: 0 }, updated: "",
     });
     p.save();
@@ -88,13 +97,14 @@ export class Piece {
 
   /** Throws if the state file is missing, damaged or for another piece, so no piece ever restarts with fresh counters. */
   static open(root: string, date: string, piece: string): Piece {
-    const dir = Piece.folder(root, date, piece);
-    const s = loadJson<State>(join(dir, "state.json"));
+    const found = Piece.folders(root, date, piece);
+    if (found.length !== 1) throw new Error("the piece's folder is missing, or there's more than one");
+    const s = loadJson<State>(join(found[0], "state.json"));
     const counts = [s.total, s.runs, s.calls, ...Object.values(s.starts ?? { none: -1 })];
-    if (s.v !== 1 || s.date !== date || s.piece !== piece || !ID.test(s.id) || s.id.split("-")[0] !== piece || s.id.length > 48
+    if (s.v !== 1 || s.date !== date || s.piece !== piece || !ID.test(s.id) || s.id.split("-")[0] !== piece || Piece.folder(root, date, s.id) !== found[0] || s.id.length > 48
       || piece[0] !== { short: "S", long: "L" }[s.kind] || !["real", "test"].includes(s.mode) || ![0, 1].includes(s.fixRound)
       || !s.steps || !s.fix || !Array.isArray(s.rerun) || counts.some(n => !Number.isInteger(n) || n < 0)) throw new Error("the piece's state file is damaged");
-    return new Piece(dir, s);
+    return new Piece(found[0], s);
   }
 
   path(name: string) { return join(this.dir, name); }

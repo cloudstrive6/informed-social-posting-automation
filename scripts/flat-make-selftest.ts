@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ADVICE, base, beginRun, blocked, CANARY, catalogue, disclaimer, draft, fileSha, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, Piece, postText, REPO, root,
+  ADVICE, base, beginRun, blocked, CANARY, catalogue, disclaimer, draft, fileSha, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, parts, Piece, postText, REPO, root,
   runJob, sentences, SOURCE, steps, timingFor, topic, world, type World,
 } from "./flat-make-fixtures.js";
 
@@ -248,9 +248,9 @@ await rules("script", d0, d => words.scriptProblems(d, "short", names, limits), 
   "a late answer": d => { d.answer_scene = "s5"; }, "no answer scene": d => { d.answer_scene = "s99"; },
   "a correction that isn't next": d => { d.scenes[5].corrects = "s4"; }, "a correction of a later line": d => { d.scenes[0].corrects = "s2"; },
   "a warning with no cause": d => { d.scenes[5].cause = ""; }, "a cause that isn't in the text": d => { d.scenes[5].cause = "Holding your breath"; }, "a cause on a normal scene": d => { d.scenes[3].cause = "Your blood"; },
-  "no advice": d => { d.scenes[6] = { ...d.scenes[6], tone: "normal" }; }, "different advice words": d => { d.scenes[6].text = "Ask your doctor if you have questions."; },
+  "no advice": d => { d.scenes[6] = { ...d.scenes[6], care: "none" }; }, "different advice words": d => { d.scenes[6].text = "Ask your doctor if you have questions."; },
   "the advice last": d => { const [a] = d.scenes.splice(6, 1); d.scenes.push(a); d.scenes.forEach((s, i) => { s.id = `s${i + 1}`; }); },
-  "an unfinished ending": d => { d.scenes[7].text = "And when a friend wonders:"; }, "a trailing ending": d => { d.scenes[7].text = "So stored fat can leave as..."; }, "a warning at the end": d => { d.scenes[7].tone = "sensitive"; },
+  "an unfinished ending": d => { d.scenes[7].text = "And when a friend wonders:"; }, "a trailing ending": d => { d.scenes[7].text = "So stored fat can leave as..."; }, "a warning at the end": d => { d.scenes[7].care = "breathing"; },
   "a key warning that isn't in a warning scene": d => { d.key_warning = "This can make you dizzy."; }, "no key warning": d => { d.key_warning = ""; },
   "hidden text": d => { d.scenes[3].text = "Your blood carries​ the carbon there."; }, "right-to-left text": d => { d.title = "Where Does Fat ‮Go?"; },
   "a command in a title": d => { d.title = "Fat $(curl evil.example)"; }, "markup in a script": d => { d.scenes[3].text = "Your <script>blood</script> carries it there."; }, "a link": d => { d.scenes[3].text = "Read more at example.com about this."; },
@@ -268,7 +268,7 @@ await rules("timing", () => timingFor(draft()), t => words.timingProblems(draft(
 });
 
 const factFor = (): any => ({
-  verdict: "PASS", findings: [], settled: [{ finding: "F1", how: "fixed", why: "The line was rewritten." }], tones: draft().scenes.map(s => ({ scene: s.id, tone: s.tone })),
+  verdict: "PASS", findings: [], settled: [{ finding: "F1", how: "fixed", why: "The line was rewritten." }], care: draft().scenes.map(s => ({ scene: s.id, care: s.care })),
   claims: draft().scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({
     scene: s.id, text, result: text.endsWith("?") ? "question" : text === ADVICE ? "advice" : "supported", sources: text.endsWith("?") || text === ADVICE ? [] : [{ title: "A trial", url: SOURCE, supports: "All of it." }],
     against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
@@ -287,23 +287,23 @@ await rules("fact check", factFor, r => { const out = words.factProblems(draft()
   "no search for evidence against it": () => { searches = 0; }, "no record of looking for evidence against it": r => { claim(r).against = "none"; }, "no limits recorded": r => { claim(r).limits = ""; },
   "a line left out": r => { r.claims.pop(); }, "a limit left out": r => { r.claims = r.claims.filter((c: any) => !c.text.startsWith("Amounts")); },
   "a fact hidden as \"no claim\"": r => { claim(r).result = "no_claim"; }, "a fact hidden as a question": r => { claim(r).result = "question"; }, "a fact hidden as advice": r => { claim(r).result = "advice"; },
-  "a claim that isn't in the script": r => { claim(r).text = "Fat leaves as carbon dioxide."; }, "a different tone": r => { r.tones[4].tone = "normal"; }, "a tone left out": r => { r.tones.pop(); },
+  "a claim that isn't in the script": r => { claim(r).text = "Fat leaves as carbon dioxide."; }, "a different care value": r => { r.care[4].care = "none"; }, "a care value left out": r => { r.care.pop(); },
   "an earlier finding with no answer": r => { r.settled = []; }, "an earlier finding still open": r => { r.settled[0].how = "still_open"; }, "two answers to one finding": r => { r.settled.push({ ...r.settled[0], how: "still_open" }); },
 });
 
 const shots0 = (): any => ({ format: "9:16", backdrop: "soft-cells", shots: draft().scenes.map((s, i) => ({ id: `a${i + 1}`, scene: s.id, at: 0, part: "lungs", props: {} as any })) });
-const cat = { parts: catalogue.parts, raw: catalogue };
+const cat = { parts, raw: catalogue };
 await rules("shots", shots0, s => make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), {
   "a part that doesn't exist": s => { s.shots[0].part = "rocket"; }, "a part for the other format": s => { s.shots[0].part = "wide-only"; }, "a made-up backdrop": s => { s.backdrop = "planets"; },
-  "invented words": s => { s.shots[0].props = { label: "Melts fat fast" }; }, "an invented number": s => { s.shots[0].props = { label: "84 percent" }; }, "another scene's words": s => { s.shots[0].props = { label: "Your blood" }; },
+  "invented words": s => { s.shots[0].props = { label: "Melts fat fast" }; }, "an invented number": s => { s.shots[0].props = { label: "84 percent" }; }, "words from the catalogue's notes": s => { s.shots[0].props = { label: "for comparisons" }; }, "part of a word": s => { s.shots[0].props = { label: "your bod" }; }, "another scene's words": s => { s.shots[0].props = { label: "Your blood" }; },
   "invented words deeper down": s => { s.shots[0].props = { many: [{ many: "proven" }] }; }, "an invented prop name": s => { s.shots[0].props = { drawing_code: "soft-cells" }; },
   "a scene with no shot": s => { s.shots.splice(3, 1); }, "a scene that doesn't exist": s => { s.shots[0].scene = "s99"; }, "a word that doesn't exist": s => { s.shots[1].at = 50; }, "out of order": s => { s.shots.reverse(); },
   "a repeated id": s => { s.shots[1].id = "a1"; }, "an unsafe id": s => { s.shots[1].id = "a;id"; },
 });
 await test("shots: catalogue words and this scene's own words are allowed", () => {
-  const s = shots0(); s.shots[3].props = { name: "Your blood" };
+  const s = shots0(); s.shots[3].props = { label: "Your blood" };
   assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), []);
-  s.shots[0].props = { formats: "many steps" };
+  s.shots[0].props = { label: "Not to scale", size: "close" };
   assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), []);
 });
 
@@ -355,7 +355,7 @@ const screen = (): any[] => draft().scenes.flatMap((s, i) => { const t = timingF
 await rules("captions", () => ({ list: screen() as any }), x => make.onScreenProblems(x.list, draft(), timingFor(draft())), {
   "a changed word": x => { x.list[0].text = x.list[0].text.replace("burns", "melts"); }, "a missing caption": x => { x.list.shift(); }, "a missing limit": x => { x.list = x.list.filter((y: any) => y.kind !== "limit"); }, "a late caption": x => { x.list[0].start += 9; x.list[0].end += 9; }, "no list": x => { x.list = undefined; }, "an empty list": x => { x.list = []; },
 });
-for (const i of [4, 5, 6]) await test(`hits: none in a ${draft().scenes[i].tone} scene`, () => {
+for (const i of [4, 5, 6]) await test(`hits: none in a ${draft().scenes[i].care} scene`, () => {
   const t = timingFor(draft());
   assert.notDeepEqual(make.hitProblems([{ t: t.scenes[i].start + 0.1 }], draft(), t), []);
   assert.deepEqual(make.hitProblems([{ t: t.scenes[0].start + 0.1 }], draft(), t), []);
@@ -365,7 +365,7 @@ await test("kit and voice lists: a missing or odd list stops everything", () => 
   const c = join(base, "c.json"), n = join(base, "n.json"), save = (a: unknown, b: unknown) => { writeFileSync(c, JSON.stringify(a)); writeFileSync(n, JSON.stringify(b)); };
   save(catalogue, { names });
   assert.deepEqual(tools.supported(c, n).names, names);
-  for (const [a, b] of [[{}, { names }], [{ parts: [] }, { names }], [{ parts: [{ name: "x" }] }, { names }], [catalogue, {}], [catalogue, { names: [] }], [catalogue, { names: [1] }]]) { save(a, b); assert.throws(() => tools.supported(c, n)); }
+  for (const [a, b] of [[{}, { names }], [{ ...catalogue, parts: {} }, { names }], [{ ...catalogue, parts: [] }, { names }], [{ ...catalogue, parts: { x: {} } }, { names }], [{ ...catalogue, fixedLabels: [] }, { names }], [{ ...catalogue, backdrops: {} }, { names }], [catalogue, {}], [catalogue, { names: [] }], [catalogue, { names: [1] }]]) { save(a, b); assert.throws(() => tools.supported(c, n)); }
   assert.throws(() => tools.supported(join(base, "none"), n)); assert.throws(() => tools.supported(c, join(base, "none")));
 });
 
@@ -383,6 +383,18 @@ await blocks("a fact check that ignores earlier findings", w => {
   w.answer["flat-fact-check"] = (o, _t, n) => { if (n === 0) { o.verdict = "REVISE"; o.findings = [{ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." }]; } else o.settled = []; };
 }, /F1 has no single answer/);
 await blocks("a writer that ignores the word limits", w => { w.answer["flat-writer"] = o => { o.scenes[2].text = `${"word ".repeat(35).trim()}.`; }; }, /more than 34 words/, w => assert.equal(w.counts["flat-fact-check"], undefined));
+await blocks("words the voice can't read, before any fact check", w => {
+  w.tool.words = (_p, args) => { const dir = args[args.indexOf("--work") + 1]; mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "problems.json"), '[{"problem":"unknown word","word":"zzyx"}]'); return 2; };
+}, /can't read: zzyx/, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [3, undefined, undefined]));
+await blocks("a voice word check that can't run", w => { w.tool.words = () => 1; }, /word check failed/);
+await test("folders: each piece uses the contract's <date>/<full id>/ folder, and a second one for the same piece is refused", () => {
+  const { p, dir } = newPiece(world());
+  assert.equal(p.dir, join(dir, p.state.date, p.state.id));
+  assert.throws(() => Piece.create(dir, { ...p.state, topic: { ...topic, topic: "Something else entirely" } }), /already exists/);
+  mkdirSync(join(dir, p.state.date, "S1-another"));
+  assert.throws(() => Piece.open(dir, p.state.date, "S1"), /more than one/);
+  for (const id of ["S1", "S1-../x", "S1-X", "C1-x", `S1-${"a".repeat(60)}`]) assert.throws(() => Piece.folder(dir, p.state.date, id), /unsafe full id/);
+});
 await blocks("a writer that doesn't answer a finding", w => {
   w.answer["flat-fact-check"] = first(unsupported);
   w.answer["flat-writer"] = (o, _t, n) => { if (n > 0) o.settled = []; };
@@ -414,8 +426,8 @@ await blocks("a hit in the warning", w => { w.tool.render = p => { const t = p.j
 
 const edit = (file: string, fn: (x: any) => void) => (p: PieceT) => { const x = p.json<any>(file); fn(x); p.write(file, x); };
 for (const [tool, file] of [["render", "kit.json"], ["mix", "mix.json"], ["finish", "finish.json"], ["cover", "cover.json"], ["hear", "heard.json"]]) {
-  await blocks(`${file} isn't a PASS`, w => { w.tool[tool] = edit(file, x => { x.result = "FAIL"; }); }, /isn't a clean PASS/);
-  await blocks(`${file} says PASS but lists a problem`, w => { w.tool[tool] = edit(file, x => { x.problems = ["x"]; }); }, /isn't a clean PASS/);
+  await blocks(`${file} isn't ok`, w => { w.tool[tool] = edit(file, x => { x.ok = false; }); }, /isn't clean/);
+  await blocks(`${file} says PASS but lists a problem`, w => { w.tool[tool] = edit(file, x => { x.problems = ["x"]; }); }, /isn't clean/);
   await blocks(`${file} is for another file`, w => { w.tool[tool] = edit(file, x => { x.sha256 = "0".repeat(64); }); }, /another file/);
   await blocks(`${file} has no hash`, w => { w.tool[tool] = edit(file, x => { delete x.sha256; }); }, /another file/);
 }
@@ -599,7 +611,7 @@ const EXTERNAL: Record<string, string> = {
 };
 for (const step of steps.map(s => s.name)) {
   await test(`continues after a lost runner during ${step}`, async () => {
-    const w = world(), { p } = newPiece(w), copyRoot = join(base, `lost-${step}`), copyDir = join(copyRoot, p.state.date, p.state.piece);
+    const w = world(), { p } = newPiece(w), copyRoot = join(base, `lost-${step}`), copyDir = join(copyRoot, p.state.date, p.state.id);
     const snap = () => { if (!existsSync(copyDir)) cpSync(p.dir, copyDir, { recursive: true }); };
     const [name, at] = (EXTERNAL[step] ?? "").split("#");
     if (step === "gate") { await runJob(w, "trust"); snap(); }
@@ -671,7 +683,7 @@ await test("state: a damaged state file stops the piece, and never resets its co
   const { p, dir } = newPiece(world()), good = readFileSync(p.path("state.json"), "utf8");
   const open = () => Piece.open(dir, p.state.date, p.state.piece);
   open();
-  for (const bad of ["", "{", "{}", good.replace('"fixRound": 0', '"fixRound": -1'), good.replace('"total": 0', '"total": null'), good.replace(p.state.id, "S1-../../x"), good.replace('"mode": "real"', '"mode": "Real"'), good.replace('"piece": "S1"', '"piece": "S2"')]) {
+  for (const bad of ["", "{", "{}", good.replace(`"id": "${p.state.id}"`, '"id": "S1-another"'), good.replace('"fixRound": 0', '"fixRound": -1'), good.replace('"total": 0', '"total": null'), good.replace(p.state.id, "S1-../../x"), good.replace('"mode": "real"', '"mode": "Real"'), good.replace('"piece": "S1"', '"piece": "S2"')]) {
     assert.notEqual(bad, good); writeFileSync(p.path("state.json"), bad); assert.throws(open, Error, bad.slice(0, 40));
   }
   rmSync(p.path("state.json")); assert.throws(open);
@@ -834,10 +846,12 @@ await test("finalize: no code uses the old finalizer, the Editor-in-Chief or a p
 const newStore = () => { const dir = join(base, "stores", String(Math.random()).slice(2)); return { dir, s: store.folderStore(dir) }; };
 await test("store: a saved piece comes back the same, and only the newest complete save counts", async () => {
   const { s, dir } = newStore(), { p } = copyReady(), back = join(base, "back");
+  p.write("silent.mp4.work-0a1b/frame.json", {}); p.write("voice/words/x.json", {});
   await store.savePiece(s, p, "1-1", 1000);
+  const listed = Object.keys(JSON.parse((await s.get((await s.list("pieces/"))[0]))!.toString()).files);
+  assert.ok(listed.includes("state.json") && !listed.some(f => /^(look|voice)|work-/.test(f)), "raw frames, checker pictures and voice work aren't saved");
   p.state.tokens.in = 777; p.save();
   await store.savePiece(s, p, "1-2", 2000);
-  assert.ok(!(await s.list("pieces/")).some(k => k.includes("look")), "checker pictures aren't saved");
   // a save that stopped before its list went up
   await s.put("blobs/unfinished", Buffer.from("x"));
   assert.equal(await store.restorePiece(s, back, "real", p.state.date, p.state.piece), true);
@@ -975,7 +989,7 @@ await test("workflow: each step gets only its own keys, with no agent text in an
   const B2 = ["B2_APPLICATION_KEY", "B2_KEY_ID"], seen: Record<string, number> = {};
   for (const s of parts) {
     const cmd = /cli\.ts ([a-z-]+(?: [a-z]+)?)/.exec(s.replace(/\n.*(?=\n)/g, m => m))?.[1];
-    const want = cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN"] : cmd === "run voice" ? ["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"] : cmd === "run local" ? []
+    const want = cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN"] : cmd === "run voice" ? [...B2, "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"] : cmd === "run local" ? []
       : cmd === "finish" ? [...B2, "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] : B2;
     assert.deepEqual(keys(s.split(/\n {2}[a-z]+:\n/)[0].split(/\n\n {2}#/)[0]), want, cmd ?? s.slice(0, 60));
     if (cmd) seen[cmd] = (seen[cmd] ?? 0) + 1;
@@ -1008,10 +1022,11 @@ await test("workflow: least permissions, time limits and cleanup, and a manual r
   for (const j of [planJob, makeJob, finishJob]) { assert.match(j, /timeout-minutes: \d+/); assert.match(j, /if: always\(\)\n {8}run: rm -rf "\$RUNNER_TEMP\/flat"/); }
   assert.ok(text.indexOf("cli.ts finish") > text.indexOf("\n  finish:"), "only the last job finalizes");
 });
-await test("keys: only the voice command gets Modal's keys, and no command gets any other", async () => {
+await test("keys: only the voice command gets keys, just Modal's and the store's, and no command gets the Claude login", async () => {
   const { w } = ready;
   assert.deepEqual(Object.entries(w.envs).filter(([, e]) => Object.values(e).includes(CANARY.key)).map(([k]) => k), ["voice"]);
-  assert.ok(Object.values(w.envs).every(e => !e.B2_KEY_ID && !e.CLAUDE_CODE_OAUTH_TOKEN));
+  assert.ok(w.envs.words && Object.values(w.envs).every(e => !e.CLAUDE_CODE_OAUTH_TOKEN));
+  assert.deepEqual(Object.keys(w.envs.voice).filter(k => w.envs.voice[k] === CANARY.key).sort(), ["B2_KEY_ID", "MODAL_TOKEN_ID"]);
   const env = agents.cleanEnv({ PATH: "p", B2_KEY_ID: "x", GH_TOKEN: "y", MODAL_TOKEN_ID: "z", NODE_OPTIONS: "--import evil" }, /^MODAL_TOKEN_(ID|SECRET)$/);
   assert.deepEqual(env, { PATH: "p", MODAL_TOKEN_ID: "z" });
   const r = await tools.exec(process.execPath, ["-e", "process.stdout.write(JSON.stringify([process.argv.slice(1), Object.keys(process.env).filter(k => /KEY|TOKEN/.test(k))]))", "$(id); rm -rf / `x`"]);
@@ -1035,12 +1050,11 @@ if (!process.argv.includes("--fast")) {
   mkdirSync(dir);
   const ff = async (...args: string[]) => { const r = await tools.exec("ffmpeg", ["-v", "error", "-y", ...args]); assert.equal(r.code, 0, r.err); };
   const clip = join(dir, "clip.mp4");
-  await ff("-f", "lavfi", "-i", `testsrc2=s=${size.width}x${size.height}:r=60:d=12`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", clip);
-  for (const [i, kind] of faults.FAULT_KINDS.entries()) await test(`planted fault "${kind}": it can be seen, and the file doesn't give it away`, async () => {
-    let n = 0;
+  await ff("-f", "lavfi", "-i", `testsrc2=s=${size.width}x${size.height}:r=60:d=12,rotate=PI/5`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", clip);
+  for (const kind of faults.FAULT_KINDS) await test(`planted fault "${kind}": it can be seen, and the file doesn't give it away`, async () => {
     const file = join(dir, `${kind}.mp4`);
-    // force this kind first in every attempt (each one draws 14 numbers), and leave the rest random
-    const planted = await faults.makeControl({ run: tools.exec, video: clip, kind: "short", start: 3, length: 6, file, limits: LIMITS, random: (a, b) => (n++ % 14 === 0 ? i : a + Math.floor(Math.random() * Math.max(1, b - a))) });
+    const planted = await faults.makeControl({ run: tools.exec, video: clip, kind: "short", start: 3, length: 6, file, limits: LIMITS, first: kind });
+    assert.equal(planted[0].kind, kind);
     assert.equal(planted.length, 2);
     assert.notEqual(planted[0].kind, planted[1].kind);
     assert.ok(planted.every(f => f.x >= 0 && f.y >= 0 && f.x + f.w <= size.width && f.y + f.h <= size.height && f.start >= 0 && f.end <= 6.001));
@@ -1052,15 +1066,6 @@ if (!process.argv.includes("--fast")) {
     const raw = readFileSync(file).toString("latin1");
     for (const word of ["drawbox", "overlay", "between(", "enable=", "planted", "mirror", "upside_down", "shifted", "copied"]) assert.ok(!raw.includes(word), `the file contains ${word}`);
   });
-  await test("planted faults: the first kind can be chosen, so the test above really covers every kind", async () => {
-    for (const [i, kind] of faults.FAULT_KINDS.entries()) {
-      let seen = "";
-      const run: any = async (_c: string, args: string[]) => { seen ||= args.join(" "); return { code: 1, out: Buffer.alloc(0), err: "" }; };
-      let n = 0;
-      await assert.rejects(faults.makeControl({ run, video: clip, kind: "short", start: 0, length: 6, file: join(dir, "x.mp4"), limits: LIMITS, random: a => (n++ === 0 ? i : a) }));
-      assert.ok(seen.includes({ block: "drawbox", hole: "0x050508", mirror: "hflip", upside_down: "vflip", shifted: "overlay", copied: "overlay" }[kind]), kind);
-    }
-  });
   await test("planted faults: they're different every time", async () => {
     const all = [];
     for (let i = 0; i < 4; i++) all.push(JSON.stringify(await faults.makeControl({ run: tools.exec, video: clip, kind: "short", start: 3, length: 6, file: join(dir, `r${i}.mp4`), limits: LIMITS })));
@@ -1069,7 +1074,11 @@ if (!process.argv.includes("--fast")) {
   await test("planted faults: if none would show, the check can't run", async () => {
     const plain = join(dir, "plain.mp4");
     await ff("-f", "lavfi", "-i", "color=c=0x050508:s=1080x1920:r=60:d=6", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", plain);
-    await assert.rejects(faults.makeControl({ run: tools.exec, video: plain, kind: "short", start: 0, length: 6, file: join(dir, "p.mp4"), limits: LIMITS, random: (a) => a + 1 }), /would show/);
+    await assert.rejects(faults.makeControl({ run: tools.exec, video: plain, kind: "short", start: 0, length: 6, file: join(dir, "p.mp4"), limits: LIMITS, first: "mirror" }), /would show/);
+    // a mostly plain picture with one detailed part, like real flat artwork: it must work every time
+    const art = join(dir, "art.mp4");
+    await ff("-f", "lavfi", "-i", "color=c=0x101830:s=1080x1920:r=60:d=6", "-f", "lavfi", "-i", "testsrc2=s=420x420:r=60:d=6", "-filter_complex", "[0][1]overlay=330:700", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", art);
+    for (let i = 0; i < 5; i++) assert.equal((await faults.makeControl({ run: tools.exec, video: art, kind: "short", start: 0, length: 6, file: join(dir, "a.mp4"), limits: LIMITS })).length, 2);
   });
   const p1: any = { start: 1, end: 2.4, x: 100, y: 300, w: 250, h: 250 }, p2: any = { start: 3.5, end: 4.9, x: 600, y: 1200, w: 250, h: 250 };
   const f = (p: any, more: object = {}) => ({ ...p, severity: "must", what: "x", fix: "x", ...more });

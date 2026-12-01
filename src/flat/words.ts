@@ -13,7 +13,7 @@ import { ADVICE, type Limits, type VideoKind } from "./settings.js";
 export const words = (s: string) => s.split(/\s+/).filter(Boolean);
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 /** Letters and digits only, so wording can be compared without punctuation or capitals. */
-const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // ---------- text that's safe to use anywhere ----------
 
@@ -94,6 +94,7 @@ export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogu
 
 // ---------- script ----------
 
+const isWarning = (s: Scene) => s.care === "warning" || s.care === "urgent";
 export const sentences = (s: string) => flat(s).split(/(?<=[.!?:])\s+(?=[A-Z0-9"'])/).map(flat).filter(Boolean);
 
 export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Limits): string[] {
@@ -114,26 +115,26 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
     need(s.text === flat(s.text), `${s.id} has extra spaces`);
     need(/[.!?]$/.test(s.text), `${s.id} doesn't end as a complete line`);
     for (const t of [s.text, ...s.limits]) out.push(...plainProblems(s.id, t), ...neverProblems(s.id, t), ...nameProblems(s.id, t, names, d.medicines));
-    need((s.tone === "warning") === (s.cause !== ""), `${s.id}: a warning needs its cause, and nothing else may have one`);
+    need(isWarning(s) === (s.cause !== ""), `${s.id}: a warning needs its cause, and nothing else may have one`);
     need(!s.cause || (flat(s.text).includes(s.cause) && words(s.cause).length >= 2), `${s.id}: the warning must name its whole cause, word for word`);
     need(!s.corrects || (i > 0 && s.corrects === d.scenes[i - 1].id), `${s.id}: a correction must come straight after the line it corrects`);
   }
 
   const answer = at(d.answer_scene);
   need(answer >= 0 && d.scenes.slice(0, answer + 1).reduce((n, s) => n + words(s.text).length, 0) <= l.answerWords, `the answer must come within the first ${l.answerWords} words`);
-  const advice = d.scenes.filter(s => s.tone === "advice");
+  const advice = d.scenes.filter(s => s.care === "advice");
   need(advice.length === 1 && advice[0].text.includes(ADVICE), `exactly one advice scene must say "${ADVICE}"`);
   need(advice.length === 1 && at(advice[0].id) < d.scenes.length - 1, "the advice must come before the last useful line");
   const last = d.scenes.at(-1);
-  need(!!last && /[a-z0-9)"'][.!?]$/i.test(last.text) && last.tone === "normal", "the last scene must be a complete, useful line");
-  const warnings = d.scenes.filter(s => s.tone === "warning");
+  need(!!last && /[a-z0-9)"'][.!?]$/i.test(last.text) && last.care === "none", "the last scene must be a complete, useful line");
+  const warnings = d.scenes.filter(isWarning);
   need((warnings.length > 0) === (d.key_warning !== ""), "a script with a warning needs its key warning, and other scripts mustn't have one");
   need(!d.key_warning || warnings.some(s => s.text.includes(d.key_warning)), "the key warning must be word for word from a warning scene");
   return [...new Set(out)];
 }
 
-/** The contract's script file, plus each scene's tone (the one added field). */
-export const scriptFile = (id: string, kind: VideoKind, d: Draft) => ({ id, kind, scenes: d.scenes.map(s => ({ id: s.id, text: s.text, limits: s.limits, tone: s.tone })) });
+/** The contract's script file, plus each scene's care value (the one added field, which the music mixer requires). */
+export const scriptFile = (id: string, kind: VideoKind, d: Draft) => ({ id, kind, scenes: d.scenes.map(s => ({ id: s.id, text: s.text, limits: s.limits, care: s.care })) });
 export type ScriptFile = ReturnType<typeof scriptFile>;
 
 // ---------- fact check ----------
@@ -156,8 +157,8 @@ export function factProblems(d: Draft, r: FactResult, opened: string[], searches
   for (const s of d.scenes) {
     const mine = r.claims.filter(c => c.scene === s.id).map(c => flat(c.text));
     for (const line of [...sentences(s.text), ...s.limits.map(flat)]) if (!mine.includes(line)) out.push(`a line in ${s.id} wasn't checked`);
-    const tone = r.tones.filter(t => t.scene === s.id);
-    if (tone.length !== 1 || tone[0].tone !== s.tone) out.push(`${s.id}: the checker doesn't agree that its tone is ${s.tone}`);
+    const care = r.care.filter(t => t.scene === s.id);
+    if (care.length !== 1 || care[0].care !== s.care) out.push(`${s.id}: the checker doesn't agree that its care value is ${s.care}`);
   }
   for (const c of r.claims) out.push(...claimProblems(d.scenes, c, opened));
   if (r.claims.some(c => FACTUAL.includes(c.result)) && searches < 1) out.push("it didn't search for evidence against the claims");

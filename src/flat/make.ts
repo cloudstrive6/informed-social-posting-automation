@@ -16,7 +16,7 @@ import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./s
 import type { Kit } from "./store.js";
 import { commands, python, reportProblems, type Exec, type Supported } from "./tools.js";
 import {
-  disclaimer, factProblems, plainProblems, postProblems, scriptFile, scriptProblems, sentences, timingProblems, type Catalogue, type Timing,
+  bare, disclaimer, factProblems, plainProblems, postProblems, scriptFile, scriptProblems, sentences, timingProblems, type Catalogue, type Timing,
 } from "./words.js";
 
 export interface Deps extends RunDeps {
@@ -29,15 +29,17 @@ export type FlatStep = Step<Deps>;
 
 /**
  * Ask an agent, check its answer with fixed code, and give it the problems to fix, at most `fixes` times. Every answer is
- * saved first, so a stopped run doesn't get extra tries.
+ * saved first, so a stopped run doesn't get extra tries. `then` runs only if `check` finds nothing.
  */
-async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task, check: (t: T) => string[] | Promise<string[]>): Promise<T> {
+async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task,
+  check: (t: T) => string[] | Promise<string[]>, then?: (t: T) => Promise<string[]>): Promise<T> {
   let last: T | undefined, problems: string[] = [];
   for (let n = 0; n <= fixes; n++) {
     const file = `${dir}/try-${n}.json`;
     if (!p.has(file)) p.write(file, (await d.agent<T>(task(last, problems))).out);
     last = p.json<T>(file);
     problems = await check(last);
+    if (!problems.length && then) problems = await then(last);
     if (!problems.length) return last;
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
@@ -89,7 +91,10 @@ async function script(p: Piece, d: Deps) {
     }), x => [
       ...scriptProblems(x, kind, names, L),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
-    ]);
+    ], x => {
+      p.write("script-try.json", scriptFile(p.state.id, kind, x));
+      return commands.words(d.exec, p, "script-try.json");
+    });
 
     const file = `${dir}/fact-${round}.json`, current = draft;
     if (!p.has(file)) {
@@ -127,12 +132,17 @@ export function shotTimes(s: Shots, t: Timing): { id: string; scene: string; sta
   return s.shots.map((x, i) => ({ id: x.id, scene: x.scene, start: starts[i], end: starts[i + 1] ?? t.duration }));
 }
 
+/** What a prop may say without using the scene's words: the catalogue's names, its choices for props, and its fixed labels. */
+function catalogueWords(raw: any): Set<string> {
+  const names = (v: unknown): string[] => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(Array.isArray(v) ? [] : [k]), ...names(x)]) : []);
+  return new Set([...names(raw), ...stringsIn(Object.values(raw.parts ?? {}).map((x: any) => x?.props)), ...stringsIn(raw.fixedLabels)]);
+}
 const stringsIn = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(Array.isArray(v) ? [] : [k]), ...stringsIn(x)]) : []);
 
 /** The planner can only choose: every text it uses must be in the catalogue, or word for word from its own scene. */
 export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue, format: string): string[] {
-  const out: string[] = [], known = new Set(stringsIn(catalogue.raw));
-  if (!known.has(s.backdrop)) out.push("the backdrop isn't in the catalogue");
+  const out: string[] = [], known = catalogueWords(catalogue.raw);
+  if (!Object.hasOwn((catalogue.raw as { backdrops?: object }).backdrops ?? {}, s.backdrop)) out.push("the backdrop isn't in the catalogue");
   if (new Set(s.shots.map(x => x.id)).size !== s.shots.length || s.shots.some(x => !/^[a-z][a-z0-9]{0,11}$/.test(x.id))) out.push("shot ids must be different, short and lower case");
   for (const x of s.shots) {
     const scene = d.scenes.find(c => c.id === x.scene), part = catalogue.parts.find(c => c.name === x.part);
@@ -140,7 +150,7 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
     if (!part?.formats.includes(format)) out.push(`shot ${x.id}: the catalogue doesn't have this part for ${format}`);
     for (const text of stringsIn(x.props)) {
       if (known.has(text)) continue;
-      if (plainProblems("", text).length || !text.trim() || ![scene.text, ...scene.limits].some(line => line.includes(text))) out.push(`shot ${x.id}: "props" has text that isn't in the catalogue or this scene`);
+      if (plainProblems("", text).length || !text.trim() || ![scene.text, ...scene.limits].some(line => ` ${bare(line)} `.includes(` ${bare(text)} `))) out.push(`shot ${x.id}: "props" has text that isn't in the catalogue or this scene`);
     }
   }
   const times = shotTimes(s, t);
@@ -203,7 +213,6 @@ async function post(p: Piece, d: Deps) {
 // ---------- render, mix and technical check ----------
 
 export interface OnScreen { kind: "caption" | "line" | "label" | "limit"; scene: string; text: string; start: number; end: number }
-const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Every spoken word must be on screen as a caption or a large line, near its own scene, and every limit must be there. */
 export function onScreenProblems(all: unknown, draft: Draft, t: Timing): string[] {
@@ -211,17 +220,17 @@ export function onScreenProblems(all: unknown, draft: Draft, t: Timing): string[
   const out: string[] = [], list = all as OnScreen[];
   for (const [i, s] of draft.scenes.entries()) {
     const mine = list.filter(x => x.scene === s.id), said = mine.filter(x => x.kind === "caption" || x.kind === "line");
-    if (plain(said.map(x => x.text).join(" ")) !== plain(s.text)) out.push(`${s.id}: the captions don't match the script`);
+    if (bare(said.map(x => x.text).join(" ")) !== bare(s.text)) out.push(`${s.id}: the captions don't match the script`);
     if (said.some(x => x.start < t.scenes[i].start - 0.5 || x.start > t.scenes[i].end)) out.push(`${s.id}: a caption is at the wrong time`);
-    for (const limit of s.limits) if (!mine.some(x => x.kind === "limit" && plain(x.text) === plain(limit))) out.push(`${s.id}: a limit isn't on screen`);
+    for (const limit of s.limits) if (!mine.some(x => x.kind === "limit" && bare(x.text) === bare(limit))) out.push(`${s.id}: a limit isn't on screen`);
   }
   return out;
 }
 
-/** Scenes that aren't "normal" have no hits, so music and effects stay calm there. */
+/** Only scenes with a care value of "none" have hits, so music and effects stay calm there. */
 export function hitProblems(hits: unknown, draft: Draft, t: Timing): string[] {
   if (!Array.isArray(hits) || hits.some(h => !(h?.t >= 0 && h.t <= t.duration))) return ["hits.json is damaged"];
-  return draft.scenes.flatMap((s, i) => (s.tone !== "normal" && hits.some(h => h.t >= t.scenes[i].start && h.t <= t.scenes[i].end) ? [`${s.id}: a ${s.tone} scene has a hit`] : []));
+  return draft.scenes.flatMap((s, i) => (s.care !== "none" && hits.some(h => h.t >= t.scenes[i].start && h.t <= t.scenes[i].end) ? [`${s.id}: a ${s.care} scene has a hit`] : []));
 }
 
 export interface Technical {

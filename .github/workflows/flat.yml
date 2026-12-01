@@ -123,11 +123,13 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Voice (Modal keys)
+      - name: Voice (Modal keys, and the private store for its cost guard)
         run: npx tsx src/flat/cli.ts run voice
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Save (private store keys)
         run: npx tsx src/flat/cli.ts save
         env:
@@ -156,11 +158,13 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Fix round, voice (Modal keys)
+      - name: Fix round, voice (Modal keys, and the private store for its cost guard)
         run: npx tsx src/flat/cli.ts run voice
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Fix round, shots and post text (Claude login only)
         run: npx tsx src/flat/cli.ts run claude
         env:

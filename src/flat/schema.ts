@@ -74,12 +74,12 @@ export const topicCheckSchema = obj({
 
 // ---------- script ----------
 
-/** Music and the kit read this instead of guessing from the words: only "normal" scenes may have hits or effects. */
-export const TONES = ["normal", "sensitive", "breathing", "warning", "advice"] as const;
-export type Tone = (typeof TONES)[number];
+/** The music mixer reads this instead of guessing from the words (CARE in python/flat_mix.py). Only "none" scenes have hits. */
+export const CARE = ["none", "warning", "advice", "urgent", "breathing"] as const;
+export type Care = (typeof CARE)[number];
 export interface Scene {
-  id: string; text: string; limits: string[]; tone: Tone;
-  /** the whole cause a warning names, word for word from its text, or "" */
+  id: string; text: string; limits: string[]; care: Care;
+  /** the whole cause a warning or urgent scene names, word for word from its text, or "" */
   cause: string;
   /** the scene this one corrects, or "" */
   corrects: string;
@@ -88,7 +88,7 @@ export interface Draft {
   title: string; sentence: string; medicines: string[];
   /** the scene that ends the first answer */
   answer_scene: string;
-  /** the safety line every post puts near its start, word for word from a warning scene, or "" if there's no warning */
+  /** the safety line every post puts near its start, word for word from a warning or urgent scene, or "" if there's no warning */
   key_warning: string;
   scenes: Scene[];
   /** one answer for each earlier finding */
@@ -96,7 +96,7 @@ export interface Draft {
 }
 export const draftSchema = obj({
   title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6), answer_scene: text(2, 5), key_warning: str,
-  scenes: list(obj({ id: text(2, 5), text: text(2, 400), limits: list(text(3, 120), 0, 4), tone: oneOf(...TONES), cause: str, corrects: str }), 1, 140),
+  scenes: list(obj({ id: text(2, 5), text: text(2, 400), limits: list(text(3, 120), 0, 4), care: oneOf(...CARE), cause: str, corrects: str }), 1, 140),
   settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
 });
 
@@ -118,7 +118,7 @@ export interface ClaimCheck {
   limits: string; wrong_readings: string;
 }
 export interface FactResult {
-  verdict: "PASS" | "REVISE" | "HOLD"; claims: ClaimCheck[]; tones: { scene: string; tone: Tone }[];
+  verdict: "PASS" | "REVISE" | "HOLD"; claims: ClaimCheck[]; care: { scene: string; care: Care }[];
   findings: Omit<Finding, "id" | "from">[]; settled: Settled[];
 }
 export const factSchema = obj({
@@ -129,7 +129,7 @@ export const factSchema = obj({
     sources: list(obj({ title: text(3, 300), url: text(10, 500), supports: text(5, 800) }), 0, 6),
     against: str, explained: str, limits: str, wrong_readings: str,
   }), 1, 400),
-  tones: list(obj({ scene: text(2, 5), tone: oneOf(...TONES) }), 1, 140),
+  care: list(obj({ scene: text(2, 5), care: oneOf(...CARE) }), 1, 140),
   findings: list(obj({ line: text(2, 400), severity, problem: text(5, 1500), fix: text(3, 1500) }), 0, 60),
   settled,
 });

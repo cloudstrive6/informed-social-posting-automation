@@ -18,8 +18,8 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 - `advice`: only the fixed advice line. `no_claim`: only a few linking words with no fact, such as "Here's how."
 - Put what the evidence can't show in `limits`, such as who was studied, for how long and how strong it was.
 
-## Tones
-In `tones`, give your own answer for every scene. Use `warning` for a warning, `advice` for the advice line, `breathing` for anything about how someone breathes, `sensitive` for side effects, risk, illness, bodies or weight worries, and `normal` for everything else.
+## Care
+In `care`, give your own answer for every scene. Use `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else.
 
 ## Findings
 List every problem in `findings`, with the exact line and a fix that can be pasted in. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood, or stronger than its evidence. `tiny`: harmless wording.

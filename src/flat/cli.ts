@@ -3,7 +3,7 @@
  *
  *   plan-pull, plan-push, pull, save   the private store
  *   plan, run claude                   the Claude login, and nothing else
- *   run voice                          the voice service
+ *   run voice                          Modal, and the private store for the voice's cost guard (no agent runs here)
  *   run local                          no keys
  *   finish                             the private store, GitHub and Telegram (real runs only)
  *   get                                the private store: copies a saved piece to FLAT_DIR so a person can look at it

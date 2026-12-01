@@ -81,8 +81,8 @@ const base = (mode: Mode, date: string, piece: string) => `pieces/${mode}/${date
 const files = (dir: string, at = dir): string[] => readdirSync(at, { withFileTypes: true }).flatMap(f =>
   (f.isDirectory() ? files(dir, join(at, f.name)) : f.isFile() && !f.name.endsWith(".part") ? [relative(dir, join(at, f.name)).replaceAll("\\", "/")] : []));
 
-/** Pictures made for the checkers, and voice takes, aren't saved: they can be made again. */
-const keep = (f: string) => !/^(look|voice)\//.test(f);
+/** Not saved, because they can be made again: checker pictures, the voice's work folder and the kit's raw frames (very large). */
+const keep = (f: string) => !/^(look|voice)\/|\.work-[0-9a-f]+\//.test(f);
 
 /** Save a piece. The list is saved last, so a save only counts when every file in it is there. */
 export async function savePiece(store: Store, p: Piece, run: string, now = Date.now()): Promise<void> {
@@ -99,18 +99,20 @@ export async function savePiece(store: Store, p: Piece, run: string, now = Date.
 
 /** Bring back the newest saved piece, checking every file's hash. False means it was never saved. */
 export async function restorePiece(store: Store, root: string, mode: Mode, date: string, piece: string): Promise<boolean> {
-  const dir = Piece.folder(root, date, piece);
+  const old = Piece.folders(root, date, piece);
   const newest = (await store.list(`${base(mode, date, piece)}/`)).at(-1);
   if (!newest) return false;
   const saved = JSON.parse((await store.get(newest))!.toString("utf8")) as { files: Record<string, string> };
-  const tmp = `${dir}.part`;
+  const tmp = join(root, date, `${piece}.part`);
   rmSync(tmp, { recursive: true, force: true });
   for (const [f, sha] of Object.entries(saved.files)) {
     if (!SAFE_FILE.test(f) || f.includes("..") || !/^[0-9a-f]{64}$/.test(sha)) throw new Error("a saved piece has an unsafe entry");
     if (!(await store.download(`blobs/${sha}`, join(tmp, f))) || fileSha(join(tmp, f)) !== sha) throw new Error("a saved file is missing or damaged");
   }
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dirname(dir), { recursive: true });
+  const state = loadJson<State>(join(tmp, "state.json"));
+  if (state.piece !== piece || state.date !== date) throw new Error("the saved piece is for another id or date");
+  const dir = Piece.folder(root, date, state.id);
+  for (const f of old) rmSync(f, { recursive: true, force: true });
   renameSync(tmp, dir);
   if (Piece.open(root, date, piece).state.mode !== mode) throw new Error("the saved piece is for another mode");
   return true;

@@ -16,13 +16,13 @@ export const clipName = () => randomBytes(4).toString("hex");
 
 export const FAULT_KINDS = ["block", "hole", "mirror", "upside_down", "shifted", "copied"] as const;
 export interface Planted { kind: (typeof FAULT_KINDS)[number]; start: number; end: number; x: number; y: number; w: number; h: number; dx: number; dy: number; colour: string }
-type Random = (min: number, max: number) => number;
+const random = (min: number, max: number) => randomInt(min, Math.max(min + 1, max));
 
 /** How long a fault lasts: long enough to be in the overview and in one full-size frame, for both kinds of video. */
 const LASTS = { short: 1.4, long: 4 } as const;
 const even = (n: number) => Math.round(n / 2) * 2;
 
-function pick(kind: VideoKind, fault: Planted["kind"], at: number, length: number, L: Limits, random: Random): Planted {
+function pick(kind: VideoKind, fault: Planted["kind"], at: number, length: number, L: Limits): Planted {
   const { width: W, height: H } = L[kind];
   const w = even(random(Math.round(W * 0.2), Math.round(W * 0.3))), h = even(random(Math.round(H * 0.1), Math.round(H * 0.16)));
   // keep the region, and where it might be copied or moved to, inside the frame
@@ -58,35 +58,59 @@ export function difference(a: Buffer, b: Buffer) {
 }
 export const shows = (d: { mean: number; share: number }) => d.mean >= 10 && d.share >= 0.15;
 
-export interface ControlOptions { run: Exec; video: string; kind: VideoKind; start: number; length: number; file: string; limits: Limits; random?: Random }
+/** How much a fault would change this grey frame, worked out in memory. The real clip is still measured afterwards. */
+function preview(frame: Buffer, W: number, f: Planted) {
+  const to = changed(f), before = Buffer.alloc(Math.ceil(f.w / 2) * Math.ceil(f.h / 2)), after = Buffer.alloc(before.length);
+  const rgb = parseInt(f.colour, 16), luma = 0.299 * (rgb >> 16) + 0.587 * ((rgb >> 8) & 255) + 0.114 * (rgb & 255);
+  let n = 0;
+  for (let j = 0; j < f.h; j += 2) for (let i = 0; i < f.w; i += 2, n++) {
+    before[n] = frame[(to.y + j) * W + to.x + i];
+    after[n] = f.kind === "block" ? luma : f.kind === "hole" ? 5
+      : frame[(f.y + (f.kind === "upside_down" ? f.h - 1 - j : j)) * W + f.x + (f.kind === "mirror" ? f.w - 1 - i : i)];
+  }
+  return difference(before, after);
+}
+
+export interface ControlOptions {
+  run: Exec; video: string; kind: VideoKind; start: number; length: number; file: string; limits: Limits;
+  /** for the tests: which kind the first fault must be */
+  first?: Planted["kind"];
+}
+
+const shuffled = <T>(list: readonly T[]): T[] => list.map(x => ({ x, k: randomInt(1 << 30) })).sort((a, b) => a.k - b.k).map(y => y.x);
 
 /**
- * Make the control clip and return its answers. If a random place doesn't show (for example, a mirrored part of a
- * plain background), it tries another. If none of them show, it throws, and the picture check counts as failed.
+ * Make the control clip and return its answers: two different kinds of fault at two different times. For each one, it
+ * tries many random places on the real frame, and only uses a place where the fault clearly shows. Then it encodes the
+ * clip and measures both faults in it. If none would show, it throws, and the picture check has no result.
  */
 export async function makeControl(o: ControlOptions): Promise<Planted[]> {
-  const random = o.random ?? ((min, max) => randomInt(min, Math.max(min + 1, max)));
+  const { width: W, height: H } = o.limits[o.kind];
   mkdirSync(dirname(o.file), { recursive: true });
-  const times = fullTimes(o.kind, o.length);
-  for (let attempt = 0; attempt < 15; attempt++) {
-    // two different kinds at two different times
-    const first = random(0, FAULT_KINDS.length), second = (first + random(1, FAULT_KINDS.length)) % FAULT_KINDS.length;
-    const t1 = random(0, times.length), t2 = (t1 + random(1, Math.max(2, times.length))) % times.length;
-    const planted = [pick(o.kind, FAULT_KINDS[first], times[t1], o.length, o.limits, random), pick(o.kind, FAULT_KINDS[second], times[t2], o.length, o.limits, random)];
-    if (times.length > 1 && t1 === t2) continue;
-    const r = await o.run("ffmpeg", ["-hide_banner", "-nostats", "-nostdin", "-ss", o.start.toFixed(3), "-t", o.length.toFixed(3), "-i", o.video, "-an", "-filter_complex",
-      `[0:v]setpts=PTS-STARTPTS,${planted.map(filter).join(",")}[v]`, "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-pix_fmt", "yuv420p",
-      "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-y", o.file], { minutes: 10 });
-    if (r.code !== 0) throw new Error("the control clip couldn't be made");
-    let good = true;
-    for (const f of planted) {
-      const mid = (f.start + f.end) / 2, where = changed(f);
-      good &&= shows(difference(await greyRegion(o.run, o.video, o.start + mid, where), await greyRegion(o.run, o.file, mid, where)));
+  const planted: Planted[] = [];
+  for (const at of shuffled(fullTimes(o.kind, o.length))) {
+    const frame = await greyRegion(o.run, o.video, o.start + at, { x: 0, y: 0, w: W, h: H });
+    const kinds = shuffled(FAULT_KINDS.filter(k => (planted.length ? k !== planted[0].kind : !o.first || k === o.first)));
+    for (let n = 0; n < 600; n++) {
+      const f = pick(o.kind, kinds[n % kinds.length], at, o.length, o.limits), d = preview(frame, W, f);
+      // a little more than the real limit, because encoding softens the picture
+      if (d.mean >= 14 && d.share >= 0.2) { planted.push(f); break; }
     }
-    // the fault must be on screen in at least one full-size frame the checker gets
-    if (good && planted.every(f => times.some(t => t > f.start + 0.05 && t < f.end - 0.05))) return planted.map(f => ({ ...f, ...changed(f) }));
+    if (planted.length === 2) break;
   }
-  throw new Error("no planted faults would show in the control clip");
+  if (planted.length !== 2) throw new Error("no planted faults would show in the control clip");
+
+  const r = await o.run("ffmpeg", ["-hide_banner", "-nostats", "-nostdin", "-ss", o.start.toFixed(3), "-t", o.length.toFixed(3), "-i", o.video, "-an", "-filter_complex",
+    `[0:v]setpts=PTS-STARTPTS,${planted.map(filter).join(",")}[v]`, "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-pix_fmt", "yuv420p",
+    "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-y", o.file], { minutes: 10 });
+  if (r.code !== 0) throw new Error("the control clip couldn't be made");
+  const answers = planted.map(f => ({ ...f, ...changed(f) }));
+  for (const f of answers) {
+    // in the full-size frame the checker gets, not just somewhere in the clip
+    const t = fullTimes(o.kind, o.length).find(x => x > f.start + 0.05 && x < f.end - 0.05);
+    if (t === undefined || !shows(difference(await greyRegion(o.run, o.video, o.start + t, f), await greyRegion(o.run, o.file, t, f)))) throw new Error("a planted fault doesn't show in the control clip");
+  }
+  return answers;
 }
 
 /** A report that covers a large part of the frame or clip proves nothing, so it doesn't count. */

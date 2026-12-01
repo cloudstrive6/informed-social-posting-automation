@@ -81,7 +81,7 @@ const roundDir = (p: Piece, name: CheckName, s: Subject) => `${name}/${hashOf([s
 
 const spoken = (p: Piece) => {
   const t = p.json<Timing>("timing.json");
-  return p.json<Draft>("draft.json").scenes.map((s, i) => ({ scene: s.id, start: t.scenes[i].start, end: t.scenes[i].end, text: s.text, limits: s.limits, tone: s.tone }));
+  return p.json<Draft>("draft.json").scenes.map((s, i) => ({ scene: s.id, start: t.scenes[i].start, end: t.scenes[i].end, text: s.text, limits: s.limits, care: s.care }));
 };
 const changes = (p: Piece) => shotTimes(p.json<Shots>("shots.json"), p.json<Timing>("timing.json")).slice(1).map(x => x.start);
 const bodies = (p: Piece, d: Deps) => Object.fromEntries(Object.entries(d.posting.preview(buildItem(p), p.sha(p.cover))).map(([k, v]) => [k, v.body]));
