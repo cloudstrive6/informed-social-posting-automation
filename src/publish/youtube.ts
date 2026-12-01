@@ -69,12 +69,16 @@ export async function makePublicNow(videoId: string) {
   });
 }
 
-/** Take a scheduled/public video private and cancel its scheduled publish time. */
-export async function makePrivate(videoId: string) {
+/**
+ * Take a scheduled/public video private and cancel its scheduled publish time. The update replaces the whole `status`
+ * part, so a flat-space video (aiLabel) sends its AI label and other settings again, or YouTube would clear them.
+ * (makePublicNow never runs on a flat-space video.)
+ */
+export async function makePrivate(videoId: string, aiLabel = false) {
   const token = await youtubeToken();
   await httpJson<any>("https://www.googleapis.com/youtube/v3/videos?part=status", {
     method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ id: videoId, status: { privacyStatus: "private", selfDeclaredMadeForKids: false } }),
+    body: JSON.stringify({ id: videoId, status: { privacyStatus: "private", selfDeclaredMadeForKids: false, ...(aiLabel ? { embeddable: true, license: "youtube", containsSyntheticMedia: true } : {}) } }),
   });
 }
 
@@ -174,15 +178,37 @@ export async function uploadVideo(v: YtUpload): Promise<string> {
   }
 }
 
+/** flat-space: one upload session, one try, exactly these bytes and settings. A retry could make a second video. */
+export async function uploadOnce(bytes: Buffer, meta: { snippet: object; status: object }): Promise<string> {
+  const token = await youtubeToken();
+  const init = await http("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+    method: "POST", retries: 0,
+    headers: {
+      authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8",
+      "x-upload-content-length": String(bytes.length), "x-upload-content-type": "video/mp4",
+    },
+    body: JSON.stringify(meta),
+  });
+  const location = init.headers.get("location");
+  if (!init.ok || !location) throw new Error(`YouTube init ${init.status}: ${(await init.text()).slice(0, 500)}`);
+  const { id } = await httpJson<{ id?: string }>(location, {
+    method: "PUT", retries: 0, timeoutMs: 60 * 60_000,
+    headers: { authorization: `Bearer ${token}`, "content-type": "video/mp4" },
+    body: bytes as any,
+  });
+  if (!id) throw new Error("YouTube returned no video id");
+  return id;
+}
+
 /** Custom thumbnail (50 units). Channel must be phone-verified for custom thumbnails. */
-export async function setThumbnail(videoId: string, jpg: string) {
+export async function setThumbnail(videoId: string, jpg: string | Buffer) {
   const token = await youtubeToken();
   await httpJson(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${videoId}&uploadType=media`, {
-    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "image/jpeg" }, body: readFileSync(jpg),
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "image/jpeg" }, body: (typeof jpg === "string" ? readFileSync(jpg) : jpg) as any,
   });
 }
 
-function trimTags(tags: string[]): string[] {
+export function trimTags(tags: string[]): string[] {
   const out: string[] = [];
   let len = 0;
   for (const t of tags.map(t => t.replace(/[<>#]/g, "").trim()).filter(Boolean)) {

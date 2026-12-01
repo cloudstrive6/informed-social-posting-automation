@@ -38,13 +38,35 @@ The **Flat vector health explainer** format (every Short and long video this pip
 until they say otherwise. The switch is `paused.formats` in `config/channel.json` (`flat-vector`); planning, replacements,
 the publisher and the watchdog all check it through `src/lib/pause.ts`. Carousels are a different format and keep running
 on Tue and Fri. An empty production day is expected, not a fault. The pause fails
-closed: a Short or long video runs only if its format is in `paused.approvedFormats` (empty now) and not in
+closed: a Short or long video runs only if its format is in `paused.approvedFormats` (only `flat-space` now) and not in
 `paused.formats`; a missing or damaged `paused` block pauses everything, carousels too; and a "carousel"
 may only have image slides and Instagram, TikTok, Threads or Facebook carousel posts. Repairs, remakes and trailers
-check the pause before they change anything. **Never add `flat-space` to
-`approvedFormats`**: the new format gets its own publisher and checks, and this pipeline would post it without them. Only
-the owner un-pauses: move the format from `formats` to `approvedFormats`, then release any held items one by one (their YouTube videos are private, with no publish time). Tests: `npx tsx scripts/pause-selftest.ts`
+check the pause before they change anything. Only the owner un-pauses `flat-vector`: move the format from `formats` to `approvedFormats`, then release any held items one by one (their YouTube videos are private, with no publish time). Tests: `npx tsx scripts/pause-selftest.ts`
 and `npx tsx scripts/pause-e2e.ts` (real commands in a temporary folder, with fake keys and every request blocked).
+
+## Flat space (owner, 2026-12-01)
+The owner made **`flat-space`** the primary format for Shorts and long videos. It's in `approvedFormats`, and that's
+**only safe because of its posting check**: the label alone posts nothing. This pipeline can't make flat-space items, so
+the planner and producer still make only carousels. The rules:
+- **Release record** (`src/publish/release.ts`): an item posts only if its `release` names the SHA-256 of the exact video,
+  cover and text, and the medical, picture, trust, technical and copy checks are all exactly `PASS` for them. A low score
+  never blocks: record it as `FAIL_SCORE_ONLY` with the override date. Only the owner may approve a release, unless
+  `flatSpace.automationMayApprove` is exactly `true`, and only the owner may change that. The repo is public, so the
+  record holds **hashes, results and dates only**. `npx tsx src/cli.ts release-preview <item.json>` prints the hashes
+  and any problems (offline). If you change `buildPost`, the hashes of every waiting item change and block it.
+- **Never post twice** (`src/publish/flatSpace.ts`): each post is claimed on `main` (`sending`) before anything is sent,
+  with no retries after that. Any error means `unclear`. Never change `sending` or `unclear` back to `pending`. The
+  records in `data/ops/flat-space/<date>/<id>/` win over the item's JSON, so never edit or delete them.
+- **One slot for every platform.** YouTube is uploaded early and scheduled. From the first post on, the slot can't move.
+  `publish-now` can't post early. A post more than 6 hours late is never sent.
+- **Pulls are for good.** To pull an item, use the Telegram button, a `rejected` label, `unschedule_youtube`, or set its
+  `status` to `held`. Once something has gone out, a hold is a pull. Pausing the format, or changing a check from `PASS`,
+  also pulls an item whose YouTube video is still booked. Its YouTube video becomes private (never deleted) and nothing
+  else posts. To post it after all, make a new item with a new ID. The Editor-in-Chief, `approved` labels, Telegram
+  Approve and repair commands can't release or change a flat-space item, and the watchdog only reports on it.
+- **AI labels** go on all four platforms. If Instagram doesn't show its label, the platforms not yet sent are stopped.
+  A Short with a Facebook post must be 90 s or less, because Facebook's API for longer videos has no AI label.
+- Test: `npx tsx scripts/flat-release-selftest.ts` (about 10 minutes; a local git remote, every request faked).
 
 ## How things run
 - `daily.yml` (02:00 UTC + backups with a duplicate guard): plan → produce Shorts/carousel/long in parallel → finalize
@@ -68,7 +90,7 @@ and `npx tsx scripts/pause-e2e.ts` (real commands in a temporary folder, with fa
 
 ## Maintenance (works from a phone or a cloud session: everything runs in Actions)
 `gh workflow run <file> -f key=value` (or GitHub → Actions → Run workflow):
-- `publish.yml`: `item=<date>/<id>` (+ `platforms=`) publish now · `replace_youtube` · `unschedule_youtube` ·
+- `publish.yml`: `item=<date>/<id>` (+ `platforms=`) publish now · `replace_youtube` · `unschedule_youtube` (pulls a flat-space item for good) ·
   `playlist_youtube` · `fix_description` · `inspect_facebook` (space-separated refs) · `repost_facebook`
 - `remake.yml`: `item=<date>/<id>` re-voices/re-renders a Short or long video → candidate + contact sheet on Telegram;
   `replace_youtube=true` also swaps the YouTube upload if QA passes.

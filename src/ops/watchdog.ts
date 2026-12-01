@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { config, DATA } from "../lib/config.js";
+import { isFlat } from "../lib/flat.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { loadItems, saveItem, type ContentItem, type PostTarget } from "../lib/items.js";
 import { log } from "../lib/log.js";
@@ -125,7 +126,7 @@ let claudeDown = false;
 /** when this process last ordered a replacement run (long or Short): a new run may not show in `gh run list` for a minute */
 let lastReplacementStart = 0;
 type Escalate = (key: string, title: string, details: string) => Promise<void>;
-type Notify = (html: string, opts?: { silent?: boolean }) => Promise<void>;
+type Notify = (html: string, opts?: { silent?: boolean }) => Promise<unknown>;
 const esc = (t: string) => t.replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
 
 /** WATCHDOG_NOW=<ISO time>: pretend it's that time in the production check (local testing). */
@@ -258,6 +259,7 @@ async function checkPosts(once: Once, escalate: Escalate, notify: Notify) {
   const items = loadItems([-2, -1, 0, 1].map(d => addDays(today, d)));
   for (const item of items) {
     if (item.status !== "ready" || isPaused(item)) continue;
+    if (isFlat(item)) continue; // never retried or sent to the Ops Engineer: its own publisher tells the owner (src/publish/flatSpace.ts)
     let changed = false;
     for (const p of item.posts) {
       const ref = `${item.date}/${item.id.split("-")[0]}`;
@@ -295,6 +297,12 @@ async function checkYouTube(once: Once, escalate: Escalate, notify: Notify) {
       checked++;
       const key = `${item.date}/${item.id}:youtube`;
       const st = await videoStatus(p.remote_id!);
+      if (isFlat(item)) {
+        // only tell the owner, who may have made it private on purpose: never upload it again or make it public
+        if (st?.uploadStatus === "processed" && st.privacyStatus === "public") verified[p.remote_id!] = new Date().toISOString();
+        else if (once(`flat-yt:${key}`)) await notify(`⚠️ ${esc(item.date)}/${esc(item.id)}: its YouTube video ${esc(p.remote_id!)} should be public by now, but YouTube says ${esc(st ? `${st.uploadStatus}, ${st.privacyStatus}` : "it doesn't exist")}. Nothing was changed, so please check YouTube Studio.`);
+        continue;
+      }
       if (!st || st.uploadStatus === "deleted") {
         // gone from YouTube: may have been deleted on purpose (e.g. replaced by hand), so never re-upload blindly
         await escalate(`yt-missing:${key}`, `YouTube video for ${item.date}/${item.id} is missing or deleted`,
@@ -348,7 +356,7 @@ async function checkLongVideo(once: Once, escalate: Escalate, notify: Notify) {
   const busy = runs.some(r => r.status !== "completed");
   for (const D of [...new Set([today, contentDate()])]) {
     if (!existsSync(join(DATA, "queue", D, "plan.json"))) continue;
-    const longs = loadItems([D]).filter(i => i.kind === "long" && !isTestHold(i));
+    const longs = loadItems([D]).filter(i => i.kind === "long" && !isTestHold(i) && !isFlat(i)); // a flat-space item never orders a replacement
     const good = longs.some(i => i.status === "ready" || i.posts.some(p => p.status === "published" || p.status === "scheduled"));
     if (good) continue;
     // production (or a replacement) still running for this date: its long video may still arrive
@@ -399,7 +407,7 @@ async function checkShortReplacement(once: Once, notify: Notify) {
     const tries = runs.filter(r => r.displayTitle === `Replacement short ${D}`).length;
     const slotTimes = (config.schedule.short ?? []).map(t => slotTime(D, t, tz).toISOString());
     const slotIndex = pickShortReplacementSlot({
-      shorts: shorts.map(i => ({ slot: i.posts[0]?.slot, dropped: i.status !== "ready" })), slotTimes, now: now().getTime(), tries,
+      shorts: shorts.map(i => ({ slot: i.posts[0]?.slot, dropped: i.status !== "ready" && !isFlat(i) })), slotTimes, now: now().getTime(), tries, // flat-space: never replaced
     });
     if (slotIndex === undefined) continue;
     if (once(`replace-short:${D}:${tries + 1}`, 12)) {

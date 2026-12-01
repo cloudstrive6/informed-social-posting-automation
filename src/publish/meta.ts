@@ -6,13 +6,16 @@ import { env } from "../lib/config.js";
 import { http, httpJson, sleep } from "../lib/http.js";
 
 const V = () => env("META_GRAPH_VERSION") ?? "v23.0";
-const G = (path: string) => `https://graph.facebook.com/${V()}/${path}`;
+/** flat-space Reels only: the Graph version whose official page lists is_ai_generated for Facebook Reels. */
+const REEL_V = "v27.0";
+const G = (path: string, version = V()) => `https://graph.facebook.com/${version}/${path}`;
 const token = () => env("META_PAGE_ACCESS_TOKEN", true)!;
 const igUser = () => env("META_IG_USER_ID", true)!;
 const pageId = () => env("META_PAGE_ID", true)!;
 
-async function post(path: string, params: Record<string, string>) {
-  return httpJson<any>(G(path), { method: "POST", body: new URLSearchParams({ ...params, access_token: token() }) });
+/** once: never send it again after an error (flat-space), because the first try may have worked */
+async function post(path: string, params: Record<string, string>, opts: { once?: boolean; version?: string } = {}) {
+  return httpJson<any>(G(path, opts.version), { method: "POST", ...(opts.once ? { retries: 0 } : {}), body: new URLSearchParams({ ...params, access_token: token() }) });
 }
 
 async function waitContainer(id: string, minutes = 15) {
@@ -26,8 +29,8 @@ async function waitContainer(id: string, minutes = 15) {
   throw new Error(`IG container ${id} not ready after ${minutes} min`);
 }
 
-async function igPublish(creationId: string) {
-  const { id } = await post(`${igUser()}/media_publish`, { creation_id: creationId });
+async function igPublish(creationId: string, once = false) {
+  const { id } = await post(`${igUser()}/media_publish`, { creation_id: creationId }, { once });
   const p = await httpJson<any>(G(`${id}?fields=permalink&access_token=${token()}`)).catch(() => ({}));
   return { id: id as string, url: p.permalink as string | undefined };
 }
@@ -67,6 +70,19 @@ export async function instagramReel(file: string, caption: string, publicUrl?: s
   return igPublish(c.id);
 }
 
+/** flat-space: Instagram fetches the checked video and cover from their public URLs. One try, and never a direct upload (it changes the file). */
+export async function instagramReelOnce(settings: Record<string, string>, videoUrl: string, coverUrl?: string) {
+  const c = await post(`${igUser()}/media`, { ...settings, video_url: videoUrl, ...(coverUrl ? { cover_url: coverUrl } : {}) }, { once: true });
+  if (!c.id) throw new Error("Instagram returned no container id");
+  await waitContainer(c.id);
+  return igPublish(c.id, true);
+}
+
+/** Does Instagram say this post has the AI label? Throws if it can't be read. */
+export async function instagramAiLabel(mediaId: string): Promise<boolean> {
+  return (await httpJson<any>(G(`${mediaId}?fields=is_ai_generated&access_token=${token()}`))).is_ai_generated === true;
+}
+
 /** Instagram carousel. The IG API only accepts public image URLs (we host them on the repo's `media` branch). */
 export async function instagramCarousel(imageUrls: string[], caption: string) {
   const children: string[] = [];
@@ -92,6 +108,22 @@ export async function facebookReel(file: string, description: string) {
   if (!up.ok) throw new Error(`FB reel upload ${up.status}: ${(await up.text()).slice(0, 400)}`);
   await post(`${pageId()}/video_reels`, { upload_phase: "finish", video_id: start.video_id, video_state: "PUBLISHED", description });
   return { id: start.video_id as string, url: `https://www.facebook.com/reel/${start.video_id}` };
+}
+
+/** flat-space: the same three steps, one try each, sending exactly these bytes. onId gets the video's id before it's published. */
+export async function facebookReelOnce(bytes: Buffer, finish: Record<string, string>, onId: (id: string) => void) {
+  const step = (params: Record<string, string>) => post(`${pageId()}/video_reels`, params, { once: true, version: REEL_V });
+  const start = await step({ upload_phase: "start" });
+  if (!start.video_id) throw new Error("Facebook returned no video id");
+  onId(start.video_id);
+  const up = await http(start.upload_url ?? `https://rupload.facebook.com/video-upload/${REEL_V}/${start.video_id}`, {
+    method: "POST", timeoutMs: 30 * 60_000, retries: 0,
+    headers: { authorization: `OAuth ${token()}`, offset: "0", file_size: String(bytes.length) },
+    body: bytes as any,
+  });
+  if (!up.ok) throw new Error(`FB reel upload ${up.status}: ${(await up.text()).slice(0, 400)}`);
+  const done = await step({ ...finish, video_id: start.video_id });
+  if (done.success !== true) throw new Error(`Facebook didn't confirm the Reel: ${JSON.stringify(done).slice(0, 200)}`);
 }
 
 /**

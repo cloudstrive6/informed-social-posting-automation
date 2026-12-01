@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { config, DATA, env } from "../lib/config.js";
+import { isFlat } from "../lib/flat.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { ContentItem, itemPath, saveItem } from "../lib/items.js";
 import { log } from "../lib/log.js";
@@ -30,15 +31,16 @@ async function tg<T = any>(method: string, body: object | FormData): Promise<T> 
   return j.result;
 }
 
-/** Send a message (HTML). Never throws: notifications must not break the pipeline. */
-export async function notify(html: string, opts: { silent?: boolean; buttons?: Button[][] } = {}) {
-  if (!telegramEnabled()) return;
+/** Send a message (HTML). Never throws: notifications must not break the pipeline. True if Telegram accepted it. */
+export async function notify(html: string, opts: { silent?: boolean; buttons?: Button[][] } = {}): Promise<boolean> {
+  if (!telegramEnabled()) return false;
   try {
     await tg("sendMessage", {
       chat_id: chatId(), text: html.slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true,
       disable_notification: !!opts.silent, ...(opts.buttons ? { reply_markup: { inline_keyboard: opts.buttons } } : {}),
     });
-  } catch (e) { log.warn(`telegram notify failed: ${(e as Error).message}`); }
+    return true;
+  } catch (e) { log.warn(`telegram notify failed: ${(e as Error).message}`); return false; }
 }
 
 /** Preview media for a review: the video itself (Telegram bots can upload up to 50 MB) or the carousel slides. */
@@ -142,12 +144,27 @@ export async function pollTelegram(seconds = 0, onDecision: () => Promise<void> 
   return decided;
 }
 
+/**
+ * Owner pull of a flat-space item (its own button, or a veto). It only adds the pull to main, so an old checkout here
+ * can't undo a post's result. This workflow has no YouTube keys: the publisher makes the video private.
+ */
+async function handlePull(q: any, ref: string) {
+  await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Pulling it 🛑" }).catch(() => undefined);
+  const [date, id] = ref.split("/");
+  const { pullItem } = await import("../publish/flatSpace.js");
+  const saved = await pullItem({ date, id }, "owner").catch(e => { log.error(`pull ${ref}: ${(e as Error).message}`); return false; });
+  if (!saved) { await notify(`🚨 <b>NOT pulled yet</b>: ${esc(ref)}\nThe pull couldn't be saved, so it could still post. Please press the button again and check YouTube Studio.`); return; }
+  await tg("editMessageReplyMarkup", { chat_id: chatId(), message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
+  await notify(`🛑 <b>Pulling</b> ${esc(ref)}. Nothing else will post. You'll get another message when its YouTube video is private.`);
+}
+
 /** Owner veto of an auto-approved item: nothing that hasn't gone out yet will be posted. */
 async function handleVeto(q: any, ref: string) {
   await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Stopping it 🛑" }).catch(() => undefined);
   const [date, id] = ref.split("/");
   const item = readJson<ContentItem | undefined>(itemPath(date, id), undefined);
   if (!item) { await notify(`⚠️ Couldn't find ${esc(ref)}`); return; }
+  if (isFlat(item)) return handlePull(q, ref);
   const ytScheduled = item.posts.filter(p => p.platform === "youtube" && p.status === "scheduled");
   item.status = "held"; item.hold_reason = "Vetoed by the owner on Telegram";
   for (const p of item.posts) if (p.status === "pending" || p.status === "held") p.status = "skipped";
@@ -158,6 +175,7 @@ async function handleVeto(q: any, ref: string) {
 }
 
 async function handleTap(q: any, onDecision: () => Promise<void>): Promise<boolean> {
+  if (typeof q.data === "string" && q.data.startsWith("pull:")) { await handlePull(q, q.data.slice(5)); return false; }
   if (typeof q.data === "string" && q.data.startsWith("veto:")) { await handleVeto(q, q.data.slice(5)); return false; }
   const m = /^(ap|rj):(\d+)$/.exec(q.data ?? "");
   if (!m) return false;

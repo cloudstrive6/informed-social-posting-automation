@@ -1,6 +1,6 @@
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { ROOT } from "../lib/config.js";
+import { OUT, ROOT } from "../lib/config.js";
 import { ensureDir } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { run } from "../media/exec.js";
@@ -38,6 +38,17 @@ export async function downloadFromRelease(tag: string, name: string): Promise<st
   if (!existsSync(file)) await gh(["release", "download", tag, "--repo", repo(), "--pattern", name, "--dir", dir, "--clobber"]);
   return file;
 }
+
+/** An item's media file: the local copy if there is one, else the release's (cached). */
+export async function mediaFile(item: { date: string; id: string; release_tag?: string }, name: string) {
+  const local = join(OUT, item.date, item.id, "final", name);
+  if (existsSync(local)) return local;
+  return downloadFromRelease(item.release_tag!, name);
+}
+
+/** flat-space: public address of the cover. Instagram needs a real image type, so it's on the `media` branch, not the release. */
+export const coverPath = (item: { date: string; id: string }) => `covers/${item.date}/${item.id}-cover.jpg`;
+export const coverUrl = (item: { date: string; id: string }) => `https://raw.githubusercontent.com/${repo()}/media/${coverPath(item)}`;
 
 async function ensureMediaBranch() {
   try { await gh(["api", `repos/${repo()}/branches/media`]); }

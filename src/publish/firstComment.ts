@@ -14,6 +14,7 @@
  */
 import { join } from "node:path";
 import { config, DATA } from "../lib/config.js";
+import { isFlat } from "../lib/flat.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import type { ContentItem, PostTarget } from "../lib/items.js";
 import { log } from "../lib/log.js";
@@ -94,6 +95,7 @@ const isTestHold = (i: ContentItem) => /test run/i.test(i.hold_reason ?? "");
 export function dueFirstComments(items: ContentItem[], state: CommentState, now: number): DueComment[] {
   const out: DueComment[] = [];
   for (const item of items) {
+    if (isFlat(item)) continue; // flat-space videos get no comment
     if (item.kind !== "long" || item.date < FIRST_COMMENT_FROM || item.status !== "ready" || isTestHold(item)) continue;
     for (const p of item.posts) {
       if (p.platform !== "youtube" || p.format !== "long" || !p.remote_id) continue;

@@ -2,7 +2,8 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAgent } from "../lib/agent.js";
 import { config, DATA } from "../lib/config.js";
-import { queueDir } from "../lib/items.js";
+import { isFlat } from "../lib/flat.js";
+import { loadItems, queueDir } from "../lib/items.js";
 import { canProduce } from "../lib/pause.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
@@ -32,6 +33,9 @@ export function quotaFor(date: string) {
 }
 export const nothingToMake = (date: string) => Object.values(quotaFor(date)).every(n => n === 0);
 
+/** IDs (S1, L1) that flat-space items already use that day. The planner never reuses them. */
+export const flatIds = (date: string) => loadItems([date]).filter(isFlat).map(i => String(i.id).split("-")[0]);
+
 export async function planDay(date: string): Promise<DayPlan> {
   log.step(`Planning ${date}`);
   const radar = readJson<Radar & { at?: string }>(join(DATA, "radar", "latest.json"), { summary: "No radar yet", candidates: [] });
@@ -50,7 +54,7 @@ export async function planDay(date: string): Promise<DayPlan> {
     input: { date, quota, pillars: (config.youtube?.playlists ?? []).map(p => ({ pillar: p.pillar, playlist: p.title })), radar_generated_at: radar.at, radar: radar.candidates.filter(c => c.safety !== "reject"), recently_covered: covered },
   });
 
-  assignIds(plan.pieces); // the strategist's own ids are never used
+  assignIds(plan.pieces, flatIds(date)); // the strategist's own ids are never used
 
   // Fact-checker screens topics before any production money/time is spent. Rejected slots get re-planned once.
   for (let round = 0; round < 2; round++) {
@@ -116,12 +120,11 @@ export async function planReplacementLong(date: string): Promise<DayPlan> {
   log.step(`Planning a replacement long video for ${date}`);
   const planFile = join(queueDir(date), "plan.json");
   const existing = readJson<DayPlan & { date: string; created_at: string }>(planFile, { date, created_at: new Date().toISOString(), pieces: [] } as any);
-  const { loadItems } = await import("../lib/items.js");
-  const dropped = loadItems([date]).filter(i => i.kind === "long" && i.status !== "ready")
+  const dropped = loadItems([date]).filter(i => i.kind === "long" && i.status !== "ready" && !isFlat(i))
     .map(i => ({ id: i.id, title: i.package.title ?? i.plan.working_title, topic: i.plan.topic, why_dropped: i.hold_reason ?? i.status }));
   const radar = readJson<Radar & { at?: string }>(join(DATA, "radar", "latest.json"), { summary: "No radar yet", candidates: [] });
   const covered = readJson<CoveredTopic[]>(coveredPath, []).filter(c => Date.parse(c.date) > Date.now() - 45 * 86400_000);
-  const used = new Set(existing.pieces.map(p => p.id));
+  const used = new Set([...existing.pieces.map(p => p.id), ...flatIds(date)]);
   let n = 2; while (used.has(`L${n}`)) n++;
   const id = `L${n}`;
 
@@ -167,16 +170,15 @@ export async function planReplacementShort(date: string): Promise<DayPlan> {
   log.step(`Planning a replacement Short for ${date}`);
   const planFile = join(queueDir(date), "plan.json");
   const existing = readJson<DayPlan & { date: string; created_at: string }>(planFile, { date, created_at: new Date().toISOString(), pieces: [] } as any);
-  const { loadItems } = await import("../lib/items.js");
   const shorts = loadItems([date]).filter(i => i.kind === "short");
-  const dropped = shorts.filter(i => i.status !== "ready")
+  const dropped = shorts.filter(i => i.status !== "ready" && !isFlat(i))
     .map(i => ({ id: i.id, title: i.package.title ?? i.plan.working_title, topic: i.plan.topic, why_dropped: i.hold_reason ?? i.status }));
   const tz = config.audience.timezone;
   const slotTimes = (config.schedule.short ?? []).map(t => slotTime(date, t, tz).toISOString());
   // the watchdog enforces the daily maximum (tries); here only the slot is chosen. No free slot any more (time passed
   // since the watchdog's pick): make nothing, rather than a Short that the spacing pushes to about midnight.
   const slotIndex = pickShortReplacementSlot({
-    shorts: shorts.map(i => ({ slot: i.posts[0]?.slot, dropped: i.status !== "ready" })),
+    shorts: shorts.map(i => ({ slot: i.posts[0]?.slot, dropped: i.status !== "ready" && !isFlat(i) })),
     slotTimes, now: Date.now(), tries: 0,
   });
   if (slotIndex === undefined) {
@@ -186,7 +188,7 @@ export async function planReplacementShort(date: string): Promise<DayPlan> {
   }
   const radar = readJson<Radar & { at?: string }>(join(DATA, "radar", "latest.json"), { summary: "No radar yet", candidates: [] });
   const covered = readJson<CoveredTopic[]>(coveredPath, []).filter(c => Date.parse(c.date) > Date.now() - 45 * 86400_000);
-  const used = new Set(existing.pieces.map(p => p.id));
+  const used = new Set([...existing.pieces.map(p => p.id), ...flatIds(date)]);
   let n = 1; while (used.has(`S${n}`)) n++;
   const id = `S${n}`;
   const todaysPieces = existing.pieces.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, working_title: p.working_title }));

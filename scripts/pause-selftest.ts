@@ -26,7 +26,9 @@ assert.equal(isPaused({ kind: "Short" as never }), true, "an unknown kind is pau
 assert.equal(isPaused({ kind: "carousel", format: "carousel" }), false);
 assert.equal(isPaused({ kind: "carousel", format: "flat-space" }), true, "a video format on a carousel is a mistake");
 config.paused.approvedFormats = ["flat-space"];
-assert.equal(isPaused({ kind: "short", format: "flat-space" }), false, "an approved new format runs while the old one is paused");
+// since 2026-12-01 the label alone posts nothing: an item also needs a valid release record (flat-release-selftest.ts)
+assert.equal(isPaused({ kind: "short", format: "flat-space" }), true, "an approved flat-space label with no release record stays paused");
+assert.equal(isPaused({ kind: "carousel", release: {} }), true, "a release record on a carousel is a mistake");
 assert.equal(isPaused({ kind: "short", format: "" }), true);
 assert.equal(isPaused({ kind: "short", format: "flat-vector" }), true);
 config.paused.approvedFormats = ["flat-space", "flat-vector"];
@@ -109,6 +111,8 @@ assert.deepEqual(b.calls, ["delete live", "prepare", "save", "publish"]);
 // both commands use the checked path, and nothing else in the CLI deletes a live post
 const cli = readFileSync("src/cli.ts", "utf8");
 assert.equal((cli.match(/await deleteAndRepost\(/g) ?? []).length, 2);
+// the real settings: flat-space is the only approved format, and the old format is still paused
+assert.deepEqual([before?.formats, before?.approvedFormats, before?.since], [["flat-vector"], ["flat-space"], "2026-12-01"]);
 assert.equal(/await delete(Video|FacebookPost)\(/.test(cli), false);
 
 config.paused = before;

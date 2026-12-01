@@ -15,12 +15,12 @@ export function assertContentDate(date: unknown): asserts date is string {
   if (typeof date !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error(`bad content date: ${JSON.stringify(date)?.slice(0, 60)}`);
 }
 
-/** Replace every ID with the next one for its kind: L1, S1, S2, S3, C1. */
-export function assignIds<T extends Piece>(pieces: T[]): T[] {
+/** Replace every ID with the next one for its kind: L1, S1, S2, S3, C1. IDs in `used` (flat-space items that day) are skipped. */
+export function assignIds<T extends Piece>(pieces: T[], used: string[] = []): T[] {
   const n: Record<string, number> = {};
   for (const p of pieces) {
     if (!Object.hasOwn(LETTER, p.kind)) throw new Error(`unknown kind: ${JSON.stringify(p.kind)?.slice(0, 60)}`);
-    p.id = `${LETTER[p.kind]}${(n[p.kind] = (n[p.kind] ?? 0) + 1)}`;
+    do p.id = `${LETTER[p.kind]}${(n[p.kind] = (n[p.kind] ?? 0) + 1)}`; while (used.includes(p.id));
     assertPieceId(p.id);
   }
   return pieces;

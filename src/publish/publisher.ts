@@ -1,7 +1,8 @@
 import { appendFileSync, readdirSync, existsSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { config, DATA, OUT } from "../lib/config.js";
-import { ContentItem, loadItems, PostTarget, saveItem } from "../lib/items.js";
+import { ContentItem, itemPath, loadItems, PostTarget, saveItem } from "../lib/items.js";
+import { isFlat, refOf, refuseFlat } from "../lib/flat.js";
 import { ensureDir, readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { isPaused } from "../lib/pause.js";
@@ -10,7 +11,7 @@ import { addDays, localDate } from "../lib/time.js";
 import { coveredPath, CoveredTopic } from "../plan/planDay.js";
 import { openReviewIssue, reportFailure } from "../review/issues.js";
 import { facebookAlbumPost, facebookReel, facebookVideo, instagramCarousel, instagramReel } from "./meta.js";
-import { downloadFromRelease, publishImages, releaseAssetUrl, uploadToRelease } from "./storage.js";
+import { mediaFile as media, publishImages, releaseAssetUrl, uploadToRelease } from "./storage.js";
 import { cleanDeep } from "../lib/text.js";
 import { http } from "../lib/http.js";
 import { archiveItem } from "./b2.js";
@@ -24,6 +25,8 @@ import { threadsCarousel, threadsText } from "./threads.js";
 import { makePublicNow, setThumbnail, uploadVideo } from "./youtube.js";
 import { addToPlaylists } from "./playlists.js";
 import { postMeta } from "../analytics/measure.js";
+import { alertOwner, recentItems, sendFlat, tidyFlat } from "./flatSpace.js";
+import { releaseProblems } from "./release.js";
 import { longDescription, refreshFunnel, rememberFunnel, shortDescription, watchNextFor } from "./funnel.js";
 
 const LOG = join(DATA, "published", "log.jsonl");
@@ -37,12 +40,6 @@ function logPost(item: ContentItem, p: PostTarget) {
     title: item.package.title, topic: item.plan.topic, hook: item.script?.hook_pattern, thumb_layout: item.package.thumbnail?.layout, trend_stage: item.plan.trend_stage,
     ...postMeta(item), // experiments, words, length_s, scenes: arm tables and the readout join on these
   }) + "\n");
-}
-
-async function media(item: ContentItem, name: string) {
-  const local = join(OUT, item.date, item.id, "final", name);
-  if (existsSync(local)) return local;
-  return downloadFromRelease(item.release_tag!, name);
 }
 
 /**
@@ -71,6 +68,7 @@ const liveAt = (p: PostTarget) => new Date(Math.max(Date.parse(p.slot), Date.now
 
 /** Publish (or schedule) a single post. YouTube uses native scheduling (publishAt); others post at slot time. */
 async function publishOne(item: ContentItem, p: PostTarget) {
+  refuseFlat(item, "the normal publisher"); // flat-space only goes through sendFlat
   item = { ...item, package: cleanDeep(item.package) }; // last guard: no mojibake or em/en dashes reach a platform (local copy, not saved)
   const s = item.package.social;
   const disclaimer = config.safety.disclaimer;
@@ -121,6 +119,7 @@ async function publishOne(item: ContentItem, p: PostTarget) {
 }
 
 async function attempt(item: ContentItem, p: PostTarget) {
+  if (isFlat(item)) return attemptFlat(item, p);
   p.attempts++;
   try {
     const r = await publishOne(item, p);
@@ -141,6 +140,29 @@ async function attempt(item: ContentItem, p: PostTarget) {
   saveItem(item);
 }
 
+/** flat-space: sendFlat does every check, the claim and the saving. Its items are never saved from here. */
+async function attemptFlat(item: ContentItem, p: PostTarget, items?: ContentItem[]) {
+  if (await sendFlat(item, p, items)) logPost(item, p);
+}
+
+/** Every cycle: pulls and interrupted posts first, then every flat-space post that's due. Never throws. */
+async function publishFlat() {
+  try {
+    const items = recentItems();
+    const flat = items.filter(isFlat).sort((a, b) => String(a.posts?.[0]?.slot).localeCompare(String(b.posts?.[0]?.slot)));
+    await tidyFlat(flat);
+    for (const item of flat) {
+      if (item.status !== "ready" || isPaused(item)) continue;
+      for (const p of item.posts) {
+        try { await attemptFlat(item, p, items); } catch (e) { log.error(`flat-space ${refOf(item)} ${p.platform}: ${(e as Error).message}`); }
+      }
+    }
+  } catch (e) {
+    log.error(`flat-space: ${(e as Error).message}`);
+    await alertOwner("stopped", `the flat-space publisher stopped with an error: ${(e as Error).message.slice(0, 300)}`, 3600_000).catch(() => undefined);
+  }
+}
+
 /** Called after all production jobs: move media to storage, open reviews, pre-schedule YouTube. */
 export async function finalizeDay(date: string) {
   const dayOut = join(OUT, date);
@@ -151,6 +173,12 @@ export async function finalizeDay(date: string) {
 
   for (const id of ids) {
     const item = readJson<ContentItem>(join(dayOut, id, "item.json"));
+    // this pipeline can't make flat-space items, or overwrite one (checked before any upload replaces its files)
+    if (isFlat(item) || [id, item.id].some(x => existsSync(itemPath(date, x)) && isFlat(readJson<ContentItem>(itemPath(date, x))))) {
+      log.error(`${date}/${id} skipped: flat-space items don't come from this pipeline`);
+      await notify(`🚨 <b>Flat space</b>\nDaily production tried to make or overwrite <code>${date}/${id}</code>. Nothing was changed.`);
+      continue;
+    }
     const finalDir = join(dayOut, id, "final");
     // release assets are shared by the whole day: give slides item-unique names so one carousel can't overwrite another's
     if (item.media.slides) item.media.slides = item.media.slides.map(s => {
@@ -219,7 +247,7 @@ export async function finalizeDay(date: string) {
 
   // YouTube supports native scheduling: upload now, it goes public exactly at the slot.
   for (const item of loadItems([date])) {
-    if (item.status !== "ready" || isPaused(item)) continue;
+    if (item.status !== "ready" || isFlat(item) || isPaused(item)) continue;
     for (const p of item.posts) if (p.platform === "youtube" && p.status === "pending") await attempt(item, p);
   }
 }
@@ -230,14 +258,16 @@ export async function finalizeDay(date: string) {
  */
 export async function publishNow(ref: string, platforms: string[]) {
   const [date, id] = ref.split("/");
-  const item = loadItems([date]).find(i => i.id === id || i.id.startsWith(`${id}-`));
+  const items = loadItems([date]);
+  const item = items.find(i => i.id === id) ?? items.find(i => !isFlat(i) && i.id.startsWith(`${id}-`)); // flat-space needs its full id
   if (!item) throw new Error(`item ${ref} not found in data/queue/${date}`);
+  if (isFlat(item)) return publishFlatNow(item, platforms);
   if (isPaused(item)) throw new Error(`${ref} not published: ${config.paused?.reason}`);
   const targets = item.posts.filter(p => !platforms.length || platforms.includes(p.platform));
   // one post per platform: the first slot for that platform
   const seen = new Set<string>();
   for (const p of targets) {
-    if (seen.has(p.platform) || p.status === "published") continue;
+    if (seen.has(p.platform) || ["published", "sending", "unclear"].includes(p.status)) continue;
     seen.add(p.platform);
     if (p.platform === "youtube" && p.status === "scheduled" && p.remote_id) {
       // already uploaded and waiting for its slot: go public now instead of uploading a second copy
@@ -253,12 +283,21 @@ export async function publishNow(ref: string, platforms: string[]) {
   log.info(`publish-now ${item.id}: ${targets.filter(p => seen.has(p.platform)).map(p => `${p.platform} ${p.status}${p.url ? ` ${p.url}` : ""}`).join(" | ")}`);
 }
 
+/** publish-now for flat-space: the same checks and times as the publisher. It can't post early, release a hold or move a slot. */
+async function publishFlatNow(item: ContentItem, platforms: string[]) {
+  const problems = releaseProblems(item);
+  if (problems.length || isPaused(item)) throw new Error(`${refOf(item)} not published, it's paused or blocked: ${problems.join("; ") || config.paused?.reason}`);
+  const targets = item.posts.filter(p => !platforms.length || platforms.includes(p.platform));
+  for (const p of targets) await attemptFlat(item, p);
+  log.info(`publish-now ${item.id}: ${targets.map(p => `${p.platform} ${p.status} (slot ${p.slot})`).join(" | ")}`);
+}
+
 const gapMs = (kind: ContentItem["kind"]) => (config.spacing?.[kind] ?? 0) * 3600_000 - 60_000; // 1 min tolerance
 /** When each platform last got (or is scheduled to get) a piece of each kind. */
 function lastPosted(items: ContentItem[]) {
   const last = new Map<string, number>();
   for (const i of items) for (const p of i.posts) {
-    if (p.status !== "published" && p.status !== "scheduled") continue;
+    if (!["published", "scheduled", "sending", "unclear"].includes(p.status)) continue; // the last two may be out (flat-space)
     const t = Date.parse(p.status === "published" ? p.published_at ?? p.slot : p.slot);
     const k = `${p.platform}:${i.kind}`;
     if (!last.has(k) || t > last.get(k)!) last.set(k, t);
@@ -275,7 +314,8 @@ export function spaceOut() {
   const items = loadItems([-3, -2, -1, 0, 1, 2].map(d => addDays(today, d)));
   const last = lastPosted(items);
   const earliest = Date.now() + 10 * 60_000;
-  const pending = items.filter(i => i.status === "ready" && !isPaused(i) && i.posts.some(p => p.status === "pending"))
+  // flat-space items have their own spacing (makeRoom), because their slot is fixed once YouTube is scheduled
+  const pending = items.filter(i => i.status === "ready" && !isFlat(i) && !isPaused(i) && i.posts.some(p => p.status === "pending"))
     .sort((a, b) => Math.min(...a.posts.map(p => Date.parse(p.slot))) - Math.min(...b.posts.map(p => Date.parse(p.slot))));
   for (const item of pending) {
     const posts = item.posts.filter(p => p.status === "pending");
@@ -289,6 +329,7 @@ export function spaceOut() {
 
 /** Runs every minute (publisher loop): publish every pending post whose slot has arrived. */
 export async function publishDue() {
+  await publishFlat();
   const today = localDate(config.audience.timezone);
   // a few days back so late human approvals still get published
   const items = loadItems([-3, -2, -1, 0, 1].map(d => addDays(today, d)));
@@ -296,7 +337,7 @@ export async function publishDue() {
   const last = lastPosted(items);
   let n = 0, deferred = false;
   for (const item of items.sort((a, b) => Math.min(...a.posts.map(p => Date.parse(p.slot))) - Math.min(...b.posts.map(p => Date.parse(p.slot))))) {
-    if (item.status !== "ready" || isPaused(item)) continue;
+    if (item.status !== "ready" || isFlat(item) || isPaused(item)) continue;
     for (const p of item.posts) {
       if (p.status !== "pending" || Date.parse(p.slot) > now + 3 * 60_000) continue;
       if (p.attempts >= MAX_ATTEMPTS) continue;

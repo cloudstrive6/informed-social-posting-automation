@@ -1,12 +1,14 @@
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { ContentItem, itemPath, saveItem } from "../lib/items.js";
+import { isFlat } from "../lib/flat.js";
 import { ensureDir, readJson, writeText } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { run } from "../media/exec.js";
 import { notify, runUrl } from "../notify/telegram.js";
 
-const gh = (args: string[]) => run("gh", args, { quiet: true });
+const ghCli = (args: string[]) => run("gh", args, { quiet: true });
+const gh = ghCli;
 const marker = (item: ContentItem) => `<!-- informed-item:${item.date}/${item.id} -->`;
 
 async function ensureLabels() {
@@ -46,14 +48,25 @@ export async function openReviewIssue(item: ContentItem): Promise<number | undef
   return Number.isFinite(num) ? num : undefined;
 }
 
-/** Apply approve/reject labels from GitHub issues back onto queued items. */
-export async function syncReviews() {
+/**
+ * Apply approve/reject labels from GitHub issues back onto queued items. A label (or the Telegram button that adds it)
+ * can never release a flat-space item: "approved" changes nothing, and "rejected" pulls it. Throws after the others
+ * are done, so the Telegram reply says it wasn't approved.
+ */
+export async function syncReviews(gh: (args: string[]) => Promise<string> = ghCli) {
+  const refused: string[] = [];
   for (const label of ["approved", "rejected"] as const) {
     const list = JSON.parse(await gh(["issue", "list", "--state", "open", "--label", label, "--json", "number,body", "--limit", "100"]));
     for (const issue of list) {
       const m = /informed-item:(\d{4}-\d{2}-\d{2})\/([^\s]+) -->/.exec(issue.body ?? "");
       if (!m) continue;
       const item = readJson<ContentItem>(itemPath(m[1], m[2]));
+      if (isFlat(item)) {
+        const pulled = label === "rejected" && await (await import("../publish/flatSpace.js")).pullItem(item, "issue");
+        if (!pulled) refused.push(label === "approved" ? `${m[1]}/${m[2]} is a flat-space item, so a label or button can't approve it` : `the pull of ${m[1]}/${m[2]} isn't saved yet`);
+        if (pulled || label === "approved") await gh(["issue", "close", String(issue.number), "--comment", pulled ? "🛑 Pulled. It will not be published." : "Flat-space items can't be approved here. Nothing was changed."]);
+        continue;
+      }
       if (label === "approved") {
         item.status = "ready"; item.approved_by = `issue #${issue.number}`;
         for (const p of item.posts) if (p.status === "held") p.status = "pending";
@@ -66,6 +79,7 @@ export async function syncReviews() {
       log.info(`${item.id}: ${label}`);
     }
   }
+  if (refused.length) throw new Error(refused.join("; "));
 }
 
 export async function reportFailure(title: string, details: string) {

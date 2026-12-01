@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { config, DATA } from "../lib/config.js";
 import { ContentItem, loadItems } from "../lib/items.js";
+import { isFlat } from "../lib/flat.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { plainDashes } from "../lib/text.js";
@@ -132,7 +133,7 @@ export async function refreshFunnel(opts: { dates?: string[]; max?: number; dry?
   const views = latestViews();
   const targets: { item: ContentItem; videoId: string; kind: "short" | "long"; views: number; slot: string }[] = [];
   for (const item of loadItems(opts.dates)) {
-    if (item.status !== "ready" || !nicheMatch(item)) continue;
+    if (item.status !== "ready" || isFlat(item) || !nicheMatch(item)) continue; // a flat-space description never changes
     for (const p of item.posts) {
       if (p.platform !== "youtube" || !p.remote_id || (p.status !== "published" && p.status !== "scheduled")) continue;
       if (p.format === "short" || (opts.longs && p.format === "long")) targets.push({ item, videoId: p.remote_id, kind: p.format === "short" ? "short" : "long", views: views[p.remote_id] ?? 0, slot: p.slot });

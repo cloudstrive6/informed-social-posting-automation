@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import { config, DATA, ScheduleKey } from "./config.js";
+import { applyRecords } from "./flat.js";
 import { listDirs, readJson, writeJson } from "./fsx.js";
 import type { Carousel, FactCheck, PlannedPiece, Script, SocialCopy, ThumbConcept } from "./schemas.js";
 import { slotTime } from "./time.js";
+import type { Release } from "../publish/release.js";
 import { readdirSync, existsSync } from "node:fs";
 
 export type Platform = "youtube" | "instagram" | "facebook" | "tiktok" | "threads";
@@ -10,10 +12,13 @@ export type PostFormat = "long" | "short" | "reel" | "carousel" | "post";
 
 export interface PostTarget {
   platform: Platform; format: PostFormat; slotKey: ScheduleKey; slot: string;
-  status: "pending" | "scheduled" | "published" | "failed" | "held" | "skipped";
+  /** flat-space only: "sending" = claimed, no result saved yet; "unclear" = it may have gone out. Never post either again. */
+  status: "pending" | "scheduled" | "published" | "failed" | "held" | "skipped" | "sending" | "unclear";
   remote_id?: string; url?: string; error?: string; attempts: number; published_at?: string;
   /** YouTube long video: id of the channel's own first comment (src/publish/firstComment.ts); also kept in data/ops/first-comments.json */
   first_comment_id?: string;
+  /** flat-space: when a pulled YouTube video was made private */
+  private_at?: string;
 }
 
 /** Per-post fields logged by the publisher and kept in analytics rows (growth strategy step 0). */
@@ -39,7 +44,8 @@ export interface ContentItem {
     title?: string; title_candidates?: string[]; description?: string; tags?: string[]; pinned_comment?: string;
     thumbnail?: ThumbConcept; social?: SocialCopy; chapters?: string;
   };
-  media: { video?: string; thumbnail?: string; slides?: string[]; duration?: number };
+  /** tiktok_cover_ms (flat-space): which moment of the video TikTok shows as the cover */
+  media: { video?: string; thumbnail?: string; slides?: string[]; duration?: number; tiktok_cover_ms?: number };
   /** pronunciations learned while narrating this item (merged into data/pronunciations.json at finalize) */
   pronunciations?: Record<string, string>;
   /** Whisper + visual QA results */
@@ -52,6 +58,8 @@ export interface ContentItem {
   /** Public URLs of carousel images (needed by the Instagram API). */
   image_urls?: string[];
   posts: PostTarget[];
+  /** flat-space only: the checks this exact piece passed. Hashes, results and dates only (src/publish/release.ts). */
+  release?: Release;
   created_at: string;
 }
 
@@ -66,7 +74,7 @@ export function loadItems(dates?: string[]): ContentItem[] {
     const dir = queueDir(d);
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)) {
-      if (f.endsWith(".json") && f !== "plan.json") out.push(readJson<ContentItem>(join(dir, f)));
+      if (f.endsWith(".json") && f !== "plan.json") out.push(applyRecords(readJson<ContentItem>(join(dir, f))));
     }
   }
   return out;

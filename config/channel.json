@@ -39,9 +39,13 @@
   },
   "paused": {
     "formats": ["flat-vector"],
-    "approvedFormats": [],
+    "approvedFormats": ["flat-space"],
     "since": "2026-12-01",
     "reason": "Owner paused the Flat vector health explainer format (all Shorts and long videos made by the HyperFrames pipeline) on 2026-12-01. Only the owner can un-pause it."
+  },
+  "flatSpace": {
+    "_comment": "automationMayApprove: true lets the automation approve flat-space releases. Only the owner may change it. Anything except exactly true means no.",
+    "automationMayApprove": false
   },
   "cadence": {
     "longPerDay": 1,

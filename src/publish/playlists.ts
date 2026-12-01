@@ -5,6 +5,7 @@
  */
 import { join } from "node:path";
 import { config, DATA } from "../lib/config.js";
+import { isFlat } from "../lib/flat.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { httpJson } from "../lib/http.js";
 import type { ContentItem } from "../lib/items.js";
@@ -16,17 +17,18 @@ import { nicheMatch } from "./funnel.js";
 const CACHE = join(DATA, "youtube-playlists.json");
 const API = "https://www.googleapis.com/youtube/v3";
 
-async function yt<T>(path: string, init: { method?: string; body?: object } = {}): Promise<T> {
+async function yt<T>(path: string, init: { method?: string; body?: object; once?: boolean } = {}): Promise<T> {
   const token = await youtubeToken();
   return httpJson<T>(`${API}/${path}`, {
     method: init.method ?? "GET",
     headers: { authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) },
     ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+    ...(init.once ? { retries: 0 } : {}),
   });
 }
 
 /** Id of the playlist with this title, creating it (public) if the channel doesn't have it yet. */
-async function playlistId(title: string, description: string): Promise<string> {
+async function playlistId(title: string, description: string, once = false): Promise<string> {
   const cache = readJson<Record<string, string>>(CACHE, {});
   if (cache[title]) return cache[title];
   let page: string | undefined;
@@ -36,7 +38,7 @@ async function playlistId(title: string, description: string): Promise<string> {
     page = j.nextPageToken;
   } while (page);
   if (!cache[title]) {
-    const created = await yt<any>("playlists?part=snippet,status", { method: "POST", body: { snippet: { title, description, defaultLanguage: "en" }, status: { privacyStatus: "public" } } });
+    const created = await yt<any>("playlists?part=snippet,status", { method: "POST", once, body: { snippet: { title, description, defaultLanguage: "en" }, status: { privacyStatus: "public" } } });
     cache[title] = created.id;
     log.info(`YouTube playlist created: ${title}`);
   }
@@ -95,7 +97,9 @@ export async function syncSeriesPlaylists(items: ContentItem[]): Promise<Record<
     }
     if (have.get(id)!.has(yt0.remote_id)) continue;
     try {
-      await again(() => yt("playlistItems?part=snippet", { method: "POST", body: { snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId: yt0.remote_id } } } }));
+      const once = isFlat(item); // flat-space: no retries
+      const add = () => yt("playlistItems?part=snippet", { method: "POST", once, body: { snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId: yt0.remote_id } } } });
+      await (once ? add() : again(add));
     } catch (e) { log.warn(`series "${s.title}" ← ${yt0.remote_id}: ${(e as Error).message.slice(0, 200)}`); continue; }
     have.get(id)!.add(yt0.remote_id);
     added[s.title] = (added[s.title] ?? 0) + 1;
@@ -104,20 +108,20 @@ export async function syncSeriesPlaylists(items: ContentItem[]): Promise<Record<
   return added;
 }
 
-/** Add an uploaded video to its playlists. Never throws: a playlist problem must not fail a publish. */
-export async function addToPlaylists(item: ContentItem, videoId: string): Promise<string[]> {
+/** Add an uploaded video to its playlists. Never throws: a playlist problem must not fail a publish. once (flat-space): no retries. */
+export async function addToPlaylists(item: ContentItem, videoId: string, once = false): Promise<string[]> {
   if (!item.plan.pillar && !(config.niche?.enabled && config.niche.youtube)) item.plan.pillar = await classifyPillar(item);
   const added: string[] = [];
   for (const pl of playlistsFor(item)) {
     try {
-      const id = await playlistId(pl.title, pl.description);
+      const id = await playlistId(pl.title, pl.description, once);
       // a just-created playlist or just-uploaded video can answer 409/5xx for a few seconds: retry with backoff
       for (let attempt = 1; ; attempt++) {
         try {
-          await yt("playlistItems?part=snippet", { method: "POST", body: { snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId } } } });
+          await yt("playlistItems?part=snippet", { method: "POST", once, body: { snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId } } } });
           break;
         } catch (e) {
-          if (attempt >= 5 || !/HTTP (409|5\d\d)/.test((e as Error).message)) throw e;
+          if (once || attempt >= 5 || !/HTTP (409|5\d\d)/.test((e as Error).message)) throw e;
           await new Promise(r => setTimeout(r, attempt * 5000));
         }
       }
@@ -143,7 +147,7 @@ export async function syncPlaylists(item: ContentItem, videoId: string): Promise
     ...[config.niche, ...Object.values((config as any)._saved_niches ?? {})].flatMap((n: any) =>
       n?.youtube ? [n.youtube.playlist?.title, n.youtube.shortsPlaylist?.title].filter(Boolean) : []),
   ]);
-  for (const pl of want) await playlistId(pl.title, pl.description); // creates missing ones, fills the id cache
+  for (const pl of want) await playlistId(pl.title, pl.description, isFlat(item)); // creates missing ones, fills the id cache
   const ids = readJson<Record<string, string>>(CACHE, {});
   const entries = async (title: string) =>
     ((await yt<any>(`playlistItems?part=id&playlistId=${ids[title]}&videoId=${videoId}&maxResults=5`)).items ?? []) as { id: string }[];
@@ -154,7 +158,7 @@ export async function syncPlaylists(item: ContentItem, videoId: string): Promise
   }
   for (const pl of want) {
     if ((await entries(pl.title)).length) continue;
-    await yt("playlistItems?part=snippet", { method: "POST", body: { snippet: { playlistId: ids[pl.title], resourceId: { kind: "youtube#video", videoId } } } });
+    await yt("playlistItems?part=snippet", { method: "POST", once: isFlat(item), body: { snippet: { playlistId: ids[pl.title], resourceId: { kind: "youtube#video", videoId } } } });
     added.push(pl.title);
   }
   log.info(`${item.id} → playlists: ${want.map(w => w.title).join(", ")}${removed.length ? ` (removed from ${removed.join(", ")})` : ""}${added.length ? ` (added to ${added.join(", ")})` : ""}`);

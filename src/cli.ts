@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { runAnalytics } from "./analytics/analyze.js";
 import { config, OUT, ROOT } from "./lib/config.js";
+import { isFlat, refOf, refuseFlat } from "./lib/flat.js";
 import { ContentItem } from "./lib/items.js";
 import { readJson, writeJson } from "./lib/fsx.js";
 import { log } from "./lib/log.js";
+import { canProduce, type Kind } from "./lib/pause.js";
 import { localDate } from "./lib/time.js";
 import { run } from "./media/exec.js";
 import { planDay, planReplacementLong, planReplacementShort } from "./plan/planDay.js";
@@ -24,9 +26,11 @@ const date = flag("date") ?? localDate(config.audience.timezone);
 async function produce(kind: string, pieceId: string) {
   const fn = { long: produceLong, short: produceShort, carousel: produceCarousel }[kind];
   if (!fn) throw new Error(`unknown kind ${kind}`);
+  if (!canProduce(kind as Kind)) throw new Error(`${kind} is paused, so nothing was made: ${config.paused?.reason}`);
   let item: ContentItem;
   try {
     item = await fn(date, pieceId);
+    refuseFlat(item, "making this item here"); // this pipeline can't make flat-space items
   } catch (e) {
     await reportFailure(`Production failed: ${kind} ${pieceId} (${date})`, `\`\`\`\n${(e as Error).stack?.slice(0, 3000)}\n\`\`\``);
     throw e;
@@ -103,6 +107,7 @@ const commands: Record<string, () => Promise<unknown>> = {
     const { cleanDescription, updateDescription } = await import("./publish/youtube.js");
     const [d, id] = rest[0].split("/");
     const item = readJson<ContentItem>(itemPath(d, id));
+    refuseFlat(item, "changing the description");
     const before = item.package.description ?? "";
     item.package.description = cleanDescription(before);
     saveItem(item);
@@ -136,7 +141,7 @@ const commands: Record<string, () => Promise<unknown>> = {
       const yt = item.posts.find(p => p.platform === "youtube" && p.remote_id);
       if (!yt?.remote_id) { log.warn(`${ref}: no uploaded YouTube video`); continue; }
       await syncPlaylists(item, yt.remote_id);
-      saveItem(item); // keeps the pillar the curator chose
+      if (!isFlat(item)) saveItem(item); // keeps the pillar the curator chose
     }
   },
   // funnel [max] [--longs] [--dry]: add/upgrade verified "Full breakdown" links on uploaded Shorts (and "Watch next" on
@@ -182,6 +187,7 @@ const commands: Record<string, () => Promise<unknown>> = {
     const { assertNotPaused } = await import("./lib/pause.js");
     const [d, id] = rest[0].split("/");
     const item = readJson<ContentItem>(itemPath(d, id));
+    refuseFlat(item, "a remake");
     assertNotPaused(item, rest[0]); // first: remake.yml later overwrites the release's master video
     if (item.kind === "carousel" || !item.script) throw new Error("remake works for Shorts and long videos only");
     const dir = join(OUT, "remake", id);
@@ -200,15 +206,44 @@ const commands: Record<string, () => Promise<unknown>> = {
     writeJson(join(dir, "remake-summary.json"), summary);
     log.info(`REMAKE ${JSON.stringify(summary)}`);
   },
-  // youtube-unschedule <date>/<item-id>: keep a scheduled video from going public (it stays private)
+  // youtube-unschedule <date>/<item-id>: keep a scheduled video from going public (it stays private). A flat-space item
+  // is pulled for good: its video is made private now, and nothing else posts.
   "youtube-unschedule": async () => {
-    const { itemPath } = await import("./lib/items.js");
+    const { itemPath, loadItems } = await import("./lib/items.js");
     const { makePrivate } = await import("./publish/youtube.js");
     const [d, id] = rest[0].split("/");
+    const flat = loadItems([d]).find(i => i.id === id && isFlat(i));
+    if (flat) {
+      const { enforcePull, pullItem } = await import("./publish/flatSpace.js");
+      const saved = await pullItem(flat, "command");
+      await enforcePull(flat);
+      const yt = flat.posts.find(p => p.platform === "youtube");
+      if (!saved || (yt?.remote_id && !yt.private_at)) throw new Error(`${refOf(flat)} isn't fully pulled yet (see above); the publisher keeps trying`);
+      log.info(`${refOf(flat)} is pulled`);
+      return;
+    }
     const yt = readJson<ContentItem>(itemPath(d, id)).posts.find(p => p.platform === "youtube" && p.remote_id);
     if (!yt?.remote_id) throw new Error("no uploaded YouTube video for this item");
     await makePrivate(yt.remote_id);
     log.info(`YouTube ${yt.remote_id} is now private (unscheduled)`);
+  },
+  // release-preview <item.json>: for a flat-space item, print exactly what each platform would get, the hashes for its
+  // release record, where its files go, and every problem left. Offline; posts and changes nothing.
+  "release-preview": async () => {
+    const { buildPost, postHashes, postKey, releaseProblems, slotProblems } = await import("./publish/release.js");
+    const { coverPath } = await import("./publish/storage.js");
+    const item = readJson<ContentItem>(rest[0]);
+    const problems = [...releaseProblems(item), ...slotProblems(item)];
+    console.log(JSON.stringify({
+      ready: problems.length === 0, problems,
+      posts: postHashes(item),
+      sends: Object.fromEntries(item.posts.map(p => [postKey(p), buildPost(item, p).body])),
+      files: {
+        queue: `data/queue/${refOf(item)}.json`,
+        release: { tag: `content-${item.date}`, video: `${item.id}.mp4`, ...(item.media.thumbnail ? { cover: `${item.id}-cover.jpg` } : {}) },
+        ...(item.media.thumbnail && item.kind === "short" ? { coverOnMediaBranch: coverPath(item) } : {}),
+      },
+    }, null, 2));
   },
   "publish-now": () => publishNow(rest[0], (flag("platforms") ?? "").split(",").filter(Boolean)),
   "review-sync": () => syncReviews(),

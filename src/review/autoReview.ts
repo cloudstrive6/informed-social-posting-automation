@@ -5,6 +5,7 @@
  */
 import { runAgent } from "../lib/agent.js";
 import { config } from "../lib/config.js";
+import { refuseFlat } from "../lib/flat.js";
 import { ContentItem, loadItems, PostTarget } from "../lib/items.js";
 import { log } from "../lib/log.js";
 import { addDays, localDate, slotTime } from "../lib/time.js";
@@ -19,6 +20,7 @@ const schema = {
 const HARD_BLOCKS = /photosensitive|black frames|voice masked|runs .* min \(allowed|Short runs|beat sync/i;
 
 export async function editorDecision(item: ContentItem): Promise<EditorDecision> {
+  refuseFlat(item, "an Editor-in-Chief decision");
   const qa = (item.qa ?? {}) as any;
   const blocking: string[] = qa.blocking ?? [];
   const hard = [...blocking, item.hold_reason ?? ""].find(b => HARD_BLOCKS.test(b));
@@ -53,7 +55,7 @@ export function rescheduleIntoFreeSlots(item: ContentItem) {
   if (!due.length) return;
   // one shared slot for the whole piece, free on every platform it posts to
   const taken = new Set(loadItems().filter(i => i.id !== item.id).flatMap(i => i.posts)
-    .filter(p => p.status === "pending" || p.status === "scheduled").map(p => `${p.platform}:${p.slot}`));
+    .filter(p => ["pending", "scheduled", "sending", "unclear"].includes(p.status)).map(p => `${p.platform}:${p.slot}`));
   const times = config.schedule[item.kind] ?? [];
   const today = localDate(tz);
   for (let d = 0; d < 7; d++) {
@@ -66,6 +68,7 @@ export function rescheduleIntoFreeSlots(item: ContentItem) {
 
 /** Apply a decision to a held item (does not save). */
 export function applyDecision(item: ContentItem, d: EditorDecision) {
+  refuseFlat(item, "an Editor-in-Chief decision");
   if (d.decision === "publish") {
     item.status = "ready";
     item.approved_by = `editor-in-chief (${d.risk} risk): ${d.reason}`.slice(0, 500);

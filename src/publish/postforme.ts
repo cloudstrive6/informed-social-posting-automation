@@ -13,14 +13,14 @@ import { log } from "../lib/log.js";
 const API = "https://api.postforme.dev/v1";
 const headers = () => ({ authorization: `Bearer ${env("POSTFORME_API_KEY", true)}`, "content-type": "application/json" });
 const get = <T>(path: string) => httpJson<T>(`${API}${path}`, { headers: headers() });
-const postJson = <T>(path: string, body: object) => httpJson<T>(`${API}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body) });
+const postJson = <T>(path: string, body: object, once = false) => httpJson<T>(`${API}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body), ...(once ? { retries: 0 } : {}) });
 
 const HANDLE = "informedlab";
 
 export const postForMeEnabled = () => !!env("POSTFORME_API_KEY");
 
 /** The connected @informedlab TikTok account in the InforMed project (never any other account). */
-async function tiktokAccount(): Promise<string> {
+export async function tiktokAccount(): Promise<string> {
   const j = await get<{ data: { id: string; username: string; external_id?: string; status: string }[] }>(`/social-accounts?platform=tiktok&limit=50`);
   const acct = j.data.find(a => a.external_id === HANDLE || a.username?.replace(/^@/, "").toLowerCase() === HANDLE);
   if (!acct) throw new Error(`Post for Me: no TikTok account for @${HANDLE} in this project (found: ${j.data.map(a => a.username).join(", ") || "none"})`);
@@ -57,6 +57,21 @@ async function waitResult(postId: string) {
     return { id: res.platform_data?.id ?? postId, url: res.platform_data?.url };
   }
   return { id: postId, url: undefined };
+}
+
+/** flat-space: one try at each step, exactly these bytes and settings, and the post counts only once TikTok confirms it. */
+export async function tiktokOnce(account: string, bytes: Buffer, body: { caption: string; media: object; configuration: object }) {
+  const { upload_url, media_url } = await postJson<{ upload_url: string; media_url: string }>("/media/create-upload-url", {}, true);
+  const put = await http(upload_url, { method: "PUT", timeoutMs: 30 * 60_000, retries: 0, headers: { "content-type": "video/mp4" }, body: bytes as any });
+  if (!put.ok) throw new Error(`Post for Me upload ${put.status}: ${(await put.text()).slice(0, 300)}`);
+  const post = await postJson<{ id?: string }>("/social-posts", {
+    caption: body.caption, social_accounts: [account], media: [{ url: media_url, ...body.media }],
+    account_configurations: [{ social_account_id: account, configuration: body.configuration }],
+  }, true);
+  if (!post.id) throw new Error("Post for Me returned no post id");
+  const r = await waitResult(post.id);
+  if (r.id === post.id) throw new Error(`TikTok gave no id for Post for Me post ${post.id}`); // waitResult's "no answer yet"
+  return r;
 }
 
 export async function tiktokViaPostForMe(file: string, caption: string) {

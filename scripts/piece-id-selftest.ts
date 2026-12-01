@@ -43,7 +43,7 @@ try {
 
 // planDay: ids are assigned before anything uses them, and replacements go through the merge
 const plan = readFileSync("src/plan/planDay.ts", "utf8");
-assert.ok(plan.indexOf("assignIds(plan.pieces)") > 0 && plan.indexOf("assignIds(plan.pieces)") < plan.indexOf('mode: "topic_screen"'), "ids are assigned before the topic screen");
+assert.ok(plan.indexOf("assignIds(plan.pieces, flatIds(date))") > 0 && plan.indexOf("assignIds(plan.pieces, flatIds(date))") < plan.indexOf('mode: "topic_screen"'), "ids are assigned before the topic screen");
 assert.ok(plan.includes("mergeReplacements(plan.pieces, rejected, replacement.pieces)"));
 
 // workflows: a job-list id is never text inside a command, in any workflow, and daily.yml's free-text date isn't either
