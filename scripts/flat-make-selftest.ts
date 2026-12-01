@@ -724,6 +724,7 @@ await test("voice: only new spoken words need a new claim and a new voice", asyn
 await test("voice claims: only one run can win, and a lost reply, a second run or two at once never pay twice", async () => {
   const { s } = newStore();
   assert.deepEqual([await store.claimOnce(s, "real-x", "1-1"), await store.claimOnce(s, "real-x", "1-2"), await store.claimOnce(s, "real-y", "1-1")], [true, false, true]);
+  assert.equal((await s.list("claims/real-x/")).length, 1, "a refused run adds no claim");
   const both = await Promise.all([store.claimOnce(s, "real-z", "1-1"), store.claimOnce(s, "real-z", "2-1")]);
   assert.ok(both.filter(Boolean).length <= 1);
   const lost = { ...s, put: async (k: string, d: Buffer) => { await s.put(k, d); throw new Error("no reply"); } };
