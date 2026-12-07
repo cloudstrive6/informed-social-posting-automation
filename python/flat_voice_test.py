@@ -1012,7 +1012,7 @@ class Times(Quiet):
 
     def test_rapid_speech_breathes_in_short_pauses(self):
         """Three real takes in the approved rapid style, one scene per sentence, failed "a pause moved a word too far":
-        their breaths came after pauses of 0.14 to 0.19 s, under the old 0.2 s breath rule. From course5: "how." ends,
+        their breaths came after pauses of 0.14 to 0.19 s, under the old 0.2 s breath rule. From one of them: "how." ends,
         0.165 s of quiet, a breath 22 dB under the speech for 0.175 s, a soft tail 31 dB under, 0.08 s of quiet, then
         "Body" (Whisper starts it 30 ms early). The quiet after the breath was given to "Body fat", 0.21 s from Whisper."""
         WORDS.update("here's how body fat is stored".split())
@@ -1027,7 +1027,7 @@ class Times(Quiet):
         self.assertAlmostEqual(ws[1][0][0], body, delta=.01)                # "Body" starts with its voice, past the breath and its tail
         self.assertAlmostEqual(ws[1][1][0], body + .25, delta=.01)          # "fat": Whisper's start, 40 ms later
         self.assertAlmostEqual(ws[0][1][1], .65, delta=.01)                 # "how." ends where its voice ends
-        # From course5 too: "fat", then a real 0.205 s pause, then "is stored". Whisper starts "is" 45 ms before the pause,
+        # From the same take: "fat", then a real 0.205 s pause, then "is stored". Whisper starts "is" 45 ms before the pause,
         # in the T of "fat". The pause is right; only 45 ms of sound changes hands, so it isn't "moved too far"
         c = text.chunks(["Body fat is stored."])[0]
         y = np.concatenate([quiet(.15), buzz(.6), quiet(.205), buzz(.6), quiet(.3)])
