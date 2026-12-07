@@ -16,5 +16,20 @@
    "movement_st": 5.99
   }
  ],
- "max_output_tokens": true
+ "max_output_tokens": true,
+ "smoke_references": [
+  {
+   "take": "K, its opening",
+   "wpm": 194.6,
+   "median_hz": 152.4,
+   "movement_st": 5.03
+  },
+  {
+   "take": "L, its opening",
+   "wpm": 186.8,
+   "median_hz": 129.0,
+   "movement_st": 5.94
+  }
+ ],
+ "smoke_note": "The smoke line's own numbers, measured on 2026-12-07 on the approved takes K and L, cut to the smoke line's sentences (their opening, and 'Here's how. Body fat is stored fuel.'). An opening is pitched higher than a whole script: K's is 152 Hz against 133 Hz, so the whole-script numbers would fail good smoke takes."
 }

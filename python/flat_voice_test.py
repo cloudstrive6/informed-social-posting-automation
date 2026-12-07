@@ -1094,8 +1094,9 @@ class Request(Quiet):
         b = gemini.Budget("smoke")
         v = gemini.Voice(KEY, b)
         self.fake.answers = [http_error(503)] * 4
-        self.assertIn("cap of $0.01", stops(self, 4, v.take, "We sleep.", 200))
-        self.assertLessEqual(b.spent, 0.01)
+        b.spent = gemini.CAPS["smoke"] - 0.01                               # only a little of the cap is left
+        self.assertIn("cap of $0.05", stops(self, 4, v.take, "We sleep.", 200))
+        self.assertLessEqual(b.spent, gemini.CAPS["smoke"])
         self.assertEqual(len(self.fake.requests), int(0.01 // gemini.worst_case("We sleep.", 200)))
 
 
@@ -1601,24 +1602,42 @@ class Smoke(Quiet):
         voice.Ears = lambda: Ears()
         os.environ[gemini.KEY_NAME] = KEY
         self.fake = FakeGemini().install(self)
+        WORDS.update("on where does lost fat go most of that fats mass leaves as a gas you breathe out body is stored fuel here's how".split())
 
-    def test_one_approved_line_under_one_cent(self):
+    def test_an_approved_opening_run_like_a_short(self):
         self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 0, self.log.getvalue())
-        self.assertEqual(self.fake.sent, [voice.SMOKE])
+        self.assertEqual(self.fake.sent, [voice.SMOKE] * 3)                 # 3 takes, like a Short
         limit = json.loads(self.fake.requests[0].data)["generation_config"]["max_output_tokens"]
-        self.assertLess(gemini.worst_case(voice.SMOKE, limit), 0.01)       # proven before it was sent
+        worst = gemini.worst_case(voice.SMOKE, limit)
+        self.assertLess(worst, 0.01)                                        # each request, proven before it's sent
+        self.assertLess(worst * voice.TAKES["smoke"] * voice.ROUNDS["smoke"], 0.05)      # every take of both rounds
         self.assertEqual(limit, gemini.output_limit(len(voice.SMOKE.split())))
         report = json.loads((self.dir / "voice.json").read_text())
-        self.assertEqual((report["requests"], report["cap_usd"]), (1, 0.01))
+        self.assertEqual((report["requests"], report["cap_usd"]), (3, 0.05))
+        for hz, ok in ((172.0, True), (190.0, False)):                     # an approved take's opening was 172 Hz
+            self.assertEqual(voice.check_take(unit(voice.SMOKE), spoken(voice.SMOKE, hz=hz, rate=.26), Ears(), voice.load_config("smoke")[0])["ok"], ok, hz)
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["voice.json"])      # no audio is kept
         self.assertIn("SMOKE PASS", self.log.getvalue())
         self.assertNotIn("tirzepatide", self.log.getvalue().lower())
         self.assertTrue(any(n.lower() in voice.SMOKE.lower() for n in text.APPROVED))      # it includes an approved name
 
     def test_it_fails_like_a_real_job(self):
-        self.fake.answers = [{"say": "Read this warmly. " + voice.SMOKE}]
+        self.fake.answers = [{"say": "Read this warmly. " + voice.SMOKE}] * 6
         self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 3)
-        self.assertEqual(len(self.fake.sent), 1)                            # one take, one round
+        self.assertEqual(len(self.fake.sent), 6)                            # 3 takes a round, 2 rounds, like a Short
+
+    def test_one_bad_take_doesnt_fail_it(self):
+        """One random miss, as on GitHub on 2026-12-07, is replaced by the other takes, as in a real Short."""
+        self.fake.answers = [{"say": "Read this warmly. " + voice.SMOKE}]
+        self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 3)
+
+    def test_the_smoke_line_is_like_a_script(self):
+        """At least 25 words, from the approved Short's own opening, with only approved names, read safely."""
+        self.assertGreaterEqual(len(voice.SMOKE.split()), 25)
+        self.assertEqual(text.chunks([voice.SMOKE])[0]["words"][:2], ["On", "tirzepatide,"])
+        names = {w for w in text.norm(voice.SMOKE) if w in text.KNOWN}
+        self.assertTrue(names and names <= {n.lower() for n in text.APPROVED})
         for argv in (["--smoke"], ["--smoke", "--work", "w", "--script", "s"], ["--smoke", "--work", "w", "--out", "o"]):
             self.assertEqual(voice.main(argv), 1)
 
@@ -1681,7 +1700,7 @@ class Free(Quiet):
         self.assertEqual(re.findall(r"^on:\n((?:  .*\n)+)", y, re.M)[0].split(), ["workflow_dispatch:"])
         self.assertIn("\npermissions: {}\n", y)
         self.assertEqual(y.count("permissions"), 1)
-        self.assertRegex(head, r"\n  smoke:\n    if: github\.ref == 'refs/heads/main'\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 20\n")
+        self.assertRegex(head, r"\n  smoke:\n    if: github\.ref == 'refs/heads/main'\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 25\n")
         self.assertNotIn("${{ inputs", y)
         names = list(steps)
         self.assertEqual([n.split()[0] for n in names], ["Fetch", "Tools", "The", "One", "Delete"])
@@ -1690,7 +1709,7 @@ class Free(Quiet):
         self.assertRegex(steps[names[3]], r'exec "\$RUNNER_TEMP/venv/bin/python" python/flat_voice\.py --smoke --work "\$RUNNER_TEMP/voice"')
         self.assertRegex(steps[names[4]], r"(?m)^        if: always\(\)$")
         self.assertIn('rm -rf -- "${RUNNER_TEMP:?}/voice"', steps[names[4]])
-        self.assertLessEqual(sum(int(re.search(r"(?m)^        timeout-minutes: (\d+)$", s)[1]) for s in steps.values()), 20)
+        self.assertLessEqual(sum(int(re.search(r"(?m)^        timeout-minutes: (\d+)$", s)[1]) for s in steps.values()), 25)
 
     def test_every_package_is_locked(self):
         lock = "\n".join(line for line in (REPO / "python/flat_voice_lock.txt").read_text(encoding="utf-8").splitlines() if not line.startswith("#"))
@@ -1704,6 +1723,9 @@ class Free(Quiet):
     def test_the_config_holds_numbers_only(self):
         d = json.loads(REAL_CONFIG.read_text(encoding="utf-8"))
         self.assertEqual([(r["take"], r["wpm"], r["median_hz"], r["movement_st"]) for r in d["references"]], [("K", 218.1, 133.3, 5.86), ("L", 201.8, 117.6, 5.99)])
+        self.assertEqual([(r["wpm"], r["median_hz"], r["movement_st"]) for r in d["smoke_references"]], [(194.6, 152.4, 5.03), (186.8, 129.0, 5.94)])
+        self.assertEqual(voice.load_config("smoke")[0], [{"wpm": 194.6, "median_hz": 152.4, "movement_st": 5.03}, {"wpm": 186.8, "median_hz": 129.0, "movement_st": 5.94}])
+        self.assertEqual(voice.load_config("short")[0], REFS)
         self.assertIs(d["max_output_tokens"], True)                         # on: a real call on 2026-12-07 showed the API accepts and enforces it
         self.assertEqual(voice.load_config.__wrapped__ if hasattr(voice.load_config, "__wrapped__") else None, None)
         real = voice.CONFIG

@@ -5,7 +5,7 @@
   python python/flat_voice.py --hear final.mp4 --script script.json --report hear.json [--narration narration.wav]
                               checks a finished video's words, and that the checked narration is exactly what's in it (no keys)
   python python/flat_voice.py --smoke --work <private dir>
-                              one short approved line, with every check, for under one US cent. Prints numbers only
+                              an approved 26-word opening, run like a Short, for at most 5 US cents. Prints numbers only
   python python/flat_voice.py --whisper                     downloads the pinned Whisper model, with no keys
 
 The voice is Gemini 3.8 Flash TTS's Algenib, through the paid API (flat_voice_gemini.py), exactly as approved by ear on
@@ -42,7 +42,7 @@ from flat_voice_gemini import Stop
 CONFIG = Path(__file__).resolve().with_name("flat_voice_config.json")
 # The same files and revision as before. The model moved from mobiuslabsgmbh to dropbox-dash; its files are unchanged.
 WHISPER, WHISPER_REV = "dropbox-dash/faster-whisper-large-v3-turbo", "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
-TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 1}, {"short": 2, "long": 2, "smoke": 1}
+TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 2, "long": 2, "smoke": 2}      # the smoke test runs like a Short
 SPEED = (185, 235)                                # words a minute while speaking, as written in the script
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
 QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
@@ -55,7 +55,9 @@ PAUSE_MIN, HISS_MIN = 0.04, -27.0                 # seconds of real silence; dB 
 SHARP_MIN, TEMPO = 0.90, (0.90, 1.10)
 LEAD, TAIL, GAP = 0.12, 0.30, 0.55
 REBUILDS = 3                                      # times the finished narration may be put together with other good takes
-SMOKE = "Here's what we know about tirzepatide, and how it works."      # an approved line with an approved name
+# The opening of the Short the owner approved by ear (K and L), with an approved name. A 10-word line didn't work: short
+# lines run at 248 to 300 words a minute, so a good take failed the pace range, which was measured on a whole script.
+SMOKE = "On tirzepatide, where does lost fat go? Most of that fat's mass leaves as a gas you breathe out. Here's how. Body fat is stored fuel."
 HISS = re.compile(r"(?!(?:the|this|that|these|those|they|them|their|there|then|than|though|thus|sure|sugar)\b)(?:f|th|sh|s(?=[aeiouy]|t))")
 
 
@@ -96,11 +98,12 @@ def end_on_signals():
         signal.signal(getattr(signal, name), end)
 
 
-def load_config():
-    """The approved takes' numbers (never their audio), and whether max_output_tokens is sent."""
+def load_config(kind="short"):
+    """The approved takes' numbers (never their audio), and whether max_output_tokens is sent. The smoke line is a script's
+    opening, so it's measured against the same takes' own opening."""
     try:
         d = json.loads(CONFIG.read_text(encoding="utf-8"))
-        refs = [{k: float(r[k]) for k in ("wpm", "median_hz", "movement_st")} for r in d["references"]]
+        refs = [{k: float(r[k]) for k in ("wpm", "median_hz", "movement_st")} for r in d["smoke_references" if kind == "smoke" else "references"]]
         limit = d["max_output_tokens"]
     except (OSError, ValueError, KeyError, TypeError):
         raise Stop(1, "flat_voice_config.json is missing or damaged") from None
@@ -486,7 +489,7 @@ def read_chunks(script, work):
 def voice_up(script, work, ears=None):
     """Everything from checked words to the finished narration. Returns (sound, word times, report)."""
     chunks, us = read_chunks(script, work)
-    refs, limit = load_config()
+    refs, limit = load_config(script["kind"])
     limit = limit or script["kind"] == "smoke"
     say(f"{len(chunks)} chunks in {len(us)} takes, {sum(len(c['words']) for c in chunks)} words")
     if (found := text.check_spellings()):
@@ -524,8 +527,8 @@ def run(args):
 
 
 def run_smoke(args):
-    """One short approved line, through every check and the finish. Its cap is one US cent, so it always sends
-    max_output_tokens, whatever the config says. Nothing is kept but the numbers."""
+    """An approved 26-word opening, through every check and the finish, with a Short's takes and rounds. Its cap is 5 US
+    cents, and it always sends max_output_tokens, whatever the config says. Nothing is kept but the numbers."""
     script = {"id": "smoke", "kind": "smoke", "scenes": [{"id": "s1", "text": SMOKE}]}
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)

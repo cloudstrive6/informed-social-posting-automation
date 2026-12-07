@@ -36,7 +36,7 @@ RATE = 24000
 INPUT_USD, AUDIO_USD = 1.00 / 1e6, 18.00 / 1e6
 # The model's documented limits for one request (its model page, 2026-12-07). 25 audio tokens are one second of sound.
 INPUT_LIMIT, OUTPUT_LIMIT, TOKENS_PER_SECOND = 8192, 16384, 25
-CAPS = {"short": 0.25, "long": 1.50, "smoke": 0.01}        # the most one job may cost, counting every take and retry
+CAPS = {"short": 0.25, "long": 1.50, "smoke": 0.05}        # the most one job may cost, counting every take and retry
 WAITS = (5, 20, 60)                                       # seconds before each new try after a 429 or a 5xx
 DEADLINE, SOCKET_WAIT = 600, 300                          # seconds for one whole request, and for each wait inside it
 
