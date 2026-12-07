@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
 import { cleanEnv } from "./agent.js";
+import { VOICE_STOPS } from "./settings.js";
 import { fileSha, hashOf, loadJson, Skip, writeWhole, type Piece } from "./state.js";
 import type { Catalogue, VoiceChange } from "./words.js";
 
@@ -19,7 +20,7 @@ export type Exec = (cmd: string, args: string[], o?: ExecOptions) => Promise<Ran
 export const exec: Exec = (cmd, args, o = {}) => new Promise((resolve, reject) => {
   const p = spawn(cmd, args, { cwd: ROOT, shell: false, env: { ...cleanEnv(process.env, o.keys), ...o.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   const out: Buffer[] = []; let err = "";
-  // first ask it to stop, so the voice can stop its own Modal Sandbox. After a minute, force it to stop.
+  // first ask it to stop, so it can finish cleanly. After a minute, force it to stop.
   let force: NodeJS.Timeout | undefined;
   const timer = setTimeout(() => { p.kill("SIGTERM"); force = setTimeout(() => p.kill("SIGKILL"), 60_000); }, (o.minutes ?? 10) * 60_000);
   p.stdout.on("data", d => out.push(d));
@@ -29,6 +30,8 @@ export const exec: Exec = (cmd, args, o = {}) => new Promise((resolve, reject) =
 });
 
 export const python = () => process.env.PYTHON || "python";
+/** The voice has its own locked Python environment (python/flat_voice_lock.txt), set up by flat.yml. */
+const voicePython = () => process.env.FLAT_VOICE_PYTHON || python();
 const NODE = process.execPath;
 
 /** Run one contract command. Any failure stops the piece; its output stays private. */
@@ -40,11 +43,29 @@ async function command(run: Exec, p: Piece, name: string, cmd: string, args: str
 }
 
 const KIT = "src/flat/kit";
-/** The voice's cost guard keeps its records in the private store, so nothing goes to Modal without those keys. */
-const VOICE_KEYS = /^(MODAL_TOKEN_(ID|SECRET)|B2_(KEY_ID|APPLICATION_KEY))$/;
+/** Only the paid voice run gets the Gemini key. The word check, the Whisper download and --hear get no keys. */
+const VOICE_KEYS = /^GEMINI_TTS_API_KEY$/;
 
-const paidVoice = (run: Exec, p: Piece) => command(run, p, "voice", python(), ["python/flat_voice.py", "--script", p.path("script.json"),
-  "--work", p.path("voice/take"), "--out", p.path("narration.wav"), "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 });
+/** The paid voice stopped. `code` is its exit code, so a stop that must never be retried can be recorded. */
+export class VoiceFailed extends Skip {
+  constructor(readonly code: number) { super(`voice failed (exit ${code}${VOICE_STOPS[code] ? `: ${VOICE_STOPS[code]}` : ""})`); }
+}
+
+async function paidVoice(run: Exec, p: Piece) {
+  log.info(`${p.state.piece}: voice`);
+  const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path("script.json"), "--work", p.path("voice/take"), "--out", p.path("narration.wav"),
+    "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 });
+  writeWhole(p.path("logs/voice.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+  if (r.code !== 0) throw new VoiceFailed(r.code);
+}
+
+/** What the finished voice run says it cost, from its own numbers (voice.json). undefined if it can't be read. */
+export function voiceCost(p: Piece): number | undefined {
+  try {
+    const c = loadJson<{ cost_usd?: unknown }>(p.path("voice/take/voice.json")).cost_usd;
+    return typeof c === "number" && Number.isFinite(c) && c >= 0 ? c : undefined;
+  } catch { return undefined; }
+}
 
 /** text_report.json must be exactly {ok, changes: [{scene, place, word, problem, rewrite}]}. Anything else stops the piece. */
 export function readTextReport(file: string, code: number, scenes: string[]): VoiceChange[] {
@@ -59,8 +80,8 @@ export function readTextReport(file: string, code: number, scenes: string[]): Vo
 
 export const commands = {
   /**
-   * The paid step. Only call it after the one-time claim. The voice refuses to replace its output files, so old ones
-   * go first. It only uses its own temporary Modal app: nothing here deploys or detaches one.
+   * The paid step. Only call it after the one-time claim and the piece's cost check. The voice refuses to replace its
+   * output files, so old ones go first.
    */
   voice: (run: Exec, p: Piece) => {
     for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true });
@@ -69,7 +90,7 @@ export const commands = {
   words: async (run: Exec, p: Piece, script: string, scenes: string[]): Promise<VoiceChange[]> => {
     const work = p.path("voice/words");
     rmSync(work, { recursive: true, force: true });
-    const r = await run(python(), ["python/flat_voice.py", "--script", p.path(script), "--work", work, "--text-only"]);
+    const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path(script), "--work", work, "--text-only"]);
     return readTextReport(join(work, "text_report.json"), r.code, scenes);
   },
   /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
@@ -89,7 +110,7 @@ export const commands = {
   cover: (run: Exec, p: Piece) => command(run, p, "cover", NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
     "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json")], { minutes: 10 }),
   /** Not in the contract yet: the voice part's Whisper check, run on the finished sound. It needs no key. */
-  hear: (run: Exec, p: Piece) => command(run, p, "hear", python(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"),
+  hear: (run: Exec, p: Piece) => command(run, p, "hear", voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"),
     "--report", p.path("heard.json")], { minutes: 60 }),
 };
 

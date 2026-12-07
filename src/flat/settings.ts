@@ -91,6 +91,15 @@ export type Framework = keyof typeof FRAMEWORKS;
 export const FRAMEWORK_NAMES = Object.keys(FRAMEWORKS) as Framework[];
 export const BEATS = [...new Set(Object.values(FRAMEWORKS).flatMap(f => f.map(b => b.beat)))];
 
+/**
+ * The voice's paid API caps (CAPS in python/flat_voice_gemini.py), in US dollars. `job` is the most one voice run may
+ * cost. `piece` is the most one piece may spend on its voice: its first voice and the one script fix. A run with no cost
+ * record (lost, failed or stopped) counts at its full `job` cap.
+ */
+export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, piece: 3.0 } } as const;
+/** The voice's exit codes that stop a piece's voice for good: it's never started again automatically after these. */
+export const VOICE_STOPS: Record<number, string> = { 3: "no good takes", 4: "the cost cap", 5: "Gemini or its key" };
+
 /** The date of the owner's schedule-and-learn decision. A low score alone never holds a post. */
 export const OVERRIDE_DATE = "2026-12-01";
 export const ADVICE = "Not personal advice, so ask your prescriber.";

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ADVICE, base, beginRun, blocked, CANARY, catalogue, disclaimer, draft, fileSha, insertScenes, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, parts, Piece, planShots, postText, REPO, root,
+  ADVICE, base, beginRun, blocked, CANARY, catalogue, VOICE_PAID, disclaimer, draft, fileSha, insertScenes, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, parts, Piece, planShots, postText, REPO, root,
   runJob, sentences, SOURCE, steps, timingFor, topic, world, type World,
 } from "./flat-make-fixtures.js";
 
@@ -160,7 +160,7 @@ await test("agent: it gets the Claude login and nothing else, in an empty folder
   assert.deepEqual(r.tokens, { in: 8, out: 2 });
 });
 await test("agent: it won't start if any other key can be seen, including the paid backup", async () => {
-  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_FALLBACK_API_KEY", "B2_KEY_ID", "B2_APPLICATION_KEY", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "GH_TOKEN", "GITHUB_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "META_PAGE_ID", "POSTFORME_API_KEY", "YOUTUBE_CLIENT_ID", "MY_PASSWORD"]) {
+  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_FALLBACK_API_KEY", "B2_KEY_ID", "B2_APPLICATION_KEY", "GEMINI_TTS_API_KEY", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "GH_TOKEN", "GITHUB_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "META_PAGE_ID", "POSTFORME_API_KEY", "YOUTUBE_CLIENT_ID", "MY_PASSWORD"]) {
     const q = fakeQuery([okResult]);
     await assert.rejects(agents.makeAgent(q.run, { ...ENV, [k]: CANARY.key })(task()), e => e instanceof Error && e.message.includes(k) && !e.message.includes(CANARY.key));
     assert.equal(q.seen.length, 0, k);
@@ -924,6 +924,67 @@ await test("voice: a failed, lost or re-run job never pays for the same voice tw
   await runJob(c);
   assert.deepEqual([r.state.status, c.counts.voice], ["skipped", undefined]);
 });
+// ---------- the voice's cost: never re-run after a stop, and never past the piece's limit (2026-12-07) ----------
+
+const voiceAt = (w: World) => w.voiceRecords.map(x => `${x.record.result}:${x.record.exit}:${x.record.cost_usd}`);
+for (const [code, why] of [[3, "no good takes"], [4, "the cost cap"], [5, "Gemini or its key"]] as const) {
+  await test(`voice: exit ${code} (${why}) is final, and nothing starts the voice again, even for new words`, async () => {
+    const w = world(), { p } = newPiece(w);
+    w.tool.voice = () => code;
+    await runJob(w);
+    assert.equal(p.state.status, "skipped");
+    assert.ok((p.state.reason ?? "").includes(`voice failed (exit ${code}: ${why})`), String(p.state.reason));
+    assert.deepEqual(voiceAt(w), ["started:0:0.25", `stopped:${code}:0.25`]);
+    // a re-run job (the watchdog's or a person's) with new words, sharing the private store: no voice is started
+    const again = world(); again.claims = w.claims; again.voiceRecords = w.voiceRecords; const q = newPiece(again).p;
+    again.answer["flat-writer"] = o => { o.scenes[7].text = "So stored fat can leave your body as a gas."; };
+    await runJob(again);
+    assert.deepEqual([q.state.status, again.counts.voice], ["skipped", undefined]);
+    assert.ok((q.state.reason ?? "").includes(`the voice stopped before (exit ${code}: ${why})`), String(q.state.reason));
+  });
+}
+await test("voice: other failures count at the full cap, and a finished run records its real cost", async () => {
+  const w = world(), { p } = newPiece(w);
+  w.tool.voice = () => 6;
+  await runJob(w);
+  assert.deepEqual([p.state.status, voiceAt(w)], ["skipped", ["started:0:0.25", "failed:6:0.25"]]);
+  const ok = world(); newPiece(ok); await runJob(ok);
+  assert.deepEqual(voiceAt(ok), ["started:0:0.25", `done:0:${VOICE_PAID}`]);
+  const r = (claim: string, result: string, cost: number) => ({ claim, result, exit: 0, cost_usd: cost, cap_usd: 0.25 }) as any;
+  assert.equal(store.voiceSpent([r("a", "started", 0.25), r("a", "done", 0.12)]), 0.12);
+  assert.equal(store.voiceSpent([r("a", "started", 0.25), r("a", "done", 0.12), r("b", "started", 0.25)]), 0.37, "a lost run counts at its cap");
+  assert.equal(store.voiceSpent([]), 0);
+});
+await test("voice: a second run that could pass the piece's limit is refused before anything is claimed or paid", async () => {
+  for (const [kind, spent, starts] of [["short", 0.26, false], ["short", 0.25, true], ["long", 1.51, false], ["long", 1.2, true]] as const) {
+    const w = world(), { p } = newPiece(w, { kind });
+    w.voiceRecords.push({ folder: store.voiceFolder(p.state), record: { claim: "older-run", result: "done", exit: 0, cost_usd: spent, cap_usd: settings.VOICE_COST[kind].job } });
+    await runJob(w);
+    assert.equal(w.counts.voice === 1, starts, `${kind} after $${spent}`);
+    if (!starts) { assert.match(p.state.reason ?? "", /could pass its \$(0\.50|3\.00) limit/); assert.equal(w.claims.size, 0, "nothing was claimed"); }
+  }
+  assert.deepEqual(settings.VOICE_COST, { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, piece: 3.0 } });
+});
+await test("voice: the one script fix may voice again within the limit, and lost runs that use the limit block another", async () => {
+  const w = world(), { p } = newPiece(w);
+  w.answer["flat-medical"] = first(o => fail(o, "script"));
+  w.answer["flat-writer"] = (o, _t, n) => { if (n > 0) o.scenes[3].text = "You see, your blood then carries the carbon there."; };
+  await runJob(w);
+  assert.equal(w.counts.voice, 2, String(p.state.reason));
+  assert.deepEqual(voiceAt(w), ["started:0:0.25", `done:0:${VOICE_PAID}`, "started:0:0.25", `done:0:${VOICE_PAID}`]);
+  assert.ok(store.voiceSpent(w.voiceRecords.map(x => x.record)) <= settings.VOICE_COST.short.piece);
+  const lost = world(), q = newPiece(lost).p;
+  for (const claim of ["one", "two"]) lost.voiceRecords.push({ folder: store.voiceFolder(q.state), record: { claim, result: "started", exit: 0, cost_usd: 0.25, cap_usd: 0.25 } });
+  await runJob(lost);
+  assert.deepEqual([q.state.status, lost.counts.voice], ["skipped", undefined]);
+});
+await test("voice: the repo's watchdog only ever re-runs daily.yml, never the flat workflow", () => {
+  const text = readFileSync(join(REPO, "src/ops/watchdog.ts"), "utf8");
+  assert.ok(!/flat\.yml|flat-space|"flat"/.test(text), "the watchdog names the flat workflow");
+  const lists = [...text.matchAll(/"run", "list"[^\]]*\]/g)].map(m => m[0]);
+  assert.ok(lists.length > 0 && lists.every(l => l.includes('"--workflow", "daily.yml"')), "every run the watchdog looks at is daily.yml's");
+  for (const m of text.matchAll(/"workflow", "run", "([^"]+)"/g)) assert.ok(["daily.yml", "ops.yml"].includes(m[1]), m[1]);
+});
 await test("voice: only new spoken words need a new claim and a new voice", async () => {
   const w = world(), { p } = newPiece(w);
   await runJob(w, "voice");
@@ -1346,18 +1407,21 @@ await test("workflow: each step gets only its own keys, with no agent text in an
   const B2 = ["B2_APPLICATION_KEY", "B2_KEY_ID"], seen: Record<string, number> = {};
   for (const s of parts) {
     const cmd = /cli\.ts ([a-z-]+(?: [a-z]+)?)/.exec(s.replace(/\n.*(?=\n)/g, m => m))?.[1];
-    const want = s.includes("modal app stop") ? ["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"] : cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN"] : cmd === "run voice" ? [...B2, "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"] : cmd === "run local" ? []
+    const want = cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN"] : cmd === "run voice" ? [...B2, "GEMINI_TTS_API_KEY"] : cmd === "run local" ? []
       : cmd === "finish" ? [...B2, "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] : B2;
     assert.deepEqual(keys(s.split(/\n {2}[a-z]+:\n/)[0].split(/\n\n {2}#/)[0]), want, cmd ?? s.slice(0, 60));
     if (cmd) seen[cmd] = (seen[cmd] ?? 0) + 1;
     if (cmd !== "finish") assert.ok(!s.includes("github.token"), String(cmd));
     if (cmd) assert.ok(!/cli\.ts [^\n]*[$`;|&]/.test(s), cmd);
   }
-  // one more step uses Modal's keys. It only stops this job's own temporary app, and nothing deploys or detaches one.
-  const cleanup = parts.filter(s => s.includes("modal app stop"));
-  assert.equal(cleanup.length, 1);
-  assert.ok(cleanup[0].includes("if: always()") && cleanup[0].includes('"$RUNNER_TEMP/flat-voice-app"') && cleanup[0].includes("^ap-[A-Za-z0-9]{22}$"));
-  assert.ok(!/--detach|modal (deploy|run|serve)/.test(text + readFileSync(join(REPO, "src/flat/tools.ts"), "utf8")));
+  // the voice is Gemini's: no Modal anywhere. Its locked packages go in their own environment, and Whisper comes without keys.
+  assert.ok(!/modal/i.test(text) && !/modal/i.test(readFileSync(join(REPO, "src/flat/tools.ts"), "utf8")));
+  assert.equal([...text.matchAll(/secrets\.GEMINI_TTS_API_KEY/g)].length, 2, "only the two voice steps get the Gemini key");
+  const env = parts.find(s => s.includes("flat_voice_lock.txt"))!, whisper = parts.find(s => s.includes("--whisper"))!;
+  assert.ok(env.includes("--no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt") && env.includes("python3.12 -m venv") && env.includes("FLAT_VOICE_PYTHON="));
+  assert.ok(whisper.includes('"$FLAT_VOICE_PYTHON" python/flat_voice.py --whisper') && !whisper.includes("secrets."));
+  assert.ok(text.indexOf("--whisper") < text.indexOf("cli.ts run voice") && text.indexOf("flat_voice_lock.txt") < text.indexOf("--whisper"));
+  assert.match(text, /apt-get install -y -qq ffmpeg/);
   assert.deepEqual(seen, { "plan-pull": 1, plan: 1, "plan-push": 1, pull: 1, "run claude": 5, save: 5, "run voice": 2, "run local": 2, finish: 1 });
   assert.equal(parts.reduce((n, s) => n + keys(s).length, 0), keys(text).length, "no key is set outside a step");
   // nothing from GitHub or an agent is placed inside a command
@@ -1384,11 +1448,11 @@ await test("workflow: least permissions, time limits and cleanup, and a manual r
   for (const j of [planJob, makeJob, finishJob]) { assert.match(j, /timeout-minutes: \d+/); assert.match(j, /if: always\(\)\n {8}run: rm -rf "\$RUNNER_TEMP\/flat"/); }
   assert.ok(text.indexOf("cli.ts finish") > text.indexOf("\n  finish:"), "only the last job finalizes");
 });
-await test("keys: only the voice command gets keys, just Modal's and the store's, and no command gets the Claude login", async () => {
+await test("keys: only the paid voice run gets a key, just the Gemini key, and --text-only and --hear get none", async () => {
   const { w } = ready;
   assert.deepEqual(Object.entries(w.envs).filter(([, e]) => Object.values(e).includes(CANARY.key)).map(([k]) => k), ["voice"]);
-  assert.ok(w.envs.words && Object.values(w.envs).every(e => !e.CLAUDE_CODE_OAUTH_TOKEN));
-  assert.deepEqual(Object.keys(w.envs.voice).filter(k => w.envs.voice[k] === CANARY.key).sort(), ["B2_KEY_ID", "MODAL_TOKEN_ID"]);
+  assert.ok(w.envs.words && w.envs.hear && Object.values(w.envs).every(e => !e.CLAUDE_CODE_OAUTH_TOKEN));
+  assert.deepEqual(Object.keys(w.envs.voice).filter(k => w.envs.voice[k] === CANARY.key).sort(), ["GEMINI_TTS_API_KEY"]);
   const env = agents.cleanEnv({ PATH: "p", B2_KEY_ID: "x", GH_TOKEN: "y", MODAL_TOKEN_ID: "z", NODE_OPTIONS: "--import evil" }, /^MODAL_TOKEN_(ID|SECRET)$/);
   assert.deepEqual(env, { PATH: "p", MODAL_TOKEN_ID: "z" });
   const r = await tools.exec(process.execPath, ["-e", "process.stdout.write(JSON.stringify([process.argv.slice(1), Object.keys(process.env).filter(k => /KEY|TOKEN/.test(k))]))", "$(id); rm -rf / `x`"]);

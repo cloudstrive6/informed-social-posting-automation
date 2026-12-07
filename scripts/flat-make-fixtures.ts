@@ -25,7 +25,7 @@ process.on("exit", () => { process.chdir(tmpdir()); try { rmSync(base, { recursi
 const { LIMITS, ADVICE } = await import("../src/flat/settings.js");
 const { Piece, runSteps, beginRun, fileSha, hashOf, sha256, stable } = await import("../src/flat/state.js");
 const { cleanEnv } = await import("../src/flat/agent.js");
-const { openKit } = await import("../src/flat/store.js");
+const { openKit, voiceFolder } = await import("../src/flat/store.js");
 const { steps } = await import("../src/flat/cli.js");
 const { voiceClaim } = await import("../src/flat/make.js");
 const { disclaimer, sentences } = await import("../src/flat/words.js");
@@ -38,6 +38,8 @@ type Draft = import("../src/flat/schema.js").Draft;
 type Planted = { start: number; end: number; x: number; y: number; w: number; h: number };
 
 export const NOW = Date.parse("2026-12-01T07:00:00Z");
+/** what the fake voice says each run cost, in US dollars */
+export const VOICE_PAID = 0.12;
 export const CANARY = { script: "canaryscript", lesson: "canarylesson", kit: "canarykit", key: "canarykey", report: "canaryreport" };
 
 /** Smaller limits, so the test videos can be short. Every other rule is the real one. */
@@ -172,6 +174,8 @@ export interface World {
   tasks: Task[]; counts: Record<string, number>; envs: Record<string, Record<string, string>>;
   /** one-time voice claims. Share them between worlds to test a lost runner. */
   claims: Set<string>;
+  /** the voice's cost records, as the private store keeps them. Share them between worlds like the claims. */
+  voiceRecords: { folder: string; record: any }[];
   sent: string[]; queued: any[]; piece?: PieceT;
   real: boolean;
 }
@@ -193,7 +197,7 @@ export function plantedIn(filter: string): Planted[] {
 export function world(o: { real?: boolean } = {}): World {
   const planted = new Map<string, Planted[]>(), controls = new Map<string, Planted[]>();
   const w: World = {
-    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, claims: new Set(), sent: [], queued: [], real: !!o.real,
+    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, claims: new Set(), voiceRecords: [], sent: [], queued: [], real: !!o.real,
     deps: undefined as never,
   };
   const count = (k: string) => { const n = w.counts[k] ?? 0; w.counts[k] = n + 1; return n; };
@@ -316,7 +320,7 @@ export function world(o: { real?: boolean } = {}): World {
     const script = args.find(a => /\.(py|mjs)$/.test(a))!.split(/[\\/]/).pop()!;
     const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : args.includes("--text-only") ? "words" : "voice") : script === "flat_mix.py" ? "mix" : script === "score.py" ? args[2] : script.replace(/\.(py|mjs)$/, "");
     const n = count(what);
-    w.envs[what] = { ...cleanEnv({ ...process.env, MODAL_TOKEN_ID: CANARY.key, B2_KEY_ID: CANARY.key, CLAUDE_CODE_OAUTH_TOKEN: CANARY.key }, opt.keys), ...opt.env };
+    w.envs[what] = { ...cleanEnv({ ...process.env, GEMINI_TTS_API_KEY: CANARY.key, MODAL_TOKEN_ID: CANARY.key, B2_KEY_ID: CANARY.key, CLAUDE_CODE_OAUTH_TOKEN: CANARY.key }, opt.keys), ...opt.env };
     const report = (file: string, sha: string, more: object = {}) => writeFileSync(file, JSON.stringify({ ok: true, problems: [], sha256: sha, ...more }));
     const put = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
     let code: number | void = 0, out = `private output ${CANARY.script}`;
@@ -327,7 +331,10 @@ export function world(o: { real?: boolean } = {}): World {
     switch (what) {
       case "voice":
         assert.ok(!existsSync(arg(args, "--out")) && !existsSync(arg(args, "--timing")), "the real voice refuses to replace its files");
-        put(arg(args, "--out"), `narration ${sha256(readFileSync(arg(args, "--script")))}`); put(arg(args, "--timing"), JSON.stringify(timingFor(JSON.parse(readFileSync(arg(args, "--script"), "utf8"))))); break;
+        put(arg(args, "--out"), `narration ${sha256(readFileSync(arg(args, "--script")))}`); put(arg(args, "--timing"), JSON.stringify(timingFor(JSON.parse(readFileSync(arg(args, "--script"), "utf8")))));
+        // the real voice's own numbers, with what the run cost
+        put(join(arg(args, "--work"), "voice.json"), JSON.stringify({ requests: 3, cost_usd: VOICE_PAID, cap_usd: 0.25 }));
+        break;
       case "words": put(join(arg(args, "--work"), "text_report.json"), '{"ok": true, "changes": []}'); break;
       case "validate": out = ""; break;
       case "render": {
@@ -398,6 +405,10 @@ export function world(o: { real?: boolean } = {}): World {
     now: () => NOW, deadline: NOW + 400 * 60_000, limits, agent, exec,
     kit: () => openKit(openedKit, kitHash), ledger: () => [],
     claimVoice: async p => { const c = voiceClaim(p); if (w.claims.has(c)) return false; w.claims.add(c); return true; },
+    voiceRecords: {
+      read: async s => w.voiceRecords.filter(x => x.folder === voiceFolder(s)).map(x => structuredClone(x.record)),
+      add: async (s, record) => { if (!w.voiceRecords.some(x => x.folder === voiceFolder(s) && x.record.claim === record.claim && x.record.result === record.result)) w.voiceRecords.push({ folder: voiceFolder(s), record: structuredClone(record) }); },
+    },
     supported: () => ({ catalogue: { parts, raw: catalogue }, names: ["tirzepatide", "Zepbound"], hash: hashOf(catalogue) }),
     posting: { connected: true, preview, problems: () => [], publishCover: async () => { w.sent.push("cover"); }, queue: async item => { w.sent.push("queue"); w.queued.push(structuredClone(item)); return "queued"; } },
   };

@@ -7,6 +7,7 @@
  * - pieces/<real|test>/<date>/<piece>/<time>-<run>.json: a saved piece. It's a list of files and their hashes, saved
  *   after those files, so a save that was cut off doesn't count. The newest one is used.
  * - claims/: one-time claims, saved before a voice is paid for
+ * - voice/: what each paid voice run cost, or that it stopped for good
  * - ledger/<file hash>.json: one video's score, and lessons/, results/, reports/ and alerts/
  * - kit/<sha256>/: the scoring kit. Its list of files must match the hash that flat.yml pins.
  */
@@ -180,6 +181,25 @@ export function openKit(dir: string, pinned: string | undefined): Kit {
   for (const r of KIT_ROLES) if (!list[roles?.[r]]) throw new Error("the scoring kit is missing a part");
   return { dir, hash: pinned, file: r => join(dir, roles[r]) };
 }
+
+// ---------- the voice's cost records ----------
+
+/**
+ * One record for each thing a paid voice run did, under voice/<mode>-<date>-<piece>/. "started" is saved before it's
+ * paid for, then "done" with its real cost, or "failed" or "stopped". Records are never changed or removed.
+ */
+export interface VoiceRecord { claim: string; result: "started" | "done" | "failed" | "stopped"; exit: number; cost_usd: number; cap_usd: number }
+export const voiceFolder = (s: Pick<State, "mode" | "date" | "piece">) => `voice/${s.mode}-${s.date}-${s.piece}/`;
+/** What a piece may have spent on its voice: each run's real cost when it finished, or else its full cap. */
+export function voiceSpent(records: VoiceRecord[]): number {
+  const runs = new Map<string, VoiceRecord[]>();
+  for (const r of records) runs.set(r.claim, [...(runs.get(r.claim) ?? []), r]);
+  return [...runs.values()].reduce((n, list) => n + (list.find(r => r.result === "done")?.cost_usd ?? Math.max(...list.map(r => r.cap_usd))), 0);
+}
+export const voiceRecords = (store: Store) => ({
+  read: (s: Pick<State, "mode" | "date" | "piece">) => readAll<VoiceRecord>(store, voiceFolder(s)),
+  add: async (s: Pick<State, "mode" | "date" | "piece">, r: VoiceRecord) => { await putOnce(store, `${voiceFolder(s)}${r.claim}-${r.result}.json`, r); },
+});
 
 // ---------- small private records ----------
 

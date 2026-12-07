@@ -7,8 +7,11 @@ name: Flat space videos
 # no artifacts or caches. The private B2 store saves each piece, so a later run can continue it after a usage limit, a
 # timeout or a lost runner. A lost runner repeats only the steps since the last save.
 #
-# A voice is paid for at most once. A claim is saved first, and a failed, lost or re-run job never starts it again. The
-# voice only uses temporary Modal apps, and this job stops its own app at the end.
+# A voice is paid for at most once for each script. A claim is saved first, and a failed, lost or re-run job never starts
+# it again. The voice is Gemini's paid API, capped at US$0.25 for a Short's run and US$1.50 for a long video's, and each
+# piece at twice that (its first voice and the one script fix). Every run's cost is recorded in the private store. After
+# a stop for no good takes, the cost cap or Gemini (exits 3, 4 and 5), the piece's voice never starts again by itself.
+# The repo's watchdog only re-runs daily.yml, never this workflow.
 #
 # Each step gets only its own keys. Claude steps get only the Claude login. Agents have no shell or files. Nothing here
 # puts a title, topic or any other agent text in a command.
@@ -101,15 +104,25 @@ jobs:
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with: { node-version: 22, package-manager-cache: false }
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-        with: { python-version: "3.11" }
+        with: # the last one listed is the default. The voice's locked packages need 3.12
+          python-version: |
+            3.12
+            3.11
       - run: npm ci
       - name: Media tools
         run: |
           timeout 900 sudo apt-get update -qq
           timeout 900 sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
           pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q -r python/requirements.txt modal==1.6.4
+          pip install -q -r python/requirements.txt
           npx playwright install --with-deps chromium > /dev/null
+      - name: The voice's own locked environment (no keys)
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/flat-voice-venv"
+          "$RUNNER_TEMP/flat-voice-venv/bin/pip" install -q --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+          echo "FLAT_VOICE_PYTHON=$RUNNER_TEMP/flat-voice-venv/bin/python" >> "$GITHUB_ENV"
+      - name: Download the voice's pinned Whisper model (no keys)
+        run: '"$FLAT_VOICE_PYTHON" python/flat_voice.py --whisper'
 
       - name: Bring back the saved piece and the scoring kit (private store keys)
         run: npx tsx src/flat/cli.ts pull
@@ -127,11 +140,10 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Voice (Modal keys, and the private store for its cost guard)
+      - name: Voice (the Gemini key for the voice run only, and the private store for its claim and cost records)
         run: npx tsx src/flat/cli.ts run voice
         env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Save (private store keys)
@@ -162,11 +174,10 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Fix round, voice (Modal keys, and the private store for its cost guard)
+      - name: Fix round, voice (the Gemini key for the voice run only, and the private store for its claim and cost records)
         run: npx tsx src/flat/cli.ts run voice
         env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Fix round, shots and post text (Claude login only)
@@ -180,18 +191,6 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-      # Only this job's own temporary app, by its ID. If this step never runs, Modal's own time limits still end it.
-      - name: Stop this job's Modal app if it was left open (Modal keys)
-        if: always()
-        timeout-minutes: 3
-        run: |
-          id="$(cat "$RUNNER_TEMP/flat-voice-app" 2> /dev/null || true)"
-          if [[ ! "$id" =~ ^ap-[A-Za-z0-9]{22}$ ]]; then echo "No Modal app was left open."; exit 0; fi
-          if out="$(modal app stop "$id" --yes 2>&1)" || [[ "$out" == *"already stopped"* ]]; then echo "This job's Modal app is stopped."; exit 0; fi
-          echo "Couldn't confirm that this job's Modal app stopped. Check the Modal dashboard."; exit 1
-        env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
       - name: Last save (private store keys)
         if: always()
         run: npx tsx src/flat/cli.ts save
@@ -203,7 +202,7 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/flat"
 
   # Real runs only. It finalizes every ready piece, one at a time, and then sends private alerts. It runs even if
-  # nothing was made, so the owner hears about a lost runner or a low buffer. It has no Claude login or Modal keys.
+  # nothing was made, so the owner hears about a lost runner or a low buffer. It has no Claude login or Gemini key.
   finish:
     needs: [plan, make]
     if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'

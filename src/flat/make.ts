@@ -12,10 +12,10 @@ import {
   draftSchema, factSchema, postSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shot, type Shots,
 } from "./schema.js";
-import { ADVICE, FRAMEWORKS, MOOD, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, FRAMEWORKS, MOOD, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
 import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
-import type { Kit } from "./store.js";
-import { commands, python, reportProblems, type Exec, type Supported } from "./tools.js";
+import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
+import { commands, python, reportProblems, voiceCost, VoiceFailed, type Exec, type Supported } from "./tools.js";
 import {
   bare, disclaimer, factProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
@@ -26,6 +26,8 @@ export interface Deps extends RunDeps {
   kit: () => Kit; supported: () => Supported;
   /** Save the one-time claim for paying for this voice. False means it may already have been paid for. */
   claimVoice: (p: Piece) => Promise<boolean>;
+  /** The piece's voice cost records in the private store, kept across jobs, re-runs and lost runners. */
+  voiceRecords: { read: (s: Piece["state"]) => Promise<VoiceRecord[]>; add: (s: Piece["state"], r: VoiceRecord) => Promise<void> };
   /** the private ledger rows from earlier videos */
   ledger: () => object[];
 }
@@ -424,10 +426,23 @@ export const makeSteps: FlatStep[] = [
     // only the spoken words, so a new title, limit or care value never buys the same voice again
     in: spokenWords, out: () => ["narration.wav", "timing.json"],
     run: async (p, d) => {
+      // A stop for no good takes, the cost cap or Gemini is final: nothing starts the voice again by itself, whatever
+      // the words. Every run counts against the piece's own limit, at its full cap unless it finished with its real cost.
+      const cost = VOICE_COST[p.state.kind], before = await d.voiceRecords.read(p.state);
+      const stop = before.find(r => r.result === "stopped");
+      if (stop) throw new Skip(`the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`);
+      const spent = voiceSpent(before);
+      if (spent + cost.job > cost.piece + 1e-9) throw new Skip(`this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${cost.piece.toFixed(2)} limit`);
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
       // never starts again by itself.
       if (!(await d.claimVoice(p))) throw new Skip("this voice was already started once, and may have been paid for, so it isn't started again");
-      await commands.voice(d.exec, p);
+      const claim = voiceClaim(p), record = (result: VoiceRecord["result"], exit: number, paid: number = cost.job) => d.voiceRecords.add(p.state, { claim, result, exit, cost_usd: paid, cap_usd: cost.job });
+      await record("started", 0);
+      try { await commands.voice(d.exec, p); } catch (e) {
+        if (e instanceof VoiceFailed) await record(VOICE_STOPS[e.code] ? "stopped" : "failed", e.code);
+        throw e;
+      }
+      await record("done", 0, Math.min(voiceCost(p) ?? cost.job, cost.job));
     },
   },
   {
