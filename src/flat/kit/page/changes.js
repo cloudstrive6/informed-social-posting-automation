@@ -76,7 +76,7 @@ const PAINT = {
     for (let i = 0; i < 26; i++) { const s = K.LEAF("trunk", "#5fae6b", "#1d5f55"), side = i % 2 ? 1 : -1; K.ctx.save(); K.ctx.translate(side * h * (0.8 + 0.12 * R()), (R() * 2.1 - 1.05) * v); K.ctx.rotate(side * (1.2 + R())); K.ctx.scale(1.1, 1); P.put(s); K.ctx.restore(); }
   },
   whip: (h, v, c) => {                                     // speed streaks in both places' colours
-    K.ctx.fillStyle = P.lin(-h, 0, h, 0, [[0, P.rgba(c[0], 0)], [0.25, c[0]], [0.75, c[1]], [1, P.rgba(c[1], 0)]]); K.ctx.fillRect(-h, -v, 2 * h, 2 * v);
+    for (let i = 0; i < 60; i++) { const x = -1.5 * h + 3 * h * i / 60, d = Math.abs(x + 1.5 * h / 60) / h, a = d <= 0.82 ? 1 : Math.max(0, 1 - (d - 0.82) / 0.68); K.ctx.fillStyle = P.rgba(mix(c[0], c[1], K.sm(i / 59)), a); K.ctx.fillRect(x, -v, 3 * h / 60 + 1, 2 * v); }   // solid across the gap between the places, then a long soft edge
     const R = K.rng(9); for (let i = 0; i < 70; i++) { const y = (R() * 2 - 1) * v, w = h * (0.5 + R()), x = (R() - 0.5) * h; K.ctx.fillStyle = P.rgba(i % 3 ? "#ffffff" : c[i % 2], 0.18 + 0.3 * R()); K.ctx.fillRect(x - w / 2, y, w, 4 + 14 * R()); }
   },
   water: (h, v, c, seed) => {
@@ -91,7 +91,7 @@ const steady = x => { x = clamp(x); const a = 0.32, v = 1 / (1 - a); return x < 
 const held = u => 0.47 * sm(u / 0.38) + 0.06 * clamp(u) + 0.47 * sm((u - 0.62) / 0.38);
 
 function pass(j, u, drawA, drawB, q) {
-  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (j.quick ? 120 : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
+  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
   const span = (x0, x1) => { x0 = clamp(x0, 0, F); x1 = clamp(x1, 0, F); return [Math.min(x0, x1), Math.abs(x1 - x0)]; }, [a0, aw] = span(sA, j.dir > 0 ? F : 0), [b0, bw] = span(sB, j.dir > 0 ? 0 : F);
   const part = (s, w, draw, dx) => { if (w < 1) return; c.save(); c.beginPath(); if (up) c.rect(0, s, W, w); else c.rect(s, 0, w, H); if (!c.dry) c.clip(); draw(up ? { y: -dx } : { x: -dx }, w / F); c.restore(); };
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep

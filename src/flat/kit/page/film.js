@@ -55,7 +55,7 @@ K.setup = p => {
   joins = [];
   const join = (a, b, B, loop) => {
     const sa = a.shots.at(-1), sb = b.shots[0], tight = !loop && !!sa.act.causeFirst && !!sb.act.causeFirst, hold = tight || (sa.key !== sb.key && !!sa.key && !!sb.key), calm = a.calm || b.calm, early = loop ? 0 : sb.act.causeFirst ? 0.3 : clamp(sb.pause - 0.12, 0, sb.part === "advice" ? 0.36 : 0.22);   // a cause or sign is fully bright before its scene's first caption
-    const quick = !loop && (sa.fore || sb.fore), len = quick ? 0.36 : hold ? 1.3 : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = quick ? B + 0.16 : loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, quick, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
+    const quick = !loop && (sa.fore || sb.fore), len = quick ? 0.36 : hold ? (tight && wide ? 1.8 : 1.3) : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = quick ? B + 0.16 : loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, quick, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
     /* a cause leaves with its scene's last word, and only then does the next place come in. When another cause follows, the frame is covered while they swap */
     if (tight) { const out = lastCaption(sa.scene), on = firstCaption(sb.scene), mid = (out + on) / 2; j.fade = clamp((on - out) / 2, 0.06, 0.18); j.t0 = mid - len / 2; j.t1 = mid + len / 2; j.mid = mid; } else if (!loop && sa.act.causeFirst) { j.t0 = Math.max(j.t0, lastCaption(sa.scene) + 0.12); j.t1 = j.t0 + len; }
     if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key) j.newNote = j.t0 - 0.19; else j.oldNote = j.t1 + 0.02; }
@@ -167,9 +167,9 @@ function camera(v, t) {
 }
 /* rack focus: a soft, out-of-focus shape close to the lens slides away, so the eye moves from it to the subject */
 function focusPull(v, t) {
-  const s = v.shots.find(q => q.move === "rack-focus" && t >= q.t0 - 1 && t < q.t1); if (!s || K.ctx.dry) return; const start = s === v.shots[0] && v.from ? v.from.t1 - 0.2 : s.t0, u = sm((t - start) / 1.1); if (u >= 1) return;
+  const s = v.shots.find(q => q.move === "rack-focus" && t >= q.t0 - 1 && t < q.t1); if (!s || K.ctx.dry) return; const start = s === v.shots[0] && v.from ? v.from.t1 - 0.2 : s.t0, u = sm((t - start) / 1.1), come = clamp((t - start + 0.6) / 0.4); if (u >= 1 || come <= 0) return;   // it fades in just before, never in one frame
   const c = K.ctx, W = K.W, H = K.H, img = (v.bokeh ||= P.still(W * 0.5, H * 0.5, () => { const R = K.rng(v.i + 7); for (let i = 0; i < 9; i++) { const x = (R() - 0.5) * W * 0.9, y = (R() - 0.5) * H * 0.9, r = 120 + 220 * R(); K.ctx.fillStyle = P.rad(x, y, 0, r, [[0, P.rgba(v.scene.tone, 0.85)], [0.7, P.rgba(v.scene.tone, 0.5)], [1, P.rgba(v.scene.tone, 0)]]); K.ctx.fillRect(x - r, y - r, 2 * r, 2 * r); } }, { blur: 30, res: 0.25, grain: 0 }));
-  c.save(); c.globalAlpha *= 1 - u; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
+  c.save(); c.globalAlpha *= (1 - u) * come; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
 }
 
 /* ---------- the main object in a place. It answers each event with a small lift. Medicine never moves at all */
@@ -198,7 +198,7 @@ function place(v, t, move = {}, share = 1) {
   K.log({ k: "world", id: `w${v.i}`, name: v.name, sig: v.sig, mix: v.mix, move: s.move || null, share, still: v.medicine, cam: [cam.x, cam.y, cam.z, cam.go] });
   K.ctx.save(); if (K.lens(cam, 1)) { const { hx, hy, hr } = v.lay; if (!v.shots.some(z => z.act.track)) K.log({ k: "focus", id: "focus", a: 1, ...K.box(hx - hr, hy - hr, 2 * hr, 2 * hr) }); } K.ctx.restore();
   for (const z of v.shots) if (z.act.state && z === s) K.log({ k: "state", id: "state", v: z.act.state(t) });
-  K.placeTone = v.scene.tone; K.world = K.lensNow = cam; K.drawScene(v.scene, t, cam, v.extra); focusPull(v, t); K.part = part; K.cur = cur;
+  K.placeTone = K.tone = v.scene.tone; K.world = K.lensNow = cam; K.drawScene(v.scene, t, cam, v.extra); focusPull(v, t); K.part = part; K.cur = cur;
 }
 /* only the very corners are a little darker, like a lens. The scene fills the rest of the frame, right to the bottom */
 function lensShade() {
@@ -270,6 +270,7 @@ K.wide = () => K.W > K.H;
 K.hooks = { before: null, after: null, time: null };       // used only by the tests, to plant faults
 K.renderAt = (t, o = {}) => {
   const c = K.ctx, W = K.W, H = K.H, wide = W > H; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; K.part = undefined; K.cur = null;
+  if (!c.dry) { c.fillStyle = "#000"; c.fillRect(0, 0, W, H); }   // every frame starts empty, so nothing from the frame drawn before can show through
   if (K.hooks.time) t = K.hooks.time(t);
   const j = joins.find(q => t >= q.t0 && t < q.t1), last = joins.at(-1), back = plan.loop && last && t >= last.t1 ? t - K.T : null;
   if (K.hooks.before) K.hooks.before(t, { j, visits }); K.joining = !!j;
