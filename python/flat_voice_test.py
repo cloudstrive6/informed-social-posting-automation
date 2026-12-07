@@ -1,0 +1,1996 @@
+"""Offline tests for the flat space voice: every check that can stop a job has a planted fault here.
+Generated sound, made-up lines and recorded-style fake Gemini replies only. No network (it's blocked), model or real voice.
+Needs ffmpeg for the pipeline tests.
+
+  python python/flat_voice_test.py
+"""
+import ast
+import base64
+import contextlib
+import hashlib
+import http.client
+import inspect
+import io
+import json
+import os
+import re
+import signal as signals
+import socket
+import sys
+import tempfile
+import time
+import types
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from scipy import signal
+
+import flat_voice as voice
+import flat_voice_gemini as gemini
+import flat_voice_sound as sound
+import flat_voice_text as text
+import flat_voice_timing as timing
+
+
+
+class NetworkUsed(BaseException):
+    """Not an Exception, so no code can catch it and carry on."""
+
+
+def no_network(*a, **k):
+    raise NetworkUsed("these tests must never use the network")
+
+
+socket.create_connection = socket.getaddrinfo = socket.socket.connect = socket.socket.connect_ex = no_network
+REAL_SEND = gemini._send
+gemini._send = no_network                                                   # every request must go through a fake reply
+SR = sound.SR
+WORDS = set("""a adults about and are as ask average be before benefits big blood by call day days do dose effects eat every fell few first
+ for four from glp group half have here's higher how i if in is isn't it its know less line look lower many medicine month months more
+ never no not now of on one or patients people percent pills plan prescriber read rise rose safe seven she six sleep slow so some start
+ still stop study take that the then they think this three to twenty two type week weeks we what when with without works year you your
+ nausea apnea today helps fun march may august november share pen pens could would safe unsafe likely raises reduces most rare severe
+ adults just really home talk before prescriber's copay costs sales reached met review joint advisory found began fell during text joined
+ volunteers study refrigerated over under typical counseling fiber color coming into healthcare health care says says taken newmab newtinib
+ newstatin metho trexate pheno hero plan milk magnesia wort st johns case counting doctor doctors reading oz g here ten times use had eating after good at can but months food""".split())
+text.word_list = lambda: WORDS
+REPO = Path(__file__).resolve().parent.parent
+HZ = 125.0                                                                  # between the two approved takes' pitch
+
+
+# ------------------------------------------------------------ generated sound
+
+def buzz(seconds, hz=HZ):
+    """A voice-like buzz: pulses through two resonances."""
+    y = np.zeros(int(seconds * SR))
+    y[(np.arange(int(seconds * hz)) * SR / hz).astype(int)] = 1.0
+    for f, r in ((600, .985), (1300, .98)):
+        y = signal.lfilter([1], [1, -2 * r * np.cos(2 * np.pi * f / SR), r * r], y)
+    return .25 * y / np.abs(y).max()
+
+
+def hiss(seconds, db):
+    y = sound.band(np.random.default_rng(1).standard_normal(int(seconds * SR)), 3000, 7000)
+    return y * .25 * 10 ** (db / 20) / np.abs(y).max()
+
+
+quiet = lambda s: np.zeros(int(s * SR))
+
+
+def spoken(words, hz=HZ, pause=.12, rate=.30):
+    """A take for some read text: one buzz per word, with a real pause after each sentence."""
+    parts = [quiet(.15)]
+    for w in words.split():
+        parts.append(buzz(rate, hz))
+        if re.search(r"[.?!]$", w):
+            parts.append(quiet(pause))
+    return np.concatenate(parts + [quiet(.15)])
+
+
+def wav(y, sr=SR):
+    f = io.BytesIO()
+    sf.write(f, y, sr, format="WAV", subtype="FLOAT")
+    return f.getvalue()
+
+
+def heard_in(words, a, b):
+    ws, step = words.split(), (b - a) / len(words.split())
+    return [(" " + w, a + i * step, a + (i + 1) * step) for i, w in enumerate(ws)]
+
+
+def layout(said, on, off, rate=.30, pause=.12):
+    """Where spoken() put each word, scaled to fit the sound between `on` and `off`, as Whisper would time them."""
+    ws, t, out = said.split(), 0.0, []
+    for w in ws:
+        out.append((t, t + rate))
+        t += rate + (pause if re.search(r"[.?!]$", w) else 0)
+    k = (off - on) / max(out[-1][1], 1e-9)
+    return [(" " + w, on + a * k, on + b * k) for w, (a, b) in zip(ws, out)]
+
+
+class Ears:
+    """Stands in for Whisper. What it hears depends on which check asks: a take, a chunk of the finished sound, or the
+    whole finished sound. By default it hears exactly what the script says. `takes` (one text, or None, for each take in
+    turn), `chunks` ({chunk number: [texts in turn]}), `said` (each chunk's text) and `whole` (a list of texts, one for
+    each run of speech, in turn) change that."""
+
+    def __init__(self, takes=(), whole=None, chunks=None, said=None):
+        self.takes, self.whole, self.chunks, self.said = list(takes), list(whole or []), {k: list(v) for k, v in (chunks or {}).items()}, said
+
+    def hear(self, y16):
+        frame = sys._getframe(1)
+        role, local = frame.f_code.co_name, frame.f_locals
+        y = signal.resample_poly(y16, 3, 1)
+        on, off, *_ = sound.edges(y)
+        if role == "check_take":
+            said = (self.takes.pop(0) if self.takes else None) or local["unit"]["text"]
+            return said, layout(said, on, off)
+        if role == "chunk_problems":
+            c = local["c"]
+            q = self.chunks.get(c["n"])
+            said = q.pop(0) if q else self.said[c["n"]] if self.said else c["text"]
+            return said, layout(said, on, off)
+        parts = [u["text"] for u in local["us"]] if "us" in local else [c["text"] for c in local["chunks"]]
+        parts = self.whole.pop(0) if self.whole else list(self.said) if self.said else parts
+        long = [g for g in sound.silences(y) if g[1] - g[0] > .25 and g[0] > on and g[1] < off]
+        if len(long) + 1 != len(parts):
+            return " ".join(parts), layout(" ".join(parts), on, off)
+        at, out = [on] + [t for g in long for t in g] + [off], []
+        for said, a, b in zip(parts, at[::2], at[1::2], strict=True):
+            out += layout(said, a, b)
+        return " ".join(parts), out
+
+
+KEY = "AIzaTEST" + "k" * 31                                                  # looks like a key, but isn't one
+REFS = [{"wpm": 218.1, "median_hz": 133.3, "movement_st": 5.86}, {"wpm": 201.8, "median_hz": 117.6, "movement_st": 5.99}]
+REAL_CONFIG = voice.CONFIG
+
+
+def unit(line):
+    """The one take a Short with this line would make."""
+    return voice.units({"kind": "short", "scenes": [{"id": "s1", "text": line}]}, text.chunks([line]))[0]
+
+
+def wav24(y):
+    """A sound as Gemini sends it: a 24 kHz mono 16-bit WAV file."""
+    f = io.BytesIO()
+    sf.write(f, signal.resample_poly(y, 1, 2), 24000, format="WAV", subtype="PCM_16")
+    return f.getvalue()
+
+
+def reply(audio, usage=None, place=("outputs", 0, "data")):
+    """A reply shaped like the Interactions API's: base64 audio somewhere inside, and the usage numbers."""
+    out = {"id": "i1", "status": "completed", "outputs": [{"type": "audio", "mime_type": "audio/wav", "data": base64.b64encode(audio).decode()}]}
+    if usage is not False:
+        out["usage"] = usage or {"total_input_tokens": 40, "total_output_tokens": 25 * 4}
+    return json.dumps(out).encode()
+
+
+def http_error(code, body=b'{"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "x"}}'):
+    return urllib.error.HTTPError(gemini.URL, code, "error", {}, io.BytesIO(body))
+
+
+class FakeGemini:
+    """Records every request, and answers like Gemini. `answers` apply to each request in turn: an exception is raised, a
+    dict is a whole reply (as JSON), bytes are the reply itself, and {"say": text} speaks that text instead. Otherwise it
+    speaks the request's own words."""
+
+    def __init__(self, make=None, answers=(), honour=False, ignore=False):
+        """`honour`: its usage is the sound's real length (25 tokens a second), and it stops the sound at max_output_tokens,
+        as the real API did on 2026-12-07. `ignore`: it says it used 16,384 output tokens, whatever it was allowed."""
+        self.make, self.answers, self.sent, self.requests, self.waits = make or spoken, list(answers), [], [], []
+        self.honour, self.ignore = honour, ignore
+
+    def send(self, request):
+        self.requests.append(request)
+        body = json.loads(request.data)
+        words = body["input"][0]["content"][0]["text"]
+        self.sent.append(words)
+        a = self.answers.pop(0) if self.answers else None
+        if isinstance(a, BaseException):
+            raise a
+        if isinstance(a, bytes):
+            return a
+        if isinstance(a, dict) and "say" not in a:
+            return json.dumps(a).encode()
+        y, usage = self.make(a["say"] if a else words), None
+        if self.honour:
+            most, made = body["generation_config"].get("max_output_tokens"), round(25 * len(y) / SR)
+            if most and made > most:                                        # the real API stopped at 193 of 200
+                made = int(most * 193 / 200)
+                y = y[:int(made / 25 * SR)]
+            usage = {"total_input_tokens": 40, "total_output_tokens": made}
+        if self.ignore:
+            usage = {"total_input_tokens": 40, "total_output_tokens": 16384}
+        return reply(wav24(y), usage)
+
+    def install(self, case):
+        real = gemini._send, gemini.time
+        case.addCleanup(lambda: (setattr(gemini, "_send", real[0]), setattr(gemini, "time", real[1])))
+        gemini._send, gemini.time = self.send, types.SimpleNamespace(sleep=self.waits.append, time=time.time)
+        return self
+
+
+def config(case, on=True, **changes):
+    """A private copy of the config for one test, with max_output_tokens on or off."""
+    d = json.loads(REAL_CONFIG.read_text(encoding="utf-8"))
+    d.update(max_output_tokens=on, **changes)
+    p = Path(tempfile.mkdtemp()) / "config.json"
+    p.write_text(json.dumps(d))
+    case.addCleanup(setattr, voice, "CONFIG", REAL_CONFIG)
+    voice.CONFIG = p
+    return p
+
+
+def stops(case, code, fn, *a):
+    with case.assertRaises(voice.Stop) as e:
+        fn(*a)
+    case.assertEqual(e.exception.code, code)
+    return str(e.exception)
+
+
+class Quiet(unittest.TestCase):
+    def setUp(self):
+        self.log = io.StringIO()
+        self._out = contextlib.redirect_stdout(self.log)
+        self._out.__enter__()
+        self.addCleanup(self._out.__exit__, None, None, None)
+
+
+# ------------------------------------------------------------ words
+
+class Words(Quiet):
+    def test_fixed_readings(self):
+        for t, want in {
+            "GLP-1s": "G L P ones", "GLP-1 medicine": "G L P one medicine", "the NHS": "the N H S", "the FDA's": "the F D A's",
+            "15-21%": "fifteen to twenty one percent", "2.4 mg": "two point four milligrams", "2.4mg": "two point four milligrams",
+            "1 mg": "one milligram", "a 15 mg dose": "a fifteen milligram dose", "0.25 mg": "zero point two five milligrams",
+            "2.5-5 mg": "two point five to five milligrams", "5 mcg": "five micrograms", "3 vs. 5%": "three versus five percent",
+            "1,950 people": "one thousand nine hundred fifty people", "in 2026, we": "in twenty twenty six, we",
+            "March 3, 2026,": "March third, twenty twenty six,", "in 2005, we": "in two thousand five, we", "the 21st day": "the twenty first day",
+            "72-week": "seventy two-week", "$1,200": "one thousand two hundred dollars", "call 911": "call nine one one",
+            "HbA1c": "H B A one C", "6.5 mmol/L": "six point five millimoles per liter", "type 2": "type two", "SURMOUNT-1": "Surmount one",
+        }.items():
+            WORDS.update({"march"})
+            self.assertEqual(text.speak(t), want, t)
+
+    def test_dates_money_and_phone_numbers(self):
+        for t, want in {
+            "In May, 3 patients fell.": "In May, three patients fell.", "It fell in March. 12 people joined.": "It fell in March. twelve people joined.",
+            "On March 3, 2026, we met.": "On March third, twenty twenty six, we met.", "It's March 3rd.": "It's March third.", "March 3 and": "March third and",
+            "It costs $35 a month.": "It costs thirty five dollars a month.", "Call 911 now.": "Call nine one one now.", "text 120 people": "text one hundred twenty people",
+            "it may 5 times": "it may five times", "In 1847, it began.": "In eighteen forty seven, it began.", "A 2025 review found it.": "A twenty twenty five review found it.",
+            "A 2025 joint advisory": "A twenty twenty five joint advisory", "During 2019 to 2025, it fell.": "During twenty nineteen to twenty twenty five, it fell.",
+            "In November, 2026, it began.": "In November, twenty twenty six, it began.", "In August 2026 we met.": "In August twenty twenty six we met.",
+        }.items():
+            self.assertEqual(text.speak(t), want, t)
+        for t, kind in {
+            "In March 12 adults joined.": "a date or an amount", "Sales reached $5 million.": "a money amount with a size word", "a $5 billion-dollar plan": "a money amount with a size word",
+            "A $5 copay helps.": "a money amount used to describe something", "About 911 people joined.": "an emergency number or an amount",
+            "Of 988 adults": "an emergency number or an amount", "Call. 911 people joined.": "an emergency number or an amount", "or 911": "an emergency number or an amount",
+            "In 1950 adults fell.": "a year or an amount", "of 1950 volunteers": "a year or an amount", "in 2026 dollars": "a year or an amount", "by 1999 doses": "a year or an amount",
+            "1-800": "a phone number", "May 5-7 fell": "a date or an amount",
+        }.items():
+            with self.assertRaises(text.TextProblem, msg=t) as e:
+                text.speak(t)
+            self.assertEqual(e.exception.items[0][0], kind, t)
+
+    def test_short_forms_stop(self):
+        for t, kind in {"Sept. 5": "shortened word", "Mar. 5": "shortened word", "No. 5": "shortened word", "min. dose": "shortened word", "max. dose": "shortened word",
+                        "5 oz": "a time or short unit", "5 G": "a time or short unit", "8 pm": "a time or short unit", "type I": "a Roman numeral or a word",
+                        "type II": "a Roman numeral or a word", "the U.S. We met.": "U.S. or a time at the end of a sentence"}.items():
+            with self.assertRaises(text.TextProblem, msg=t) as e:
+                text.speak(t)
+            self.assertIn(kind, [k for k, _ in e.exception.items], t)
+        self.assertEqual(text.speak("No. She fell."), "No. She fell.")      # a whole answer, not a short form
+
+    def test_safe_new_readings(self):
+        """Each one has a correct reading, a wrong take that's caught, and a close case that must still stop."""
+        for t, want, wrong, stop in (
+            ("in the U.S. we", "in the U S we", "in the UK we", "in the U.S. We"),
+            ("at 8 p.m. we", "at eight P M we", "at 8 a.m. we", "at 13 p.m. we"), ("at ten p.m. we", "at ten P M we", "at ten a.m. we", "at some p.m. we"),
+            ("the WHO says", "the W H O says", "the UHO says", "WHO says"), ("a and/or b", "a and or b", "a and b", "a b/c"),
+            ("It's OK now", "It's okay now", "It's okay", "It's OKAY now"), ("BMIs fell", "B M Is fell", "BMIs rose", "BMIx fell"),
+            ("vitamin B12", None, None, None), ("TRIUMPH-four fell", "Triumph four fell", "Triumph five fell", "TRIUMPHX-four fell"),
+            ("SURMOUNT-OSA fell", "Surmount O S A fell", "Surmount OSB fell", "SURMOUNT-QQQ fell"), ("GLP-one-based care", "G L P one based care", "GLP one care", "GLQ-one-based care"),
+            ("DPP-4 fell", "D P P four fell", "DPP 5 fell", "DPQ-4 fell"), ("eGFR fell", "e G F R fell", "e GFS fell", "eGXX fell"),
+            ("substudy fell", "substudy fell", "study fell", "subblorple fell"), ("unrefrigerated", "unrefrigerated", "refrigerated", "unblorple"),
+            ("bodyweight fell", "bodyweight fell", "body fell", "bodyblorple fell"), ("counselling helps", "counselling helps", "counting helps", "counsellingo helps"),
+            ("X-ray", None, None, None),
+        ):
+            if want is None:
+                continue
+            WORDS.update({"b", "based", "body", "weight", "is", "some"})
+            self.assertEqual(text.speak(t), want, t)
+            self.assertEqual(text.changes(want, t), 0, t)
+            self.assertGreater(text.changes(want, wrong), 0, t)
+            with self.assertRaises(text.TextProblem, msg=stop):
+                text.speak(stop)
+
+    def test_every_word_is_compared(self):
+        line = ("She may take one dose a week with food, and most people over six months had less nausea, but a few still "
+                "had severe nausea after eating, so ask your prescriber before you stop.")
+        WORDS.update({"food", "months", "had", "but", "after", "eating"})
+        said = text.speak(line)
+        words = said.split()
+        self.assertEqual(text.changes(said, line), 0)
+        for i in range(len(words)):
+            self.assertGreater(text.changes(said, " ".join(words[:i] + words[i + 1:])), 0, words[i])       # dropped
+            self.assertGreater(text.changes(said, " ".join(words[:i + 1] + words[i:])), 0, words[i])       # said twice
+            self.assertGreater(text.changes(said, " ".join(words[:i] + ["really"] + words[i:])), 0, i)     # added
+        self.assertGreater(text.changes(said, line + " Thank you."), 0)
+
+    def test_reversed_words_are_caught(self):
+        for said, heard in (
+            ("couldn't eat", "could eat"), ("wouldn't need it", "would need it"), ("haven't had it", "have had it"), ("you mustn't share your pen", "you must share your pen"),
+            ("weren't clear", "were clear"), ("you can't take both", "you can take both"), ("it is safe", "it is unsafe"), ("it is unsafe", "it is safe"),
+            ("can cause hypoglycemia", "can cause hyperglycemia"), ("risk of hypotension", "risk of hypertension"), ("treat hypothyroidism", "treat hyperthyroidism"),
+            ("once weekly", "once daily"), ("twice a week", "once a week"), ("twice a week", "a week"), ("is likely low", "is unlikely low"), ("fewer people", "few people"),
+            ("may cause nausea", "will cause nausea"), ("may cause nausea in some adults", "causes nausea in adults"), ("rarely causes it", "causes it"), ("mild nausea", "severe nausea"),
+            ("inside the range", "outside the range"), ("reduces blood sugar", "raises blood sugar"), ("expected weight", "expected weight weight"), ("the effective dose", "the ineffective dose"),
+            ("with food", "without food"), ("fifteen days", "fifty days"), ("zero point five milligrams", "five milligrams"), ("two point five milligrams", "25 mg"),
+            ("two point four milligrams", "2.4 mcg"), ("from five to three percent", "from 3 to 5 percent"), ("five milligrams and ten pounds", "10 mg and 5 pounds"),
+            ("tirzepatide beat semaglutide", "semaglutide beat tirzepatide"), ("type one isn't type two", "type 2 isn't type 1"), ("never stop it and always ask", "always stop it and never ask"),
+            ("by fifteen percent", "by 15 percent or or more"), ("two in three adults", "2 and 3 adults"), ("two months", "two weeks"), ("three days", "3 years"), ("five degrees", "5"),
+            ("thirty five dollars", "35"), ("within twenty four hours", "in 24 hours"), ("up to three pens", "3 pens"), ("at least three pens", "at most 3 pens"), ("if severe", "if severe thank you"),
+            ("adults over sixty five", "adults under 65"), ("should avoid it", "should have it"), ("a typical case", "an atypical case"), ("it's a typical case", "it's atypical case"),
+            ("more gently then level", "more gently than level"), ("inactive people", "in active people"), ("severe pain", "pain"),
+        ):
+            self.assertGreater(text.changes(said, heard), 0, (said, heard))
+
+    def test_only_safe_differences_pass(self):
+        for said, heard in (("on Foundayo today", "on Foundio today"), ("on Foundayo today", "on foundio today"), ("health care helps", "healthcare helps"),
+                            ("coming in to land", "coming into land"), ("counselling helps", "Counseling helps."), ("diarrhoea and fibre", "diarrhea and fiber"),
+                            ("the N H S says", "The NHS says"), ("it's okay", "It's OK"), ("weight related", "weight-related"), ("into tirzepatide", "into terseptide"),
+                            ("seventy two weeks", "72 weeks"), ("one hundred people", "a hundred people")):
+            self.assertEqual(text.changes(said, heard), 0, (said, heard))
+        for a, b in text.SAME.items():                                      # spellings only, never two different words
+            self.assertNotEqual(a, b)
+            self.assertNotIn(b, text.SAME)
+
+    def test_only_spellings_heard_in_approved_audio_count(self):
+        """Each name allows only what Whisper wrote for the owner's approved A clips and the approved takes K, L and N."""
+        good = {"tirzepatide": "therzepatide terzepatide terseptide terzepatite tirzepatide", "mounjaro": "Monjaro Mounjaro", "foundayo": "Foundio Foundayo",
+                "orforglipron": "Orfor Gliperon", "retatrutide": "retatratide", "rybelsus": "Rebelsis", "wegovy": "Wegovi", "zepbound": "ZepBound",
+                "ozempic": "Ozempic", "semaglutide": "semaglutide"}
+        for name, words in good.items():
+            for w in words.split(" ") if name != "orforglipron" else [words]:
+                self.assertEqual(text.fix_names(text.letters(w)).count(name), 1, w)
+        bad = {"tirzepatide": "trisepatite zepatide tearsappetite tirzapetide", "mounjaro": "Manjaro Kilimanjaro", "foundayo": "Fondaio founddayoh foundao",
+               "orforglipron": "Orpherglyperon orthoglipron", "retatrutide": "redortruetide retarutide", "wegovy": "Wiggovy wegavy", "zepbound": "Zetbound",
+               "semaglutide": "semiglutide"}
+        for name, words in bad.items():                                     # the B clips' spellings, and old VoxCPM ones, never count
+            for w in words.split():
+                self.assertEqual(text.fix_names(text.letters(w)).count(name), 0, w)
+
+    def test_names_are_whole_heard_words(self):
+        """S4. An allowed spelling must be one whole heard word, or two or three joined, never part of a longer one."""
+        for heard, name in (("Wegovia", "wegovy"), ("Kilimonjaro", "mounjaro"), ("monjarothen", "mounjaro"), ("theterzepatide", "tirzepatide")):
+            self.assertEqual(text.fix_name_words(text.norm(heard)), text.norm(heard), heard)
+            self.assertIn(f"medicine name 1/0", text.compare(f"We take {name} now.", f"We take {heard} now.")[0], heard)
+        self.assertEqual(text.fix_name_words(text.norm("orfor gliperon and Monjaro's dose")), ["orforglipron", "and", "mounjaros", "dose"])
+        self.assertEqual(text.compare("Mounjaro's dose helps.", "Monjaro's dose helps.")[0], [])
+        self.assertEqual(text.changes("on Wegovy today", "on Wegovia today"), 1)
+        self.assertEqual(text.changes("on Wegovy today", "on Wegovi today"), 0)
+
+    def test_spellings_that_hide_another_name_or_a_word_are_refused(self):
+        d = json.loads(text.NAMES_FILE.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            for bad in ("ozempicx", "xmounjaro", "insulinx"):               # another known medicine's name inside it
+                rows = [{**r, "heard": r["heard"] + [bad]} if r["name"] == "Wegovy" else r for r in d["names"]]
+                p = Path(tmp) / f"{bad}.json"
+                p.write_text(json.dumps({**d, "names": rows}))
+                self.assertEqual(text.approved_names(p), ([], {}), bad)
+        self.assertEqual(text.check_spellings(), [])                       # none of the real ones is an English word
+        real = text.HEARD
+        self.addCleanup(setattr, text, "HEARD", real)
+        text.HEARD = {**real, "wegovy": [*real["wegovy"], "day"]}
+        self.assertEqual(text.check_spellings(), ["day"])
+
+    def test_the_names_file_records_the_approval_and_fails_closed(self):
+        d = json.loads(text.NAMES_FILE.read_text(encoding="utf-8"))
+        self.assertEqual((d["voice"], d["recipe"], d["approved_on"], d["words"]),
+                         ("Algenib", "gemini-3.8-flash-tts / Algenib / Vocal smile, Rapid fire, American", "2026-12-07", "All A"))
+        self.assertEqual([r["name"] for r in d["names"]], ["tirzepatide", "Zepbound", "Mounjaro", "Foundayo", "semaglutide", "Wegovy", "Ozempic",
+                                                           "orforglipron", "Rybelsus", "retatrutide"])
+        self.assertEqual(text.APPROVED, [r["name"] for r in d["names"]])
+        good = json.dumps(d)
+        broken = [None, "", "[]", "{}", good.replace('"Algenib"', '"Guide C"'), good.replace('"Mounjaro"', '"Saxenda"'),
+                  good.replace('"monjaro"', '"Monjaro!"'), good.replace('"All A"', '""'), good.replace('"retatratide"', '"tir"'),
+                  good.replace('"Ozempic", "heard": []', '"tirzepatide", "heard": []')]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, body in enumerate(broken):
+                p = Path(tmp) / f"n{i}.json"
+                if body is not None:
+                    p.write_text(body)
+                self.assertEqual(text.approved_names(p), ([], {}), body and body[:80])      # no name is approved at all
+            p = Path(tmp) / "empty.json"
+            p.write_text(json.dumps({**d, "names": []}))
+            self.assertEqual(text.approved_names(p), ([], {}))
+
+    def test_with_no_approved_names_every_name_stops(self):
+        real = text.APPROVED, text.HEARD, text.NAMES
+        self.addCleanup(lambda: [setattr(text, k, v) for k, v in zip(("APPROVED", "HEARD", "NAMES"), real)])
+        text.APPROVED, text.HEARD, text.NAMES = [], {}, {}                  # as if the file were missing
+        for name in real[0]:
+            with self.assertRaises(text.TextProblem, msg=name) as e:
+                text.chunks([f"We use {name} here."])
+            self.assertEqual(e.exception.items, [("medicine name not approved", name)])
+
+    def test_anything_unclear_stops(self):
+        for t in ("007", "1/2", "8:30", "1950 people", "in 2012 adults", "a 1950-day plan", "999 people", "21th day", "21-15%", "\u22125", "5\u201310", "1,000,000",
+                  "a \u2014 day", "a - day", "NOT", "XYZ", "QrsTuv", "blorple", "Blorple", "e.g. now", "caf\u00e9", "day & week", "2x", "5 \u00b5g", "$1.50"):
+            with self.assertRaises(text.TextProblem, msg=t):
+                text.speak(t)
+
+    def test_unapproved_medicines_stop_even_if_in_the_word_list(self):
+        for t in ("Saxenda", "metformin", "liraglutide's", "Contrave", "phentermine", "newglutide", "CagriSema"):
+            with self.assertRaises(text.TextProblem, msg=t) as e:
+                text.chunks(["A day.", f"{t} helps."])
+            self.assertEqual(e.exception.items, [("medicine name not approved", t)])
+
+    def test_every_other_medicine_stops_even_when_its_in_the_word_list(self):
+        names = """heparin morphine codeine fentanyl oxycodone vicodin lithium methadone naloxone ketamine hydrocortisone dexamethasone albuterol
+            ventolin botox actos doxycycline tetracycline acyclovir remdesivir ivermectin hydroxychloroquine quinine chloroquine verapamil furosemide
+            spironolactone nitroglycerin amitriptyline lorazepam ativan alprazolam diazepam dilantin phenytoin carbamazepine valproate haloperidol
+            clozapine methylphenidate amphetamine ephedrine pseudoephedrine guaifenesin loperamide tums ranitidine senna berberine fenfluramine
+            ephedra colchicine allopurinol methotrexate cyclosporine raloxifene tamoxifen mifepristone thiazide thiazides dramamine
+            insulin cocaine caffeine nicotine estrogen testosterone progesterone cortisone melatonin steroids glucagon oxytocin sildenafil prednisone
+            quinidine calcitonin thalidomide vincristine minoxidil retinol creatine turmeric ginkgo kratom psyllium glucosamine cannabis
+            corticosteroids benzodiazepines newmab newtinib newstatin newgliptin newpril newsartan newprazole newcillin newcycline newvir
+            hydroxysemaglutide semaglutides tirzepatides heparinized""".split()
+        self.assertEqual(len(names), len(set(names)))
+        WORDS.update(names)
+        self.addCleanup(WORDS.difference_update, set(names) - {"newmab", "newtinib", "newstatin"})
+        for n in names + [x.capitalize() for x in names]:
+            with self.assertRaises(text.TextProblem, msg=n) as e:
+                text.speak(f"We use {n} today.")
+            self.assertEqual(e.exception.items[0][0], "medicine name not approved", n)
+        for t in ("Plan B", "Plan-B", "plan B", "milk of magnesia", "St John's wort", "pheno barbital", "metho-trexate", "in sulin", "aspirin-free", "insulin-like", "non-aspirin"):
+            WORDS.update({"john's", "barbital", "sulin", "free", "like", "of"})
+            with self.assertRaises(text.TextProblem, msg=t) as e:
+                text.speak(f"We use {t} today.")
+            self.assertIn("medicine name not approved", [k for k, _ in e.exception.items], t)
+        for t in ("Wegovy-like", "tirzepatide-free"):
+            with self.assertRaises(text.TextProblem, msg=t) as e:
+                text.speak(t)
+            self.assertEqual(e.exception.items[0][0], "medicine name in a compound")
+        for t in ("peptide", "statins", "April", "cholesterol", "ghrelin", "hero in", "equine"):
+            WORDS.update(t.lower().split())
+            self.assertEqual(text.speak(t), t)
+        WORDS.update({"Newbrand"})                                          # a name the list only has with a capital letter
+        with self.assertRaises(text.TextProblem):
+            text.speak("Newbrand helps.")
+
+    def test_the_report_says_exactly_what_to_change(self):
+        with self.assertRaises(text.TextProblem) as e:
+            text.chunks(["A day.", "We use Saxenda and 007.", "In March 12 adults fell."])
+        self.assertEqual([(d["scene"], d["place"], d["word"], d["problem"]) for d in e.exception.details],
+                         [(1, 3, "Saxenda", "medicine name not approved"), (1, 5, "007.", "leading zero"), (2, 3, "12", "a date or an amount")])
+        self.assertIn("Never just delete the name", e.exception.details[0]["rewrite"])
+        kinds = set(re.findall(r'raise ValueError\("([^"]+)"\)', (REPO / "python/flat_voice_text.py").read_text(encoding="utf-8")))
+        self.assertGreater(len(kinds), 15)
+        self.assertEqual(kinds - set(text.REWRITE), set())                  # every kind of problem has its own advice
+        with self.assertRaises(text.TextProblem) as e:                       # too long, so it stops before anything is paid for
+            WORDS.add("incomprehensibly")
+            text.chunks([" ".join(["incomprehensibly"] * 40) + "."])
+        self.assertEqual(e.exception.items[0][0], "a sentence over 600 letters")
+
+    def test_the_voice_gets_the_script_as_written(self):
+        """Real names, real numbers, no respellings: only the words, exactly as the script has them."""
+        script = {"kind": "short", "scenes": [{"id": "s1", "text": "Now Foundayo helps in 72 weeks."}, {"id": "s2", "text": "We  take   a day\nfor your plan."}]}
+        us = voice.units(script, text.chunks([s["text"] for s in script["scenes"]]))
+        self.assertEqual([u["send"] for u in us], ["Now Foundayo helps in 72 weeks. We take a day for your plan."])
+        for name in text.APPROVED:
+            self.assertEqual(unit(f"{name} helps.")["send"], f"{name} helps.")
+            self.assertEqual(text.chunks([f"{name} helps."])[0]["words"], [name, "helps."])      # captions keep the real name too
+        terms = json.loads((REPO / "config/pronunciations.json").read_text(encoding="utf-8"))["terms"]
+        for k in ("GLP-1", "GLP-1s", "GIP", "SGLT2", "HbA1c", "A1c"):           # how the checks read letters agrees with the curated list
+            self.assertEqual(text.letters(text.speak(k)), text.letters(terms[k]), k)
+
+    def test_the_names_file_matches_the_checks(self):
+        self.assertEqual((REPO / "python/flat_voice_names.json").read_text(encoding="utf-8"), text.names_file())
+        names = json.loads(text.names_file())["names"]
+        self.assertEqual(names, text.APPROVED)
+        self.assertEqual({n.lower() for n in names}, set(text.NAMES))        # the names the checks listen for
+        self.assertLessEqual(set(text.NAMES), text.KNOWN)
+        for n in names:                                                      # each one is read, and its real spelling is kept
+            self.assertEqual(text.chunks([f"We use {n} here."])[0]["words"][2], n)
+
+    def test_chunks(self):
+        ten = "we take a day for your plan and we sleep."
+        cs = text.chunks([" ".join([ten] * 4), "You. Do."])
+        self.assertEqual([(c["scene"], len(c["text"].split())) for c in cs], [(0, 30), (0, 10), (1, 2)])
+        self.assertEqual([w for c in cs for w in c["words"]], (" ".join([ten] * 4) + " You. Do.").split())
+        self.assertEqual(len(text.chunks(["day " * 49 + "day."])), 1)            # one long sentence is its own chunk
+        with self.assertRaises(text.TextProblem):
+            text.chunks(["day " * 60 + "day."])
+
+    def test_compare_finds_each_fault(self):
+        line = "Tirzepatide is not safe for twenty two people with nausea or apnea, so start with less, about 2.4 mg."
+        ok = text.speak(line)
+        self.assertEqual(text.compare(ok, "Terzepatide is not safe for 22 people with nausea or apnea. So start with less, about 2.4mg.")[0], [])
+        for old, new, want in (("is not", "is", "negative"), ("people", "people never", "negative"), ("22", "23", "number"), ("2.4", "24", "number"),
+                               ("2.4mg", "2.4mcg", "number"), ("less", "more", "turning"), ("start", "stop", "turning"),
+                               ("Terzepatide", "Tozepatide", "medicine name"), ("apnea", "up near", "medical term"),
+                               ("with nausea", "in the fun", "words")):
+            heard = "Terzepatide is not safe for 22 people with nausea or apnea. So start with less, about 2.4mg.".replace(old, new, 1)
+            bad, _ = text.compare(ok, heard)
+            self.assertTrue(any(b.startswith(want) for b in bad) and all(b.startswith(text.PROBLEMS) for b in bad), (new, bad))
+            self.assertFalse(any(w in " ".join(bad).lower() for w in ("nausea", "people", "tirzepatide")))
+        for h in ("Foundio", "foundio", "found io", "Foundayo"):              # what Whisper wrote for the approved A clip
+            self.assertEqual(text.fix_names(text.letters(h)).count("foundayo"), 1, h)
+        for h in ("foundeo", "found a", "found out", "found day", "Foudeo", "found AO", "found day, oh", "Fondaio"):
+            self.assertEqual(text.fix_names(text.letters(h)).count("foundayo"), 0, h)
+
+    def test_each_turning_word_is_counted(self):
+        for w in ("only", "unless", "except", "always", "higher", "lower", "before", "after"):
+            line = "we plan a day with your doctor and take it slow so that you and your doctor can plan a good week with less nausea " * 3
+            bad, ratio = text.compare(f"{line} {w} now", f"{line} now")
+            self.assertGreater(ratio, 0.97)                                 # only the count can find it here
+            self.assertIn("turning word 1/0", bad, w)
+
+    def test_spaces_inside_whisper_numbers(self):
+        self.assertEqual(text.compare(text.speak("about 15-21% of 1,800 people"), "About 15 -21 % of 1 ,800 people.")[0], [])
+
+    def test_odd_whisper_text_never_crashes(self):
+        for h in ("", "1950s", "1/2", "8:30", "$1.50", "007", "99999999", "caf\u00e9 5\u00b5g", "...", "- -", "21th"):
+            text.compare("a day", h)
+
+
+# ------------------------------------------------------------ sound
+
+class Sounds(Quiet):
+    def take(self, y, line="We take a day for your plan. We sleep.", said=None):
+        return voice.check_take(unit(line), y, Ears([said] if said else []), REFS)
+
+    def test_good_take_passes(self):
+        r = self.take(spoken("We take a day for your plan. We sleep."))
+        self.assertTrue(r["ok"], r["problems"])
+
+    def fails(self, y, why, **k):
+        r = self.take(y, **k)
+        self.assertFalse(r["ok"])
+        self.assertTrue(any(why in p for p in r["problems"]), r["problems"])
+
+    def test_each_fault(self):
+        good = spoken("We take a day for your plan. We sleep.")
+        self.fails(good[:-int(.35 * SR)], "cut off")
+        self.fails(good[int(.2 * SR):], "already on")
+        self.fails(spoken("We take a day for your plan. We sleep.", hz=HZ * 2 ** (4.6 / 12)), "pitch")
+        self.fails(spoken("We take a day for your plan. We sleep.", hz=HZ * 2 ** (-4.6 / 12)), "pitch")
+        self.fails(spoken("We take a day for your plan. We sleep.", rate=.22), "length")
+        self.fails(spoken("We take a day for your plan. We sleep.", rate=.40), "length")
+        self.fails(good, "words", said="We think some other line is here now.")
+        r = self.take(spoken("We take a day for your plan. We sleep.", pause=0))      # only a warning: the approved takes have no pause there
+        self.assertTrue(r["ok"] and any("no real pause" in w for w in r["warnings"]), r)
+
+    def test_pauses_and_first_consonants_are_only_warnings(self):
+        """They were made for VoxCPM. Both approved Gemini takes fail them, so they're shown but never stop a take."""
+        y = np.concatenate([quiet(.15), buzz(1.8), quiet(.15)])
+        r = self.take(y, line="We take a plan, so ask.")
+        self.assertTrue(r["ok"] and r["warnings"], r)
+        y = np.concatenate([quiet(.15), hiss(.1, -45), buzz(1.7), quiet(.15)])
+        r = self.take(y, line="For you we plan a day.")
+        self.assertTrue(r["ok"] and any("weak first consonant" in w for w in r["warnings"]), r)
+        for w, soft in (("for", 1), ("so", 1), ("she", 1), ("think", 1), ("six", 1), ("stop", 1), ("the", 0), ("that", 0), ("slow", 0), ("day", 0), ("sure", 0)):
+            self.assertEqual(bool(voice.HISS.match(w)), bool(soft), w)
+
+    def test_unusable_audio(self):
+        for y in (quiet(1), buzz(.2), buzz(1) * np.nan, np.stack([buzz(1)] * 2, 1), np.tile(buzz(1), 91)):
+            with self.assertRaises(ValueError):
+                sound.read_wav(wav(y))
+        with self.assertRaises(ValueError):
+            sound.read_wav(wav(buzz(1), 8000))
+        for data in (b"not a sound", b"", None):
+            with self.assertRaises(ValueError):
+                sound.read_wav(data if data is not None else wav(buzz(1))[:30])
+
+    def test_finish(self):
+        raw = spoken("a day. " * 8)
+        done = sound.master(raw)
+        self.assertAlmostEqual(sound.lufs(done), -16, delta=.1)
+        self.assertLessEqual(20 * np.log10(sound.true_peak(done)), -1.5)
+        self.assertEqual(len(done), len(raw))
+        self.assertGreater(sound.sharpness(done), .9 * sound.sharpness(raw))
+        rng = np.random.default_rng(3)
+        smear = signal.fftconvolve(raw, rng.standard_normal(480) * np.hanning(480), "same")      # a "can" sound
+        self.assertLess(sound.sharpness(smear), .9 * sound.sharpness(raw))
+
+    def test_sound_whisper_didnt_write_down_fails(self):
+        """S1. Quiet speech, noise or a breath before the first word Whisper heard, or after the last, isn't in its words."""
+        line = "We take a day for your plan. We sleep."
+        c = unit(line)
+        for before, after, ok in ((.8, 0, False), (0, .9, False), (.3, .3, True)):
+            y = np.concatenate([quiet(.15), hiss(before, -20) if before else quiet(0), quiet(.05), spoken(line, rate=.20)[int(.15 * SR):],
+                                hiss(after, -20) if after else quiet(0), quiet(.15)])
+            on, off, *_ = sound.edges(y)
+            a, b = on + before + .05 * bool(before), off - after
+            r = voice.check_take(c, y, types.SimpleNamespace(hear=lambda y16: (c["text"], layout(c["text"], a, b))), REFS)
+            self.assertEqual(r["ok"], ok, (before, after, r["problems"]))
+            if before and not ok:
+                self.assertTrue(any("of sound before the first word" in p for p in r["problems"]), r["problems"])
+            if after and not ok:
+                self.assertTrue(any("of sound after the last word" in p for p in r["problems"]), r["problems"])
+
+    def test_a_long_first_or_last_word_fails(self):
+        """S-new3: real Whisper may fold extra sound into the word next to it, instead of leaving a gap. A first or last
+        heard word longer than 0.8 s for each word it's spoken as fails the take."""
+        line = "We take a day for your plan. We sleep."
+        c = unit(line)
+        y = spoken(line, rate=.25)
+        on, off, *_ = sound.edges(y)
+        for first, last, ok in ((.7, .7, True), (1.0, .3, False), (.3, 1.0, False)):
+            words = layout(c["text"], on, off)
+            words[0] = (words[0][0], on, words[1][1] - .01) if first > .75 else words[0]
+            words[0] = (words[0][0], words[1][1] - first, words[1][1]) if first > .75 else words[0]
+            words[-1] = (words[-1][0], off - last, off) if last > .75 else words[-1]
+            r = voice.check_take(c, y, types.SimpleNamespace(hear=lambda y16: (c["text"], words)), REFS)
+            self.assertEqual(r["ok"], ok, (first, last, r["problems"]))
+            if first > .75:
+                self.assertTrue(any("first heard word lasts" in p for p in r["problems"]), r["problems"])
+            if last > .75:
+                self.assertTrue(any("last heard word lasts" in p for p in r["problems"]), r["problems"])
+        two = [(" 72", on, on + 1.4)] + layout("weeks now.", on + 1.4, off)      # "72" is spoken as two words, so 1.6 s is its limit
+        u = unit("72 weeks now.")
+        self.assertFalse(any("heard word lasts" in p for p in voice.check_take(u, y, types.SimpleNamespace(hear=lambda y16: ("72 weeks now.", two)), REFS)["problems"]))
+        self.assertEqual(voice.LONG_WORD, 0.8)
+
+    def test_numbers_count_as_the_words_spoken(self):
+        """S3. "We take 72 pills in 22 weeks." is 7 written words but 9 spoken ones: the limit and the pace use the larger."""
+        u = unit("We take 72 pills in 22 weeks.")
+        self.assertEqual((len(u["words"]), u["spoken"], u["count"]), (7, 9, 9))
+        r = self.take(spoken(u["text"]), line="We take 72 pills in 22 weeks.")
+        self.assertAlmostEqual(r["wpm"], r["spoken_wpm"])
+        self.assertTrue(r["ok"], r["problems"])                             # paced as spoken, it's in range
+        self.assertGreater(gemini.output_limit(u["count"]), gemini.output_limit(len(u["words"])))
+
+    def test_the_first_and_last_words_must_be_heard_exactly(self):
+        WORDS.update("on where does fat go now it goes out".split())
+        line = "On tirzepatide, where does fat go now? It goes out."
+        y = spoken(line)
+        self.assertTrue(self.take(y, line=line, said="On terseptide, where does fat go now? It goes out.")["ok"])      # an approved take's spelling
+        for heard, why in (("Under Zepatide, where does fat go now? It goes out.", "first 4 words"),
+                           ("On trisepatite, where does fat go now? It goes out.", "first 4 words"),
+                           ("Hello. On tirzepatide, where does fat go now? It goes out.", "before the script's first word"),
+                           ("On tirzepatide, where does fat go now? It goes out. Thanks.", "after the script's last word"),
+                           ("On tirzepatide, where does fat go now? It went.", "last 4 words")):
+            r = self.take(y, line=line, said=heard)
+            self.assertFalse(r["ok"], heard)
+            self.assertTrue(any(why in p for p in r["problems"]), (heard, r["problems"]))
+
+    def test_instructions_read_aloud_never_pass(self):
+        """Seen twice: with the style in the text, the voice read it out, and the takes were 56 to 62 s for 42 s of words."""
+        line = "We take a day for your plan. We sleep."
+        said = "Vocal smile, rapid fire, American. " + line
+        r = self.take(spoken(said), line=line, said=said)
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("before the script's first word" in p for p in r["problems"]) and any("length" in p for p in r["problems"]), r["problems"])
+
+    def test_pitch_is_against_the_nearest_approved_take(self):
+        line = "We take a day for your plan. We sleep."
+        for hz, ok in ((117.6, True), (133.3, True), (100, True), (155, True), (96, False), (160, False)):      # 100 and 155 Hz are 2.8 and 2.6 semitones out
+            self.assertEqual(self.take(spoken(line, hz=hz), line=line)["ok"], ok, hz)
+
+    def test_length_comes_from_the_scripts_own_words(self):
+        line = "We take a day for your plan. We sleep."
+        for rate, ok in ((.25, True), (.27, True), (.30, True), (.31, True), (.24, False), (.32, False)):      # 228 to 186 wpm, then 237 and 180
+            r = self.take(spoken(line, rate=rate), line=line)
+            self.assertEqual(r["ok"], ok, (rate, r["wpm"], r["problems"]))
+
+    def test_limiter_matches_the_slow_version(self):
+        need = np.ones(20000)
+        need[[3000, 3100, 9000, 15000]] = [.5, .8, .3, .9]
+        g = np.minimum(sound.uniform_filter1d(sound.minimum_filter1d(need, int(.006 * SR) | 1), int(.003 * SR) | 1), 1)
+        v, a, slow = 1.0, np.exp(-1 / (.03 * SR)), []
+        for x in g:
+            v = min(x, 1 - (1 - v) * a)
+            slow.append(v)
+        np.testing.assert_allclose(sound.limiter_gain(need), slow, atol=1e-9)
+
+
+# ------------------------------------------------------------ the take chooser
+
+class Chooser(Quiet):
+    @staticmethod
+    def mk(rows):
+        """rows: (text, ok, words a minute, pitch movement, Hz, LUFS)"""
+        return {f"t{n}_{i}": {"unit": n, "ok": ok, "wpm": wpm, "move": move, "hz": hz, "lufs": db} for i, (n, ok, wpm, move, hz, db) in enumerate(rows)}
+
+    def test_the_closest_take_to_an_approved_one_wins(self):
+        res = self.mk([(0, True, 230, 5.9, 125, -20), (0, True, 210, 5.9, 125, -20), (0, True, 202, 5.95, 125, -20), (0, False, 218, 5.86, 125, -20)])
+        self.assertEqual(voice.choose(res, [0], REFS), (["t0_2"], []))      # L is 202 wpm; the failed exact match never counts
+        res = self.mk([(0, True, 218, 7.5, 125, -20), (0, True, 212, 5.9, 125, -20)])
+        self.assertEqual(voice.choose(res, [0], REFS)[0], ["t0_1"])          # pitch movement counts as well as pace
+        self.assertEqual(voice.closeness({"wpm": 218.1, "move": 5.86}, REFS), 0.0)
+
+    def test_neighbours_must_fit_on_pitch_pace_and_loudness(self):
+        base = (True, 210, 5.9, 125, -20)
+        for change, ok in (({}, True), ({"hz": 125 * 2 ** (3.1 / 12)}, False), ({"hz": 125 * 2 ** (2.9 / 12)}, True), ({"wpm": 231}, False),
+                           ({"wpm": 229}, True), ({"lufs": -22.1}, False), ({"lufs": -21.9}, True)):
+            res = self.mk([(0, *base), (1, *base)])
+            res["t1_1"].update(change)
+            self.assertEqual(voice.choose(res, [0, 1], REFS)[1] == [], ok, change)
+
+    def test_gaps_and_missing_texts_in_one_round(self):
+        g = (True, 210, 5.9, 125, -20)
+        res = self.mk([(0, *g), (1, True, 210, 5.9, 160, -20), (2, False, 210, 5.9, 125, -20), (3, *g), (4, True, 260, 5.9, 125, -20)])
+        self.assertEqual(voice.review(res, [0, 1, 2, 3, 4], REFS), (None, [2], [(0, 1), (3, 4)]))
+
+
+# ------------------------------------------------------------ word times
+
+class Times(Quiet):
+    def test_align(self):
+        for said, heard, want in (
+            (["Foundayo", "helps"], [(" found", 0, .4), (" day", .4, .6), ("-o", .6, .8), (" helps", .8, 1.2)], .8),      # a split name
+            (["G L P one", "helps"], [(" GLP", 0, .5), ("-1", .5, .8), (" helps", .8, 1.2)], .8),                        # joined parts
+            (["fifteen to twenty one percent", "of"], [(" 15", 0, .4), ("-21", .4, .8), ("%", .8, 1.4), (" of", 1.4, 1.6)], 1.4),
+            (["she", "really", "helps"], [(" she", 0, .3), (" helps", .9, 1.2)], .3),                                    # a missing word
+            (["she", "jumps", "helps"], [(" she", 0, .3), (" wonks", .4, .8), (" helps", .9, 1.2)], .3),                 # a wrong guess
+        ):
+            got = timing.align(said, heard)
+            self.assertEqual(len(got), len(said))
+            self.assertGreaterEqual(got[1][0], want - .01)
+            self.assertTrue(all(a <= b for a, b, _ in got) and all(x[1] <= y[0] + 1e-9 for x, y in zip(got, got[1:])), got)
+        for heard in ([], [(" qqq", 0, 1)]):
+            with self.assertRaises(timing.TimingProblem):
+                timing.align(["fabulous"], heard)
+
+    def test_chunk_cuts_stay_in_order_when_the_script_repeats(self):
+        lines = ["We take a day for your plan now.", "Foundayo helps in 72 weeks.", "We take a week for your plan."]
+        chunks, heard, at, ends = text.chunks(lines * 3), [], 1.0, []
+        for k, c in enumerate(chunks):
+            said = c["text"].replace("Foundayo", "found AO").replace("seventy two", "72")
+            if k == 3:                                                      # one wrong word, and one missing word, change nothing
+                said = said.replace("take a day", "make day")
+            n = len(said.split())
+            heard += heard_in(said, at, at + .3 * n)
+            ends.append((at, at + .3 * n))
+            at += .3 * n + .4
+        cuts = timing.chunk_cuts(chunks, heard, at)
+        self.assertEqual((cuts[0], cuts[-1], len(cuts)), (0.0, at, len(chunks) + 1))
+        for cut, (_, before), (after, _) in zip(cuts[1:], ends, ends[1:]):
+            self.assertTrue(before <= cut <= after, (before, cut, after))
+        for bad in ([], [h for k, h in enumerate(heard) if not ends[4][0] <= h[1] < ends[4][1]][:12]):
+            with self.assertRaises(timing.TimingProblem):
+                timing.chunk_cuts(chunks, bad, at)
+
+    def test_real_gaps_win_over_whisper(self):
+        rough = [(0, .3, 1), (.3, .62, 1), (.9, 1.2, 1), (1.2, 1.6, 1)]
+        out = timing.correct(["a", "b,", "c", "d"], rough, [(.72, .95)], .05, 1.5)
+        self.assertEqual([tuple(round(x, 3) for x in w) for w in out], [(.05, .34), (.34, .72), (.95, 1.24), (1.24, 1.5)])     # real edges as they are, the rest 40 ms later
+        out = timing.correct(["a", "b", "c", "d"], rough, [], .05, 1.5)                  # no real gap, so no gap
+        self.assertEqual([o[1] for o in out[:-1]], [o[0] for o in out[1:]])
+        out = timing.correct(["a", "b", "c"], [(0, 1, 1), (.2, .3, 1), (.1, .4, 1)], [], .1, 1.0)      # out of order
+        self.assertTrue(all(a < b for a, b in out) and all(x[1] <= y[0] for x, y in zip(out, out[1:])))
+        with self.assertRaises(timing.TimingProblem):
+            timing.correct(["a", "b"], [(0, 1, 1), (3, 4, 1)], [(.4, .7)], 0, 4)
+        with self.assertRaises(timing.TimingProblem):
+            timing.correct(["a", "b", "c"], [(0, 1, 1)] * 3, [], 0, .05)
+
+    def test_a_pause_belongs_to_the_nearest_mark(self):
+        """Times from a real narration, where "and" was put 0.28 s early."""
+        rough = [(26.24, 26.86, 1), (26.90, 27.36, 1), (27.36, 27.98, 1)]
+        for gap in ((27.141, 27.222), (27.143, 27.2185)):                   # the second one is one measuring step shorter
+            out = timing.correct(["diabetes,", "and", "Zepbound,"], rough, [gap], 26.24, 27.98)
+            self.assertAlmostEqual(out[1][0], gap[1])
+            self.assertAlmostEqual(out[2][0], 27.40)
+
+    def test_short_gaps_inside_words_are_ignored(self):
+        """Also from a real narration: a P in "approved", the D of "Dana", and the T that ends "treatment"."""
+        out = timing.correct(["Mounjaro,", "approved", "for"], [(24.08, 24.88, 1), (24.88, 25.46, 1), (25.46, 25.72, 1)], [(25.0, 25.07)], 24.08, 25.72)
+        self.assertAlmostEqual(out[1][0], 24.92)
+        out = timing.correct(["named", "Dana,", "fifty-two,"], [(47.1, 47.48, 1), (47.48, 47.88, 1), (48.08, 48.5, 1)], [(47.51, 47.57)], 47.1, 48.5)
+        self.assertAlmostEqual(out[2][0], 48.12)
+        out = timing.correct(["worry,", "you", "are"], [(56.7, 57.02, 1), (57.28, 57.36, 1), (57.36, 57.56, 1)], [(57.135, 57.2)], 56.7, 57.56)
+        self.assertAlmostEqual(out[1][0], 57.2)                             # Whisper hears a gap here too, so this one counts
+        out = timing.correct(["treatment,", "and", "your"], [(93.34, 93.78, 1), (94.08, 94.24, 1), (94.24, 94.4, 1)], [(93.88, 93.96), (94.01, 94.09)], 93.34, 94.4)
+        self.assertAlmostEqual(out[1][0], 94.09)
+        self.assertAlmostEqual(out[2][0], 94.28)
+
+    def test_a_pause_inside_a_word_cant_move_it_far(self):
+        for gap in ((0.46, 0.56), (0.47, 0.60), (0.47, 0.70)):
+            with self.assertRaises(timing.TimingProblem):
+                timing.correct(["the", "treatment", "helps"], [(0, .28, 1), (.28, 1.06, 1), (1.06, 1.5, 1)], [gap], 0, 1.5)
+
+    def test_two_lost_words_in_a_row_stop_even_in_a_long_chunk(self):
+        line = "we plan a day with your doctor and take it slow so you can plan a good week with less nausea at home now."
+        WORDS.update({"good", "at", "can"})
+        c = text.chunks([line])[0]
+        y, words = np.concatenate([quiet(.2), buzz(8), quiet(.2)]), line.split()
+        heard = lambda ws: heard_in(" ".join(ws), .2, 8.2)
+        timing.chunk_times(c, heard(words), y, 0, 8.4)
+        lost = heard(words)
+        for i in (8, 9):
+            lost[i] = (" zzz", *lost[i][1:])
+        self.assertLessEqual(2, 0.1 * len(words))                           # so the total limit alone would allow two
+        with self.assertRaises(timing.TimingProblem):
+            timing.chunk_times(c, lost, y, 0, 8.4)
+
+    def test_a_word_cant_last_too_long(self):
+        c = text.chunks(["Day we plan."])[0]
+        y = np.concatenate([quiet(.2), buzz(4), quiet(.2)])
+        with self.assertRaisesRegex(timing.TimingProblem, "too short or too long"):
+            timing.chunk_times(c, [(" Day", .2, 3.4), (" we", 3.4, 3.8), (" plan.", 3.8, 4.2)], y, 0, 4.4)
+
+    def test_lost_words_stop(self):
+        y = np.concatenate([quiet(.2), buzz(2), quiet(.2)])
+        c = text.chunks(["We take a day for your plan now."])[0]
+        timing.chunk_times(c, heard_in("We take a day for your plan now.", .2, 2.2), y, 0, 2.4)
+        with self.assertRaises(timing.TimingProblem):
+            timing.chunk_times(c, heard_in("We take a", .2, 2.2), y, 0, 2.4)
+
+    def test_check_finds_each_fault(self):
+        script = {"scenes": [{"id": "s1", "text": "One day."}, {"id": "s2", "text": "Two."}]}
+        y = np.concatenate([quiet(.15), buzz(.5), quiet(.4), buzz(.4), quiet(.35)])
+        good = {"fps": 60, "duration": 1.8, "scenes": [
+            {"id": "s1", "start": .15, "end": .65, "words": [{"w": "One", "start": .15, "end": .4}, {"w": "day.", "start": .4, "end": .65}]},
+            {"id": "s2", "start": 1.05, "end": 1.45, "words": [{"w": "Two.", "start": 1.05, "end": 1.45}]}]}
+        self.assertEqual(timing.check(script, good, len(y), y), [])
+
+        def change(fn):
+            t = json.loads(json.dumps(good))
+            fn(t)
+            return t
+        w = lambda t, s, i: t["scenes"][s]["words"][i]
+        faults = [
+            (lambda t: t["scenes"][0]["words"].pop(), "rebuild"), (lambda t: w(t, 0, 1).update(w="day"), "rebuild"),
+            (lambda t: t["scenes"].reverse(), "IDs"), (lambda t: w(t, 0, 1).update(start=.3), "order"),
+            (lambda t: (w(t, 0, 0).update(start=-.1), t["scenes"][0].update(start=-.1)), "order"),
+            (lambda t: (w(t, 1, 0).update(end=9), t["scenes"][1].update(end=9)), "order"), (lambda t: w(t, 0, 0).update(end=.15), "order"),
+            (lambda t: t["scenes"][0].update(start=0), "scene times"), (lambda t: t.update(duration=1.81), "whole number"),
+            (lambda t: t.update(duration=1.85), "whole number"), (lambda t: t.update(fps=30), "whole number"),
+            (lambda t: (w(t, 1, 0).update(start=1.25), t["scenes"][1].update(start=1.25)), "its sound"),
+            (lambda t: (w(t, 1, 0).update(start=.8), t["scenes"][1].update(start=.8)), "its sound")]
+        for fn, why in faults:
+            got = timing.check(script, change(fn), len(y), y)
+            self.assertTrue(any(why in b for b in got), (why, got))
+        self.assertTrue(timing.check(script, good, len(y) - 1))
+
+    def test_a_breath_never_stretches_a_word_into_a_pause(self):
+        """A breath 38 dB under the speech counts as sound for trimming a take (40 dB), but not for word times (35 dB), the
+        same rule as the scene check. Found on a real take, where it moved a scene's last word 0.2 s into a pause."""
+        speech = np.concatenate([quiet(.15), buzz(.6), quiet(.4)])
+        top = np.percentile(sound.level(sound.band(speech, 100, 7000)), 95)
+        noise = sound.band(np.random.default_rng(2).standard_normal(int(.25 * SR)), 300, 3000)
+        noise *= 10 ** ((top - 38) / 20) / np.sqrt(np.mean(noise ** 2))
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.05), noise, quiet(.3)])
+        self.assertGreater(sound.edges(y)[1], .95)                         # 40 dB: the breath counts
+        self.assertLess(sound.edges(y, timing.SPEECH)[1], .8)              # 35 dB: it doesn't
+        c = text.chunks(["One day."])[0]
+        times, _ = timing.chunk_times(c, heard_in("One day.", .15, .75), y, 0.0, len(y) / SR)
+        self.assertLess(times[-1][1], .8)
+
+    def test_a_breath_in_a_pause_is_part_of_the_pause(self):
+        """Smoke run 3's fault, on three real takes of the first smoke line: after "Here's how." came 0.245 s of quiet, a breath
+        24 dB under the speech, 95 ms of quiet, then "Body". Whisper put the breath in "Body" (0.84 to 1.32 s here), so the
+        95 ms was given to "Body fat", and "fat" would have started where "Body" does: 0.22 s from Whisper, over the 0.20 s
+        limit, and the job stopped. The breath has no voice in it, so the two gaps are one pause after "how."."""
+        WORDS.update("here's how body fat is stored fuel".split())
+        c = text.chunks(["Here's how. Body fat is stored fuel."])[0]
+        speech = buzz(.6)
+        top = np.percentile(sound.level(sound.band(speech, 100, 7000)), 95)
+        breath = sound.band(np.random.default_rng(3).standard_normal(int(.265 * SR)), 300, 3000)
+        breath *= 10 ** ((top - 24) / 20) / np.sqrt(np.mean(breath ** 2))
+        y = np.concatenate([quiet(.15), buzz(.385), quiet(.245), breath, quiet(.095), buzz(.21), hiss(.055, -38), buzz(.88), quiet(.3)])
+        heard = [(" Here's", .16, .38), (" how.", .38, .54), (" Body", .84, 1.32), (" fat", 1.32, 1.56), (" is", 1.56, 1.76),
+                 (" stored", 1.76, 2.08), (" fuel.", 2.08, 2.3)]
+        gaps = sound.silences(y)
+        self.assertEqual([(round(a, 3), round(b, 3)) for a, b in gaps if b - a > timing.GAP][1:3], [(.535, .78), (1.045, 1.135)])
+        self.assertIn((.535, 1.135), [(round(a, 3), round(b, 3)) for a, b in timing.join_breaths(gaps, y, sound.loudest(y))[0]])
+        times, _ = timing.chunk_times(c, heard, y, 0.0, len(y) / SR)
+        self.assertAlmostEqual(times[2][0], 1.14, delta=.01)                # "Body" starts after the breath and the quiet
+        self.assertAlmostEqual(times[3][0], 1.36, delta=.01)                # "fat": Whisper's start, 40 ms later, as in running speech
+        # Two scenes, as in a Short: the cut between the chunks is in the quiet before the breath, so the second chunk starts
+        # with quiet, the breath, quiet, then "Body". The breath isn't its first sound, and the scene check passes.
+        two = text.chunks(["Here's how.", "Body fat is stored fuel."])
+        cut = voice.snap_cuts(timing.chunk_cuts(two, heard, len(y) / SR), y)
+        self.assertLess(cut[1], .79)
+        first, _ = timing.chunk_times(two[0], heard, y, cut[0], cut[1])
+        second, _ = timing.chunk_times(two[1], heard, y, cut[1], cut[2])
+        self.assertAlmostEqual(second[0][0], 1.14, delta=.01)
+        self.assertAlmostEqual(second[1][0], 1.36, delta=.01)
+        script = {"scenes": [{"id": "s1", "text": "Here's how."}, {"id": "s2", "text": "Body fat is stored fuel."}]}
+        times = {"fps": 60, "duration": len(y) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
+            for k, (sc, ws) in enumerate(zip(script["scenes"], (first, second)))]}
+        y = np.concatenate([y, quiet(-len(y) % (3 * sound.FRAME) / SR)])
+        times["duration"] = len(y) / SR
+        self.assertEqual(timing.check(script, times, len(y), y), [])
+        # On real takes the breath fades out 30 to 35 dB under the speech, just before the word: quiet for word times
+        # (30 dB) but sound for the scene check (35 dB), unless the check knows the pause holds a breath
+        fade = sound.band(np.random.default_rng(4).standard_normal(int(.05 * SR)), 300, 3000)
+        fade *= 10 ** ((sound.loudest(y) - 32.5) / 20) / np.sqrt(np.mean(fade ** 2))
+        faded = y.copy()
+        faded[int(1.075 * SR):int(1.075 * SR) + len(fade)] += fade
+        self.assertEqual(timing.check(script, times, len(faded), faded), [])
+        # What isn't a breath: a short word, which has a voice; an S before a T's closure ("Study"), which has a hiss;
+        # sound after a gap too short to be a pause; and the soft end of a word, before its pause
+        covered = lambda z, a, b: any(g[0] <= a and b <= g[1] for g in timing.join_breaths(sound.silences(z), z, sound.loudest(z))[0])
+        word = np.concatenate([quiet(.15), buzz(.385), quiet(.245), buzz(.12), quiet(.095), buzz(1.15), quiet(.3)])
+        self.assertFalse(covered(word, .8, .9))
+        ess = np.concatenate([quiet(.15), buzz(.385), quiet(.245), hiss(.1, -5), quiet(.04), buzz(1.15), quiet(.3)])
+        s_db = sound.level(sound.band(ess, 2500, 8000))[int(.8 / sound.HOP):int(.85 / sound.HOP)].min() - sound.loudest(ess)
+        self.assertTrue(-12 < s_db < -5, s_db)                             # as loud as the real S sounds
+        self.assertFalse(covered(ess, .8, .85))
+        short = np.concatenate([quiet(.15), buzz(.385), quiet(.05), breath, quiet(.095), buzz(1.15), quiet(.3)])
+        self.assertFalse(covered(short, .6, .8))                            # 50 ms of quiet isn't a pause
+        rapid = np.concatenate([quiet(.15), buzz(.385), quiet(.15), breath, quiet(.095), buzz(1.15), quiet(.3)])
+        self.assertTrue(covered(rapid, .7, .9))                             # 0.15 s is: rapid speech breathes in pauses that short
+        tail = np.concatenate([quiet(.15), buzz(.6), quiet(.03), breath[:int(.06 * SR)], quiet(.4)])
+        self.assertFalse(covered(tail, .79, .83))                           # the soft end of a word before a pause
+        self.assertFalse(any(timing.join_breaths(sound.silences(tail), tail, sound.loudest(tail), lead=.4)[1]))
+        # A take that starts with a click 24 dB under the speech, 30 ms of quiet and then its first word, found on three
+        # real takes: a click that loud, with no real pause after it, stays the chunk's first sound, as the scene check
+        # sees it, even though the narration's lead-in (0.12 s) is a pause a breath could follow
+        click = np.concatenate([quiet(.12), breath[:int(.01 * SR)], quiet(.03), buzz(1.0), quiet(.3)])
+        self.assertGreaterEqual(timing.pause_at(click, 0.0, sound.loudest(click)), timing.BREATH_PAUSE)
+        self.assertAlmostEqual(timing.pause_at(y, cut[1], sound.loudest(y)), .245, delta=.01)
+        c1 = text.chunks(["Body fat is stored fuel."])[0]
+        got, _ = timing.chunk_times(c1, [(" Body", .12, .4), (" fat", .4, .6), (" is", .6, .75), (" stored", .75, .95), (" fuel.", .95, 1.16)], click, 0.0, len(click) / SR)
+        self.assertAlmostEqual(got[0][0], .12, delta=.01)
+        self.assertTrue(covered(y, .79, 1.04))                              # and the real case, for contrast
+
+    def test_a_click_in_a_pause_isnt_a_word(self):
+        """From real takes, after the music review asked whether word starts run early: over 856 words the median start
+        was on the sound, but two were 0.21 and 0.17 s early. Each was a new scene's first word after a long pause
+        ("fat." 0.92 s "Forcing"), with a 20 ms mouth click 37 dB under the speech 0.22 s before the word. The chunk's
+        first sound was the click, so the word started there, and captions would have run ahead of the voice."""
+        WORDS.update("we lose fat forcing it won't help".split())
+        top = np.percentile(sound.level(sound.band(buzz(.6), 100, 7000)), 95)
+        click = sound.band(np.random.default_rng(5).standard_normal(int(.02 * SR)), 300, 3000)
+        click *= 10 ** ((top - 33) / 20) / np.sqrt(np.mean(click ** 2))
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.695), click, quiet(.2), buzz(.9), quiet(.3)])
+        voice_at = .15 + .6 + .695 + .02 + .2                               # 1.665 s
+        self.assertGreater(sound.edges(y[int(1.1 * SR):], timing.SPEECH, sound.loudest(y))[0] + 1.1, voice_at - .25)
+        self.assertLess(sound.edges(y[int(1.1 * SR):], timing.SPEECH, sound.loudest(y))[0] + 1.1, 1.5)      # the 35 dB line alone takes the click
+        two = text.chunks(["We lose fat.", "Forcing it won't help."])
+        heard = [(" We", .15, .3), (" lose", .3, .5), (" fat.", .5, .75), (" Forcing", 1.44, 1.9), (" it", 1.9, 2.05),
+                 (" won't", 2.05, 2.3), (" help.", 2.3, 2.56)]
+        cut = voice.snap_cuts(timing.chunk_cuts(two, heard, len(y) / SR), y)
+        second, _ = timing.chunk_times(two[1], heard, y, cut[1], cut[2])
+        self.assertAlmostEqual(second[0][0], voice_at, delta=.01)            # "Forcing" starts with the voice, not the click
+        first, _ = timing.chunk_times(two[0], heard, y, cut[0], cut[1])
+        script = {"scenes": [{"id": "s1", "text": "We lose fat."}, {"id": "s2", "text": "Forcing it won't help."}]}
+        y = np.concatenate([y, quiet(-len(y) % (3 * sound.FRAME) / SR)])
+        times = {"fps": 60, "duration": len(y) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
+            for k, (sc, ws) in enumerate(zip(script["scenes"], (first, second)))]}
+        self.assertEqual(timing.check(script, times, len(y), y), [])
+        # A click 80 ms before the word is still a click: a real pause (75 ms) is all it needs after it
+        near = np.concatenate([quiet(.15), buzz(.6), quiet(.8), click, quiet(.08), buzz(.9), quiet(.3)])
+        self.assertAlmostEqual(timing.speech_edges(near[int(1.0 * SR):], sound.loudest(near))[0] + 1.0, 1.65, delta=.006)
+        # A breath in the pause, then a click 30 ms before a soft H ("Here's"), from a real take. The click and the H are
+        # under the pause rule (30 dB) but over the speech line (35 dB). The breath must not move the start past them
+        # into the vowel, where the scene check would find sound just before the scene.
+        h = sound.band(np.random.default_rng(6).standard_normal(int(.04 * SR)), 1000, 6000)
+        h *= 10 ** ((top - 33) / 20) / np.sqrt(np.mean(h ** 2))
+        breath = sound.band(np.random.default_rng(3).standard_normal(int(.15 * SR)), 300, 3000)
+        breath *= 10 ** ((top - 24) / 20) / np.sqrt(np.mean(breath ** 2))
+        soft = np.concatenate([quiet(.15), buzz(.6), quiet(.25), breath, quiet(.12), click[:int(.005 * SR)], quiet(.03), h, buzz(.9), quiet(.3)])
+        soft = np.concatenate([soft, quiet(-len(soft) % (3 * sound.FRAME) / SR)])
+        click_at = .15 + .6 + .25 + .15 + .12                               # 1.27 s, then the H at 1.305 s and the vowel at 1.345 s
+        heard = [(" We", .15, .3), (" lose", .3, .5), (" fat.", .5, .75), (" Forcing", 1.0, 1.6), (" it", 1.6, 1.75),
+                 (" won't", 1.75, 2.0), (" help.", 2.0, 2.24)]
+        cut = voice.snap_cuts(timing.chunk_cuts(two, heard, len(soft) / SR), soft)
+        first, _ = timing.chunk_times(two[0], heard, soft, cut[0], cut[1])
+        second, _ = timing.chunk_times(two[1], heard, soft, cut[1], cut[2])
+        self.assertTrue(click_at - .01 <= second[0][0] <= click_at + .045, second[0])      # with the click or the H, never the vowel
+        times = {"fps": 60, "duration": len(soft) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
+            for k, (sc, ws) in enumerate(zip(script["scenes"], (first, second)))]}
+        self.assertEqual(timing.check(script, times, len(soft), soft), [])
+        # A soft click (no voice, more than 27 dB under the speech) 30 ms before a take's first word isn't its first sound,
+        # but a short voiced word with a short gap after it is never dropped
+        self.assertAlmostEqual(timing.speech_edges(np.concatenate([quiet(.12), click, quiet(.03), buzz(1.0)]), top)[0], .17, delta=.006)
+        self.assertAlmostEqual(timing.speech_edges(np.concatenate([quiet(.12), buzz(.04), quiet(.03), buzz(1.0)]), top)[0], .12, delta=.006)
+
+    @staticmethod
+    def noise(seconds, db_under, seed, lo=300, hi=3000):
+        """Unvoiced, hiss-free noise (a breath) at `db_under` dB under a buzz's loud speech."""
+        top = np.percentile(sound.level(sound.band(buzz(.6), 100, 7000)), 95)
+        n = sound.band(np.random.default_rng(seed).standard_normal(int(seconds * SR)), lo, hi)
+        return n * 10 ** ((top - db_under) / 20) / np.sqrt(np.mean(n ** 2))
+
+    @staticmethod
+    def scenes_check(texts, chunks, heard, y):
+        """Word times for each chunk, cut as a job cuts them, and the scene check's verdict."""
+        y = np.concatenate([y, quiet(-len(y) % (3 * sound.FRAME) / SR)])
+        cut = voice.snap_cuts(timing.chunk_cuts(chunks, heard, len(y) / SR), y)
+        ws = [timing.chunk_times(c, heard, y, a, b)[0] for c, a, b in zip(chunks, cut, cut[1:])]
+        script = {"scenes": [{"id": f"s{k + 1}", "text": t} for k, t in enumerate(texts)]}
+        times = {"fps": 60, "duration": len(y) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": w[0][0], "end": w[-1][1], "words": [{"w": x, "start": a, "end": b} for x, (a, b) in zip(t.split(), w)]}
+            for k, (t, w) in enumerate(zip(texts, ws))]}
+        return ws, timing.check(script, times, len(y), y)
+
+    def test_rapid_speech_breathes_in_short_pauses(self):
+        """Three real takes in the approved rapid style, one scene per sentence, failed "a pause moved a word too far":
+        their breaths came after pauses of 0.14 to 0.19 s, under the old 0.2 s breath rule. From one of them: "how." ends,
+        0.165 s of quiet, a breath 22 dB under the speech for 0.175 s, a soft tail 31 dB under, 0.08 s of quiet, then
+        "Body" (Whisper starts it 30 ms early). The quiet after the breath was given to "Body fat", 0.21 s from Whisper."""
+        WORDS.update("here's how body fat is stored".split())
+        texts = ["Here's how.", "Body fat is stored."]
+        chunks = text.chunks(texts)
+        y = np.concatenate([quiet(.15), buzz(.5), quiet(.165), self.noise(.175, 22, 7), self.noise(.05, 31, 8), quiet(.08), buzz(.9), quiet(.3)])
+        body = .15 + .5 + .165 + .175 + .05 + .08                           # 1.12 s
+        heard = [(" Here's", .15, .4), (" how.", .4, .65), (" Body", body - .03, body + .21), (" fat", body + .21, body + .45),
+                 (" is", body + .45, body + .6), (" stored.", body + .6, body + .9)]
+        ws, bad = self.scenes_check(texts, chunks, heard, y)
+        self.assertEqual(bad, [])
+        self.assertAlmostEqual(ws[1][0][0], body, delta=.01)                # "Body" starts with its voice, past the breath and its tail
+        self.assertAlmostEqual(ws[1][1][0], body + .25, delta=.01)          # "fat": Whisper's start, 40 ms later
+        self.assertAlmostEqual(ws[0][1][1], .65, delta=.01)                 # "how." ends where its voice ends
+        # From the same take: "fat", then a real 0.205 s pause, then "is stored". Whisper starts "is" 45 ms before the pause,
+        # in the T of "fat". The pause is right; only 45 ms of sound changes hands, so it isn't "moved too far"
+        c = text.chunks(["Body fat is stored."])[0]
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.205), buzz(.6), quiet(.3)])
+        out = timing.chunk_times(c, [(" Body", .15, .45), (" fat", .45, .705), (" is", .705, 1.0), (" stored.", 1.0, 1.555)], y, 0.0, len(y) / SR)[0]
+        self.assertAlmostEqual(out[2][0], .955, delta=.01)
+        # A pause inside a word still stops it: there Whisper gives 0.18 s of the word's sound to the word before
+        with self.assertRaisesRegex(timing.TimingProblem, "moved"):
+            timing.correct(["the", "treatment", "helps"], [(0, .28, 1), (.28, 1.06, 1), (1.06, 1.5, 1)], [(.46, .56)], 0, 1.5)
+        # and so does a pause given to the wrong word, with Whisper's word 0.18 s past it (the first smoke fault, with no
+        # breath before to explain it)
+        with self.assertRaisesRegex(timing.TimingProblem, "moved"):
+            timing.correct(["how.", "Body", "fat", "is"], [(5.96, 6.335, 1), (6.64, 7.12, 1), (7.12, 7.36, 1), (7.36, 7.56, 1)],
+                           [(6.335, 6.58), (6.845, 6.94)], 5.96, 7.56)
+
+    def test_soft_sound_near_a_scene_edge_is_quiet_but_a_voice_is_not(self):
+        """Breath tails and onsets 27 to 35 dB under the speech, with no voice or hiss, sat within 100 ms of a scene's
+        start on three real takes, so the scene check saw sound outside the scene. They are quiet now. A voiced sound in
+        the same place is never quiet: it stays part of the scene's sound, where Whisper's word check hears it, and a
+        dropped or extra word is still a word fault."""
+        WORDS.update("we lose fat then it goes out um".split())
+        texts = ["We lose fat.", "Then it goes out."]
+        chunks = text.chunks(texts)
+        second = .15 + .6 + .3 + .05 + .04
+        heard = [(" We", .15, .35), (" lose", .35, .55), (" fat.", .55, .75), (" Then", second, second + .2), (" it", second + .2, second + .3),
+                 (" goes", second + .3, second + .5), (" out.", second + .5, second + .7)]
+        soft = self.noise(.05, 32, 9)                                       # a soft breath tail 40 ms before the scene, inside the pause
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.3), soft, quiet(.04), buzz(.7), quiet(.3)])
+        ws, bad = self.scenes_check(texts, chunks, heard, y)
+        self.assertEqual(bad, [])
+        self.assertAlmostEqual(ws[1][0][0], second, delta=.01)              # it started there before: 93 ms before the voice
+        self.assertTrue(timing.soft_frames(y, sound.loudest(y))[int(1.06 / sound.HOP):int(1.09 / sound.HOP)].all())
+        # Planted: a voiced sound, then an extra short word, in the same place
+        for extra in (buzz(.05), buzz(.12)):
+            y = np.concatenate([quiet(.15), buzz(.6), quiet(.3), extra, quiet(.04), buzz(.7), quiet(.3)])
+            self.assertFalse(timing.soft_frames(y, sound.loudest(y))[int(1.06 / sound.HOP):int(1.09 / sound.HOP)].any())
+            ws, bad = self.scenes_check(texts, chunks, heard, y)
+            self.assertAlmostEqual(ws[1][0][0], 1.05, delta=.01)           # the scene starts with it: nothing hides it
+        self.assertTrue(voice.word_problems(chunks[1], "Then it out.")[0])   # a dropped word is still a word fault
+        self.assertTrue(voice.word_problems(chunks[1], "Um, then it goes out.")[0])     # and so is an extra one
+        # Word starts are on the scene check's 5 ms frames, wherever the cut between chunks falls
+        for w in ws[1]:
+            self.assertAlmostEqual(w[0] / sound.HOP, round(w[0] / sound.HOP), places=6)
+
+    def test_cuts_between_chunks_move_into_a_real_pause(self):
+        """Whisper ended a word early on a real take, and the cut landed in its tail. It moves into the pause next to it."""
+        y = np.concatenate([quiet(.15), buzz(1.0), quiet(.4), buzz(1.0), quiet(.3)])
+        cuts = voice.snap_cuts([0.0, 1.0, 2.85], y)
+        self.assertEqual((cuts[0], cuts[2]), (0.0, 2.85))
+        self.assertAlmostEqual(cuts[1], 1.35, delta=.02)                   # the middle of the real pause (1.15 to 1.55 s)
+        flat = np.concatenate([quiet(.15), buzz(2.4), quiet(.3)])
+        self.assertEqual(voice.snap_cuts([0.0, 1.0, 2.85], flat), [0.0, 1.0, 2.85])      # no pause near, so it stays
+        far = voice.snap_cuts([0.0, .6, 2.85], y)
+        self.assertEqual(far, [0.0, .6, 2.85])                              # the pause is more than 0.4 s away
+
+    def test_two_cuts_never_share_a_pause(self):
+        """The review's case: [0, 1.1, 1.9, 3.25] became [0, 1.35, 1.35, 3.25], a chunk with no sound at all."""
+        y = np.concatenate([quiet(.15), buzz(1.0), quiet(.4), buzz(1.4), quiet(.3)])
+        cuts = voice.snap_cuts([0.0, 1.1, 1.9, 3.25], y)
+        self.assertAlmostEqual(cuts[1], 1.35, delta=.02)
+        self.assertEqual((cuts[0], cuts[2], cuts[3]), (0.0, 1.9, 3.25))    # the second cut stays: the pause is taken
+        self.assertTrue(all(b - a > voice.MIN_PART for a, b in zip(cuts, cuts[1:])))
+        for c in ([0.0, 1.3, 1.4, 3.25], [0.0, 1.0, 1.42, 3.25], [0.0, 1.2, 1.5, 1.6, 3.25]):      # however close they start
+            got = voice.snap_cuts(c, y)
+            self.assertTrue(all(b > a for a, b in zip(got, got[1:])), (c, got))
+            self.assertEqual(len(set(round(x, 6) for x in got)), len(got), (c, got))
+
+    def test_scenes_in_one_take_can_touch(self):
+        """A Short is one take, so one scene can start right where the one before it ends. A start moved into the middle
+        of speech, away from the scene before it, is still found."""
+        script = {"scenes": [{"id": "s1", "text": "One day."}, {"id": "s2", "text": "Two now."}]}
+        y = np.concatenate([quiet(.15), buzz(1.0), quiet(.35)])
+        good = {"fps": 60, "duration": 1.5, "scenes": [
+            {"id": "s1", "start": .15, "end": .65, "words": [{"w": "One", "start": .15, "end": .4}, {"w": "day.", "start": .4, "end": .65}]},
+            {"id": "s2", "start": .7, "end": 1.15, "words": [{"w": "Two", "start": .7, "end": .9}, {"w": "now.", "start": .9, "end": 1.15}]}]}
+        self.assertEqual(timing.check(script, good, len(y), y), [])
+        far = json.loads(json.dumps(good))
+        far["scenes"][0]["words"][1]["end"] = far["scenes"][0]["end"] = .45      # no longer touching, so quiet is needed again
+        self.assertIn("a scene doesn't start and end with its sound", timing.check(script, far, len(y), y))
+        early = json.loads(json.dumps(good))
+        early["scenes"][0]["words"][0]["start"] = early["scenes"][0]["start"] = .3      # the first scene must start in quiet
+        self.assertIn("a scene doesn't start and end with its sound", timing.check(script, early, len(y), y))
+
+
+# ------------------------------------------------------------ cost
+
+class Request(Quiet):
+    """The approved recipe, the key and the cost cap. Every reply here is a recorded-style fake."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake = FakeGemini().install(self)
+        self.budget = gemini.Budget("short")
+        self.v = gemini.Voice(KEY, self.budget)
+
+    def test_the_request_is_exactly_the_approved_recipe(self):
+        self.v.take("Now Foundayo helps.", 500)
+        req = self.fake.requests[0]
+        self.assertEqual((req.full_url, req.get_method()), ("https://generativelanguage.googleapis.com/v1beta/interactions", "POST"))
+        self.assertEqual(json.loads(req.data), {
+            "model": "gemini-3.8-flash-tts",
+            "input": [{"type": "user_input", "content": [{"type": "text", "text": "Now Foundayo helps.",
+                                                            "annotations": [{"type": "speech_metadata", "style": "Vocal smile, Rapid fire, American"}]}]}],
+            "response_format": {"type": "audio", "mime_type": "audio/wav", "sample_rate": 24000},
+            "generation_config": {"speech_config": [{"voice": "Algenib"}], "temperature": 1.0, "top_p": 0.95, "max_output_tokens": 500}})
+        self.assertEqual(gemini.body("x")["generation_config"], {"speech_config": [{"voice": "Algenib"}], "temperature": 1.0, "top_p": 0.95})
+        self.assertEqual({k.lower(): v for k, v in req.header_items()}, {"x-goog-api-key": KEY, "content-type": "application/json"})
+        self.assertNotIn(KEY, req.full_url)                                 # never in the address, which can reach logs
+
+    def test_top_k_and_instructions_are_never_sent(self):
+        for words in ("We sleep.", "Read this warmly: we sleep."):
+            data = json.dumps(gemini.body(words, 99))
+            self.assertNotIn("top_k", data)
+            self.assertNotIn("topK", data)
+            self.assertEqual(json.loads(data)["input"][0]["content"][0]["text"], words)      # the text is only what it's given
+        self.assertEqual(data.count(gemini.STYLE), 1)
+        self.assertEqual(json.loads(data)["input"][0]["content"][0]["annotations"][0]["style"], gemini.STYLE)
+        src = (REPO / "python/flat_voice_gemini.py").read_text(encoding="utf-8")
+        self.assertNotRegex(src.split('"""', 2)[2], r"[\"']top_?k[\"']")
+
+    def test_a_planted_top_k_is_refused_and_stops_the_piece(self):
+        """If top_k were sent, the API would refuse it. That's a 400, so the piece stops at once, and nothing is tried again."""
+        self.fake.answers = [http_error(400, b'{"error": {"status": "INVALID_ARGUMENT", "message": "Unknown parameter: top_k"}}')]
+        real = gemini.body
+        self.addCleanup(setattr, gemini, "body", real)
+        gemini.body = lambda t, m=None: {**real(t, m), "generation_config": {**real(t, m)["generation_config"], "top_k": 64}}
+        said = stops(self, 5, self.v.take, "We sleep.", 100)
+        self.assertEqual((said, len(self.fake.requests)), ("Gemini refused the request (HTTP 400, INVALID_ARGUMENT)", 1))
+        self.assertEqual(json.loads(self.fake.requests[0].data)["generation_config"]["top_k"], 64)
+
+    def test_the_reply_becomes_a_24_khz_wav(self):
+        wav, used = self.v.take("We sleep.", 100)
+        self.assertEqual(used, 100)
+        self.assertEqual(sf.info(io.BytesIO(wav)).samplerate, 24000)
+        y = sound.read_wav(wav)
+        self.assertEqual(len(y) % 2, 0)
+        pcm = (np.clip(buzz(1), -1, 1) * 32767).astype("<i2").tobytes()      # plain samples are made into a WAV file too
+        self.fake.answers = [json.dumps({"outputs": [{"data": base64.b64encode(pcm).decode()}], "usage": {"total_output_tokens": 25}}).encode()]
+        self.assertEqual(sf.info(io.BytesIO(self.v.take("We sleep.", 100)[0])).frames, len(pcm) // 2)
+
+    def test_a_reply_with_no_usable_audio_stops_the_piece(self):
+        good = json.loads(reply(wav24(buzz(1))))
+        for bad in ({"outputs": []}, {"outputs": [{"type": "text", "text": "Sorry, I can't."}]}, b"not json", b"", {**good, "outputs": [{"data": "!!" * 600}]},
+                    {**good, "outputs": [{"data": base64.b64encode(wav(buzz(1), 16000)).decode() + "A" * 2000}]},
+                    {"outputs": [{"data": base64.b64encode(wav24(buzz(.3))).decode()}]}):
+            self.fake.answers = [bad]
+            self.assertIn("no usable sound", stops(self, 5, self.v.take, "We sleep.", 100))
+        f = io.BytesIO()
+        sf.write(f, buzz(1), 44100, format="WAV", subtype="PCM_16")
+        self.fake.answers = [reply(f.getvalue())]                           # the wrong sample rate
+        stops(self, 5, self.v.take, "We sleep.", 100)
+
+    def test_busy_or_failing_gets_a_few_tries_with_waits(self):
+        self.fake.answers = [http_error(429), http_error(500), http_error(503)]
+        self.v.take("We sleep.", 100)
+        self.assertEqual((len(self.fake.requests), self.fake.waits), (4, [5, 20, 60]))
+        self.fake.answers = [http_error(503)] * 4
+        self.fake.waits.clear()
+        self.assertIn("busy or failing every time", stops(self, 5, self.v.take, "We sleep.", 100))
+        self.assertEqual((len(self.fake.requests), self.fake.waits), (8, [5, 20, 60]))      # never a fifth try
+        for e in (http_error(400), http_error(401), http_error(403), http_error(404), OSError("x"), TimeoutError()):
+            n = len(self.fake.requests)
+            self.fake.answers = [e]
+            stops(self, 5, self.v.take, "We sleep.", 100)
+            self.assertEqual(len(self.fake.requests), n + 1)                # any other failure stops the piece at once
+
+    def test_the_key_never_reaches_an_error(self):
+        """Planted: the key in an error's own text, in its status, and in a network error's message."""
+        for e in (http_error(400, json.dumps({"error": {"status": KEY, "message": f"bad key {KEY}"}}).encode()),
+                  http_error(403, f'{{"error": {{"status": "PERMISSION_DENIED", "message": "key {KEY} refused"}}}}'.encode()),
+                  OSError(f"connection to {gemini.URL}?key={KEY} failed"), ValueError(KEY)):
+            self.fake.answers = [e]
+            said = stops(self, 5, self.v.take, "We sleep.", 100)
+            self.assertNotIn(KEY, said)
+            self.assertNotIn(KEY[8:20], said)
+        self.assertEqual(self.v.scrub(f"x{KEY}y"), "x<key>y")
+        self.assertNotIn(KEY, self.log.getvalue())
+
+    def test_the_key_comes_out_of_the_environment(self):
+        env = {gemini.KEY_NAME: KEY, "OTHER": "1"}
+        self.assertEqual((gemini.read_key(env), env), (KEY, {"OTHER": "1"}))
+        dotted = "AQ." + "Ab8RNfake" + "k" * 40                                    # the newer Google key format has dots
+        env = {gemini.KEY_NAME: dotted}
+        self.assertEqual(gemini.read_key(env), dotted)
+        for bad in ({}, {gemini.KEY_NAME: ""}, {gemini.KEY_NAME: "short"}, {gemini.KEY_NAME: KEY + " "}, {gemini.KEY_NAME: KEY + "\n"},
+                    {gemini.KEY_NAME: "." + KEY}, {gemini.KEY_NAME: "AQ.." + KEY}, {gemini.KEY_NAME: KEY + "/x"}):
+            self.assertIn(gemini.KEY_NAME, stops(self, 5, gemini.read_key, dict(bad)))
+
+    def test_costs_at_the_higher_2027_price(self):
+        self.assertEqual((gemini.INPUT_USD * 1e6, gemini.AUDIO_USD * 1e6), (1.0, 18.0))
+        self.assertAlmostEqual(gemini.cost({"total_input_tokens": 1_000_000, "total_output_tokens": 1_000_000}), 19.0)
+        self.assertAlmostEqual(gemini.cost({"total_input_tokens": 40, "total_output_tokens": 900, "total_thought_tokens": 100}), (40 + 18 * 1000) / 1e6)
+        for bad in (None, {}, {"total_output_tokens": 0}, {"total_output_tokens": -5}, {"total_output_tokens": "900"}, {"total_output_tokens": True},
+                    {"total_output_tokens": 900, "total_input_tokens": 1.5}, {"total_output_tokens": 10 ** 8}):
+            self.assertIsNone(gemini.cost(bad), bad)
+        self.assertAlmostEqual(gemini.worst_case("x" * 50, None), (50 + len(gemini.STYLE) + 256) / 1e6 + 16384 * 18 / 1e6)
+        self.assertAlmostEqual(gemini.worst_case("x" * 10 ** 5, None), 8192 / 1e6 + 16384 * 18 / 1e6)      # never more than the model's input limit
+        self.assertEqual(gemini.output_limit(120), 1535)                   # 120 words at 185 wpm is 38.9 s; plus 2 s, times 1.5
+
+    def test_a_reply_over_what_it_was_approved_at_stops_the_job(self):
+        """M2. Both faults: more output tokens than allowed, and a cost over the approved worst case."""
+        for usage in ({"total_input_tokens": 40, "total_output_tokens": 16384}, {"total_input_tokens": 9_000_000, "total_output_tokens": 50}):
+            b = gemini.Budget("long")
+            v = gemini.Voice(KEY, b)
+            self.fake.answers = [reply(wav24(buzz(1)), usage)]
+            said = stops(self, 4, v.take, "We sleep.", 100)
+            self.assertIn("The cost cap can't be trusted", said)
+            self.assertAlmostEqual(b.spent, gemini.cost(usage))             # what it really cost is still counted
+        self.fake.answers = [reply(wav24(buzz(1)), {"total_input_tokens": 40, "total_output_tokens": 100})]
+        self.assertEqual(self.v.take("We sleep.", 100)[1], 100)            # exactly the limit is allowed
+
+    def test_a_broken_reply_counts_as_spent(self):
+        """N2. An IncompleteRead (or any other http.client error) may still have been charged."""
+        for e in (http.client.IncompleteRead(b"half"), http.client.RemoteDisconnected("gone"), http.client.BadStatusLine("x")):
+            before = self.budget.spent
+            self.fake.answers = [e]
+            self.assertIn(type(e).__name__, stops(self, 5, self.v.take, "We sleep.", 100))
+            self.assertAlmostEqual(self.budget.spent - before, gemini.worst_case("We sleep.", 100))
+
+    def test_each_request_has_an_overall_deadline(self):
+        """N3. A server that trickles its answer can't hold the job past the deadline."""
+        real = gemini.urllib.request.urlopen
+
+        class Slow:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                time.sleep(3)
+                return b"late"
+        gemini.urllib.request.urlopen = lambda request, timeout: Slow()
+        self.addCleanup(setattr, gemini.urllib.request, "urlopen", real)
+        began = time.monotonic()
+        self.assertRaises(TimeoutError, REAL_SEND, "request", 0.3)
+        self.assertLess(time.monotonic() - began, 2)
+        gemini.urllib.request.urlopen = lambda request, timeout: (_ for _ in ()).throw(OSError("refused"))
+        self.assertRaises(OSError, REAL_SEND, "request", 5)                 # its own errors still reach the job
+        self.assertEqual((gemini.DEADLINE, gemini.SOCKET_WAIT), (600, 300))
+
+    def test_the_cap_is_checked_before_every_request_at_its_worst(self):
+        b = gemini.Budget("short")
+        v = gemini.Voice(KEY, b)
+        self.assertIn("over this job's cap of $0.25", stops(self, 4, v.take, "We sleep.", None))      # without max_output_tokens: $0.30
+        self.assertEqual((self.fake.requests, b.spent), ([], 0.0))
+        b.spent = 0.25 - gemini.worst_case("We sleep.", 100) + 1e-9
+        stops(self, 4, v.take, "We sleep.", 100)
+        self.assertEqual(self.fake.requests, [])
+        b.spent -= 2e-9
+        v.take("We sleep.", 100)
+        self.assertEqual(len(self.fake.requests), 1)
+
+    def test_every_request_counts_even_when_it_fails(self):
+        worst = gemini.worst_case("We sleep.", 100)
+        self.fake.answers = [http_error(503), reply(wav24(buzz(1)), usage=False), reply(wav24(buzz(1)), {"total_input_tokens": 10, "total_output_tokens": 50})]
+        self.v.take("We sleep.", 100)
+        self.v.take("We sleep.", 100)
+        self.assertAlmostEqual(self.budget.spent, 3 * worst - worst + (10 + 18 * 50) / 1e6)      # the failure and the missing usage count in full
+        self.assertEqual(self.budget.requests, 3)
+        self.fake.answers = [OSError("lost"), {"outputs": []}]
+        before = self.budget.spent
+        stops(self, 5, self.v.take, "We sleep.", 100)
+        stops(self, 5, self.v.take, "We sleep.", 100)
+        self.assertAlmostEqual(self.budget.spent - before, 2 * worst)
+
+    def test_retries_stop_at_the_cap_too(self):
+        b = gemini.Budget("smoke")
+        v = gemini.Voice(KEY, b)
+        self.fake.answers = [http_error(503)] * 4
+        b.spent = gemini.CAPS["smoke"] - 0.01                               # only a little of the cap is left
+        self.assertIn("cap of $0.05", stops(self, 4, v.take, "We sleep.", 200))
+        self.assertLessEqual(b.spent, gemini.CAPS["smoke"])
+        self.assertEqual(len(self.fake.requests), int(0.01 // gemini.worst_case("We sleep.", 200)))
+
+
+class Output(Quiet):
+    def test_only_our_messages_reach_the_log(self):
+        """In a separate program: prints, warnings, output from below Python, and a traceback are all hidden."""
+        import subprocess
+        code = ("import os, sys, warnings; sys.path.insert(0, sys.argv[1]); import flat_voice as v; v.hide_other_output()\n"
+                "print('https://example.test/secret-name'); print('secret-name', file=sys.stderr); warnings.warn('secret-name')\n"
+                "os.write(1, b'secret-name'); os.write(2, b'secret-name'); os.system('echo secret-name')\n"
+                "v.say('safe message'); raise RuntimeError('secret-name')\n")
+        done = subprocess.run([sys.executable, "-B", "-c", code, str(REPO / "python")], capture_output=True, text=True, timeout=120)
+        self.assertEqual((done.stdout.strip(), done.stderr.strip()), ("voice: safe message", ""))
+        self.assertNotEqual(done.returncode, 0)
+        for f in ("flat_voice.py",):                  # both commands do it before anything else
+            main = (REPO / "python" / f).read_text(encoding="utf-8").split('if __name__ == "__main__":')[1]
+            self.assertLess(main.index("hide_other_output()"), main.index("main()"))
+
+
+# ------------------------------------------------------------ the whole job
+
+class Job(Quiet):
+    SCENES = ["We take a day for your plan. We sleep.", "Now Foundayo helps in 72 weeks."]
+
+    def setUp(self):
+        super().setUp()
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        real, env = voice.Ears, dict(os.environ)
+        self.addCleanup(lambda: (setattr(voice, "Ears", real), os.environ.clear(), os.environ.update(env)))
+        for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+            os.environ.pop(k, None)
+        config(self)
+
+    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None):
+        """`hears` is what Whisper hears for each take in turn (None: the take's own words). `chunks` and `whole` are what it
+        hears in the finished sound."""
+        scenes = scenes or self.SCENES
+        for name in ("n.wav", "t.json"):
+            if (self.dir / name).exists() and (self.dir / name).read_bytes()[:4] in (b"RIFF", b'{"fp'):
+                (self.dir / name).unlink()                                  # this test's own earlier result
+        (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": kind, "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
+        self.fake = (fake or FakeGemini(makes, answers)).install(self)
+        self.ears = Ears(hears or [], whole, chunks)
+        voice.Ears = lambda: self.ears
+        if "--text-only" in extra:                                          # as in the workflow: the key only goes to the voice step
+            os.environ.pop(gemini.KEY_NAME, None)
+        else:
+            os.environ[gemini.KEY_NAME] = KEY
+        handlers = {n: signals.getsignal(n) for n in (signals.SIGINT, signals.SIGTERM)}
+        try:
+            return voice.main(["--script", str(self.dir / "script.json"), "--work", str(self.dir / "work"), "--out", str(self.dir / "n.wav"),
+                               "--timing", str(self.dir / "t.json"), *extra])
+        finally:
+            for n, h in handlers.items():
+                signals.signal(n, h)
+
+    def outputs(self):
+        return sorted(p.name for p in self.dir.rglob("*") if p.is_file() and p.name != "script.json")
+
+    def test_good_job(self):
+        self.assertEqual(self.run_job(), 0, self.log.getvalue())
+        self.assertEqual(self.outputs(), ["n.wav", "t.json", "voice.json"])      # no takes on disk
+        info, t = sf.info(str(self.dir / "n.wav")), json.loads((self.dir / "t.json").read_text(encoding="utf-8"))
+        self.assertEqual((info.samplerate, info.channels, info.frames), (48000, 1, round(t["duration"] * 60) * 800))
+        self.assertEqual([w["w"] for s in t["scenes"] for w in s["words"]], " ".join(self.SCENES).split())
+        self.assertAlmostEqual(t["scenes"][0]["start"], .17, delta=.03)
+        self.assertEqual(self.fake.sent, [" ".join(self.SCENES)] * 3)      # one take of the whole Short, three times, as written
+        report = json.loads((self.dir / "work/voice.json").read_text())
+        self.assertEqual((report["requests"], report["rounds"], report["cap_usd"]), (3, 1, 0.25))
+        self.assertLess(report["cost_usd"], 0.25)
+        self.assertEqual(report["cost_usd"], round(3 * (40 + 18 * 100) / 1e6, 4))
+        for w in ("foundayo", "sleep", "seventy", "72 weeks", KEY.lower(), str(self.dir).lower()):
+            self.assertNotIn(w, self.log.getvalue().lower())
+
+    def test_the_take_closest_to_the_approved_ones_is_used(self):
+        rates = iter((.26, .28, .30))                                       # all inside 185 to 235 spoken words a minute
+        self.assertEqual(self.run_job(makes=lambda t: spoken(t, rate=next(rates))), 0, self.log.getvalue())
+        chosen = json.loads((self.dir / "work/voice.json").read_text())["chosen"][0]["wpm"]
+        takes = [(float(w), float(m)) for w, m in re.findall(r"t00_r1_\d passes \| (\d+) wpm, ([\d.]+) st movement", self.log.getvalue())]
+        self.assertEqual(len(takes), 3)
+        best = min(takes, key=lambda t: voice.closeness({"wpm": t[0], "move": t[1]}, REFS))      # pace and pitch movement both count
+        self.assertEqual(round(chosen), best[0])
+
+    def test_with_max_output_tokens_off_a_short_cant_start(self):
+        """Without it, one request could cost $0.30 at the 2027 price, which is over the Short's whole cap."""
+        config(self, on=False)
+        self.assertEqual(self.run_job(), 4)
+        self.assertEqual((self.fake.sent, self.outputs()), ([], []))
+        self.assertIn("round 1 could cost up to $0.88", self.log.getvalue())      # 3 takes at $0.2953 each
+        self.assertIn("over this job's cap of $0.25. Nothing was sent", self.log.getvalue())
+
+    def test_out_of_rounds(self):
+        self.assertEqual(self.run_job(hears=["some other line here"] * 6), 3)
+        self.assertEqual((len(self.fake.sent), self.outputs()), (6, []))
+        self.assertIn("after 2 rounds", self.log.getvalue())
+
+    def test_unusable_sound_fails_its_take(self):
+        answers = [reply(wav24(quiet(.6) + 1e-6)), reply(wav24(quiet(1)))]
+        self.assertEqual(self.run_job(answers=answers), 0, self.log.getvalue())
+        self.assertEqual(self.log.getvalue().count("the sound can't be used"), 2)
+        self.assertEqual(len(self.fake.sent), 3)
+
+    def test_finished_narration_is_checked(self):
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        self.assertEqual(self.run_job(whole=[[" ".join(said).replace("seventy two", "seventy")]]), 6)
+        self.assertEqual(self.outputs(), [])
+
+    def test_a_wrong_chunk_in_the_finished_sound_never_gets_through(self):
+        """Each chunk of the finished sound is checked like a take. A wrong one drops its take, and another good take is used."""
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        dropped = said[0].replace("for your", "your")
+        self.assertEqual(self.run_job(chunks={0: [dropped]}), 0, self.log.getvalue())
+        self.assertRegex(self.log.getvalue(), r"t00_r1_\d fails in the finished sound: chunk 0: .*words differ in 1 places")
+        self.assertEqual(len(self.fake.sent), 3)                            # another good take was used, so nothing new was made
+        self.assertEqual(self.run_job(chunks={0: [dropped] * 3}), 6)
+        self.assertIn(f"put together {voice.REBUILDS} times", self.log.getvalue())
+        self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
+
+    def test_finished_sound_faults(self):
+        for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):
+            real = getattr(sound, name)
+            if name == "sharpness":
+                calls = iter((.8, 1.0))                                     # the finished sound keeps only 80%
+                fake = lambda y: next(calls)
+            if name == "lufs":
+                fake = lambda y, real=real: real(y) + 2 if sys._getframe(1).f_code.co_name == "finish" else real(y)
+            setattr(sound, name, fake)
+            try:
+                self.assertEqual(self.run_job(), 6, name)
+            finally:
+                setattr(sound, name, real)
+            self.assertEqual(self.outputs(), [])
+
+    def test_a_long_video_is_voiced_in_whole_scenes_that_fit_together(self):
+        scene = "We take a day for your plan. " * 6 + "We sleep."
+        scenes = [scene] * 4 + ["Now Foundayo helps in 72 weeks."]
+        self.assertEqual(self.run_job(scenes=scenes, kind="long"), 0, self.log.getvalue())
+        sizes = [len(s.split()) for s in self.fake.sent]
+        self.assertEqual(sizes, [sum(len(s.split()) for s in scenes[:3])] * 2 + [len(scenes[3].split()) + len(scenes[4].split())] * 2)
+        self.assertTrue(all(120 <= n <= 200 for n in sizes[:2]))
+        self.assertEqual(json.loads((self.dir / "work/voice.json").read_text())["cap_usd"], 1.5)
+        t = json.loads((self.dir / "t.json").read_text(encoding="utf-8"))
+        self.assertEqual([w["w"] for s in t["scenes"] for w in s["words"]], " ".join(scenes).split())
+        long = "We take a day for your plan. " * 30
+        self.assertEqual(self.run_job(scenes=[long], kind="long"), 2)       # a scene over 200 words can't be one take
+        self.assertIn("over 200 words", self.log.getvalue())
+
+    def test_long_takes_that_dont_fit_together_get_a_new_round(self):
+        scenes = ["We take a day for your plan. " * 20, "We sleep and we take a day. " * 20]
+        made = []
+
+        def make(t):                                                        # the second text's first two takes are 3.7 semitones higher
+            made.append(t)
+            return spoken(t, hz=155 if t.startswith("We sleep") and made.count(t) <= 2 else HZ)
+        self.assertEqual(self.run_job(scenes=scenes, kind="long", makes=make), 0, self.log.getvalue())
+        self.assertIn("neighbours that don't fit [(0, 1)]", self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 8)                            # both neighbours get new takes in round 2
+
+    # ---- planted faults: each one must stop the take, or the job
+
+    def test_planted_instructions_read_aloud(self):
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        read_out = "Vocal smile, rapid fire, American. " + " ".join(said)
+        answers = [{"say": "Vocal smile, rapid fire, American. " + " ".join(self.SCENES)}] * 6
+        self.assertEqual(self.run_job(answers=answers, hears=[read_out] * 6), 3)
+        self.assertIn("before the script's first word", self.log.getvalue())
+
+    def test_planted_garbled_opening(self):
+        said = " ".join(c["text"] for c in text.chunks(self.SCENES))
+        self.assertEqual(self.run_job(hears=[said.replace("We take a day", "Wheat ache a day")] * 6), 3)
+        self.assertIn("the first 4 words aren't heard exactly", self.log.getvalue())
+
+    def test_planted_dropped_word(self):
+        said = " ".join(c["text"] for c in text.chunks(self.SCENES))
+        self.assertEqual(self.run_job(hears=[said.replace("for your plan", "your plan")] * 6), 3)
+        self.assertIn("words differ in 1 places", self.log.getvalue())
+
+    def test_planted_added_words_before_or_after(self):
+        said = " ".join(c["text"] for c in text.chunks(self.SCENES))
+        for heard, why in (("Okay. " + said, "before the script's first word"), (said + " Thanks for listening.", "after the script's last word")):
+            self.assertEqual(self.run_job(hears=[heard] * 6), 3, heard)
+            self.assertIn(why, self.log.getvalue())
+
+    def test_planted_unapproved_name(self):
+        self.assertEqual(self.run_job(scenes=["We take a day for your plan. We sleep.", "Now Saxenda helps in 72 weeks."]), 2)
+        self.assertEqual(self.fake.sent, [])
+        real = text.APPROVED, text.HEARD, text.NAMES
+        self.addCleanup(lambda: [setattr(text, k, v) for k, v in zip(("APPROVED", "HEARD", "NAMES"), real)])
+        text.APPROVED, text.HEARD, text.NAMES = [], {}, {}                  # the names file is missing: every name stops
+        self.assertEqual(self.run_job(), 2)
+        self.assertEqual(self.fake.sent, [])
+
+    def test_planted_over_the_cost_cap(self):
+        """With a small cap, round 1 fits, but round 2's first request could go over it, so it's never sent."""
+        real = dict(gemini.CAPS)
+        self.addCleanup(gemini.CAPS.update, real)
+        gemini.CAPS["short"] = 0.016                                        # round 1 at its worst is $0.0153
+        near = {"total_input_tokens": 40, "total_output_tokens": 250}      # just under the limit, $0.0045 each
+        self.assertEqual(self.run_job(answers=[reply(wav24(spoken(" ".join(self.SCENES))), near)] * 3, hears=["no"] * 3), 4)
+        self.assertEqual(len(self.fake.sent), 3)
+        self.assertIn("over this job's cap of $0.02", self.log.getvalue())
+
+    def test_planted_reply_that_ignores_its_output_limit(self):
+        """M2: Gemini says it used 16,384 output tokens when it was allowed a few hundred. The job stops at once, with an
+        alert, because the cap can no longer be trusted."""
+        os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"] = "t", "c"
+        alerts, real = [], voice.urllib.request.urlopen
+        self.addCleanup(setattr, voice.urllib.request, "urlopen", real)
+        voice.urllib.request.urlopen = lambda url, data, timeout: alerts.append(data) or io.BytesIO(b"")
+        self.fake = None
+        code = self.run_job_with(FakeGemini(ignore=True))
+        self.assertEqual((code, len(self.used.sent)), (4, 1))
+        self.assertIn("16384 output tokens, but it was only allowed up to", self.log.getvalue())
+        self.assertEqual(len(alerts), 1)
+        self.assertIn(b"cost+cap+can", alerts[0])
+
+    def run_job_with(self, fake):
+        """run_job with a fake of the test's own choosing."""
+        self.used = fake
+        return self.run_job(fake=fake)
+
+    def test_a_take_cut_off_by_its_output_limit_fails_without_whisper(self):
+        """The fake honours max_output_tokens, like the real API: very slow speech runs over it, so every take is cut."""
+        heard = []
+        real = Ears.hear
+        self.addCleanup(setattr, Ears, "hear", real)
+        Ears.hear = lambda ears, y16: heard.append(1) or real(ears, y16)
+        code = self.run_job_with(FakeGemini(make=lambda t: spoken(t, rate=1.0), honour=True))
+        self.assertEqual((code, len(self.used.sent)), (3, 6))
+        limit = gemini.output_limit(16)                                     # 15 written words, 16 spoken ("72" is two)
+        self.assertEqual(self.log.getvalue().count(f"cut off by the output limit ({int(limit * 193 / 200)} of {limit} tokens)"), 6)
+        self.assertEqual(heard, [])                                         # Whisper never had to judge them
+        self.assertEqual(json.loads(self.used.requests[0].data)["generation_config"]["max_output_tokens"], limit)
+
+    def test_the_cut_off_line_is_95_percent_of_the_limit(self):
+        """A normal Short take uses 825 to 900 of its 1,535 tokens. The real API stopped at 193 of 200 (96.5%)."""
+        limit = gemini.output_limit(16)
+        for used, cut in ((int(.94 * limit), False), (int(.95 * limit) + 1, True), (int(limit * 193 / 200), True), (limit, True)):
+            answers = [reply(wav24(spoken(" ".join(self.SCENES))), {"total_input_tokens": 40, "total_output_tokens": used})] * 3
+            self.assertEqual(self.run_job(answers=answers, hears=None if not cut else ["unused"] * 6), 0 if not cut else 3, used)
+            self.assertEqual("cut off by the output limit" in self.log.getvalue(), cut, used)
+            self.log.truncate(0)
+            self.log.seek(0)
+        self.assertEqual(voice.CUT_SHARE, 0.95)
+
+    def test_a_one_word_scene(self):
+        """Two cuts must never share one pause: that would give a chunk no sound, and blame a good take."""
+        WORDS.add("why")
+        self.assertEqual(self.run_job(scenes=["We take a day for your plan.", "Why?", "Now Foundayo helps in 72 weeks."]), 0, self.log.getvalue())
+        t = json.loads((self.dir / "t.json").read_text(encoding="utf-8"))
+        self.assertEqual([w["w"] for w in t["scenes"][1]["words"]], ["Why?"])
+        self.assertNotIn("fails in the finished sound", self.log.getvalue())
+
+    def test_a_take_inside_its_output_limit_is_judged_as_usual(self):
+        self.assertEqual(self.run_job_with(FakeGemini(honour=True)), 0, self.log.getvalue())
+        self.assertNotIn("cut off", self.log.getvalue())
+
+    def test_round_1_must_fit_the_cap_before_anything_is_sent(self):
+        """S2. Two texts of 122 words, with 2 takes each at their worst ($0.0289 a take), are over a $0.10 cap: nothing is sent,
+        though the first takes alone would have fitted."""
+        real = dict(gemini.CAPS)
+        self.addCleanup(gemini.CAPS.update, real)
+        gemini.CAPS["long"] = 0.10
+        scene = "We take a day for your plan. " * 17 + "We sleep now."
+        self.assertEqual(self.run_job(scenes=[scene] * 2, kind="long"), 4)
+        self.assertEqual(self.fake.sent, [])
+        self.assertIn("round 1 could cost up to $0.1154", self.log.getvalue())
+        self.assertIn("over this job's cap of $0.10. Nothing was sent", self.log.getvalue())
+
+    def test_a_failed_run_never_leaves_an_old_report(self):
+        """S5"""
+        self.assertEqual(self.run_job(), 0)
+        self.assertTrue((self.dir / "work/voice.json").exists())
+        self.assertEqual(self.run_job(hears=["some other line here"] * 6), 3)
+        self.assertFalse((self.dir / "work/voice.json").exists())
+        (self.dir / "work/voice.json").write_text("{}")
+        self.assertEqual(self.run_job(extra=["--text-only"]), 0)
+        self.assertFalse((self.dir / "work/voice.json").exists())
+
+    def test_an_english_word_as_an_allowed_spelling_stops_before_anything_is_sent(self):
+        real = text.HEARD, text.SPELLINGS
+        self.addCleanup(lambda: (setattr(text, "HEARD", real[0]), setattr(text, "SPELLINGS", real[1])))
+        text.HEARD = {**real[0], "foundayo": [*real[0]["foundayo"], "found"]}
+        text.SPELLINGS = {**real[1], "found": "foundayo"}
+        WORDS.add("found")
+        self.assertEqual(self.run_job(), 1)
+        self.assertEqual(self.fake.sent, [])
+        self.assertIn("1 of the allowed name spellings are English words", self.log.getvalue())
+
+    def test_the_spoken_pace_is_reported(self):
+        self.assertEqual(self.run_job(), 0)
+        chosen = json.loads((self.dir / "work/voice.json").read_text())["chosen"][0]
+        self.assertGreater(chosen["spoken_wpm"], chosen["wpm"] - 1e-9)      # "72" is spoken as two words
+
+
+    def test_planted_reply_with_no_audio(self):
+        self.assertEqual(self.run_job(answers=[{"outputs": [{"type": "text", "text": "I can't do that."}], "usage": {"total_output_tokens": 5}}]), 5)
+        self.assertEqual((len(self.fake.sent), self.outputs()), (1, []))      # it stops; there's never another voice
+
+    def test_planted_key_in_error_text(self):
+        os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"] = "t", "c"
+        alerts, real = [], voice.urllib.request.urlopen
+        self.addCleanup(setattr, voice.urllib.request, "urlopen", real)
+        voice.urllib.request.urlopen = lambda url, data, timeout: alerts.append(data) or io.BytesIO(b"")
+        bad = http_error(400, json.dumps({"error": {"status": "INVALID_ARGUMENT", "message": f"API key {KEY} not valid"}}).encode())
+        self.assertEqual(self.run_job(answers=[bad]), 5)
+        for where in (self.log.getvalue(), b"".join(alerts).decode()):
+            self.assertNotIn(KEY, urllib.parse.unquote_plus(where))
+        self.assertEqual(len(alerts), 1)
+        self.assertNotIn(gemini.KEY_NAME, os.environ)                       # taken out before anything else ran
+
+    def test_planted_top_k_in_the_request(self):
+        real = gemini.body
+        self.addCleanup(setattr, gemini, "body", real)
+        gemini.body = lambda t, m=None: {**real(t, m), "generation_config": {**real(t, m)["generation_config"], "top_k": 64}}
+        refuse = http_error(400, b'{"error": {"status": "INVALID_ARGUMENT", "message": "Unknown parameter"}}')
+        self.assertEqual(self.run_job(answers=[refuse]), 5)
+        self.assertEqual(len(self.fake.sent), 1)
+
+    def test_pace_only_changes_outside_the_approved_range_and_by_ten_percent_at_most(self):
+        line = "We take a day for your plan."
+        us = [unit(line)]
+        for rate, want in ((.18, 218.1), (.26, None), (.27, None), (.50, 201.8)):
+            y = spoken(line, rate=rate)
+            on, off, *_ = sound.edges(y)
+            wpm = 60 * 7 / (off + .08 - max(0, on - .05))
+            _, _, tempo = voice.build(us, ["x"], {"x": {"on": on, "off": off}}, {"x": y}, REFS)
+            expect = 1.0 if want is None else min(1.1, max(0.9, want / wpm))
+            self.assertAlmostEqual(tempo, expect, places=6, msg=rate)
+        self.assertEqual(voice.TEMPO, (0.90, 1.10))
+
+    def test_timing_fault_stops_the_job(self):
+        real, voice.timing.check = voice.timing.check, lambda *a: ["planted"]
+        self.addCleanup(setattr, voice.timing, "check", real)
+        self.assertEqual(self.run_job(), 6)
+        self.assertEqual(self.outputs(), [])
+
+    def test_words_stop_before_anything_is_loaded_or_sent(self):
+        self.assertEqual(self.run_job(scenes=["Saxenda helps.", "The blorple fell."]), 2)
+        self.assertEqual(self.fake.sent, [])
+        self.assertEqual(json.loads((self.dir / "work/problems.json").read_text()),
+                         [{"problem": "medicine name not approved", "word": "Saxenda"}, {"problem": "unknown word or name", "word": "blorple"}])
+        report = json.loads((self.dir / "work/text_report.json").read_text())
+        self.assertEqual([(d["scene"], d["place"], d["word"], d["problem"]) for d in report["changes"]],
+                         [("s0", 1, "Saxenda", "medicine name not approved"), ("s1", 2, "blorple", "unknown word or name")])
+        self.assertTrue(all(d["rewrite"] for d in report["changes"]) and report["ok"] is False)
+        self.assertEqual(list(report), ["ok", "changes"])                    # exactly what the producer reads: nothing more, nothing less
+        for d in report["changes"]:
+            self.assertEqual(list(d), ["scene", "place", "word", "problem", "rewrite"])
+            self.assertEqual([type(v) for v in d.values()], [str, int, str, str, str])
+        self.assertIn('Scene s1, word 2, "blorple": unknown word or name. Use a common English word', (self.dir / "work/text_report.txt").read_text())
+        self.assertIn("scene number 2, word 2: unknown word or name", self.log.getvalue())
+        self.assertNotIn("blorple", self.log.getvalue())
+        self.assertNotIn("axenda", self.log.getvalue())
+
+    def test_the_report_and_the_exit_code_always_agree(self):
+        for scenes, code in ((self.SCENES, 0), (["A 007 day."], 2)):
+            self.assertEqual(self.run_job(scenes=scenes, extra=["--text-only"]), code)
+            report = json.loads((self.dir / "work/text_report.json").read_text())
+            self.assertEqual((report["ok"], not report["changes"]), (code == 0, code == 0))
+        self.assertEqual(voice.main(["--script", str(self.dir / "script.json"), "--work", str(self.dir / "w"), "--report", "x"]), 1)
+
+    # ---- the words in a finished video
+
+    def video(self, parts, name="final.mp4"):
+        """A real MP4, with AAC sound: the spoken parts 0.6 s apart, and quiet music under them."""
+        import subprocess
+        y = np.concatenate([x for p in parts for x in (quiet(.3), spoken(p), quiet(.3))])
+        music = .0015 * np.sin(2 * np.pi * 220 * np.arange(len(y)) / SR)
+        sf.write(str(self.dir / "mix.wav"), np.stack([y + music] * 2, 1), SR)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=64x64:r=1", "-i", str(self.dir / "mix.wav"), "-shortest",
+                        "-c:a", "aac", "-b:a", "192k", str(self.dir / name)], check=True)
+        return self.dir / name
+
+    def hear(self, video, said, heard=None, argv=(), whole=None):
+        """`heard` is what Whisper hears in each part. For the whole video, it hears `whole`, or else `said`."""
+        (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(self.SCENES)]}))
+        ears = Ears(chunks={i: [t] for i, t in enumerate(heard or [])}, whole=[whole] if whole else None, said=said)
+        real, voice.Ears = voice.Ears, lambda: ears
+        clean = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("GEMINI", "B2_"))}      # it needs no keys
+        try:
+            return voice.main(["--hear", str(video), "--script", str(self.dir / "script.json"), "--report", str(self.dir / "heard.json"), *argv])
+        finally:
+            voice.Ears = real
+            os.environ.update(clean)
+
+    def test_hear_passes_a_good_video_and_names_its_hash(self):
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        video = self.video(said)
+        self.assertEqual(self.hear(video, said), 0, self.log.getvalue())
+        self.assertEqual(json.loads((self.dir / "heard.json").read_text()),
+                         {"ok": True, "problems": [], "sha256": hashlib.sha256(video.read_bytes()).hexdigest()})
+        self.assertNotIn("sleep", self.log.getvalue())
+
+    def test_hear_catches_one_wrong_word_anywhere(self):
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        video = self.video(said)
+        for wrong in (said[0].replace("for your", "your"), said[0].replace("sleep", "eat"), said[0] + " Thank you."):
+            self.assertEqual(self.hear(video, said, [wrong, said[1]]), 6)
+            report = json.loads((self.dir / "heard.json").read_text())
+            self.assertFalse(report["ok"])
+            self.assertTrue(any(p.startswith("chunk 0: ") for p in report["problems"]) and not any("chunk 1" in p for p in report["problems"]))
+        for wrong in (said[1].replace("Foundayo", "Foundeo"), said[1].replace("seventy two", "seventy"), said[1].replace("weeks", "days")):
+            self.assertEqual(self.hear(video, said, [said[0], wrong]), 6)
+        self.assertEqual(self.hear(video, [said[0], "blorple blorple"]), 6)
+        self.assertIn("a whole chunk couldn't be found", (self.dir / "heard.json").read_text())
+        self.assertEqual(self.hear(video, said, whole=[said[0], said[1].replace("Foundayo", "Foundeo")]), 6)
+        report = json.loads((self.dir / "heard.json").read_text())          # each chunk passes, but the whole-video check doesn't
+        self.assertTrue(report["problems"] and all(p.startswith("whole video: ") for p in report["problems"]), report)
+
+    def test_hear_proves_the_checked_narration_is_in_the_video(self):
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        video = self.video(said)
+        mix, _ = sf.read(str(self.dir / "mix.wav"))
+        voice_only = mix.mean(axis=1) - .0015 * np.sin(2 * np.pi * 220 * np.arange(len(mix)) / SR)
+        k, n = int(1.2 * SR), int(.2 * SR)
+        faults = {"good": voice_only, "0.2 s missing": np.concatenate([voice_only[:k], voice_only[k + n:], quiet(.2)]),
+                  "moved 1 ms": np.concatenate([np.zeros(48), voice_only[:-48]]), "another voice": spoken(" ".join(said), hz=140)[:len(mix)],
+                  "too short": voice_only[:-5000], "a word swapped": np.concatenate([voice_only[:k], sound.band(buzz(.4, 230), 100, 7000), voice_only[k + int(.4 * SR):]])}
+        for name, y in faults.items():
+            sf.write(str(self.dir / "n.wav"), y, SR, subtype="PCM_24")
+            code = self.hear(video, said, argv=["--narration", str(self.dir / "n.wav")])
+            report = json.loads((self.dir / "heard.json").read_text())
+            self.assertEqual((code, report["ok"]), ((0, True) if name == "good" else (6, False)), (name, report["problems"]))
+            self.assertEqual(list(report), ["ok", "problems", "sha256"])
+        sf.write(str(self.dir / "n.wav"), voice_only[::2], SR // 2)
+        self.assertEqual(self.hear(video, said, argv=["--narration", str(self.dir / "n.wav")]), 1)
+
+    def test_hear_checks_the_whole_soundtrack(self):
+        """Its parts cover the sound from its first sample to its last, so nothing said between chunks is skipped."""
+        said, parts = [c["text"] for c in text.chunks(self.SCENES)], []
+        video = self.video(said)
+        real = sound.to16
+        sound.to16 = lambda y: parts.append(len(y)) or real(y)
+        self.addCleanup(setattr, sound, "to16", real)
+        self.assertEqual(self.hear(video, said), 0)
+        self.assertAlmostEqual(sum(parts[1:]), parts[0], delta=len(parts))
+
+    def test_hear_stops_safely(self):
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        video = self.video(said)
+        (self.dir / "heard.json").write_text('{"ok": true}')                # an old pass can't be left behind
+        self.assertEqual(self.hear(self.dir / "missing.mp4", said), 1)
+        self.assertEqual(self.hear(video, said, argv=["--text-only"]), 1)
+        (self.dir / "heard.json").write_text('{"ok": true}')
+        (self.dir / "bad.mp4").write_bytes(b"not a video")
+        self.assertEqual(self.hear(self.dir / "bad.mp4", said), 1)
+        self.assertFalse((self.dir / "heard.json").exists())
+        real = voice.hear_video
+
+        def changing(v, script, ears):
+            v.write_bytes(v.read_bytes() + b"x")
+            return real(v, script, ears)
+        voice.hear_video = changing
+        self.addCleanup(setattr, voice, "hear_video", real)
+        self.assertEqual(self.hear(video, said), 6)
+        self.assertIn("changed while it was being checked", (self.dir / "heard.json").read_text())
+
+    def test_text_only_and_existing_files(self):
+        self.assertEqual(self.run_job(extra=["--text-only"]), 0)
+        self.assertEqual(self.fake.sent, [])
+        self.assertEqual(json.loads((self.dir / "work/text_report.json").read_text()), {"ok": True, "changes": []})
+        real = gemini.read_key
+        gemini.read_key = lambda *a: self.fail("the key was read")
+        self.assertEqual(self.run_job(extra=["--text-only"]), 0)            # checking the words never needs the key
+        gemini.read_key = real
+        (self.dir / "n.wav").write_bytes(b"someone else's")
+        self.assertEqual(self.run_job(), 1)
+        self.assertEqual(((self.dir / "n.wav").read_bytes(), self.fake.sent), (b"someone else's", []))
+
+    def test_errors_never_show_their_text(self):
+        def boom(*a):
+            raise RuntimeError("We take a day")
+        real, voice.units = voice.units, boom
+        self.addCleanup(setattr, voice, "units", real)
+        self.assertEqual(self.run_job(), 1)
+        self.assertNotIn("take a day", self.log.getvalue())
+
+    def test_both_files_or_neither(self):
+        out, t = self.dir / "a.wav", self.dir / "a.json"
+        stops(self, 6, voice.write_outputs, buzz(1), {"duration": 2.0}, out, t)
+        self.assertEqual(self.outputs(), [])
+        real, calls = os.replace, []
+        voice.os = types.SimpleNamespace(**{k: getattr(os, k) for k in ("environ", "dup", "dup2", "open", "fdopen", "devnull", "O_WRONLY")},
+                                         replace=lambda a, b: calls.append(b) or (real(a, b) if len(calls) < 2 else (_ for _ in ()).throw(OSError())))
+        self.addCleanup(setattr, voice, "os", os)
+        self.assertRaises(OSError, voice.write_outputs, buzz(1), {"duration": 1.0}, out, t)      # the second file can't be saved
+        self.assertEqual((len(calls), self.outputs()), (2, []))
+
+
+# ------------------------------------------------------------ the smoke test, the workflow and what it may use
+
+class Smoke(Quiet):
+    def setUp(self):
+        super().setUp()
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        real, env = voice.Ears, dict(os.environ)
+        self.addCleanup(lambda: (setattr(voice, "Ears", real), os.environ.clear(), os.environ.update(env)))
+        voice.Ears = lambda: Ears()
+        os.environ[gemini.KEY_NAME] = KEY
+        self.fake = FakeGemini().install(self)
+        WORDS.update("on where does lost fat go most of that fats mass leaves as a gas you breathe out body is stored fuel here's how".split())
+
+    def test_an_approved_opening_run_like_a_short(self):
+        self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 0, self.log.getvalue())
+        self.assertEqual(self.fake.sent, [voice.SMOKE] * 3)                 # 3 takes, like a Short
+        limit = json.loads(self.fake.requests[0].data)["generation_config"]["max_output_tokens"]
+        worst = gemini.worst_case(voice.SMOKE, limit)
+        self.assertLess(worst, 0.01)                                        # each request, proven before it's sent
+        self.assertLess(worst * voice.TAKES["smoke"] * voice.ROUNDS["smoke"], 0.05)      # every take of both rounds
+        self.assertEqual(limit, gemini.output_limit(len(voice.SMOKE.split())))
+        report = json.loads((self.dir / "voice.json").read_text())
+        self.assertEqual((report["requests"], report["cap_usd"]), (3, 0.05))
+        for hz, ok in ((172.0, True), (190.0, False)):                     # an approved take's opening was 172 Hz
+            self.assertEqual(voice.check_take(unit(voice.SMOKE), spoken(voice.SMOKE, hz=hz, rate=.26), Ears(), voice.load_config("smoke")[0])["ok"], ok, hz)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["voice.json"])      # no audio is kept
+        self.assertIn("SMOKE PASS", self.log.getvalue())
+        self.assertNotIn("tirzepatide", self.log.getvalue().lower())
+        self.assertTrue(any(n.lower() in voice.SMOKE.lower() for n in text.APPROVED))      # it includes an approved name
+
+    def test_it_fails_like_a_real_job(self):
+        self.fake.answers = [{"say": "Read this warmly. " + voice.SMOKE}] * 6
+        self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 3)
+        self.assertEqual(len(self.fake.sent), 6)                            # 3 takes a round, 2 rounds, like a Short
+
+    def test_one_bad_take_doesnt_fail_it(self):
+        """One random miss, as on GitHub on 2026-12-07, is replaced by the other takes, as in a real Short."""
+        self.fake.answers = [{"say": "Read this warmly. " + voice.SMOKE}]
+        self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 3)
+
+    def test_the_smoke_line_is_like_a_script(self):
+        """At least 25 words, the approved Short's opening sentences, with only approved names, read safely. No name in
+        the words the opening check needs heard exactly: "On tirzepatide" was misheard at the start in 8 of 9 takes."""
+        self.assertEqual(len(voice.SMOKE.split()), 26)
+        words = text.chunks([voice.SMOKE])[0]["words"]
+        self.assertEqual(words[:7], ["Where", "does", "lost", "fat", "go", "on", "tirzepatide?"])
+        self.assertFalse(any(w in text.KNOWN for w in text.norm(" ".join(words[:voice.OPENING + 1]))))
+        names = {w for w in text.norm(voice.SMOKE) if w in text.KNOWN}
+        self.assertTrue(names and names <= {n.lower() for n in text.APPROVED})
+        for argv in (["--smoke"], ["--smoke", "--work", "w", "--script", "s"], ["--smoke", "--work", "w", "--out", "o"]):
+            self.assertEqual(voice.main(argv), 1)
+
+
+class Free(Quiet):
+    """The voice uses only the approved paid voice, and free standard GitHub machines. This fails if anything else appears."""
+    CODE = sorted(p for p in (REPO / "python").glob("flat_voice*.py") if p.name != "flat_voice_test.py")
+    FLOWS = sorted((REPO / ".github/workflows").glob("flat-voice*.yml"))
+    PAID = re.compile(r"modal|runpod|replicate|beam\.cloud|banana|lambdalabs|vast\.ai|coreweave|sagemaker|amazonaws|azure|elevenlabs|openai|"
+                      r"cartesia|deepgram|assemblyai|fal\.ai|together\.ai|aiplatform|vertex", re.I)
+    HOSTS = {"generativelanguage.googleapis.com", "api.telegram.org", "github.com"}
+    IMPORTS = {"flat_voice", "flat_voice_gemini", "flat_voice_sound", "flat_voice_text", "flat_voice_timing", "numpy", "scipy", "soundfile",
+               "faster_whisper", "huggingface_hub", "misaki"}
+
+    def code_problems(self, src):
+        bad = ["a paid service"] if self.PAID.search(src) else []
+        bad += [f"host {h}" for h in set(re.findall(r"https?://([A-Za-z0-9.-]+)", src)) - self.HOSTS if not h.startswith("s3.")]
+        names = set()
+        for n in ast.walk(ast.parse(src)):
+            names |= {a.name.split(".")[0] for a in n.names} if isinstance(n, ast.Import) else {n.module.split(".")[0]} if isinstance(n, ast.ImportFrom) else set()
+        return bad + [f"import {n}" for n in names - self.IMPORTS if n not in sys.stdlib_module_names]
+
+    def flow_problems(self, y):
+        body = "\n".join(line.split("#")[0] for line in y.splitlines())
+        bad = ["a paid service"] if self.PAID.search(body) else []
+        runs = re.findall(r"runs-on:\s*(.*)", body)
+        bad += ["no machine"] if not runs else [f"runs-on {x}" for x in runs if x.strip() != "ubuntu-24.04"]
+        bad += [x for x in ("uses:", "container:", "services:", "upload-artifact", "actions/cache", "schedule:", "push:", "pull_request", "workflow_run",
+                            "repository_dispatch", "workflow_call", "contents: write", "strategy:", "matrix", "gh release", "continue-on-error") if x in body]
+        bad += [f"secret {x}" for x in set(re.findall(r"secrets\.(\w+)|secrets\[", body)) - {gemini.KEY_NAME}]
+        return bad + [f"host {h}" for h in set(re.findall(r"https?://([A-Za-z0-9.-]+)", body)) - self.HOSTS]
+
+    def test_the_voice_uses_nothing_else(self):
+        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
+        self.assertEqual([p.name for p in self.FLOWS], ["flat-voice-smoke.yml"])
+        self.assertFalse((REPO / "modal_apps").exists())
+        for p in self.CODE:
+            self.assertEqual(self.code_problems(p.read_text(encoding="utf-8")), [], p.name)
+        for p in self.FLOWS:
+            self.assertEqual(self.flow_problems(p.read_text(encoding="utf-8")), [], p.name)
+        self.assertNotRegex((REPO / "python/flat_voice_lock.txt").read_text(encoding="utf-8"), r"(?im)^(modal|grpclib|synchronicity|google-genai|openai|torch)==")
+
+    def test_planted_faults_are_found(self):
+        code = (REPO / "python/flat_voice.py").read_text(encoding="utf-8")
+        for bad in ("import modal", "from modal import App", "import runpod", "import openai", "x = 'https://api.replicate.com/v1'", "x = 'https://example.test/x'"):
+            self.assertTrue(self.code_problems(code + "\n" + bad + "\n"), bad)
+        flow = self.FLOWS[0].read_text(encoding="utf-8")
+        for label in ("ubuntu-latest", "ubuntu-24.04-8core", "ubuntu-24.04-arm", "[self-hosted]", "macos-latest", "gpu-t4", "${{ matrix.os }}"):
+            self.assertTrue(self.flow_problems(flow.replace("runs-on: ubuntu-24.04", f"runs-on: {label}")), label)
+        for bad in ("        uses: actions/cache@v4\n", "          T: ${{ secrets.MODAL_TOKEN_ID }}\n", "        run: pip install modal\n", "    container: x\n"):
+            self.assertTrue(self.flow_problems(flow + bad), bad)
+
+    def steps(self):
+        y = self.FLOWS[0].read_text(encoding="utf-8")
+        head, *rest = re.split(r"(?m)^      - name: ", y)
+        return y, head, {s.split("\n", 1)[0]: s for s in rest}
+
+    def test_the_smoke_workflow_is_manual_and_private(self):
+        y, head, steps = self.steps()
+        self.assertEqual(re.findall(r"^on:\n((?:  .*\n)+)", y, re.M)[0].split(), ["workflow_dispatch:"])
+        self.assertIn("\npermissions: {}\n", y)
+        self.assertEqual(y.count("permissions"), 1)
+        self.assertRegex(head, r"\n  smoke:\n    if: github\.ref == 'refs/heads/main'\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 25\n")
+        self.assertNotIn("${{ inputs", y)
+        names = list(steps)
+        self.assertEqual([n.split()[0] for n in names], ["Fetch", "Tools", "The", "One", "Delete"])
+        self.assertEqual([i for i, n in enumerate(names) if "secrets." in steps[n]], [3])      # only the take's own step gets the key
+        self.assertIn("--no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt", steps[names[1]])
+        self.assertRegex(steps[names[3]], r'exec "\$RUNNER_TEMP/venv/bin/python" python/flat_voice\.py --smoke --work "\$RUNNER_TEMP/voice"')
+        self.assertRegex(steps[names[4]], r"(?m)^        if: always\(\)$")
+        self.assertIn('rm -rf -- "${RUNNER_TEMP:?}/voice"', steps[names[4]])
+        self.assertLessEqual(sum(int(re.search(r"(?m)^        timeout-minutes: (\d+)$", s)[1]) for s in steps.values()), 25)
+
+    def test_every_package_is_locked(self):
+        lock = "\n".join(line for line in (REPO / "python/flat_voice_lock.txt").read_text(encoding="utf-8").splitlines() if not line.startswith("#"))
+        found = re.split(r"\n(?=[a-z0-9])", lock.strip())
+        self.assertGreater(len(found), 25)
+        for p in found:
+            self.assertRegex(p, r"^[a-z0-9._-]+==[^ ]+ \\\n\s+--hash=sha256:[0-9a-f]{64}")
+        for pin in ("faster-whisper==1.2.1", "ctranslate2==4.8.2", "numpy==1.26.4", "scipy==1.17.1", "soundfile==0.14.0", "misaki==0.9.4", "av==18.1.1"):
+            self.assertIn(f"\n{pin} ", "\n" + lock)
+
+    def test_the_config_holds_numbers_only(self):
+        d = json.loads(REAL_CONFIG.read_text(encoding="utf-8"))
+        self.assertEqual([(r["take"], r["wpm"], r["median_hz"], r["movement_st"]) for r in d["references"]], [("K", 218.1, 133.3, 5.86), ("L", 201.8, 117.6, 5.99)])
+        self.assertEqual([(r["wpm"], r["median_hz"], r["movement_st"]) for r in d["smoke_references"]], [(194.6, 152.4, 5.03), (186.8, 129.0, 5.94)])
+        self.assertEqual(voice.load_config("smoke")[0], [{"wpm": 194.6, "median_hz": 152.4, "movement_st": 5.03}, {"wpm": 186.8, "median_hz": 129.0, "movement_st": 5.94}])
+        self.assertEqual(voice.load_config("short")[0], REFS)
+        self.assertIs(d["max_output_tokens"], True)                         # on: a real call on 2026-12-07 showed the API accepts and enforces it
+        self.assertEqual(voice.load_config.__wrapped__ if hasattr(voice.load_config, "__wrapped__") else None, None)
+        real = voice.CONFIG
+        self.addCleanup(setattr, voice, "CONFIG", real)
+        for body in ("", "{}", '{"references": [], "max_output_tokens": false}', json.dumps({**d, "max_output_tokens": "yes"}),
+                     json.dumps({**d, "references": [{"wpm": 900, "median_hz": 120, "movement_st": 5}]})):
+            voice.CONFIG = Path(tempfile.mkdtemp()) / "c.json"
+            voice.CONFIG.write_text(body)
+            stops(self, 1, voice.load_config)
+        self.assertFalse(list((REPO / "python").glob("*.mp3")) or list((REPO / "python").glob("*.wav")))
+
+
+class Offline(Quiet):
+    def test_only_the_first_signal_ends_the_job(self):
+        real = {n: signals.getsignal(n) for n in (signals.SIGINT, signals.SIGTERM)}
+        self.addCleanup(lambda: [signals.signal(n, h) for n, h in real.items()])
+        voice.end_on_signals()
+        self.assertIs(signals.getsignal(signals.SIGINT), signals.getsignal(signals.SIGTERM))
+        end = signals.getsignal(signals.SIGTERM)
+        self.assertNotIn(end, (signals.SIG_DFL, signals.SIG_IGN, signals.default_int_handler))
+        self.assertRaises(SystemExit, end)
+        end()                                                               # GitHub's second signal can't interrupt the clean-up
+        for n in real:
+            signals.signal(n, signals.SIG_IGN)
+        voice.main(["--script", "x", "--work", tempfile.mkdtemp()])
+        self.assertNotEqual(signals.getsignal(signals.SIGTERM), signals.SIG_IGN)
+
+    def test_the_key_only_goes_to_the_voice_step(self):
+        """N4. --hear, --text-only and --whisper refuse to run if the key is in their environment. Only the smoke
+        workflow's voice step is ever given it."""
+        env = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(env)))
+        os.environ[gemini.KEY_NAME] = KEY
+        for argv in (["--hear", "v.mp4", "--script", "s.json", "--report", "r.json"], ["--script", "s.json", "--work", "w", "--text-only"], ["--whisper"]):
+            self.assertEqual(voice.main(argv), 1, argv)
+        self.assertEqual(self.log.getvalue().count("must only be given to the step that makes the voice"), 3)
+        for flow in (REPO / ".github/workflows").glob("*.yml"):
+            y = flow.read_text(encoding="utf-8")
+            for step in re.split(r"(?m)^      - name: ", y)[1:]:
+                if "GEMINI_TTS_API_KEY" in step:
+                    self.assertNotRegex(step, r"--hear|--text-only|--whisper", flow.name)
+                    self.assertRegex(step, r"flat_voice\.py --smoke|flat_voice\.py --script", flow.name)
+
+    def test_the_narration_has_nothing_added(self):
+        """N1. Fix A only: no room tone. The quiet before the speech stays almost silent."""
+        self.assertNotIn("default_rng", inspect.getsource(voice.build))
+        y = spoken("We take a day for your plan.")
+        on, off, *_ = sound.edges(y)
+        out, _, _ = voice.build([unit("We take a day for your plan.")], ["x"], {"x": {"on": on, "off": off}}, {"x": y}, REFS)
+        self.assertLess(np.abs(out[:int(.03 * SR)]).max(), 10 ** (-90 / 20))
+
+    def test_nothing_in_these_tests_can_use_the_network(self):
+        for go in (lambda: socket.create_connection(("127.0.0.1", 9), 1), lambda: socket.getaddrinfo("example.test", 443),
+                   lambda: urllib.request.urlopen("https://example.test", timeout=1), lambda: gemini._send(None),
+                   lambda: socket.socket().connect(("127.0.0.1", 9))):
+            with self.assertRaises(NetworkUsed):
+                go()
+
+
+if __name__ == "__main__":
+    unittest.main()

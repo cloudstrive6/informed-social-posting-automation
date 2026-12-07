@@ -1,0 +1,35 @@
+{
+ "note": "Numbers measured on 2026-12-07 from the two takes the owner chose by ear (Short 01, 120 words). Never their audio. max_output_tokens is on (owner, 2026-12-07: \"switch it on for me\"). A real call on 2026-12-07 showed the Interactions API accepts it and enforces it: a long script stopped at 193 audio tokens under a 200 limit, so a too-tight limit gives a cut-off take, which the ending-words check rejects.",
+ "references": [
+  {
+   "take": "K",
+   "seconds": 33.16,
+   "wpm": 218.1,
+   "median_hz": 133.3,
+   "movement_st": 5.86
+  },
+  {
+   "take": "L",
+   "seconds": 35.89,
+   "wpm": 201.8,
+   "median_hz": 117.6,
+   "movement_st": 5.99
+  }
+ ],
+ "max_output_tokens": true,
+ "smoke_references": [
+  {
+   "take": "K, its opening",
+   "wpm": 194.6,
+   "median_hz": 152.4,
+   "movement_st": 5.03
+  },
+  {
+   "take": "L, its opening",
+   "wpm": 186.8,
+   "median_hz": 129.0,
+   "movement_st": 5.94
+  }
+ ],
+ "smoke_note": "The smoke line's own numbers, measured on 2026-12-07 on the approved takes K and L, cut to the smoke line's sentences (their opening, and 'Here's how. Body fat is stored fuel.'). An opening is pitched higher than a whole script: K's is 152 Hz against 133 Hz, so the whole-script numbers would fail good smoke takes. Since 2026-12-08 the smoke line opens 'Where does lost fat go on tirzepatide?', so the name isn't in its first words. K and L never say that sentence in that order, so it can't be measured on them, and these numbers are kept as measured: the same words, read by the same voice."
+}

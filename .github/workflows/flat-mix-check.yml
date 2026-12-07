@@ -1,0 +1,43 @@
+name: Flat mix check
+# Manual only. Runs the flat space mixer's whole test suite on Linux, in the same hash-locked environment the production
+# job uses for the voice and the mixer (python/flat_voice_lock.txt). Every voice in the tests is
+# made up by the tests themselves, so there are no keys, no secrets, no narration and nothing private. It uses no
+# third-party actions: the repo is public, so it fetches its own exact commit without a token. It keeps nothing: no
+# artifacts and no caches.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: flat-mix-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this exact commit
+        timeout-minutes: 3
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Tools (every package and hash is locked)
+        timeout-minutes: 5
+        run: |
+          python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+
+      - name: The mixer's tests
+        timeout-minutes: 20
+        run: exec "$RUNNER_TEMP/venv/bin/python" -I python/flat_mix_test.py
