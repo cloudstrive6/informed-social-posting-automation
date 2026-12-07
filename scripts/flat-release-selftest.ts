@@ -1760,6 +1760,46 @@ try {
     assert.equal(reads(), 0);
   });
 
+  // ==================== 14. YouTube's quota when a pulled video won't go private ====================
+
+  for (const [kind, answer] of [["503", () => down()], ["403", () => new Response("no", { status: 403 })], ["accepted but still booked", null]] as const) {
+    await test(`quota: YouTube keeps answering ${kind} for 3 hours around the slot: one request a try, and few tries`, async () => {
+      const i = await bookedShort();
+      const slot = Date.parse(i.posts[0].slot);
+      clock = slot - 2 * HOUR;
+      await pullItem(i, "owner"); pull();
+      fault = r => {
+        if (r.method === "PUT" && /part=status/.test(r.url)) return answer ? answer() : ok({}); // accepted, but...
+        if (!answer && r.method === "GET" && /youtube\/v3\/videos/.test(r.url)) return ok({ items: [{ id: "YT1", status: { uploadStatus: "processed", privacyStatus: "private", publishAt: i.posts[0].slot } }] }); // ...still booked
+        return undefined;
+      };
+      const per = { before: 0, near: 0, after: 0 };
+      for (let n = 0; n < 180; n++) {
+        const was = privateCalls();
+        await cycle();
+        const sent = privateCalls() - was;
+        assert.ok(sent <= 1, `${sent} requests in one cycle`);
+        per[clock < slot - HOUR ? "before" : clock < slot ? "near" : "after"] += sent;
+        clock += 60_000;
+      }
+      // the first 15 minutes after the pull every cycle, then every 15 minutes; every cycle in the last hour before the
+      // slot; every 5 minutes in the hour after it. 90 requests in 3 hours, about 4,500 of the 10,000 daily units.
+      assert.deepEqual(per, { before: 18, near: 60, after: 12 }, JSON.stringify(per));
+      assert.equal(alerts(/could NOT be made private/), 3, "one an hour");
+      assert.equal(told.length, 3, "and no other message");
+    });
+  }
+  await test("quota: the owner's manual command still gets the usual retries for a short outage", async () => {
+    const i = await bookedShort();
+    let n = 0;
+    fault = r => (r.method === "PUT" && /part=status/.test(r.url) && n++ < 2 ? down() : undefined);
+    await pullItem(i, "owner"); pull();
+    flatDeps.now = () => clock; // keep the publisher out of it
+    const { privatePulled: now } = await import("../src/publish/flatSpace.js");
+    await now([local(i)], true);
+    assert.deepEqual([privateCalls(), videos.YT1.privacyStatus, videos.YT1.publishAt], [3, "private", undefined], "two 503s, then made private in one command");
+  });
+
   // a pull pass never touches an item that's fine
   await test("enforcing a pull on an item that isn't pulled does nothing to its video", async () => {
     const i = make("short", { posts: ["youtube:short"] }); start([i]);

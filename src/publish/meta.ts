@@ -8,7 +8,10 @@ import { http, httpJson, sleep } from "../lib/http.js";
 const V = () => env("META_GRAPH_VERSION") ?? "v23.0";
 /** flat-space Reels only: the Graph version whose official page lists is_ai_generated for Facebook Reels. */
 const REEL_V = "v27.0";
-/** flat-space Instagram calls: fixed here, like REEL_V, so META_GRAPH_VERSION can't change what is sent or read. */
+/**
+ * flat-space Instagram calls: fixed here, like REEL_V, so META_GRAPH_VERSION can't change what is sent or read.
+ * Meta lists v23.0 as available until 2027-10-08: recheck is_ai_generated on a newer version and move before then.
+ */
 const IG_V = "v23.0";
 const G = (path: string, version = V()) => `https://graph.facebook.com/${version}/${path}`;
 const token = () => env("META_PAGE_ACCESS_TOKEN", true)!;

@@ -64,6 +64,10 @@ Every finished item (video, thumbnail, slides, script, captions, QA reports) is 
 
 Posting to your own Page and Instagram works in the app's development mode, since you're the app admin. No App Review is needed for your own accounts.
 
+> **Graph versions for flat-space posts are fixed in `src/publish/meta.ts`:** Instagram uses v23.0 and Facebook Reels v27.0,
+> whatever `META_GRAPH_VERSION` says. Meta lists v23.0 as available until **2027-10-08**. Before then, check that a newer
+> version still accepts and reads back `is_ai_generated`, then change `IG_V` (posting text hashes don't change).
+
 ## 5. TikTok (via Post for Me)
 
 TikTok posts go through [Post for Me](https://app.postforme.dev), whose approved TikTok app can post publicly right away.

@@ -74,10 +74,10 @@ export async function makePublicNow(videoId: string) {
  * part, so a flat-space video (aiLabel) sends its AI label and other settings again, or YouTube would clear them.
  * (makePublicNow never runs on a flat-space video.)
  */
-export async function makePrivate(videoId: string, aiLabel = false) {
+export async function makePrivate(videoId: string, aiLabel = false, once = false) {
   const token = await youtubeToken();
   await httpJson<any>("https://www.googleapis.com/youtube/v3/videos?part=status", {
-    method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    method: "PUT", ...(once ? { retries: 0 } : {}), // once: the caller has its own retry schedule (50 quota units a call) headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ id: videoId, status: { privacyStatus: "private", selfDeclaredMadeForKids: false, ...(aiLabel ? { embeddable: true, license: "youtube", containsSyntheticMedia: true } : {}) } }),
   });
 }

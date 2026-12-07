@@ -473,16 +473,21 @@ function alsoOut(ref: Ref): string {
 /** now: the owner's manual command (youtube-unschedule), which never waits for the publisher's last try. */
 async function privateVideo(ref: Ref, yt: Partial<PostTarget>, now = false) {
   const name = refOf(ref), id = yt.remote_id!, age = flatDeps.now() - pulledAt(ref);
-  // Every cycle while the slot is within an hour (before or after), and in the first 15 minutes. Otherwise every 15
-  // minutes, so a long outage can't use up YouTube's daily quota. Half a minute means once each cycle.
-  const nearSlot = Math.abs(Date.parse(yt.slot ?? "") - flatDeps.now()) <= 60 * MIN;
-  const wait = within(`gone:${name}`, 30 * MIN) ? 5 * MIN : nearSlot || age <= 15 * MIN ? MIN / 2 : 15 * MIN;
+  // How often to try, so a video YouTube keeps refusing can't use up the day's quota (50 units a call, 10,000 a day):
+  // - every cycle (half a minute) in the hour before its slot, and in the first 15 minutes after the pull
+  // - every 5 minutes in the hour after its slot (it's public by then, and the owner has the Studio alert)
+  // - otherwise every 15 minutes
+  const toSlot = Date.parse(yt.slot ?? "") - flatDeps.now(); // NaN if the slot can't be read
+  const wait = within(`gone:${name}`, 30 * MIN) ? 5 * MIN
+    : toSlot <= 0 ? (toSlot >= -60 * MIN ? 5 * MIN : 15 * MIN)
+    : toSlot <= 60 * MIN || age <= 15 * MIN ? MIN / 2 : 15 * MIN;
   if (!now && within(`try-private:${name}`, wait)) return;
   mark(`try-private:${name}`);
   let gone = false;
   try {
     // always try this first: YouTube may wrongly list nothing for a video that's still booked
-    await makePrivate(id, true).catch(e => { if (!/^HTTP 404 /.test((e as Error).message)) throw e; gone = true; });
+    // one request a try (the schedule above is the retry), except the owner's manual command, which keeps the usual retries
+    await makePrivate(id, true, !now).catch(e => { if (!/^HTTP 404 /.test((e as Error).message)) throw e; gone = true; });
     const st = await videoStatus(id); // undefined = not listed
     if (st && (st.privacyStatus !== "private" || st.publishAt)) throw new Error(`YouTube still says ${st.privacyStatus}${st.publishAt ? `, going public at ${st.publishAt}` : ""}`);
     if (st) gone = false;
