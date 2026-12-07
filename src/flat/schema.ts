@@ -91,7 +91,7 @@ export interface Draft {
   /** the script framework (FRAMEWORKS in settings.ts), and each scene's beat in it, in scene order */
   framework: Framework;
   beats: { scene: string; beat: string }[];
-  /** up to 6 words copied exactly from scene 1, for the on-screen hook text */
+  /** up to 6 words copied exactly from scene 1, for the on-screen hook text. "" when scene 1 is a myth or is corrected later */
   hook_text: string;
   /** a Short's one mid re-hook scene ("" in a long video) */
   rehook_scene: string;
@@ -108,7 +108,7 @@ export interface Draft {
 export const draftSchema = obj({
   title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
   framework: oneOf(...FRAMEWORK_NAMES), beats: list(obj({ scene: text(2, 5), beat: oneOf(...BEATS) }), 1, 140),
-  hook_text: text(1, 80), rehook_scene: { type: "string", maxLength: 5 }, rehooks: list(text(2, 5), 0, 40),
+  hook_text: { type: "string", maxLength: 80 }, rehook_scene: { type: "string", maxLength: 5 }, rehooks: list(text(2, 5), 0, 40),
   answer_scene: text(2, 5), key_warning: str,
   scenes: list(obj({ id: text(2, 5), text: text(2, 400), limits: list(text(3, 120), 0, 4), care: oneOf(...CARE), cause: str, corrects: str }), 1, 140),
   settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),

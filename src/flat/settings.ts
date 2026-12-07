@@ -46,8 +46,12 @@ export const LIMITS = {
    * The voice runs at about 200 to 220 words a minute, so 95 words is about 27 to 29 s. `change` is the longest a shot may
    * stay on screen, in seconds. A Short's re-hook starts within `rehook` of its words; a long video has one at least every
    * `rehookEvery` words (about 45 to 50 s).
+   *
+   * Short words (coordinator's decision, 2026-12-07; the owner can change it): `words` counts only the words of scenes whose
+   * care is "none", so a warning, advice or breathing line never has to be cut to fit. `allWords` is the hard most for
+   * every word, safety lines included, and the longest Short is 50 s to leave room for them.
    */
-  short: { words: [70, 95], seconds: [18, 45], scenes: [6, 14], answerWords: 24, answerBy: 7.0, change: 2.0, rehook: [0.35, 0.65], width: 1080, height: 1920, format: "9:16" },
+  short: { words: [70, 95], allWords: 120, seconds: [18, 50], scenes: [6, 14], answerWords: 24, answerBy: 7.0, change: 2.0, rehook: [0.35, 0.65], width: 1080, height: 1920, format: "9:16" },
   long: { words: [1150, 2200], seconds: [470, 910], scenes: [40, 130], answerWords: 75, answerBy: 30, change: 3.0, rehookEvery: 170, width: 1920, height: 1080, format: "16:9" },
   sceneWords: 34,
   /** the most words in `hook_text`, and the most quick foreshadow shots in the first scene */
@@ -76,8 +80,10 @@ export type Limits = typeof LIMITS;
  * The reward is always the last scene, alone.
  */
 export const FRAMEWORKS = {
+  // A myth is a belief, never a fact, so each myth scene is corrected by the scene straight after it. A Short has exactly
+  // one; a long video may pair more myths with their own busts (myth, bust, myth, bust).
   "myth-bust": [
-    { beat: "myth", scenes: [1, 2] }, { beat: "bust", scenes: [1, 2] }, { beat: "science", scenes: [2, 3] }, { beat: "fix", scenes: [1, 2] }, { beat: "reward", scenes: [1, 1] },
+    { beat: "myth", scenes: [1, 1] }, { beat: "bust", scenes: [1, 2] }, { beat: "science", scenes: [2, 3] }, { beat: "fix", scenes: [1, 2] }, { beat: "reward", scenes: [1, 1] },
   ],
   "five-beat-reveal": [
     { beat: "reversal-hook", scenes: [1, 2] }, { beat: "callout", scenes: [1, 2] }, { beat: "bridge", scenes: [1, 1] }, { beat: "mechanism", scenes: [2, 3] },
@@ -90,11 +96,13 @@ export const FRAMEWORKS = {
 export type Framework = keyof typeof FRAMEWORKS;
 export const FRAMEWORK_NAMES = Object.keys(FRAMEWORKS) as Framework[];
 export const BEATS = [...new Set(Object.values(FRAMEWORKS).flatMap(f => f.map(b => b.beat)))];
+/** Beats whose lines always carry a claim (or a reported belief), so the fact check may never call them "no claim". */
+export const CLAIM_BEATS = ["myth", "bust", "reversal-hook", "interrupt"];
 
 /**
  * The voice's paid API caps (CAPS in python/flat_voice_gemini.py), in US dollars. `job` is the most one voice run may
- * cost. `piece` is the most one piece may spend on its voice: its first voice and the one script fix. A run with no cost
- * record (lost, failed or stopped) counts at its full `job` cap.
+ * cost. `piece` is the most one piece may spend on its voice: its first voice and the one script fix. Each run counts at
+ * its full `job` cap, or at what it reported if that's more, so an overspend shows and is never hidden.
  */
 export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, piece: 3.0 } } as const;
 /** The voice's exit codes that stop a piece's voice for good: it's never started again automatically after these. */

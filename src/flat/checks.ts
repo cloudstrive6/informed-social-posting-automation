@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import type { Picture, Reply, Task } from "./agent.js";
 import { clipName, foundAll, makeControl, type Planted } from "./faults.js";
 import { addFindings, findingsOf, shotTimes, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
-import { closeLook, glance, LOOK, loopStrip, still } from "./media.js";
+import { closeLook, glance, LOOK, loopStrip, medicalSpans, realClips, still } from "./media.js";
 import { buildItem } from "./release.js";
 import {
   copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema,
@@ -124,12 +124,13 @@ const verdict = (noResult: string[], problems: string[]) => ({
 });
 
 const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
-  const { kind } = p.state, { duration } = p.json<Timing>("timing.json"), dir = roundDir(p, "medical", s), span = LOOK[kind].span;
+  const { kind } = p.state, { duration } = p.json<Timing>("timing.json"), dir = roundDir(p, "medical", s);
+  // parts are shorter where the changes are dense, so no call goes over the picture limit
+  const spans = medicalSpans(kind, duration, changes(p));
   const earlier = await once(p, `${dir}/earlier.json`, async () => findingsOf(p));
   const onScreen = p.json<Technical>("technical.json").on_screen;
   const noResult: string[] = [], problems: string[] = [], issues: Issue[] = [], looked = { frames: 0, pictures: 0, of: total(p, d) };
-  for (let i = 0; i * span < duration - 0.05; i++) {
-    const start = i * span, end = Math.min(duration, start + span);
+  for (const [i, [start, end]] of spans.entries()) {
     const part = await tryPart(noResult, () => once(p, `${dir}/part-${i}.json`, async () => {
       const look = await closeLook(d.exec, { video: p.path(p.video), dir: p.path(`look/${dir}/${i}`), kind, start, end, changes: changes(p), label: `from ${start} s` }, false);
       const images = [...(await covers(p, d)), ...look.pictures];
@@ -155,11 +156,7 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
 
 export interface Clip { name: string; start: number; real: boolean; last: boolean }
 
-/** Split the video into equal clips. The last one ends at the end of the video, so it may overlap the one before it. */
-export function realClips(duration: number, length: number): number[] {
-  const n = Math.max(1, Math.ceil((duration - 1e-6) / length));
-  return Array.from({ length: n }, (_, i) => Math.max(0, Math.min(i * length, duration - length)));
-}
+export { realClips } from "./media.js";
 
 /** The rules for one call. The answers come from code, not from the checker. */
 export function pictureProblems(r: PictureResult, clips: Clip[], planted: Planted[], loopShown: boolean, o: { kind: "short" | "long"; length: number; limits: Deps["limits"] }): { noResult: string[]; problems: string[]; faults: (Fault & { at: number })[] } {

@@ -8,7 +8,7 @@ import { stripVideoLinks } from "../publish/funnel.js";
 import { cleanDescription } from "../publish/youtube.js";
 import { sourceUrl } from "./agent.js";
 import type { ClaimCheck, Draft, FactResult, Finding, PostText, Scene, Settled, Shots, Topic } from "./schema.js";
-import { ADVICE, FRAMEWORKS, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, CLAIM_BEATS, FRAMEWORKS, type Limits, type VideoKind } from "./settings.js";
 
 export const words = (s: string) => s.split(/\s+/).filter(Boolean);
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -104,7 +104,13 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   need(d.scenes.length >= l.scenes[0] && d.scenes.length <= l.scenes[1], `it needs ${l.scenes[0]} to ${l.scenes[1]} scenes, not ${d.scenes.length}`);
   need(d.scenes.every((s, i) => s.id === `s${i + 1}`), "scene ids must be s1, s2, s3 and so on, in order");
   const total = d.scenes.reduce((n, s) => n + words(s.text).length, 0);
-  need(total >= l.words[0] && total <= l.words[1], `it needs ${l.words[0]} to ${l.words[1]} words, not ${total}`);
+  if (kind === "short") {
+    // safety lines never have to be cut to fit: only words in scenes whose care is "none" count toward the most
+    const counted = d.scenes.filter(s => s.care === "none").reduce((n, s) => n + words(s.text).length, 0);
+    need(total >= l.words[0], `it needs at least ${l.words[0]} words, not ${total}`);
+    need(counted <= l.words[1], `it has ${counted} words outside safety scenes, and the most is ${l.words[1]}`);
+    need(total <= L.short.allWords, `it has ${total} words in all, and the most is ${L.short.allWords}`);
+  } else need(total >= l.words[0] && total <= l.words[1], `it needs ${l.words[0]} to ${l.words[1]} words, not ${total}`);
   need(SENTENCE.test(d.sentence), "the sentence doesn't follow the pattern");
   for (const m of d.medicines) need(names.some(n => n.toLowerCase() === m.toLowerCase()), "it declares a medicine the voice doesn't support");
   out.push(...plainProblems("the title", d.title), ...neverProblems("the title", d.title), ...nameProblems("the title", d.title, names, d.medicines));
@@ -134,8 +140,8 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   return [...new Set(out)];
 }
 
-/** "Did you know" and "have you ever wondered" are the weak openers the courses replace with a statement. */
-const WEAK_HOOK = /\b(did you know|have you ever wondered)\b/i;
+/** "Did you know", "ever wondered" and "guess" are the weak openers the courses replace with a statement. */
+const WEAK_HOOK = /\b(did you know|ever wondered|guess)\b/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** `part` appears in `text` exactly, as whole words. */
 export const wholeWordsIn = (text: string, part: string) => !!part && new RegExp(`(^|[^A-Za-z0-9'])${escape(part)}($|[^A-Za-z0-9'])`).test(text);
@@ -157,29 +163,41 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
     const beatOf = d.scenes.map(s => { const b = d.beats.filter(x => x.scene === s.id); return b.length === 1 ? order.indexOf(b[0].beat) : -1; });
     need(d.beats.length === d.scenes.length && d.beats.every((b, i) => b.scene === d.scenes[i]?.id), "beats must name each scene's beat once, in scene order");
     need(beatOf.every(b => b >= 0), `every scene's beat must be one of ${d.framework}'s: ${order.join(", ")}`);
-    need(beatOf.every((b, i) => i === 0 || b >= beatOf[i - 1]), `the beats must follow ${d.framework}'s order: ${order.join(", ")}`);
+    // a long myth-bust may pair several myths with their own busts: myth, bust, myth, bust
+    const myth = order.indexOf("myth"), bust = order.indexOf("bust");
+    const slot = (b: number) => (kind === "long" && b === bust ? myth : b);
+    need(beatOf.every((b, i) => i === 0 || slot(b) >= slot(beatOf[i - 1])), `the beats must follow ${d.framework}'s order: ${order.join(", ")}`);
+    // only a real correction of the scene just before is a safety scene
+    const corrects = (i: number) => i > 0 && d.scenes[i].corrects === d.scenes[i - 1].id;
     for (const [n, b] of frame.entries()) {
-      const mine = d.scenes.filter((_, i) => beatOf[i] === n);
+      const mine = d.scenes.map((s, i) => ({ s, i })).filter(x => beatOf[x.i] === n);
       // safety scenes never push a beat over its most
-      const counted = mine.filter(s => s.care === "none" && !s.corrects).length;
+      const counted = mine.filter(x => x.s.care === "none" && !corrects(x.i)).length;
       if (!mine.length) out.push(`the ${b.beat} beat is missing`);
       else if (kind === "short" && (mine.length < b.scenes[0] || counted > b.scenes[1])) out.push(`the ${b.beat} beat needs ${b.scenes.join(" to ")} scenes, not counting safety scenes`);
     }
     const rewards = beatOf.filter(b => b === order.length - 1).length;
     need(rewards === 1 && beatOf.at(-1) === order.length - 1, "the reward must be the last scene, alone, with nothing after it");
-    if (d.framework === "myth-bust") {
-      // the myth is a line someone could believe, so the bust corrects it straight away
-      const bust = beatOf.indexOf(order.indexOf("bust"));
-      need(bust > 0 && d.scenes[bust].corrects === d.scenes[bust - 1].id, "the bust must correct the myth in the very next scene");
+    // a myth is a belief someone could take as fact, so every myth scene is corrected by a bust straight after it
+    if (myth >= 0) for (const [i, b] of beatOf.entries()) {
+      if (b !== myth) continue;
+      const next = d.scenes[i + 1];
+      need(!!next && beatOf[i + 1] === bust && next.corrects === d.scenes[i].id, `${d.scenes[i].id}: a myth must be corrected by the very next scene, a bust whose corrects is ${d.scenes[i].id}`);
     }
   }
 
   // the hook: a statement, and its on-screen words copied from scene 1
   const s1 = d.scenes[0];
-  need(!!s1 && !(sentences(s1.text)[0] ?? "").endsWith("?") && !WEAK_HOOK.test(s1.text), "the hook must open with a confident statement, never a question or \"did you know\"");
-  const n = words(d.hook_text).length;
-  need(n >= 1 && n <= L.hookWords && d.hook_text === flat(d.hook_text), `hook_text must be 1 to ${L.hookWords} words`);
-  need(!!s1 && wholeWordsIn(s1.text, d.hook_text), "hook_text must be copied exactly from scene 1");
+  need(!!s1 && !(sentences(s1.text)[0] ?? "").endsWith("?") && !WEAK_HOOK.test(s1.text), "the hook must open with a confident statement, never a question, \"did you know\", \"ever wondered\" or \"guess\"");
+  // on-screen words are read as fact, so they never come from a myth or from a line that's corrected later
+  const mythLike = !!s1 && (d.beats.find(b => b.scene === s1.id)?.beat === "myth" || d.scenes.some(s => s.corrects === s1.id));
+  if (mythLike) need(d.hook_text === "", "hook_text must be empty when scene 1 is a myth or is corrected later, so a myth is never shown as fact");
+  else {
+    const n = words(d.hook_text).length, nots = (t: string) => (t.match(NOT) ?? []).length;
+    need(n >= 1 && n <= L.hookWords && d.hook_text === flat(d.hook_text), `hook_text must be 1 to ${L.hookWords} words`);
+    need(!!s1 && wholeWordsIn(s1.text, d.hook_text), "hook_text must be copied exactly from scene 1");
+    need(!!s1 && nots(d.hook_text) === nots(s1.text), "hook_text can't drop or change a \"not\", \"never\" or \"no\" from scene 1");
+  }
   out.push(...plainProblems("hook_text", d.hook_text));
 
   // the re-hook resets curiosity in the middle. It's never a safety scene or a correction, so it can't hold one back.
@@ -204,8 +222,11 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
   return out;
 }
 
-/** The contract's script file, plus each scene's care value (the one added field, which the music mixer requires). */
-export const scriptFile = (id: string, kind: VideoKind, d: Draft) => ({ id, kind, scenes: d.scenes.map(s => ({ id: s.id, text: s.text, limits: s.limits, care: s.care })) });
+/**
+ * The contract's script file, plus each scene's care value (which the music mixer requires) and the on-screen hook text
+ * for the kit ("" when there's none).
+ */
+export const scriptFile = (id: string, kind: VideoKind, d: Draft) => ({ id, kind, hook_text: d.hook_text, scenes: d.scenes.map(s => ({ id: s.id, text: s.text, limits: s.limits, care: s.care })) });
 export type ScriptFile = ReturnType<typeof scriptFile>;
 
 // ---------- fact check ----------
@@ -241,6 +262,7 @@ export function rewriteProblems(before: Draft, after: Draft, listed: string[]): 
   const rest = ({ settled: _s, key_warning: _k, hook_text: _h, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
   return [
     ...(rest(before) === rest(after) ? [] : ["a rewrite for the voice may only change the words of the listed scenes"]),
+    ...(before.hook_text === after.hook_text || listed.includes(before.scenes[0]?.id ?? "s1") ? [] : ["hook_text may only change when scene 1 is reworded for the voice"]),
     ...rewordingsOf(before, after).filter(r => (r.before.match(NOT) ?? []).length !== (r.after.match(NOT) ?? []).length).map(r => `${r.scene}: a rewrite for the voice can't add or remove a "not"`),
   ];
 }
@@ -262,7 +284,14 @@ export function factProblems(d: Draft, r: FactResult, opened: string[], searches
     const a = r.rewordings.filter(y => y.scene === x.scene);
     if (a.length !== 1 || a[0].meaning !== "same") out.push(`${x.scene}: rewording it for the voice changed its meaning, or wasn't checked`);
   }
-  for (const c of r.claims) out.push(...claimProblems(d.scenes, c, opened));
+  // the on-screen hook text is read on its own, so it's checked as its own claim
+  const hook: Scene[] = d.hook_text ? [{ id: "hook", text: d.hook_text, limits: [], care: "none", cause: "", corrects: "" }] : [];
+  const hookClaims = r.claims.filter(c => c.scene === "hook");
+  if (d.hook_text && !(hookClaims.length === 1 && flat(hookClaims[0].text) === flat(d.hook_text) && FACTUAL.includes(hookClaims[0].result))) out.push("hook_text must be checked once, on its own, as a true claim");
+  for (const c of r.claims) out.push(...claimProblems([...d.scenes, ...hook], c, opened));
+  // myth, bust, reversal-hook and interrupt lines always carry a claim or a reported belief
+  const claimBeat = new Set(d.beats.filter(b => CLAIM_BEATS.includes(b.beat)).map(b => b.scene));
+  for (const c of r.claims) if (claimBeat.has(c.scene) && c.result === "no_claim") out.push(`a claim in ${c.scene} is in a beat that always makes a claim, so it can't be "no claim"`);
   // the reward is a useful, true line, so every line in it is a checked claim
   const reward = d.scenes.at(-1);
   if (reward && r.claims.some(c => c.scene === reward.id && !FACTUAL.includes(c.result))) out.push("the reward (the last scene) must be a checked, useful claim");

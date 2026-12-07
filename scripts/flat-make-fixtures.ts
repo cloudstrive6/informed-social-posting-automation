@@ -14,6 +14,8 @@ export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const base = mkdtempSync(join(tmpdir(), "flat-make-"));
 export const root = join(base, "repo");
 export const blocked: string[] = [];
+// the paid voice only starts from its locked environment. The tests fake every command, so any name will do.
+process.env.FLAT_VOICE_PYTHON = "python";
 globalThis.fetch = (async (url: unknown) => { blocked.push(String(url)); throw new Error("network blocked by the test"); }) as typeof fetch;
 net.Socket.prototype.connect = function () { blocked.push("socket"); throw new Error("network blocked by the test"); } as never;
 
@@ -61,7 +63,8 @@ const scene = (id: string, text: string, more: object = {}) => ({ id, text, limi
 /** A myth-bust script that fits the real Short limits: 75 words, with the re-hook at 39% of them, and under 24 s. */
 export const draft = (kind: "short" | "long" = "short"): Draft => ({
   title: "Where Does Stored Fat Go?", sentence: topic.sentence, medicines: [], answer_scene: "s2", key_warning: "Forcing extra breathing can make you dizzy.",
-  framework: "myth-bust", hook_text: "burned fat turns into heat",
+  // scene 1 is a myth, so there's no on-screen hook text: a myth is never shown as fact
+  framework: "myth-bust", hook_text: "",
   rehook_scene: kind === "short" ? "s4" : "", rehooks: kind === "short" ? [] : ["s4"],
   scenes: [
     scene("s1", "You were probably told that burned fat turns into heat and energy."),
@@ -110,22 +113,28 @@ export const postText = (kind: "short" | "long") => {
   };
 };
 
-/** Every part has a camera move and a place. "slow-zoom" is listed so the ban is tested even when the kit offers it. */
-const camera = { type: "camera", values: ["whip-pan", "tilt-up", "orbit", "slow-zoom"] }, place = { type: "place", values: ["soft-cells", "park", "planets"] };
+/**
+ * The catalogue layout agreed with the kit (2026-12-07): `features`, a top-level `cameras` list and `worlds` list, and on
+ * every part a `camera` prop, a `world` prop and a true or false `foreshadow`. "slow-zoom" is listed so the ban is tested
+ * even when the kit offers it.
+ */
+const camera = { type: "camera" }, worldProp = { type: "world", values: ["soft-cells", "park", "planets"] };
 export const catalogue = {
+  features: ["camera", "foreshadow", "world"],
+  cameras: ["whip-pan", "tilt-up", "orbit", "slow-zoom"],
   parts: {
-    "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", foreshadow: true, props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] }, place, camera } },
-    lungs: { formats: ["9:16", "16:9"], foreshadow: false, props: { label: { type: "text" }, place, camera } }, "wide-only": { formats: ["16:9"], foreshadow: false, props: { camera } },
-    molecule: { formats: ["9:16", "16:9"], foreshadow: true, props: { place, camera } },
+    "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", foreshadow: true, props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] }, world: worldProp, camera } },
+    lungs: { formats: ["9:16", "16:9"], foreshadow: false, props: { label: { type: "text" }, world: worldProp, camera } }, "wide-only": { formats: ["16:9"], foreshadow: false, props: { world: worldProp, camera } },
+    molecule: { formats: ["9:16", "16:9"], foreshadow: true, props: { world: worldProp, camera } },
   },
   // made-up list names, because the code mustn't depend on the kit's
-  scenery: { "soft-cells": { for: "anything" }, park: { for: "anything" }, planets: { for: "anything" } }, fixedLabels: ["Not to scale"],
+  worlds: { "soft-cells": { for: "anything" }, park: { for: "anything" }, planets: { for: "anything" } }, fixedLabels: ["Not to scale"],
 };
 export const parts = Object.entries(catalogue.parts).map(([name, x]) => ({ name, formats: x.formats }));
 
 /**
  * A good shot plan: a shot for every sentence, cut every 5 words, so nothing stays over 1.7 s. Calm scenes get one shot.
- * Each scene has its own part and place, so the re-hook changes both, and the camera move changes on every shot.
+ * Each scene has its own part and world, so the re-hook changes both, and the camera move changes on every shot.
  */
 export function planShots(script: { scenes: { id: string; text: string; care: string }[] }) {
   const cams = ["whip-pan", "tilt-up", "orbit"], places = ["soft-cells", "park", "planets"], out: { id: string; scene: string; at: number; part: string; props: Record<string, unknown> }[] = [];
@@ -133,7 +142,7 @@ export function planShots(script: { scenes: { id: string; text: string; care: st
     const starts: number[] = [];
     if (s.care !== "none") starts.push(0);
     else { let at = 0; for (const line of sentences(s.text)) { const k = line.split(" ").length; for (let j = 0; j < k; j += 5) starts.push(at + j); at += k; } }
-    for (const at of starts) out.push({ id: `a${out.length + 1}`, scene: s.id, at, part: n % 2 ? "lungs" : "fat-cell", props: { place: places[n % 3], camera: cams[out.length % 3] } });
+    for (const at of starts) out.push({ id: `a${out.length + 1}`, scene: s.id, at, part: n % 2 ? "lungs" : "fat-cell", props: { world: places[n % 3], camera: cams[out.length % 3] } });
   }
   return out;
 }

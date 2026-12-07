@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Picture } from "./agent.js";
+import { MOST_IMAGES, type Picture } from "./agent.js";
 import type { Limits, VideoKind } from "./settings.js";
 import type { Exec } from "./tools.js";
 
@@ -166,6 +166,59 @@ export async function glance(run: Exec, o: Omit<LookOptions, "start" | "end">, d
   files.forEach((file, i) => look.pictures.push({ file, label: `one frame from each shot, at ${middles.slice(i * per, (i + 1) * per).map(s2).join(", ")} s` }));
   look.frames += numbers.length;
   return look;
+}
+
+// ---------- how many pictures each checker call gets (worked out exactly as the functions above make them) ----------
+
+const overviewCount = (kind: VideoKind, length: number, rate?: number) => {
+  const l = LOOK[kind];
+  return Math.ceil(Math.max(1, Math.floor(length * (rate ?? l.fps) + 1e-6)) / area(l.tile));
+};
+/** closeLook's pictures for one part */
+export const closeLookCount = (kind: VideoKind, start: number, end: number, changes: number[], withFull: boolean) =>
+  overviewCount(kind, end - start) + (withFull ? fullTimes(kind, end - start).length * LOOK[kind].nParts : 0) + changes.filter(c => c >= start && c < end).length;
+/** glance's pictures: the opening, and one frame from each shot */
+export const glanceCount = (kind: VideoKind, duration: number, changes: number[]) =>
+  overviewCount(kind, Math.min(6, duration), 4) + Math.ceil(new Set([0, ...changes]).size / area(LOOK[kind].tile));
+/** a call can also get the cover and TikTok's cover frame */
+export const COVER_PICTURES = 2;
+
+/** Split the video into equal clips. The last one ends at the end of the video, so it may overlap the one before it. */
+export function realClips(duration: number, length: number): number[] {
+  const n = Math.max(1, Math.ceil((duration - 1e-6) / length));
+  return Array.from({ length: n }, (_, i) => Math.max(0, Math.min(i * length, duration - length)));
+}
+
+/**
+ * The medical check's parts. Each is LOOK.span long, and shorter where the changes are dense, so a call never gets more
+ * than `most` pictures. Throws if even a short part can't fit.
+ */
+export function medicalSpans(kind: VideoKind, duration: number, changes: number[], most = MOST_IMAGES): [number, number][] {
+  const out: [number, number][] = [], fits = (s: number, e: number) => closeLookCount(kind, s, e, changes, false) + COVER_PICTURES <= most;
+  for (let s = 0; s < duration - 0.05;) {
+    let e = Math.min(duration, s + LOOK[kind].span);
+    for (let tries = 0; !fits(s, e); tries++) {
+      const inside = changes.filter(c => c > s && c < e).sort((a, b) => a - b);
+      if (tries > 60 || inside.length < 2) throw new Error("the shot changes are too dense for the medical check's pictures");
+      e = inside[Math.floor(inside.length / 2)];
+    }
+    out.push([s, e]);
+    s = e;
+  }
+  return out;
+}
+
+/** The most pictures one picture-check call and one trust or score call would get for these changes. */
+export function picturesPerCall(kind: VideoKind, duration: number, changes: number[]): { picture: number; trust: number } {
+  const l = LOOK[kind], length = Math.min(l.clip, duration), starts = realClips(duration, length);
+  let picture = 0;
+  for (let call = 0; call * l.real < starts.length; call++) {
+    const mine = starts.slice(call * l.real, (call + 1) * l.real), others = starts.filter(x => mine.every(m => Math.abs(m - x) >= length));
+    const control = Math.max(...(others.length ? others : starts).map(from => closeLookCount(kind, from, from + length, changes, true)));
+    const loop = kind === "short" && mine.includes(starts.at(-1)!) ? 1 : 0;
+    picture = Math.max(picture, mine.reduce((n, m) => n + closeLookCount(kind, m, m + length, changes, true), 0) + control + loop);
+  }
+  return { picture, trust: glanceCount(kind, duration, changes) + COVER_PICTURES };
 }
 
 /** Everything in one part of the video: the overview, the close frames around each change, and full size if asked. */

@@ -6,8 +6,8 @@ Write the spoken words for one video, or rewrite a script to settle its findings
 Choose one framework from `frameworks` and put its name in `framework`. In `beats`, give every scene exactly one entry, in scene order, naming its beat. The beats come in the framework's order. In a Short, each beat's number of scenes stays within the range in `frameworks`. A scene whose `care` isn't `none`, or one that corrects the line before it, never counts toward a beat's most, so a safety point never has to be cut to fit. A long video keeps the same order with no ranges, and spreads its middle beats over many scenes.
 
 - **`myth-bust`** is the default when the video corrects a belief.
-  1. `myth` (1 to 2 scenes): a belief the viewer would have defended, said with confidence. Word it as what people believe or feel, in a sentence that's true as written, such as "Sweat can feel like fat melting away." Never say it as the narrator's own fact.
-  2. `bust` (1 to 2): one specific, surprising fact that settles it. Its first scene corrects the myth, so set its `corrects` to the myth's last scene. It stays as firm as its sources and keeps their conditions.
+  1. `myth` (1 scene in a Short): a belief the viewer would have defended, said with confidence. Word it as what people believe or feel, in a sentence that's true as written, such as "Sweat can feel like fat melting away." Never say it as the narrator's own fact. The very next scene corrects it: a `bust` whose `corrects` is the myth's scene id, starting within 3 seconds. In a long video, pair each myth with its own bust (myth, bust, myth, bust).
+  2. `bust` (1 to 2): one specific, surprising fact that settles it. Its first scene corrects the myth just before it. It stays as firm as its sources and keeps their conditions.
   3. `science` (2 to 3): the plain reason, one step at a time.
   4. `fix` (1 to 2): the habit to change, as information for everyone.
   5. `reward` (1): see "The ending and the reward".
@@ -29,7 +29,7 @@ Never put a share of people ("most people", "9 in 10") on a belief or habit unle
 
 ## The hook
 1. Scene 1 is the framework's first beat. It opens with a confident statement. Never open with a question, "did you know" or "have you ever wondered".
-2. Give the hook at least two layers. The spoken line is one. `hook_text` is another: the most striking 1 to `hook_words` words of scene 1, copied exactly, as whole words, for the kit to show on screen over the opening picture.
+2. Give the hook at least two layers. The spoken line is one, and the opening picture is another. `hook_text` adds a third: the most striking 1 to `hook_words` words of scene 1, copied exactly, as whole words, for the kit to show on screen over the opening picture. People read it on its own, so it must be a true statement by itself, and it keeps every "not", "never" or "no" from scene 1. It will be fact checked on its own. If scene 1 is a myth, or a later scene corrects it, leave `hook_text` empty, so a myth is never shown on screen.
 3. Name a medicine in the title and first line only if the topic passed the name test. If the answer applies to everyone, open on the body. Never call a guess wrong if it's partly true.
 
 ## Answer early
@@ -59,7 +59,7 @@ The last scene is the `reward` beat, alone: one complete, useful, true line that
 
 ## Scenes
 - Name the scenes s1, s2, s3 and so on. Each has one idea, no more than `words_in_a_scene` words, and ends with a full stop, question mark or exclamation mark.
-- Stay within the given limits for words and scenes.
+- Stay within the given limits for words and scenes. In a Short, only the words of scenes whose `care` is `none` count toward `words`, so a safety line never has to be cut, and every word together stays within `allWords`.
 - `limits` are short notes that must stay on screen while a claim is shown, such as "Amounts aren't compared." Use them for the exact group, study length or comparison. A limit on screen doesn't replace one that has to be spoken.
 - `care`: `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else. Music and effects depend on this. If you aren't sure, don't use `none`. The last scene must be `none`.
 - `key_warning`: if there's a warning, copy the shortest complete warning sentence word for word. Every post puts it near the start. Otherwise, use "".

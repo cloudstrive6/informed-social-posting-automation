@@ -30,7 +30,11 @@ export const exec: Exec = (cmd, args, o = {}) => new Promise((resolve, reject) =
 });
 
 export const python = () => process.env.PYTHON || "python";
-/** The voice has its own locked Python environment (python/flat_voice_lock.txt), set up by flat.yml. */
+/**
+ * The voice has its own locked Python environment (python/flat_voice_lock.txt), set up by flat.yml. The paid voice never
+ * runs without it. The free word check and --hear may fall back to the plain Python.
+ */
+export const voiceReady = () => !!process.env.FLAT_VOICE_PYTHON;
 const voicePython = () => process.env.FLAT_VOICE_PYTHON || python();
 const NODE = process.execPath;
 
@@ -43,7 +47,11 @@ async function command(run: Exec, p: Piece, name: string, cmd: string, args: str
 }
 
 const KIT = "src/flat/kit";
-/** Only the paid voice run gets the Gemini key. The word check, the Whisper download and --hear get no keys. */
+/**
+ * Only the paid voice run gets the Gemini key. The word check, the Whisper download and --hear get no keys. The voice's own
+ * Telegram alert can never fire by design: it never gets the Telegram keys. Its stops reach the owner through this
+ * pipeline's alerts instead.
+ */
 const VOICE_KEYS = /^GEMINI_TTS_API_KEY$/;
 
 /** The paid voice stopped. `code` is its exit code, so a stop that must never be retried can be recorded. */
@@ -52,6 +60,7 @@ export class VoiceFailed extends Skip {
 }
 
 async function paidVoice(run: Exec, p: Piece) {
+  if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON)");
   log.info(`${p.state.piece}: voice`);
   const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path("script.json"), "--work", p.path("voice/take"), "--out", p.path("narration.wav"),
     "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 });
@@ -145,5 +154,52 @@ export function supported(catalogueFile = CATALOGUE, namesFile = NAMES): Support
   const parts = Object.entries(raw.parts ?? {}).map(([name, x]) => ({ name, formats: x?.formats }));
   if (Array.isArray(raw.parts) || !parts.length || !parts.every(x => ok(x.formats)) || (raw.fixedLabels !== undefined && !ok(raw.fixedLabels))) throw new Error("the kit's catalogue has an unexpected layout");
   if (!ok(names)) throw new Error("the voice's list of names has an unexpected layout");
+  const declared = catalogueFeatures(raw);
+  if (declared.problems.length) throw new Error(`the kit's catalogue declares features it doesn't have: ${declared.problems.join("; ")}`);
   return { catalogue: { parts, raw }, names, hash: hashOf([fileSha(catalogueFile), fileSha(namesFile)]) };
+}
+
+/**
+ * The features the planner's checks need, agreed with the kit (2026-12-07). The catalogue turns each on with a top-level
+ * `"features": ["camera", "foreshadow", "world"]`. Until a feature is declared its checks are skipped, and the skip is
+ * recorded. Once it's declared, a missing or damaged list is an error.
+ * - camera: a top-level `cameras` list of names, and a `camera` prop on every part, whose `values` (if any) come from it
+ * - foreshadow: a true or false `foreshadow` on every part
+ * - world: a top-level `worlds` list (names, or named entries), and a `world` prop on every part, whose `values` come from it
+ */
+export const FEATURES = ["camera", "foreshadow", "world"] as const;
+export type Feature = (typeof FEATURES)[number];
+export interface Features {
+  on: Set<Feature>; problems: string[];
+  /** each part's allowed camera moves and worlds */
+  cameras: Record<string, string[]>; worlds: Record<string, string[]>; foreshadow: Record<string, boolean>;
+}
+export function catalogueFeatures(raw: unknown): Features {
+  const c = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>, problems: string[] = [];
+  const out: Features = { on: new Set(), problems, cameras: {}, worlds: {}, foreshadow: {} };
+  const parts: [string, any][] = c.parts && typeof c.parts === "object" && !Array.isArray(c.parts) ? Object.entries(c.parts) : [];
+  const names = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length && v.every(x => typeof x === "string" && x) && new Set(v).size === v.length ? v as string[] : undefined);
+  if (c.features === undefined) return out;
+  if (!names(c.features)) { problems.push("its features list is damaged"); return out; }
+  for (const f of c.features as string[]) if ((FEATURES as readonly string[]).includes(f)) out.on.add(f as Feature);
+  /** a per-part prop that takes its values from a top-level list */
+  const fromList = (feature: Feature, list: string[] | undefined, prop: string, into: Record<string, string[]>) => {
+    if (!list) { problems.push(`${feature}: the top-level list is missing or damaged`); return; }
+    for (const [name, part] of parts) {
+      const spec = part?.props?.[prop];
+      const values = spec && typeof spec === "object" && !Array.isArray(spec) ? (spec.values === undefined ? list : names(spec.values)) : undefined;
+      if (!values || values.some(v => !list.includes(v))) problems.push(`${feature}: part ${name} has no valid "${prop}" prop`);
+      else into[name] = values;
+    }
+  };
+  if (out.on.has("camera")) fromList("camera", names(c.cameras), "camera", out.cameras);
+  if (out.on.has("world")) {
+    const list = Array.isArray(c.worlds) ? names(c.worlds) : c.worlds && typeof c.worlds === "object" && Object.keys(c.worlds).length ? Object.keys(c.worlds) : undefined;
+    fromList("world", list, "world", out.worlds);
+  }
+  if (out.on.has("foreshadow")) for (const [name, part] of parts) {
+    if (typeof part?.foreshadow === "boolean") out.foreshadow[name] = part.foreshadow;
+    else problems.push(`foreshadow: part ${name} has no true or false "foreshadow"`);
+  }
+  return out;
 }

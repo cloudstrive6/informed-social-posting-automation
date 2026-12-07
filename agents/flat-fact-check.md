@@ -11,6 +11,12 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 
 6. Look for any action, such as "stop" or "call", that comes before the cause or sign that calls for it, or without it. That's a must-fix.
 
+## Frameworks and the hook
+`framework` and `beats` say which beat each scene is.
+- A `myth` line states a belief that the video then corrects. Check it only as a reported belief: it needs a source showing that people really believe it. The very next scene must correct it, within 3 seconds. A myth worded as the narrator's own fact is a must-fix.
+- Lines in the `myth`, `bust`, `reversal-hook` and `interrupt` beats always make a claim, so never mark them `no_claim`.
+- A line whose scene is `hook` is the on-screen hook text. People read it on its own, without the rest of the video, so check it as a claim by itself. If it could be read as something untrue, that's a must-fix.
+
 ## Results
 - `supported`: a source you opened supports this exact wording, for this group.
 - `inference`: no source says it directly, but it follows from sources you opened. Explain each step in `explained`, and say it isn't proven.

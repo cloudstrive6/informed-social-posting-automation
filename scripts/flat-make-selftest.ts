@@ -270,12 +270,13 @@ await test("planets, moons and space words don't block a script, post, topic or 
 });
 await allows("a planet word through the whole pipeline", w => { w.answer["flat-writer"] = o => { o.scenes[3].text = "Like a moon, your blood carries it along."; }; });
 await test("script: the real limits fit the plan", () => {
-  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap], [[18, 45], [470, 910], 34, 2, 2, 48, 3]);
-  assert.deepEqual([LIMITS.short.words, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
-    [[70, 95], [6, 14], 24, 7.0, 2.0, [0.35, 0.65], [1150, 2200], 3.0, 170, 6, 3]);
+  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap], [[18, 50], [470, 910], 34, 2, 2, 48, 3]);
+  assert.deepEqual([LIMITS.short.words, LIMITS.short.allWords, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
+    [[70, 95], 120, [6, 14], 24, 7.0, 2.0, [0.35, 0.65], [1150, 2200], 3.0, 170, 6, 3]);
   // the good test script fits the real limits too, as a Short and as a long video's shape
   assert.deepEqual(words.scriptProblems(draft(), "short", names, LIMITS), []);
   assert.deepEqual(words.shapeProblems(draft("long"), "long", LIMITS), []);
+  assert.deepEqual(settings.FRAMEWORKS["myth-bust"][0], { beat: "myth", scenes: [1, 1] }, "a Short has exactly one myth");
 });
 
 // ---------- 3b. framework, hook, re-hook and reward (the course frameworks, 2026-12-07) ----------
@@ -290,12 +291,30 @@ async function caught<T>(area: string, name: string, good: () => T, check: (x: T
 }
 const realShort = (d: any) => words.scriptProblems(d, "short", names, LIMITS);
 const testShort = (d: any) => words.scriptProblems(d, "short", names, limits);
+/** a line of exactly n words */
+const filler = (n: number) => `${Array.from({ length: n }, (_, i) => (i ? "carbon" : "Then")).join(" ")}.`;
+const counted = (d: any) => d.scenes.filter((s: any) => s.care === "none").reduce((n: number, s: any) => n + s.text.split(" ").length, 0);
+const allWords = (d: any) => d.scenes.reduce((n: number, s: any) => n + s.text.split(" ").length, 0);
+/** A pattern-interrupt Short: scene 1 is a true statement, so it may give the on-screen hook text. */
+const piDraft = (): any => {
+  const d = draft(); d.framework = "pattern-interrupt" as any; d.scenes[0].text = "Burned fat mostly leaves your body through your lungs, as a gas."; d.scenes[1].corrects = "";
+  d.hook_text = "Burned fat mostly leaves your body";
+  d.beats = ["interrupt", "hook", "problem", "problem", "problem", "value", "value", "reward"].map((beat, i) => ({ scene: `s${i + 1}`, beat }));
+  return d;
+};
 await caught("script", "110 words", d0, realShort, d => {
-  d.scenes[2].text = "But how does all that carbon get out of your cells, into your blood, and all the way up to your lungs?";
-  d.scenes[3].text = "You see, your blood carries the carbon there, in many small steps, through every part of your body, all day and all night long.";
-  d.scenes[7].text = "So stored fat can leave as a gas, a little with every single breath.";
-  assert.equal(d.scenes.reduce((n, s) => n + s.text.split(" ").length, 0), 110);
-}, /needs 70 to 95 words, not 110/);
+  d.scenes[2].text = filler(30); d.scenes[3].text = filler(30); d.scenes[7].text = filler(30);
+  assert.equal(counted(d), 110);
+}, /it has 110 words outside safety scenes, and the most is 95/);
+await test("script: words in safety scenes don't count toward a Short's 95, but every word stays within 120", () => {
+  const d = draft(); d.scenes[2].text = filler(31); d.scenes[3].text = `You see, ${filler(29)}`;
+  assert.deepEqual([counted(d), allWords(d)], [90, 120]);
+  assert.deepEqual(realShort(d), [], "90 words outside safety scenes, and 120 in all");
+  const more = clone(d); more.scenes[7].text = "So stored fat can leave as a gas too.";
+  assert.equal(allWords(more), 121);
+  assert.ok(realShort(more).includes("it has 121 words in all, and the most is 120"));
+  assert.ok(realShort({ ...draft(), scenes: draft().scenes.map(s => ({ ...s, text: s.care === "none" ? "Yes." : s.text })) }).some(x => /at least 70 words/.test(x)));
+});
 await caught("script", "no rehook_scene", d0, testShort, d => { d.rehook_scene = ""; }, /rehook_scene must name a scene/);
 await caught("script", "rehook at 20%", d0, testShort, d => {
   d.scenes[0].text = "You were told burned fat turns into heat."; d.scenes[7].text = "So stored fat can leave your body as a gas each time that you breathe out."; d.rehook_scene = "s3";
@@ -319,29 +338,83 @@ await caught("script", "beats out of order", d0, testShort, d => { d.beats[1].be
 await caught("script", "a beat from another framework", d0, testShort, d => { d.beats[2].beat = "mechanism"; }, /must be one of myth-bust's/);
 await caught("script", "a missing beat", d0, testShort, d => { d.beats[5].beat = "science"; d.beats[6].beat = "science"; }, /the fix beat is missing/);
 await caught("script", "too many scenes in one beat", d0, testShort, d => insertScenes(d, 4, [{ text: "It moves along quickly.", beat: "science" }, { text: "It never stops moving.", beat: "science" }]), /science beat needs 2 to 3 scenes/);
+await caught("script", "a correction of an earlier scene doesn't get around a beat's most", d0, testShort, d => {
+  const x = insertScenes(d, 4, [{ text: "It moves along quickly.", beat: "science" }, { text: "It never stops moving.", beat: "science" }]);
+  x.scenes[4].corrects = "s1"; x.scenes[5].corrects = "s2";
+  return x;
+}, /science beat needs 2 to 3 scenes/);
 await caught("script", "beats that don't match the scenes", d0, testShort, d => { d.beats.pop(); }, /each scene's beat once/);
-await caught("script", "a myth with no bust right after it", d0, testShort, d => { d.scenes[1].corrects = ""; }, /bust must correct the myth/);
+await caught("script", "a myth with no bust right after it", d0, testShort, d => { d.scenes[1].corrects = ""; }, /s1: a myth must be corrected by the very next scene/);
+// M1: every myth scene is corrected by the scene straight after it (the reviewer's probes A, B and planted2)
+await caught("script", "M1: a Short with two myth scenes, only the second corrected", d0, realShort, d => {
+  const x = insertScenes(d, 1, [{ text: "Sweat melts fat.", beat: "myth" }]); x.scenes[2].corrects = "s2"; x.rehook_scene = "s5"; return x;
+}, /s1: a myth must be corrected by the very next scene/);
+await caught("script", "M1 (planted2): a new myth before the first, corrected two scenes later", d0, realShort, d => {
+  const x = insertScenes(d, 0, [{ text: "Sweat melts fat.", beat: "myth" }]); x.scenes[2].corrects = "s2"; x.rehook_scene = "s5"; return x;
+}, /s1: a myth must be corrected by the very next scene/);
+/** a long video with three myths, each paired with its own bust */
+const longMyths = () => {
+  const x = insertScenes(draft("long"), 2, [
+    { text: "Sweating hard melts fat away.", beat: "myth" }, { text: "Sweat is mostly water and salt.", beat: "bust" },
+    { text: "Saunas burn belly fat.", beat: "myth" }, { text: "A sauna mostly makes you lose water.", beat: "bust" },
+  ]);
+  x.scenes[3].corrects = "s3"; x.scenes[5].corrects = "s5";
+  return x;
+};
+await test("M1: a long video may pair each myth with its own bust", () => assert.deepEqual(words.shapeProblems(longMyths(), "long", limits), []));
+await caught("script", "M1: a long video with 4 myth scenes, only the last corrected", longMyths, d => words.shapeProblems(d, "long", limits), () => {
+  const x = draft("long");
+  const y = insertScenes(x, 1, [{ text: "Sweating hard melts fat away.", beat: "myth" }, { text: "The more you sweat the more fat you burn.", beat: "myth" }, { text: "Saunas burn belly fat.", beat: "myth" }]);
+  y.scenes[1].corrects = ""; y.scenes[4].corrects = "s4"; y.rehooks = ["s7"]; return y;
+}, /s1: a myth must be corrected by the very next scene/);
 await caught("script", "an unknown framework", d0, testShort, d => { (d as any).framework = "listicle"; }, /framework isn't one of the list/);
-await caught("script", "hook_text not in s1", d0, testShort, d => { d.hook_text = "fat leaves as carbon"; }, /copied exactly from scene 1/);
-await caught("script", "hook_text that cuts a word", d0, testShort, d => { d.hook_text = "burned fat turns into he"; }, /copied exactly from scene 1/);
-await caught("script", "hook_text of 8 words", d0, testShort, d => { d.hook_text = "You were probably told that burned fat turns"; }, /hook_text must be 1 to 6 words/);
-await caught("script", "a question hook", d0, testShort, d => { d.scenes[0].text = "Where does burned fat go when it turns into heat?"; d.hook_text = "burned fat"; }, /confident statement/);
+// M2: the on-screen hook text never shows a myth, or a claim with its "not" taken away
+await caught("script", "M2: hook_text from a myth scene", d0, testShort, d => { d.hook_text = "burned fat turns into heat"; }, /hook_text must be empty when scene 1 is a myth/);
+await caught("script", "M2: hook_text from a line that's corrected later", piDraft, testShort, d => { d.scenes[1].corrects = "s1"; }, /hook_text must be empty when scene 1 is a myth or is corrected later/);
+await caught("script", "M2: hook_text that drops a \"not\" (probe C1)", piDraft, testShort, d => {
+  d.scenes[0].text = "Sweat does not mean that burned fat turns into heat and energy."; d.hook_text = "burned fat turns into heat";
+}, /can't drop or change a "not"/);
+await caught("script", "M2: hook_text that drops a \"never\"", piDraft, testShort, d => {
+  d.scenes[0].text = "Burned fat never simply melts away, it leaves through your lungs."; d.hook_text = "simply melts away";
+}, /can't drop or change a "not"/);
+await test("M2: hook_text that keeps its \"not\" passes", () => {
+  const d = piDraft(); d.scenes[0].text = "Burned fat does not melt away, it leaves through your lungs."; d.hook_text = "Burned fat does not melt away";
+  assert.deepEqual(words.shapeProblems(d, "short", LIMITS), []);
+});
+await caught("script", "hook_text not in s1", piDraft, testShort, d => { d.hook_text = "fat leaves as carbon"; }, /copied exactly from scene 1/);
+await caught("script", "hook_text that cuts a word", piDraft, testShort, d => { d.hook_text = "Burned fat mostly leaves your bod"; }, /copied exactly from scene 1/);
+await caught("script", "hook_text of 8 words", piDraft, testShort, d => { d.hook_text = "Burned fat mostly leaves your body through your"; }, /hook_text must be 1 to 6 words/);
+await caught("script", "no hook_text when scene 1 is a true statement", piDraft, testShort, d => { d.hook_text = ""; }, /hook_text must be 1 to 6 words/);
+await caught("script", "a question hook", d0, testShort, d => { d.scenes[0].text = "Where does burned fat go when it turns into heat?"; }, /confident statement/);
 await caught("script", "a \"did you know\" hook", d0, testShort, d => { d.scenes[0].text = "Did you know people say burned fat turns into heat."; }, /confident statement/);
+for (const s1 of ["Ever wondered why sweat feels like fat melting away.", "Guess where burned fat goes when you lose weight."]) {
+  await caught("script", `a weak opener (probe H): "${s1.split(" ").slice(0, 2).join(" ")}"`, d0, testShort, d => { d.scenes[0].text = s1; }, /confident statement/);
+}
+await test("script: a plain statement opener isn't mistaken for a weak one (probe H)", () => {
+  const d = piDraft(); d.scenes[0].text = "Here is a fact about burned fat and your lungs."; d.hook_text = "Here is a fact";
+  assert.ok(!words.shapeProblems(d, "short", LIMITS).some(x => /confident statement/.test(x)));
+});
 await caught("script", "reward not last", d0, testShort, d => { d.scenes.push({ ...d.scenes[7], id: "s9", text: "Follow for more body facts." }); d.beats.push({ scene: "s9", beat: "reward" }); }, /reward must be the last scene, alone/);
 await caught("script", "a question as the reward", d0, testShort, d => { d.scenes[7].text = "So where will your fat go next?"; }, /last scene must be a complete, useful line/);
 await test("script: each framework's beats work, with safety scenes outside the ranges", () => {
-  const five = draft(); five.framework = "five-beat-reveal" as any; five.scenes[1].corrects = "";
+  const five = draft(); five.framework = "five-beat-reveal" as any; five.scenes[1].corrects = ""; five.hook_text = "burned fat turns into heat";
   five.beats = ["reversal-hook", "callout", "bridge", "mechanism", "mechanism", "reframe", "reframe", "reward"].map((beat, i) => ({ scene: `s${i + 1}`, beat }));
   assert.deepEqual(words.shapeProblems(five, "short", LIMITS), []);
-  const pi = draft(); pi.framework = "pattern-interrupt" as any; pi.scenes[1].corrects = "";
-  pi.beats = ["interrupt", "hook", "problem", "problem", "problem", "value", "value", "reward"].map((beat, i) => ({ scene: `s${i + 1}`, beat }));
-  assert.deepEqual(words.shapeProblems(pi, "short", LIMITS), []);
+  assert.deepEqual(words.shapeProblems(piDraft(), "short", LIMITS), []);
   // a long video keeps the order without the Short's ranges
   assert.deepEqual(words.shapeProblems(longOf(false)(), "long", limits), []);
-  // the voice may reword scene 1, and hook_text with it
-  const a = draft(), b = draft(); b.scenes[0].text = "You were probably told that burned fat becomes heat and energy."; b.hook_text = "burned fat becomes heat";
+});
+await test("M2: a voice rewrite may change hook_text only when scene 1 is reworded", () => {
+  const a = piDraft(), b = piDraft(); b.scenes[0].text = "Burned fat mostly exits your body through your lungs, as a gas."; b.hook_text = "Burned fat mostly exits your body";
   assert.deepEqual(words.rewriteProblems(a, b, ["s1"]), []);
   assert.notDeepEqual(words.rewriteProblems(a, { ...b, rehook_scene: "s3" }, ["s1"]), []);
+  const c = piDraft(); c.hook_text = "your body through your lungs";
+  assert.ok(words.rewriteProblems(a, c, ["s4"]).includes("hook_text may only change when scene 1 is reworded for the voice"));
+});
+await test("S5: script.json carries hook_text for the kit", () => {
+  assert.deepEqual(Object.keys(words.scriptFile("S1-x", "short", piDraft())), ["id", "kind", "hook_text", "scenes"]);
+  assert.equal(words.scriptFile("S1-x", "short", piDraft()).hook_text, "Burned fat mostly leaves your body");
+  assert.equal(words.scriptFile("S1-x", "short", draft()).hook_text, "");
 });
 
 await rules("timing", () => timingFor(draft()), t => words.timingProblems(draft(), t, "short", limits), {
@@ -376,6 +449,37 @@ await rules("fact check", factFor, r => { const out = words.factProblems(draft()
   "a reward that isn't a checked claim": r => { const c = r.claims.find((x: any) => x.scene === "s8"); c.result = "no_claim"; c.sources = []; },
 });
 
+// M2 and M3: the hook text is its own claim, and myth, bust, reversal-hook and interrupt lines are never "no claim"
+const factOf = (d: any): any => ({
+  verdict: "PASS", findings: [], rewordings: [], settled: [], care: d.scenes.map((s: any) => ({ scene: s.id, care: s.care })),
+  claims: [...d.scenes.flatMap((s: any) => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))), ...(d.hook_text ? [{ scene: "hook", text: d.hook_text }] : [])].map(l => ({
+    ...l, result: l.text.endsWith("?") ? "question" : l.text === ADVICE ? "advice" : "supported", sources: l.text.endsWith("?") || l.text === ADVICE ? [] : [{ title: "A trial", url: SOURCE, supports: "All of it." }],
+    against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
+  })),
+});
+const factCheck = (d: any) => (r: any) => words.factProblems(d, r, [SOURCE], 1, []);
+const shortMyth = (): any => { const d = draft(); d.scenes[0].text = "Sweat melts fat away."; return d; };
+const shortInterrupt = (): any => { const d = piDraft(); d.scenes[0].text = "Burned fat leaves through breath."; d.hook_text = "Burned fat leaves through breath"; return d; };
+const hookOf = (r: any) => r.claims.find((c: any) => c.scene === "hook");
+await caught("fact check", "M3: a short myth line passed off as \"no claim\"", () => factOf(shortMyth()), factCheck(shortMyth()), r => { const c = r.claims.find((x: any) => x.scene === "s1"); c.result = "no_claim"; c.sources = []; }, /a claim in s1 is in a beat that always makes a claim/);
+await caught("fact check", "M3: a short interrupt line passed off as \"no claim\"", () => factOf(shortInterrupt()), factCheck(shortInterrupt()), r => { const c = r.claims.find((x: any) => x.scene === "s1"); c.result = "no_claim"; c.sources = []; }, /a claim in s1 is in a beat that always makes a claim/);
+await test("M3: a short line in another beat may still be \"no claim\"", () => {
+  const d = draft(); d.scenes[2].text = "Here is how."; const r = factOf(d); const c = r.claims.find((x: any) => x.scene === "s3"); c.result = "no_claim"; c.sources = [];
+  assert.deepEqual(words.factProblems(d, r, [SOURCE], 1, []), []);
+});
+await caught("fact check", "M2: hook_text that wasn't checked on its own", () => factOf(piDraft()), factCheck(piDraft()), r => { r.claims = r.claims.filter((c: any) => c.scene !== "hook"); }, /hook_text must be checked once, on its own, as a true claim/);
+await caught("fact check", "M2: hook_text passed off as \"no claim\"", () => factOf(piDraft()), factCheck(piDraft()), r => { hookOf(r).result = "no_claim"; hookOf(r).sources = []; }, /hook_text must be checked once/);
+await caught("fact check", "M2: a checked hook line that isn't the hook text", () => factOf(piDraft()), factCheck(piDraft()), r => { hookOf(r).text = "Burned fat mostly leaves"; }, /hook_text must be checked once|isn't a line from the script/);
+await caught("fact check", "M2: a hook claim when there's no hook text", () => factOf(draft()), factCheck(draft()), r => { r.claims.push({ ...r.claims[1], scene: "hook", text: "burned fat turns into heat" }); }, /a claim in hook isn't a line from the script/);
+await allows("M2, M3: the fact check gets the framework, the beats and the hook text as its own line, and script.json carries hook_text", w => {
+  w.answer["flat-writer"] = o => Object.assign(o, (({ settled: _s, ...x }) => x)(piDraft()));
+}, (w, p) => {
+  const f = w.tasks.find(t => t.name === "flat-fact-check")!.input as any;
+  assert.deepEqual([f.framework, f.beats.length, f.lines_to_check.at(-1)], ["pattern-interrupt", 8, { scene: "hook", text: "Burned fat mostly leaves your body" }]);
+  assert.equal(p.json<any>("script.json").hook_text, "Burned fat mostly leaves your body");
+  assert.equal((w.tasks.find(t => t.name === "flat-shots")!.input as any).plan.hook_text, "Burned fat mostly leaves your body");
+});
+
 function shots0(): any { return { look: "soft-cells", format: "9:16", peak: { scene: "s4", at: 1 }, shots: planShots(draft()) }; }
 const shotAt = (s: any, scene: string, at = 0) => s.shots.find((x: any) => x.scene === scene && x.at === at);
 const cat = { parts, raw: catalogue };
@@ -396,7 +500,8 @@ await test("shots: any catalogue name works as a setting, and the kit decides wh
   assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), []);
   // since 2026-12-07 every sentence starts its own shot, so the edit check refuses it
   assert.match(make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS).problems.join("\n"), /s2: the sentence starting at word 0 needs its own new shot/);
-  for (const f of ["make.ts", "tools.ts", "schema.ts"]) assert.ok(!/backdrop|worlds|soft-cells|fat-cells/.test(readFileSync(join(REPO, "src/flat", f), "utf8")), `${f} uses one of the kit's own names`);
+  // only the names agreed with the kit (features, cameras, worlds and the camera, world and foreshadow fields) are used
+  for (const f of ["make.ts", "tools.ts", "schema.ts"]) assert.ok(!/backdrop|soft-cells|fat-cells|park|planets/.test(readFileSync(join(REPO, "src/flat", f), "utf8")), `${f} uses one of the kit's own names`);
 });
 await test("shots: recent choices are catalogue names with counts, and none of the words", () => {
   const one = (look: string): any => ({ look, format: "9:16", peak: { scene: "s4", at: 1 }, shots: draft().scenes.map((s, i) => ({ id: `a${i + 1}`, scene: s.id, at: 0, part: "lungs", props: {} })) });
@@ -439,44 +544,108 @@ await test("edit: slow push-ins and slow zooms are refused under any name", () =
   for (const m of ["whip-pan", "push-in", "crash-zoom", "tilt-up", "orbit", "zoom-punch"]) assert.doesNotMatch(m, make.SLOW_MOVE, m);
 });
 await caught("edit", "a re-hook shot with the same part and backdrop as the shot before", shots0, editShort, s => {
-  const r = shotAt(s, "s4"), b = before(s, "s4"); r.part = b.part; r.props.place = b.props.place;
+  const r = shotAt(s, "s4"), b = before(s, "s4"); r.part = b.part; r.props.world = b.props.world;
 }, /re-hook must change to a different part/);
-await caught("edit", "a re-hook shot with a new part in the same place", shots0, editShort, s => { shotAt(s, "s4").props.place = before(s, "s4").props.place; }, /re-hook must move to a different place/);
-await caught("edit", "a re-hook shot with no place", shots0, editShort, s => { delete shotAt(s, "s4").props.place; }, /re-hook must move to a different place/);
-await caught("edit", "a re-hook in the same part, new place", shots0, editShort, s => { shotAt(s, "s4").part = before(s, "s4").part; }, /re-hook must change to a different part/);
+await caught("edit", "a re-hook shot with a new part in the same world", shots0, editShort, s => { shotAt(s, "s4").props.world = before(s, "s4").props.world; }, /re-hook must move to a different world/);
+await caught("edit", "a re-hook shot with no world", shots0, editShort, s => { delete shotAt(s, "s4").props.world; }, /re-hook must move to a different world/);
+await caught("edit", "a re-hook shot in a world its part doesn't allow", shots0, editShort, s => { shotAt(s, "s4").props.world = "melting-fat"; }, /re-hook must move to a different world/);
+await caught("edit", "a re-hook in the same part, new world", shots0, editShort, s => { shotAt(s, "s4").part = before(s, "s4").part; }, /re-hook must change to a different part/);
 await caught("edit", "a re-hook with no shot of its own", shots0, editShort, s => drop(s, "s4"), /s4: the re-hook needs its own new shot/);
-await caught("edit", "a long video's re-hook shot in the same place", longShots, editLong, s => { shotAt(s, "s4").props.place = before(s, "s4").props.place; }, /re-hook must move to a different place/);
+await caught("edit", "a long video's re-hook shot in the same world", longShots, editLong, s => { shotAt(s, "s4").props.world = before(s, "s4").props.world; }, /re-hook must move to a different world/);
 await caught("edit", "four foreshadow shots", shots0, editShort, s => {
-  s.shots.splice(1, 0, { id: "f1", scene: "s1", at: 2, part: "fat-cell", props: { place: "park", camera: "orbit" } });
-  s.shots.splice(3, 0, { id: "f2", scene: "s1", at: 7, part: "fat-cell", props: { place: "park", camera: "whip-pan" } });
+  s.shots.splice(1, 0, { id: "f1", scene: "s1", at: 2, part: "fat-cell", props: { world: "park", camera: "orbit" } });
+  s.shots.splice(3, 0, { id: "f2", scene: "s1", at: 7, part: "fat-cell", props: { world: "park", camera: "whip-pan" } });
 }, /the first scene has 4 foreshadow shots, and the most is 3/);
 await caught("edit", "a foreshadow part the catalogue doesn't allow", shots0, editShort, s => { shotAt(s, "s1", 5).part = "lungs"; }, /doesn't allow lungs to foreshadow/);
 await caught("edit", "a foreshadow part no later shot uses", shots0, editShort, s => { shotAt(s, "s1", 5).part = "molecule"; }, /must show a part that a later shot uses/);
-await test("edit: a catalogue without camera moves, foreshadow flags or places skips those checks with a note, and never crashes", () => {
-  const plain = { parts: { "fat-cell": { formats: ["9:16"], props: { label: { type: "text" } } }, lungs: { formats: ["9:16"], props: { label: { type: "text" } } } }, scenery: catalogue.scenery };
-  for (const raw of [plain, {}, null, { parts: [] }]) {
+
+// S1: the camera, foreshadow and world checks are turned on by the catalogue's declared features, never guessed
+const SKIPS = [
+  "the catalogue doesn't declare the camera feature yet, so the camera checks were skipped",
+  "the catalogue doesn't declare the foreshadow feature yet, so the foreshadow parts weren't checked",
+  "the catalogue doesn't declare the world feature yet, so the re-hook's change of world wasn't checked",
+];
+const undeclared = () => { const c = structuredClone(catalogue) as any; delete c.features; return c; };
+await test("S1: a catalogue that declares no features skips those checks with a recorded note, and never crashes", () => {
+  const plain = { parts: { "fat-cell": { formats: ["9:16"], props: { label: { type: "text" } } }, lungs: { formats: ["9:16"], props: { label: { type: "text" } } } }, worlds: catalogue.worlds };
+  for (const raw of [plain, undeclared(), {}, null, { parts: [] }]) {
     const r = cut(shots0(), "short", raw);
-    assert.deepEqual(r.problems, [], JSON.stringify(raw));
-    assert.deepEqual(r.skipped, [
-      "the catalogue has no camera list yet, so the camera checks were skipped",
-      "the catalogue has no foreshadow flags yet, so the foreshadow parts weren't checked",
-      "the catalogue has no per-shot places yet, so the re-hook's change of place wasn't checked",
-    ]);
+    assert.deepEqual([r.problems, r.skipped], [[], SKIPS], JSON.stringify(raw)?.slice(0, 80));
   }
   // the part change and the pace are still checked
   const s = shots0(); shotAt(s, "s4").part = before(s, "s4").part; drop(s, "s1", 5);
   assert.equal(cut(s, "short", plain).problems.length, 2);
+  assert.deepEqual(tools.catalogueFeatures(catalogue), { on: new Set(["camera", "foreshadow", "world"]), problems: [], foreshadow: { "fat-cell": true, lungs: false, "wide-only": false, molecule: true },
+    cameras: Object.fromEntries(Object.keys(catalogue.parts).map(k => [k, catalogue.cameras])), worlds: Object.fromEntries(Object.keys(catalogue.parts).map(k => [k, ["soft-cells", "park", "planets"]])) });
 });
-await allows("a catalogue with no camera list yet: the shots still pass, with a note", w => {
-  const plain = structuredClone(catalogue) as any;
+const declaredBroken: Record<string, [(c: any) => void, RegExp]> = {
+  "a damaged features list": [c => { c.features = "camera"; }, /features list is damaged/],
+  "camera declared with no cameras list": [c => { delete c.cameras; }, /camera: the top-level list is missing or damaged/],
+  "camera declared with a part that has no camera prop": [c => { delete c.parts.lungs.props.camera; }, /camera: part lungs has no valid "camera" prop/],
+  "a part's camera values that aren't in the list": [c => { c.parts.lungs.props.camera = { type: "camera", values: ["crash-zoom"] }; }, /camera: part lungs has no valid "camera" prop/],
+  "foreshadow flags as text (probe E)": [c => { for (const p of Object.values(c.parts) as any[]) p.foreshadow = p.foreshadow ? "yes" : "no"; }, /foreshadow: part fat-cell has no true or false "foreshadow"/],
+  "world declared with no worlds list (probe F)": [c => { delete c.worlds; }, /world: the top-level list is missing or damaged/],
+  "world declared with a part that has no world prop (probe F)": [c => { for (const p of Object.values(c.parts) as any[]) { p.props.backdrop = p.props.world; delete p.props.world; } }, /world: part fat-cell has no valid "world" prop/],
+};
+for (const [name, [change, why]] of Object.entries(declaredBroken)) {
+  await test(`S1: ${name} is an error, never a skip`, () => {
+    const c = structuredClone(catalogue) as any; change(c);
+    const r = cut(shots0(), "short", c);
+    assert.ok(r.problems.some(p => why.test(p)), JSON.stringify(r));
+    const dir = join(base, `cat-${Math.random().toString(36).slice(2)}`); mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "catalogue.json"), JSON.stringify(c)); writeFileSync(join(dir, "names.json"), JSON.stringify({ names: ["tirzepatide"] }));
+    assert.throws(() => tools.supported(join(dir, "catalogue.json"), join(dir, "names.json")), /declares features it doesn't have/);
+  });
+}
+await test("S1: camera specs in other shapes still use the declared cameras list, and every slow zoom is refused (probes D1, D2)", () => {
+  const all = shots0(); for (const x of all.shots) x.props.camera = "slow-zoom";
+  for (const spec of [{ type: "string", enum: ["whip-pan", "tilt-up", "orbit", "slow-zoom"] }, { type: "enum", options: ["whip-pan", "tilt-up", "orbit", "slow-zoom"] }]) {
+    const c = structuredClone(catalogue) as any; for (const p of Object.values(c.parts) as any[]) p.props.camera = spec;
+    const r = cut(all, "short", c);
+    assert.ok(r.problems.some(p => /slow push-ins and slow zooms/.test(p)) && r.problems.some(p => /repeats the camera move/.test(p)));
+    assert.ok(r.problems.length && !r.skipped.length);
+  }
+  // a part may allow only some of the moves
+  const c = structuredClone(catalogue) as any; c.parts.lungs.props.camera = { type: "camera", values: ["tilt-up"] };
+  const s = shots0(); const lungs = s.shots.find((x: any) => x.part === "lungs" && x.props.camera !== "tilt-up");
+  assert.ok(cut(s, "short", c).problems.includes(`shot ${lungs.id}: "camera" must be one of the catalogue's camera moves for lungs`));
+});
+await allows("a catalogue that declares no features yet: the shots still pass, and the piece records the skips", w => {
+  const plain = undeclared();
   for (const x of Object.values(plain.parts) as any[]) { delete x.props.camera; delete x.foreshadow; }
   w.deps.supported = () => ({ catalogue: { parts, raw: plain }, names, hash: "plain" });
   w.answer["flat-shots"] = o => { for (const x of o.shots) { const p = JSON.parse(x.props_json); delete p.camera; x.props_json = JSON.stringify(p); } };
-}, () => assert.ok(printed.some(x => /no camera list yet/.test(x)), "the note was logged"));
+}, (_w, p) => {
+  assert.ok(printed.some(x => /doesn't declare the camera feature yet/.test(x)), "the note was logged");
+  assert.deepEqual(p.json("shots-skipped.json"), SKIPS, "and recorded in the piece");
+});
+await allows("a catalogue with every feature declared records no skips", () => {}, (_w, p) => assert.deepEqual(p.json("shots-skipped.json"), []));
 await blocks("shots that repeat a camera move", w => { w.answer["flat-shots"] = o => { for (const x of o.shots) x.props_json = JSON.stringify({ ...JSON.parse(x.props_json), camera: "orbit" }); }; },
   /repeats the camera move/, w => assert.deepEqual([w.counts["flat-shots"], w.counts.validate], [3, undefined]));
 await blocks("a writer with no re-hook", w => { w.answer["flat-writer"] = o => { o.rehook_scene = ""; }; }, /rehook_scene must name a scene/, w => assert.equal(w.counts["flat-fact-check"], undefined));
 await blocks("a long video's writer with a 220-word stretch", w => { w.answer["flat-writer"] = () => ({ ...longOf(false)(), rehooks: ["s4"] }); }, /220 words go by without a re-hook/, () => {}, "long");
+
+// S2: no plan may need more pictures in one checker call than the call can take
+await test("S2: the good plans fit the picture limit, and the medical check covers a Short in one part", () => {
+  for (const kind of ["short", "long"] as const) {
+    const t = timingFor(draft(kind)), s = kind === "short" ? shots0() : longShots(), cuts = make.shotTimes(s, t).slice(1).map(x => x.start);
+    const per = media.picturesPerCall(kind, t.duration, cuts);
+    assert.ok(per.picture <= agents.MOST_IMAGES && per.trust <= agents.MOST_IMAGES, JSON.stringify(per));
+    assert.deepEqual(media.medicalSpans(kind, t.duration, cuts), [[0, t.duration]]);
+  }
+});
+await caught("edit", "S2: a plan with a new shot on every word needs too many pictures", shots0, editShort, s => {
+  const d = draft(); s.shots = d.scenes.flatMap(c => c.text.split(" ").map((_, at) => ({ scene: c.id, at })))
+    .map((x, i) => ({ id: `w${i + 1}`, ...x, part: Number(x.scene.slice(1)) % 2 ? "fat-cell" : "lungs", props: { world: ["soft-cells", "park", "planets"][Number(x.scene.slice(1)) % 3], camera: ["whip-pan", "tilt-up", "orbit"][i % 3] } }));
+}, /a final check would need \d+ pictures in one call, and the most is 90/);
+await test("S2: the medical check splits dense parts so no call goes over the limit, and refuses changes too dense to split", () => {
+  const dense = Array.from({ length: 449 }, (_, i) => +(0.1 * (i + 1)).toFixed(2)), spans = media.medicalSpans("short", 45, dense);
+  assert.ok(spans.length > 1, "it was split");
+  assert.equal(spans[0][0], 0); assert.equal(spans.at(-1)![1], 45);
+  spans.forEach(([a, b], i) => { assert.ok(i === 0 || a === spans[i - 1][1], "no gaps"); assert.ok(media.closeLookCount("short", a, b, dense, false) + media.COVER_PICTURES <= agents.MOST_IMAGES); });
+  assert.deepEqual(media.medicalSpans("long", 400, []), [[0, 120], [120, 240], [240, 360], [360, 400]], "a calm video keeps its usual parts");
+  assert.throws(() => media.medicalSpans("short", 30, Array(100).fill(1)), /too dense/);
+});
 
 const post = (x: any) => words.postProblems(x, { kind: "short", draft: draft(), shots: shots0(), names, disclaimer: disclaimer() });
 const each = (x: any, f: (s: string) => string) => { for (const k of Object.keys(x.social)) x.social[k] = f(x.social[k]); x.title = x.social.youtube_short_title; x.description = x.social.youtube_short_description; };
@@ -537,7 +706,7 @@ await test("kit and voice lists: a missing or odd list stops everything", () => 
   save(catalogue, { names });
   assert.deepEqual(tools.supported(c, n).names, names);
   for (const [a, b] of [[{}, { names }], [{ ...catalogue, parts: {} }, { names }], [{ ...catalogue, parts: [] }, { names }], [{ ...catalogue, parts: { x: {} } }, { names }], [{ ...catalogue, fixedLabels: [] }, { names }], [catalogue, {}], [catalogue, { names: [] }], [catalogue, { names: [1] }]]) { save(a, b); assert.throws(() => tools.supported(c, n)); }
-  const { scenery: _s, fixedLabels: _f, ...smaller } = catalogue;
+  const { fixedLabels: _f, ...smaller } = catalogue;
   save({ ...smaller, anything_new: { cloud: {} } }, { names });
   assert.equal(tools.supported(c, n).catalogue.parts.length, parts.length, "the kit's other lists can change");
   assert.throws(() => tools.supported(join(base, "none"), n)); assert.throws(() => tools.supported(c, join(base, "none")));
@@ -713,8 +882,13 @@ await test("prompts: the frameworks are in the writer, the edit rules in the pla
     "It must never suggest that it shows someone's own progress.",
     "Keep exactly the same medical meaning: the same strength, people, numbers, limits and every \"not\".",
   ]) assert.ok(writer.includes(rule), rule);
-  for (const rule of ["Every sentence starts a new shot.", "Never use the same move twice in a row. Never choose a slow push-in or a slow zoom.", "`foreshadow: true`", "Keep warnings, advice and breathing scenes calm.", "If the catalogue has no camera list yet, leave `camera` out."]) assert.ok(shots.includes(rule), rule);
-  for (const [n, text] of [["flat-writer", writer], ["flat-shots", shots], ["flat-shared", read("flat-shared")]]) {
+  for (const rule of ["Every sentence starts a new shot.", "Never use the same move twice in a row. Never choose a slow push-in or a slow zoom.", "`foreshadow: true`", "Keep warnings, advice and breathing scenes calm.", "If the catalogue's `features` don't list `camera` yet, leave `camera` out.",
+    "The reward, `plan.reward_scene`, gets the largest, clearest picture in the video, for its whole line.", "If that line is the reward, it's the same picture."]) assert.ok(shots.includes(rule), rule);
+  const fact = read("flat-fact-check");
+  for (const rule of ["Check it only as a reported belief: it needs a source showing that people really believe it.", "The very next scene must correct it, within 3 seconds.",
+    "A myth worded as the narrator's own fact is a must-fix.", "always make a claim, so never mark them `no_claim`.", "check it as a claim by itself."]) assert.ok(fact.includes(rule), rule);
+  for (const rule of ["If scene 1 is a myth, or a later scene corrects it, leave `hook_text` empty", "it keeps every \"not\", \"never\" or \"no\" from scene 1", "In a long video, pair each myth with its own bust"]) assert.ok(writer.includes(rule), rule);
+  for (const [n, text] of [["flat-writer", writer], ["flat-shots", shots], ["flat-shared", read("flat-shared")], ["flat-fact-check", read("flat-fact-check")]]) {
     assert.ok(!/\u2014|\u2013/.test(text), `${n} has a long dash`);
     assert.ok(!/\bnot [^.,;\n]{1,40}, but /i.test(text), `${n} has a "not X, but Y" turn`);
   }
@@ -951,8 +1125,9 @@ await test("voice: other failures count at the full cap, and a finished run reco
   const ok = world(); newPiece(ok); await runJob(ok);
   assert.deepEqual(voiceAt(ok), ["started:0:0.25", `done:0:${VOICE_PAID}`]);
   const r = (claim: string, result: string, cost: number) => ({ claim, result, exit: 0, cost_usd: cost, cap_usd: 0.25 }) as any;
-  assert.equal(store.voiceSpent([r("a", "started", 0.25), r("a", "done", 0.12)]), 0.12);
-  assert.equal(store.voiceSpent([r("a", "started", 0.25), r("a", "done", 0.12), r("b", "started", 0.25)]), 0.37, "a lost run counts at its cap");
+  assert.equal(store.voiceSpent([r("a", "started", 0.25), r("a", "done", 0.12)]), 0.25, "a run counts at its cap");
+  assert.equal(store.voiceSpent([r("a", "started", 0.25), r("a", "done", 0.12), r("b", "started", 0.25)]), 0.5, "a lost run counts at its cap");
+  assert.equal(store.voiceSpent([r("a", "started", 0.25), r("a", "done", 0.4)]), 0.4, "an overspend shows (probe G)");
   assert.equal(store.voiceSpent([]), 0);
 });
 await test("voice: a second run that could pass the piece's limit is refused before anything is claimed or paid", async () => {
@@ -977,6 +1152,27 @@ await test("voice: the one script fix may voice again within the limit, and lost
   for (const claim of ["one", "two"]) lost.voiceRecords.push({ folder: store.voiceFolder(q.state), record: { claim, result: "started", exit: 0, cost_usd: 0.25, cap_usd: 0.25 } });
   await runJob(lost);
   assert.deepEqual([q.state.status, lost.counts.voice], ["skipped", undefined]);
+});
+await test("S6: a run that reports more than its cap is recorded as reported, and then no second run fits", async () => {
+  const w = world(), { p } = newPiece(w);
+  w.tool.voice = q => { writeFileSync(q.path("voice/take/voice.json"), JSON.stringify({ cost_usd: 0.4, cap_usd: 0.25 })); };
+  w.answer["flat-medical"] = first(o => fail(o, "script"));
+  w.answer["flat-writer"] = (o, _t, n) => { if (n > 0) o.scenes[3].text = "You see, your blood then carries the carbon there."; };
+  await runJob(w);
+  assert.deepEqual(voiceAt(w), ["started:0:0.25", "done:0:0.4"]);
+  assert.ok(printed.some(x => /reported \$0\.4000, over its \$0\.25 cap/.test(x)), "the overspend was logged");
+  assert.equal(w.counts.voice, 1, "the fix round's voice didn't fit the piece's limit");
+  assert.match(p.state.reason ?? "", /could pass its \$0\.50 limit/);
+});
+await test("nit: without the locked Python environment the paid voice never starts, and nothing is claimed", async () => {
+  const keep = process.env.FLAT_VOICE_PYTHON;
+  delete process.env.FLAT_VOICE_PYTHON;
+  try {
+    const w = world(), { p } = newPiece(w);
+    await runJob(w);
+    assert.deepEqual([p.state.status, w.counts.voice, w.claims.size, w.voiceRecords.length], ["skipped", undefined, 0, 0]);
+    assert.match(p.state.reason ?? "", /locked Python environment/);
+  } finally { process.env.FLAT_VOICE_PYTHON = keep; }
 });
 await test("voice: the repo's watchdog only ever re-runs daily.yml, never the flat workflow", () => {
   const text = readFileSync(join(REPO, "src/ops/watchdog.ts"), "utf8");
@@ -1418,7 +1614,11 @@ await test("workflow: each step gets only its own keys, with no agent text in an
   assert.ok(!/modal/i.test(text) && !/modal/i.test(readFileSync(join(REPO, "src/flat/tools.ts"), "utf8")));
   assert.equal([...text.matchAll(/secrets\.GEMINI_TTS_API_KEY/g)].length, 2, "only the two voice steps get the Gemini key");
   const env = parts.find(s => s.includes("flat_voice_lock.txt"))!, whisper = parts.find(s => s.includes("--whisper"))!;
-  assert.ok(env.includes("--no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt") && env.includes("python3.12 -m venv") && env.includes("FLAT_VOICE_PYTHON="));
+  assert.ok(env.includes("--no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt") && env.includes("python -m venv") && env.includes("FLAT_VOICE_PYTHON=") && env.includes("PYTHON=$RUNNER_TEMP/flat-python/bin/python"));
+  // S4: nothing unpinned is installed in this job: every Python package comes from the hashed lock, in its own environment
+  assert.ok(!/requirements\.txt|torch|pip install (?!-q --no-deps --require-hashes)/.test(text.replace(/"\$RUNNER_TEMP\/flat-python\/bin\/pip" install -q --no-deps --require-hashes/g, "")), "an unpinned install");
+  assert.equal([...text.matchAll(/pip" install/g)].length, 1);
+  assert.match(text, /python-version: "3\.12"/);
   assert.ok(whisper.includes('"$FLAT_VOICE_PYTHON" python/flat_voice.py --whisper') && !whisper.includes("secrets."));
   assert.ok(text.indexOf("--whisper") < text.indexOf("cli.ts run voice") && text.indexOf("flat_voice_lock.txt") < text.indexOf("--whisper"));
   assert.match(text, /apt-get install -y -qq ffmpeg/);

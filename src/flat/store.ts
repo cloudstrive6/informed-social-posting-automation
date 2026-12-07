@@ -190,11 +190,11 @@ export function openKit(dir: string, pinned: string | undefined): Kit {
  */
 export interface VoiceRecord { claim: string; result: "started" | "done" | "failed" | "stopped"; exit: number; cost_usd: number; cap_usd: number }
 export const voiceFolder = (s: Pick<State, "mode" | "date" | "piece">) => `voice/${s.mode}-${s.date}-${s.piece}/`;
-/** What a piece may have spent on its voice: each run's real cost when it finished, or else its full cap. */
+/** What a piece may have spent on its voice: each run at its full cap, or at what it reported if that's more. */
 export function voiceSpent(records: VoiceRecord[]): number {
   const runs = new Map<string, VoiceRecord[]>();
   for (const r of records) runs.set(r.claim, [...(runs.get(r.claim) ?? []), r]);
-  return [...runs.values()].reduce((n, list) => n + (list.find(r => r.result === "done")?.cost_usd ?? Math.max(...list.map(r => r.cap_usd))), 0);
+  return [...runs.values()].reduce((n, list) => n + Math.max(...list.map(r => Math.max(r.cap_usd, r.cost_usd))), 0);
 }
 export const voiceRecords = (store: Store) => ({
   read: (s: Pick<State, "mode" | "date" | "piece">) => readAll<VoiceRecord>(store, voiceFolder(s)),
