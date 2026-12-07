@@ -22,7 +22,7 @@ const CHEM = {
   bicarbonate: { atoms: "CHOOO", bonds: ["CO2", "CO1", "CO1", "HO1"] },
 };
 export const CHECKS = {
-  "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another", "text-shots": "words from two shots never share the screen, not even faintly", "headline": "one headline style in 9:16: off-white, centred on the frame", "wipe-label": "words inside a place never meet a scene change's edge",
+  "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another", "text-shots": "words from two shots never share the screen, not even faintly", "headline": "one headline style in 9:16: off-white, centred on the frame", "wipe-label": "words inside a place never meet a scene change's edge", "one-note": "one note box at a time, and nothing touches it",
   "text-size": "text is at least 36 px in 9:16 and 34 px in 16:9", "text-contrast": "text printed on an object has a contrast of at least 4.5", "read-time": "every text is fully bright long enough to read",
   "limits": "a scene's limits are fully bright whenever its place or words show", "advice": "the advice line is fully bright for at least 3.5 s, with a calm, moving picture",
   "under-label": "no object is ever behind text that isn't printed on it", "caption-clear": "captions stay clear of every object, label and limit",
@@ -51,7 +51,7 @@ export class DrawChecks {
   bad(id, msg, f) { const k = id + "|" + msg, q = this.found.get(k); if (q) { q.frames++; q.last = f; } else this.found.set(k, { id, msg, first: f, last: f, frames: 1 }); }
   source(r) {                                              // is this row of text allowed in this shot?
     const s = squash(r.s), key = `${r.role === "limit" ? "limit" : r.sh}|${s}`; if (this.memo.has(key)) return this.memo.get(key);
-    const pool = r.role === "limit" ? this.plan.scenes.flatMap(x => x.limits.map(squash)) : r.sh === "loop" ? this.allowed[0] : this.allowed[r.sh] || [], ok = pool.some(a => a.includes(s)); this.memo.set(key, ok); return ok;
+    const pool = r.role === "limit" ? [...this.plan.scenes.flatMap(x => x.limits.map(squash)), ...CAT.fixedLabels.map(squash)] : r.sh === "loop" ? this.allowed[0] : this.allowed[r.sh] || [], ok = pool.some(a => a.includes(s)); this.memo.set(key, ok); return ok;
   }
   /** a composition never comes back within 2 places, or takes more than its share. A scene change never happens twice running */
   repeats() {
@@ -91,6 +91,7 @@ export class DrawChecks {
       if (logo && solid[a].part === undefined && boxes(solid[a], logo, 4)) bad("text-overlap", `${name(solid[a])} and the logo`);
       if (solid[a].role !== "limit" && solid[a].part === undefined) for (const q of boxed) if (q.a > DIM && boxes(solid[a], q, -1)) bad("text-overlap", `${name(solid[a])} and the limits`);
     }
+    { const live = boxed.filter(q => q.a > DIM); if (live.length > 1) bad("one-note", "two note boxes on screen at once"); for (const q of live) for (const r of [...text.filter(x => x.role !== "limit" && x.part === undefined), ...tags]) if (r.a > DIM && boxes(r, q, 10)) { bad("one-note", `${name(r)}: it touches the note box`); break; } }
     if (joining) for (const r of [...text, ...tags]) if (r.part !== undefined && r.part < 0.9 && r.a > DIM && r.role !== "limit")   /* once the change's edge is well inside the frame */ bad("wipe-label", `${name(r)}: words inside a place show while a scene change crosses it`);
     if (!wide) for (const r of text) if (r.role === "title" && r.part === undefined && r.a >= 0.97 && (Math.abs(r.x + r.w / 2 - W / 2) > 8 || String(r.color).toLowerCase() !== "#f2f1f0")) bad("headline", `${name(r)}: a headline that isn't off-white and centred`);
     const faint = text.filter(r => r.a > 0.004 && r.role !== "limit" && r.sh !== undefined);           // ghost words: two shots' words on top of each other, however faint
@@ -206,7 +207,7 @@ export class DrawChecks {
         if (!sameWay(q.text.text, q.direction) || (way(q) === "flat" ? Math.abs(rise[k]) > 4 : way(q) === "up" ? rise[k] < 20 : rise[k] > -20)) bad("trend", `stage ${k + 1} doesn't match its words`);
         for (let m = 0; m < k; m++) if (way(st[m]) === way(q) && soft(st[m]) !== soft(q) && Math.abs(rise[soft(q) ? k : m]) >= Math.abs(rise[soft(q) ? m : k])) bad("trend", "a gentle stage is as steep as a steep one");
       });
-      const s = typeof r.sh === "number" && this.info.shots[r.sh]; if (s && r.part === undefined && t > s.full + 0.1 && t < s.hide && !text.some(x => x.role === "foot" && x.sh === r.sh && x.a > 0.97 && squash(x.s) === squash("Not to scale"))) bad("trend", "'Not to scale' isn't showing");
+      const s = typeof r.sh === "number" && this.info.shots[r.sh]; if (s && r.part === undefined && t > s.full + 0.1 && t < s.hide && !text.some(x => (x.role === "foot" ? x.sh === r.sh : x.role === "limit") && x.a > 0.97 && squash(x.s).includes(squash("Not to scale")))) bad("trend", "'Not to scale' isn't showing");
     }
     /* breathing scenes and lungs: the camera only slides, and nothing changes size */
     const hero = objs.find(o => o.id === "hero"), quiet = main && !joining && typeof main.sh === "number" && (plan.shots[main.sh].care === "breathing" || hero?.kind === "lungs");

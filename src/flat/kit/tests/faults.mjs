@@ -257,12 +257,13 @@ await draw("transitions", "a second kind of scene change", [A, "items", B, "note
 await draw("panels", "a window with a picture in it", [A], after('K.log({ k: "window", id: "window", a: 1 })'));
 await draw("panels", "pages on screen most of the time", [A, "notes", "items", "compare", B], after('K.log({ k: "sheet", id: "page", a: 1, x: 0, y: 0, w: 5, h: 5 })'));
 await draw("trend", "a line that rises when its words say it levelled off", [A, "trend"], wrap("log", 'if (a[0].k === "trend") a[0] = { ...a[0], ys: a[0].ys.map((y, i) => y - 80 * i) }; return real(...a);'));
-await draw("trend", "a line without 'Not to scale'", [A, "trend"], wrap("text", 'if (a[5]?.role === "foot") return; return real(...a);'));
+await draw("trend", "a line without 'Not to scale'", [A, "trend"], wrap("text", 'if (a[5]?.role === "limit" && /not to scale/i.test(a[0])) return; return real(...a);'));
 await draw("molecule", "carbon dioxide with a single bond", [A], 'K.MOLS["carbon-dioxide"].bonds[0][2] = 1;' + after('K.molecule("carbon-dioxide", 500, 1250, 17)'));
 await draw("molecule", "straight water", [A], 'K.MOLS["water-molecule"].atoms[1][2] = 0; K.MOLS["water-molecule"].atoms[2][2] = 0;' + after('K.molecule("water-molecule", 500, 1250, 17)'));
 await draw("molecule", "a glowing molecule", [A], after('K.ctx.save(); K.ctx.shadowBlur = 20; K.molecule("oxygen", 500, 1250, 17); K.ctx.restore()'));
 await draw("text-shots", "a faint word of the next shot on top of this shot's words", [A], after('K.cur = 0; K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted0" }); K.cur = 1; K.A(0.01, () => K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted1" }))'));
 await draw("wipe-label", "a label that stays up through a scene change", [A, "items"], wrap("tag", "const pw = K.placeWords; K.placeWords = 1; try { return real(...a); } finally { K.placeWords = pw; }"));
+await draw("one-note", "a second note box", [A, "items"], after('K.log({ k: "limits", id: "limitA", a: 1, x: 100, y: 1250, w: 400, h: 60 }); K.log({ k: "limits", id: "limitB", a: 1, x: 100, y: 1150, w: 400, h: 60 })'));
 await draw("headline", "a headline moved to the left", [A, "items"], wrap("drawBlock", "if (a[0].k === 'title') a[0] = { ...a[0], x: a[0].x - 200 }; return real(...a);"));
 await draw("transitions", "the same change four times in a row", [A, "items", B, "notes", FILL[3]], wrap("setup", "const r = real(...a); r.joins.forEach(j => { if (!j.hold) j.kind = 'carry'; }); return r;"));
 await draw("in-frame", "a molecule cut by the frame's edge", [A], after('K.molecule("oxygen", 6, 1000, 30)'));
