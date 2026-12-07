@@ -68,7 +68,7 @@ export async function fileFaults({ result, runs, caught, plan, one, lineFor }) {
   /* ---------- covers */
   if (runs("cover")) {
     const text = "Plain notes help you think about what to ask. If you feel faint, sit down and rest. This is not a sign of danger. It was about forty percent in all.", make = () => build("short", { lines: [{ text: text.split(". ")[0] + ".", shots: [["", "look", { world: "desk", subject: "notebook", text: "Plain notes help" }]] }, { text: text.slice(text.indexOf("If you")), shots: [["", "look", { world: "consult" }]] }, ...lineFor("number", "warning", "advice"), ...lineFor("medicine"), ...FILL] });
-    const f = make(); f.shots.shots.splice(2, 0, { id: "more", scene: "g2", at: 9, part: "look", props: { world: "park" } });
+    const f = make(); f.shots.shots.splice(2, 0, { id: "more", scene: "g2", at: 9, part: "look", props: { world: "space" } });
     const made = plan(f); if (!made.plan) return result(false, "cover", made.problems.join("; ")); const p = made.plan, { onscreen } = await dryRun(p), spec = { format: "9:16", words: "what to ask", shot: "more" };
     const says = (name, want, change) => { const s = { ...spec }; change(s); const got = checkSpec(s, f.script, p, onscreen).problems; result(got.some(x => want.test(x)), `cover: ${name}`, JSON.stringify(got)); };
     const ok = checkSpec(spec, f.script, p, onscreen); result(!ok.problems.length, "cover: a good choice passes", ok.problems.join("; "));

@@ -5,10 +5,11 @@
  * Fixed code chooses the change. The planner never does. */
 (() => {
 const { P, C, TAU, clamp, lerp, sm, rng, A, circ } = K, { mix, range, lump, blob, curve, fill, form, oval, block } = P;
-const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar-pages", "path", "landmark", "park"]), OPEN = new Set(["path", "landmark", "park"]), PAPER = new Set(["desk", "lab", "calendar-pages"]);
+const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar-pages", "path", "landmark", "space"]), OPEN = new Set(["path", "landmark", "space"]), PAPER = new Set(["desk", "lab", "calendar-pages"]);
 K.BODY = { has: n => !TOPIC.has(n) };
 const INSIDE = { gut: ["inside-gut"], stomach: ["inside-stomach"], brain: ["nerves"], pancreas: ["pancreas-cells"], liver: ["liver-tissue"], kidneys: ["kidney"], lungs: ["air-sacs"], heart: ["inside-vessel"], cell: ["cell-surface", "drifting-cells"] };
 K.CHANGES = {
+  carry: { door: "into", carry: true, says: "the outgoing shot's own main subject carries the change: the camera goes into it, and the next place is already inside it" },
   "into-part": { door: "into", says: "the camera goes into an organ or cell, and the next place is inside it" },
   "out-of-part": { door: "out", says: "the camera pulls back out of an organ or cell" },
   "through-lens": { door: "into", says: "the camera goes through the microscope, or the study's magnifying glass" },
@@ -133,11 +134,19 @@ function glide(j, u, drawA, drawB, kind) {
   const W = K.W, H = K.H, diag = Math.hypot(W, H) / 2, e = sm(u), g = sm(u * 1.25), r = Math.min(W, H) * 0.2 + (diag * 1.45 - Math.min(W, H) * 0.2) * (0.3 * e + 0.7 * e ** 2.2), x0 = j.dir > 0 ? -W * 0.34 - 60 : W * 1.34 + 60, y0 = H * (0.36 + 0.28 * ((j.seed % 10) / 10));
   opening(kind, lerp(x0, W / 2, g), lerp(y0, H / 2, g) + 40 * Math.sin(u * 3) * (1 - u), r, j.cols[1], drawA, drawB, { x: -j.dir * 90 * e, z: -0.04 * e }, { x: -j.dir * 120 * (1 - e), z: -0.2 * (1 - e) });
 }
+/** the one meaningful object a change carries: the outgoing shot's main subject, else its place's own door, else the middle of its picture */
+function carrier(v) {
+  if (v.heroC) return { x: v.heroC[0], y: v.heroC[1], r: Math.max(70, v.heroC[2] * 0.5), Z: 1.1, rim: "cell", col: C.mint };
+  if (v.scene.door && !v.scene.tunnel) return v.scene.door;
+  return { x: v.lay.hx, y: v.lay.hy, r: v.lay.hr * 0.5, Z: 1, rim: "cell", col: C.mint };
+}
 /** j: the join. u: 0 to 1. drawA and drawB draw a place with an extra camera move, and how much of the frame it fills */
-K.change = (j, u, drawA, drawB, camA, camB) => {
+K.change = (j, u, drawA, drawB, camA, camB) => K.locked(0.85, () => changeNow(j, u, drawA, drawB, camA, camB));   // what crosses the frame is in the palette too
+const changeNow = (j, u, drawA, drawB, camA, camB) => {
   const q = K.CHANGES[j.kind];
   if (q.pass) return pass(j, u, drawA, drawB, q);
   if (q.glide) return glide(j, u, drawA, drawB, q.glide);
+  if (q.carry) { const d = carrier(j.a), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.3); try { drawA(m, sh); } finally { K.placeWords = 1; } }; return door({ door: d }, camA, u, out, drawB, d.rim); }   // words inside the old place leave before the camera dives, so they never swell
   const kind = j.kind === "through-lens" ? "lens" : (q.door === "into" ? j.a : j.b).scene.door.rim;
   if (q.door === "into") door(j.a.scene, camA, u, drawA, drawB, kind); else door(j.b.scene, camB, 1 - u, drawB, drawA, kind);
 };

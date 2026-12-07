@@ -32,6 +32,7 @@ function layout(V, kind, wide) {
 /* ---------- plan the whole film once */
 K.setup = p => {
   plan = p; K.T = p.T; K.W = p.W; K.H = p.H; cards = new Map(); K.onWorld = null;
+  const variant = p.seed % K.VARIANTS.length; if (K.LOCK.variant !== variant) { K.LOCK.variant = variant; P.clearSprites(); }   // one palette variant for the whole video
   const wide = p.W > p.H, R = K.rng(p.seed), seedOf = k => (p.seed ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0;
   shots = p.shots.map((s, i) => {
     const q = { ...s, i, key: s.limits.join("|"), rows: noteRows(s.limits, wide), move: s.camera, fore: !!s.fore, calm: s.care !== "none", steady: s.care === "breathing", show: s.t0, hide: s.t1 };
@@ -82,7 +83,7 @@ K.setup = p => {
     if (v.shots[0].fore) v.reserve = visits[0].hookH;   // a quick shot keeps the hook title's space clear
     const acts = v.shots.map(s => s.act), room = ROOM_LAYOUTS[v.name]?.[wide ? 1 : 0], allow = v.shots[0].fore ? [visits[0].layout] : [...acts.map(a => a.layouts), room].filter(Boolean).reduce((a, b) => a.filter(x => b.includes(x)), LAYOUTS(wide)), view = acts.find(a => a.view !== undefined)?.view, nth = seen.get(v.name) || 0, start = (p.seed >>> 3) + K.hash(v.name);
     const options = allow.map(k => layout(v, k, wide)).flatMap((q, n) => (view === undefined ? (v.name === "drifting-cells" && !GROUND.has(v.shots[0].part) ? [0, 1, 2] : [0, 1]) : [view]).map(w => ({ q, w, sig: `${v.name}|${w}|${q.kind}`, cost: (q.ok ? 0 : 1000) + 30 * (used.get(`${v.name}|${w}|${q.kind}`) || 0) + 9 * (used.get(`${v.name}|${w}`) || 0) + (prev === q.kind ? 7 : 0) + 2 * (used.get(q.kind) || 0) / Math.max(1, v.i) * 3 + ((start + n * 5 + w * 3 + nth) % 7) * 0.6 + (!v.i ? (w !== 0 ? 60 : 0) + (430 - q.lay.hr) / 4 : 0) + (q.lay.hr < 260 ? (260 - q.lay.hr) / 12 : 0) })));
-    const pick = options.sort((a, b) => a.cost - b.cost)[0], { q } = pick; Object.assign(v, { lay: q.lay, R: q.R, footY: q.footY, layout: q.kind, view: pick.w, mix: (p.seed + K.hash(v.name)) % 3, sig: pick.sig, fits: q.ok && v.shots.every(s => s.rows.length <= (wide ? 3 : 4)) });
+    const pick = options.sort((a, b) => a.cost - b.cost)[0], { q } = pick; Object.assign(v, { lay: q.lay, R: q.R, footY: q.footY, layout: q.kind, view: pick.w, mix: variant, sig: pick.sig, fits: q.ok && v.shots.every(s => s.rows.length <= (wide ? 3 : 4)) });
     if (!v.i) v.hookH = Math.max(0, ...q.sets.map(x => x.st.h));
     for (const k of [pick.sig, `${v.name}|${pick.w}`, q.kind]) bump(used, k); bump(seen, v.name); prev = q.kind;
     v.shots.forEach((s, n) => { s.blocks = q.sets[n].blocks; if (SPOKEN.has(s.part)) for (const b of s.blocks) b.tight = true; });
@@ -96,7 +97,7 @@ K.setup = p => {
   const past = [], count = new Map();
   for (const j of joins) {
     const watery = /"(water|jug)"/.test(JSON.stringify([...j.a.shots, ...j.b.shots].map(s => p.shots[s.i].props))), { list, strong } = K.fitting(j.a, j.b, { hold: j.hold, calm: j.calm || j.steady, medicine: j.medicine, watery }), from = strong && strong.some(n => past.at(-1) !== n) ? strong : list;
-    j.kind = j.quick || !j.hold ? "cell-carries" : "cells"; if (false) from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
+    j.kind = j.hold ? "cells" : "carry";   // one grammar: the outgoing subject carries the change, or cells cover a change of limits if (false) from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
     if (!j.quick) { past.push(j.kind); bump(count, j.kind); } j.topic = p.backdrop; const own = q => (K.BODY.has(q.name) ? q.scene.door?.col : null), PASS = ["#2f9fa8", "#7f74e0", "#e0708f", "#3f8fd0", "#e89a4f"], k = j.seed % 5; j.cols = [own(j.a) || PASS[k], own(j.b) || PASS[(k + 2) % 5]]; if (K.CHANGES[j.kind].up) j.dir = -1;
   }
 

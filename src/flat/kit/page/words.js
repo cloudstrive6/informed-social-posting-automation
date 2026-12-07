@@ -39,14 +39,14 @@ K.halo = (b, x, y, a, tone = K.tone) => { if (a > 0.004 && !K.ctx.dry) { const q
 K.shadeBlock = (b, t, out, tone = K.tone) => { const a = Math.min(...showing(b, t, out)); K.halo(b, b.x, b.y, 0.82 * a, tone); K.shadeBox(b.align === "left" ? b.x + b.w / 2 : b.x, b.y, b.w * (b.tight ? 1.1 : 1.45) + (b.tight ? 130 : 330), b.h * (b.tight ? 1.1 : 1.7) + (b.tight ? 70 : 250), 0.62 * a); };
 K.drawBlock = (b, t, out) => {
   const until = b.until === undefined ? 1 : 1 - pr(t, b.until, 0.16), gone = Math.min(out, until), inn = pr(t, b.from, b.rise || 0.3); if (Math.min(gone, inn) <= 0.004) return;
-  const lh = b.size * 1.12, hl = marks(b), lit = b.lit === undefined ? 0 : pr(t, Math.max(b.lit, b.from + 1), 0.5), col = P.mix(b.color || C.off, C.hi, lit), words = b.rows.map(r => r.split(" ")), space = K.textW(" ", b.size, b.weight); let wi = 0;
+  const lh = b.size * 1.12, hl = marks(b), lit = b.lit === undefined ? 0 : pr(t, Math.max(b.lit, b.from + 1), 0.5), col = P.mix(b.color || C.off, C.mark, lit), words = b.rows.map(r => r.split(" ")), space = K.textW(" ", b.size, b.weight); let wi = 0;
   if (b.lit !== undefined) K.log({ k: "state", id: `${b.id} lit`, v: lit > 0.5 ? 1 : 0 });
   b.rows.forEach((r, i) => {
     const y = b.y + (i - (b.rows.length - 1) / 2) * lh, widths = words[i].map(w => K.textW(w, b.size, b.weight)), total = widths.reduce((x, q) => x + q, 0) + space * (widths.length - 1), left = b.align === "left" ? b.x : b.x - total / 2;
     let x = left, low = 1, high = 0, from = null, to = null;
     words[i].forEach((w, j) => {
       const at0 = b.from + 0.03 * wi * (b.quick ? 0 : 1), a = pr(t, at0, b.rise || 0.26), on = hl && wi >= hl[0] && wi < hl[1]; low = Math.min(low, a); high = Math.max(high, a); if (on) { from ??= x; to = x + widths[j]; }
-      A(Math.min(a, gone), () => K.text(w, x, y + (1 - a) * 30, b.size, b.paint || (on ? C.hi : col), { weight: b.weight, align: "left", quiet: true, shadow: true })); x += widths[j] + space; wi++;
+      A(Math.min(a, gone), () => K.text(w, x, y + (1 - a) * 30, b.size, b.paint || (on ? C.mark : col), { weight: b.weight, align: "left", quiet: true, shadow: true })); x += widths[j] + space; wi++;
     });
     if (from !== null && b.k === "title") { const u = pr(t, b.from + 0.03 * wi + 0.1, 0.45) * gone; if (u > 0.01) { const yy = y + b.size * 0.5; A(0.95, () => P.curve([[from, yy + 3], [from + (to - from) * 0.5 * u, yy - 4], [from + (to - from) * u, yy + 2]], b.size * 0.085, C.coral)); } }
     const al = Math.min(low, gone);
@@ -58,7 +58,8 @@ K.drawBlock = (b, t, out) => {
 K.sampleBlocks = (list, t) => { if (K.onText && !K.ctx.dry) for (const [b, out] of list) if (b.from !== undefined && t > b.from + 0.3 && out > 0.99 && (b.until === undefined || t < b.until)) K.onText(b); };
 
 /** a tag tied to an object: the tag and its thread fade as one. anchor: [x, y] on the object. All in the current space */
-K.tag = (id, f, x, y, anchor, a, o = {}) => {
+K.tag = (id, f, x, y, anchor, a, o = {}) => { const pw = K.placeWords; K.placeWords = 1; try { return K.unlocked(() => tagNow(id, f, x, y, anchor, a * pw, o)); } finally { K.placeWords = pw; } };   // the tag and its thread fade as one   // a tag keeps the look card's own colours
+const tagNow = (id, f, x, y, anchor, a, o) => {
   if (a <= 0.004) return; const fs = f.size, w = f.w + fs * 1.7, h = fs * (0.7 + 1.16 * f.rows.length), side = Math.abs(anchor[0] - x) > w / 2 + 10 ? Math.sign(anchor[0] - x) : 0, from = side ? [x + side * w / 2, y] : [x, y + Math.sign(anchor[1] - y) * h / 2];
   A(a, () => {
     K.line([from, anchor], 4, C.off); circ(anchor[0], anchor[1], 8); fill(C.off); K.log({ k: "pointer", id, a: K.alpha(), to: K.pt(...anchor), target: o.target, group: id });

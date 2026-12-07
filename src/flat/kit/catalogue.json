@@ -4,7 +4,7 @@
     "Choose only the parts, worlds, props, subjects and backdrops listed here. Never write drawing code, colours, sizes or positions. 'fields' explains every field of shots.json, 'propTypes' explains the props, and 'example' is one complete, valid video. Its last short line stays on the advice shot. Copy the examples' layout, never their words.",
     "Every shot needs a 'world': a place that fills the whole screen. Choose the place and action that show what the sentence says, as it's said. Think of one film moving through real places, never slides.",
     "Choose each background for quality: how well it supports the line, its feeling, depth and clarity, and how it fits with the shots around it. Any listed world is allowed. Each one's 'good-for' says what it adds. No background is a default, so never fall back on the same few worlds, in this video or from one video to the next. If you're given the names used in recent videos, choose different worlds, parts and subjects when they're just as strong. Each of those names belongs to only one list, so its count is exact.",
-    "Medical: a world with 'needs' shows one part of the body, so the scene itself must name that part or its symptom. A subject also needs its own word in that scene. Check each world's 'could-suggest': if a viewer could read it that way here, choose another world. For worry or feelings, use 'consult', 'bedroom' or 'park'. For naming an illness, use a neutral world.",
+    "Medical: a world with 'needs' shows one part of the body, so the scene itself must name that part or its symptom. A subject also needs its own word in that scene. Check each world's 'could-suggest': if a viewer could read it that way here, choose another world. For worry or feelings, use 'consult', 'bedroom' or 'space'. For naming an illness, use a neutral world.",
     "A world is only a setting. It never proves, shows or suggests a medical process, cause or result. Follow its 'never' note. If it could mislead, use 'drifting-cells', 'lab', 'path', 'desk' or 'consult'.",
     "If a world has 'holds', its 'subject' must come from one of those groups. If 'must' is true, it needs a subject. Other worlds have no subject.",
     "Start a new shot about every 2 to 4 s. Stay in one world for at most 3 shots in a row, then move on. The camera changes its angle for each shot, so a world can return later. Shorts of 8 shots or more need at least 4 worlds. Long videos need at least one world for every 15 s, up to 8.",
@@ -133,7 +133,7 @@
         {"id": "b", "scene": "s2", "at": 0, "part": "look", "props": {"world": "calendar-pages"}},
         {"id": "c", "scene": "s2", "at": 6, "part": "notes", "props": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"], "camera": "dolly-in"}},
         {"id": "d", "scene": "s3", "at": 0, "part": "look", "props": {"world": "path", "camera": "truck"}},
-        {"id": "e", "scene": "s3", "at": 5, "part": "look", "props": {"world": "park", "text": "A quiet walk is a good time", "highlight": "good time"}},
+        {"id": "e", "scene": "s3", "at": 5, "part": "look", "props": {"world": "space", "text": "A quiet walk is a good time", "highlight": "good time"}},
         {"id": "f", "scene": "s3", "at": 14, "part": "look", "props": {"world": "bedroom"}},
         {"id": "g", "scene": "s4", "at": 0, "part": "source", "props": {"world": "desk", "object": "label", "source": "a list of your medicines"}},
         {"id": "h", "scene": "s4", "at": 8, "part": "look", "props": {"world": "landmark", "text": "A plain list helps everyone", "highlight": "helps everyone"}},
@@ -171,9 +171,9 @@
     "consult",
     "help",
     "bedroom",
+    "space",
     "path",
     "landmark",
-    "park",
     "shelf"
   ],
   "worldGuide": {
@@ -183,7 +183,7 @@
       "good-for": "any health line that needs depth, colour and a close, living feel. A safe choice when no one organ fits",
       "needs": [],
       "could-suggest": "that something happens inside cells",
-      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show a cell changing, or any cause or effect. For worry or feelings, use 'consult', 'bedroom' or 'park'."
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show a cell changing, or any cause or effect. For worry or feelings, use 'consult', 'bedroom' or 'space'."
     },
     "inside-gut": {
       "kind": "body",
@@ -355,8 +355,8 @@
     },
     "path": {
       "kind": "place",
-      "shows": "hills, trees and clouds that pass by along a path",
-      "good-for": "order, change over time and fresh starts. The camera travels with a kite, for the widest, most open feeling",
+      "shows": "a dotted route between round gates in deep space. As a track, the camera travels along the route",
+      "good-for": "order, change over time and direction. Its moving dot gives the frame a calm, steady pull",
       "needs": [],
       "could-suggest": "a goal reached, a cure or a personal result",
       "never": "Never use it to suggest a personal result, a goal reached or a cure.",
@@ -365,21 +365,11 @@
     },
     "landmark": {
       "kind": "place",
-      "shows": "a wide open place with arches and flags, where numbers are built in stone. The camera can fly through its arch",
+      "shows": "a station of slate arches on a deck in deep space, where numbers are built in stone. The camera can fly through its arch",
       "good-for": "big questions, key numbers, chapter starts and turning points. It has scale and a strong exit",
       "needs": [],
       "could-suggest": "a prize, or a win",
       "never": "Never use it to make a result look like a prize or a win.",
-      "holds": ["object"],
-      "must": false
-    },
-    "park": {
-      "kind": "place",
-      "shows": "a park path with trees, a bench and a lamp",
-      "good-for": "daily life, walking, movement and hope. It's fresh and bright",
-      "needs": [],
-      "could-suggest": "promised energy, fitness or weight loss",
-      "never": "Never use it to promise energy, fitness or weight loss.",
       "holds": ["object"],
       "must": false
     },
@@ -391,6 +381,16 @@
       "could-suggest": "that this medicine is better, or is being used",
       "never": "Only for the 'medicine' part.",
       "holds": [],
+      "must": false
+    },
+    "space": {
+      "kind": "place",
+      "shows": "one calm dock in deep space (ink-teal, round off-white and mint specks), where one subject stands",
+      "good-for": "the look card's own setting: any object, food, organ or molecule as one large, clear subject, and walking, daily life and movement",
+      "needs": [],
+      "could-suggest": "nothing beyond its subject",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels or leaves here.",
+      "holds": ["object", "food", "anatomy", "molecule"],
       "must": false
     }
   },
@@ -455,7 +455,7 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 5.5],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48, "optional": true}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "space"]}, "title": {"type": "text", "max": 48, "optional": true}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 5.5],
       "foreshadow": false,
       "example": {"scene": "Where does food go first? The gut, the liver, or the stomach?", "props": {"world": "organ-space", "subject": "stomach", "title": "Where does food go first?", "highlight": "go first", "guesses": ["the gut", "the liver", "the stomach"]}}
@@ -466,7 +466,7 @@
       "care": ["none", "advice", "breathing"],
       "formats": ["9:16", "16:9"],
       "seconds": [1.8, 6],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "text": {"type": "text", "max": 96, "optional": true}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "also": {"type": "text", "max": 56, "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "space"]}, "text": {"type": "text", "max": 96, "optional": true}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "also": {"type": "text", "max": 56, "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
       "shortSeconds": [1.2, 6],
       "foreshadow": true,
       "example": {"scene": "Good notes make every visit easier, so write down what you notice.", "props": {"world": "desk", "subject": "notebook", "text": "write down what you notice", "highlight": "write down"}}
@@ -535,7 +535,7 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3, 6.5],
-      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "landmark"]}, "left": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "right": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "same": {"type": "text", "max": 44, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "landmark", "space"]}, "left": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "right": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "same": {"type": "text", "max": 44, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [2, 6.5],
       "foreshadow": false,
       "example": {"scene": "A printed leaflet and a trial report are both worth reading slowly.", "props": {"world": "desk", "left": {"subject": "label", "label": "A printed leaflet"}, "right": {"subject": "study", "label": "a trial report"}, "same": "both worth reading slowly"}}
@@ -546,7 +546,7 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3, 8.5],
-      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "park", "landmark"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 3, "item": {"type": "object", "props": {"object": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "space", "landmark"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 3, "item": {"type": "object", "props": {"object": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [2, 8.5],
       "foreshadow": false,
       "example": {"scene": "Some people pick plain toast, a little warm soup, or small sips of water.", "props": {"world": "kitchen", "items": [{"object": "toast", "label": "plain toast"}, {"object": "soup", "label": "a little warm soup"}, {"object": "water", "label": "small sips of water"}]}}
@@ -590,7 +590,7 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.6, 7.5],
-      "props": {"world": {"type": "world", "values": ["landmark", "lab", "drifting-cells"]}, "value": {"type": "value", "max": 40}, "measure": {"type": "text", "max": 64}, "group": {"type": "text", "max": 64, "optional": true}, "period": {"type": "text", "max": 40, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["landmark", "lab", "drifting-cells", "space"]}, "value": {"type": "value", "max": 40}, "measure": {"type": "text", "max": 64}, "group": {"type": "text", "max": 64, "optional": true}, "period": {"type": "text", "max": 40, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.6, 7.5],
       "foreshadow": false,
       "example": {"scene": "In this example, about forty-two percent of people drank more water over twelve weeks at home.", "limits": ["Made-up example for testing only."], "props": {"world": "landmark", "value": "about forty-two percent", "measure": "of people drank more water", "period": "over twelve weeks"}}
@@ -612,7 +612,7 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3.5, 10],
-      "props": {"world": {"type": "world", "values": ["desk", "lab", "consult", "drifting-cells", "landmark", "path", "park", "bedroom"]}, "claim": {"type": "text", "max": 80}, "correction": {"type": "text", "max": 90}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["desk", "lab", "consult", "drifting-cells", "landmark", "path", "space", "bedroom"]}, "claim": {"type": "text", "max": 80}, "correction": {"type": "text", "max": 90}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [2.4, 10],
       "foreshadow": false,
       "example": {"scene": "People say one slow week means nothing is working. But one slow week says very little on its own, good or bad.", "props": {"world": "path", "claim": "one slow week means nothing is working", "correction": "one slow week says very little on its own"}}
@@ -656,7 +656,7 @@
       "care": ["warning", "breathing"],
       "formats": ["9:16", "16:9"],
       "seconds": [3.2, 16],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "organ-space", "kitchen", "desk", "consult", "bedroom", "park"]}, "subject": {"type": "subject", "optional": true}, "cause": {"type": "text", "max": 110}, "effect": {"type": "text", "max": 80, "optional": true}, "action": {"type": "text", "max": 70, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus", "static-locked"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "organ-space", "kitchen", "desk", "consult", "bedroom", "space"]}, "subject": {"type": "subject", "optional": true}, "cause": {"type": "text", "max": 110}, "effect": {"type": "text", "max": 80, "optional": true}, "action": {"type": "text", "max": 70, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus", "static-locked"], "optional": true}},
       "shortSeconds": [3.2, 16],
       "foreshadow": false,
       "example": {"scene": "Standing up too fast after a long rest can make you feel dizzy, so please take your time.", "care": "warning", "props": {"world": "bedroom", "cause": "Standing up too fast after a long rest", "effect": "can make you feel dizzy", "action": "please take your time"}}
@@ -690,7 +690,7 @@
       "care": ["none"],
       "formats": ["16:9"],
       "seconds": [1.8, 4.5],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "space"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "foreshadow": false,
       "example": {"scene": "Now for part two, the habits that last.", "props": {"world": "landmark", "title": "the habits that last", "highlight": "that last"}}
     }

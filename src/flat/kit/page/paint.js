@@ -83,8 +83,55 @@ P.still = (hw, hh, paint, o = {}) => {
 P.put = b => { const c = K.ctx; if (c.dry) return; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "low"; c.drawImage(b.c, -b.hw, -b.hh, 2 * b.hw, 2 * b.hh); };
 /** small pictures used many times (blood cells, leaves), painted once per key */
 const SPR = new Map();
-P.sprite = (key, hw, hh, paint, o = {}) => { if (K.ctx.dry) return null; let s = SPR.get(key); if (!s) { if (SPR.size > 160) SPR.clear(); s = P.still(hw, hh, paint, { grain: 0, ...o }); SPR.set(key, s); } return s; };
+P.sprite = (key, hw, hh, paint, o = {}) => { if (K.ctx.dry) return null; key = `${K.LOCK.on ? Math.round(K.LOCK.dim * 40) : "raw"}|${key}`; let s = SPR.get(key); if (!s) { if (SPR.size > 160) SPR.clear(); s = P.still(hw, hh, paint, { grain: 0, ...o }); SPR.set(key, s); } return s; };
 P.stamp = (s, x, y, k, rot = 0, a = 1) => { const c = K.ctx; if (!s || c.dry || a <= 0.004) return; c.save(); c.globalAlpha *= a; c.translate(x, y); if (rot) c.rotate(rot); c.scale(k, k); P.put(s); c.restore(); };
+
+/* ---------- the channel palette. Every colour that a place, a scene change or an object paints is locked to it while K.LOCK.on is set:
+ * its hue picks one of five ramps made only of palette colours, and its lightness picks the step, scaled by K.LOCK.dim (far layers are darker).
+ * Words, captions, the logo and molecules are painted unlocked, so their own colours stay exact. Gold is never in a ramp: it is only for carbon */
+const PAL = K.PALETTE = { ink0: "#06182a", ink1: "#0a2c40", ink2: "#0d4148", blue: "#23b1dc", green: "#95ca5b", off: "#f2f1f0", coral: "#d9675f", coralD: "#a94640", slate: "#36566b", slate2: "#4c7187", mint: "#a9e2cf" };
+const RAMP = { cool: [PAL.ink0, PAL.ink1, PAL.slate, PAL.slate2, PAL.off], teal: [PAL.ink0, PAL.ink2, PAL.mint, PAL.off], blue: [PAL.ink0, PAL.ink1, PAL.blue, PAL.off], green: [PAL.ink0, PAL.ink2, PAL.green, PAL.off], warm: [PAL.ink0, PAL.coralD, PAL.coral, PAL.off] };
+/* the variants: what violet and magenta become. One variant for the whole video, from its seed */
+K.VARIANTS = [{ violet: "cool", pink: "warm" }, { violet: "blue", pink: "warm" }, { violet: "teal", pink: "cool" }];
+const LOCK = K.LOCK = { on: false, dim: 1, variant: 0 };
+const lstar = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), y = 0.2126 * r + 0.7152 * g + 0.0722 * b; return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y; };
+const STEPS = Object.fromEntries(Object.entries(RAMP).map(([k, cols]) => [k, P.range(97, i => { const c = P.ramp(cols, i / 96); return { c, L: lstar(hex(c)) }; })]));
+const parse = s => {
+  s = s.trim().toLowerCase(); let m;
+  if (s[0] === "#") { if (s.length === 4) return { rgb: [1, 2, 3].map(i => parseInt(s[i] + s[i], 16)), a: 1 }; if (s.length >= 7) return { rgb: hex(s.slice(0, 7)), a: s.length === 9 ? parseInt(s.slice(7, 9), 16) / 255 : 1 }; }
+  if ((m = /^rgba?\(([^)]+)\)$/.exec(s))) { const v = m[1].split(",").map(x => parseFloat(x)); return { rgb: v.slice(0, 3).map(x => Math.round(x)), a: v.length > 3 ? v[3] : 1 }; }
+  if (s === "white") return { rgb: [255, 255, 255], a: 1 }; if (s === "black") return { rgb: [0, 0, 0], a: 1 };
+  return null;
+};
+/** which ramp a colour belongs to */
+K.family = rgb => {
+  const [r, g, b] = rgb, mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn, v = K.VARIANTS[LOCK.variant] || K.VARIANTS[0];
+  if (c < 24 || (mx < 70 && c < 40)) return "cool";
+  let h = mx === r ? ((g - b) / c) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4; h = (h * 60 + 360) % 360;
+  if (h >= 345 || h < 42) return "warm"; if (h < 75) return "cool";              // yellow and cream never become gold, which is only for carbon
+  if (h < 160) return "green"; if (h < 196) return "teal"; if (h < 252) return "blue"; if (h < 300) return v.violet; return v.pink;
+};
+const CACHE = new Map(), OWN = new Set(Object.values(PAL));
+/** the palette colour for any CSS colour, at the current dim */
+K.lock = (s, dim = LOCK.dim) => {
+  const key = `${LOCK.variant}|${Math.round(dim * 40)}|${s}`; let out = CACHE.get(key); if (out) return out;
+  const q = parse(String(s)); if (!q) return s;
+  if (dim >= 0.95 && OWN.has(String(s).toLowerCase().slice(0, 7))) return s;   // the palette's own colours stay exactly as they are
+  const near = (list, want) => list.reduce((b, x) => (Math.abs(x.L - want) < Math.abs(b.L - want) ? x : b), list[0]), fam = dim < 0.5 ? "cool" : K.family(q.rgb), want = Math.min(93, lstar(q.rgb) * dim);
+  let c = near(STEPS[fam], want).c; if (fam !== "cool" && dim < 0.72) c = P.mix(c, near(STEPS.cool, want).c, 0.5);   // the middle distance keeps only half its hue, so the subject's own colour leads
+  out = q.a >= 0.999 ? c : P.rgba(c, +q.a.toFixed(3)); if (CACHE.size > 20000) CACHE.clear(); CACHE.set(key, out); return out;
+};
+/** run fn with the palette lock on (at a dim) or off, and put it back afterwards */
+K.locked = (dim, fn) => { const was = [LOCK.on, LOCK.dim]; LOCK.on = true; LOCK.dim = dim; try { return fn(); } finally { [LOCK.on, LOCK.dim] = was; } };
+K.unlocked = fn => { const was = LOCK.on; LOCK.on = false; try { return fn(); } finally { LOCK.on = was; } };
+/** how bright a layer may be: far layers sink into the ink (below 0.5 they also lose their hue), the subject's own depth stays bright */
+K.depthDim = Z => (Z >= 6 ? 0.36 : Z >= 3 ? 0.46 : Z >= 1.5 ? 0.6 : Z >= 0.9 ? 0.8 : 0.45);
+if (typeof CanvasRenderingContext2D !== "undefined") {
+  const proto = CanvasRenderingContext2D.prototype;
+  for (const k of ["fillStyle", "strokeStyle", "shadowColor"]) { const d = Object.getOwnPropertyDescriptor(proto, k); Object.defineProperty(proto, k, { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, LOCK.on && typeof v === "string" ? K.lock(v) : v); } }); }
+  const stop = CanvasGradient.prototype.addColorStop; CanvasGradient.prototype.addColorStop = function (o, c) { return stop.call(this, o, LOCK.on && typeof c === "string" ? K.lock(c) : c); };
+}
+P.clearSprites = () => SPR.clear();
 
 /** floating specks that a layer carries with it. Returns a function of time */
 P.motes = (n, hw, hh, cols, seed, size = [2, 6]) => {

@@ -1,4 +1,4 @@
-/* Full-screen everyday places: a kitchen, desk, talk, call for help, night, park and shelf. Nobody is ever drawn. There are no brands, scales, mirrors, readings, suns or moons.
+/* Full-screen everyday places: a kitchen, desk, talk, call for help, night and shelf. Nobody is ever drawn. There are no brands, scales, mirrors, readings, suns or moons.
  * rest: where an object stands. Every picture on a wall, book, jar and page is blank. */
 (() => {
 const { P, TAU, clamp, lerp, rng, A, S, L, C } = K, W = K.WORLDS;
@@ -117,28 +117,6 @@ W.bedroom = o => {
   ], door: { x: wx + 250, y: wy + 260, r: 180, Z: 3, rim: "window", col: c.frame[0] }, tone: mix(c.wall[0], "#02040f", 0.3) };
 };
 
-/* ---------- 18. outdoors: a park path for daily life, walking and movement */
-const tree = (x, y, k, cols, seed) => { K.line([[x, y], [x + 8 * k, y - 170 * k], [x - 6 * k, y - 330 * k]], 34 * k, cols[2]); K.line([[x + 4 * k, y - 190 * k], [x + 84 * k, y - 290 * k]], 18 * k, cols[2]); for (const [dx, dy, r] of [[-96, -360, 112], [92, -372, 122], [0, -450, 142], [-10, -330, 116]]) form(lump(x + dx * k, y + dy * k, r * k, r * 0.92 * k, 0.07, seed + dx), cols[0], cols[1], 24 * k, [x + (dx - r) * k, y + (dy - r) * k, 2 * r * k, 2 * r * k], { n: Math.round(700 * k) }); };
-W.park = o => {
-  const c = pick(o, { sky: ["#0f5c7d", "#4fb0b0", "#ffe9a8", "#3f8f6b"], tree: ["#6fb85c", "#23664f", "#6b4038"], path: ["#f2cf94", "#b98a5c"], light: "#fff2b8", near: "#1a5548" }, { sky: ["#3a2468", "#c96a7d", "#ffd08a", "#6b4a70"], tree: ["#e8935c", "#8f3f4f", "#4f2c48"], path: ["#f5c9a0", "#a86f70"], light: "#ffdf9f", near: "#4a2858" });
-  const { hw, hh, lay } = o, top = lay.hy + lay.hr * 0.93, y0 = top - (o.wide ? 190 : 250), s = lay.hx > 0 ? -1 : 1, v = o.view ? -1 : 1;
-  return { base: c.sky[0], rest: top, layers: [
-    S(8, (w, h) => { K.ctx.fillStyle = P.lin(0, -h, 0, y0 + 60, [c.sky[0], c.sky[1], c.sky[2]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); P.dawn(0, y0, c.light, 0.8); P.shafts(-hw * 1.1, -hh * 1.1, hh * 2, c.light, 0.22, 5, o.seed); }),
-    L(7, t => { if (K.ctx.dry) return; for (let i = 0; i < 5; i++) { const sp = hw * 2 + 700, x = ((i * 520 + t * (7 + i)) % sp) - sp / 2, y = y0 - 330 - (i % 3) * 150 - (o.wide ? 0 : 110); A(0.6, () => fill(() => { const g = K.ctx; g.beginPath(); for (const [dx, dy, a, b] of [[0, 0, 150, 30], [-50, -22, 74, 34], [44, -30, 86, 42]]) { g.moveTo(x + dx + a, y + dy); g.ellipse(x + dx, y + dy, a, b, 0, 0, TAU); } }, "#ffffff")); } }),
-    S(5, (w, h) => { for (let k = 0; k < 2; k++) fill(P.ground(range(11, i => [(i / 5 - 1) * w, y0 - 60 + k * 80 + 60 * Math.sin(i * 1.2 + k * 3 + o.seed)]), h), mix(c.sky[2], c.sky[3], 0.35 + k * 0.25)); }),
-    S(3, (w, h) => { for (let i = 0; i < 9; i++) { const x = ((i + 0.5) / 9 - 0.5) * 2 * w; tree(x, y0 + 110, 0.5, c.tree.map(q => mix(q, c.sky[1], 0.5)), i); } fill(P.ground(range(9, i => [(i / 4 - 1) * w, y0 + 90 + 18 * Math.sin(i * 1.7)]), h), mix(c.sky[3], c.tree[0], 0.3)); }),
-    S(1.9, (w, h) => { form(P.ground(range(9, i => [(i / 4 - 1) * w, y0 + 170 + 20 * Math.sin(i * 1.3 + o.seed)]), h), mix(c.sky[3], c.tree[0], 0.6), c.tree[1], 24, [-w, y0 + 150, 2 * w, h]); fill(blob([[v * 40, y0 + 160], [v * -20, y0 + 220], [v * 150, y0 + 330], [v * -160, y0 + 560], [-v * 900, h + 300], [v * 500, h + 300], [v * 420, y0 + 560], [v * 300, y0 + 330], [v * 60, y0 + 220], [v * 74, y0 + 160]]), c.path[0]); for (const q of [-1, 1]) tree(q * (o.wide ? 880 : 520) + (q === s ? 0 : q * 60), y0 + 330, o.wide ? 1.15 : 1.2, c.tree, q + 5); }),
-    S(1.15, (w, h) => { form(P.ground(range(9, i => [(i / 4 - 1) * w, top + 12 * Math.sin(i * 1.9)]), h), mix(c.path[0], c.sky[3], 0.12), c.path[1], 30, [-w, top, 2 * w, h - top]); const R = rng(o.seed); for (let i = 0; i < 50; i++) fill(oval((R() * 2 - 1) * w, top + 50 + R() * (h - top), 9 + 12 * R(), 5 + 4 * R()), c.path[1], 0.6); A(0.4, () => fill(oval(lay.hx + 20, top + 34, lay.hr, 40), mix(c.path[1], "#301828", 0.4))); }),
-    ...(o.empty ? [S(1.12, () => K.at(lay.hx, top + 30, lay.hr / 300, 0, () => {     // a bench under a lamp
-      A(0.4, () => fill(oval(30, 8, 330, 30), "#2a1428")); K.line([[232, 0], [232, -520]], 20, "#3b3560"); K.line([[232, -500], [232, -560, 150, -560]], 14, "#3b3560"); P.glow(150, -500, 260, c.light, 0.9); form(poly([[112, -540], [188, -540], [206, -470], [94, -470]]), "#ffe08a", "#c9902c", 10, null);
-      for (const x of [-210, 120]) { K.line([[x, 0], [x, -120]], 22, "#3b3560"); K.line([[x - 10, -100], [x - 34, -270]], 18, "#3b3560"); } for (let i = 0; i < 3; i++) block(-300, -262 + i * 46, 480, 36, 12, "#e0896a", "#8f4550", 8, { n: 300 }); block(-280, -132, 500, 40, 14, "#f0a07c", "#8f4550", 10, { n: 300 });
-    }))] : []),
-    L(1.05, t => { if (K.ctx.dry) return; for (let i = 0; i < 46; i++) { const u = i / 45 * 2 - 1, x = u * hw * 1.4, near = Math.abs(u) > 0.5 ? 1 : 0.35, h = (40 + 34 * Math.sin(i * 2.9)) * near + 10, sway = 10 * Math.sin(t * 1.1 + i * 0.5), y = top + (o.wide ? 190 : 330); fill(() => { K.ctx.beginPath(); K.ctx.moveTo(x - 15, y + 40); K.ctx.quadraticCurveTo(x - 4, y - h * 1.2, x + sway, y - h * 2.4); K.ctx.quadraticCurveTo(x + 10, y - h, x + 15, y + 40); K.ctx.closePath(); }, i % 2 ? c.tree[0] : c.tree[1]); } }),
-    S(1.0, (w, h) => fill(P.ground(range(9, i => [(i / 4 - 1) * w, top + (o.wide ? 210 : 350) + 14 * Math.sin(i * 2.1)]), h), c.near)),
-    floaters(o, 26, [c.light, "#ffffff"], 1.2, o.seed), L(0.62, t => { const q = leafSprite("park", c.tree[1], c.near); for (let i = 0; i < 4; i++) { K.ctx.save(); K.ctx.translate(s * hw * 1.28, -hh * 1.12); K.ctx.rotate(s * (2.2 + i * 0.4 + 0.05 * Math.sin(t * 0.8 + i))); P.stamp(q, 0, -330, 1.8); K.ctx.restore(); } }),
-  ], door: null, tone: mix(c.near, "#020812", 0.3) };
-};
-
 /* ---------- 19. a plain shelf where a medicine stands. Everything here is completely still, and only the camera moves */
 W.shelf = o => {
   const c = pick(o, { wall: ["#0d4357", "#4796a0"], shelf: ["#d9a473", "#8f5a48"], frame: ["#f2e3c9", "#a08c74"], a: ["#e07a73", "#8c3a4c"], b: ["#f0c46c", "#9c7030"], light: "#fff0c4", leaf: ["#6fb883", "#23605a"] }, { wall: ["#2a2360", "#7f72bd"], shelf: ["#e8b59a", "#8f5868"], frame: ["#fff0e6", "#a894a8"], a: ["#4fb3a5", "#1f5f6b"], b: ["#f0978a", "#944055"], light: "#ffe3cf", leaf: ["#7fc9a8", "#2d6a6e"] });
@@ -153,5 +131,5 @@ W.shelf = o => {
   ], door: null, tone: mix(c.wall[0], "#020812", 0.3) };
 };
 
-K.TREE = tree; K.HILLS = hills; K.LEAF = leafSprite;
+K.HILLS = hills; K.LEAF = leafSprite;
 })();

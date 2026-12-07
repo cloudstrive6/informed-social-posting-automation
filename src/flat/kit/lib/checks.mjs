@@ -34,7 +34,7 @@ export const CHECKS = {
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
   "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "in-frame": "the subject is never cut off by the frame",
-  "transitions": "one transition grammar: one cell carries the next place in, or a crowd of cells covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
+  "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, or a crowd of cells covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
 const ACTS_ON = { number: ["value", -0.2, 0.5], signal: ["bind", -0.1, 0.8], wave: ["word", -0.1, 1] };
@@ -57,7 +57,7 @@ export class DrawChecks {
     const { visits, joins } = this.info, count = new Map();
     visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
-    for (const j of joins) if (j.kind !== (j.hold ? "cells" : "cell-carries")) this.bad("transitions", `a ${j.kind} change: every change carries the next place in on one cell, or covers a change of limits with cells`, Math.round(j.t0 * 60));   // one transition grammar
+    for (const j of joins) if (j.kind !== (j.hold ? "cells" : "carry")) this.bad("transitions", `a ${j.kind} change: every change is carried by the outgoing shot's own subject, or covers a change of limits with cells`, Math.round(j.t0 * 60));   // one transition grammar
   }
   frame(i, rec) {
     const { plan, wide } = this, W = plan.W, H = plan.H, by = k => rec.filter(r => r.k === k), bad = (id, msg) => this.bad(id, msg, i), t = i / 60; this.seen++; this.screen.frame(i, rec);

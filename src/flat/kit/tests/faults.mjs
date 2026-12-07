@@ -63,7 +63,7 @@ if (runs("catalogue")) {
   broken("a field has no example", /fields.backdrop: no example/, c => { delete c.fields.backdrop.example; }); broken("a field's example isn't the tested one", /isn't from the tested/, c => { c.fields.backdrop.example = "planets"; });
   broken("the whole example is wrong", /example: shot c/, c => { c.example.shots.shots[2].props.items[0] = "words nobody says"; }); broken("a part's example is wrong", /parts.look: its example fails/, c => { c.parts.look.example.props.text = "words nobody says"; });
   broken("a part has no example", /parts.number: no example/, c => { delete c.parts.number.example; }); broken("a prop type isn't explained", /propTypes: highlight/, c => { delete c.propTypes.highlight; });
-  broken("a world doesn't say what it's good for", /worlds.park/, c => { delete c.worldGuide.park["good-for"]; }); broken("one name is in two lists", /count isn't clear/, c => { c.worldGuide.stomach = c.worldGuide.park; });
+  broken("a world doesn't say what it's good for", /worlds.space/, c => { delete c.worldGuide.space["good-for"]; }); broken("one name is in two lists", /count isn't clear/, c => { c.worldGuide.stomach = c.worldGuide.space; });
   broken("features lists something that isn't there", /features/, c => { c.features.push("lighting"); }); broken("cameras isn't a list of names", /lists of names/, c => { c.cameras = c.cameraGuide; });
   broken("foreshadow as a string", /foreshadow must be true or false/, c => { c.parts.look.foreshadow = "true"; }); broken("a part with no foreshadow value", /foreshadow must be true or false/, c => { delete c.parts.chart.foreshadow; });
   broken("a camera move that isn't in cameras", /camera values must come from cameras/, c => { c.parts.look.props.camera.values.push("zoom"); }); broken("a world that isn't in worlds", /world values must come from worlds/, c => { c.parts.look.props.world.values.push("moon"); });
@@ -87,19 +87,19 @@ choice("text that isn't in the script", /isn't in the scene/, f => { P(f, 1).tex
 choice("a number that isn't in the script", /isn't in the scene/, f => { P(f, 2).value = "about ninety percent"; });
 choice("a number without its 'about'", /in front of the number/, f => { P(f, 2).value = "forty-two percent"; });
 choice("a phrase that loses its 'not'", /leaves out a "not"/, f => { P(f, 0).text = "a sign of danger"; delete P(f, 0).highlight; }, one("This is not a sign of danger on its own for most people.", "look", { world: "consult", text: "This is not a sign" }));
-choice("words spoken after the shot ends", /spoken after this shot/, f => { f.shots.shots.splice(2, 0, { id: "late", scene: "g2", at: 6, part: "look", props: { world: "park" } }); P(f, 1).text = "write down what you notice"; });
+choice("words spoken after the shot ends", /spoken after this shot/, f => { f.shots.shots.splice(2, 0, { id: "late", scene: "g2", at: 6, part: "look", props: { world: "space" } }); P(f, 1).text = "write down what you notice"; });
 choice("a subject that isn't listed", /not an allowed choice/, f => { P(f, 1).subject = "syringe"; });
 choice("a subject the scene never mentions", /never mentions/, f => { P(f, 0).subject = "lungs"; });
 choice("a clock dial in a scene about weight", /could mislead/, f => { P(f, 0).subject = "clock"; }, one("Your weight can change from morning to night, and that is normal at any time.", "look", { world: "desk", subject: "notebook" }));
 choice("an unknown backdrop", /unknown backdrop/, f => { f.shots.backdrop = "stars"; });
 choice("a backdrop off the topic", /doesn't fit/, f => { f.shots.backdrop = "fat-cells"; });
 choice("a shot that's too short", /lasts/, f => { f.shots.shots.splice(1, 0, { id: "q", scene: "g1", at: 1, part: "look", props: { world: "consult" } }); });
-choice("a chapter in a Short", /isn't allowed in 9:16/, f => { Object.assign(shot(f, 1), { part: "chapter", props: { world: "park", title: "write down what you notice" } }); });
+choice("a chapter in a Short", /isn't allowed in 9:16/, f => { Object.assign(shot(f, 1), { part: "chapter", props: { world: "space", title: "write down what you notice" } }); });
 choice("a Short in 16:9", /can't use/, f => { f.shots.format = "16:9"; });
 choice("a first shot that isn't at the start", /first word/, f => { shot(f, 0).at = 2; });
 choice("a scene that shares a shot but has other limits", /no shot starts/, f => { f.shots.shots.splice(2, 1); });
 choice("shots out of order", /out of order/, f => { [f.shots.shots[1], f.shots.shots[2]] = [f.shots.shots[2], f.shots.shots[1]]; });
-choice("an advice scene without the advice part", /advice scenes need the advice part/, f => { Object.assign(shot(f, 4), { part: "look", props: { world: "park" } }); });
+choice("an advice scene without the advice part", /advice scenes need the advice part/, f => { Object.assign(shot(f, 4), { part: "look", props: { world: "space" } }); });
 choice("part of the advice line", /whole sentence/, f => { P(f, 4).text = "so ask your prescriber"; });
 
 /* places: any listed place may be used for any topic. Only the medical rules and the variety rules limit them */
@@ -109,11 +109,11 @@ choice("a body part the scene never names", /shows one part of the body/, f => {
 choice("nerves for a worry", /shows one part of the body/, f => { P(f, 0).world = "nerves"; }, one("Feeling worried about this is very common, and you can ask about it.", "look", { world: "bedroom" }));
 choice("a place that can't hold its subject", /can't hold/, f => { P(f, 1).world = "kitchen"; });
 choice("a place that needs a subject", /needs a subject/, f => { delete P(f, 1).subject; });
-choice("a place filling over a third of the video", /becoming a fixed background/, f => { for (const i of [0, 1, 5, 6, 8, 9]) Object.assign(shot(f, i), { part: "look", props: { world: "park" } }); });
+choice("a place filling over a third of the video", /becoming a fixed background/, f => { for (const i of [0, 1, 5, 6, 8, 9]) Object.assign(shot(f, i), { part: "look", props: { world: "space" } }); });
 choice("four shots in a row in one place", /four shots in a row/, f => { for (const i of [5, 6, 7, 8]) Object.assign(shot(f, i), { part: "look", props: { world: "path" } }); });
-choice("too few places", /different worlds/, f => { f.shots.shots.forEach((s, i) => Object.assign(s, { part: "look", props: { world: ["park", "path", "bedroom"][i % 3] } })); });
-choice("words on most 'look' shots", /more than half of the 'look' shots/, f => { f.shots.shots.forEach((s, i) => { if (i !== 4 && i !== 2) Object.assign(s, { part: "look", props: { world: ["park", "path", "bedroom", "landmark"][i % 4], text: f.script.scenes[i].text.split(" ").slice(0, 4).join(" ") } }); }); });
-if (runs("sharing: scenery")) for (const w of ["park", "path", "landmark", "bedroom"]) { const p = plan(one("Your kidneys help keep your fluids in balance every single day, all year.", "look", { world: w, text: "keep your fluids in balance" })()); result(!!p.plan, `sharing: scenery such as '${w}' may be used for any topic`, p.problems.slice(0, 2).join("; ")); }
+choice("too few places", /different worlds/, f => { f.shots.shots.forEach((s, i) => Object.assign(s, { part: "look", props: { world: ["space", "path", "bedroom"][i % 3] } })); });
+choice("words on most 'look' shots", /more than half of the 'look' shots/, f => { f.shots.shots.forEach((s, i) => { if (i !== 4 && i !== 2) Object.assign(s, { part: "look", props: { world: ["space", "path", "bedroom", "landmark"][i % 4], text: f.script.scenes[i].text.split(" ").slice(0, 4).join(" ") } }); }); });
+if (runs("sharing: scenery")) for (const w of ["space", "path", "landmark", "bedroom"]) { const p = plan(one("Your kidneys help keep your fluids in balance every single day, all year.", "look", { world: w, text: "keep your fluids in balance" })()); result(!!p.plan, `sharing: scenery such as '${w}' may be used for any topic`, p.problems.slice(0, 2).join("; ")); }
 if (runs("habit")) {
   const p = plan(example()).plan, me = habit(p), other = { id: "other", first: "kitchen", main: "kitchen", worlds: ["kitchen", "desk"] }, says = (list, re) => habitProblems(p, list).some(x => re.test(x));
   result(!habitProblems(p, []).length && !habitProblems(p, [other, other, other]).length && !habitProblems(p, [{ ...other, first: me.first }]).length, "habit: a different video passes");
@@ -143,11 +143,11 @@ choice("the urgent-help part in a warning scene", /urgent-help doesn't suit a sc
 choice("the advice part in a scene with care none", /advice doesn't suit a scene whose care is none/, f => { f.script.scenes[4].care = "none"; }, careful);
 choice("a food part in a warning scene", /items doesn't suit a scene whose care is warning/, f => { f.script.scenes[1].care = "warning"; }, careful);
 for (const [i, care, need] of [[2, "warning", "warning"], [3, "urgent", "urgent-help"]]) {
-  choice(`a ${care} scene without its own part`, new RegExp(`${care} scenes need the ${need} part`), f => { Object.assign(shot(f, i), { part: "look", props: { world: "park" } }); }, careful);
+  choice(`a ${care} scene without its own part`, new RegExp(`${care} scenes need the ${need} part`), f => { Object.assign(shot(f, i), { part: "look", props: { world: "space" } }); }, careful);
   choice(`a ${care} scene split into two shots`, /needs exactly one shot/, f => { f.shots.shots.splice(i + 1, 0, { id: "x", scene: f.script.scenes[i].id, at: 8, part: "look", props: { world: "consult" } }); }, careful);
   choice(`a ${care} scene whose own part starts late`, /starting at word 0|must start at its first word/, f => { shot(f, i).at = 3; }, careful);
 }
-choice("another part's words in a breathing scene", /only its own part can have words/, f => { P(f, 1).text = "let your shoulders drop"; }, () => build("short", { lines: [FILL[0], L("Sit down somewhere quiet and let your shoulders drop as you rest.", "look", { world: "park" }, { care: "breathing" }), ...FILL.slice(1)] }));
+choice("another part's words in a breathing scene", /only its own part can have words/, f => { P(f, 1).text = "let your shoulders drop"; }, () => build("short", { lines: [FILL[0], L("Sit down somewhere quiet and let your shoulders drop as you rest.", "look", { world: "space" }, { care: "breathing" }), ...FILL.slice(1)] }));
 choice("urgent help as the first shot", /first shot can't be urgent-help/, () => {}, () => build("short", { lines: [...lineFor("urgent-help"), ...FILL] }));
 choice("an urgent scene that shares the shot before it", /its care differs|needs exactly one shot/, f => { f.shots.shots.splice(3, 1); }, careful);
 choice("a scene with care none that stays on an urgent shot", /its care differs/, f => { f.script.scenes[4].care = "none"; f.shots.shots.splice(4, 1); }, careful);
@@ -197,9 +197,9 @@ choice("the wrong frame rate", /60/, f => { f.timing.fps = 30; });
 choice("a bad script id", /bad id/, f => { f.script.id = "../x"; });
 choice("a shot that isn't an object", /not an object/, f => { f.shots.shots[1] = 5; });
 choice("one part three times in a row", /ask 3 times in a row/, f => { for (const i of [1, 2, 3]) Object.assign(shot(f, i), { part: "ask", props: { world: "consult", object: "talk", question: "x" } }); });
-choice("'look' four times in a row", /look 4 times in a row/, f => { for (const i of [0, 1, 2, 3]) Object.assign(shot(f, i), { part: "look", props: { world: ["park", "path"][i % 2] } }); });
+choice("'look' four times in a row", /look 4 times in a row/, f => { for (const i of [0, 1, 2, 3]) Object.assign(shot(f, i), { part: "look", props: { world: ["space", "path"][i % 2] } }); });
 if (runs("sharing")) {
-  const f = build("short", { lines: [...FILL, ...lineFor("advice"), L("Remember that.", "look", { world: "park" })], pad: false }), end = f.shots.shots.pop(), got = plan(f);
+  const f = build("short", { lines: [...FILL, ...lineFor("advice"), L("Remember that.", "look", { world: "space" })], pad: false }), end = f.shots.shots.pop(), got = plan(f);
   result(!!got.plan && got.plan.shots.length === f.shots.shots.length && got.plan.captions.at(-1).words.at(-1).w === "that.", "sharing: a short closing scene with care none can stay on the advice shot", JSON.stringify([end.id, got.problems]));
   const g = build("short", { lines: [L("This line talks about breathing, a warning and urgent signs, as words only.", "look", { world: "desk", subject: "book", text: "as words only" }), ...FILL] }), free = plan(g).problems; result(!free.length, "sharing: care is never guessed from the words", JSON.stringify(free));
 }
@@ -239,7 +239,7 @@ await draw("pop", "a picture that vanishes", ["look", A], wrap("subject", "if (a
 await draw("blink", "a label that shows for 6 frames", [A], after(`const u = (t - 3) * 60; if (u > 0 && u < 6) K.A(u < 1 || u > 5 ? 0.2 : 0.4, () => ${label(500, 1250, 40, '{ id: "blinker" }')})`));
 await draw("full-screen", "a place that fills only 80% of the frame", [A], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], share: a[0].share * 0.8 }; return real(...a);'));
 await draw("full-screen", "a place that isn't in the catalogue", [A], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], name: "planet" }; return real(...a);'));
-await draw("full-screen", "a shot drawn in another listed place", [A], wrap("log", 'if (a[0].k === "world" && a[0].name === "park") a[0] = { ...a[0], name: "bedroom" }; return real(...a);'));
+await draw("full-screen", "a shot drawn in another listed place", [A], wrap("log", 'if (a[0].k === "world" && a[0].name === "space") a[0] = { ...a[0], name: "bedroom" }; return real(...a);'));
 await draw("subject-size", "a tiny main subject", ["look", A], wrap("subject", 'if (a[5]?.id === "hero") a[4] *= 0.25; return real(...a);'));
 await draw("change", "nothing happens for 5 s", [A, "number", "items"], "K.hooks.time = t => (t > 5.2 && t < 10.2 ? 5.2 : t);");
 await draw("on-word", "a number that lights 1.2 s late", [A, "number"], act("number", "const f = r.state; r.state = t => f(t - 1.2)"));
@@ -278,7 +278,7 @@ await draw("medicine-still", "a form that wasn't chosen", [A, "medicine"], after
 await draw("equal-pair", "one side drawn larger", [A, "compare"], wrap("log", 'if (a[0].k === "pair" && a[0].i) a[0].r *= 1.1; return real(...a);'));
 await draw("correction", "a correction smaller than its claim", [A, "correction"], wrap("log", 'if (a[0].role === "correction") a[0] = { ...a[0], size: 20 }; return real(...a);'));
 await draw("chart", "a bar longer than its number", [A, "chart"], wrap("log", 'if (a[0].k === "bar" && a[0].id === "bar1") a[0] = { ...a[0], len: a[0].len * 1.2 }; return real(...a);'));
-const lungs = L("Your lungs move air in and out all day and all night long.", "look", { world: "organ-space", subject: "lungs", text: "Your lungs move air in and out" }), restful = L("Sit down somewhere quiet and let your shoulders drop as you rest for a while.", "look", { world: "park" }, { care: "breathing" });
+const lungs = L("Your lungs move air in and out all day and all night long.", "look", { world: "organ-space", subject: "lungs", text: "Your lungs move air in and out" }), restful = L("Sit down somewhere quiet and let your shoulders drop as you rest for a while.", "look", { world: "space" }, { care: "breathing" });
 await draw("no-rhythm", "lungs that swell and shrink", [A, lungs], wrap("subject", 'if (a[0] === "lungs") a[4] *= 1 + 0.04 * Math.sin(a[1] * 2); return real(...a);'));
 await draw("no-rhythm", "a camera that zooms in and out in a breathing scene", [A, restful], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], cam: [a[0].cam[0], a[0].cam[1], a[0].cam[2] + 0.03 * Math.sin(K.now * 2), 0] }; return real(...a);') + timed);
 await draw("in-frame", "a subject cut off by the edge", ["look", A], wrap("subject", 'if (a[5]?.id === "hero") a[2] -= 620; return real(...a);'));
@@ -300,7 +300,7 @@ if (runs("all-frames")) { caught.add("all-frames"); const p = plan(base()).plan,
 
 /* ---------- hits.json: none in care scenes, whatever the words say, and exactly one peak */
 if (runs("hits")) {
-  const quiet = L("Sit somewhere quiet and let your shoulders drop.", "look", { world: "park" }, { care: "breathing" }), wordy = L("Here breathing is only a word, and so is warning, so this keeps its sounds.", "look", { world: "desk", subject: "book", text: "Here breathing is only a word", also: "this keeps its sounds" });
+  const quiet = L("Sit somewhere quiet and let your shoulders drop.", "look", { world: "space" }, { care: "breathing" }), wordy = L("Here breathing is only a word, and so is warning, so this keeps its sounds.", "look", { world: "desk", subject: "book", text: "Here breathing is only a word", also: "this keeps its sounds" });
   const f = build("short", { lines: [A, ...lineFor("warning", "advice"), quiet, wordy, ...FILL.slice(1)] }), p = plan(f);
   if (!p.plan) result(false, "hits", p.problems.join("; ")); else {
     const { info, problems } = await dryRun(p.plan), hits = makeHits(p.plan, info), zones = careZones(p.plan.scenes), w = p.plan.scenes[4], peak = hits.find(h => h.kind === "peak");
@@ -324,7 +324,7 @@ choice("hook text of 7 words", /hook_text must be 1 to 6 words/, f => { f.script
 choice("a first title that isn't the hook text", /must be the script's hook_text/, f => { P(f, 0).title = "Why does a big meal"; }, fast);
 choice("a script field that isn't allowed", /script: unknown field/, f => { f.script.hook = "x"; }, fast);
 choice("a Short shot shorter than its Short minimum", /allowed 1.2 to 6/, f => { f.shots.shots.splice(f.shots.shots.indexOf(F(f, "g3")) + 1, 0, { id: "x", scene: "g3", at: 11, part: "look", props: { world: "path" } }); }, fast);
-choice("a long-video shot shorter than its minimum", /allowed 1.8 to 6/, f => { f.shots.shots.splice(1, 0, { id: "x", scene: "g1", at: 12, part: "look", props: { world: "park" } }); }, () => build("long", { lines: [L("Here is a long first line with many words in it for this test.", "look", { world: "desk", subject: "book", text: "a long first line" }), ...lineFor("notes", "items")] }));
+choice("a long-video shot shorter than its minimum", /allowed 1.8 to 6/, f => { f.shots.shots.splice(1, 0, { id: "x", scene: "g1", at: 12, part: "look", props: { world: "space" } }); }, () => build("long", { lines: [L("Here is a long first line with many words in it for this test.", "look", { world: "desk", subject: "book", text: "a long first line" }), ...lineFor("notes", "items")] }));
 if (runs("hook text")) {
   const p = plan(fast()).plan, q = plan(example()).plan, none = { ...example() }; none.script = { ...none.script }; delete none.script.hook_text; const r = plan(none).plan;
   result(p.shots[0].props.title.text === "So heavy in your stomach?" && p.hook && !p.notes.length, "hook text: the script's hook_text becomes the first shot's title", JSON.stringify(p.shots[0].props.title));
@@ -341,14 +341,14 @@ choice("a foreshadow of a later picture that has its own limits", /other limits 
 choice("a medicine named only in the limits", /only drawn when the spoken words name it/, f => { f.script.scenes[1].text = f.script.scenes[1].text.replace("Zepbound", "This medicine"); f.script.scenes[1].limits = ["Zepbound comes in a pen."]; f.timing = fakeTiming(f.script, 0.82); }, med);
 choice("a foreshadow shot that nothing later uses", /nothing later uses this/, f => { F(f, "g1b").props.world = "path"; }, fast);
 choice("a foreshadow shot that lasts too long", /allowed 0.6 to 1.2 for a foreshadow shot/, f => { F(f, "g1c").at = 8; }, fast);
-choice("four foreshadow shots", /more than 3 foreshadow shots/, f => { f.shots.shots.splice(1, 0, ...[1, 2].map(n => ({ id: `x${n}`, scene: "g1", at: n, part: "look", props: { world: "park", foreshadow: true } }))); }, fast);
+choice("four foreshadow shots", /more than 3 foreshadow shots/, f => { f.shots.shots.splice(1, 0, ...[1, 2].map(n => ({ id: `x${n}`, scene: "g1", at: n, part: "look", props: { world: "space", foreshadow: true } }))); }, fast);
 choice("a long scene that stays on the shot before", /each sentence starts a new shot/, f => { f.shots.shots = f.shots.shots.filter(s => s.scene !== "g3"); }, fast);
-choice("a last line without its own shot", /last line needs its own shot/, f => { const l = L("Notes help.", "look", { world: "park" }); f.script.scenes.push({ id: "g99", text: "Good notes help you remember the most important things.", care: "none" }); f.timing = fakeTiming(f.script, 1.1); }, () => build("short", { lines: [FILL[0], ...lineFor("look", "number"), FILL[3]], pad: false }));
+choice("a last line without its own shot", /last line needs its own shot/, f => { const l = L("Notes help.", "look", { world: "space" }); f.script.scenes.push({ id: "g99", text: "Good notes help you remember the most important things.", care: "none" }); f.timing = fakeTiming(f.script, 1.1); }, () => build("short", { lines: [FILL[0], ...lineFor("look", "number"), FILL[3]], pad: false }));
 choice("the same move twice in a row", /twice in a row/, f => { F(f, "g2").props.camera = "truck"; F(f, "g3").props.camera = "truck"; }, fast);
 choice("one move on too many shots", /may be on at most/, f => { f.shots.shots.forEach((s, i) => { s.props.camera = i % 2 ? "orbit" : "truck"; }); delete F(f, "g6").props.camera; }, () => build("long", { lines: [...lineFor("open", "look", "notes", "items", "compare", "source", "ask", "correction", "number", "chart")] }));
 choice("four wide shots in a row", /4 wide shots in a row/, f => { ["truck", "crane", "pedestal", "dolly-out"].forEach((m, i) => { shot(f, i + 1).props.camera = m; }); }, () => build("long", { lines: [...lineFor("open", "look", "notes", "items", "compare", "source", "ask")] }));
 choice("a move this part can't use", /isn't a move this part can use/, f => { F(f, "g2").props.camera = "static-locked"; }, fast);
-choice("a zoom in a breathing scene", /isn't allowed here/, f => { P(f, 1).camera = "dolly-in"; }, () => build("short", { lines: [FILL[0], L("Sit somewhere quiet and let your shoulders drop.", "look", { world: "park" }, { care: "breathing" }), ...FILL.slice(1)] }));
+choice("a zoom in a breathing scene", /isn't allowed here/, f => { P(f, 1).camera = "dolly-in"; }, () => build("short", { lines: [FILL[0], L("Sit somewhere quiet and let your shoulders drop.", "look", { world: "space" }, { care: "breathing" }), ...FILL.slice(1)] }));
 choice("a re-hook that isn't a scene", /rehook: it must be a scene id/, f => { f.shots.rehook = "g99"; }, fast);
 choice("a re-hook too early", /Choose a scene between 25% and 80%/, f => { f.shots.rehook = "g2"; }, fast);
 choice("a re-hook in the same world", /re-hook shot needs a different world/, f => { Object.assign(F(f, "d").props, { world: "desk", subject: "book", camera: "crane" }); }, example);
@@ -362,7 +362,7 @@ if (runs("habit: producer")) {
 await draw("change", "a Short with no useful change for 2.3 s", [A, "items", B, "notes"], "K.hooks.time = t => (t > 6 && t < 8.3 ? 6 : t);");
 await draw("camera", "a slow zoom", [A, "items", B, "notes"], wrap("log", 'if (a[0].k === "world" && K.now > 3 && K.now < 9) a[0] = { ...a[0], cam: [0, 0, 0.05 + 0.0002 * Math.round(K.now * 60), 0] }; return real(...a);') + timed);
 await draw("reward", "a small last picture", [A, "items", B], p => wrap("log", `if (K.cur === ${p.shots.length - 1}) { if (a[0].k === "focus") a[0] = { ...a[0], w: a[0].w * 0.3, h: a[0].h * 0.3 }; if (a[0].id === "hero" && a[0].hull) a[0] = { ...a[0], hull: a[0].hull.map(([x, y, r]) => [x, y, r * 0.3]) }; } return real(...a);`));
-await draw("look", "a world whose colours change when it comes back", [A, "items", L("A short walk is also a good time to rest your eyes.", "look", { world: "park" })], wrap("log", 'if (a[0].k === "world" && K.now > 9) a[0] = { ...a[0], mix: (a[0].mix + 1) % 3 }; return real(...a);') + timed);
+await draw("look", "a world whose colours change when it comes back", [A, "items", L("A short walk is also a good time to rest your eyes.", "look", { world: "space" })], wrap("log", 'if (a[0].k === "world" && K.now > 9) a[0] = { ...a[0], mix: (a[0].mix + 1) % 3 }; return real(...a);') + timed);
 await draw("look", "a caption in another style", [A, B], wrap("log", 'if (a[0].k === "cap") a[0] = { ...a[0], size: 46 }; return real(...a);'));
 await draw("frame0", "a hook title of more than 6 words", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) a[0] = { ...a[0], s: a[0].s + " and more words here" }; return real(...a);'));
 if (runs("hits: hook")) {

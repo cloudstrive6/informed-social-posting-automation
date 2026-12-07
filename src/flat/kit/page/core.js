@@ -3,7 +3,7 @@
  * Everything that matters to the checks (text, objects, lines, molecules, sets) is recorded with its real place and opacity. */
 (() => {
 const K = window.K = {};
-K.C = { blue: "#23b1dc", green: "#95ca5b", off: "#f2f1f0", hi: "#ffd83d", ink: "#0b2430", slate: "#36566b", slate2: "#4c7187",
+K.C = { blue: "#23b1dc", green: "#95ca5b", off: "#f2f1f0", hi: "#ffd83d", mark: "#23b1dc", ink: "#0b2430", slate: "#36566b", slate2: "#4c7187",
   mint: "#a9e2cf", coral: "#d9675f", coralD: "#a94640", deep: "#0a2c40", note: "#051a2a" };
 const TAU = K.TAU = Math.PI * 2;
 const clamp = K.clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -121,7 +121,9 @@ function sprite(str, size, color, w) {
   q = { c, tw, base }; SPR.set(id, q); return q;
 }
 /* y is the middle of the line. o: align, weight, id, role, bg (the box colour behind it), on (the object it is printed on), group, shadow */
-K.text = (str, x, y, size, color, o = {}) => {
+K.placeWords = 1;                                          // during a carried change, how much of the old place's own words still shows
+K.text = (str, x, y, size, color, o = {}) => { const go = () => (K.LOCK.on ? K.unlocked(() => textNow(str, x, y, size, color, o)) : textNow(str, x, y, size, color, o)); if (K.placeWords >= 1) return go(); let w = 0; K.A(K.placeWords, () => { w = go(); }); return w; };   // words keep their own colours
+const textNow = (str, x, y, size, color, o) => {
   if (!str) return 0;
   const w = o.weight || 700, q = sprite(str, size, color, w), k = size / q.base, tw = q.tw * k, cx = o.align === "left" ? x + tw / 2 : o.align === "right" ? x - tw / 2 : x;
   const b = K.box(cx - tw / 2, y - size * 0.42, tw, size * 0.84);
@@ -158,7 +160,8 @@ K.MOLS = {                                                 // atoms: [element, x
   oxygen: { atoms: [["O", -1.02, 0], ["O", 1.02, 0]], bonds: [[0, 1, 2]] },
 };
 const SIZE = { C: 1, O: 0.93, H: 0.62 };
-K.molecule = (type, x, y, r, ang = 0, o = {}) => {
+K.molecule = (type, x, y, r, ang = 0, o = {}) => K.unlocked(() => molecule(type, x, y, r, ang, o));   // atoms keep their own colours: gold is only for carbon
+const molecule = (type, x, y, r, ang, o) => {
   const M = K.MOLS[type], cs = Math.cos(ang), sn = Math.sin(ang), P = M.atoms.map(a => [x + (a[1] * cs - a[2] * sn) * r, y + (a[1] * sn + a[2] * cs) * r]);
   G(o.a ?? 1, () => {
     const s = sc();
