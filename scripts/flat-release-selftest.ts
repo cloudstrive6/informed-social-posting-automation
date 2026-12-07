@@ -1768,10 +1768,11 @@ try {
     const said: string[] = [], warn = console.warn;
     console.warn = (...a: unknown[]) => { said.push(a.join(" ")); };
     fault = r => (/retry-check/.test(r.url) ? new Response("busy", { status: 503 }) : undefined);
-    try { await http("https://graph.facebook.com/v23.0/retry-check?fields=x&access_token=SECRET-KEY-123", { retries: 1 }); }
+    // signed in with the fake key, so the fake answers 503 and the call is retried (a wrong key would get a 401)
+    try { await http("https://graph.facebook.com/v23.0/retry-check?fields=x&access_token=fake", { retries: 1 }); }
     finally { console.warn = warn; }
     assert.ok(said.some(s => /HTTP 503/.test(s)), "control: the retry was logged");
-    assert.ok(said.every(s => !/SECRET|access_token/.test(s)), said.join("\n"));
+    assert.ok(said.every(s => !/access_token|fields=|\?/.test(s)), said.join("\n"));
   });
   await test("with no time for Instagram's post, its label isn't read again for ever", async () => {
     const i = make("short", { slot: at(-0.5), posts: ["instagram:reel"] }); start([i]);
