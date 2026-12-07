@@ -201,8 +201,9 @@ class FakeGemini:
         y, usage = self.make(a["say"] if a else words), None
         if self.honour:
             most, made = body["generation_config"].get("max_output_tokens"), round(25 * len(y) / SR)
-            if most and made > most:
-                y, made = y[:int(most / 25 * SR)], most
+            if most and made > most:                                        # the real API stopped at 193 of 200
+                made = int(most * 193 / 200)
+                y = y[:int(made / 25 * SR)]
             usage = {"total_input_tokens": 40, "total_output_tokens": made}
         if self.ignore:
             usage = {"total_input_tokens": 40, "total_output_tokens": 16384}
@@ -617,6 +618,29 @@ class Sounds(Quiet):
             if after and not ok:
                 self.assertTrue(any("of sound after the last word" in p for p in r["problems"]), r["problems"])
 
+    def test_a_long_first_or_last_word_fails(self):
+        """S-new3: real Whisper may fold extra sound into the word next to it, instead of leaving a gap. A first or last
+        heard word longer than 0.8 s for each word it's spoken as fails the take."""
+        line = "We take a day for your plan. We sleep."
+        c = unit(line)
+        y = spoken(line, rate=.25)
+        on, off, *_ = sound.edges(y)
+        for first, last, ok in ((.7, .7, True), (1.0, .3, False), (.3, 1.0, False)):
+            words = layout(c["text"], on, off)
+            words[0] = (words[0][0], on, words[1][1] - .01) if first > .75 else words[0]
+            words[0] = (words[0][0], words[1][1] - first, words[1][1]) if first > .75 else words[0]
+            words[-1] = (words[-1][0], off - last, off) if last > .75 else words[-1]
+            r = voice.check_take(c, y, types.SimpleNamespace(hear=lambda y16: (c["text"], words)), REFS)
+            self.assertEqual(r["ok"], ok, (first, last, r["problems"]))
+            if first > .75:
+                self.assertTrue(any("first heard word lasts" in p for p in r["problems"]), r["problems"])
+            if last > .75:
+                self.assertTrue(any("last heard word lasts" in p for p in r["problems"]), r["problems"])
+        two = [(" 72", on, on + 1.4)] + layout("weeks now.", on + 1.4, off)      # "72" is spoken as two words, so 1.6 s is its limit
+        u = unit("72 weeks now.")
+        self.assertFalse(any("heard word lasts" in p for p in voice.check_take(u, y, types.SimpleNamespace(hear=lambda y16: ("72 weeks now.", two)), REFS)["problems"]))
+        self.assertEqual(voice.LONG_WORD, 0.8)
+
     def test_numbers_count_as_the_words_spoken(self):
         """S3. "We take 72 pills in 22 weeks." is 7 written words but 9 spoken ones: the limit and the pace use the larger."""
         u = unit("We take 72 pills in 22 weeks.")
@@ -853,6 +877,18 @@ class Times(Quiet):
         self.assertEqual(voice.snap_cuts([0.0, 1.0, 2.85], flat), [0.0, 1.0, 2.85])      # no pause near, so it stays
         far = voice.snap_cuts([0.0, .6, 2.85], y)
         self.assertEqual(far, [0.0, .6, 2.85])                              # the pause is more than 0.4 s away
+
+    def test_two_cuts_never_share_a_pause(self):
+        """The review's case: [0, 1.1, 1.9, 3.25] became [0, 1.35, 1.35, 3.25], a chunk with no sound at all."""
+        y = np.concatenate([quiet(.15), buzz(1.0), quiet(.4), buzz(1.4), quiet(.3)])
+        cuts = voice.snap_cuts([0.0, 1.1, 1.9, 3.25], y)
+        self.assertAlmostEqual(cuts[1], 1.35, delta=.02)
+        self.assertEqual((cuts[0], cuts[2], cuts[3]), (0.0, 1.9, 3.25))    # the second cut stays: the pause is taken
+        self.assertTrue(all(b - a > voice.MIN_PART for a, b in zip(cuts, cuts[1:])))
+        for c in ([0.0, 1.3, 1.4, 3.25], [0.0, 1.0, 1.42, 3.25], [0.0, 1.2, 1.5, 1.6, 3.25]):      # however close they start
+            got = voice.snap_cuts(c, y)
+            self.assertTrue(all(b > a for a, b in zip(got, got[1:])), (c, got))
+            self.assertEqual(len(set(round(x, 6) for x in got)), len(got), (c, got))
 
     def test_scenes_in_one_take_can_touch(self):
         """A Short is one take, so one scene can start right where the one before it ends. A start moved into the middle
@@ -1288,9 +1324,28 @@ class Job(Quiet):
         code = self.run_job_with(FakeGemini(make=lambda t: spoken(t, rate=1.0), honour=True))
         self.assertEqual((code, len(self.used.sent)), (3, 6))
         limit = gemini.output_limit(16)                                     # 15 written words, 16 spoken ("72" is two)
-        self.assertEqual(self.log.getvalue().count(f"cut off by the output limit ({limit} of {limit} tokens)"), 6)
+        self.assertEqual(self.log.getvalue().count(f"cut off by the output limit ({int(limit * 193 / 200)} of {limit} tokens)"), 6)
         self.assertEqual(heard, [])                                         # Whisper never had to judge them
         self.assertEqual(json.loads(self.used.requests[0].data)["generation_config"]["max_output_tokens"], limit)
+
+    def test_the_cut_off_line_is_95_percent_of_the_limit(self):
+        """A normal Short take uses 825 to 900 of its 1,535 tokens. The real API stopped at 193 of 200 (96.5%)."""
+        limit = gemini.output_limit(16)
+        for used, cut in ((int(.94 * limit), False), (int(.95 * limit) + 1, True), (int(limit * 193 / 200), True), (limit, True)):
+            answers = [reply(wav24(spoken(" ".join(self.SCENES))), {"total_input_tokens": 40, "total_output_tokens": used})] * 3
+            self.assertEqual(self.run_job(answers=answers, hears=None if not cut else ["unused"] * 6), 0 if not cut else 3, used)
+            self.assertEqual("cut off by the output limit" in self.log.getvalue(), cut, used)
+            self.log.truncate(0)
+            self.log.seek(0)
+        self.assertEqual(voice.CUT_SHARE, 0.95)
+
+    def test_a_one_word_scene(self):
+        """Two cuts must never share one pause: that would give a chunk no sound, and blame a good take."""
+        WORDS.add("why")
+        self.assertEqual(self.run_job(scenes=["We take a day for your plan.", "Why?", "Now Foundayo helps in 72 weeks."]), 0, self.log.getvalue())
+        t = json.loads((self.dir / "t.json").read_text(encoding="utf-8"))
+        self.assertEqual([w["w"] for w in t["scenes"][1]["words"]], ["Why?"])
+        self.assertNotIn("fails in the finished sound", self.log.getvalue())
 
     def test_a_take_inside_its_output_limit_is_judged_as_usual(self):
         self.assertEqual(self.run_job_with(FakeGemini(honour=True)), 0, self.log.getvalue())

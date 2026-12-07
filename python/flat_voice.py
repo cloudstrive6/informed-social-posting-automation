@@ -46,7 +46,9 @@ TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 1}, {"short": 2, "long": 2, "sm
 SPEED = (185, 235)                                # words a minute while speaking, as written in the script
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
 QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
-CUT_MARGIN = 5                                    # a take this close to its max_output_tokens was cut off by the limit
+CUT_SHARE = 0.95                                  # a take that used this much of its max_output_tokens was cut off by it.
+                                                  # The real API stopped at 193 of 200; normal Short takes use 825 to 900 of 1,535
+LONG_WORD = 0.8                                   # seconds for each spoken word, the most the first or last heard word may last
 JOIN_ST, JOIN_WPM, JOIN_DB = 3.0, 20, 2.0         # the most two neighbouring takes of a long video may differ
 UNIT = (120, 200)                                 # the words in one take of a long video, in whole scenes
 PAUSE_MIN, HISS_MIN = 0.04, -27.0                 # seconds of real silence; dB of a first F, S, SH or TH against its vowel
@@ -181,6 +183,9 @@ def check_take(unit, y, ears, refs):
         bad.append(f"{words[0][1] - on:.1f} s of sound before the first word")
     if words and off - words[-1][2] > QUIET_END:
         bad.append(f"{off - words[-1][2]:.1f} s of sound after the last word")
+    for where, w in (("first", words[:1]), ("last", words[-1:])):      # Whisper may fold extra sound into the word next to it
+        if w and w[0][2] - w[0][1] > LONG_WORD * max(1, len(text.norm(text.heard_text(w[0][0])))):
+            bad.append(f"the {where} heard word lasts {w[0][2] - w[0][1]:.1f} s")
     if tail > -30:
         bad.append(f"cut off at the end ({tail:.0f} dB)")
     if head > -20:
@@ -303,7 +308,7 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     y = sound.read_wav(wav)
                 except ValueError:
                     y = None
-                if most and used is not None and used >= most - CUT_MARGIN:      # the limit ended it, whatever Whisper hears
+                if most and used is not None and used >= CUT_SHARE * most:      # the limit ended it, whatever Whisper hears
                     res[name] = {"unit": n, "ok": False, "problems": [f"cut off by the output limit ({used} of {most} tokens)"], "warnings": []}
                 elif y is None:
                     res[name] = {"unit": n, "ok": False, "problems": ["the sound can't be used"], "warnings": []}
@@ -372,15 +377,19 @@ def word_times(script, chunks, cuts, y, heard):
             "scenes": [{k: s[k] for k in ("id", "start", "end", "words")} for s in scenes]}
 
 
+MIN_PART = 0.1                                    # seconds that a moved cut must leave on each side
+
+
 def snap_cuts(cuts, y, near=0.4):
     """Moves each cut between two chunks into the middle of the longest real pause near it. Whisper's word times can end a
     word a little early, and a cut inside a word's tail gives the next chunk a scrap of sound and then a pause. Where there's
     no real pause near (under music, say), the cut stays where it was."""
     gaps = [g for g in sound.silences(y) if g[1] - g[0] >= timing.GAP]
     out = [cuts[0]]
-    for c, nxt in zip(cuts[1:-1], cuts[2:]):
-        near_gaps = [g for g in gaps if g[1] > max(out[-1], c - near) and g[0] < min(nxt, c + near)]
-        out.append((lambda g: (g[0] + g[1]) / 2)(max(near_gaps, key=lambda g: g[1] - g[0])) if near_gaps else c)
+    for c, nxt in zip(cuts[1:-1], cuts[2:]):        # a pause's middle must lie between the cut before and the one after,
+        mid = lambda g: (g[0] + g[1]) / 2           # with 0.1 s to spare, so two cuts can never share a pause
+        near_gaps = [g for g in gaps if abs(mid(g) - c) <= near and out[-1] + MIN_PART < mid(g) < nxt - MIN_PART]
+        out.append(mid(max(near_gaps, key=lambda g: g[1] - g[0])) if near_gaps else c)
     return out + [cuts[-1]]
 
 
