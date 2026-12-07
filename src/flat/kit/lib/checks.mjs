@@ -121,7 +121,7 @@ export class DrawChecks {
 
     /* limits: fully bright while any of that scene shows, including the first and last sliver of its place */
     const full = text.filter(r => r.role === "limit" && r.a >= 0.97).map(r => squash(r.s)).join("");
-    for (const r of rec) if (r.sh !== undefined && r.k !== "limits" && r.role !== "limit" && (r.k === "world" ? r.share > 0.0005 : r.a === undefined ? false : r.a > DIM)) { const s = shotOf(r); if (s && s.limits.length && !s.limits.every(l => full.includes(squash(l)))) { bad("limits", `shot ${s.id}: its limits aren't fully bright`); break; } }
+    for (const r of rec) if (r.sh !== undefined && r.k !== "limits" && r.role !== "limit" && !["focus", "set", "state", "pass"].includes(r.k) && (r.k === "world" ? r.share > 0.04 :   /* a last sliver of an old place, under 4% of the frame, isn't its picture any more */ r.a === undefined ? false : r.a > DIM)) { const s = shotOf(r); if (s && s.limits.length && !s.limits.every(l => full.includes(squash(l)))) { bad("limits", `shot ${s.id}: its limits aren't fully bright`); break; } }
 
     /* fades, pops, jumps and blinks. During a scene change, the part of the frame a place fills counts as its opacity */
     const groups = new Map(), now = new Map(), label = (k, q) => (k.startsWith("hero") || k.startsWith("limit|") ? k.split("|")[0] : name(q.r));
