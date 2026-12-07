@@ -868,7 +868,7 @@ class Times(Quiet):
         self.assertLess(times[-1][1], .8)
 
     def test_a_breath_in_a_pause_is_part_of_the_pause(self):
-        """Smoke run 3's fault, on three real takes of the smoke line: after "Here's how." came 0.245 s of quiet, a breath
+        """Smoke run 3's fault, on three real takes of the first smoke line: after "Here's how." came 0.245 s of quiet, a breath
         24 dB under the speech, 95 ms of quiet, then "Body". Whisper put the breath in "Body" (0.84 to 1.32 s here), so the
         95 ms was given to "Body fat", and "fat" would have started where "Body" does: 0.22 s from Whisper, over the 0.20 s
         limit, and the job stopped. The breath has no voice in it, so the two gaps are one pause after "how."."""
@@ -1700,9 +1700,12 @@ class Smoke(Quiet):
         self.assertEqual(len(self.fake.sent), 3)
 
     def test_the_smoke_line_is_like_a_script(self):
-        """At least 25 words, from the approved Short's own opening, with only approved names, read safely."""
-        self.assertGreaterEqual(len(voice.SMOKE.split()), 25)
-        self.assertEqual(text.chunks([voice.SMOKE])[0]["words"][:2], ["On", "tirzepatide,"])
+        """At least 25 words, the approved Short's opening sentences, with only approved names, read safely. No name in
+        the words the opening check needs heard exactly: "On tirzepatide" was misheard at the start in 8 of 9 takes."""
+        self.assertEqual(len(voice.SMOKE.split()), 26)
+        words = text.chunks([voice.SMOKE])[0]["words"]
+        self.assertEqual(words[:7], ["Where", "does", "lost", "fat", "go", "on", "tirzepatide?"])
+        self.assertFalse(any(w in text.KNOWN for w in text.norm(" ".join(words[:voice.OPENING + 1]))))
         names = {w for w in text.norm(voice.SMOKE) if w in text.KNOWN}
         self.assertTrue(names and names <= {n.lower() for n in text.APPROVED})
         for argv in (["--smoke"], ["--smoke", "--work", "w", "--script", "s"], ["--smoke", "--work", "w", "--out", "o"]):
