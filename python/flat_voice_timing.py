@@ -1,0 +1,207 @@
+"""Flat space voice: word times for the script's own words, from the finished sound.
+
+Whisper's words are matched to the script letter by letter, so a name it splits ("found day-o"), a number it joins
+("15-21%"), a missing word or a wrong guess can't move the words around it. Its times are then corrected with the real
+silences: Whisper often ends words early, and shows pauses that aren't there."""
+import difflib
+import re
+
+import flat_voice_sound as sound
+import flat_voice_text as text
+
+GAP = 0.075                       # a quiet gap of 80 ms is a real pause (less one 5 ms measuring step); shorter ones are usually part of a word
+GAP_MARK = 0.06                   # a shorter one only counts after a punctuation mark, where Whisper hears a gap too
+BURST = 0.06                      # a sound this short between two real gaps is the end of a word, not a word
+LONG_GAP = 0.25                   # one this long must lie between two words
+NEAR, NEAR_MARK = 0.20, 0.35      # how far Whisper's word edge may be from a real gap (and after a punctuation mark)
+MOVE = 0.20                       # a word with no punctuation before it can't move further than this
+SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
+SPEECH = 35                       # dB under the loud speech that still counts as speech, in word times and in check()
+TOUCH = 0.12                      # two scenes this close are one run of speech, with no quiet needed between them
+EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
+
+
+class TimingProblem(ValueError):
+    pass
+
+
+def join_parts(heard):
+    """Whisper splits some words ("weight", "-related", "%"). A part with no space before it belongs to the word before."""
+    out = []
+    for w, a, b in heard:
+        if out and not w[:1].isspace():
+            out[-1] = (out[-1][0] + w, out[-1][1], b)
+        elif w.strip():
+            out.append((w, a, b))
+    return out
+
+
+def align(said, heard):
+    """said: the reading of each script word. heard: [(word, start, end)]. Returns [(start, end, share of letters matched)]."""
+    heard = join_parts(heard)
+    if not heard:
+        raise TimingProblem("no words heard")
+    reading = text.read(" ".join(re.sub(r"\s", "", w) for w, _, _ in heard), strict=False)
+    got, times = "", []
+    for (_, r), (_, a, b) in zip(reading, heard, strict=True):
+        ls = text.letters(r)
+        got += ls
+        times += [(a + (b - a) * k / len(ls), a + (b - a) * (k + 1) / len(ls)) for k in range(len(ls))]
+    parts = [text.letters(r) for r in said]
+    if not all(parts):
+        raise TimingProblem("a script word with no letters")
+    want = "".join(parts)
+    at = [None] * len(want)
+    for i, j, n in difflib.SequenceMatcher(None, want, got, autojunk=False).get_matching_blocks():
+        at[i:i + n] = times[j:j + n]
+    if not any(at):
+        raise TimingProblem("no words matched")
+    matched, k = [t is not None for t in at], 0
+    while k < len(at):                              # letters with no match share the time between their neighbours
+        if at[k] is None:
+            e = next((m for m in range(k, len(at)) if at[m] is not None), len(at))
+            left = at[k - 1][1] if k else heard[0][1]
+            right = max(left, at[e][0] if e < len(at) else heard[-1][2])
+            for m in range(k, e):
+                at[m] = (left + (right - left) * (m - k) / (e - k), left + (right - left) * (m - k + 1) / (e - k))
+            k = e
+        k += 1
+    out, k = [], 0
+    for p in parts:
+        out.append((at[k][0], at[k + len(p) - 1][1], sum(matched[k:k + len(p)]) / len(p)))
+        k += len(p)
+    return out
+
+
+def chunk_cuts(chunks, heard, seconds):
+    """Where to cut a whole soundtrack so each part holds one chunk. The parts cover all of it, from 0 to `seconds`.
+    The words are matched in order, with the fewest changes, so a phrase the script repeats can't be mistaken for an
+    earlier or later one. Each cut is at the longest pause between the last matched word of a chunk and the first of the next."""
+    heard = join_parts(heard)
+    got = []
+    for (_, r), (_, a, b) in zip(text.read(" ".join(re.sub(r"\s", "", w) for w, _, _ in heard), strict=False), heard, strict=True):
+        ws = text.norm(r)
+        got += [(w, a + (b - a) * k / len(ws), a + (b - a) * (k + 1) / len(ws)) for k, w in enumerate(ws)]
+    want = [(w, c["n"]) for c in chunks for w in text.norm(c["text"])]
+    if not got:
+        raise TimingProblem("no words heard")
+    n, m = len(want), len(got)
+    words, back, row = [g[0] for g in got], [], list(range(m + 1))
+    for i in range(1, n + 1):                       # the fewest changes; `back` remembers each step: 0 both, 1 script only, 2 heard only
+        w, steps, new = want[i - 1][0], bytearray(m + 1), [i] + [0] * m
+        steps[0] = 1
+        for j in range(1, m + 1):
+            both, script, sound_ = row[j - 1] + (w != words[j - 1]), row[j] + 1, new[j - 1] + 1
+            best = min(both, script, sound_)
+            new[j], steps[j] = best, 0 if best == both else 1 if best == script else 2
+        back.append(steps)
+        row = new
+    first, last, i, j = {}, {}, n, m
+    while i and j:
+        step = back[i - 1][j]
+        if step == 0:
+            if want[i - 1][0] == words[j - 1]:
+                first[want[i - 1][1]] = j - 1
+                last.setdefault(want[i - 1][1], j - 1)
+            i, j = i - 1, j - 1
+        elif step == 1:
+            i -= 1
+        else:
+            j -= 1
+    cuts = [0.0]
+    for a, b in zip(chunks, chunks[1:]):
+        if a["n"] not in last or b["n"] not in first:
+            raise TimingProblem("a whole chunk couldn't be found")
+        k = max(range(last[a["n"]], first[b["n"]]), key=lambda x: got[x + 1][1] - got[x][2])
+        cuts.append((got[k][2] + got[k + 1][1]) / 2)
+    return cuts + [seconds]
+
+
+def correct(words, rough, gaps, first, last):
+    """Word edges inside one chunk. `gaps` are the real silences; `first` and `last` are where its sound starts and ends."""
+    n, joined = len(words), []
+    for a, b in gaps:
+        if joined and a - joined[-1][1] < BURST and min(b - a, joined[-1][1] - joined[-1][0]) > GAP - 1e-6:
+            joined[-1] = (joined[-1][0], b)
+        else:
+            joined.append((a, b))
+    after = {}                                      # the real gap after each word, if there is one
+    for a, b in sorted((g for g in joined if g[0] > first and g[1] < last and g[1] - g[0] > GAP_MARK - 1e-6), key=lambda g: g[0] - g[1]):
+        best = None
+        for i in range(n - 1):
+            mark = bool(re.search(r"[.,:;?!][\"')]*$", words[i]))
+            lo, hi = sorted((rough[i][1], rough[i + 1][0]))
+            away = max(0.0, a - hi, lo - b)
+            in_order = all(g[1] <= a if j < i else g[0] >= b for j, g in after.items())
+            if i not in after and in_order and away <= (NEAR_MARK if mark else NEAR) and (b - a > GAP - 1e-6 or (mark and away < 0.02)):
+                best = min(best or (9, 0), (away - NEAR * mark, i))      # a pause belongs to a nearby mark first
+        if best:
+            after[best[1]] = (a, b)
+        elif b - a >= LONG_GAP:
+            raise TimingProblem("a long pause that isn't between two words")
+    cuts = [(first, first)] + [after.get(i) or (rough[i + 1][0] + EARLY,) * 2 for i in range(n - 1)] + [(last, last)]
+    real = [0] + [i + 1 for i in sorted(after)] + [n]
+    for a, b in zip(real, real[1:]):                # between two real edges, keep the estimates in order and inside
+        lo, hi = cuts[a][1], cuts[b][0]
+        if hi - lo < SHORTEST * (b - a):
+            raise TimingProblem("words don't fit between two real pauses")
+        for i in range(a + 1, b):
+            before = cuts[i - 1][1] if i - 1 > a else lo
+            t = min(max(cuts[i][0], before + SHORTEST), hi - SHORTEST * (b - i))
+            cuts[i] = (t, t)
+    for i in range(1, n):
+        if not re.search(r"[.,:;?!][\"')]*$", words[i - 1]) and abs(cuts[i][1] - rough[i][0] - EARLY) > MOVE:
+            raise TimingProblem("a pause moved a word too far")
+    return [(cuts[i][1], cuts[i + 1][0]) for i in range(n)]
+
+
+def chunk_times(chunk, heard, y, start, stop):
+    """Times for one chunk's words in the finished sound, where the chunk lies between `start` and `stop` seconds.
+    Returns (times, rough times)."""
+    piece = y[int(start * sound.SR):int(stop * sound.SR)]
+    on, off, _, _ = sound.edges(piece, SPEECH, sound.loudest(y))      # check()'s rule, so a breath can't stretch a word into a pause
+    rough = align(chunk["said"], [w for w in heard if start - 0.1 <= (w[1] + w[2]) / 2 <= stop + 0.1])
+    weak = [r[2] < 0.5 for r in rough]
+    if any(a and b for a, b in zip(weak, weak[1:])) or sum(weak) > max(1, 0.1 * len(weak)):
+        raise TimingProblem("too many words couldn't be found in the sound")
+    out = correct(chunk["words"], rough, [(a + start, b + start) for a, b in sound.silences(piece)], start + on, start + off)
+    for (a, b), r in zip(out, chunk["said"]):
+        if not SHORTEST * 0.99 <= b - a <= LONGEST * max(1, len(r.split())):
+            raise TimingProblem("a word is too short or too long")
+    return out, rough
+
+
+def check(script, timing, samples, y=None):
+    """Proves timing.json against the script, the WAV's length and (when given) its sound. Returns a list of problems."""
+    bad, last = [], 0.0
+    frames = round(timing["duration"] * 60)
+    if timing["fps"] != 60 or abs(timing["duration"] * 60 - frames) > 1e-6 or samples != frames * sound.FRAME:
+        bad.append("length isn't a whole number of frames, or the WAV's length is different")
+    if [s["id"] for s in timing["scenes"]] != [s["id"] for s in script["scenes"]]:
+        return bad + ["scene IDs differ"]
+    for s, t in zip(script["scenes"], timing["scenes"]):
+        ws = t["words"]
+        if [w["w"] for w in ws] != s["text"].split():
+            bad.append("the words don't rebuild the script")
+            continue
+        if t["start"] != ws[0]["start"] or t["end"] != ws[-1]["end"]:
+            bad.append("scene times don't match their words")
+        for w in ws:
+            if not last <= w["start"] < w["end"] <= timing["duration"]:
+                bad.append("word times out of order, overlapping or outside the sound")
+            last = w["end"]
+    if y is not None and not bad:
+        db = sound.level(sound.band(y, 100, 7000))
+        loud = db > sound.loudest(y) - SPEECH
+        scenes = timing["scenes"]
+        for i, t in enumerate(scenes):
+            a, b = round(t["start"] / sound.HOP), round(t["end"] / sound.HOP)
+            # A Short is one take, so two scenes can follow each other with no pause. Only where they touch (less than
+            # TOUCH apart) is no quiet needed between them. Everywhere else, a scene must start and end in quiet.
+            joined_before = i and t["start"] - scenes[i - 1]["end"] < TOUCH
+            joined_after = i < len(scenes) - 1 and scenes[i + 1]["start"] - t["end"] < TOUCH
+            quiet_outside = (joined_before or not loud[max(0, a - 20):max(0, a - 2)].any()) and (joined_after or not loud[b + 2:b + 20].any())
+            # 200 ms at the start: a soft first sound, like the F of "Forcing" in an approved take, can stay quiet that long
+            if not (quiet_outside and loud[a:a + 40].any() and loud[max(0, b - 20):b + 1].any()):
+                bad.append("a scene doesn't start and end with its sound")
+    return sorted(set(bad))

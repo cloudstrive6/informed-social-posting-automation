@@ -1,0 +1,648 @@
+"""Flat space voice: script in, finished narration and word times out, or a clear stop. Never another voice.
+
+  python python/flat_voice.py --script script.json --work <private dir> --out narration.wav --timing timing.json
+  add --text-only to check just the words: nothing is sent or paid for
+  python python/flat_voice.py --hear final.mp4 --script script.json --report hear.json [--narration narration.wav]
+                              checks a finished video's words, and that the checked narration is exactly what's in it (no keys)
+  python python/flat_voice.py --smoke --work <private dir>
+                              one short approved line, with every check, for under one US cent. Prints numbers only
+  python python/flat_voice.py --whisper                     downloads the pinned Whisper model, with no keys
+
+The voice is Gemini 3.8 Flash TTS's Algenib, through the paid API (flat_voice_gemini.py), exactly as approved by ear on
+2026-12-07. Only the voice step gets GEMINI_TTS_API_KEY. A Short is one take of the whole script. A long video is voiced in
+takes of whole scenes, about 120 to 200 words each, that must fit together. Each text gets 3 takes (Shorts) or 2 (long
+videos) a round, for at most 2 rounds. Every take must pass every check, and the passing take closest to the approved
+takes' pace and pitch movement is used. Takes are kept in memory only. The log has numbers, checks and costs, never words.
+<work>/text_report.json and .txt tell a script writer exactly what to change and how. <work>/voice.json has the numbers.
+
+Exit codes: 2 words or names, 3 no good takes, 4 cost cap, 5 Gemini or its key, 6 the finished narration or video failed,
+1 anything else.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import signal
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+
+import flat_voice_gemini as gemini
+import flat_voice_sound as sound
+import flat_voice_text as text
+import flat_voice_timing as timing
+from flat_voice_gemini import Stop
+
+CONFIG = Path(__file__).resolve().with_name("flat_voice_config.json")
+# The same files and revision as before. The model moved from mobiuslabsgmbh to dropbox-dash; its files are unchanged.
+WHISPER, WHISPER_REV = "dropbox-dash/faster-whisper-large-v3-turbo", "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 1}, {"short": 2, "long": 2, "smoke": 1}
+SPEED = (185, 235)                                # words a minute while speaking, as written in the script
+PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
+QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
+CUT_SHARE = 0.95                                  # a take that used this much of its max_output_tokens was cut off by it.
+                                                  # The real API stopped at 193 of 200; normal Short takes use 825 to 900 of 1,535
+LONG_WORD = 0.8                                   # seconds for each spoken word, the most the first or last heard word may last
+JOIN_ST, JOIN_WPM, JOIN_DB = 3.0, 20, 2.0         # the most two neighbouring takes of a long video may differ
+UNIT = (120, 200)                                 # the words in one take of a long video, in whole scenes
+PAUSE_MIN, HISS_MIN = 0.04, -27.0                 # seconds of real silence; dB of a first F, S, SH or TH against its vowel
+SHARP_MIN, TEMPO = 0.90, (0.90, 1.10)
+LEAD, TAIL, GAP = 0.12, 0.30, 0.55
+REBUILDS = 3                                      # times the finished narration may be put together with other good takes
+SMOKE = "Here's what we know about tirzepatide, and how it works."      # an approved line with an approved name
+HISS = re.compile(r"(?!(?:the|this|that|these|those|they|them|their|there|then|than|though|thus|sure|sugar)\b)(?:f|th|sh|s(?=[aeiouy]|t))")
+
+
+class WrongChunks(Exception):
+    """Takes whose words are wrong in the finished sound: {take name: problems}."""
+    def __init__(self, takes):
+        super().__init__(f"{len(takes)} takes are wrong in the finished sound")
+        self.takes = takes
+
+
+LOG = None
+
+
+def say(*a):
+    print("voice:", *a, file=LOG or sys.stdout, flush=True)
+
+
+def hide_other_output():
+    """From here on, only say() can reach the log. Everything else goes nowhere: warnings and errors from any package, and
+    Python's own tracebacks. They could hold a request, a reply or a private path."""
+    global LOG
+    sys.stdout.flush()
+    LOG = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nowhere, 1)
+    os.dup2(nowhere, 2)
+
+
+def end_on_signals():
+    """A cancelled job still runs its clean-up. Only the first signal counts: GitHub sends a second one 7.5 s later."""
+    seen = []
+
+    def end(*_):
+        if not seen:
+            seen.append(1)
+            sys.exit(1)
+    for name in ("SIGTERM", "SIGINT"):
+        signal.signal(getattr(signal, name), end)
+
+
+def load_config():
+    """The approved takes' numbers (never their audio), and whether max_output_tokens is sent."""
+    try:
+        d = json.loads(CONFIG.read_text(encoding="utf-8"))
+        refs = [{k: float(r[k]) for k in ("wpm", "median_hz", "movement_st")} for r in d["references"]]
+        limit = d["max_output_tokens"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Stop(1, "flat_voice_config.json is missing or damaged") from None
+    if not refs or limit not in (True, False) or not all(150 < r["wpm"] < 260 and 70 < r["median_hz"] < 300 and 0 < r["movement_st"] < 20 for r in refs):
+        raise Stop(1, "flat_voice_config.json is missing or damaged")
+    return refs, limit
+
+
+# ---------------------------------------------------------------- one take
+
+def whisper_path():
+    path = os.environ.get("FLAT_VOICE_WHISPER")
+    if not path:
+        from huggingface_hub import snapshot_download
+        path = snapshot_download(WHISPER, revision=WHISPER_REV)
+    return path
+
+
+class Ears:
+    """Whisper on the processor, with one guess per word (greedy), like the tested prototype."""
+
+    def __init__(self):
+        from faster_whisper import WhisperModel
+        self.model = WhisperModel(whisper_path(), device="cpu", compute_type="int8", cpu_threads=4)
+
+    def hear(self, y16):
+        segs, _ = self.model.transcribe(y16, language="en", beam_size=1, condition_on_previous_text=False, word_timestamps=True, vad_filter=False)
+        segs = list(segs)
+        return " ".join(s.text.strip() for s in segs), [(w.word, float(w.start), float(w.end)) for s in segs for w in s.words or []]
+
+
+def sound_marks(chunk, at, y):
+    """Real pauses and clear first consonants, measured from the sound. Returns (problems, warnings)."""
+    bad, warn, gaps = [], [], sound.silences(y)
+    for i in range(len(at)):
+        w, before = chunk["words"][i], chunk["words"][i - 1] if i else ""
+        ends = bool(re.search(r"[.?!][\"')]*$", before))
+        if i and re.search(r"[.,:;?!][\"')]*$", before):
+            p = sound.pause(y, at[i - 1][:2], at[i][:2], gaps)
+            if p < PAUSE_MIN:
+                must = ends or (before.rstrip("\"')").endswith(",") and text.letters(w) == "so")
+                (bad if must else warn).append(f"no real pause at word {i} ({1000 * p:.0f} ms)")
+        if (not i or ends) and HISS.match(text.letters(w)):
+            near = [g for g in gaps if g[0] < at[i][0] + .25 and g[1] > at[i][0] - .45 and g[1] - g[0] >= .08]
+            start = sound.edges(y)[0] if not i else max(near, key=lambda g: g[1] - g[0])[1] if near else at[i][0]
+            ms, db = sound.consonant(y, max(0.0, start - 0.05))
+            if db < HISS_MIN:
+                bad.append(f"weak first consonant at word {i} ({db:.0f} dB, {ms} ms)")
+    return bad, warn
+
+
+def word_problems(chunk, heard):
+    """The same strict check for every take, and for every chunk of the finished sound."""
+    bad, match = text.compare(chunk["text"], heard)
+    n = text.changes(chunk["text"], heard)
+    return bad + ([f"words differ in {n} places"] if n else []), match
+
+
+def ends_problems(said, heard):
+    """The first and last OPENING script words must be the first and last words heard, exactly. So nothing extra was said
+    before or after the script (such as instructions read aloud), and the opening isn't garbled."""
+    got = "".join(text.fix_name_words(text.norm(text.heard_text(heard))))
+    first, last = (text.letters(" ".join(part)) for part in (said[:OPENING], said[-OPENING:]))
+    bad = []
+    if not got.startswith(first):
+        bad.append("something was heard before the script's first word" if first in got else f"the first {OPENING} words aren't heard exactly")
+    if not got.endswith(last):
+        bad.append("something was heard after the script's last word" if last in got else f"the last {OPENING} words aren't heard exactly")
+    return bad
+
+
+def check_take(unit, y, ears, refs):
+    """Every check on one take. `unit` is the script text it was made from."""
+    y16 = sound.to16(y)
+    heard, words = ears.hear(y16)
+    bad, match = word_problems(unit, heard)
+    bad += ends_problems(unit["said"], heard)
+    on, off, tail, head = sound.edges(y)
+    if words and words[0][1] - on > QUIET_START:    # sound that Whisper didn't write down: quiet speech, noise, a breath read out
+        bad.append(f"{words[0][1] - on:.1f} s of sound before the first word")
+    if words and off - words[-1][2] > QUIET_END:
+        bad.append(f"{off - words[-1][2]:.1f} s of sound after the last word")
+    for where, w in (("first", words[:1]), ("last", words[-1:])):      # Whisper may fold extra sound into the word next to it
+        if w and w[0][2] - w[0][1] > LONG_WORD * max(1, len(text.norm(text.heard_text(w[0][0])))):
+            bad.append(f"the {where} heard word lasts {w[0][2] - w[0][1]:.1f} s")
+    if tail > -30:
+        bad.append(f"cut off at the end ({tail:.0f} dB)")
+    if head > -20:
+        bad.append(f"starts with the sound already on ({head:.0f} dB)")
+    track = sound.pitch_track(y16)                  # measured once, for both pitch numbers
+    hz = sound.pitch(y16, track)
+    st = min((12 * math.log2(hz / r["median_hz"]) for r in refs), key=abs) if hz > 0 else 99.0
+    if not abs(st) <= PITCH_MAX:
+        bad.append(f"pitch {st:+.1f} semitones from the nearest approved take")
+    wpm = 60 * unit["count"] / max(.1, off - on)    # numbers and initials are spoken as more words than they're written in
+    if not SPEED[0] <= wpm <= SPEED[1]:
+        bad.append(f"length: {wpm:.0f} words a minute")
+    warn = []
+    try:
+        more, warn = sound_marks(unit, timing.align(unit["said"], words), y)
+        warn += more            # only warnings: these were made for VoxCPM, and the approved takes K and L fail them
+    except timing.TimingProblem as e:
+        bad.append(str(e))
+    return {"unit": unit["n"], "ok": not bad, "problems": bad, "warnings": warn, "hz": round(hz, 1), "wpm": round(wpm, 1),
+            "spoken_wpm": round(60 * unit["spoken"] / max(.1, off - on), 1),
+            "move": round(sound.movement(y16, track), 2), "lufs": round(sound.lufs(y), 2), "match": round(match, 3), "on": on, "off": off}
+
+
+def closeness(r, refs):
+    """How far a take is from the nearest approved take, on pace and pitch movement. 10 words a minute counts as much as
+    half a semitone of movement."""
+    return min(abs(r["wpm"] - x["wpm"]) / 10 + abs(r["move"] - x["movement_st"]) / 0.5 for x in refs)
+
+
+def fits(a, b):
+    """Can two takes follow each other in one narration?"""
+    return abs(12 * math.log2(a["hz"] / b["hz"])) <= JOIN_ST and abs(a["wpm"] - b["wpm"]) <= JOIN_WPM and abs(a["lufs"] - b["lufs"]) <= JOIN_DB
+
+
+def choose(res, ns, refs):
+    """The chain of good takes closest to the approved takes, with every neighbouring pair fitting together. After a gap
+    it starts again from the next text, so one round can fix every gap. Returns (chain or None, pairs that don't fit)."""
+    pools = [sorted(f for f, r in res.items() if r["unit"] == n and r["ok"]) for n in ns]
+    assert all(pools), "a text has no good take"
+    start = lambda pool: {f: (closeness(res[f], refs), [f]) for f in pool}
+    best, gaps = start(pools[0]), []
+    for i, pool in enumerate(pools[1:], 1):
+        nxt = {}
+        for f in pool:
+            opts = [(c + closeness(res[f], refs), path + [f]) for c, path in best.values() if fits(res[path[-1]], res[f])]
+            if opts:
+                nxt[f] = min(opts)
+        if not nxt:
+            gaps.append((ns[i - 1], ns[i]))
+            nxt = start(pool)
+        best = nxt
+    return (None if gaps else min(best.values())[1]), gaps
+
+
+def review(res, ns, refs):
+    """(chain or None, texts with no good take, neighbours that don't fit). Neighbours are checked even while other texts
+    are missing, so one round can fix both."""
+    missing = [n for n in ns if not any(r["ok"] and r["unit"] == n for r in res.values())]
+    if not missing:
+        path, gaps = choose(res, ns, refs)
+        return path, [], gaps
+    gaps, run = [], []
+    for n in ns + [None]:
+        if n is None or n in missing:
+            gaps += choose(res, run, refs)[1] if run else []
+            run = []
+        else:
+            run.append(n)
+    return None, missing, gaps
+
+
+def units(script, chunks):
+    """What each take reads. A Short is one take. A long video is split into whole scenes of about UNIT words. The text sent
+    is the script's own words, as written."""
+    scenes = [re.sub(r"\s+", " ", s["text"]).strip() for s in script["scenes"]]
+    groups, now = [], []
+    size = lambda ss: sum(len(scenes[i].split()) for i in ss)
+    for i in range(len(scenes)):
+        if script["kind"] == "long" and size([i]) > UNIT[1]:
+            raise Stop(2, f"scene {i + 1} is over {UNIT[1]} words, so it can't be one take")
+        if script["kind"] == "long" and now and size(now + [i]) > UNIT[1]:
+            groups.append(now)
+            now = []
+        now.append(i)
+        if script["kind"] == "long" and size(now) >= UNIT[0]:
+            groups.append(now)
+            now = []
+    groups += [now] if now else []
+    out = []
+    for u, ss in enumerate(groups):
+        cs = [c for c in chunks if c["scene"] in ss]
+        said = [r for c in cs for r in c["said"]]
+        spoken = len(" ".join(said).split())
+        words = [w for c in cs for w in c["words"]]
+        out.append({"n": u, "send": " ".join(scenes[i] for i in ss), "chunks": [c["n"] for c in cs], "text": " ".join(c["text"] for c in cs),
+                    "words": words, "said": said, "spoken": spoken, "count": max(len(words), spoken)})
+    return out
+
+
+def first_round_fits(us, kind, limit):
+    """Before anything is paid for: can every take of round 1 be made inside the cap, even at its worst? If not, the job
+    stops at $0, instead of part of the way through."""
+    worst = sum(gemini.worst_case(u["send"], gemini.output_limit(u["count"]) if limit else None) for u in us) * TAKES[kind]
+    if worst > gemini.CAPS[kind]:
+        raise Stop(4, f"round 1 could cost up to ${worst:.4f}, which is over this job's cap of ${gemini.CAPS[kind]:.2f}. Nothing was sent")
+    return worst
+
+
+def make_takes(us, kind, voice, ears, refs, limit, finish):
+    """Up to ROUNDS rounds of TAKES takes for each text. `finish` puts the chosen takes together and checks them. If it
+    finds a wrong one, that take is dropped and the other good takes are tried. New ones are only made if those don't fit
+    and there's a round left. Returns (what finish returned, results, chosen takes, rounds)."""
+    res, sounds, todo, builds, ns = {}, {}, [u["n"] for u in us], 0, [u["n"] for u in us]
+    for rnd in range(1, ROUNDS[kind] + 1):
+        for n in todo:
+            for k in range(TAKES[kind]):
+                name, most = f"t{n:02d}_r{rnd}_{k}", gemini.output_limit(us[n]["count"]) if limit else None
+                wav, used = voice.take(us[n]["send"], most)
+                try:
+                    y = sound.read_wav(wav)
+                except ValueError:
+                    y = None
+                if most and used is not None and used >= CUT_SHARE * most:      # the limit ended it, whatever Whisper hears
+                    res[name] = {"unit": n, "ok": False, "problems": [f"cut off by the output limit ({used} of {most} tokens)"], "warnings": []}
+                elif y is None:
+                    res[name] = {"unit": n, "ok": False, "problems": ["the sound can't be used"], "warnings": []}
+                else:
+                    res[name] = check_take(us[n], y, ears, refs)
+                if res[name]["ok"]:
+                    sounds[name] = y.astype("float32")
+                say(name, "passes" if res[name]["ok"] else "fails: " + "; ".join(res[name]["problems"]),
+                    f"| {res[name].get('wpm', 0):.0f} wpm, {res[name].get('move', 0):.2f} st movement | ${voice.budget.spent:.4f} spent")
+        path, missing, gaps = review(res, ns, refs)
+        say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
+        while path:
+            builds += 1
+            try:
+                return finish(path, res, sounds), res, path, rnd
+            except WrongChunks as e:
+                for name, why in e.takes.items():
+                    res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
+                    say(name, "fails in the finished sound:", "; ".join(why))
+                if builds >= REBUILDS:
+                    raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
+            path, missing, gaps = review(res, ns, refs)
+        todo = sorted(set(missing) | {n for g in gaps for n in g})
+    raise Stop(3, f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
+
+
+# ---------------------------------------------------------------- the finished narration
+
+def as_used(y, on, off):
+    """The part of a take that goes in the narration, with its very short fades."""
+    s = y[int(max(0.0, on - .05) * sound.SR):int(min(len(y) / sound.SR, off + .08) * sound.SR)].astype("float64")
+    n, m = int(.006 * sound.SR), int(.02 * sound.SR)
+    s[:n] *= np.linspace(0, 1, n)
+    s[-m:] *= np.linspace(1, 0, m)
+    return s
+
+
+def build(us, path, res, sounds, refs):
+    """Joins the chosen takes, sets the pace only if it's outside the approved takes' range, and finishes with Fix A.
+    Returns (sound, raw speech, pace change)."""
+    segs = [as_used(sounds[f], res[f]["on"], res[f]["off"]) for f in path]
+    words = sum(u["count"] for u in us)
+    wpm = 60 * words / (sum(map(len, segs)) / sound.SR)
+    lo, hi = min(r["wpm"] for r in refs), max(r["wpm"] for r in refs)
+    tempo = min(TEMPO[1], max(TEMPO[0], lo / wpm if wpm < lo else hi / wpm if wpm > hi else 1.0))
+    parts, at = [np.zeros(int(LEAD * sound.SR))], int(LEAD * sound.SR)
+    for i, s in enumerate(segs):
+        s = sound.stretch(s, tempo) if tempo != 1.0 else s
+        parts += [s, np.zeros(int((GAP if i < len(segs) - 1 else TAIL) * sound.SR))]
+        at += len(s) + len(parts[-1])
+    whole = 3 * sound.FRAME                         # a multiple of 3 frames (0.05 s) is exact in seconds as well
+    y = np.concatenate(parts + [np.zeros(-at % whole)])     # Fix A only: nothing is added, not even room tone
+    raw = np.concatenate([x for s in segs for x in (s, np.zeros(int(.2 * sound.SR)))])
+    return sound.master(y), raw, tempo
+
+
+def word_times(script, chunks, cuts, y, heard):
+    """timing.json's content: each script word's times, from the finished sound."""
+    scenes = [{"id": s["id"], "words": []} for s in script["scenes"]]
+    for c, a, b in zip(chunks, cuts, cuts[1:]):
+        for w, (s, e) in zip(c["words"], timing.chunk_times(c, heard, y, a, b)[0], strict=True):
+            scenes[c["scene"]]["words"].append({"w": w, "start": round(s, 3), "end": round(e, 3)})
+    for s in scenes:
+        s.update(start=s["words"][0]["start"], end=s["words"][-1]["end"])
+    return {"fps": 60, "duration": round(len(y) / sound.SR, 2),
+            "scenes": [{k: s[k] for k in ("id", "start", "end", "words")} for s in scenes]}
+
+
+MIN_PART = 0.1                                    # seconds that a moved cut must leave on each side
+
+
+def snap_cuts(cuts, y, near=0.4):
+    """Moves each cut between two chunks into the middle of the longest real pause near it. Whisper's word times can end a
+    word a little early, and a cut inside a word's tail gives the next chunk a scrap of sound and then a pause. Where there's
+    no real pause near (under music, say), the cut stays where it was."""
+    gaps = [g for g in sound.silences(y) if g[1] - g[0] >= timing.GAP]
+    out = [cuts[0]]
+    for c, nxt in zip(cuts[1:-1], cuts[2:]):        # a pause's middle must lie between the cut before and the one after,
+        mid = lambda g: (g[0] + g[1]) / 2           # with 0.1 s to spare, so two cuts can never share a pause
+        near_gaps = [g for g in gaps if abs(mid(g) - c) <= near and out[-1] + MIN_PART < mid(g) < nxt - MIN_PART]
+        out.append(mid(max(near_gaps, key=lambda g: g[1] - g[0])) if near_gaps else c)
+    return out + [cuts[-1]]
+
+
+def chunk_problems(chunks, y, words, ears):
+    """Each chunk of the finished sound on its own, with a take's strict word check. The sound is cut at the longest pause
+    between chunks, and the parts cover all of it. Returns ({chunk number: problems}, cuts)."""
+    cuts = snap_cuts(timing.chunk_cuts(chunks, words, len(y) / sound.SR), y)
+    bad = {}
+    for c, a, b in zip(chunks, cuts, cuts[1:]):
+        problems = word_problems(c, ears.hear(sound.to16(y[int(a * sound.SR):int(b * sound.SR)]))[0])[0] if b - a >= 0.2 else ["not found"]
+        if problems:
+            bad[c["n"]] = problems
+    return bad, cuts
+
+
+def finish(script, chunks, us, path, res, sounds, ears, refs):
+    y, raw, tempo = build(us, path, res, sounds, refs)
+    y = (np.round(y * 2 ** 23) / 2 ** 23)           # as it will be in the 24-bit file
+    heard, words = ears.hear(sound.to16(y))
+    try:
+        bad_chunks, cuts = chunk_problems(chunks, y, words, ears)
+    except timing.TimingProblem as e:
+        raise Stop(6, f"the finished narration failed: {e}") from None
+    if bad_chunks:
+        take = {n: f for u, f in zip(us, path) for n in u["chunks"]}
+        found = {}
+        for n, why in bad_chunks.items():
+            found.setdefault(take[n], []).extend(f"chunk {n}: {p}" for p in why)
+        raise WrongChunks(found)
+    bad, match = text.compare(" ".join(c["text"] for c in chunks), heard)
+    kept = sound.sharpness(y) / sound.sharpness(raw)
+    level, peak = sound.lufs(y), 20 * math.log10(sound.true_peak(y))
+    if not kept >= SHARP_MIN:
+        bad.append(f"sharpness {kept:.2f}")
+    if not abs(level - sound.LUFS) <= 0.2 or not peak <= sound.CEILING_DB:
+        bad.append(f"loudness {level:.1f} LUFS, true peak {peak:.2f} dB")
+    times = None
+    try:
+        times = word_times(script, chunks, cuts, y, words)
+        bad += timing.check(script, times, len(y), y)
+    except timing.TimingProblem as e:
+        bad.append(str(e))
+    n = sum(len(c["words"]) for c in chunks)
+    report = {"seconds": len(y) / sound.SR, "wpm": round(60 * n / (len(y) / sound.SR)), "tempo": round(tempo, 3), "sharpness_kept": round(kept, 3),
+              "match": round(match, 4), "lufs": round(level, 2), "true_peak_db": round(peak, 2), "takes_made": len(res),
+              "takes_passed": sum(r["ok"] for r in res.values()), "warnings": sum(len(res[f]["warnings"]) for f in path)}
+    say(json.dumps(report))
+    if bad:
+        raise Stop(6, "the finished narration failed: " + "; ".join(bad))
+    return y, times, report
+
+
+def load_script(path):
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    ids = [s["id"] for s in d["scenes"]]
+    if d["kind"] not in ("short", "long") or not ids or len(set(ids)) != len(ids) or not all(isinstance(s["text"], str) and s["text"].strip() for s in d["scenes"]):
+        raise Stop(2, "script.json doesn't follow the contract")
+    return d
+
+
+def alert(why):
+    """Tells the owner on Telegram, when the job has those settings. Numbers and reasons only. Never stops the job itself."""
+    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if token and chat:
+        try:
+            data = urllib.parse.urlencode({"chat_id": chat, "text": f"Flat space voice stopped: {why}"}).encode()
+            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data, timeout=20).close()
+        except Exception:
+            say("the Telegram alert failed")
+
+
+def text_report(work, script, e):
+    """Tells a script writer exactly what to change. The words only go in the private work folder, never in the log."""
+    rows = [{**d, "scene": script["scenes"][d["scene"]]["id"]} for d in e.details]
+    (work / "problems.json").write_text(json.dumps([{"problem": k, "word": w} for k, w in dict.fromkeys(e.items)], indent=1), encoding="utf-8")
+    (work / "text_report.json").write_text(json.dumps({"ok": False, "changes": rows}, indent=1, ensure_ascii=False), encoding="utf-8")
+    (work / "text_report.txt").write_text("".join(
+        f"Scene {d['scene']}, word {d['place']}, \"{d['word']}\": {d['problem']}. {d['rewrite']}\n" for d in rows), encoding="utf-8")
+    for i, (d, row) in enumerate(zip(e.details, rows), 1):
+        say(f"change {i} of {len(rows)}: scene number {d['scene'] + 1}, word {row['place']}: {row['problem']}. {row['rewrite']}")
+
+
+def read_chunks(script, work):
+    """Checks every word. Anything that can't be read safely stops, with exact changes for the writer."""
+    try:
+        chunks = text.chunks([s["text"] for s in script["scenes"]])
+    except text.TextProblem as e:
+        text_report(work, script, e)
+        kinds = {k: sum(x == k for x, _ in e.items) for k, _ in e.items}
+        raise Stop(2, f"the voice can't read some words: {kinds}. What to change is in text_report.json and text_report.txt") from None
+    return chunks, units(script, chunks)
+
+
+def voice_up(script, work, ears=None):
+    """Everything from checked words to the finished narration. Returns (sound, word times, report)."""
+    chunks, us = read_chunks(script, work)
+    refs, limit = load_config()
+    limit = limit or script["kind"] == "smoke"
+    say(f"{len(chunks)} chunks in {len(us)} takes, {sum(len(c['words']) for c in chunks)} words")
+    if (found := text.check_spellings()):
+        raise Stop(1, f"{len(found)} of the allowed name spellings are English words, so they could hide a wrong word. Nothing was sent")
+    say(f"round 1 can cost at most ${first_round_fits(us, script['kind'], limit):.4f}")
+    key = gemini.read_key()                         # out of the environment before anything else loads
+    ears = ears or Ears()                           # before anything is paid for, so a missing model costs nothing
+    budget = gemini.Budget(script["kind"])
+    voice = gemini.Voice(key, budget)
+    t = time.time()
+    (y, words, report), res, path, rounds = make_takes(us, script["kind"], voice, ears, refs, limit,
+                                                       lambda p, r, s: finish(script, chunks, us, p, r, s, ears, refs))
+    report.update(rounds=rounds, requests=budget.requests, cost_usd=round(budget.spent, 4), cap_usd=budget.cap, minutes=round((time.time() - t) / 60, 1),
+                  chosen=[{k: res[f][k] for k in ("wpm", "spoken_wpm", "move", "hz")} for f in path])
+    say(f"done in {report['minutes']} min, {budget.requests} requests, ${budget.spent:.4f} of the ${budget.cap:.2f} cap")
+    return y, words, report
+
+
+def run(args):
+    work, out, times = Path(args.work), Path(args.out or ""), Path(args.timing or "")
+    work.mkdir(parents=True, exist_ok=True)
+    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json"):      # from an earlier run: never left behind
+        (work / old).unlink(missing_ok=True)
+    script = load_script(args.script)
+    if args.text_only:
+        chunks, _ = read_chunks(script, work)
+        say(f"{len(chunks)} chunks, {sum(len(c['words']) for c in chunks)} words")
+        (work / "text_report.json").write_text(json.dumps({"ok": True, "changes": []}), encoding="utf-8")
+        return
+    if not args.out or not args.timing or out.exists() or times.exists():
+        raise Stop(1, "--out and --timing are needed, and neither file may exist yet")
+    y, words, report = voice_up(script, work)
+    write_outputs(y, words, out, times)
+    (work / "voice.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+
+
+def run_smoke(args):
+    """One short approved line, through every check and the finish. Its cap is one US cent, so it always sends
+    max_output_tokens, whatever the config says. Nothing is kept but the numbers."""
+    script = {"id": "smoke", "kind": "smoke", "scenes": [{"id": "s1", "text": SMOKE}]}
+    work = Path(args.work)
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "voice.json").unlink(missing_ok=True)   # an old pass can't be left behind by a run that stops
+    _, _, report = voice_up(script, work)
+    (work / "voice.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    say("SMOKE PASS. A person still needs to listen before daily jobs start")
+
+
+def hear_video(video, script, ears):
+    """Every word in a finished video's own sound, music and effects included, compared with the script. The whole soundtrack
+    is split between the script's chunks, with nothing left out, and each part gets a take's strict check. The whole file
+    gets the usual check too. Returns (problems, how many chunks there were)."""
+    try:
+        chunks = text.chunks([s["text"] for s in script["scenes"]])
+    except text.TextProblem:
+        return ["the script has words the voice can't read"], 0
+    y = sound.from_video(video)
+    heard, words = ears.hear(sound.to16(y))
+    bad = [f"whole video: {p}" for p in text.compare(" ".join(c["text"] for c in chunks), heard)[0]]
+    try:
+        found, _ = chunk_problems(chunks, y, words, ears)
+    except timing.TimingProblem as e:
+        return bad + [str(e)], len(chunks)
+    return bad + [f"chunk {n}: {p}" for n, why in found.items() for p in why], len(chunks)
+
+
+def run_hear(args):
+    """Uses no keys, and starts nothing. The report is always for the exact file it heard."""
+    video, report = Path(args.hear), Path(args.report or "")
+    if not args.report or args.out or args.timing or args.work or args.text_only:
+        raise Stop(1, "--hear needs only --script and --report, and can have --narration")
+    report.unlink(missing_ok=True)                  # an old report can't be left behind by a check that stops
+    sha = lambda: hashlib.sha256(video.read_bytes()).hexdigest()
+    before, script = sha(), load_script(args.script)
+    problems, n = [], 0
+    if args.narration:                              # quicker, and more certain than Whisper, so it's done first
+        import soundfile as sf
+        voice, sr = sf.read(args.narration, dtype="float64")
+        if sr != sound.SR or voice.ndim != 1:
+            raise Stop(1, "the narration isn't 48 kHz mono")
+        problems, low = sound.same_voice(sound.from_video(video), voice)
+        say(f"the narration inside the video: lowest match {low:.3f}")
+    heard, n = hear_video(video, script, Ears())
+    problems += heard
+    if sha() != before:
+        problems.append("the video changed while it was being checked")
+    part = report.with_name(report.name + ".part")
+    part.write_text(json.dumps({"ok": not problems, "problems": problems, "sha256": before}), encoding="utf-8")
+    os.replace(part, report)
+    say(f"heard {n} chunks: " + ("every word matches" if not problems else f"{len(problems)} problems"))
+    if problems:
+        raise Stop(6, "the finished video's words don't all match: " + "; ".join(problems))
+
+
+def write_outputs(y, words, out, times):
+    """Both files or neither, checked again from disk."""
+    import soundfile as sf
+    parts = [(out.with_name(out.name + ".part"), out), (times.with_name(times.name + ".part"), times)]
+    try:
+        sf.write(str(parts[0][0]), y, sound.SR, format="WAV", subtype="PCM_24")
+        parts[1][0].write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+        info = sf.info(str(parts[0][0]))
+        if (info.samplerate, info.channels, info.frames) != (sound.SR, 1, round(words["duration"] * 60) * sound.FRAME):
+            raise Stop(6, "the saved WAV's length or format is wrong")
+        os.replace(*parts[0])
+        try:
+            os.replace(*parts[1])
+        except BaseException:
+            out.unlink(missing_ok=True)             # both files or neither
+            raise
+    finally:
+        for a, _ in parts:
+            a.unlink(missing_ok=True)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Flat space voice", allow_abbrev=False)
+    ap.error = lambda _: (say("STOP: the command's arguments are wrong"), sys.exit(1))
+    for a in ("--script", "--work", "--out", "--timing", "--hear", "--report", "--narration"):
+        ap.add_argument(a)
+    for a in ("--text-only", "--smoke", "--whisper"):
+        ap.add_argument(a, action="store_true")
+    args = ap.parse_args(argv)
+    end_on_signals()
+    try:
+        if (args.hear or args.text_only or args.whisper) and os.environ.get(gemini.KEY_NAME):
+            raise Stop(1, f"{gemini.KEY_NAME} must only be given to the step that makes the voice")
+        if args.whisper:
+            whisper_path()
+            say("the pinned Whisper model is ready")
+        elif args.smoke:
+            if not args.work or args.script or args.out or args.timing or args.hear:
+                raise Stop(1, "--smoke needs only --work")
+            run_smoke(args)
+        elif not args.script:
+            raise Stop(1, "--script is needed")
+        elif args.hear:
+            run_hear(args)
+        elif args.work and not args.report and not args.narration:
+            run(args)
+        else:
+            raise Stop(1, "--work is needed, unless you use --hear")
+        return 0
+    except Stop as e:
+        code, why = e.code, str(e)
+    except Exception as e:                          # never a traceback: its text could hold script words or a request
+        tb = e.__traceback__
+        while tb.tb_next:
+            tb = tb.tb_next
+        code, why = 1, f"unexpected {type(e).__name__} at {Path(tb.tb_frame.f_code.co_filename).name}:{tb.tb_lineno}"
+    say("STOP:", why)
+    alert(why)
+    return code
+
+
+if __name__ == "__main__":
+    if "-h" not in sys.argv and "--help" not in sys.argv:
+        hide_other_output()
+    sys.exit(main())

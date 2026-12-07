@@ -1,0 +1,20 @@
+{
+ "note": "Numbers measured on 2026-12-07 from the two takes the owner chose by ear (Short 01, 120 words). Never their audio. max_output_tokens is on (owner, 2026-12-07: \"switch it on for me\"). A real call on 2026-12-07 showed the Interactions API accepts it and enforces it: a long script stopped at 193 audio tokens under a 200 limit, so a too-tight limit gives a cut-off take, which the ending-words check rejects.",
+ "references": [
+  {
+   "take": "K",
+   "seconds": 33.16,
+   "wpm": 218.1,
+   "median_hz": 133.3,
+   "movement_st": 5.86
+  },
+  {
+   "take": "L",
+   "seconds": 35.89,
+   "wpm": 201.8,
+   "median_hz": 117.6,
+   "movement_st": 5.99
+  }
+ ],
+ "max_output_tokens": true
+}

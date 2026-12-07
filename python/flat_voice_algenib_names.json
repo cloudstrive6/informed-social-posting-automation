@@ -1,0 +1,20 @@
+{
+ "voice": "Algenib",
+ "recipe": "gemini-3.8-flash-tts / Algenib / Vocal smile, Rapid fire, American",
+ "approved_on": "2026-12-07",
+ "approved_by": "the owner, by ear",
+ "words": "All A",
+ "heard_note": "Whisper large-v3-turbo's own spellings of approved audio only: each name's A clip, and the approved takes K, L and N, also as the job receives them (24 kHz) and once finished. Never add one without that approval.",
+ "names": [
+  {"name": "tirzepatide", "heard": ["therzepatide", "terzepatide", "terseptide", "terzepatite", "tersepotide"]},
+  {"name": "Zepbound", "heard": []},
+  {"name": "Mounjaro", "heard": ["monjaro"]},
+  {"name": "Foundayo", "heard": ["foundio"]},
+  {"name": "semaglutide", "heard": []},
+  {"name": "Wegovy", "heard": ["wegovi"]},
+  {"name": "Ozempic", "heard": []},
+  {"name": "orforglipron", "heard": ["orforgliperon"]},
+  {"name": "Rybelsus", "heard": ["rebelsis"]},
+  {"name": "retatrutide", "heard": ["retatratide"]}
+ ]
+}
