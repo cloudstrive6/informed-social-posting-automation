@@ -776,6 +776,18 @@
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
       "example": {"scene": "Some carbon in your next breath may once have been in stored fat.", "props": {"world": "space", "marked": "may once have been in stored fat"}}
+    },
+    "oxygen-in": {
+      "use": "Oxygen you breathe in meets stored fuel: a short chain of fat sits still, one oxygen waits beside it with a label tied to it ('label', the script's own words, such as 'oxygen you breathe in'), and more oxygen keeps arriving from the frame's edge. The edge always cuts the stream, so it can't be counted as an amount.",
+      "never": "For an amount of oxygen, a breathing pace, or anything faster shown as better.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["oxygen"],
+      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space"]}, "text": {"type": "text", "max": 48, "optional": true}, "label": {"type": "text", "max": 40}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Burning it takes oxygen you breathe in.", "props": {"world": "space", "label": "oxygen you breathe in"}}
     }
   },
   "actionWords": ["walk", "walks", "walking", "walked", "empties", "emptying"]
