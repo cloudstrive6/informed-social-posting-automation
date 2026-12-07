@@ -135,7 +135,8 @@ X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text))
   } }];
 } }; };
 
-/* ---------- warnings: when the effect is said, a small ring of dots tilts and turns slowly beside the subject. Calm, never a fall */
+/* ---------- warnings: when the effect is said, a small ring of dots tilts and turns slowly beside the subject. Calm, never a fall.
+ * The ring acts the effect out, so its words aren't printed again: the caption already says them */
 const warn = X.warning;
-X.warning = s => { const r = warn(s), e = s.props.effect; if (!e) return r; return { ...r, build: V => [{ Z: 1.05, draw: t => { if (K.ctx.dry) return; const a = 0.45 * pr(t, s.show, 0.5) + 0.55 * pr(t, e.t - 0.1, 0.5), { hx, hy, hr } = V.lay, x = hx + hr * 0.62, y = hy - hr * 0.62; if (a <= 0.004) return; A(a, () => K.at(x, y, 1, 0, () => { K.ctx.save(); K.ctx.scale(1, 0.45); K.ctx.rotate(0.35 * Math.sin(t * 0.5)); for (let i = 0; i < 7; i++) { const q = i / 7 * K.TAU + t * 0.6; K.circ(Math.cos(q) * 105, Math.sin(q) * 105, 16); K.fill(i % 2 ? Q.off : Q.mint); } K.ctx.restore(); })); } }] }; };
+X.warning = s => { const r = warn(s), e = s.props.effect; if (!e) return r; return { ...r, texts: r.texts.filter(b => b.id !== e.key), build: V => [{ Z: 1.05, draw: t => { if (K.ctx.dry) return; const a = 0.45 * pr(t, s.show, 0.5) + 0.55 * pr(t, e.t - 0.1, 0.5), { hx, hy, hr } = V.lay, x = hx + hr * 0.62, y = hy - hr * 0.62; if (a <= 0.004) return; A(a, () => K.at(x, y, 1, 0, () => { K.ctx.save(); K.ctx.scale(1, 0.45); K.ctx.rotate(0.35 * Math.sin(t * 0.5)); for (let i = 0; i < 7; i++) { const q = i / 7 * K.TAU + t * 0.6; K.circ(Math.cos(q) * 105, Math.sin(q) * 105, 16); K.fill(i % 2 ? Q.off : Q.mint); } K.ctx.restore(); })); } }] }; };
 })();
