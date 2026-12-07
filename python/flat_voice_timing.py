@@ -6,6 +6,8 @@ silences: Whisper often ends words early, and shows pauses that aren't there."""
 import difflib
 import re
 
+import numpy as np
+
 import flat_voice_sound as sound
 import flat_voice_text as text
 
@@ -21,6 +23,7 @@ TOUCH = 0.12                      # two scenes this close are one run of speech,
 EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
 BREATH = 0.4                      # a breath in a pause: sound this short between two quiet gaps, ...
 BREATH_PAUSE = 0.2                # ... after a gap this long, ...
+CLICK = 0.04                      # sound this short in a pause, with real quiet (GAP) next to it, is a mouth click, not a word
 VOICED = 20                       # ... with no 30 ms of voice (100 Hz to 1 kHz) or hiss (2.5 to 8 kHz) closer than this to the
                                   # loud speech. On the real takes: breaths 30 to 36 dB under it, the S of "stored" 7 to 9 dB
 
@@ -200,12 +203,33 @@ def pause_at(y, t, top):
     return (b + 1 - a) * sound.HOP
 
 
+def runs(loud):
+    """[(first frame, end frame)] of each run of True."""
+    d = np.diff(np.concatenate([[0], np.asarray(loud, dtype=int), [0]]))
+    return list(zip(np.flatnonzero(d == 1).tolist(), np.flatnonzero(d == -1).tolist()))
+
+
+def speech_edges(y, top):
+    """Where a chunk's sound starts and ends: check()'s 35 dB line, so a breath can't stretch a word into a pause, but
+    not a mouth click in the pause the chunk was cut in. Found on real takes: a 20 ms click 37 dB under the speech, in
+    the pause before "Forcing" and before "Most", made the word start there, 0.21 and 0.17 s before the voice."""
+    rs = runs(sound.level(sound.band(y, 100, 7000)) > top - SPEECH)
+    if not rs:
+        raise TimingProblem("a chunk with no sound")
+    short, quiet = round(CLICK / sound.HOP), round(GAP / sound.HOP)
+    while len(rs) > 1 and rs[0][1] - rs[0][0] <= short and rs[1][0] - rs[0][1] >= quiet:
+        rs.pop(0)
+    while len(rs) > 1 and rs[-1][1] - rs[-1][0] <= short and rs[-1][0] - rs[-2][1] >= quiet:
+        rs.pop()
+    return rs[0][0] * sound.HOP, rs[-1][1] * sound.HOP
+
+
 def chunk_times(chunk, heard, y, start, stop):
     """Times for one chunk's words in the finished sound, where the chunk lies between `start` and `stop` seconds.
     Returns (times, rough times)."""
     piece = y[int(start * sound.SR):int(stop * sound.SR)]
     top = sound.loudest(y)
-    on, off, _, _ = sound.edges(piece, SPEECH, top)                  # check()'s rule, so a breath can't stretch a word into a pause
+    on, off = speech_edges(piece, top)
     rough = align(chunk["said"], [w for w in heard if start - 0.1 <= (w[1] + w[2]) / 2 <= stop + 0.1])
     weak = [r[2] < 0.5 for r in rough]
     if any(a and b for a, b in zip(weak, weak[1:])) or sum(weak) > max(1, 0.1 * len(weak)):
@@ -249,6 +273,11 @@ def check(script, timing, samples, y=None):
         for a, b in pauses:                         # a pause with a breath in it is quiet, as in word times
             if any(a <= s and e <= b for s, e in breaths):
                 loud[round(a / sound.HOP):round(b / sound.HOP)] = False
+        short, quiet = round(CLICK / sound.HOP), round(GAP / sound.HOP)
+        rs = runs(loud)
+        for (_, z0), (a, b), (z1, _) in zip(rs, rs[1:], rs[2:]):     # a click in a pause is quiet, as in word times
+            if b - a <= short and a - z0 >= quiet and z1 - b >= quiet:
+                loud[a:b] = False
         scenes = timing["scenes"]
         for i, t in enumerate(scenes):
             a, b = round(t["start"] / sound.HOP), round(t["end"] / sound.HOP)

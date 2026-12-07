@@ -934,6 +934,38 @@ class Times(Quiet):
         self.assertAlmostEqual(got[0][0], .12, delta=.01)
         self.assertTrue(covered(y, .79, 1.04))                              # and the real case, for contrast
 
+    def test_a_click_in_a_pause_isnt_a_word(self):
+        """From real takes, after the music review asked whether word starts run early: over 856 words the median start
+        was on the sound, but two were 0.21 and 0.17 s early. Each was a new scene's first word after a long pause
+        ("fat." 0.92 s "Forcing"), with a 20 ms mouth click 37 dB under the speech 0.22 s before the word. The chunk's
+        first sound was the click, so the word started there, and captions would have run ahead of the voice."""
+        WORDS.update("we lose fat forcing it won't help".split())
+        top = np.percentile(sound.level(sound.band(buzz(.6), 100, 7000)), 95)
+        click = sound.band(np.random.default_rng(5).standard_normal(int(.02 * SR)), 300, 3000)
+        click *= 10 ** ((top - 33) / 20) / np.sqrt(np.mean(click ** 2))
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.695), click, quiet(.2), buzz(.9), quiet(.3)])
+        voice_at = .15 + .6 + .695 + .02 + .2                               # 1.665 s
+        self.assertGreater(sound.edges(y[int(1.1 * SR):], timing.SPEECH, sound.loudest(y))[0] + 1.1, voice_at - .25)
+        self.assertLess(sound.edges(y[int(1.1 * SR):], timing.SPEECH, sound.loudest(y))[0] + 1.1, 1.5)      # the 35 dB line alone takes the click
+        two = text.chunks(["We lose fat.", "Forcing it won't help."])
+        heard = [(" We", .15, .3), (" lose", .3, .5), (" fat.", .5, .75), (" Forcing", 1.44, 1.9), (" it", 1.9, 2.05),
+                 (" won't", 2.05, 2.3), (" help.", 2.3, 2.56)]
+        cut = voice.snap_cuts(timing.chunk_cuts(two, heard, len(y) / SR), y)
+        second, _ = timing.chunk_times(two[1], heard, y, cut[1], cut[2])
+        self.assertAlmostEqual(second[0][0], voice_at, delta=.01)            # "Forcing" starts with the voice, not the click
+        first, _ = timing.chunk_times(two[0], heard, y, cut[0], cut[1])
+        script = {"scenes": [{"id": "s1", "text": "We lose fat."}, {"id": "s2", "text": "Forcing it won't help."}]}
+        y = np.concatenate([y, quiet(-len(y) % (3 * sound.FRAME) / SR)])
+        times = {"fps": 60, "duration": len(y) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
+            for k, (sc, ws) in enumerate(zip(script["scenes"], (first, second)))]}
+        self.assertEqual(timing.check(script, times, len(y), y), [])
+        # A click 80 ms before the word is still a click: a real pause (75 ms) is all it needs after it
+        near = np.concatenate([quiet(.15), buzz(.6), quiet(.8), click, quiet(.08), buzz(.9), quiet(.3)])
+        self.assertAlmostEqual(timing.speech_edges(near[int(1.0 * SR):], sound.loudest(near))[0] + 1.0, 1.65, delta=.006)
+        # but a short word with a short gap after it, or sound at the very start of a take, is never dropped
+        self.assertAlmostEqual(timing.speech_edges(np.concatenate([quiet(.12), click, quiet(.03), buzz(1.0)]), top)[0], .12, delta=.006)
+
     def test_cuts_between_chunks_move_into_a_real_pause(self):
         """Whisper ended a word early on a real take, and the cut landed in its tail. It moves into the pause next to it."""
         y = np.concatenate([quiet(.15), buzz(1.0), quiet(.4), buzz(1.0), quiet(.3)])
