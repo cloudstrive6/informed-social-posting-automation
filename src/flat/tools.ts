@@ -3,7 +3,7 @@
  * A command's output can hold private text, so it's saved in the piece's private folder and never printed.
  */
 import { spawn } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
@@ -102,6 +102,16 @@ export const commands = {
     const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path(script), "--work", work, "--text-only"]);
     return readTextReport(join(work, "text_report.json"), r.code, scenes);
   },
+  /**
+   * The mixer's cheap pre-render check of one peak time (flat-music, 2026-12-08): exit 0 means the music can make a strong
+   * enough peak there, and anything else means the peak must move. It needs no keys.
+   */
+  peakCheck: async (run: Exec, p: Piece, t: number): Promise<boolean> => {
+    p.write("peak-hits.json", [{ t, kind: "peak", weight: 1 }]);
+    const r = await run(python(), ["python/flat_mix.py", "--peak-check", "--narration", p.path("narration.wav"), "--timing", p.path("timing.json"), "--hits", p.path("peak-hits.json")], { minutes: 10 });
+    writeWhole(p.path("logs/peak-check.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+    return r.code === 0;
+  },
   /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
   validate: async (run: Exec, p: Piece, shots: string): Promise<string> => {
     const r = await run(NODE, [`${KIT}/validate.mjs`, p.path("script.json"), p.path("timing.json"), p.path(shots)]);
@@ -137,6 +147,9 @@ export function reportProblems(p: Piece, name: string, file: string): string[] {
     ];
   } catch { return [`${name} is missing or damaged`]; }
 }
+
+/** Until the mixer on main has --peak-check, the peak isn't checked against the music, and the piece records that. */
+export const peakCheckReady = (file = join(ROOT, "python", "flat_mix.py")) => existsSync(file) && readFileSync(file, "utf8").includes("--peak-check");
 
 // ---------- what the kit and the voice support ----------
 

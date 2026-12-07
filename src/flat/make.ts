@@ -12,7 +12,7 @@ import {
   draftSchema, factSchema, postSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shots,
 } from "./schema.js";
-import { ADVICE, FRAMEWORKS, MOOD, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, FRAMEWORKS, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
 import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
@@ -27,6 +27,8 @@ export interface Deps extends RunDeps {
   kit: () => Kit; supported: () => Supported;
   /** Save the one-time claim for paying for this voice. False means it may already have been paid for. */
   claimVoice: (p: Piece) => Promise<boolean>;
+  /** Whether the mixer has its pre-render --peak-check yet (tools.peakCheckReady). */
+  peakCheckReady: () => boolean;
   /** The piece's voice cost records in the private store, kept across jobs, re-runs and lost runners. */
   voiceRecords: { read: (s: Piece["state"]) => Promise<VoiceRecord[]>; add: (s: Piece["state"], r: VoiceRecord) => Promise<void> };
   /** the private ledger rows from earlier videos */
@@ -196,6 +198,7 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
   const times = shotTimes(s, t);
   // only that the word exists. The kit's validator decides whether it's a good place for the peak.
   if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");
+  else out.push(...peakPlaceProblems(s.peak, d, t));
   if (times.some((x, i) => !(x.end > x.start) || (i > 0 && !(x.start > times[i - 1].start)))) out.push("the shots aren't in time order, or one starts on a word that doesn't exist");
   return [...new Set(out)];
 }
@@ -276,6 +279,59 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
   return { problems: [...new Set(out)], skipped: [...new Set(skipped)] };
 }
 
+// ---------- the music's peak ----------
+
+/** Where the peak may go: a clearly spoken word, after bar 1 of the music, and well before any careful scene. */
+export function peakPlaceProblems(peak: Shots["peak"], d: Draft, t: Timing): string[] {
+  const i = t.scenes.findIndex(c => c.id === peak.scene), w = t.scenes[i]?.words[peak.at], out: string[] = [];
+  if (!w) return ["the peak isn't on a spoken word"];
+  if (d.scenes[i]?.care !== "none") out.push("the peak must be in a scene whose care is none");
+  if (w.start < PEAK.earliest) out.push(`the peak is at ${w.start.toFixed(2)} s, before the music's first bar at ${PEAK.earliest} s`);
+  if (w.end - w.start < PEAK.word || bare(w.w).length < 3) out.push("the peak must be on a clearly spoken word");
+  if (d.scenes.some((c, j) => c.care !== "none" && t.scenes[j] && t.scenes[j].start >= w.start && t.scenes[j].start - w.start < PEAK.beforeCare)) out.push(`the peak must be at least ${PEAK.beforeCare} s before any scene whose care isn't none`);
+  return out;
+}
+
+/**
+ * The places to try the peak, best first: the planner's choice, then the other clearly spoken words in its line, nearest
+ * first, then the longest clear word of each other line, nearest line first. Only places that follow the rules.
+ */
+export function peakCandidates(first: Shots["peak"], d: Draft, t: Timing, most: number = PEAK.tries): Shots["peak"][] {
+  const ok = (x: Shots["peak"]) => !peakPlaceProblems(x, d, t).length, home = t.scenes.findIndex(c => c.id === first.scene);
+  const words = (i: number) => (t.scenes[i]?.words ?? []).map((w, at) => ({ scene: t.scenes[i].id, at, w }));
+  const same = words(home).filter(x => x.at !== first.at).sort((a, b) => Math.abs(a.at - first.at) - Math.abs(b.at - first.at));
+  const others = t.scenes.map((_, i) => i).filter(i => i !== home).sort((a, b) => Math.abs(a - home) - Math.abs(b - home) || b - a)
+    .flatMap(i => words(i).filter(x => ok(x)).sort((a, b) => (b.w.end - b.w.start) - (a.w.end - a.w.start)).slice(0, 1));
+  return [first, ...same, ...others].map(({ scene, at }) => ({ scene, at })).filter(ok).slice(0, most);
+}
+
+export interface PeakRecord { checked: boolean; note: string; tried: { scene: string; at: number; result: "kit refused" | "too weak" | "ok" }[] }
+
+/**
+ * Check the planned peak with the mixer before rendering, and move it to the next-best place when the music can't make a
+ * strong enough peak there. Every new place is checked by the kit's validator first. Stops after PEAK.tries places.
+ */
+async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Timing): Promise<Shots> {
+  if (!d.peakCheckReady()) {
+    log.warn("shots: the mixer has no --peak-check yet, so the peak wasn't checked against the music");
+    p.write("peak-check.json", { checked: false, note: "the mixer has no --peak-check yet, so the peak wasn't checked against the music", tried: [] } satisfies PeakRecord);
+    return s;
+  }
+  const tried: PeakRecord["tried"] = [];
+  for (const peak of peakCandidates(s.peak, draft, timing)) {
+    const plan = { ...s, peak }, at = timing.scenes.find(c => c.id === peak.scene)!.words[peak.at].start;
+    if (peak.scene !== s.peak.scene || peak.at !== s.peak.at) {
+      p.write("shots-try.json", plan);
+      if (await commands.validate(d.exec, p, "shots-try.json")) { tried.push({ ...peak, result: "kit refused" }); continue; }
+    }
+    const strong = await commands.peakCheck(d.exec, p, at);
+    tried.push({ ...peak, result: strong ? "ok" : "too weak" });
+    if (strong) { p.write("peak-check.json", { checked: true, note: "", tried } satisfies PeakRecord); return plan; }
+  }
+  p.write("peak-check.json", { checked: true, note: "no strong enough peak", tried } satisfies PeakRecord);
+  throw new Skip(`the music's peak check found no strong enough peak in ${tried.length} places (${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})`);
+}
+
 interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
 
 async function shots(p: Piece, d: Deps) {
@@ -316,7 +372,7 @@ async function shots(p: Piece, d: Deps) {
   // the piece records which checks the catalogue couldn't support yet, so a skip is never silent
   for (const note of skipped) log.warn(`shots: ${note}`);
   p.write("shots-skipped.json", skipped);
-  p.write("shots.json", read(raw));
+  p.write("shots.json", await settlePeak(p, d, read(raw), draft, timing));
 }
 
 // ---------- post text ----------
@@ -461,7 +517,7 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "shots", needs: "claude", minutes: p => (p.state.kind === "short" ? 20 : 50),
-    in: (p, d) => [shas(p, "script.json", "draft.json", "timing.json"), d.supported().hash, p.state.fix.shots ?? null], out: () => ["shots.json", "shots-skipped.json"], run: shots,
+    in: (p, d) => [shas(p, "script.json", "draft.json", "timing.json"), d.supported().hash, p.state.fix.shots ?? null], out: () => ["shots.json", "shots-skipped.json", "peak-check.json"], run: shots,
   },
   {
     name: "post", needs: "claude", minutes: () => 15,

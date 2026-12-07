@@ -32,7 +32,7 @@ import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } f
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Piece, runSteps, saveJson, type State } from "./state.js";
 import { b2Store, claimOnce, fetchKit, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
-import { exec, supported } from "./tools.js";
+import { exec, supported, peakCheckReady } from "./tools.js";
 
 /** Every step, in order. */
 export const steps: FlatStep[] = [...makeSteps, ...checkSteps, ...scoreSteps];
@@ -75,6 +75,7 @@ function deps(p?: Piece): Deps {
     kit: () => openKit(join(privateDir(), "kit"), env.FLAT_KIT_SHA256),
     ledger: () => loadJson<object[]>(join(privateDir(), "ledger.json")),
     claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
+    peakCheckReady: () => peakCheckReady(),
     voiceRecords: { read: s => voiceRecords(b2Store()).read(s), add: (s, r) => voiceRecords(b2Store()).add(s, r) },
   };
 }

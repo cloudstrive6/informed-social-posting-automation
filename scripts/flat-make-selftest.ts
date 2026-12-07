@@ -647,6 +647,60 @@ await test("S2: the medical check splits dense parts so no call goes over the li
   assert.throws(() => media.medicalSpans("short", 30, Array(100).fill(1)), /too dense/);
 });
 
+// ---------- 3d. the music's peak (music review, 2026-12-08) ----------
+
+const shotsCheck = (s: any) => make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16");
+const tAt = (scene: string, at: number) => timingFor(draft()).scenes.find(c => c.id === scene)!.words[at];
+await caught("peak", "before bar 1 of the music", shots0, shotsCheck, s => { s.peak = { scene: "s1", at: 5 }; }, /before the music's first bar at 2\.22 s/);
+await caught("peak", "after 2.0 s but before bar 1 at 2.22 s", shots0, shotsCheck, s => {
+  s.peak = { scene: "s1", at: 7 }; const w = tAt("s1", 7); assert.ok(w.start > 2 && w.start < 2.22, String(w.start));
+}, /before the music's first bar at 2\.22 s/);
+await caught("peak", "in a scene whose care isn't none", shots0, shotsCheck, s => { s.peak = { scene: "s5", at: 1 }; }, /the peak must be in a scene whose care is none/);
+await caught("peak", "less than 2 s before a careful scene", shots0, shotsCheck, s => { s.peak = { scene: "s4", at: 7 }; }, /at least 2 s before any scene whose care isn't none/);
+await caught("peak", "on a short filler word", shots0, shotsCheck, s => { s.peak = { scene: "s2", at: 1 }; }, /clearly spoken word/);
+await test("peak: the places to try are the planner's word, then its line's clear words nearest first, then other lines, all within the rules", () => {
+  const d = draft(), t = timingFor(d), list = make.peakCandidates({ scene: "s4", at: 1 }, d, t);
+  assert.equal(list.length, settings.PEAK.tries);
+  // s4's later words are too close to the breathing scene, so after its first word the next line is tried
+  assert.deepEqual(list.slice(0, 3), [{ scene: "s4", at: 1 }, { scene: "s4", at: 0 }, { scene: "s3", at: 7 }]);
+  for (const x of list) assert.deepEqual(make.peakPlaceProblems(x, d, t), [], JSON.stringify(x));
+  assert.equal(new Set(list.map(x => `${x.scene}/${x.at}`)).size, list.length);
+  const late = make.peakCandidates({ scene: "s3", at: 0 }, d, t, 20);
+  assert.ok(late.some(x => x.scene !== "s3"), "it moves on to the next line");
+  assert.ok(!late.some(x => ["s5", "s6", "s7"].includes(x.scene)), "never into a careful scene");
+});
+await test("peak: the kit's hook hit on s1's first word is accepted, and exactly one peak is still required", () => {
+  const t = timingFor(draft()), hook = { t: t.scenes[0].words[0].start, kind: "hook", weight: 0.8 }, peak = { t: tAt("s4", 1).start, kind: "peak", weight: 1 };
+  assert.deepEqual([make.hitProblems([hook, peak], draft(), t), make.peakProblems([hook, peak])], [[], []]);
+  assert.notDeepEqual(make.peakProblems([hook]), []);
+  assert.notDeepEqual(make.peakProblems([hook, peak, peak]), []);
+});
+await allows("peak: the mixer finds two places too weak, and the third is used", w => { w.tool.peak = (_p, _a, n) => (n < 2 ? 1 : 0); }, (w, p) => {
+  const r = p.json<any>("peak-check.json");
+  assert.deepEqual([r.checked, r.tried.map((x: any) => x.result)], [true, ["too weak", "too weak", "ok"]]);
+  assert.deepEqual(p.json<any>("shots.json").peak, { scene: r.tried[2].scene, at: r.tried[2].at });
+  assert.equal(w.counts.validate, 3, "each moved peak was checked by the kit first");
+  assert.equal(p.json<any>("hits.json").filter((h: any) => h.kind === "peak")[0].t, p.json<any>("timing.json").scenes.find((c: any) => c.id === r.tried[2].scene).words[r.tried[2].at].start);
+});
+await allows("peak: a moved peak the kit refuses is skipped, and the next is tried", w => {
+  w.tool.peak = (_p, _a, n) => (n === 0 ? 1 : 0); w.tool.validate = (_p, _a, n) => (n === 1 ? 1 : undefined);
+}, (_w, p) => assert.deepEqual(p.json<any>("peak-check.json").tried.map((x: any) => x.result), ["too weak", "kit refused", "ok"]));
+await blocks("peak: no place is strong enough after 5 tries", w => { w.tool.peak = () => 1; }, /found no strong enough peak in 5 places/, (w, p) => {
+  assert.deepEqual([w.counts.peak, w.counts.render], [5, undefined]);
+  assert.equal(p.json<any>("peak-check.json").note, "no strong enough peak");
+});
+await allows("peak: until the mixer has --peak-check, the peak isn't checked, and the piece records it", w => { w.peakReady = false; }, (w, p) => {
+  assert.equal(w.counts.peak, undefined);
+  assert.deepEqual(p.json("peak-check.json"), { checked: false, note: "the mixer has no --peak-check yet, so the peak wasn't checked against the music", tried: [] });
+  assert.ok(printed.some(x => /no --peak-check yet/.test(x)));
+});
+await test("peak: the check is turned on by the mixer's own --peak-check flag", () => {
+  const f = join(base, "flat_mix_probe.py");
+  writeFileSync(f, "ap.add_argument('--peak-check', action='store_true')\n"); assert.equal(tools.peakCheckReady(f), true);
+  writeFileSync(f, "ap.add_argument('--narration')\n"); assert.equal(tools.peakCheckReady(f), false);
+  assert.equal(tools.peakCheckReady(join(base, "no-such-file.py")), false);
+});
+
 const post = (x: any) => words.postProblems(x, { kind: "short", draft: draft(), shots: shots0(), names, disclaimer: disclaimer() });
 const each = (x: any, f: (s: string) => string) => { for (const k of Object.keys(x.social)) x.social[k] = f(x.social[k]); x.title = x.social.youtube_short_title; x.description = x.social.youtube_short_description; };
 await rules("post text", () => postText("short") as any, post, {

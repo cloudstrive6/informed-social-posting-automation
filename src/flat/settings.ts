@@ -108,6 +108,13 @@ export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, 
 /** The voice's exit codes that stop a piece's voice for good: it's never started again automatically after these. */
 export const VOICE_STOPS: Record<number, string> = { 3: "no good takes", 4: "the cost cap", 5: "Gemini or its key" };
 
+/**
+ * The music's peak (2026-12-08): never before bar 1 of the music (`earliest`, in seconds), at least `beforeCare` seconds
+ * before any scene whose care isn't "none", and on a clearly spoken word (`word` seconds or longer). The mixer's peak
+ * check may move it to another word, `tries` times at most, after which the piece stops.
+ */
+export const PEAK = { earliest: 2.22, beforeCare: 2, word: 0.15, tries: 5 } as const;
+
 /** The date of the owner's schedule-and-learn decision. A low score alone never holds a post. */
 export const OVERRIDE_DATE = "2026-12-01";
 export const ADVICE = "Not personal advice, so ask your prescriber.";

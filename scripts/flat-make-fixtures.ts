@@ -29,7 +29,7 @@ const { Piece, runSteps, beginRun, fileSha, hashOf, sha256, stable } = await imp
 const { cleanEnv } = await import("../src/flat/agent.js");
 const { openKit, voiceFolder } = await import("../src/flat/store.js");
 const { steps } = await import("../src/flat/cli.js");
-const { voiceClaim } = await import("../src/flat/make.js");
+const { voiceClaim, peakPlaceProblems } = await import("../src/flat/make.js");
 const { disclaimer, sentences } = await import("../src/flat/words.js");
 const schema = await import("../src/flat/schema.js");
 const { packKit } = await import("./flat-make-kit.js");
@@ -185,6 +185,8 @@ export interface World {
   claims: Set<string>;
   /** the voice's cost records, as the private store keeps them. Share them between worlds like the claims. */
   voiceRecords: { folder: string; record: any }[];
+  /** whether the fake mixer has --peak-check (the real one gets it on flat-music) */
+  peakReady: boolean;
   sent: string[]; queued: any[]; piece?: PieceT;
   real: boolean;
 }
@@ -206,7 +208,7 @@ export function plantedIn(filter: string): Planted[] {
 export function world(o: { real?: boolean } = {}): World {
   const planted = new Map<string, Planted[]>(), controls = new Map<string, Planted[]>();
   const w: World = {
-    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, claims: new Set(), voiceRecords: [], sent: [], queued: [], real: !!o.real,
+    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, claims: new Set(), voiceRecords: [], peakReady: true, sent: [], queued: [], real: !!o.real,
     deps: undefined as never,
   };
   const count = (k: string) => { const n = w.counts[k] ?? 0; w.counts[k] = n + 1; return n; };
@@ -225,7 +227,7 @@ export function world(o: { real?: boolean } = {}): World {
           against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
         })),
       };
-      case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: { scene: "s4", at: 1 }, shots: planShots(i.script).map(({ props, ...x }) => ({ ...x, props_json: JSON.stringify(props) })) };
+      case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: pickPeak(i.script, i.timing), shots: planShots(i.script).map(({ props, ...x }) => ({ ...x, props_json: JSON.stringify(props) })) };
       case "flat-post": return postText(i.kind);
       case "flat-medical": return {
         verdict: "PASS", issues: [], care: i.spoken.map((s: any) => ({ scene: s.scene, care: s.care })), looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
@@ -327,7 +329,7 @@ export function world(o: { real?: boolean } = {}): World {
     }
 
     const script = args.find(a => /\.(py|mjs)$/.test(a))!.split(/[\\/]/).pop()!;
-    const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : args.includes("--text-only") ? "words" : "voice") : script === "flat_mix.py" ? "mix" : script === "score.py" ? args[2] : script.replace(/\.(py|mjs)$/, "");
+    const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : args.includes("--text-only") ? "words" : "voice") : script === "flat_mix.py" ? (args.includes("--peak-check") ? "peak" : "mix") : script === "score.py" ? args[2] : script.replace(/\.(py|mjs)$/, "");
     const n = count(what);
     w.envs[what] = { ...cleanEnv({ ...process.env, GEMINI_TTS_API_KEY: CANARY.key, MODAL_TOKEN_ID: CANARY.key, B2_KEY_ID: CANARY.key, CLAUDE_CODE_OAUTH_TOKEN: CANARY.key }, opt.keys), ...opt.env };
     const report = (file: string, sha: string, more: object = {}) => writeFileSync(file, JSON.stringify({ ok: true, problems: [], sha256: sha, ...more }));
@@ -345,11 +347,20 @@ export function world(o: { real?: boolean } = {}): World {
         put(join(arg(args, "--work"), "voice.json"), JSON.stringify({ requests: 3, cost_usd: VOICE_PAID, cap_usd: 0.25 }));
         break;
       case "words": put(join(arg(args, "--work"), "text_report.json"), '{"ok": true, "changes": []}'); break;
+      case "peak": {
+        // the mixer's peak check reads one peak hit, and says only yes (0) or move it (anything else)
+        const hits = JSON.parse(readFileSync(arg(args, "--hits"), "utf8"));
+        assert.ok(Array.isArray(hits) && hits.length === 1 && hits[0].kind === "peak" && existsSync(arg(args, "--narration")) && existsSync(arg(args, "--timing")));
+        out = ""; break;
+      }
       case "validate": out = ""; break;
       case "render": {
         const d = p.json<Draft>("draft.json"), t = p.json<any>("timing.json"), l = limits[p.state.kind], to = arg(args, "--out");
         if (w.real) video(to, t.duration, `${l.width}x${l.height}`); else put(to, `silent ${p.sha("shots.json")} ${p.sha("timing.json")}`);
-        put(arg(args, "--hits"), JSON.stringify([{ t: t.scenes[0].start + 0.5, kind: "reveal", weight: 0.6 }, { t: t.scenes[3].words[1].start, kind: "peak", weight: 1 }]));
+        // the kit's hits: since 2026-12-08 one "hook" on s1's first word in a Short, and exactly one "peak"
+        const peak = p.json<any>("shots.json").peak, at = t.scenes.find((c: any) => c.id === peak.scene).words[peak.at].start;
+        put(arg(args, "--hits"), JSON.stringify([...(p.state.kind === "short" ? [{ t: t.scenes[0].words[0].start, kind: "hook", weight: 0.8 }] : []),
+          { t: t.scenes[0].start + 0.5, kind: "reveal", weight: 0.6 }, { t: at, kind: "peak", weight: 1 }]));
         const frames = Math.round(t.duration * 60), onscreen = d.scenes.flatMap((s, i) => [
           { kind: s.care === "none" ? "caption" : "line", scene: s.id, text: s.text, start: t.scenes[i].start, end: t.scenes[i].end },
           ...s.limits.map(text => ({ kind: "limit", scene: s.id, text, start: t.scenes[i].start, end: t.scenes[i].end }))]);
@@ -414,6 +425,7 @@ export function world(o: { real?: boolean } = {}): World {
     now: () => NOW, deadline: NOW + 400 * 60_000, limits, agent, exec,
     kit: () => openKit(openedKit, kitHash), ledger: () => [],
     claimVoice: async p => { const c = voiceClaim(p); if (w.claims.has(c)) return false; w.claims.add(c); return true; },
+    peakCheckReady: () => w.peakReady,
     voiceRecords: {
       read: async s => w.voiceRecords.filter(x => x.folder === voiceFolder(s)).map(x => structuredClone(x.record)),
       add: async (s, record) => { if (!w.voiceRecords.some(x => x.folder === voiceFolder(s) && x.record.claim === record.claim && x.record.result === record.result)) w.voiceRecords.push({ folder: voiceFolder(s), record: structuredClone(record) }); },
@@ -432,6 +444,15 @@ export function newPiece(w: World, o: { kind?: "short" | "long"; mode?: "real" |
   p.write("lessons-in.json", o.lessons ?? []);
   w.piece = p;
   return { p, dir };
+}
+
+/** Like a good planner: s4's second word, or else the first word anywhere that follows the peak rules. */
+function pickPeak(script: any, timing: any) {
+  for (const scene of ["s4", ...script.scenes.map((s: any) => s.id)]) {
+    const n = timing.scenes.find((c: any) => c.id === scene)?.words.length ?? 0;
+    for (let at = scene === "s4" ? 1 : 0; at < n; at++) if (!peakPlaceProblems({ scene, at }, script, timing).length) return { scene, at };
+  }
+  return { scene: "s4", at: 1 };
 }
 
 /** Run the same commands as flat.yml, in the same order. */
