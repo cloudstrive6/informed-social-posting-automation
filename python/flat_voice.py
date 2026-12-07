@@ -45,6 +45,8 @@ WHISPER, WHISPER_REV = "dropbox-dash/faster-whisper-large-v3-turbo", "0a363e9161
 TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 1}, {"short": 2, "long": 2, "smoke": 1}
 SPEED = (185, 235)                                # words a minute while speaking, as written in the script
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
+QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
+CUT_MARGIN = 5                                    # a take this close to its max_output_tokens was cut off by the limit
 JOIN_ST, JOIN_WPM, JOIN_DB = 3.0, 20, 2.0         # the most two neighbouring takes of a long video may differ
 UNIT = (120, 200)                                 # the words in one take of a long video, in whole scenes
 PAUSE_MIN, HISS_MIN = 0.04, -27.0                 # seconds of real silence; dB of a first F, S, SH or TH against its vowel
@@ -158,7 +160,7 @@ def word_problems(chunk, heard):
 def ends_problems(said, heard):
     """The first and last OPENING script words must be the first and last words heard, exactly. So nothing extra was said
     before or after the script (such as instructions read aloud), and the opening isn't garbled."""
-    got = text.fix_names(text.letters(text.heard_text(heard)))
+    got = "".join(text.fix_name_words(text.norm(text.heard_text(heard))))
     first, last = (text.letters(" ".join(part)) for part in (said[:OPENING], said[-OPENING:]))
     bad = []
     if not got.startswith(first):
@@ -175,6 +177,10 @@ def check_take(unit, y, ears, refs):
     bad, match = word_problems(unit, heard)
     bad += ends_problems(unit["said"], heard)
     on, off, tail, head = sound.edges(y)
+    if words and words[0][1] - on > QUIET_START:    # sound that Whisper didn't write down: quiet speech, noise, a breath read out
+        bad.append(f"{words[0][1] - on:.1f} s of sound before the first word")
+    if words and off - words[-1][2] > QUIET_END:
+        bad.append(f"{off - words[-1][2]:.1f} s of sound after the last word")
     if tail > -30:
         bad.append(f"cut off at the end ({tail:.0f} dB)")
     if head > -20:
@@ -184,7 +190,7 @@ def check_take(unit, y, ears, refs):
     st = min((12 * math.log2(hz / r["median_hz"]) for r in refs), key=abs) if hz > 0 else 99.0
     if not abs(st) <= PITCH_MAX:
         bad.append(f"pitch {st:+.1f} semitones from the nearest approved take")
-    wpm = 60 * len(unit["words"]) / max(.1, off - on)
+    wpm = 60 * unit["count"] / max(.1, off - on)    # numbers and initials are spoken as more words than they're written in
     if not SPEED[0] <= wpm <= SPEED[1]:
         bad.append(f"length: {wpm:.0f} words a minute")
     warn = []
@@ -194,6 +200,7 @@ def check_take(unit, y, ears, refs):
     except timing.TimingProblem as e:
         bad.append(str(e))
     return {"unit": unit["n"], "ok": not bad, "problems": bad, "warnings": warn, "hz": round(hz, 1), "wpm": round(wpm, 1),
+            "spoken_wpm": round(60 * unit["spoken"] / max(.1, off - on), 1),
             "move": round(sound.movement(y16, track), 2), "lufs": round(sound.lufs(y), 2), "match": round(match, 3), "on": on, "off": off}
 
 
@@ -265,9 +272,21 @@ def units(script, chunks):
     out = []
     for u, ss in enumerate(groups):
         cs = [c for c in chunks if c["scene"] in ss]
+        said = [r for c in cs for r in c["said"]]
+        spoken = len(" ".join(said).split())
+        words = [w for c in cs for w in c["words"]]
         out.append({"n": u, "send": " ".join(scenes[i] for i in ss), "chunks": [c["n"] for c in cs], "text": " ".join(c["text"] for c in cs),
-                    "words": [w for c in cs for w in c["words"]], "said": [r for c in cs for r in c["said"]]})
+                    "words": words, "said": said, "spoken": spoken, "count": max(len(words), spoken)})
     return out
+
+
+def first_round_fits(us, kind, limit):
+    """Before anything is paid for: can every take of round 1 be made inside the cap, even at its worst? If not, the job
+    stops at $0, instead of part of the way through."""
+    worst = sum(gemini.worst_case(u["send"], gemini.output_limit(u["count"]) if limit else None) for u in us) * TAKES[kind]
+    if worst > gemini.CAPS[kind]:
+        raise Stop(4, f"round 1 could cost up to ${worst:.4f}, which is over this job's cap of ${gemini.CAPS[kind]:.2f}. Nothing was sent")
+    return worst
 
 
 def make_takes(us, kind, voice, ears, refs, limit, finish):
@@ -278,13 +297,18 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
     for rnd in range(1, ROUNDS[kind] + 1):
         for n in todo:
             for k in range(TAKES[kind]):
-                name = f"t{n:02d}_r{rnd}_{k}"
-                wav = voice.take(us[n]["send"], gemini.output_limit(len(us[n]["words"])) if limit else None)
+                name, most = f"t{n:02d}_r{rnd}_{k}", gemini.output_limit(us[n]["count"]) if limit else None
+                wav, used = voice.take(us[n]["send"], most)
                 try:
                     y = sound.read_wav(wav)
                 except ValueError:
                     y = None
-                res[name] = check_take(us[n], y, ears, refs) if y is not None else {"unit": n, "ok": False, "problems": ["the sound can't be used"], "warnings": []}
+                if most and used is not None and used >= most - CUT_MARGIN:      # the limit ended it, whatever Whisper hears
+                    res[name] = {"unit": n, "ok": False, "problems": [f"cut off by the output limit ({used} of {most} tokens)"], "warnings": []}
+                elif y is None:
+                    res[name] = {"unit": n, "ok": False, "problems": ["the sound can't be used"], "warnings": []}
+                else:
+                    res[name] = check_take(us[n], y, ears, refs)
                 if res[name]["ok"]:
                     sounds[name] = y.astype("float32")
                 say(name, "passes" if res[name]["ok"] else "fails: " + "; ".join(res[name]["problems"]),
@@ -321,7 +345,7 @@ def build(us, path, res, sounds, refs):
     """Joins the chosen takes, sets the pace only if it's outside the approved takes' range, and finishes with Fix A.
     Returns (sound, raw speech, pace change)."""
     segs = [as_used(sounds[f], res[f]["on"], res[f]["off"]) for f in path]
-    words = sum(len(u["words"]) for u in us)
+    words = sum(u["count"] for u in us)
     wpm = 60 * words / (sum(map(len, segs)) / sound.SR)
     lo, hi = min(r["wpm"] for r in refs), max(r["wpm"] for r in refs)
     tempo = min(TEMPO[1], max(TEMPO[0], lo / wpm if wpm < lo else hi / wpm if wpm > hi else 1.0))
@@ -331,9 +355,7 @@ def build(us, path, res, sounds, refs):
         parts += [s, np.zeros(int((GAP if i < len(segs) - 1 else TAIL) * sound.SR))]
         at += len(s) + len(parts[-1])
     whole = 3 * sound.FRAME                         # a multiple of 3 frames (0.05 s) is exact in seconds as well
-    y = np.concatenate(parts + [np.zeros(-at % whole)])
-    tone = np.convolve(np.random.default_rng(5).standard_normal(len(y)), np.ones(24) / 24, "same")
-    y = y + tone / np.sqrt(np.mean(tone ** 2)) * 10 ** (-72 / 20)      # faint room tone, so gaps are never digital silence
+    y = np.concatenate(parts + [np.zeros(-at % whole)])     # Fix A only: nothing is added, not even room tone
     raw = np.concatenate([x for s in segs for x in (s, np.zeros(int(.2 * sound.SR)))])
     return sound.master(y), raw, tempo
 
@@ -350,10 +372,22 @@ def word_times(script, chunks, cuts, y, heard):
             "scenes": [{k: s[k] for k in ("id", "start", "end", "words")} for s in scenes]}
 
 
+def snap_cuts(cuts, y, near=0.4):
+    """Moves each cut between two chunks into the middle of the longest real pause near it. Whisper's word times can end a
+    word a little early, and a cut inside a word's tail gives the next chunk a scrap of sound and then a pause. Where there's
+    no real pause near (under music, say), the cut stays where it was."""
+    gaps = [g for g in sound.silences(y) if g[1] - g[0] >= timing.GAP]
+    out = [cuts[0]]
+    for c, nxt in zip(cuts[1:-1], cuts[2:]):
+        near_gaps = [g for g in gaps if g[1] > max(out[-1], c - near) and g[0] < min(nxt, c + near)]
+        out.append((lambda g: (g[0] + g[1]) / 2)(max(near_gaps, key=lambda g: g[1] - g[0])) if near_gaps else c)
+    return out + [cuts[-1]]
+
+
 def chunk_problems(chunks, y, words, ears):
     """Each chunk of the finished sound on its own, with a take's strict word check. The sound is cut at the longest pause
     between chunks, and the parts cover all of it. Returns ({chunk number: problems}, cuts)."""
-    cuts = timing.chunk_cuts(chunks, words, len(y) / sound.SR)
+    cuts = snap_cuts(timing.chunk_cuts(chunks, words, len(y) / sound.SR), y)
     bad = {}
     for c, a, b in zip(chunks, cuts, cuts[1:]):
         problems = word_problems(c, ears.hear(sound.to16(y[int(a * sound.SR):int(b * sound.SR)]))[0])[0] if b - a >= 0.2 else ["not found"]
@@ -444,16 +478,20 @@ def voice_up(script, work, ears=None):
     """Everything from checked words to the finished narration. Returns (sound, word times, report)."""
     chunks, us = read_chunks(script, work)
     refs, limit = load_config()
+    limit = limit or script["kind"] == "smoke"
     say(f"{len(chunks)} chunks in {len(us)} takes, {sum(len(c['words']) for c in chunks)} words")
+    if (found := text.check_spellings()):
+        raise Stop(1, f"{len(found)} of the allowed name spellings are English words, so they could hide a wrong word. Nothing was sent")
+    say(f"round 1 can cost at most ${first_round_fits(us, script['kind'], limit):.4f}")
     key = gemini.read_key()                         # out of the environment before anything else loads
     ears = ears or Ears()                           # before anything is paid for, so a missing model costs nothing
     budget = gemini.Budget(script["kind"])
     voice = gemini.Voice(key, budget)
     t = time.time()
-    (y, words, report), res, path, rounds = make_takes(us, script["kind"], voice, ears, refs, limit or script["kind"] == "smoke",
+    (y, words, report), res, path, rounds = make_takes(us, script["kind"], voice, ears, refs, limit,
                                                        lambda p, r, s: finish(script, chunks, us, p, r, s, ears, refs))
     report.update(rounds=rounds, requests=budget.requests, cost_usd=round(budget.spent, 4), cap_usd=budget.cap, minutes=round((time.time() - t) / 60, 1),
-                  chosen=[{k: res[f][k] for k in ("wpm", "move", "hz")} for f in path])
+                  chosen=[{k: res[f][k] for k in ("wpm", "spoken_wpm", "move", "hz")} for f in path])
     say(f"done in {report['minutes']} min, {budget.requests} requests, ${budget.spent:.4f} of the ${budget.cap:.2f} cap")
     return y, words, report
 
@@ -461,7 +499,7 @@ def voice_up(script, work, ears=None):
 def run(args):
     work, out, times = Path(args.work), Path(args.out or ""), Path(args.timing or "")
     work.mkdir(parents=True, exist_ok=True)
-    for old in ("problems.json", "text_report.json", "text_report.txt"):      # from an earlier check of this script
+    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json"):      # from an earlier run: never left behind
         (work / old).unlink(missing_ok=True)
     script = load_script(args.script)
     if args.text_only:
@@ -478,10 +516,11 @@ def run(args):
 
 def run_smoke(args):
     """One short approved line, through every check and the finish. Its cap is one US cent, so it always sends
-    max_output_tokens: without it, no request could be proven to stay under that. Nothing is kept but the numbers."""
+    max_output_tokens, whatever the config says. Nothing is kept but the numbers."""
     script = {"id": "smoke", "kind": "smoke", "scenes": [{"id": "s1", "text": SMOKE}]}
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
+    (work / "voice.json").unlink(missing_ok=True)   # an old pass can't be left behind by a run that stops
     _, _, report = voice_up(script, work)
     (work / "voice.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     say("SMOKE PASS. A person still needs to listen before daily jobs start")
@@ -564,6 +603,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     end_on_signals()
     try:
+        if (args.hear or args.text_only or args.whisper) and os.environ.get(gemini.KEY_NAME):
+            raise Stop(1, f"{gemini.KEY_NAME} must only be given to the step that makes the voice")
         if args.whisper:
             whisper_path()
             say("the pinned Whisper model is ready")

@@ -16,6 +16,7 @@ LONG_GAP = 0.25                   # one this long must lie between two words
 NEAR, NEAR_MARK = 0.20, 0.35      # how far Whisper's word edge may be from a real gap (and after a punctuation mark)
 MOVE = 0.20                       # a word with no punctuation before it can't move further than this
 SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
+SPEECH = 35                       # dB under the loud speech that still counts as speech, in word times and in check()
 TOUCH = 0.12                      # two scenes this close are one run of speech, with no quiet needed between them
 EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
 
@@ -158,7 +159,7 @@ def chunk_times(chunk, heard, y, start, stop):
     """Times for one chunk's words in the finished sound, where the chunk lies between `start` and `stop` seconds.
     Returns (times, rough times)."""
     piece = y[int(start * sound.SR):int(stop * sound.SR)]
-    on, off, _, _ = sound.edges(piece)
+    on, off, _, _ = sound.edges(piece, SPEECH, sound.loudest(y))      # check()'s rule, so a breath can't stretch a word into a pause
     rough = align(chunk["said"], [w for w in heard if start - 0.1 <= (w[1] + w[2]) / 2 <= stop + 0.1])
     weak = [r[2] < 0.5 for r in rough]
     if any(a and b for a, b in zip(weak, weak[1:])) or sum(weak) > max(1, 0.1 * len(weak)):
@@ -191,7 +192,7 @@ def check(script, timing, samples, y=None):
             last = w["end"]
     if y is not None and not bad:
         db = sound.level(sound.band(y, 100, 7000))
-        loud = db > sound.np.percentile(db, 95) - 35
+        loud = db > sound.loudest(y) - SPEECH
         scenes = timing["scenes"]
         for i, t in enumerate(scenes):
             a, b = round(t["start"] / sound.HOP), round(t["end"] / sound.HOP)

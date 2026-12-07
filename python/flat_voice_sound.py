@@ -73,11 +73,17 @@ def level(y, hop=HOP):
     return 10 * np.log10((y[:len(y) // n * n].reshape(-1, n) ** 2).mean(1) + 1e-12)
 
 
-def edges(y):
-    """(first sound, last sound, level of the last 30 ms, level of the first 10 ms); levels are against the loud speech."""
+def loudest(y):
+    """The loud speech's level: what edges() and the scene check measure against."""
+    return float(np.percentile(level(band(y, 100, 7000)), 95))
+
+
+def edges(y, drop=40, top=None):
+    """(first sound, last sound, level of the last 30 ms, level of the first 10 ms); levels are against the loud speech,
+    which is `top` when given (a whole narration's), or else this sound's own. Sound is anything less than `drop` dB under it."""
     db = level(band(y, 100, 7000))
-    top = np.percentile(db, 95)
-    on = np.flatnonzero(db > top - 40)
+    top = np.percentile(db, 95) if top is None else top
+    on = np.flatnonzero(db > top - drop)
     return on[0] * HOP, (on[-1] + 1) * HOP, float(db[-6:].max() - top), float(db[:2].max() - top)
 
 

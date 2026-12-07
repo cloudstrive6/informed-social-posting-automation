@@ -76,12 +76,18 @@ def approved_names(path=NAMES_FILE):
         ok = False
     if not ok or len({n.lower() for n, _ in rows}) != len(rows):
         return [], {}
+    for n, heard in rows:                           # a spelling that holds another medicine's name could hide it
+        others = [m for m in KNOWN | OTHER_MEDICINES if m != n.lower() and len(m) > 4]
+        if any(m in h for h in heard for m in others):
+            return [], {}
     return [n for n, _ in rows], {n.lower(): sorted({n.lower(), *heard}, key=len, reverse=True) for n, heard in rows}
 
 
-APPROVED, HEARD = approved_names()
-# Whisper's spellings that count as each approved name: only those it wrote for audio the owner approved by ear.
-NAMES = {k: "(?:" + "|".join(map(re.escape, v)) + ")" for k, v in HEARD.items()}
+def check_spellings():
+    """The allowed spellings that are English words. Any one of them could hide a wrong word, so the job stops before
+    anything is paid for. It needs the word list, so it isn't done when the names file is read."""
+    words = word_list()
+    return sorted(h for spellings in HEARD.values() for h in spellings if h not in NAMES and h in words)
 # Other medicines and ingredients always stop the job, even those in the English word list: a normal spelling was said wrongly
 # for most of the approved names, and Whisper still accepted some of them, so only an approval by ear counts. That includes
 # insulin, glucagon, hormones and supplements. This list is for names the word list would allow; it can't be complete, so
@@ -120,6 +126,11 @@ NOT_MEDICINES = set("""peptide peptides polypeptide polypeptides neuropeptide ne
     tides riptide riptides eventide april statin statins martin curtin sterol sterols cholesterol ergosterol equine
     angiostatin ghrelin noontide springtide yuletide betide aldosterone""".split())
 INSIDE = re.compile("|".join(sorted((w for w in OTHER_MEDICINES | KNOWN if len(w) > 6), key=len, reverse=True)))
+APPROVED, HEARD = approved_names()
+# Whisper's spellings that count as each approved name: only those it wrote for audio the owner approved by ear. Each one
+# must be one whole heard word, or two or three heard words joined, never part of a longer word.
+NAMES = {k: "(?:" + "|".join(map(re.escape, v)) + ")" for k, v in HEARD.items()}
+SPELLINGS = {h: k for k, v in HEARD.items() for h in v}
 # What a script writer can do about each kind of problem.
 REWRITE = {
     "medicine name not approved": "Use one of the approved names, or describe the kind of medicine without naming it. If that would make the medical meaning less clear, choose another topic. Never just delete the name.",
@@ -499,10 +510,31 @@ def letters(t):
     return "".join(norm(t))
 
 
+def fix_name_words(ws):
+    """Heard words, with each approved name's allowed spellings made into the name. A spelling must be a whole word, or two
+    or three words joined, with at most an "s" after it (a possessive or plural). So "wegovia" and "kilimonjaro" stay."""
+    out, i = [], 0
+    while i < len(ws):
+        for k in (3, 2, 1):
+            joined = "".join(ws[i:i + k])
+            name = SPELLINGS.get(joined) or (SPELLINGS.get(joined[:-1]) and SPELLINGS[joined[:-1]] + "s" if joined.endswith("s") else None)
+            if len(ws[i:i + k]) == k and name:
+                out.append(name)
+                i += k
+                break
+        else:
+            out.append(ws[i])
+            i += 1
+    return out
+
+
 def fix_names(s):
-    for k, v in NAMES.items():
-        s = re.sub(v, k, s)
-    return s
+    """The same, for words separated by spaces. A string with no spaces counts as one word."""
+    return " ".join(fix_name_words(s.split()))
+
+
+def name_count(ws, k):
+    return sum(w in (k, k + "s") for w in ws)
 
 
 EXACT = (NEG | TURN | set(ONES) | set(TENS[2:]) | set(ORDINAL.values()) | {ordinal(n) for n in (4, 6, 7, 10, 11, 20, 30)}
@@ -521,13 +553,12 @@ def heard_text(heard):
 def changes(text, heard):
     """How many places differ, word by word. Only different spaces (healthcare, health care), an approved name's known
     spellings and the fixed British spellings are allowed. A space that can reverse the meaning (a typical, atypical) counts."""
-    a, b = ([SAME.get(w, w) for w in norm(t)] for t in (text, heard_text(heard)))
+    a, b = [SAME.get(w, w) for w in norm(text)], fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))])
     n = 0
     for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op == "equal":
             continue
         want, got = "".join(a[i:j]), "".join(b[k:m])
-        got = fix_names(got)
         short, split = sorted((a[i:j], b[k:m]), key=len)
         risky = len(short) < len(split) and any(x in ("a", "un", "in", "im", "non", "dis", "not", "no", "under", "over") for x in split[:-1]) and "to" not in split
         n += want != got or risky
@@ -537,11 +568,12 @@ def changes(text, heard):
 def compare(text, heard):
     """Compares the read text with what Whisper wrote. Returns (problem codes, letter match). Codes never hold words."""
     said = heard_text(heard)
-    want, got = letters(text), fix_names(letters(said))
-    ratio = difflib.SequenceMatcher(None, got, want, autojunk=False).ratio()
     ws, gs = norm(text), norm(said)
+    fixed = fix_name_words(gs)
+    want, got = letters(text), "".join(fixed)
+    ratio = difflib.SequenceMatcher(None, got, want, autojunk=False).ratio()
     bad = [f"words {ratio:.3f}"] if ratio < 0.97 else []
-    bad += [f"medicine name {want.count(k)}/{got.count(k)}" for k in NAMES if want.count(k) != got.count(k)]
+    bad += [f"medicine name {name_count(ws, k)}/{name_count(fixed, k)}" for k in NAMES if name_count(ws, k) != name_count(fixed, k)]
     bad += ["medical term" for k in map(letters, curated()) if k in want and want.count(k) != got.count(k)]
     for w in sorted(EXACT):
         if ws.count(w) != gs.count(w):

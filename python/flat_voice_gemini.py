@@ -6,11 +6,13 @@ never sent, because the API refuses it. The key only ever goes in the x-goog-api
 or saved, and it's removed from any error text.
 """
 import base64
+import http.client
 import io
 import json
 import math
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -36,6 +38,7 @@ INPUT_USD, AUDIO_USD = 1.00 / 1e6, 18.00 / 1e6
 INPUT_LIMIT, OUTPUT_LIMIT, TOKENS_PER_SECOND = 8192, 16384, 25
 CAPS = {"short": 0.25, "long": 1.50, "smoke": 0.01}        # the most one job may cost, counting every take and retry
 WAITS = (5, 20, 60)                                       # seconds before each new try after a 429 or a 5xx
+DEADLINE, SOCKET_WAIT = 600, 300                          # seconds for one whole request, and for each wait inside it
 
 
 def worst_case(text, max_tokens):
@@ -45,12 +48,20 @@ def worst_case(text, max_tokens):
     return tokens_in * INPUT_USD + (max_tokens or OUTPUT_LIMIT) * AUDIO_USD
 
 
-def cost(usage):
-    """What a reply cost, from its usage. None if the usage isn't clear, so the worst case is counted instead."""
+def tokens(usage):
+    """{input, output, thought} tokens from a reply's usage, or None if it isn't clear."""
     if not isinstance(usage, dict):
         return None
     n = {k: usage.get(k, 0) for k in ("total_input_tokens", "total_output_tokens", "total_thought_tokens")}
     if not all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 10 ** 7 for v in n.values()) or not n["total_output_tokens"]:
+        return None
+    return n
+
+
+def cost(usage):
+    """What a reply cost, from its usage. None if the usage isn't clear, so the worst case is counted instead."""
+    n = tokens(usage)
+    if n is None:
         return None
     return n["total_input_tokens"] * INPUT_USD + (n["total_output_tokens"] + n["total_thought_tokens"]) * AUDIO_USD
 
@@ -90,9 +101,25 @@ def read_key(env=os.environ):
     return key
 
 
-def _send(request):
-    with urllib.request.urlopen(request, timeout=300) as r:
-        return r.read()
+def _send(request, deadline=None):
+    """One request, with a deadline for the whole of it. A socket's own timeout only covers each wait inside it, so a slow
+    trickle could otherwise go on for much longer."""
+    box = {}
+
+    def go():
+        try:
+            with urllib.request.urlopen(request, timeout=SOCKET_WAIT) as r:
+                box["data"] = r.read()
+        except BaseException as e:                  # passed on below, in the job's own thread
+            box["error"] = e
+    worker = threading.Thread(target=go, daemon=True)
+    worker.start()
+    worker.join(DEADLINE if deadline is None else deadline)
+    if worker.is_alive():
+        raise TimeoutError("no whole answer before the deadline")
+    if "error" in box:
+        raise box["error"]
+    return box["data"]
 
 
 def find_audio(o):
@@ -141,7 +168,9 @@ class Voice:
         return str(s).replace(self.key, "<key>") if self.key else str(s)
 
     def take(self, text, max_tokens=None):
-        """One take's WAV bytes. Tries again after a 429 or a 5xx, a few times. Any other failure stops the piece."""
+        """(one take's WAV bytes, the reply's output tokens or None). Tries again after a 429 or a 5xx, a few times. Any other
+        failure stops the piece. A reply that cost more than the worst case it was approved at, or that has more output
+        tokens than it was allowed, stops the job: the cap can no longer be trusted."""
         worst = worst_case(text, max_tokens)
         data = json.dumps(body(text, max_tokens)).encode()
         for wait in (*WAITS, None):
@@ -158,19 +187,23 @@ class Voice:
                     self.sleep(wait)
                     continue
                 raise Stop(5, f"Gemini refused the request (HTTP {code}{self.status(e)})") from None
-            except (OSError, TimeoutError, ValueError) as e:
+            except (OSError, TimeoutError, ValueError, http.client.HTTPException) as e:      # IncompleteRead too: it may have been charged
                 self.budget.add(worst)
                 raise Stop(5, f"Gemini didn't answer ({type(e).__name__})") from None
             try:
                 reply = json.loads(reply)
             except ValueError:
                 reply = None
-            spent = cost(reply.get("usage")) if isinstance(reply, dict) else None
+            usage = tokens(reply.get("usage")) if isinstance(reply, dict) else None
+            spent = cost(usage)
             self.budget.add(worst if spent is None else spent)
+            if spent is not None and (spent > worst + 1e-12 or (max_tokens and usage["total_output_tokens"] > max_tokens)):
+                raise Stop(4, f"a reply cost ${spent:.4f}, with {usage['total_output_tokens']} output tokens, but it was only allowed up to "
+                              f"${worst:.4f} and {max_tokens or OUTPUT_LIMIT} tokens. The cost cap can't be trusted, so nothing more was sent")
             wav = to_wav(find_audio(reply)) if isinstance(reply, dict) and find_audio(reply) else None
             if wav is None:
                 raise Stop(5, "Gemini's reply had no usable sound")
-            return wav
+            return wav, (usage or {}).get("total_output_tokens")
 
     def status(self, e):
         """Only an error's fixed status name, such as INVALID_ARGUMENT. Never its message, which could repeat the request."""

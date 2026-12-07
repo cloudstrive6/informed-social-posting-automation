@@ -8,6 +8,8 @@ import ast
 import base64
 import contextlib
 import hashlib
+import http.client
+import inspect
 import io
 import json
 import os
@@ -45,6 +47,7 @@ def no_network(*a, **k):
 
 
 socket.create_connection = socket.getaddrinfo = socket.socket.connect = socket.socket.connect_ex = no_network
+REAL_SEND = gemini._send
 gemini._send = no_network                                                   # every request must go through a fake reply
 SR = sound.SR
 WORDS = set("""a adults about and are as ask average be before benefits big blood by call day days do dose effects eat every fell few first
@@ -177,8 +180,11 @@ class FakeGemini:
     dict is a whole reply (as JSON), bytes are the reply itself, and {"say": text} speaks that text instead. Otherwise it
     speaks the request's own words."""
 
-    def __init__(self, make=None, answers=()):
+    def __init__(self, make=None, answers=(), honour=False, ignore=False):
+        """`honour`: its usage is the sound's real length (25 tokens a second), and it stops the sound at max_output_tokens,
+        as the real API did on 2026-12-07. `ignore`: it says it used 16,384 output tokens, whatever it was allowed."""
         self.make, self.answers, self.sent, self.requests, self.waits = make or spoken, list(answers), [], [], []
+        self.honour, self.ignore = honour, ignore
 
     def send(self, request):
         self.requests.append(request)
@@ -192,7 +198,15 @@ class FakeGemini:
             return a
         if isinstance(a, dict) and "say" not in a:
             return json.dumps(a).encode()
-        return reply(wav24(self.make(a["say"] if a else words)))
+        y, usage = self.make(a["say"] if a else words), None
+        if self.honour:
+            most, made = body["generation_config"].get("max_output_tokens"), round(25 * len(y) / SR)
+            if most and made > most:
+                y, made = y[:int(most / 25 * SR)], most
+            usage = {"total_input_tokens": 40, "total_output_tokens": made}
+        if self.ignore:
+            usage = {"total_input_tokens": 40, "total_output_tokens": 16384}
+        return reply(wav24(y), usage)
 
     def install(self, case):
         real = gemini._send, gemini.time
@@ -352,6 +366,30 @@ class Words(Quiet):
         for name, words in bad.items():                                     # the B clips' spellings, and old VoxCPM ones, never count
             for w in words.split():
                 self.assertEqual(text.fix_names(text.letters(w)).count(name), 0, w)
+
+    def test_names_are_whole_heard_words(self):
+        """S4. An allowed spelling must be one whole heard word, or two or three joined, never part of a longer one."""
+        for heard, name in (("Wegovia", "wegovy"), ("Kilimonjaro", "mounjaro"), ("monjarothen", "mounjaro"), ("theterzepatide", "tirzepatide")):
+            self.assertEqual(text.fix_name_words(text.norm(heard)), text.norm(heard), heard)
+            self.assertIn(f"medicine name 1/0", text.compare(f"We take {name} now.", f"We take {heard} now.")[0], heard)
+        self.assertEqual(text.fix_name_words(text.norm("orfor gliperon and Monjaro's dose")), ["orforglipron", "and", "mounjaros", "dose"])
+        self.assertEqual(text.compare("Mounjaro's dose helps.", "Monjaro's dose helps.")[0], [])
+        self.assertEqual(text.changes("on Wegovy today", "on Wegovia today"), 1)
+        self.assertEqual(text.changes("on Wegovy today", "on Wegovi today"), 0)
+
+    def test_spellings_that_hide_another_name_or_a_word_are_refused(self):
+        d = json.loads(text.NAMES_FILE.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            for bad in ("ozempicx", "xmounjaro", "insulinx"):               # another known medicine's name inside it
+                rows = [{**r, "heard": r["heard"] + [bad]} if r["name"] == "Wegovy" else r for r in d["names"]]
+                p = Path(tmp) / f"{bad}.json"
+                p.write_text(json.dumps({**d, "names": rows}))
+                self.assertEqual(text.approved_names(p), ([], {}), bad)
+        self.assertEqual(text.check_spellings(), [])                       # none of the real ones is an English word
+        real = text.HEARD
+        self.addCleanup(setattr, text, "HEARD", real)
+        text.HEARD = {**real, "wegovy": [*real["wegovy"], "day"]}
+        self.assertEqual(text.check_spellings(), ["day"])
 
     def test_the_names_file_records_the_approval_and_fails_closed(self):
         d = json.loads(text.NAMES_FILE.read_text(encoding="utf-8"))
@@ -563,6 +601,31 @@ class Sounds(Quiet):
         smear = signal.fftconvolve(raw, rng.standard_normal(480) * np.hanning(480), "same")      # a "can" sound
         self.assertLess(sound.sharpness(smear), .9 * sound.sharpness(raw))
 
+    def test_sound_whisper_didnt_write_down_fails(self):
+        """S1. Quiet speech, noise or a breath before the first word Whisper heard, or after the last, isn't in its words."""
+        line = "We take a day for your plan. We sleep."
+        c = unit(line)
+        for before, after, ok in ((.8, 0, False), (0, .9, False), (.3, .3, True)):
+            y = np.concatenate([quiet(.15), hiss(before, -20) if before else quiet(0), quiet(.05), spoken(line, rate=.20)[int(.15 * SR):],
+                                hiss(after, -20) if after else quiet(0), quiet(.15)])
+            on, off, *_ = sound.edges(y)
+            a, b = on + before + .05 * bool(before), off - after
+            r = voice.check_take(c, y, types.SimpleNamespace(hear=lambda y16: (c["text"], layout(c["text"], a, b))), REFS)
+            self.assertEqual(r["ok"], ok, (before, after, r["problems"]))
+            if before and not ok:
+                self.assertTrue(any("of sound before the first word" in p for p in r["problems"]), r["problems"])
+            if after and not ok:
+                self.assertTrue(any("of sound after the last word" in p for p in r["problems"]), r["problems"])
+
+    def test_numbers_count_as_the_words_spoken(self):
+        """S3. "We take 72 pills in 22 weeks." is 7 written words but 9 spoken ones: the limit and the pace use the larger."""
+        u = unit("We take 72 pills in 22 weeks.")
+        self.assertEqual((len(u["words"]), u["spoken"], u["count"]), (7, 9, 9))
+        r = self.take(spoken(u["text"]), line="We take 72 pills in 22 weeks.")
+        self.assertAlmostEqual(r["wpm"], r["spoken_wpm"])
+        self.assertTrue(r["ok"], r["problems"])                             # paced as spoken, it's in range
+        self.assertGreater(gemini.output_limit(u["count"]), gemini.output_limit(len(u["words"])))
+
     def test_the_first_and_last_words_must_be_heard_exactly(self):
         WORDS.update("on where does fat go now it goes out".split())
         line = "On tirzepatide, where does fat go now? It goes out."
@@ -766,6 +829,31 @@ class Times(Quiet):
             self.assertTrue(any(why in b for b in got), (why, got))
         self.assertTrue(timing.check(script, good, len(y) - 1))
 
+    def test_a_breath_never_stretches_a_word_into_a_pause(self):
+        """A breath 38 dB under the speech counts as sound for trimming a take (40 dB), but not for word times (35 dB), the
+        same rule as the scene check. Found on a real take, where it moved a scene's last word 0.2 s into a pause."""
+        speech = np.concatenate([quiet(.15), buzz(.6), quiet(.4)])
+        top = np.percentile(sound.level(sound.band(speech, 100, 7000)), 95)
+        noise = sound.band(np.random.default_rng(2).standard_normal(int(.25 * SR)), 300, 3000)
+        noise *= 10 ** ((top - 38) / 20) / np.sqrt(np.mean(noise ** 2))
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.05), noise, quiet(.3)])
+        self.assertGreater(sound.edges(y)[1], .95)                         # 40 dB: the breath counts
+        self.assertLess(sound.edges(y, timing.SPEECH)[1], .8)              # 35 dB: it doesn't
+        c = text.chunks(["One day."])[0]
+        times, _ = timing.chunk_times(c, heard_in("One day.", .15, .75), y, 0.0, len(y) / SR)
+        self.assertLess(times[-1][1], .8)
+
+    def test_cuts_between_chunks_move_into_a_real_pause(self):
+        """Whisper ended a word early on a real take, and the cut landed in its tail. It moves into the pause next to it."""
+        y = np.concatenate([quiet(.15), buzz(1.0), quiet(.4), buzz(1.0), quiet(.3)])
+        cuts = voice.snap_cuts([0.0, 1.0, 2.85], y)
+        self.assertEqual((cuts[0], cuts[2]), (0.0, 2.85))
+        self.assertAlmostEqual(cuts[1], 1.35, delta=.02)                   # the middle of the real pause (1.15 to 1.55 s)
+        flat = np.concatenate([quiet(.15), buzz(2.4), quiet(.3)])
+        self.assertEqual(voice.snap_cuts([0.0, 1.0, 2.85], flat), [0.0, 1.0, 2.85])      # no pause near, so it stays
+        far = voice.snap_cuts([0.0, .6, 2.85], y)
+        self.assertEqual(far, [0.0, .6, 2.85])                              # the pause is more than 0.4 s away
+
     def test_scenes_in_one_take_can_touch(self):
         """A Short is one take, so one scene can start right where the one before it ends. A start moved into the middle
         of speech, away from the scene before it, is still found."""
@@ -830,13 +918,14 @@ class Request(Quiet):
         self.assertEqual(json.loads(self.fake.requests[0].data)["generation_config"]["top_k"], 64)
 
     def test_the_reply_becomes_a_24_khz_wav(self):
-        wav = self.v.take("We sleep.", 100)
+        wav, used = self.v.take("We sleep.", 100)
+        self.assertEqual(used, 100)
         self.assertEqual(sf.info(io.BytesIO(wav)).samplerate, 24000)
         y = sound.read_wav(wav)
         self.assertEqual(len(y) % 2, 0)
         pcm = (np.clip(buzz(1), -1, 1) * 32767).astype("<i2").tobytes()      # plain samples are made into a WAV file too
         self.fake.answers = [json.dumps({"outputs": [{"data": base64.b64encode(pcm).decode()}], "usage": {"total_output_tokens": 25}}).encode()]
-        self.assertEqual(sf.info(io.BytesIO(self.v.take("We sleep.", 100))).frames, len(pcm) // 2)
+        self.assertEqual(sf.info(io.BytesIO(self.v.take("We sleep.", 100)[0])).frames, len(pcm) // 2)
 
     def test_a_reply_with_no_usable_audio_stops_the_piece(self):
         good = json.loads(reply(wav24(buzz(1))))
@@ -892,6 +981,49 @@ class Request(Quiet):
         self.assertAlmostEqual(gemini.worst_case("x" * 50, None), (50 + len(gemini.STYLE) + 256) / 1e6 + 16384 * 18 / 1e6)
         self.assertAlmostEqual(gemini.worst_case("x" * 10 ** 5, None), 8192 / 1e6 + 16384 * 18 / 1e6)      # never more than the model's input limit
         self.assertEqual(gemini.output_limit(120), 1535)                   # 120 words at 185 wpm is 38.9 s; plus 2 s, times 1.5
+
+    def test_a_reply_over_what_it_was_approved_at_stops_the_job(self):
+        """M2. Both faults: more output tokens than allowed, and a cost over the approved worst case."""
+        for usage in ({"total_input_tokens": 40, "total_output_tokens": 16384}, {"total_input_tokens": 9_000_000, "total_output_tokens": 50}):
+            b = gemini.Budget("long")
+            v = gemini.Voice(KEY, b)
+            self.fake.answers = [reply(wav24(buzz(1)), usage)]
+            said = stops(self, 4, v.take, "We sleep.", 100)
+            self.assertIn("The cost cap can't be trusted", said)
+            self.assertAlmostEqual(b.spent, gemini.cost(usage))             # what it really cost is still counted
+        self.fake.answers = [reply(wav24(buzz(1)), {"total_input_tokens": 40, "total_output_tokens": 100})]
+        self.assertEqual(self.v.take("We sleep.", 100)[1], 100)            # exactly the limit is allowed
+
+    def test_a_broken_reply_counts_as_spent(self):
+        """N2. An IncompleteRead (or any other http.client error) may still have been charged."""
+        for e in (http.client.IncompleteRead(b"half"), http.client.RemoteDisconnected("gone"), http.client.BadStatusLine("x")):
+            before = self.budget.spent
+            self.fake.answers = [e]
+            self.assertIn(type(e).__name__, stops(self, 5, self.v.take, "We sleep.", 100))
+            self.assertAlmostEqual(self.budget.spent - before, gemini.worst_case("We sleep.", 100))
+
+    def test_each_request_has_an_overall_deadline(self):
+        """N3. A server that trickles its answer can't hold the job past the deadline."""
+        real = gemini.urllib.request.urlopen
+
+        class Slow:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                time.sleep(3)
+                return b"late"
+        gemini.urllib.request.urlopen = lambda request, timeout: Slow()
+        self.addCleanup(setattr, gemini.urllib.request, "urlopen", real)
+        began = time.monotonic()
+        self.assertRaises(TimeoutError, REAL_SEND, "request", 0.3)
+        self.assertLess(time.monotonic() - began, 2)
+        gemini.urllib.request.urlopen = lambda request, timeout: (_ for _ in ()).throw(OSError("refused"))
+        self.assertRaises(OSError, REAL_SEND, "request", 5)                 # its own errors still reach the job
+        self.assertEqual((gemini.DEADLINE, gemini.SOCKET_WAIT), (600, 300))
 
     def test_the_cap_is_checked_before_every_request_at_its_worst(self):
         b = gemini.Budget("short")
@@ -959,7 +1091,7 @@ class Job(Quiet):
             os.environ.pop(k, None)
         config(self)
 
-    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short"):
+    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None):
         """`hears` is what Whisper hears for each take in turn (None: the take's own words). `chunks` and `whole` are what it
         hears in the finished sound."""
         scenes = scenes or self.SCENES
@@ -967,10 +1099,13 @@ class Job(Quiet):
             if (self.dir / name).exists() and (self.dir / name).read_bytes()[:4] in (b"RIFF", b'{"fp'):
                 (self.dir / name).unlink()                                  # this test's own earlier result
         (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": kind, "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
-        self.fake = FakeGemini(makes, answers).install(self)
+        self.fake = (fake or FakeGemini(makes, answers)).install(self)
         self.ears = Ears(hears or [], whole, chunks)
         voice.Ears = lambda: self.ears
-        os.environ[gemini.KEY_NAME] = KEY
+        if "--text-only" in extra:                                          # as in the workflow: the key only goes to the voice step
+            os.environ.pop(gemini.KEY_NAME, None)
+        else:
+            os.environ[gemini.KEY_NAME] = KEY
         handlers = {n: signals.getsignal(n) for n in (signals.SIGINT, signals.SIGTERM)}
         try:
             return voice.main(["--script", str(self.dir / "script.json"), "--work", str(self.dir / "work"), "--out", str(self.dir / "n.wav"),
@@ -998,19 +1133,21 @@ class Job(Quiet):
             self.assertNotIn(w, self.log.getvalue().lower())
 
     def test_the_take_closest_to_the_approved_ones_is_used(self):
-        rates = iter((.24, .27, .30))
+        rates = iter((.26, .28, .30))                                       # all inside 185 to 235 spoken words a minute
         self.assertEqual(self.run_job(makes=lambda t: spoken(t, rate=next(rates))), 0, self.log.getvalue())
         chosen = json.loads((self.dir / "work/voice.json").read_text())["chosen"][0]["wpm"]
-        wpms = [float(m) for m in re.findall(r"t00_r1_\d passes \| (\d+) wpm", self.log.getvalue())]
-        self.assertEqual(len(wpms), 3)
-        self.assertEqual(round(chosen), min(wpms, key=lambda w: min(abs(w - r["wpm"]) for r in REFS)))
+        takes = [(float(w), float(m)) for w, m in re.findall(r"t00_r1_\d passes \| (\d+) wpm, ([\d.]+) st movement", self.log.getvalue())]
+        self.assertEqual(len(takes), 3)
+        best = min(takes, key=lambda t: voice.closeness({"wpm": t[0], "move": t[1]}, REFS))      # pace and pitch movement both count
+        self.assertEqual(round(chosen), best[0])
 
     def test_with_max_output_tokens_off_a_short_cant_start(self):
         """Without it, one request could cost $0.30 at the 2027 price, which is over the Short's whole cap."""
         config(self, on=False)
         self.assertEqual(self.run_job(), 4)
         self.assertEqual((self.fake.sent, self.outputs()), ([], []))
-        self.assertIn("over this job's cap of $0.25", self.log.getvalue())
+        self.assertIn("round 1 could cost up to $0.88", self.log.getvalue())      # 3 takes at $0.2953 each
+        self.assertIn("over this job's cap of $0.25. Nothing was sent", self.log.getvalue())
 
     def test_out_of_rounds(self):
         self.assertEqual(self.run_job(hears=["some other line here"] * 6), 3)
@@ -1114,10 +1251,88 @@ class Job(Quiet):
         self.assertEqual(self.fake.sent, [])
 
     def test_planted_over_the_cost_cap(self):
-        expensive = {"total_input_tokens": 40, "total_output_tokens": 7000}      # $0.126 each
-        self.assertEqual(self.run_job(answers=[reply(wav24(spoken(" ".join(self.SCENES))), expensive)] * 3, hears=["no"] * 6), 4)
-        self.assertEqual(len(self.fake.sent), 2)                            # the third request could have gone over $0.25
-        self.assertIn("over this job's cap of $0.25", self.log.getvalue())
+        """With a small cap, round 1 fits, but round 2's first request could go over it, so it's never sent."""
+        real = dict(gemini.CAPS)
+        self.addCleanup(gemini.CAPS.update, real)
+        gemini.CAPS["short"] = 0.016                                        # round 1 at its worst is $0.0153
+        near = {"total_input_tokens": 40, "total_output_tokens": 250}      # just under the limit, $0.0045 each
+        self.assertEqual(self.run_job(answers=[reply(wav24(spoken(" ".join(self.SCENES))), near)] * 3, hears=["no"] * 3), 4)
+        self.assertEqual(len(self.fake.sent), 3)
+        self.assertIn("over this job's cap of $0.02", self.log.getvalue())
+
+    def test_planted_reply_that_ignores_its_output_limit(self):
+        """M2: Gemini says it used 16,384 output tokens when it was allowed a few hundred. The job stops at once, with an
+        alert, because the cap can no longer be trusted."""
+        os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"] = "t", "c"
+        alerts, real = [], voice.urllib.request.urlopen
+        self.addCleanup(setattr, voice.urllib.request, "urlopen", real)
+        voice.urllib.request.urlopen = lambda url, data, timeout: alerts.append(data) or io.BytesIO(b"")
+        self.fake = None
+        code = self.run_job_with(FakeGemini(ignore=True))
+        self.assertEqual((code, len(self.used.sent)), (4, 1))
+        self.assertIn("16384 output tokens, but it was only allowed up to", self.log.getvalue())
+        self.assertEqual(len(alerts), 1)
+        self.assertIn(b"cost+cap+can", alerts[0])
+
+    def run_job_with(self, fake):
+        """run_job with a fake of the test's own choosing."""
+        self.used = fake
+        return self.run_job(fake=fake)
+
+    def test_a_take_cut_off_by_its_output_limit_fails_without_whisper(self):
+        """The fake honours max_output_tokens, like the real API: very slow speech runs over it, so every take is cut."""
+        heard = []
+        real = Ears.hear
+        self.addCleanup(setattr, Ears, "hear", real)
+        Ears.hear = lambda ears, y16: heard.append(1) or real(ears, y16)
+        code = self.run_job_with(FakeGemini(make=lambda t: spoken(t, rate=1.0), honour=True))
+        self.assertEqual((code, len(self.used.sent)), (3, 6))
+        limit = gemini.output_limit(16)                                     # 15 written words, 16 spoken ("72" is two)
+        self.assertEqual(self.log.getvalue().count(f"cut off by the output limit ({limit} of {limit} tokens)"), 6)
+        self.assertEqual(heard, [])                                         # Whisper never had to judge them
+        self.assertEqual(json.loads(self.used.requests[0].data)["generation_config"]["max_output_tokens"], limit)
+
+    def test_a_take_inside_its_output_limit_is_judged_as_usual(self):
+        self.assertEqual(self.run_job_with(FakeGemini(honour=True)), 0, self.log.getvalue())
+        self.assertNotIn("cut off", self.log.getvalue())
+
+    def test_round_1_must_fit_the_cap_before_anything_is_sent(self):
+        """S2. Two texts of 122 words, with 2 takes each at their worst ($0.0289 a take), are over a $0.10 cap: nothing is sent,
+        though the first takes alone would have fitted."""
+        real = dict(gemini.CAPS)
+        self.addCleanup(gemini.CAPS.update, real)
+        gemini.CAPS["long"] = 0.10
+        scene = "We take a day for your plan. " * 17 + "We sleep now."
+        self.assertEqual(self.run_job(scenes=[scene] * 2, kind="long"), 4)
+        self.assertEqual(self.fake.sent, [])
+        self.assertIn("round 1 could cost up to $0.1154", self.log.getvalue())
+        self.assertIn("over this job's cap of $0.10. Nothing was sent", self.log.getvalue())
+
+    def test_a_failed_run_never_leaves_an_old_report(self):
+        """S5"""
+        self.assertEqual(self.run_job(), 0)
+        self.assertTrue((self.dir / "work/voice.json").exists())
+        self.assertEqual(self.run_job(hears=["some other line here"] * 6), 3)
+        self.assertFalse((self.dir / "work/voice.json").exists())
+        (self.dir / "work/voice.json").write_text("{}")
+        self.assertEqual(self.run_job(extra=["--text-only"]), 0)
+        self.assertFalse((self.dir / "work/voice.json").exists())
+
+    def test_an_english_word_as_an_allowed_spelling_stops_before_anything_is_sent(self):
+        real = text.HEARD, text.SPELLINGS
+        self.addCleanup(lambda: (setattr(text, "HEARD", real[0]), setattr(text, "SPELLINGS", real[1])))
+        text.HEARD = {**real[0], "foundayo": [*real[0]["foundayo"], "found"]}
+        text.SPELLINGS = {**real[1], "found": "foundayo"}
+        WORDS.add("found")
+        self.assertEqual(self.run_job(), 1)
+        self.assertEqual(self.fake.sent, [])
+        self.assertIn("1 of the allowed name spellings are English words", self.log.getvalue())
+
+    def test_the_spoken_pace_is_reported(self):
+        self.assertEqual(self.run_job(), 0)
+        chosen = json.loads((self.dir / "work/voice.json").read_text())["chosen"][0]
+        self.assertGreater(chosen["spoken_wpm"], chosen["wpm"] - 1e-9)      # "72" is spoken as two words
+
 
     def test_planted_reply_with_no_audio(self):
         self.assertEqual(self.run_job(answers=[{"outputs": [{"type": "text", "text": "I can't do that."}], "usage": {"total_output_tokens": 5}}]), 5)
@@ -1430,7 +1645,7 @@ class Free(Quiet):
     def test_the_config_holds_numbers_only(self):
         d = json.loads(REAL_CONFIG.read_text(encoding="utf-8"))
         self.assertEqual([(r["take"], r["wpm"], r["median_hz"], r["movement_st"]) for r in d["references"]], [("K", 218.1, 133.3, 5.86), ("L", 201.8, 117.6, 5.99)])
-        self.assertIs(d["max_output_tokens"], False)                        # off until a smoke test proves Gemini accepts it
+        self.assertIs(d["max_output_tokens"], True)                         # on: a real call on 2026-12-07 showed the API accepts and enforces it
         self.assertEqual(voice.load_config.__wrapped__ if hasattr(voice.load_config, "__wrapped__") else None, None)
         real = voice.CONFIG
         self.addCleanup(setattr, voice, "CONFIG", real)
@@ -1456,6 +1671,30 @@ class Offline(Quiet):
             signals.signal(n, signals.SIG_IGN)
         voice.main(["--script", "x", "--work", tempfile.mkdtemp()])
         self.assertNotEqual(signals.getsignal(signals.SIGTERM), signals.SIG_IGN)
+
+    def test_the_key_only_goes_to_the_voice_step(self):
+        """N4. --hear, --text-only and --whisper refuse to run if the key is in their environment. Only the smoke
+        workflow's voice step is ever given it."""
+        env = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(env)))
+        os.environ[gemini.KEY_NAME] = KEY
+        for argv in (["--hear", "v.mp4", "--script", "s.json", "--report", "r.json"], ["--script", "s.json", "--work", "w", "--text-only"], ["--whisper"]):
+            self.assertEqual(voice.main(argv), 1, argv)
+        self.assertEqual(self.log.getvalue().count("must only be given to the step that makes the voice"), 3)
+        for flow in (REPO / ".github/workflows").glob("*.yml"):
+            y = flow.read_text(encoding="utf-8")
+            for step in re.split(r"(?m)^      - name: ", y)[1:]:
+                if "GEMINI_TTS_API_KEY" in step:
+                    self.assertNotRegex(step, r"--hear|--text-only|--whisper", flow.name)
+                    self.assertRegex(step, r"flat_voice\.py --smoke|flat_voice\.py --script", flow.name)
+
+    def test_the_narration_has_nothing_added(self):
+        """N1. Fix A only: no room tone. The quiet before the speech stays almost silent."""
+        self.assertNotIn("default_rng", inspect.getsource(voice.build))
+        y = spoken("We take a day for your plan.")
+        on, off, *_ = sound.edges(y)
+        out, _, _ = voice.build([unit("We take a day for your plan.")], ["x"], {"x": {"on": on, "off": off}}, {"x": y}, REFS)
+        self.assertLess(np.abs(out[:int(.03 * SR)]).max(), 10 ** (-90 / 20))
 
     def test_nothing_in_these_tests_can_use_the_network(self):
         for go in (lambda: socket.create_connection(("127.0.0.1", 9), 1), lambda: socket.getaddrinfo("example.test", 443),
