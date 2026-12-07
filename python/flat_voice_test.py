@@ -1,22 +1,27 @@
 """Offline tests for the flat space voice: every check that can stop a job has a planted fault here.
-Generated sound and made-up lines only. No network, model, graphics card or real voice. Needs ffmpeg for the pipeline tests.
+Generated sound, made-up lines and recorded-style fake Gemini replies only. No network (it's blocked), model or real voice.
+Needs ffmpeg for the pipeline tests.
 
   python python/flat_voice_test.py
 """
+import ast
+import base64
 import contextlib
-import datetime as dt
 import hashlib
-import importlib.util
 import io
 import json
 import os
 import re
 import signal as signals
+import socket
 import sys
 import tempfile
+import time
 import types
 import unittest
-from fractions import Fraction
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -24,12 +29,23 @@ import soundfile as sf
 from scipy import signal
 
 import flat_voice as voice
-import flat_voice_cost as cost
-import flat_voice_setup as setup
+import flat_voice_gemini as gemini
 import flat_voice_sound as sound
 import flat_voice_text as text
 import flat_voice_timing as timing
 
+
+
+class NetworkUsed(BaseException):
+    """Not an Exception, so no code can catch it and carry on."""
+
+
+def no_network(*a, **k):
+    raise NetworkUsed("these tests must never use the network")
+
+
+socket.create_connection = socket.getaddrinfo = socket.socket.connect = socket.socket.connect_ex = no_network
+gemini._send = no_network                                                   # every request must go through a fake reply
 SR = sound.SR
 WORDS = set("""a adults about and are as ask average be before benefits big blood by call day days do dose effects eat every fell few first
  for four from glp group half have here's higher how i if in is isn't it its know less line look lower many medicine month months more
@@ -41,22 +57,12 @@ WORDS = set("""a adults about and are as ask average be before benefits big bloo
  newstatin metho trexate pheno hero plan milk magnesia wort st johns case counting doctor doctors reading oz g here ten times use had eating after good at can but months food""".split())
 text.word_list = lambda: WORDS
 REPO = Path(__file__).resolve().parent.parent
-PROVED = {"image build": 0.15, "interrupted gpu start": True, "volume": True}      # tests of everything after the proof gate use this
-
-
-def load(path, name):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-worker, model = load(setup.WORKER_FILE, "flat_voice_worker"), load(setup.MODEL_FILE, "flat_voice_model")
+HZ = 125.0                                                                  # between the two approved takes' pitch
 
 
 # ------------------------------------------------------------ generated sound
 
-def buzz(seconds, hz=500 / 3):
+def buzz(seconds, hz=HZ):
     """A voice-like buzz: pulses through two resonances."""
     y = np.zeros(int(seconds * SR))
     y[(np.arange(int(seconds * hz)) * SR / hz).astype(int)] = 1.0
@@ -73,7 +79,7 @@ def hiss(seconds, db):
 quiet = lambda s: np.zeros(int(s * SR))
 
 
-def spoken(words, hz=500 / 3, pause=.12, rate=.30):
+def spoken(words, hz=HZ, pause=.12, rate=.30):
     """A take for some read text: one buzz per word, with a real pause after each sentence."""
     parts = [quiet(.15)]
     for w in words.split():
@@ -94,263 +100,116 @@ def heard_in(words, a, b):
     return [(" " + w, a + i * step, a + (i + 1) * step) for i, w in enumerate(ws)]
 
 
-class Ears:
-    """Stands in for Whisper. `lines` are what it hears for each take, and each chunk of the finished sound, in turn. After
-    those it hears each chunk correctly (`said`). It hears `whole` for the whole narration."""
+def layout(said, on, off, rate=.30, pause=.12):
+    """Where spoken() put each word, scaled to fit the sound between `on` and `off`, as Whisper would time them."""
+    ws, t, out = said.split(), 0.0, []
+    for w in ws:
+        out.append((t, t + rate))
+        t += rate + (pause if re.search(r"[.?!]$", w) else 0)
+    k = (off - on) / max(out[-1][1], 1e-9)
+    return [(" " + w, on + a * k, on + b * k) for w, (a, b) in zip(ws, out)]
 
-    def __init__(self, lines, whole, said=()):
-        self.lines, self.whole, self.said, self.turn = list(lines), whole, said or whole, 0
+
+class Ears:
+    """Stands in for Whisper. What it hears depends on which check asks: a take, a chunk of the finished sound, or the
+    whole finished sound. By default it hears exactly what the script says. `takes` (one text, or None, for each take in
+    turn), `chunks` ({chunk number: [texts in turn]}), `said` (each chunk's text) and `whole` (a list of texts, one for
+    each run of speech, in turn) change that."""
+
+    def __init__(self, takes=(), whole=None, chunks=None, said=None):
+        self.takes, self.whole, self.chunks, self.said = list(takes), list(whole or []), {k: list(v) for k, v in (chunks or {}).items()}, said
 
     def hear(self, y16):
+        frame = sys._getframe(1)
+        role, local = frame.f_code.co_name, frame.f_locals
         y = signal.resample_poly(y16, 3, 1)
         on, off, *_ = sound.edges(y)
+        if role == "check_take":
+            said = (self.takes.pop(0) if self.takes else None) or local["unit"]["text"]
+            return said, layout(said, on, off)
+        if role == "chunk_problems":
+            c = local["c"]
+            q = self.chunks.get(c["n"])
+            said = q.pop(0) if q else self.said[c["n"]] if self.said else c["text"]
+            return said, layout(said, on, off)
+        parts = [u["text"] for u in local["us"]] if "us" in local else [c["text"] for c in local["chunks"]]
+        parts = self.whole.pop(0) if self.whole else list(self.said) if self.said else parts
         long = [g for g in sound.silences(y) if g[1] - g[0] > .25 and g[0] > on and g[1] < off]
-        if not long:                                                        # one take or one chunk
-            if self.lines:
-                said = self.lines.pop(0)
-            else:
-                said, self.turn = self.said[self.turn % len(self.said)], self.turn + 1
-            return said, heard_in(said, on, off)
-        at = [on] + [t for g in long for t in g] + [off]
-        out = []
-        for said, a, b in zip(self.whole, at[::2], at[1::2], strict=True):
-            out += heard_in(said, a, b)
-        return " ".join(self.whole), out
+        if len(long) + 1 != len(parts):
+            return " ".join(parts), layout(" ".join(parts), on, off)
+        at, out = [on] + [t for g in long for t in g] + [off], []
+        for said, a, b in zip(parts, at[::2], at[1::2], strict=True):
+            out += layout(said, a, b)
+        return " ".join(parts), out
 
 
-class Store:
-    def __init__(self, saves=True):
-        self.d, self.saves = {}, saves
-
-    def call(self, method, key="", query=None, body=b""):
-        if method == "PUT" and self.saves:
-            self.d[key] = body
-        return self.d.get(key)
-
-    def keys(self, prefix):
-        return [k for k in self.d if k.startswith(prefix)]
-
-    def seconds(self):
-        return sum(json.loads(v)["used"] + json.loads(v)["held"] for k, v in self.d.items() if "/cost/" in k)
+KEY = "AIzaTEST" + "k" * 31                                                  # looks like a key, but isn't one
+REFS = [{"wpm": 218.1, "median_hz": 133.3, "movement_st": 5.86}, {"wpm": 201.8, "median_hz": 117.6, "movement_st": 5.99}]
+REAL_CONFIG = voice.CONFIG
 
 
-REAL_EXIT = os._exit
-os._exit = lambda code: REAL_EXIT(99)               # so a test run that's ended early never looks like a pass
+def unit(line):
+    """The one take a Short with this line would make."""
+    return voice.units({"kind": "short", "scenes": [{"id": "s1", "text": line}]}, text.chunks([line]))[0]
 
 
-class AuthError(Exception):
-    pass
+def wav24(y):
+    """A sound as Gemini sends it: a 24 kHz mono 16-bit WAV file."""
+    f = io.BytesIO()
+    sf.write(f, signal.resample_poly(y, 1, 2), 24000, format="WAV", subtype="PCM_16")
+    return f.getvalue()
 
 
-class FakeModal:
-    """Installs a pretend modal package with temporary apps and Sandboxes. `answers` apply to each take in turn:
-      a dict changes the answer, "end" ends the Sandbox, "bad" fails the take, and an exception is raised while it's read.
-    `boot` can be "silent", "load" (the model doesn't load), "again" (it starts twice) or "other" (a wrong build)."""
-
-    def __init__(self, make=None, answers=(), boot="", hide_interrupt=False, create_fails=False, unconfirmed=False):
-        self.make, self.answers, self.boot = make or (lambda t: spoken("a day")), list(answers), boot
-        self.sent, self.boxes, self.approved, self.apps, self.builds, self.uploads, self.model_ok = [], [], [], [], 0, [], True
-        self.hide_interrupt, self.create_fails, self.unconfirmed, self.sandbox_calls, outer = hide_interrupt, create_fails, unconfirmed, [], self
-
-        class Box:
-            def __init__(box, args, options):
-                box.args, box.options, box.files, box.ended, box.waited = args, options, {}, False, False
-                box.lines = ["MODEL AND VOICE FILES APPROVED\n"] if "model" in args[2] and outer.model_ok else []
-                if "worker" in args[2] and outer.boot != "silent":
-                    box.lines = [json.dumps({"boot": "first"})[:9], json.dumps({"boot": "first"})[9:] + "\n"]
-
-                class In:
-                    def write(_, line):
-                        row = json.loads(line)
-                        if "approve" in row:
-                            outer.approved.append(row["approve"])
-                            build = "another voice" if outer.boot == "other" else voice.BUILD
-                            box.lines.append(json.dumps({"load_failed": "OSError"} if outer.boot == "load" else {"boot": "second"}
-                                                        if outer.boot == "again" else {"ready": True, "build": build, "load_s": 20.0}) + "\n")
-                            return
-                        outer.sent.append((row["text"], row["seed"]))
-                        a = outer.answers.pop(0) if outer.answers else {}
-                        if a == "end":
-                            return
-                        data = wav(outer.make(row["text"])) if not isinstance(a, dict) or "wav" not in a else a.pop("wav")
-                        box.files[f"/tmp/takes/{row['n']}.wav"] = data
-                        out = {"n": row["n"], "seed": row["seed"], "render_s": 5.0, "wav_sha": hashlib.sha256(data).hexdigest(),
-                               "text_sha": hashlib.sha256(row["text"].encode()).hexdigest()}
-                        if a == "bad":
-                            out = {"n": row["n"], "failed": "time", "render_s": 90.0}
-                        box.lines.append(a if isinstance(a, BaseException) else json.dumps({**out, **(a if isinstance(a, dict) else {})}) + "\n")
-
-                    def drain(_):
-                        pass
-                box.stdin = In()
-                box.filesystem = types.SimpleNamespace(read_bytes=lambda p: box.files[p])
-
-            @property
-            def stdout(box):
-                while box.lines:
-                    line = box.lines.pop(0)
-                    if isinstance(line, BaseException):
-                        raise line
-                    yield line
-
-            def wait(box, raise_on_termination=True):
-                return 0 if outer.model_ok else 1
-
-            def terminate(box, wait=False):
-                if outer.unconfirmed:
-                    raise ConnectionError("workspace secret-name")
-                box.ended, box.waited = True, wait
-
-        class TempApp:
-            def __init__(app, name):
-                app.name, app.app_id, app.running = name, "ap-" + "Ab1" * 7 + "x", False
-                outer.apps.append(app)
-
-            @contextlib.contextmanager
-            def run(app, **options):
-                assert not options, options                          # never detached
-                app.running = True
-                try:
-                    yield app
-                except KeyboardInterrupt:                           # the real client hides this one
-                    if not outer.hide_interrupt:
-                        raise
-                finally:
-                    app.running = False
-
-        class Image:
-            object_id = "im-" + "a" * 22
-            apt_install = pip_install = env = add_local_file = lambda image, *a, **k: image
-            debian_slim = staticmethod(lambda **k: Image())
-
-            @staticmethod
-            def from_id(i):
-                assert i == Image.object_id
-                return Image()
-
-            def build(image, app):
-                assert app.running
-                outer.builds += 1
-                return image
-
-        class Volume:
-            @staticmethod
-            def from_name(name, create_if_missing=False):
-                return Volume()
-
-            def with_mount_options(v, read_only=False):
-                return ("read only", read_only)
-
-            @contextlib.contextmanager
-            def batch_upload(v, force=False):
-                yield types.SimpleNamespace(put_file=lambda a, b: outer.uploads.append(b))
-
-        def create(*args, **options):
-            outer.sandbox_calls.append((args, options))
-            if outer.create_fails:
-                raise AuthError("workspace secret-name")
-            assert options["app"].running
-            outer.boxes.append(Box(args, options))
-            return outer.boxes[-1]
-        sys.modules["modal"] = types.SimpleNamespace(App=TempApp, Image=Image, Volume=Volume, Sandbox=types.SimpleNamespace(create=create))
+def reply(audio, usage=None, place=("outputs", 0, "data")):
+    """A reply shaped like the Interactions API's: base64 audio somewhere inside, and the usage numbers."""
+    out = {"id": "i1", "status": "completed", "outputs": [{"type": "audio", "mime_type": "audio/wav", "data": base64.b64encode(audio).decode()}]}
+    if usage is not False:
+        out["usage"] = usage or {"total_input_tokens": 40, "total_output_tokens": 25 * 4}
+    return json.dumps(out).encode()
 
 
-class Cloud:
-    """A pretend Modal for the worst case. It charges for every second, starts the real worker again after every crash or
-    interruption, sends the job's old input again each time, and never notices that the job has gone. By default it keeps
-    to each Sandbox's lifetime. With `new_life`, every start gets a new lifetime, which Modal's docs don't rule out."""
+def http_error(code, body=b'{"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "x"}}'):
+    return urllib.error.HTTPError(gemini.URL, code, "error", {}, io.BytesIO(body))
 
-    def __init__(self, seconds, boot=20, load=45, take=8, new_life=False, limited=True):
-        self.seconds, self.boot, self.load, self.take, self.new_life, self.limited = seconds, boot, load, take, new_life, limited
-        self.now = self.charged = 0.0
-        self.loads = self.starts = 0
 
-    def run(self, crash="", job_dies=False, takes=4, most=400):
-        """`crash` is where it crashes every time: "start" (before any of our code), "load", "take" or "" (never)."""
-        began, old_input = self.now, []
-        while self.starts < most:
-            self.starts += 1
-            start = self.now if self.new_life else began
-            end = start + self.seconds if self.limited else float("inf")
-            finished = self.one_start(crash, job_dies, takes, old_input, self.now, min(end, began + 1e6))
-            if finished or (not self.new_life and self.now >= end):
-                break
-        self.charged = self.now - began
-        return self.charged
+class FakeGemini:
+    """Records every request, and answers like Gemini. `answers` apply to each request in turn: an exception is raised, a
+    dict is a whole reply (as JSON), bytes are the reply itself, and {"say": text} speaks that text instead. Otherwise it
+    speaks the request's own words."""
 
-    def one_start(self, crash, job_dies, takes, old_input, began, end):
-        class Crash(BaseException):                                  # the worker can't catch it, like running out of memory
-            pass
+    def __init__(self, make=None, answers=()):
+        self.make, self.answers, self.sent, self.requests, self.waits = make or spoken, list(answers), [], [], []
 
-        class Over(BaseException):
-            pass
+    def send(self, request):
+        self.requests.append(request)
+        body = json.loads(request.data)
+        words = body["input"][0]["content"][0]["text"]
+        self.sent.append(words)
+        a = self.answers.pop(0) if self.answers else None
+        if isinstance(a, BaseException):
+            raise a
+        if isinstance(a, bytes):
+            return a
+        if isinstance(a, dict) and "say" not in a:
+            return json.dumps(a).encode()
+        return reply(wav24(self.make(a["say"] if a else words)))
 
-        def spend(s):
-            self.now = min(end, self.now + s)
-            if self.now >= end:
-                raise Over
-        replay, live = list(old_input), not old_input and not job_dies
-        cloud, boots, left = self, [], [takes]
+    def install(self, case):
+        real = gemini._send, gemini.time
+        case.addCleanup(lambda: (setattr(gemini, "_send", real[0]), setattr(gemini, "time", real[1])))
+        gemini._send, gemini.time = self.send, types.SimpleNamespace(sleep=self.waits.append, time=time.time)
+        return self
 
-        class Inbox:
-            def line(_, seconds):
-                if replay:
-                    return replay.pop(0)
-                if not live:                                        # a lost job sends nothing, so the worker waits its full time
-                    spend(seconds)
-                    return None
-                if "approve" not in str(old_input):
-                    old_input.append({"approve": boots[-1]})
-                elif left[0]:
-                    left[0] -= 1
-                    old_input.append({"n": left[0], "text": "a day", "seed": 1})
-                else:
-                    spend(seconds)
-                    return None
-                return old_input[-1]
 
-        def load():
-            cloud.loads += 1
-            spend(cloud.load)
-            if crash == "load":
-                raise Crash
-
-        def make(*a):
-            spend(cloud.take)
-            if crash == "take":
-                raise Crash
-
-        def say(**row):
-            if "boot" in row:
-                boots.append(row["boot"])
-        real = {k: getattr(worker, k) for k in ("load", "make", "say", "Inbox", "time", "threading", "signal", "REFS", "sys", "serve")}
-        timer = types.SimpleNamespace(Timer=lambda s, f, a: types.SimpleNamespace(daemon=False, start=lambda: None))
-        worker.load, worker.make, worker.say, worker.Inbox, worker.threading = load, make, say, Inbox, timer
-        worker.time = types.SimpleNamespace(time=lambda: cloud.now, monotonic=lambda: cloud.now)
-        worker.REFS = types.SimpleNamespace(__truediv__=None)
-        worker.sys = types.SimpleNamespace(argv=["w", str(began + self.seconds)])
-
-        def serve(inbox, *_):
-            while inbox.line(worker.IDLE_WAIT) is not None:
-                make()
-        worker.serve = serve
-
-        class Refs:
-            def __truediv__(self, name):
-                return types.SimpleNamespace(read_text=lambda encoding: "prompt")
-        worker.REFS = Refs()
-        try:
-            spend(self.boot)
-            if crash == "start":
-                return False
-            return worker.main() is None                             # a normal end finishes the Sandbox
-        except Crash:
-            return False                                            # so Modal starts it again
-        except Over:
-            return not self.new_life or crash == ""
-        finally:
-            for k, v in real.items():
-                setattr(worker, k, v)
+def config(case, on=True, **changes):
+    """A private copy of the config for one test, with max_output_tokens on or off."""
+    d = json.loads(REAL_CONFIG.read_text(encoding="utf-8"))
+    d.update(max_output_tokens=on, **changes)
+    p = Path(tempfile.mkdtemp()) / "config.json"
+    p.write_text(json.dumps(d))
+    case.addCleanup(setattr, voice, "CONFIG", REAL_CONFIG)
+    voice.CONFIG = p
+    return p
 
 
 def stops(case, code, fn, *a):
@@ -470,25 +329,59 @@ class Words(Quiet):
             self.assertGreater(text.changes(said, heard), 0, (said, heard))
 
     def test_only_safe_differences_pass(self):
-        for said, heard in (("on Foundayo today", "on found day, oh, today"), ("on Foundayo today", "on found AO today"), ("health care helps", "healthcare helps"),
+        for said, heard in (("on Foundayo today", "on Foundio today"), ("on Foundayo today", "on foundio today"), ("health care helps", "healthcare helps"),
                             ("coming in to land", "coming into land"), ("counselling helps", "Counseling helps."), ("diarrhoea and fibre", "diarrhea and fiber"),
-                            ("the N H S says", "The NHS says"), ("it's okay", "It's OK"), ("weight related", "weight-related"), ("into tirzepatide", "into Ter Zepatide"),
+                            ("the N H S says", "The NHS says"), ("it's okay", "It's OK"), ("weight related", "weight-related"), ("into tirzepatide", "into terseptide"),
                             ("seventy two weeks", "72 weeks"), ("one hundred people", "a hundred people")):
             self.assertEqual(text.changes(said, heard), 0, (said, heard))
         for a, b in text.SAME.items():                                      # spellings only, never two different words
             self.assertNotEqual(a, b)
             self.assertNotIn(b, text.SAME)
 
-    def test_loose_names_are_not_heard_as_approved_ones(self):
-        for name, bad in {"mounjaro": "manjaro Kilimanjaro kilimonjaro", "orforglipron": "orthoglipron", "retatrutide": "retarutide ritatrutide", "semaglutide": "semiglutide simaglutide",
-                          "wegovy": "wigavy wigovy wegavy", "rybelsus": "rebalsus ribelsus rivalsys", "tirzepatide": "turzepitide terzepotide tirzapetide"}.items():
-            for w in bad.split():
-                self.assertEqual(text.fix_names(text.letters(w)).count(name), 0, w)
-        for name, good in {"mounjaro": "Moanjaro Monjaro Mounjaro", "orforglipron": "orphaglipron", "zepbound": "Zetbound Zepbound", "wegovy": "Wegovie Wegovy",
-                           "rybelsus": "Rybelsus", "retatrutide": "rettatrutide", "tirzepatide": "Terzepatide"}.items():
-            for w in good.split():
+    def test_only_spellings_heard_in_approved_audio_count(self):
+        """Each name allows only what Whisper wrote for the owner's approved A clips and the approved takes K, L and N."""
+        good = {"tirzepatide": "therzepatide terzepatide terseptide terzepatite tirzepatide", "mounjaro": "Monjaro Mounjaro", "foundayo": "Foundio Foundayo",
+                "orforglipron": "Orfor Gliperon", "retatrutide": "retatratide", "rybelsus": "Rebelsis", "wegovy": "Wegovi", "zepbound": "ZepBound",
+                "ozempic": "Ozempic", "semaglutide": "semaglutide"}
+        for name, words in good.items():
+            for w in words.split(" ") if name != "orforglipron" else [words]:
                 self.assertEqual(text.fix_names(text.letters(w)).count(name), 1, w)
-        self.assertEqual(text.fix_names(text.letters("retta true tide")).count("retatrutide"), 1)
+        bad = {"tirzepatide": "trisepatite zepatide tearsappetite tirzapetide", "mounjaro": "Manjaro Kilimanjaro", "foundayo": "Fondaio founddayoh foundao",
+               "orforglipron": "Orpherglyperon orthoglipron", "retatrutide": "redortruetide retarutide", "wegovy": "Wiggovy wegavy", "zepbound": "Zetbound",
+               "semaglutide": "semiglutide"}
+        for name, words in bad.items():                                     # the B clips' spellings, and old VoxCPM ones, never count
+            for w in words.split():
+                self.assertEqual(text.fix_names(text.letters(w)).count(name), 0, w)
+
+    def test_the_names_file_records_the_approval_and_fails_closed(self):
+        d = json.loads(text.NAMES_FILE.read_text(encoding="utf-8"))
+        self.assertEqual((d["voice"], d["recipe"], d["approved_on"], d["words"]),
+                         ("Algenib", "gemini-3.8-flash-tts / Algenib / Vocal smile, Rapid fire, American", "2026-12-07", "All A"))
+        self.assertEqual([r["name"] for r in d["names"]], ["tirzepatide", "Zepbound", "Mounjaro", "Foundayo", "semaglutide", "Wegovy", "Ozempic",
+                                                           "orforglipron", "Rybelsus", "retatrutide"])
+        self.assertEqual(text.APPROVED, [r["name"] for r in d["names"]])
+        good = json.dumps(d)
+        broken = [None, "", "[]", "{}", good.replace('"Algenib"', '"Guide C"'), good.replace('"Mounjaro"', '"Saxenda"'),
+                  good.replace('"monjaro"', '"Monjaro!"'), good.replace('"All A"', '""'), good.replace('"retatratide"', '"tir"'),
+                  good.replace('"Ozempic", "heard": []', '"tirzepatide", "heard": []')]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, body in enumerate(broken):
+                p = Path(tmp) / f"n{i}.json"
+                if body is not None:
+                    p.write_text(body)
+                self.assertEqual(text.approved_names(p), ([], {}), body and body[:80])      # no name is approved at all
+            p = Path(tmp) / "empty.json"
+            p.write_text(json.dumps({**d, "names": []}))
+            self.assertEqual(text.approved_names(p), ([], {}))
+
+    def test_with_no_approved_names_every_name_stops(self):
+        real = text.APPROVED, text.HEARD, text.NAMES
+        self.addCleanup(lambda: [setattr(text, k, v) for k, v in zip(("APPROVED", "HEARD", "NAMES"), real)])
+        text.APPROVED, text.HEARD, text.NAMES = [], {}, {}                  # as if the file were missing
+        for name in real[0]:
+            with self.assertRaises(text.TextProblem, msg=name) as e:
+                text.chunks([f"We use {name} here."])
+            self.assertEqual(e.exception.items, [("medicine name not approved", name)])
 
     def test_anything_unclear_stops(self):
         for t in ("007", "1/2", "8:30", "1950 people", "in 2012 adults", "a 1950-day plan", "999 people", "21th day", "21-15%", "\u22125", "5\u201310", "1,000,000",
@@ -544,34 +437,29 @@ class Words(Quiet):
         kinds = set(re.findall(r'raise ValueError\("([^"]+)"\)', (REPO / "python/flat_voice_text.py").read_text(encoding="utf-8")))
         self.assertGreater(len(kinds), 15)
         self.assertEqual(kinds - set(text.REWRITE), set())                  # every kind of problem has its own advice
-        with self.assertRaises(text.TextProblem) as e:                       # too long for the worker, so it stops before anything is paid for
+        with self.assertRaises(text.TextProblem) as e:                       # too long, so it stops before anything is paid for
             WORDS.add("incomprehensibly")
             text.chunks([" ".join(["incomprehensibly"] * 40) + "."])
         self.assertEqual(e.exception.items[0][0], "a sentence over 600 letters")
 
-    def test_only_approved_spellings_reach_the_voice(self):
-        approved = {"tirzepatide": "tur-zeppa-tide", "Zepbound": "Zep-bound", "Mounjaro": "Mown-jar-oh", "Foundayo": "Fown-day-oh",
-                    "semaglutide": "semaglutide", "Wegovy": "We-govy", "Ozempic": "O-zempic", "orforglipron": "or-for-glip-ron",
-                    "Rybelsus": "Rye-bell-sus", "retatrutide": "retta-troo-tide"}
-        self.assertEqual(set(text.SAY) | {"semaglutide"}, set(text.NAMES))
-        for name, say in approved.items():
-            c = text.chunks([f"{name} helps."])[0]
-            self.assertEqual(c["words"], [name, "helps."])                       # captions keep the real name
-            self.assertIn(name, c["text"])
-            self.assertEqual(text.voice_text(c["text"]), f"{say} helps.")
+    def test_the_voice_gets_the_script_as_written(self):
+        """Real names, real numbers, no respellings: only the words, exactly as the script has them."""
+        script = {"kind": "short", "scenes": [{"id": "s1", "text": "Now Foundayo helps in 72 weeks."}, {"id": "s2", "text": "We  take   a day\nfor your plan."}]}
+        us = voice.units(script, text.chunks([s["text"] for s in script["scenes"]]))
+        self.assertEqual([u["send"] for u in us], ["Now Foundayo helps in 72 weeks. We take a day for your plan."])
+        for name in text.APPROVED:
+            self.assertEqual(unit(f"{name} helps.")["send"], f"{name} helps.")
+            self.assertEqual(text.chunks([f"{name} helps."])[0]["words"], [name, "helps."])      # captions keep the real name too
         terms = json.loads((REPO / "config/pronunciations.json").read_text(encoding="utf-8"))["terms"]
-        for term in text.curated():                                             # curated respellings are never sent
-            self.assertEqual(text.voice_text(term), term)
-            self.assertNotIn(next(v for k, v in terms.items() if k.lower() == term), text.SAY.values())
-        for k in ("GLP-1", "GLP-1s", "GIP", "SGLT2", "HbA1c", "A1c"):           # letters agree with the curated list
+        for k in ("GLP-1", "GLP-1s", "GIP", "SGLT2", "HbA1c", "A1c"):           # how the checks read letters agrees with the curated list
             self.assertEqual(text.letters(text.speak(k)), text.letters(terms[k]), k)
 
     def test_the_names_file_matches_the_checks(self):
         self.assertEqual((REPO / "python/flat_voice_names.json").read_text(encoding="utf-8"), text.names_file())
         names = json.loads(text.names_file())["names"]
+        self.assertEqual(names, text.APPROVED)
         self.assertEqual({n.lower() for n in names}, set(text.NAMES))        # the names the checks listen for
-        self.assertEqual({n.lower() for n in names} - {"semaglutide"}, set(text.SAY))      # and the approved spellings
-        self.assertEqual(len(names), len(set(names)))
+        self.assertLessEqual(set(text.NAMES), text.KNOWN)
         for n in names:                                                      # each one is read, and its real spelling is kept
             self.assertEqual(text.chunks([f"We use {n} here."])[0]["words"][2], n)
 
@@ -596,9 +484,9 @@ class Words(Quiet):
             bad, _ = text.compare(ok, heard)
             self.assertTrue(any(b.startswith(want) for b in bad) and all(b.startswith(text.PROBLEMS) for b in bad), (new, bad))
             self.assertFalse(any(w in " ".join(bad).lower() for w in ("nausea", "people", "tirzepatide")))
-        for h in ("found AO", "FoundAO", "found day-o", "found day, oh", "Foundayo"):
+        for h in ("Foundio", "foundio", "found io", "Foundayo"):              # what Whisper wrote for the approved A clip
             self.assertEqual(text.fix_names(text.letters(h)).count("foundayo"), 1, h)
-        for h in ("foundio", "foundeo", "found io", "found a", "found out", "found day", "Foudeo"):
+        for h in ("foundeo", "found a", "found out", "found day", "Foudeo", "found AO", "found day, oh", "Fondaio"):
             self.assertEqual(text.fix_names(text.letters(h)).count("foundayo"), 0, h)
 
     def test_each_turning_word_is_counted(self):
@@ -620,8 +508,7 @@ class Words(Quiet):
 
 class Sounds(Quiet):
     def take(self, y, line="We take a day for your plan. We sleep.", said=None):
-        c = text.chunks([line])[0]
-        return voice.check_take(c, y, Ears([said or line], []))
+        return voice.check_take(unit(line), y, Ears([said] if said else []), REFS)
 
     def test_good_take_passes(self):
         r = self.take(spoken("We take a day for your plan. We sleep."))
@@ -636,25 +523,22 @@ class Sounds(Quiet):
         good = spoken("We take a day for your plan. We sleep.")
         self.fails(good[:-int(.35 * SR)], "cut off")
         self.fails(good[int(.2 * SR):], "already on")
-        self.fails(spoken("We take a day for your plan. We sleep.", hz=500 / 3 * 2 ** (3.6 / 12)), "pitch")
-        self.fails(spoken("We take a day for your plan. We sleep.", hz=500 / 3 * 2 ** (-3.6 / 12)), "pitch")
-        self.fails(spoken("We take a day for your plan. We sleep.", rate=.19), "speed")
-        self.fails(spoken("We take a day for your plan. We sleep.", rate=.46), "speed")
-        self.fails(spoken("We take a day for your plan. We sleep.", pause=0), "no real pause")
+        self.fails(spoken("We take a day for your plan. We sleep.", hz=HZ * 2 ** (4.6 / 12)), "pitch")
+        self.fails(spoken("We take a day for your plan. We sleep.", hz=HZ * 2 ** (-4.6 / 12)), "pitch")
+        self.fails(spoken("We take a day for your plan. We sleep.", rate=.22), "length")
+        self.fails(spoken("We take a day for your plan. We sleep.", rate=.40), "length")
         self.fails(good, "words", said="We think some other line is here now.")
+        r = self.take(spoken("We take a day for your plan. We sleep.", pause=0))      # only a warning: the approved takes have no pause there
+        self.assertTrue(r["ok"] and any("no real pause" in w for w in r["warnings"]), r)
 
-    def test_so_needs_a_pause_but_other_commas_only_warn(self):
+    def test_pauses_and_first_consonants_are_only_warnings(self):
+        """They were made for VoxCPM. Both approved Gemini takes fail them, so they're shown but never stop a take."""
         y = np.concatenate([quiet(.15), buzz(1.8), quiet(.15)])
-        for line, ok in (("We take a plan, so ask.", False), ("We take a plan, and ask.", True)):
-            r = self.take(y, line=line)
-            self.assertEqual(r["ok"], ok, r["problems"])
-            self.assertEqual(len(r["warnings"]), int(ok))
-
-    def test_first_consonant(self):
-        for db, ok in ((-12, True), (-45, False)):
-            y = np.concatenate([quiet(.15), hiss(.1, db), buzz(1.5), quiet(.15)])
-            r = self.take(y, line="For you we plan a day.")
-            self.assertEqual(r["ok"], ok, r["problems"])
+        r = self.take(y, line="We take a plan, so ask.")
+        self.assertTrue(r["ok"] and r["warnings"], r)
+        y = np.concatenate([quiet(.15), hiss(.1, -45), buzz(1.7), quiet(.15)])
+        r = self.take(y, line="For you we plan a day.")
+        self.assertTrue(r["ok"] and any("weak first consonant" in w for w in r["warnings"]), r)
         for w, soft in (("for", 1), ("so", 1), ("she", 1), ("think", 1), ("six", 1), ("stop", 1), ("the", 0), ("that", 0), ("slow", 0), ("day", 0), ("sure", 0)):
             self.assertEqual(bool(voice.HISS.match(w)), bool(soft), w)
 
@@ -679,6 +563,39 @@ class Sounds(Quiet):
         smear = signal.fftconvolve(raw, rng.standard_normal(480) * np.hanning(480), "same")      # a "can" sound
         self.assertLess(sound.sharpness(smear), .9 * sound.sharpness(raw))
 
+    def test_the_first_and_last_words_must_be_heard_exactly(self):
+        WORDS.update("on where does fat go now it goes out".split())
+        line = "On tirzepatide, where does fat go now? It goes out."
+        y = spoken(line)
+        self.assertTrue(self.take(y, line=line, said="On terseptide, where does fat go now? It goes out.")["ok"])      # an approved take's spelling
+        for heard, why in (("Under Zepatide, where does fat go now? It goes out.", "first 4 words"),
+                           ("On trisepatite, where does fat go now? It goes out.", "first 4 words"),
+                           ("Hello. On tirzepatide, where does fat go now? It goes out.", "before the script's first word"),
+                           ("On tirzepatide, where does fat go now? It goes out. Thanks.", "after the script's last word"),
+                           ("On tirzepatide, where does fat go now? It went.", "last 4 words")):
+            r = self.take(y, line=line, said=heard)
+            self.assertFalse(r["ok"], heard)
+            self.assertTrue(any(why in p for p in r["problems"]), (heard, r["problems"]))
+
+    def test_instructions_read_aloud_never_pass(self):
+        """Seen twice: with the style in the text, the voice read it out, and the takes were 56 to 62 s for 42 s of words."""
+        line = "We take a day for your plan. We sleep."
+        said = "Vocal smile, rapid fire, American. " + line
+        r = self.take(spoken(said), line=line, said=said)
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("before the script's first word" in p for p in r["problems"]) and any("length" in p for p in r["problems"]), r["problems"])
+
+    def test_pitch_is_against_the_nearest_approved_take(self):
+        line = "We take a day for your plan. We sleep."
+        for hz, ok in ((117.6, True), (133.3, True), (100, True), (155, True), (96, False), (160, False)):      # 100 and 155 Hz are 2.8 and 2.6 semitones out
+            self.assertEqual(self.take(spoken(line, hz=hz), line=line)["ok"], ok, hz)
+
+    def test_length_comes_from_the_scripts_own_words(self):
+        line = "We take a day for your plan. We sleep."
+        for rate, ok in ((.25, True), (.27, True), (.30, True), (.31, True), (.24, False), (.32, False)):      # 228 to 186 wpm, then 237 and 180
+            r = self.take(spoken(line, rate=rate), line=line)
+            self.assertEqual(r["ok"], ok, (rate, r["wpm"], r["problems"]))
+
     def test_limiter_matches_the_slow_version(self):
         need = np.ones(20000)
         need[[3000, 3100, 9000, 15000]] = [.5, .8, .3, .9]
@@ -693,21 +610,30 @@ class Sounds(Quiet):
 # ------------------------------------------------------------ the take chooser
 
 class Chooser(Quiet):
-    mk = staticmethod(lambda rows: {f"c{n}_{i}": {"chunk": n, "ok": ok, "st": st} for i, (n, st, ok) in enumerate(rows)})
+    @staticmethod
+    def mk(rows):
+        """rows: (text, ok, words a minute, pitch movement, Hz, LUFS)"""
+        return {f"t{n}_{i}": {"unit": n, "ok": ok, "wpm": wpm, "move": move, "hz": hz, "lufs": db} for i, (n, ok, wpm, move, hz, db) in enumerate(rows)}
 
-    def test_same_as_the_prototype(self):
-        mk, ch = self.mk, voice.choose
-        self.assertEqual(ch(mk([(0, 0, True), (1, 3.0, True)]), [0, 1])[1], [])
-        self.assertEqual(ch(mk([(0, 0, True), (1, 3.01, True)]), [0, 1]), (None, [(0, 1)]))
-        self.assertEqual(ch(mk([(0, 0, True), (1, 1, False), (1, 5, True)]), [0, 1])[1], [(0, 1)])
-        self.assertEqual(ch(mk([(0, 0, True), (1, 5, True), (2, 5, True), (3, 0, True)]), [0, 1, 2, 3])[1], [(0, 1), (2, 3)])
-        p, g = ch(mk([(0, 2, True), (1, 4.5, True), (1, 0, True), (2, 0, True)]), [0, 1, 2])
-        self.assertEqual((g, p[1]), ([], "c1_2"))
-        self.assertEqual(ch(mk([(0, -2.5, True), (1, 0, True), (1, 2.5, True), (2, 5, True)]), [0, 1, 2])[1], [(1, 2)])
+    def test_the_closest_take_to_an_approved_one_wins(self):
+        res = self.mk([(0, True, 230, 5.9, 125, -20), (0, True, 210, 5.9, 125, -20), (0, True, 202, 5.95, 125, -20), (0, False, 218, 5.86, 125, -20)])
+        self.assertEqual(voice.choose(res, [0], REFS), (["t0_2"], []))      # L is 202 wpm; the failed exact match never counts
+        res = self.mk([(0, True, 218, 7.5, 125, -20), (0, True, 212, 5.9, 125, -20)])
+        self.assertEqual(voice.choose(res, [0], REFS)[0], ["t0_1"])          # pitch movement counts as well as pace
+        self.assertEqual(voice.closeness({"wpm": 218.1, "move": 5.86}, REFS), 0.0)
 
-    def test_gaps_and_missing_chunks_in_one_round(self):
-        res = self.mk([(0, 0, True), (1, 5, True), (2, 0, False), (3, 0, True), (4, 4, True)])
-        self.assertEqual(voice.review(res, [0, 1, 2, 3, 4]), (None, [2], [(0, 1), (3, 4)]))
+    def test_neighbours_must_fit_on_pitch_pace_and_loudness(self):
+        base = (True, 210, 5.9, 125, -20)
+        for change, ok in (({}, True), ({"hz": 125 * 2 ** (3.1 / 12)}, False), ({"hz": 125 * 2 ** (2.9 / 12)}, True), ({"wpm": 231}, False),
+                           ({"wpm": 229}, True), ({"lufs": -22.1}, False), ({"lufs": -21.9}, True)):
+            res = self.mk([(0, *base), (1, *base)])
+            res["t1_1"].update(change)
+            self.assertEqual(voice.choose(res, [0, 1], REFS)[1] == [], ok, change)
+
+    def test_gaps_and_missing_texts_in_one_round(self):
+        g = (True, 210, 5.9, 125, -20)
+        res = self.mk([(0, *g), (1, True, 210, 5.9, 160, -20), (2, False, 210, 5.9, 125, -20), (3, *g), (4, True, 260, 5.9, 125, -20)])
+        self.assertEqual(voice.review(res, [0, 1, 2, 3, 4], REFS), (None, [2], [(0, 1), (3, 4)]))
 
 
 # ------------------------------------------------------------ word times
@@ -840,491 +766,179 @@ class Times(Quiet):
             self.assertTrue(any(why in b for b in got), (why, got))
         self.assertTrue(timing.check(script, good, len(y) - 1))
 
+    def test_scenes_in_one_take_can_touch(self):
+        """A Short is one take, so one scene can start right where the one before it ends. A start moved into the middle
+        of speech, away from the scene before it, is still found."""
+        script = {"scenes": [{"id": "s1", "text": "One day."}, {"id": "s2", "text": "Two now."}]}
+        y = np.concatenate([quiet(.15), buzz(1.0), quiet(.35)])
+        good = {"fps": 60, "duration": 1.5, "scenes": [
+            {"id": "s1", "start": .15, "end": .65, "words": [{"w": "One", "start": .15, "end": .4}, {"w": "day.", "start": .4, "end": .65}]},
+            {"id": "s2", "start": .7, "end": 1.15, "words": [{"w": "Two", "start": .7, "end": .9}, {"w": "now.", "start": .9, "end": 1.15}]}]}
+        self.assertEqual(timing.check(script, good, len(y), y), [])
+        far = json.loads(json.dumps(good))
+        far["scenes"][0]["words"][1]["end"] = far["scenes"][0]["end"] = .45      # no longer touching, so quiet is needed again
+        self.assertIn("a scene doesn't start and end with its sound", timing.check(script, far, len(y), y))
+        early = json.loads(json.dumps(good))
+        early["scenes"][0]["words"][0]["start"] = early["scenes"][0]["start"] = .3      # the first scene must start in quiet
+        self.assertIn("a scene doesn't start and end with its sound", timing.check(script, early, len(y), y))
+
 
 # ------------------------------------------------------------ cost
 
-class Cost(Quiet):
-    def test_signature_matches_the_published_examples(self):
-        head = {"host": "examplebucket.s3.amazonaws.com", "x-amz-date": "20130524T000000Z", "x-amz-content-sha256": hashlib.sha256(b"").hexdigest()}
-        sig = lambda path, qs, h: cost.sign("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "us-east-1", "GET", path, qs, h).split("=")[-1]
-        self.assertEqual(sig("/test.txt", "", {**head, "range": "bytes=0-9"}), "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
-        self.assertEqual(sig("/", "max-keys=2&prefix=J", head), "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7")
+class Request(Quiet):
+    """The approved recipe, the key and the cost cap. Every reply here is a recorded-style fake."""
 
-    def test_b2_calls(self):
-        env, seen = {"B2_KEY_ID": "k", "B2_APPLICATION_KEY": "s"}, []
-        pages = [b"<r xmlns='x'><Contents><Key>a/1.json</Key></Contents><NextContinuationToken>t+/=</NextContinuationToken></r>",
-                 b"<r xmlns='x'><Contents><Key>a/2.json</Key></Contents></r>"]
-        b = cost.B2(env, lambda r: seen.append(r) or pages[len(seen) - 1])
-        self.assertEqual(b.keys("a/"), ["a/1.json", "a/2.json"])
-        self.assertIn("continuation-token=t%2B%2F%3D", seen[1].full_url)
-        self.assertTrue(seen[0].full_url.startswith("https://s3.us-west-004.backblazeb2.com/informed-lab-media?"))
-        self.assertRaises(cost.CostStop, cost.B2, {})
+    def setUp(self):
+        super().setUp()
+        self.fake = FakeGemini().install(self)
+        self.budget = gemini.Budget("short")
+        self.v = gemini.Voice(KEY, self.budget)
 
-        def fail(code):
-            def f(r):
-                raise cost.urllib.error.HTTPError("u", code, "m", {}, None)
-            return f
-        self.assertIsNone(cost.B2(env, fail(404)).call("GET", "x"))
-        self.assertRaises(cost.CostStop, cost.B2(env, fail(403)).call, "GET", "x")
-        cost.time, real = types.SimpleNamespace(sleep=lambda s: None), cost.time
-        self.addCleanup(setattr, cost, "time", real)
-        self.assertRaises(cost.CostStop, cost.B2(env, fail(503)).call, "GET", "x")
+    def test_the_request_is_exactly_the_approved_recipe(self):
+        self.v.take("Now Foundayo helps.", 500)
+        req = self.fake.requests[0]
+        self.assertEqual((req.full_url, req.get_method()), ("https://generativelanguage.googleapis.com/v1beta/interactions", "POST"))
+        self.assertEqual(json.loads(req.data), {
+            "model": "gemini-3.8-flash-tts",
+            "input": [{"type": "user_input", "content": [{"type": "text", "text": "Now Foundayo helps.",
+                                                            "annotations": [{"type": "speech_metadata", "style": "Vocal smile, Rapid fire, American"}]}]}],
+            "response_format": {"type": "audio", "mime_type": "audio/wav", "sample_rate": 24000},
+            "generation_config": {"speech_config": [{"voice": "Algenib"}], "temperature": 1.0, "top_p": 0.95, "max_output_tokens": 500}})
+        self.assertEqual(gemini.body("x")["generation_config"], {"speech_config": [{"voice": "Algenib"}], "temperature": 1.0, "top_p": 0.95})
+        self.assertEqual({k.lower(): v for k, v in req.header_items()}, {"x-goog-api-key": KEY, "content-type": "application/json"})
+        self.assertNotIn(KEY, req.full_url)                                 # never in the address, which can reach logs
 
-    def test_limits(self):
-        g = cost.Guard("short", Store())
-        self.assertRaises(cost.CostStop, g.hold, cost.JOB_LIMIT["short"] + 1)
-        self.assertEqual(g.store.d, {})                                         # refused before anything was saved
-        s = Store()
-        s.d[g.month + "x.json"] = json.dumps({"used": cost.MONTH_LIMIT - 100, "held": 0}).encode()
-        a = cost.Guard("short", s)
-        a.hold(100)
-        b = cost.Guard("short", s)
-        self.assertRaises(cost.CostStop, b.hold, 1)
-        self.assertEqual(s.seconds(), cost.MONTH_LIMIT)                        # the refused job set nothing aside
-        a.settle(40, 100)
-        b.hold(50)
+    def test_top_k_and_instructions_are_never_sent(self):
+        for words in ("We sleep.", "Read this warmly: we sleep."):
+            data = json.dumps(gemini.body(words, 99))
+            self.assertNotIn("top_k", data)
+            self.assertNotIn("topK", data)
+            self.assertEqual(json.loads(data)["input"][0]["content"][0]["text"], words)      # the text is only what it's given
+        self.assertEqual(data.count(gemini.STYLE), 1)
+        self.assertEqual(json.loads(data)["input"][0]["content"][0]["annotations"][0]["style"], gemini.STYLE)
+        src = (REPO / "python/flat_voice_gemini.py").read_text(encoding="utf-8")
+        self.assertNotRegex(src.split('"""', 2)[2], r"[\"']top_?k[\"']")
 
-    def test_two_jobs_at_once_and_a_dead_job(self):
-        s = Store()
-        s.d[cost.Guard("short", s).month + "dead.json"] = json.dumps({"used": 0, "held": cost.MONTH_LIMIT - 150}).encode()      # a dead job still counts
-        a, b = cost.Guard("short", s), cost.Guard("short", s)
-        keys, done = s.keys, []
+    def test_a_planted_top_k_is_refused_and_stops_the_piece(self):
+        """If top_k were sent, the API would refuse it. That's a 400, so the piece stops at once, and nothing is tried again."""
+        self.fake.answers = [http_error(400, b'{"error": {"status": "INVALID_ARGUMENT", "message": "Unknown parameter: top_k"}}')]
+        real = gemini.body
+        self.addCleanup(setattr, gemini, "body", real)
+        gemini.body = lambda t, m=None: {**real(t, m), "generation_config": {**real(t, m)["generation_config"], "top_k": 64}}
+        said = stops(self, 5, self.v.take, "We sleep.", 100)
+        self.assertEqual((said, len(self.fake.requests)), ("Gemini refused the request (HTTP 400, INVALID_ARGUMENT)", 1))
+        self.assertEqual(json.loads(self.fake.requests[0].data)["generation_config"]["top_k"], 64)
 
-        def keys_race(p):                                                       # b saves its record while a is still checking
-            if not done:
-                done.append(1)
-                b.held = 100
-                b.save()
-            return keys(p)
-        s.keys = keys_race
-        self.assertRaises(cost.CostStop, a.hold, 100)
+    def test_the_reply_becomes_a_24_khz_wav(self):
+        wav = self.v.take("We sleep.", 100)
+        self.assertEqual(sf.info(io.BytesIO(wav)).samplerate, 24000)
+        y = sound.read_wav(wav)
+        self.assertEqual(len(y) % 2, 0)
+        pcm = (np.clip(buzz(1), -1, 1) * 32767).astype("<i2").tobytes()      # plain samples are made into a WAV file too
+        self.fake.answers = [json.dumps({"outputs": [{"data": base64.b64encode(pcm).decode()}], "usage": {"total_output_tokens": 25}}).encode()]
+        self.assertEqual(sf.info(io.BytesIO(self.v.take("We sleep.", 100))).frames, len(pcm) // 2)
 
-    def test_bad_records_stop(self):
-        self.assertRaises(cost.CostStop, cost.Guard("short", Store(saves=False)).hold, 1)
-        for body in (b"", b"null", b'{"used": -5, "held": 0}', b'{"used": "1", "held": 0}', b'{"used": 1}'):
-            s = Store()
-            g = cost.Guard("short", s)
-            s.d[g.month + "x.json"] = body
-            self.assertRaises((cost.CostStop, ValueError), g.hold, 1)
+    def test_a_reply_with_no_usable_audio_stops_the_piece(self):
+        good = json.loads(reply(wav24(buzz(1))))
+        for bad in ({"outputs": []}, {"outputs": [{"type": "text", "text": "Sorry, I can't."}]}, b"not json", b"", {**good, "outputs": [{"data": "!!" * 600}]},
+                    {**good, "outputs": [{"data": base64.b64encode(wav(buzz(1), 16000)).decode() + "A" * 2000}]},
+                    {"outputs": [{"data": base64.b64encode(wav24(buzz(.3))).decode()}]}):
+            self.fake.answers = [bad]
+            self.assertIn("no usable sound", stops(self, 5, self.v.take, "We sleep.", 100))
+        f = io.BytesIO()
+        sf.write(f, buzz(1), 44100, format="WAV", subtype="PCM_16")
+        self.fake.answers = [reply(f.getvalue())]                           # the wrong sample rate
+        stops(self, 5, self.v.take, "We sleep.", 100)
 
-    def test_records_hold_numbers_only_and_a_new_month_starts_at_zero(self):
-        s = Store()
-        g = cost.Guard("short", s, dt.datetime(2026, 12, 31, tzinfo=dt.timezone.utc))
-        g.hold(5)
-        self.assertRegex(next(iter(s.d)), r"^flat-voice/cost/2026-12/[0-9a-f]{16}\.json$")
-        self.assertEqual(json.loads(next(iter(s.d.values()))), {"used": 0.0, "held": 5})
-        self.assertEqual(cost.Guard("short", s, dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc)).store.keys("flat-voice/cost/2027-01/"), [])
+    def test_busy_or_failing_gets_a_few_tries_with_waits(self):
+        self.fake.answers = [http_error(429), http_error(500), http_error(503)]
+        self.v.take("We sleep.", 100)
+        self.assertEqual((len(self.fake.requests), self.fake.waits), (4, [5, 20, 60]))
+        self.fake.answers = [http_error(503)] * 4
+        self.fake.waits.clear()
+        self.assertIn("busy or failing every time", stops(self, 5, self.v.take, "We sleep.", 100))
+        self.assertEqual((len(self.fake.requests), self.fake.waits), (8, [5, 20, 60]))      # never a fifth try
+        for e in (http_error(400), http_error(401), http_error(403), http_error(404), OSError("x"), TimeoutError()):
+            n = len(self.fake.requests)
+            self.fake.answers = [e]
+            stops(self, 5, self.v.take, "We sleep.", 100)
+            self.assertEqual(len(self.fake.requests), n + 1)                # any other failure stops the piece at once
 
+    def test_the_key_never_reaches_an_error(self):
+        """Planted: the key in an error's own text, in its status, and in a network error's message."""
+        for e in (http_error(400, json.dumps({"error": {"status": KEY, "message": f"bad key {KEY}"}}).encode()),
+                  http_error(403, f'{{"error": {{"status": "PERMISSION_DENIED", "message": "key {KEY} refused"}}}}'.encode()),
+                  OSError(f"connection to {gemini.URL}?key={KEY} failed"), ValueError(KEY)):
+            self.fake.answers = [e]
+            said = stops(self, 5, self.v.take, "We sleep.", 100)
+            self.assertNotIn(KEY, said)
+            self.assertNotIn(KEY[8:20], said)
+        self.assertEqual(self.v.scrub(f"x{KEY}y"), "x<key>y")
+        self.assertNotIn(KEY, self.log.getvalue())
 
-# ------------------------------------------------------------ Modal
+    def test_the_key_comes_out_of_the_environment(self):
+        env = {gemini.KEY_NAME: KEY, "OTHER": "1"}
+        self.assertEqual((gemini.read_key(env), env), (KEY, {"OTHER": "1"}))
+        for bad in ({}, {gemini.KEY_NAME: ""}, {gemini.KEY_NAME: "short"}, {gemini.KEY_NAME: KEY + " "}, {gemini.KEY_NAME: KEY + "\n"}):
+            self.assertIn(gemini.KEY_NAME, stops(self, 5, gemini.read_key, dict(bad)))
 
-class Money(Quiet):
-    """The owner's rule: one whole setup can't cost more than $0.50, even if our code never runs again."""
+    def test_costs_at_the_higher_2027_price(self):
+        self.assertEqual((gemini.INPUT_USD * 1e6, gemini.AUDIO_USD * 1e6), (1.0, 18.0))
+        self.assertAlmostEqual(gemini.cost({"total_input_tokens": 1_000_000, "total_output_tokens": 1_000_000}), 19.0)
+        self.assertAlmostEqual(gemini.cost({"total_input_tokens": 40, "total_output_tokens": 900, "total_thought_tokens": 100}), (40 + 18 * 1000) / 1e6)
+        for bad in (None, {}, {"total_output_tokens": 0}, {"total_output_tokens": -5}, {"total_output_tokens": "900"}, {"total_output_tokens": True},
+                    {"total_output_tokens": 900, "total_input_tokens": 1.5}, {"total_output_tokens": 10 ** 8}):
+            self.assertIsNone(gemini.cost(bad), bad)
+        self.assertAlmostEqual(gemini.worst_case("x" * 50, None), (50 + len(gemini.STYLE) + 256) / 1e6 + 16384 * 18 / 1e6)
+        self.assertAlmostEqual(gemini.worst_case("x" * 10 ** 5, None), 8192 / 1e6 + 16384 * 18 / 1e6)      # never more than the model's input limit
+        self.assertEqual(gemini.output_limit(120), 1535)                   # 120 words at 185 wpm is 38.9 s; plus 2 s, times 1.5
 
-    def prove(self, proof=None):
-        real, cost.PROOF = cost.PROOF, proof or PROVED
-        self.addCleanup(setattr, cost, "PROOF", real)
+    def test_the_cap_is_checked_before_every_request_at_its_worst(self):
+        b = gemini.Budget("short")
+        v = gemini.Voice(KEY, b)
+        self.assertIn("over this job's cap of $0.25", stops(self, 4, v.take, "We sleep.", None))      # without max_output_tokens: $0.30
+        self.assertEqual((self.fake.requests, b.spent), ([], 0.0))
+        b.spent = 0.25 - gemini.worst_case("We sleep.", 100) + 1e-9
+        stops(self, 4, v.take, "We sleep.", 100)
+        self.assertEqual(self.fake.requests, [])
+        b.spent -= 2e-9
+        v.take("We sleep.", 100)
+        self.assertEqual(len(self.fake.requests), 1)
 
-    def test_prices_use_the_real_sandbox_limits(self):
-        values = {n: setup.app_value(n, setup.APP_FILE) for n in ("GPU_CPU", "GPU_MEMORY", "MODEL_CPU", "MODEL_MEMORY")}
-        self.assertEqual(cost.rate(values["GPU_CPU"][1], values["GPU_MEMORY"][1], gpu=True), cost.GPU_RATE)
-        self.assertEqual(cost.rate(values["MODEL_CPU"][1], values["MODEL_MEMORY"][1]), cost.MODEL_RATE)
-        self.assertAlmostEqual(float(cost.GPU_RATE), 0.000222 * 3 + 2 * 0.00003942 + 16 * 0.00000667, places=12)
-        self.assertEqual((cost.up(Fraction("0.12341")), cost.up(Fraction("0.1234"))), ("$0.1235", "$0.1234"))      # never rounded down
-        self.assertNotIn("region", setup.APP_FILE.read_text(encoding="utf-8"))
+    def test_every_request_counts_even_when_it_fails(self):
+        worst = gemini.worst_case("We sleep.", 100)
+        self.fake.answers = [http_error(503), reply(wav24(buzz(1)), usage=False), reply(wav24(buzz(1)), {"total_input_tokens": 10, "total_output_tokens": 50})]
+        self.v.take("We sleep.", 100)
+        self.v.take("We sleep.", 100)
+        self.assertAlmostEqual(self.budget.spent, 3 * worst - worst + (10 + 18 * 50) / 1e6)      # the failure and the missing usage count in full
+        self.assertEqual(self.budget.requests, 3)
+        self.fake.answers = [OSError("lost"), {"outputs": []}]
+        before = self.budget.spent
+        stops(self, 5, self.v.take, "We sleep.", 100)
+        stops(self, 5, self.v.take, "We sleep.", 100)
+        self.assertAlmostEqual(self.budget.spent - before, 2 * worst)
 
-    def test_nothing_starts_while_a_cost_isnt_proven(self):
-        self.assertEqual(set(cost.PROOF.values()), {None})                   # nothing has been proven yet
-        fake, store = FakeModal(), Store()
-        self.assertRaises(cost.CostStop, cost.require_proof)
-        self.assertRaises(cost.CostStop, setup.setup, "x", store)
-        self.assertEqual(cost.main(), 1)
-        self.assertEqual((fake.apps, fake.sandbox_calls, store.d), ([], [], {}))
-        for k in PROVED:                                                     # each one is needed on its own
-            self.prove({**PROVED, k: None})
-            self.assertRaises(cost.CostStop, cost.require_proof)
-            self.prove({**PROVED, k: False})
-            self.assertRaises(cost.CostStop, cost.require_proof)
-
-    def test_one_whole_setup_stays_under_the_limit(self):
-        self.prove()
-        cost.require_proof()
-        self.assertEqual(cost.main(), 0)
-        total = sum(c for _, _, c in cost.setup_parts())
-        self.assertLessEqual(total, Fraction("0.4479"))                      # $0.05 is left spare
-        self.assertIn("$0.4478", self.log.getvalue())
-        self.prove({**PROVED, "image build": 0.1501})                        # planted faults: each one must go over
-        self.assertRaises(cost.CostStop, cost.require_proof)
-        self.prove()
-        for name, value in (("PARITY_SECONDS", 340), ("MODEL_SECONDS", 1000)):
-            real = getattr(cost, name)
-            setattr(cost, name, value)
-            self.addCleanup(setattr, cost, name, real)
-            self.assertRaises(cost.CostStop, cost.require_proof)
-            setattr(cost, name, real)
-
-    def gpu_cost(self, seconds):
-        return (Fraction(seconds).limit_denominator(1000) + cost.OVERRUN) * cost.GPU_RATE
-
-    def spare(self):
-        return cost.SETUP_CAP - sum(c for p, _, c in cost.setup_parts() if "parity" not in p or "takes" in p)
-
-    def test_crashes_restarts_and_a_lost_job_stay_under_the_limit(self):
-        self.prove()
-        for crash in ("", "start", "load", "take"):
-            for dies in (False, True):
-                cloud = Cloud(cost.PARITY_SECONDS)
-                spent = cloud.run(crash, dies)
-                self.assertLessEqual(spent, cost.PARITY_SECONDS, (crash, dies))
-                self.assertLessEqual(self.gpu_cost(spent), self.spare(), (crash, dies))
-                self.assertLessEqual(cloud.loads, 0 if dies or crash == "start" else 1, (crash, dies))
-
-    def test_planted_fault_without_modals_lifetime_the_cost_goes_over(self):
-        self.prove()
-        self.assertGreater(self.gpu_cost(Cloud(cost.PARITY_SECONDS, limited=False).run("start")), self.spare())
-
-    def test_the_claim_stops_a_second_start_even_with_old_input(self):
-        """The worst case that's allowed: every restart gets a new lifetime. The claim keeps the total under the limit."""
-        self.prove()
-        for crash in ("load", "take"):
-            cloud = Cloud(cost.PARITY_SECONDS, new_life=True)
-            spent = cloud.run(crash)
-            self.assertEqual((cloud.starts, cloud.loads), (2, 1))            # the second start is refused and ends normally
-            self.assertLessEqual(self.gpu_cost(spent), self.spare())
-        dead = Cloud(cost.PARITY_SECONDS, new_life=True)
-        self.assertLessEqual(dead.run("load", job_dies=True), dead.boot + worker.START_WAIT)
-        self.assertEqual((dead.starts, dead.loads), (1, 0))                  # one refusal, and it doesn't repeat
-
-    def test_planted_fault_without_the_claim_the_cost_goes_over(self):
-        self.prove()
-        real, worker.approved = worker.approved, lambda inbox, boot: worker.say(boot=boot) or inbox.line(1) is not None
-        self.addCleanup(setattr, worker, "approved", real)
-        cloud = Cloud(cost.PARITY_SECONDS, new_life=True)
-        self.assertGreater(self.gpu_cost(cloud.run("load")), self.spare())
-        self.assertGreater(cloud.loads, 1)
-
-    def test_why_the_proof_gate_is_needed(self):
-        """If Modal gave every restart a new lifetime, a crash before our code starts would never reach the claim, and nothing
-        here could limit it. That's why setup needs "interrupted gpu start" first."""
-        self.assertGreater(self.gpu_cost(Cloud(cost.PARITY_SECONDS, new_life=True).run("start")), cost.SETUP_CAP)
-
-    def test_a_start_after_the_deadline_does_nothing(self):
-        cloud, out, real = Cloud(10), [], worker.say
-        worker.say = lambda **k: out.append(k)
-        self.addCleanup(setattr, worker, "say", real)
-        worker.sys = types.SimpleNamespace(argv=["w", "1"])
-        self.addCleanup(setattr, worker, "sys", sys)
-        real_threading = worker.threading                                    # a real timer would end this whole test run
-        worker.threading = types.SimpleNamespace(Timer=lambda *a: out.append("timer") or types.SimpleNamespace(start=lambda: None))
-        self.addCleanup(setattr, worker, "threading", real_threading)
-        real_inbox, worker.Inbox = worker.Inbox, lambda: types.SimpleNamespace(line=lambda s: None)
-        self.addCleanup(setattr, worker, "Inbox", real_inbox)
-        self.assertIsNone(worker.main())
-        self.assertEqual((out, cloud.loads), ([], 0))                        # no timer, and it didn't even ask for approval
-
-    def test_repeat_setups_are_counted_and_noticed(self):
-        self.prove()
-        s, now = Store(), dt.datetime(2026, 12, 10, 9, tzinfo=dt.timezone.utc)
-        later = lambda **k: now + dt.timedelta(**k)
-        cost.claim_setup(s, "", now)
-        self.assertEqual(s.seconds(), cost.SETUP_SECONDS)                    # counted at its full limit
-        self.assertGreaterEqual(cost.SETUP_SECONDS * cost.GPU_RATE, cost.SETUP_CAP)
-        for typed in ("", "0", "2", "yes"):
-            self.assertRaisesRegex(cost.CostStop, "1 are counted this month", cost.claim_setup, s, typed, later(hours=1))
-        self.assertEqual(s.seconds(), cost.SETUP_SECONDS)                    # a refused setup isn't counted
-        cost.claim_setup(s, "1", later(hours=2))
-        cost.claim_setup(s, "", later(hours=30))
-        self.assertRaisesRegex(cost.CostStop, "the limit", cost.claim_setup, s, "3", later(days=9))
-        cost.claim_setup(s, "", later(days=25))                              # a new month
-        self.assertEqual(s.seconds(), 4 * cost.SETUP_SECONDS)
-        s2 = Store()
-        cost.claim_setup(s2, "", dt.datetime(2026, 12, 31, 23, tzinfo=dt.timezone.utc))
-        self.assertRaises(cost.CostStop, cost.claim_setup, s2, "", dt.datetime(2027, 1, 1, 1, tzinfo=dt.timezone.utc))      # still within 24 hours
-
-    def test_two_setups_at_once(self):
-        s, now, done = Store(), dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc), []
-        keys = s.keys
-
-        def race(prefix):                                                   # the other setup starts between our save and our check
-            if not done:
-                done.append(1)
-                self.assertRaises(cost.CostStop, cost.claim_setup, s, "", now)
-                s.d[f"{cost.SETUPS}/2026-12/20261210T000000Z-{'b' * 12}.json"] = b'{"started": 1}'
-            return keys(prefix)
-        s.keys = race
-        self.assertRaises(cost.CostStop, cost.claim_setup, s, "", now)
-        self.assertEqual(s.seconds(), 0)
-
-    def test_bad_setup_records_stop(self):
-        self.assertRaises(cost.CostStop, cost.claim_setup, Store(saves=False))
-        for body in (b"", b"null", b'{"started": 2}', b"[]"):
-            s, now = Store(), dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc)
-            s.d[f"{cost.SETUPS}/2026-12/20261201T000000Z-x.json"] = body
-            self.assertRaises(cost.CostStop, cost.claim_setup, s, "", now)
-        s = Store()
-        s.d[cost.Guard("test", s, now).month + "x.json"] = json.dumps({"used": cost.MONTH_LIMIT, "held": 0}).encode()
-        self.assertRaises(cost.CostStop, cost.claim_setup, s, "", now)
-        self.assertTrue(all(b'"started": 0' in v for k, v in s.d.items() if "setup" in k))
-
-    def killed_setup(self, stage):
-        """Runs the whole setup, and ends it at one stage as if GitHub had killed it, with no clean-up at all."""
-        fake, store = FakeModal(lambda t: spoken(t)), Store()
-        lines = [setup.LINE.format(n) for n in setup.NAMES]
-
-        class Killed(BaseException):
-            pass
-        count = [0]
-
-        def step(*a, **k):
-            count[0] += 1
-            if count[0] == stage:
-                raise Killed
-        real = voice.say, voice.Ears, voice.Booth.sandbox
-        voice.say, voice.Ears = step, lambda: Ears([text.speak(x) for x in lines], [])
-
-        @contextlib.contextmanager
-        def no_cleanup(booth, make, seconds, charged=True):
-            step()
-            yield make(seconds)
-            step()
-        voice.Booth.sandbox = no_cleanup
-        try:
-            setup.setup("x", store)
-        except (Killed, voice.Stop):
-            pass
-        finally:
-            voice.say, voice.Ears, voice.Booth.sandbox = real
-        return fake, store, count[0] < stage
-
-    def test_a_setup_killed_at_any_point_stays_under_the_limit(self):
-        self.prove()
-        WORDS.update({"what", "know", "works", "how"})
-        stage, finished = 0, False
-        while not finished:
-            stage += 1
-            fake, store, finished = self.killed_setup(stage)
-            lives = [(k["timeout"], "gpu" in k) for _, k in fake.sandbox_calls]
-            total = sum((t + cost.OVERRUN) * (cost.GPU_RATE if g else cost.MODEL_RATE) for t, g in lives)
-            total += cost.IMAGE_SHARE * fake.builds + cost.EGRESS_GIB * cost.EGRESS_USD
-            self.assertLessEqual(total, cost.SETUP_CAP, stage)
-            self.assertLessEqual((len(fake.apps), fake.builds, sum(g for _, g in lives), sum(not g for _, g in lives)), (1, 1, 1, 1), stage)
-            self.assertEqual(store.seconds(), cost.SETUP_SECONDS)            # counted before Modal was used
-        self.assertGreater(stage, 6)
-
-    def test_daily_jobs_set_aside_the_refused_starts_too(self):
-        """Daily jobs rely on the lifetime in Modal's docs. If an interruption also gave a new start a new lifetime, each extra
-        start would be refused. The time set aside covers REFUSED_STARTS of them."""
-        self.assertGreaterEqual(cost.REFUSED_SECONDS, 40 + worker.START_WAIT)
-        life = cost.lifetime([27] * 18)
-        self.assertEqual(cost.set_aside(life), life + cost.OVERRUN + cost.REFUSED_STARTS * cost.REFUSED_SECONDS)
-        for crash in ("load", "take"):
-            cloud = Cloud(life, boot=40, new_life=True)
-            self.assertLessEqual(cloud.run(crash, takes=18), cost.set_aside(life))
-            self.assertEqual(cloud.loads, 1)
-        refused = Cloud(life, boot=40, new_life=True)
-        for _ in range(cost.REFUSED_STARTS):                                 # the job has gone, and each start gets a new lifetime
-            refused.run("", job_dies=True)
-        self.assertEqual((refused.loads, refused.starts), (0, cost.REFUSED_STARTS))
-        self.assertLessEqual(refused.now, cost.REFUSED_STARTS * cost.REFUSED_SECONDS)
-
-    def test_daily_jobs_have_their_own_limits(self):
-        for kind, words in (("short", 161), ("long", 1630)):
-            n = -(-words // 27)
-            self.assertLessEqual(cost.set_aside(cost.lifetime([27] * 2 * n)), cost.JOB_LIMIT[kind])
-        self.assertEqual((cost.usd(cost.JOB_LIMIT["short"]), cost.usd(cost.JOB_LIMIT["long"])), ("$1.2774", "$4.2578"))
-        g = cost.Guard("short", Store())
-        g.hold(cost.JOB_LIMIT["short"])
-        self.assertRaises(cost.CostStop, g.hold, 1)
-
-
-class Calls(Quiet):
-    TAKES = [("t0", "a day", 7), ("t1", "a week", 8), ("t2", "a year", 9)]
-
-    def booth(self, *answers, kind="short", **options):
-        self.fake, self.store = FakeModal(answers=answers, **options), Store()
-        self.guard = cost.Guard(kind, self.store)
-        return voice.Booth(self.guard, "im-" + "a" * 22)
-
-    def clock(self, *steps):
-        """time.time() for the voice module: each call moves it on by the next step."""
-        now, steps = [1000.0], list(steps)
-
-        def tick():
-            now[0] += steps.pop(0) if steps else 0
-            return now[0]
-        real, voice.time = voice.time, types.SimpleNamespace(time=tick)
-        self.addCleanup(setattr, voice, "time", real)
-
-    def saved(self):
-        return json.loads(next(v for k, v in self.store.d.items() if "/cost/" in k))
-
-    def test_good_call(self):
-        got = list(self.booth().record(self.TAKES))
-        self.assertEqual([n for n, _ in got], ["t0", "t1", "t2"])
-        self.assertEqual(self.fake.sent, [("a day", 7), ("a week", 8), ("a year", 9)])
-        sound.read_wav(got[0][1])
-        (args, o), life = self.fake.sandbox_calls[0], cost.lifetime([2, 2, 2])
-        self.assertEqual((o["timeout"], o["gpu"], o["block_network"], o["cpu"], o["memory"]), (life, "L4", True, (1.0, 2.0), (8192, 16384)))
-        self.assertEqual(o["volumes"], {"/vol": ("read only", True)})
-        self.assertEqual((self.fake.approved, self.fake.boxes[0].ended, self.fake.boxes[0].waited, self.fake.apps[0].running), (["first"], True, True, False))
-        self.assertEqual((self.fake.builds, self.saved()["held"]), (0, 0))
-
-    def test_one_retry_only(self):
-        """A take that fails by itself is never asked for again, and the others are still made."""
-        got = dict(self.booth("bad", {}, "bad").record(self.TAKES))
-        self.assertEqual((got["t0"], got["t2"], len(self.fake.sent), len(self.fake.boxes)), (None, None, 3, 1))
-        self.assertIsNotNone(got["t1"])
-
-    def test_a_timeout_is_never_retried(self):
-        for answers in (("end",), (TimeoutError(),), ({}, ConnectionError("workspace secret-name"))):
-            with self.assertRaises(voice.Lost):
-                list(self.booth(*answers).record(self.TAKES))
-            self.assertEqual((len(self.fake.sent), len(self.fake.boxes), self.fake.boxes[0].ended), (len(answers), 1, True))
-        self.assertNotIn("secret", self.log.getvalue())
-
-    def test_wrong_answers_stop_without_a_retry(self):
-        for a in ({"n": 5}, {"seed": 8}, {"text_sha": "0"}, {"wav_sha": "0"}):
-            stops(self, 5, lambda: list(self.booth(a).record(self.TAKES)))
-            self.assertEqual((len(self.fake.sent), self.fake.boxes[0].ended), (1, True))
-        stops(self, 5, lambda: list(self.booth(boot="other").record(self.TAKES)))
-        real, voice.MAX_TAKE_BYTES = voice.MAX_TAKE_BYTES, 10
-        self.addCleanup(setattr, voice, "MAX_TAKE_BYTES", real)
-        stops(self, 5, lambda: list(self.booth().record(self.TAKES)))
-
-    def test_bad_numbers_count_as_a_failed_call(self):
-        """Anything unclear ends the Sandbox, and its time is still counted."""
-        for boot in ("silent", "load", "again"):
-            with self.assertRaises(voice.Lost) as e:
-                list(self.booth(boot=boot).record(self.TAKES))
-            self.assertEqual(str(e.exception), "load" if boot == "load" else "")
-            self.assertEqual((self.fake.sent, self.fake.boxes[0].ended, len(self.fake.approved)), ([], True, 0 if boot == "silent" else 1))
-            self.assertGreaterEqual(self.saved()["used"], cost.OVERRUN)
-
-    def test_limits_are_checked_before_a_retry_and_after_slow_calls(self):
-        b, life = self.booth(kind="short"), cost.set_aside(cost.lifetime([2, 2, 2]))
-        self.guard.used = self.guard.limit - life + 1
-        with self.assertRaises(cost.CostStop):
-            list(b.record(self.TAKES))
-        self.assertEqual(self.fake.sandbox_calls, [])                       # nothing was started
-        b = self.booth()
-        self.store.d[self.guard.month + "x.json"] = json.dumps({"used": cost.MONTH_LIMIT - life + 1, "held": 0}).encode()
-        with self.assertRaises(cost.CostStop):
-            list(b.record(self.TAKES))
-        self.assertEqual(self.fake.sandbox_calls, [])
-
-    def test_the_whole_lifetime_is_set_aside_before_it_starts(self):
-        b, seen = self.booth(), []
-        real = b.parts.gpu_sandbox
-        b.parts.gpu_sandbox = lambda *a: seen.append(self.saved()) or real(*a)
-        list(b.record(self.TAKES))
-        self.assertEqual(seen, [{"used": 0.0, "held": cost.set_aside(cost.lifetime([2, 2, 2]))}])
-
-    def test_slow_starts_are_counted_in_full(self):
-        b = self.booth()
-        self.clock(0, 0, 560)                                               # 560 s from before the start until Modal confirms the end
-        list(b.record(self.TAKES))
-        life = cost.lifetime([2, 2, 2])
-        self.assertEqual(self.saved()["used"], min(560 + cost.OVERRUN, cost.set_aside(life)))
-        self.assertGreaterEqual(self.saved()["used"], life)
-        b = self.booth(kind="long")
-        self.clock(0, 1800)                                                 # a long wait counts in full too
-        with b.sandbox(lambda n: types.SimpleNamespace(terminate=lambda wait: 0), 1900):
-            pass
-        self.assertGreaterEqual(self.saved()["used"], 1800)
-
-    def test_an_end_that_isnt_confirmed_counts_the_whole_lifetime(self):
-        for options in ({"unconfirmed": True}, {"create_fails": True}):
-            b = self.booth(**options)
-            with contextlib.suppress(voice.Stop):
-                list(b.record(self.TAKES))
-            self.assertEqual(self.saved(), {"used": float(cost.set_aside(cost.lifetime([2, 2, 2]))), "held": 0.0})
-        self.assertNotIn("secret", self.log.getvalue())
-
-    def test_a_failed_sandboxs_cost_is_saved_at_once(self):
-        b, saves = self.booth("end"), []
-        real = self.store.call
-        self.store.call = lambda m, key="", query=None, body=b"": (saves.append(body) if m == "PUT" else None) or real(m, key, query, body)
-        with self.assertRaises(voice.Lost):
-            list(b.record(self.TAKES))
-        self.assertGreater(json.loads(saves[-1])["used"], 0)                # saved by the failure itself, not by a later step
-        self.assertEqual(json.loads(saves[-1])["held"], 0)
-
-    def test_any_exit_stops_the_sandbox_and_counts_it(self):
-        for error in (SystemExit(1), KeyboardInterrupt(), RuntimeError("workspace secret-name")):
-            b = self.booth(error)
-            with self.assertRaises((type(error), voice.Lost)):
-                list(b.record(self.TAKES))
-            self.assertEqual((len(self.fake.sent), len(self.fake.boxes), self.fake.boxes[0].ended, self.fake.apps[0].running), (1, 1, True, False))
-            self.assertGreaterEqual(self.saved()["used"], cost.OVERRUN)
-        for error in (SystemExit(1), KeyboardInterrupt()):                   # while the job is using a take, not waiting for one
-            b = self.booth()
-            with self.assertRaises(type(error)):
-                with contextlib.closing(b.record(self.TAKES)) as takes:
-                    for _ in takes:
-                        raise error
-            self.assertEqual((self.fake.boxes[0].ended, self.saved()["held"]), (True, 0))
-
-    def test_a_hidden_interruption_still_stops_the_job(self):
-        b = self.booth(KeyboardInterrupt(), hide_interrupt=True)            # Modal's client hides it and carries on
-        stops(self, 5, lambda: list(b.record(self.TAKES)))
-        self.assertTrue(self.fake.boxes[0].ended)
-
-    def test_only_the_first_signal_ends_the_job(self):
-        real = {n: signals.getsignal(n) for n in (signals.SIGINT, signals.SIGTERM)}
-        self.addCleanup(lambda: [signals.signal(n, h) for n, h in real.items()])
-        voice.end_on_signals()
-        self.assertIs(signals.getsignal(signals.SIGINT), signals.getsignal(signals.SIGTERM))
-        end = signals.getsignal(signals.SIGTERM)
-        self.assertNotIn(end, (signals.SIG_DFL, signals.SIG_IGN, signals.default_int_handler))
-        self.assertRaises(SystemExit, end)
-        end()                                                               # GitHub's second signal can't interrupt the clean-up
-        for fn in (lambda: voice.main(["--script", "x", "--work", tempfile.mkdtemp()]), setup.main):
-            for n in real:
-                signals.signal(n, signals.SIG_IGN)
-            real_argv, sys.argv = sys.argv, ["x"]
-            try:
-                fn()
-            finally:
-                sys.argv = real_argv
-            self.assertNotEqual(signals.getsignal(signals.SIGTERM), signals.SIG_IGN)
-
-    def test_the_apps_id_is_saved_for_the_clean_up_step(self):
-        with tempfile.TemporaryDirectory() as d:
-            real = os.environ.get("RUNNER_TEMP")
-            os.environ["RUNNER_TEMP"] = d
-            self.addCleanup(lambda: os.environ.pop("RUNNER_TEMP", None) if real is None else os.environ.update(RUNNER_TEMP=real))
-            note, seen = Path(d, "flat-voice-app"), []
-            b = self.booth()
-            for _ in b.record(self.TAKES):
-                seen.append(note.read_text())
-            self.assertEqual((set(seen), note.exists()), ({self.fake.apps[0].app_id}, False))      # gone after a clean end
-            self.assertRegex(seen[0], r"^ap-[A-Za-z0-9]{22}$")
-            with self.assertRaises(voice.Lost):
-                list(self.booth("end").record(self.TAKES))
-            self.assertTrue(note.exists())                                  # kept after a failure
-
-    def test_modals_errors_never_show_their_text(self):
-        for e, why in ((AuthError("workspace secret-name"), "sign-in"), (OSError("workspace secret-name"), "couldn't start")):
-            b = self.booth()
-            b.parts.gpu_sandbox = lambda *a, e=e: (_ for _ in ()).throw(e)
-            said = stops(self, 5, lambda: list(b.record(self.TAKES)))
-            self.assertIn(why, said)
-            self.assertNotIn("secret", said)                                # main() prints this text, and sends it in the alert
-        self.assertNotIn("secret", self.log.getvalue())
+    def test_retries_stop_at_the_cap_too(self):
+        b = gemini.Budget("smoke")
+        v = gemini.Voice(KEY, b)
+        self.fake.answers = [http_error(503)] * 4
+        self.assertIn("cap of $0.01", stops(self, 4, v.take, "We sleep.", 200))
+        self.assertLessEqual(b.spent, 0.01)
+        self.assertEqual(len(self.fake.requests), int(0.01 // gemini.worst_case("We sleep.", 200)))
 
 
 class Output(Quiet):
     def test_only_our_messages_reach_the_log(self):
-        """In a separate program: Modal-like prints, warnings, output from below Python, and a traceback are all hidden."""
+        """In a separate program: prints, warnings, output from below Python, and a traceback are all hidden."""
         import subprocess
         code = ("import os, sys, warnings; sys.path.insert(0, sys.argv[1]); import flat_voice as v; v.hide_other_output()\n"
-                "print('View run at https://modal.example/secret-name'); print('secret-name', file=sys.stderr); warnings.warn('secret-name')\n"
+                "print('https://example.test/secret-name'); print('secret-name', file=sys.stderr); warnings.warn('secret-name')\n"
                 "os.write(1, b'secret-name'); os.write(2, b'secret-name'); os.system('echo secret-name')\n"
                 "v.say('safe message'); raise RuntimeError('secret-name')\n")
         done = subprocess.run([sys.executable, "-B", "-c", code, str(REPO / "python")], capture_output=True, text=True, timeout=120)
         self.assertEqual((done.stdout.strip(), done.stderr.strip()), ("voice: safe message", ""))
         self.assertNotEqual(done.returncode, 0)
-        for f in ("flat_voice.py", "flat_voice_setup.py"):                  # both commands do it before anything else
+        for f in ("flat_voice.py",):                  # both commands do it before anything else
             main = (REPO / "python" / f).read_text(encoding="utf-8").split('if __name__ == "__main__":')[1]
             self.assertLess(main.index("hide_other_output()"), main.index("main()"))
 
@@ -1338,25 +952,25 @@ class Job(Quiet):
         super().setUp()
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.dir, self.store = Path(d.name), Store()
-        self.store.d[voice.IMAGE_KEY] = json.dumps({"image": "im-" + "a" * 22, "build": voice.BUILD}).encode()
-        real = cost.B2, voice.Ears, cost.PROOF
-        self.addCleanup(lambda: (setattr(cost, "B2", real[0]), setattr(voice, "Ears", real[1]), setattr(cost, "PROOF", real[2])))
-        cost.B2, cost.PROOF = lambda: self.store, PROVED
+        self.dir = Path(d.name)
+        real, env = voice.Ears, dict(os.environ)
+        self.addCleanup(lambda: (setattr(voice, "Ears", real), os.environ.clear(), os.environ.update(env)))
+        for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+            os.environ.pop(k, None)
+        config(self)
 
-    def run_job(self, makes=None, hears=None, scenes=None, whole=None, extra=(), answers=()):
-        """`hears` is what Whisper hears for each take, then for each chunk of the finished sound."""
+    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short"):
+        """`hears` is what Whisper hears for each take in turn (None: the take's own words). `chunks` and `whole` are what it
+        hears in the finished sound."""
         scenes = scenes or self.SCENES
         for name in ("n.wav", "t.json"):
             if (self.dir / name).exists() and (self.dir / name).read_bytes()[:4] in (b"RIFF", b'{"fp'):
                 (self.dir / name).unlink()                                  # this test's own earlier result
-        (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
-        try:
-            said = [c["text"] for c in text.chunks(scenes)]
-        except text.TextProblem:
-            said = []
-        self.fake = FakeModal(makes or spoken, answers)
-        voice.Ears = lambda: Ears(hears or [t for t in said for _ in range(2)], whole or said, said)
+        (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": kind, "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
+        self.fake = FakeGemini(makes, answers).install(self)
+        self.ears = Ears(hears or [], whole, chunks)
+        voice.Ears = lambda: self.ears
+        os.environ[gemini.KEY_NAME] = KEY
         handlers = {n: signals.getsignal(n) for n in (signals.SIGINT, signals.SIGTERM)}
         try:
             return voice.main(["--script", str(self.dir / "script.json"), "--work", str(self.dir / "work"), "--out", str(self.dir / "n.wav"),
@@ -1375,86 +989,61 @@ class Job(Quiet):
         self.assertEqual((info.samplerate, info.channels, info.frames), (48000, 1, round(t["duration"] * 60) * 800))
         self.assertEqual([w["w"] for s in t["scenes"] for w in s["words"]], " ".join(self.SCENES).split())
         self.assertAlmostEqual(t["scenes"][0]["start"], .17, delta=.03)
-        self.assertGreater(t["scenes"][1]["start"] - t["scenes"][0]["end"], .5)
-        self.assertEqual([s for _, s in self.fake.sent], [1000, 1001] * 2)
-        self.assertIn("Now Fown-day-oh helps in seventy two weeks.", [x for x, _ in self.fake.sent])
-        for w in ("foundayo", "fown", "sleep", "seventy", "b2_", str(self.dir).lower()):
+        self.assertEqual(self.fake.sent, [" ".join(self.SCENES)] * 3)      # one take of the whole Short, three times, as written
+        report = json.loads((self.dir / "work/voice.json").read_text())
+        self.assertEqual((report["requests"], report["rounds"], report["cap_usd"]), (3, 1, 0.25))
+        self.assertLess(report["cost_usd"], 0.25)
+        self.assertEqual(report["cost_usd"], round(3 * (40 + 18 * 100) / 1e6, 4))
+        for w in ("foundayo", "sleep", "seventy", "72 weeks", KEY.lower(), str(self.dir).lower()):
             self.assertNotIn(w, self.log.getvalue().lower())
-        self.assertEqual(json.loads(next(v for k, v in self.store.d.items() if "/cost/" in k))["held"], 0)
-        self.assertEqual((self.fake.builds, len(self.fake.boxes), self.fake.boxes[0].ended), (0, 1, True))      # daily jobs never build an image
 
-    def test_no_job_starts_without_an_image_from_setup(self):
-        """So nothing can run until setup has, and setup can't start before its whole cost is proven."""
-        for image in (None, b"null", b'{"image": "im-x", "build": "old"}', json.dumps({"image": "ap-" + "a" * 22, "build": voice.BUILD}).encode()):
-            self.store.d.pop(voice.IMAGE_KEY, None)
-            if image:
-                self.store.d[voice.IMAGE_KEY] = image
-            self.assertEqual(self.run_job(), 5)
-        self.assertEqual((self.fake.apps, self.fake.sandbox_calls), ([], []))
+    def test_the_take_closest_to_the_approved_ones_is_used(self):
+        rates = iter((.24, .27, .30))
+        self.assertEqual(self.run_job(makes=lambda t: spoken(t, rate=next(rates))), 0, self.log.getvalue())
+        chosen = json.loads((self.dir / "work/voice.json").read_text())["chosen"][0]["wpm"]
+        wpms = [float(m) for m in re.findall(r"t00_r1_\d passes \| (\d+) wpm", self.log.getvalue())]
+        self.assertEqual(len(wpms), 3)
+        self.assertEqual(round(chosen), min(wpms, key=lambda w: min(abs(w - r["wpm"]) for r in REFS)))
 
-    def test_one_lost_sandbox_is_replaced_once(self):
-        """Only the missing takes are asked for again. The take that was being made isn't, because it may be the cause."""
-        said = [c["text"] for c in text.chunks(self.SCENES)]
-        self.assertEqual(self.run_job(answers=[{}, "end"], hears=[said[0]] + [said[1]] * 2), 0, self.log.getvalue())
-        self.assertEqual(([x for _, x in self.fake.sent], len(self.fake.boxes), len(self.fake.apps)), ([1000, 1001, 1000, 1001], 2, 2))
-        self.assertTrue(all(b.ended for b in self.fake.boxes) and self.fake.approved == ["first", "first"])
-        self.assertEqual(self.run_job(answers=["end", "end"]), 5)
-        self.assertEqual((len(self.fake.sent), len(self.fake.boxes)), (2, 2))
-        real, FakeModal.__init__.__defaults__ = FakeModal.__init__.__defaults__, (None, (), "load", False, False, False)
-        try:
-            self.assertEqual(self.run_job(), 5)                             # the same load error would only cost more again
-        finally:
-            FakeModal.__init__.__defaults__ = real
-        self.assertEqual((self.fake.sent, len(self.fake.boxes)), ([], 1))
-
-    def test_a_slow_take_only_fails_itself(self):
-        said = [c["text"] for c in text.chunks(self.SCENES)]
-        self.assertEqual(self.run_job(answers=["bad"], hears=[said[0]] + [said[1]] * 2), 0, self.log.getvalue())
-        self.assertEqual((len(self.fake.sent), len(self.fake.boxes)), (4, 1))
+    def test_with_max_output_tokens_off_a_short_cant_start(self):
+        """Without it, one request could cost $0.30 at the 2027 price, which is over the Short's whole cap."""
+        config(self, on=False)
+        self.assertEqual(self.run_job(), 4)
+        self.assertEqual((self.fake.sent, self.outputs()), ([], []))
+        self.assertIn("over this job's cap of $0.25", self.log.getvalue())
 
     def test_out_of_rounds(self):
-        self.assertEqual(self.run_job(hears=["some other line here"] * 12), 3)
-        self.assertEqual((len(self.fake.sent), self.outputs()), (12, []))
-        self.assertEqual([s for _, s in self.fake.sent][-2:], [3000, 3001])
+        self.assertEqual(self.run_job(hears=["some other line here"] * 6), 3)
+        self.assertEqual((len(self.fake.sent), self.outputs()), (6, []))
+        self.assertIn("after 2 rounds", self.log.getvalue())
 
-    def test_takes_that_dont_fit_together(self):
-        high = lambda t: spoken(t, hz=500 / 3 * 2 ** ((-2.5 if t.startswith("We") else 2.5) / 12))
-        said = [c["text"] for c in text.chunks(self.SCENES)]
-        self.assertEqual(self.run_job(makes=high, hears=[t for t in said for _ in range(2)] * 3), 3)
-        self.assertIn("neighbours too far apart [(0, 1)]", self.log.getvalue())
-
-    def test_unusable_sound_fails_its_take_and_gets_one_new_round(self):
-        said = [c["text"] for c in text.chunks(self.SCENES)]
-        broken = {"wav": b"not a sound"}
-        self.assertEqual(self.run_job(answers=[broken, {"wav": wav(quiet(1))}], hears=[said[1]] * 2 + [said[0]] * 2), 0, self.log.getvalue())
-        self.assertEqual([s for _, s in self.fake.sent], [1000, 1001, 1000, 1001, 2000, 2001])
-        self.assertEqual(len(self.fake.apps), 2)                            # a new temporary app for each round
+    def test_unusable_sound_fails_its_take(self):
+        answers = [reply(wav24(quiet(.6) + 1e-6)), reply(wav24(quiet(1)))]
+        self.assertEqual(self.run_job(answers=answers), 0, self.log.getvalue())
+        self.assertEqual(self.log.getvalue().count("the sound can't be used"), 2)
+        self.assertEqual(len(self.fake.sent), 3)
 
     def test_finished_narration_is_checked(self):
         said = [c["text"] for c in text.chunks(self.SCENES)]
-        self.assertEqual(self.run_job(whole=[said[0], said[1].replace("seventy two", "seventy")]), 6)
+        self.assertEqual(self.run_job(whole=[[" ".join(said).replace("seventy two", "seventy")]]), 6)
         self.assertEqual(self.outputs(), [])
 
     def test_a_wrong_chunk_in_the_finished_sound_never_gets_through(self):
-        """The whole-file check alone would allow a dropped small word. Each chunk of the finished sound is checked like a take."""
+        """Each chunk of the finished sound is checked like a take. A wrong one drops its take, and another good take is used."""
         said = [c["text"] for c in text.chunks(self.SCENES)]
         dropped = said[0].replace("for your", "your")
-        self.assertEqual(text.compare(" ".join(said * 3), " ".join([dropped] + said[1:] + said * 2))[0], [])
-        takes = [t for t in said for _ in range(2)]
-        self.assertEqual(self.run_job(hears=takes + [dropped, said[1]] + said), 0, self.log.getvalue())
-        self.assertRegex(self.log.getvalue(), "c000_s1000 fails in the finished sound: .*words differ in 1 places")
-        self.assertEqual(len(self.fake.sent), 4)                            # the other good take was used, so no new takes were made
-        self.assertEqual(self.run_job(hears=takes + [dropped, said[1]] * 2 + [said[0]] * 2 + said), 0, self.log.getvalue())
-        self.assertEqual([x for _, x in self.fake.sent][-2:], [2000, 2001])      # both takes were wrong, so one more round
-        self.assertEqual(self.run_job(hears=takes + [dropped, said[1]] * 2 + [said[0]] * 2 + [dropped, said[1]] * 2), 6)
+        self.assertEqual(self.run_job(chunks={0: [dropped]}), 0, self.log.getvalue())
+        self.assertRegex(self.log.getvalue(), r"t00_r1_\d fails in the finished sound: chunk 0: .*words differ in 1 places")
+        self.assertEqual(len(self.fake.sent), 3)                            # another good take was used, so nothing new was made
+        self.assertEqual(self.run_job(chunks={0: [dropped] * 3}), 6)
         self.assertIn(f"put together {voice.REBUILDS} times", self.log.getvalue())
-        self.assertFalse((self.dir / "t2.json").exists())
+        self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
 
     def test_finished_sound_faults(self):
-        for name, fake in (("sharpness", lambda y: 1.0 if len(y) % 800 else .5), ("lufs", lambda y: -14.0), ("true_peak", lambda y: 1.0)):
+        for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):
             real = getattr(sound, name)
             if name == "sharpness":
-                calls = iter((.8, 1.0))
+                calls = iter((.8, 1.0))                                     # the finished sound keeps only 80%
                 fake = lambda y: next(calls)
             if name == "lufs":
                 fake = lambda y, real=real: real(y) + 2 if sys._getframe(1).f_code.co_name == "finish" else real(y)
@@ -1465,13 +1054,106 @@ class Job(Quiet):
                 setattr(sound, name, real)
             self.assertEqual(self.outputs(), [])
 
-    def test_pace_change_stays_within_ten_percent(self):
-        chunk = text.chunks(["We take a day for your plan."])
-        for rate, want in ((.22, .90), (.44, 1.10)):
-            y = spoken("We take a day for your plan.", rate=rate)
+    def test_a_long_video_is_voiced_in_whole_scenes_that_fit_together(self):
+        scene = "We take a day for your plan. " * 6 + "We sleep."
+        scenes = [scene] * 4 + ["Now Foundayo helps in 72 weeks."]
+        self.assertEqual(self.run_job(scenes=scenes, kind="long"), 0, self.log.getvalue())
+        sizes = [len(s.split()) for s in self.fake.sent]
+        self.assertEqual(sizes, [sum(len(s.split()) for s in scenes[:3])] * 2 + [len(scenes[3].split()) + len(scenes[4].split())] * 2)
+        self.assertTrue(all(120 <= n <= 200 for n in sizes[:2]))
+        self.assertEqual(json.loads((self.dir / "work/voice.json").read_text())["cap_usd"], 1.5)
+        t = json.loads((self.dir / "t.json").read_text(encoding="utf-8"))
+        self.assertEqual([w["w"] for s in t["scenes"] for w in s["words"]], " ".join(scenes).split())
+        long = "We take a day for your plan. " * 30
+        self.assertEqual(self.run_job(scenes=[long], kind="long"), 2)       # a scene over 200 words can't be one take
+        self.assertIn("over 200 words", self.log.getvalue())
+
+    def test_long_takes_that_dont_fit_together_get_a_new_round(self):
+        scenes = ["We take a day for your plan. " * 20, "We sleep and we take a day. " * 20]
+        made = []
+
+        def make(t):                                                        # the second text's first two takes are 3.7 semitones higher
+            made.append(t)
+            return spoken(t, hz=155 if t.startswith("We sleep") and made.count(t) <= 2 else HZ)
+        self.assertEqual(self.run_job(scenes=scenes, kind="long", makes=make), 0, self.log.getvalue())
+        self.assertIn("neighbours that don't fit [(0, 1)]", self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 8)                            # both neighbours get new takes in round 2
+
+    # ---- planted faults: each one must stop the take, or the job
+
+    def test_planted_instructions_read_aloud(self):
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        read_out = "Vocal smile, rapid fire, American. " + " ".join(said)
+        answers = [{"say": "Vocal smile, rapid fire, American. " + " ".join(self.SCENES)}] * 6
+        self.assertEqual(self.run_job(answers=answers, hears=[read_out] * 6), 3)
+        self.assertIn("before the script's first word", self.log.getvalue())
+
+    def test_planted_garbled_opening(self):
+        said = " ".join(c["text"] for c in text.chunks(self.SCENES))
+        self.assertEqual(self.run_job(hears=[said.replace("We take a day", "Wheat ache a day")] * 6), 3)
+        self.assertIn("the first 4 words aren't heard exactly", self.log.getvalue())
+
+    def test_planted_dropped_word(self):
+        said = " ".join(c["text"] for c in text.chunks(self.SCENES))
+        self.assertEqual(self.run_job(hears=[said.replace("for your plan", "your plan")] * 6), 3)
+        self.assertIn("words differ in 1 places", self.log.getvalue())
+
+    def test_planted_added_words_before_or_after(self):
+        said = " ".join(c["text"] for c in text.chunks(self.SCENES))
+        for heard, why in (("Okay. " + said, "before the script's first word"), (said + " Thanks for listening.", "after the script's last word")):
+            self.assertEqual(self.run_job(hears=[heard] * 6), 3, heard)
+            self.assertIn(why, self.log.getvalue())
+
+    def test_planted_unapproved_name(self):
+        self.assertEqual(self.run_job(scenes=["We take a day for your plan. We sleep.", "Now Saxenda helps in 72 weeks."]), 2)
+        self.assertEqual(self.fake.sent, [])
+        real = text.APPROVED, text.HEARD, text.NAMES
+        self.addCleanup(lambda: [setattr(text, k, v) for k, v in zip(("APPROVED", "HEARD", "NAMES"), real)])
+        text.APPROVED, text.HEARD, text.NAMES = [], {}, {}                  # the names file is missing: every name stops
+        self.assertEqual(self.run_job(), 2)
+        self.assertEqual(self.fake.sent, [])
+
+    def test_planted_over_the_cost_cap(self):
+        expensive = {"total_input_tokens": 40, "total_output_tokens": 7000}      # $0.126 each
+        self.assertEqual(self.run_job(answers=[reply(wav24(spoken(" ".join(self.SCENES))), expensive)] * 3, hears=["no"] * 6), 4)
+        self.assertEqual(len(self.fake.sent), 2)                            # the third request could have gone over $0.25
+        self.assertIn("over this job's cap of $0.25", self.log.getvalue())
+
+    def test_planted_reply_with_no_audio(self):
+        self.assertEqual(self.run_job(answers=[{"outputs": [{"type": "text", "text": "I can't do that."}], "usage": {"total_output_tokens": 5}}]), 5)
+        self.assertEqual((len(self.fake.sent), self.outputs()), (1, []))      # it stops; there's never another voice
+
+    def test_planted_key_in_error_text(self):
+        os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"] = "t", "c"
+        alerts, real = [], voice.urllib.request.urlopen
+        self.addCleanup(setattr, voice.urllib.request, "urlopen", real)
+        voice.urllib.request.urlopen = lambda url, data, timeout: alerts.append(data) or io.BytesIO(b"")
+        bad = http_error(400, json.dumps({"error": {"status": "INVALID_ARGUMENT", "message": f"API key {KEY} not valid"}}).encode())
+        self.assertEqual(self.run_job(answers=[bad]), 5)
+        for where in (self.log.getvalue(), b"".join(alerts).decode()):
+            self.assertNotIn(KEY, urllib.parse.unquote_plus(where))
+        self.assertEqual(len(alerts), 1)
+        self.assertNotIn(gemini.KEY_NAME, os.environ)                       # taken out before anything else ran
+
+    def test_planted_top_k_in_the_request(self):
+        real = gemini.body
+        self.addCleanup(setattr, gemini, "body", real)
+        gemini.body = lambda t, m=None: {**real(t, m), "generation_config": {**real(t, m)["generation_config"], "top_k": 64}}
+        refuse = http_error(400, b'{"error": {"status": "INVALID_ARGUMENT", "message": "Unknown parameter"}}')
+        self.assertEqual(self.run_job(answers=[refuse]), 5)
+        self.assertEqual(len(self.fake.sent), 1)
+
+    def test_pace_only_changes_outside_the_approved_range_and_by_ten_percent_at_most(self):
+        line = "We take a day for your plan."
+        us = [unit(line)]
+        for rate, want in ((.18, 218.1), (.26, None), (.27, None), (.50, 201.8)):
+            y = spoken(line, rate=rate)
             on, off, *_ = sound.edges(y)
-            *_, tempo = voice.build(chunk, ["x"], {"x": {"on": on, "off": off}}, {"x": y})
-            self.assertAlmostEqual(tempo, want)
+            wpm = 60 * 7 / (off + .08 - max(0, on - .05))
+            _, _, tempo = voice.build(us, ["x"], {"x": {"on": on, "off": off}}, {"x": y}, REFS)
+            expect = 1.0 if want is None else min(1.1, max(0.9, want / wpm))
+            self.assertAlmostEqual(tempo, expect, places=6, msg=rate)
+        self.assertEqual(voice.TEMPO, (0.90, 1.10))
 
     def test_timing_fault_stops_the_job(self):
         real, voice.timing.check = voice.timing.check, lambda *a: ["planted"]
@@ -1481,7 +1163,7 @@ class Job(Quiet):
 
     def test_words_stop_before_anything_is_loaded_or_sent(self):
         self.assertEqual(self.run_job(scenes=["Saxenda helps.", "The blorple fell."]), 2)
-        self.assertEqual((self.fake.sent, list(self.store.d)), ([], [voice.IMAGE_KEY]))
+        self.assertEqual(self.fake.sent, [])
         self.assertEqual(json.loads((self.dir / "work/problems.json").read_text()),
                          [{"problem": "medicine name not approved", "word": "Saxenda"}, {"problem": "unknown word or name", "word": "blorple"}])
         report = json.loads((self.dir / "work/text_report.json").read_text())
@@ -1519,15 +1201,13 @@ class Job(Quiet):
     def hear(self, video, said, heard=None, argv=(), whole=None):
         """`heard` is what Whisper hears in each part. For the whole video, it hears `whole`, or else `said`."""
         (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(self.SCENES)]}))
-        ears = Ears(heard or [], whole or said, said)
+        ears = Ears(chunks={i: [t] for i, t in enumerate(heard or [])}, whole=[whole] if whole else None, said=said)
         real, voice.Ears = voice.Ears, lambda: ears
-        clean = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("MODAL_", "B2_"))}
-        sys.modules["modal"] = None                                         # any use of Modal or B2 would fail
-        real_b2, cost.B2 = cost.B2, lambda *a: self.fail("B2 was used")
+        clean = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("GEMINI", "B2_"))}      # it needs no keys
         try:
             return voice.main(["--hear", str(video), "--script", str(self.dir / "script.json"), "--report", str(self.dir / "heard.json"), *argv])
         finally:
-            voice.Ears, cost.B2 = real, real_b2
+            voice.Ears = real
             os.environ.update(clean)
 
     def test_hear_passes_a_good_video_and_names_its_hash(self):
@@ -1546,11 +1226,11 @@ class Job(Quiet):
             report = json.loads((self.dir / "heard.json").read_text())
             self.assertFalse(report["ok"])
             self.assertTrue(any(p.startswith("chunk 0: ") for p in report["problems"]) and not any("chunk 1" in p for p in report["problems"]))
-        for wrong in (said[1].replace("Foundayo", "Foundio"), said[1].replace("seventy two", "seventy"), said[1].replace("weeks", "days")):
+        for wrong in (said[1].replace("Foundayo", "Foundeo"), said[1].replace("seventy two", "seventy"), said[1].replace("weeks", "days")):
             self.assertEqual(self.hear(video, said, [said[0], wrong]), 6)
         self.assertEqual(self.hear(video, [said[0], "blorple blorple"]), 6)
         self.assertIn("a whole chunk couldn't be found", (self.dir / "heard.json").read_text())
-        self.assertEqual(self.hear(video, said, whole=[said[0], said[1].replace("Foundayo", "Foundio")]), 6)
+        self.assertEqual(self.hear(video, said, whole=[said[0], said[1].replace("Foundayo", "Foundeo")]), 6)
         report = json.loads((self.dir / "heard.json").read_text())          # each chunk passes, but the whole-video check doesn't
         self.assertTrue(report["problems"] and all(p.startswith("whole video: ") for p in report["problems"]), report)
 
@@ -1606,22 +1286,19 @@ class Job(Quiet):
         self.assertEqual(self.run_job(extra=["--text-only"]), 0)
         self.assertEqual(self.fake.sent, [])
         self.assertEqual(json.loads((self.dir / "work/text_report.json").read_text()), {"ok": True, "changes": []})
-        cost.PROOF = dict.fromkeys(PROVED)
-        self.assertEqual(self.run_job(extra=["--text-only"]), 0)            # checking the words never needs the proof
-        cost.PROOF = PROVED
+        real = gemini.read_key
+        gemini.read_key = lambda *a: self.fail("the key was read")
+        self.assertEqual(self.run_job(extra=["--text-only"]), 0)            # checking the words never needs the key
+        gemini.read_key = real
         (self.dir / "n.wav").write_bytes(b"someone else's")
         self.assertEqual(self.run_job(), 1)
         self.assertEqual(((self.dir / "n.wav").read_bytes(), self.fake.sent), (b"someone else's", []))
 
-    def test_month_limit_stops_before_anything_is_sent(self):
-        self.store.d[cost.Guard("short", self.store).month + "x.json"] = json.dumps({"used": cost.MONTH_LIMIT, "held": 0}).encode()
-        self.assertEqual(self.run_job(), 4)
-        self.assertEqual((self.fake.sent, self.outputs()), ([], []))
-
     def test_errors_never_show_their_text(self):
-        def boom():
+        def boom(*a):
             raise RuntimeError("We take a day")
-        cost.B2 = boom
+        real, voice.units = voice.units, boom
+        self.addCleanup(setattr, voice, "units", real)
         self.assertEqual(self.run_job(), 1)
         self.assertNotIn("take a day", self.log.getvalue())
 
@@ -1637,248 +1314,155 @@ class Job(Quiet):
         self.assertEqual((len(calls), self.outputs()), (2, []))
 
 
-# ------------------------------------------------------------ the Modal app and its setup
+# ------------------------------------------------------------ the smoke test, the workflow and what it may use
 
-class App(Quiet):
-    def test_limits_and_pins(self):
-        files = [p.read_text(encoding="utf-8") for p in (setup.APP_FILE, setup.WORKER_FILE, setup.MODEL_FILE)]
-        self.assertEqual({voice.BUILD, worker.BUILD, setup.app_value("BUILD", setup.APP_FILE)}, {voice.BUILD})
-        for x in (model.REV, *model.REF_FILES.values()):
-            self.assertIn(x[:8], voice.BUILD)
-        self.assertEqual((model.REV, model.REF_FILES, str(worker.MODEL)), (setup.app_value("REV", setup.APP_FILE), worker.REF_FILES, str(model.MODEL)))
-        self.assertEqual((worker.MAX_WORDS, worker.MAX_CHARS, worker.MAX_BYTES), (text.HARD_MAX, text.MAX_CHARS, voice.MAX_TAKE_BYTES))
-        self.assertGreaterEqual(cost.EGRESS_GIB * 2 ** 30, len(setup.NAMES) * worker.MAX_BYTES)
-        self.assertEqual(set(model.MODEL_FILES), {"model.safetensors", "audiovae.pth", "config.json", "special_tokens_map.json",
-                                                  "tokenization_voxcpm2.py", "tokenizer.json", "tokenizer_config.json"})
-        (ga, g), (_, m) = self.calls()
-        self.assertEqual((ga[2:], g["gpu"], g["timeout"], g["block_network"]), (("/app/flat_voice_worker.py", "99"), "L4", 270, True))
-        self.assertEqual((m["timeout"], "gpu" in m, m["cpu"][1], m["memory"][1]), (480, False, 2.0, 4096))
-        for f in files:                                                     # no Functions, web addresses, deployed apps or detached runs
-            self.assertNotRegex(f, r"@app|\.cls\(|\.function\(|\.deploy\(|detach|fastapi|web_endpoint|asgi|wsgi|web_server|encrypted_ports|kg-|region=|min_containers|keep_warm")
-        self.assertNotRegex((REPO / "python/flat_voice.py").read_text(encoding="utf-8"), r"Cls\.from_name|Function\.from_name|\.deploy\(|detach=")
-
-    def calls(self):
-        fake = FakeModal()
-        parts = voice.modal_parts()
-        app = types.SimpleNamespace(running=True)
-        parts.gpu_sandbox(app, parts.image(), 270, 99.5)
-        parts.model_sandbox(app, parts.image(), 480)
-        return fake.sandbox_calls
-
-    def test_requests(self):
-        check = worker.check_request
-        check("Fown-day-oh helps, doesn't it?", 1000)
-        for t, seed in (("", 1), ("a " * 61, 1), ("a" * 601, 1), ("a\nb", 1), ("<x>", 1), (5, 1), ("a", -1), ("a", True), ("a", "1"), ("a", 10 ** 6)):
-            self.assertRaises(ValueError, check, t, seed)
-
-    def serve(self, rows, make):
-        out, timers = [], []
-        real = worker.say, worker.make, worker.signal, worker.OUT
-        self.addCleanup(lambda: [setattr(worker, k, v) for k, v in zip(("say", "make", "signal", "OUT"), real)])
+class Smoke(Quiet):
+    def setUp(self):
+        super().setUp()
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        worker.say, worker.make, worker.OUT = lambda **k: out.append(k), make, Path(d.name)
-        worker.signal = types.SimpleNamespace(signal=lambda *a: timers.append(a), alarm=lambda s: timers.append(s), SIGALRM="alarm")
-        rows = iter([*rows, None])
-        worker.serve(types.SimpleNamespace(line=lambda seconds: next(rows)), None, "")
-        return out, timers
+        self.dir = Path(d.name)
+        real, env = voice.Ears, dict(os.environ)
+        self.addCleanup(lambda: (setattr(voice, "Ears", real), os.environ.clear(), os.environ.update(env)))
+        voice.Ears = lambda: Ears()
+        os.environ[gemini.KEY_NAME] = KEY
+        self.fake = FakeGemini().install(self)
 
-    def test_the_worker_checks_every_request(self):
-        made = []
+    def test_one_approved_line_under_one_cent(self):
+        self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 0, self.log.getvalue())
+        self.assertEqual(self.fake.sent, [voice.SMOKE])
+        limit = json.loads(self.fake.requests[0].data)["generation_config"]["max_output_tokens"]
+        self.assertLess(gemini.worst_case(voice.SMOKE, limit), 0.01)       # proven before it was sent
+        self.assertEqual(limit, gemini.output_limit(len(voice.SMOKE.split())))
+        report = json.loads((self.dir / "voice.json").read_text())
+        self.assertEqual((report["requests"], report["cap_usd"]), (1, 0.01))
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["voice.json"])      # no audio is kept
+        self.assertIn("SMOKE PASS", self.log.getvalue())
+        self.assertNotIn("tirzepatide", self.log.getvalue().lower())
+        self.assertTrue(any(n.lower() in voice.SMOKE.lower() for n in text.APPROVED))      # it includes an approved name
 
-        def make(model_, prompt, words, seed, path):
-            made.append(words)
-            if words == "slow":
-                worker.too_long()
-            path.write_bytes(b"sound")
-        out, timers = self.serve([{"n": 0, "text": "<bad>", "seed": 1}, {"n": 1, "text": "slow", "seed": 1}, {"n": 2, "text": "a day", "seed": 3}], make)
-        self.assertEqual(made, ["slow", "a day"])                           # the bad request never reached the model
-        self.assertEqual([(o["n"], o.get("failed")) for o in out], [(0, "error"), (1, "time"), (2, None)])
-        self.assertEqual(out[2]["wav_sha"], hashlib.sha256(b"sound").hexdigest())
-        self.assertEqual([t for t in timers if isinstance(t, int)], [worker.TAKE_SECONDS, 0, worker.TAKE_SECONDS, 0])
-        self.assertNotIn("a day", str(out))
+    def test_it_fails_like_a_real_job(self):
+        self.fake.answers = [{"say": "Read this warmly. " + voice.SMOKE}]
+        self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 3)
+        self.assertEqual(len(self.fake.sent), 1)                            # one take, one round
+        for argv in (["--smoke"], ["--smoke", "--work", "w", "--script", "s"], ["--smoke", "--work", "w", "--out", "o"]):
+            self.assertEqual(voice.main(argv), 1)
 
-    def test_wrong_files_stop_before_the_model(self):
-        check = worker.check_files
-        with tempfile.TemporaryDirectory() as d:
-            self.assertRaises(RuntimeError, check, d, {"a": "0"})
-            Path(d, "a").write_bytes(b"x")
-            self.assertRaises(RuntimeError, check, d, {"a": "0"})
-            check(d, {"a": hashlib.sha256(b"x").hexdigest()})
-            real, worker.REFS = worker.REFS, Path(d)
-            self.addCleanup(setattr, worker, "REFS", real)
-            fake = types.SimpleNamespace(**{"VoxCPM": types.SimpleNamespace(from_pretrained=lambda *a, **k: self.fail("the model was loaded"))})
-            sys.modules["torch"], sys.modules["voxcpm"], old = types.SimpleNamespace(), fake, sys.modules.get("torch")
-            self.addCleanup(lambda: (sys.modules.pop("voxcpm"), sys.modules.pop("torch") if old is None else sys.modules.update(torch=old)))
-            self.assertRaises(RuntimeError, worker.load)                    # run for real: the files are checked first
 
-    def test_a_load_error_ends_normally_so_nothing_restarts_it(self):
-        out, rows = [], []
-        real = {k: getattr(worker, k) for k in ("say", "load", "Inbox", "sys", "serve", "threading")}
-        self.addCleanup(lambda: [setattr(worker, k, v) for k, v in real.items()])
-        worker.say = lambda **k: out.append(k) or ("boot" in k and rows.append({"approve": k["boot"]}))
-        worker.Inbox = lambda: types.SimpleNamespace(line=lambda s: rows.pop(0))
-        worker.sys = types.SimpleNamespace(argv=["w", "9e12"])
-        worker.threading = types.SimpleNamespace(Timer=lambda *a: types.SimpleNamespace(start=lambda: out.append({"timer": a[1:]})))
-        worker.serve = lambda *a: self.fail("it made audio")
-        worker.load = lambda: (_ for _ in ()).throw(OSError("private"))
-        self.assertIsNone(worker.main())
-        self.assertEqual(out[-1], {"load_failed": "OSError"})
-        self.assertIn({"timer": (os._exit, (0,))}, out)                     # its own deadline ends it normally too
-        out.clear()
-        worker.load = lambda: self.fail("it loaded the model")
-        for row in (None, {"approve": "another start"}, {"n": 1}, "x"):      # not approved, so it never loads
-            worker.Inbox = lambda row=row: types.SimpleNamespace(line=lambda s: row)
-            self.assertIsNone(worker.main())
+class Free(Quiet):
+    """The voice uses only the approved paid voice, and free standard GitHub machines. This fails if anything else appears."""
+    CODE = sorted(p for p in (REPO / "python").glob("flat_voice*.py") if p.name != "flat_voice_test.py")
+    FLOWS = sorted((REPO / ".github/workflows").glob("flat-voice*.yml"))
+    PAID = re.compile(r"modal|runpod|replicate|beam\.cloud|banana|lambdalabs|vast\.ai|coreweave|sagemaker|amazonaws|azure|elevenlabs|openai|"
+                      r"cartesia|deepgram|assemblyai|fal\.ai|together\.ai|aiplatform|vertex", re.I)
+    HOSTS = {"generativelanguage.googleapis.com", "api.telegram.org", "github.com"}
+    IMPORTS = {"flat_voice", "flat_voice_gemini", "flat_voice_sound", "flat_voice_text", "flat_voice_timing", "numpy", "scipy", "soundfile",
+               "faster_whisper", "huggingface_hub", "misaki"}
 
-    def test_the_inbox_reads_lines_and_gives_up(self):
-        a, b = os.pipe()
-        real, worker.select = worker.select, types.SimpleNamespace(select=lambda r, w, x, t: (r, [], []) if t > 0 else ([], [], []))
-        self.addCleanup(setattr, worker, "select", real)
-        os.write(b, b'{"n": 1}\n{"n"')
-        box = worker.Inbox(a)
-        self.assertEqual(box.line(5), {"n": 1})
-        os.write(b, b": 2}\n")
-        os.close(b)
-        self.assertEqual((box.line(5), box.line(5), box.line(0)), ({"n": 2}, None, None))      # the job has gone
-        os.close(a)
+    def code_problems(self, src):
+        bad = ["a paid service"] if self.PAID.search(src) else []
+        bad += [f"host {h}" for h in set(re.findall(r"https?://([A-Za-z0-9.-]+)", src)) - self.HOSTS if not h.startswith("s3.")]
+        names = set()
+        for n in ast.walk(ast.parse(src)):
+            names |= {a.name.split(".")[0] for a in n.names} if isinstance(n, ast.Import) else {n.module.split(".")[0]} if isinstance(n, ast.ImportFrom) else set()
+        return bad + [f"import {n}" for n in names - self.IMPORTS if n not in sys.stdlib_module_names]
 
-    def test_a_downloaded_model_is_checked_and_repaired(self):
-        with tempfile.TemporaryDirectory() as d:
-            real = {k: getattr(model, k) for k in ("MODEL", "REFS", "MODEL_FILES", "REF_FILES")}
-            self.addCleanup(lambda: [setattr(model, k, v) for k, v in real.items()])
-            sha = lambda b: hashlib.sha256(b).hexdigest()
-            model.MODEL, model.REFS = Path(d, "m"), Path(d, "r")
-            model.MODEL_FILES, model.REF_FILES = {"big": sha(b"big"), "config.json": sha(b"cfg")}, {"p": sha(b"p")}
-            model.MODEL.mkdir(), model.REFS.mkdir()
-            got = {"big": b"big", "config.json": b"cfg"}
+    def flow_problems(self, y):
+        body = "\n".join(line.split("#")[0] for line in y.splitlines())
+        bad = ["a paid service"] if self.PAID.search(body) else []
+        runs = re.findall(r"runs-on:\s*(.*)", body)
+        bad += ["no machine"] if not runs else [f"runs-on {x}" for x in runs if x.strip() != "ubuntu-24.04"]
+        bad += [x for x in ("uses:", "container:", "services:", "upload-artifact", "actions/cache", "schedule:", "push:", "pull_request", "workflow_run",
+                            "repository_dispatch", "workflow_call", "contents: write", "strategy:", "matrix", "gh release", "continue-on-error") if x in body]
+        bad += [f"secret {x}" for x in set(re.findall(r"secrets\.(\w+)|secrets\[", body)) - {gemini.KEY_NAME}]
+        return bad + [f"host {h}" for h in set(re.findall(r"https?://([A-Za-z0-9.-]+)", body)) - self.HOSTS]
 
-            def fetch(repo, revision, local_dir, allow_patterns):
-                calls.append((repo, revision, sorted(allow_patterns)))
-                for n in allow_patterns:
-                    if not (model.MODEL / n).exists():                      # like the real download, it keeps files that are there
-                        (model.MODEL / n).write_bytes(got[n])
-            calls = []
-            self.assertEqual((model.main(fetch), calls), (1, []))           # a wrong voice file stops it before any download
-            (model.REFS / "p").write_bytes(b"p")
-            got["config.json"] = b"damaged"
-            self.assertEqual(model.main(fetch), 1)
-            self.assertNotIn(model.DONE, self.log.getvalue())
-            got["config.json"] = b"cfg"
-            (model.MODEL / "big").write_bytes(b"half")                       # a run that stopped halfway
-            self.assertEqual(model.main(fetch), 0)
-            self.assertIn(model.DONE, self.log.getvalue())
-            self.assertEqual(((model.MODEL / "big").read_bytes(), calls[-1]), (b"big", ("openbmb/VoxCPM2", model.REV, ["big", "config.json"])))
+    def test_the_voice_uses_nothing_else(self):
+        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
+        self.assertEqual([p.name for p in self.FLOWS], ["flat-voice-smoke.yml"])
+        self.assertFalse((REPO / "modal_apps").exists())
+        for p in self.CODE:
+            self.assertEqual(self.code_problems(p.read_text(encoding="utf-8")), [], p.name)
+        for p in self.FLOWS:
+            self.assertEqual(self.flow_problems(p.read_text(encoding="utf-8")), [], p.name)
+        self.assertNotRegex((REPO / "python/flat_voice_lock.txt").read_text(encoding="utf-8"), r"(?im)^(modal|grpclib|synchronicity|google-genai|openai|torch)==")
 
-    def test_refs_are_checked(self):
-        s = Store()
-        with tempfile.TemporaryDirectory() as d:
-            stops(self, 1, setup.refs, d, s)
-            for n in setup.app_value("REF_FILES"):
-                s.d[f"flat-voice/refs/{n}"] = b"another voice"
-            stops(self, 1, setup.refs, d, s)
-            self.assertEqual(list(Path(d).iterdir()), [])
-            self.assertEqual(s.seconds(), 0)                                # the early check of the cost records sets nothing aside
-            bad = Store()
-            bad.keys = lambda p: (_ for _ in ()).throw(cost.CostStop("B2 refused a GET (HTTP 403)"))
-            self.assertRaises(cost.CostStop, setup.refs, d, bad)            # the key can't list files: found before Modal is used
-
-    def run_setup(self, hears=None, **options):
-        fake, store = FakeModal(lambda t: spoken(t), **options), Store()
-        WORDS.update({"what", "know", "works", "how"})
-        lines = hears or [text.speak(setup.LINE.format(n)) for n in setup.NAMES]
-        real = voice.Ears, cost.PROOF, dict(setup.BASE)
-        self.addCleanup(lambda: (setattr(voice, "Ears", real[0]), setattr(cost, "PROOF", real[1]), setup.BASE.update(real[2])))
-        voice.Ears, cost.PROOF = lambda: Ears(lines, []), PROVED
-        y = spoken(lines[0])
-        on, off, *_ = sound.edges(y)
-        setup.BASE.update(wpm=60 * len(text.norm(lines[0])) / (off - on), sharpness=sound.sharpness(y))
-        return fake, store
-
-    def test_the_whole_setup(self):
-        fake, store = self.run_setup()
-        setup.setup("x", store)
-        self.assertEqual(fake.uploads, [f"/refs/{n}" for n in setup.app_value("REF_FILES")])
-        self.assertEqual([(k["timeout"], k.get("gpu")) for _, k in fake.sandbox_calls], [(cost.MODEL_SECONDS, None), (cost.PARITY_SECONDS, "L4")])
-        self.assertEqual((fake.builds, len(fake.apps), fake.apps[0].running, all(b.ended for b in fake.boxes)), (1, 1, False, True))
-        self.assertEqual([s for _, s in fake.sent], [setup.SEED] * len(setup.NAMES))
-        self.assertEqual(voice.saved_image(store), "im-" + "a" * 22)
-        self.assertIn("PARITY PASS", self.log.getvalue())
-        self.assertNotIn("what we know", self.log.getvalue())
-
-    def test_setup_tries_nothing_twice(self):
-        for options, sandboxes in (({"boot": "load"}, 2), ({"boot": "silent"}, 2), ({"boot": "again"}, 2), ({"answers": ["end"]}, 2), ({"create_fails": True}, 1)):
-            fake, store = self.run_setup(**options)
-            self.assertRaises((voice.Lost, voice.Stop), setup.setup, "x", store)
-            self.assertEqual((fake.builds, len(fake.sandbox_calls)), (1, sandboxes), options)
-            self.assertNotIn(voice.IMAGE_KEY, store.d)
-            self.assertEqual(store.seconds(), cost.SETUP_SECONDS)           # still counted in full
-        fake, store = self.run_setup()
-        fake.model_ok = False                                               # a wrong model or voice file: no GPU is ever started
-        self.assertRaises(voice.Stop, setup.setup, "x", store)
-        self.assertEqual([k.get("gpu") for _, k in fake.sandbox_calls], [None])
-        self.assertRaises(cost.CostStop, setup.setup, "x", store)            # running it again straight away stops
-        self.assertEqual(len(fake.sandbox_calls), 1)
-        fake, store = self.run_setup(hears=["some other line"] * 4)
-        stops(self, 1, setup.setup, "x", store)                             # parity failed, so daily jobs can't use this image
-        self.assertNotIn(voice.IMAGE_KEY, store.d)
-
-    def test_parity_faults(self):
-        good = {"passed": 2, "right": 4, "st": 1.8, **setup.BASE}
-        self.assertEqual(setup.parity_problems(good, 1.9), [])
-        for k, v in (("right", 2), ("st", 5.1), ("st", float("nan")), ("wpm", setup.BASE["wpm"] * 1.2), ("sharpness", setup.BASE["sharpness"] * .8)):
-            self.assertEqual(len(setup.parity_problems({**good, k: v}, 1.9)), 1, k)
-        self.assertEqual(len(setup.parity_problems(good, 3)), 1)
-        self.assertEqual(setup.measure([None] * 4, None)["right"], 0)
+    def test_planted_faults_are_found(self):
+        code = (REPO / "python/flat_voice.py").read_text(encoding="utf-8")
+        for bad in ("import modal", "from modal import App", "import runpod", "import openai", "x = 'https://api.replicate.com/v1'", "x = 'https://example.test/x'"):
+            self.assertTrue(self.code_problems(code + "\n" + bad + "\n"), bad)
+        flow = self.FLOWS[0].read_text(encoding="utf-8")
+        for label in ("ubuntu-latest", "ubuntu-24.04-8core", "ubuntu-24.04-arm", "[self-hosted]", "macos-latest", "gpu-t4", "${{ matrix.os }}"):
+            self.assertTrue(self.flow_problems(flow.replace("runs-on: ubuntu-24.04", f"runs-on: {label}")), label)
+        for bad in ("        uses: actions/cache@v4\n", "          T: ${{ secrets.MODAL_TOKEN_ID }}\n", "        run: pip install modal\n", "    container: x\n"):
+            self.assertTrue(self.flow_problems(flow + bad), bad)
 
     def steps(self):
-        y = (REPO / ".github/workflows/flat-voice-setup.yml").read_text(encoding="utf-8")
-        head, body = y.split("    steps:\n")
-        steps = re.split(r"\n(?=      - name: )", "\n".join(x for x in body.splitlines() if not x.strip().startswith("#")))
-        return y, head, {re.match(r"\s*- name: (.*)", x)[1]: x for x in steps}
+        y = self.FLOWS[0].read_text(encoding="utf-8")
+        head, *rest = re.split(r"(?m)^      - name: ", y)
+        return y, head, {s.split("\n", 1)[0]: s for s in rest}
 
-    def test_workflow_is_manual_and_uploads_nothing(self):
+    def test_the_smoke_workflow_is_manual_and_private(self):
         y, head, steps = self.steps()
-        self.assertEqual(re.findall(r"^on:\n((?:  .*\n)+)", y, re.M)[0].split()[0], "workflow_dispatch:")
-        self.assertNotRegex(y, r"schedule:|push:|pull_request|uses:|upload-artifact|actions/cache|gh release|kg-|contents: write")
-        self.assertIn("permissions: {}", y)
-        self.assertEqual(set(re.findall(r"secrets\.(\w+)", y)), {"MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "B2_KEY_ID", "B2_APPLICATION_KEY"})
-        self.assertNotIn("${{ secrets", y.split("steps:")[0])
-        self.assertRegex(head, r"\n  setup:\n    if: github\.ref == 'refs/heads/main'\n")      # the job's own condition
-        self.assertNotIn("${{ inputs", re.sub(r"          SETUPS_COUNTED: .*\n", "", y))       # what's typed never goes into a script
-
-    def test_workflow_order_secrets_and_clean_up(self):
-        y, head, steps = self.steps()
+        self.assertEqual(re.findall(r"^on:\n((?:  .*\n)+)", y, re.M)[0].split(), ["workflow_dispatch:"])
+        self.assertIn("\npermissions: {}\n", y)
+        self.assertEqual(y.count("permissions"), 1)
+        self.assertRegex(head, r"\n  smoke:\n    if: github\.ref == 'refs/heads/main'\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 20\n")
+        self.assertNotIn("${{ inputs", y)
         names = list(steps)
-        self.assertEqual([n.split()[0] for n in names], ["Fetch", "Stop", "Tools", "Voice", "Setup", "Stop", "Remove"])
-        self.assertTrue(all("secrets." not in steps[n] for n in names[:3]))      # the cost gate comes before any secret or package
-        self.assertIn("python3 -I python/flat_voice_cost.py", steps[names[1]])
-        self.assertIn("--no-deps --require-hashes --only-binary=:all: -r modal_apps/setup-lock.txt", steps[names[2]])
-        for n in (names[3], names[4]):
-            self.assertRegex(steps[n], r"(?m)^\s*(?:run: )?exec python python/flat_voice_setup\.py (?:refs|setup) \"\$RUNNER_TEMP/refs\"$")
-        for n in names[:6]:
-            self.assertRegex(steps[n], r"(?m)^        timeout-minutes: \d+$", n)
-        stop, remove = steps[names[5]], steps[names[6]]
-        self.assertRegex(stop, r"(?m)^        if: failure\(\) \|\| cancelled\(\)$")
-        self.assertIn('modal app stop "$id" --yes 2>&1)"', stop)            # only this run's own app, with its output kept off the log
-        self.assertNotIn("informed-flat-voice", y)
-        self.assertRegex(stop, r'\[\[ ! "\$id" =~ \^ap-\[A-Za-z0-9\]\{22\}\$ \]\]')
-        self.assertNotRegex(stop, r'echo[^\n]*\$(?:out|id)')
-        self.assertRegex(remove, r'(?m)^        if: always\(\)$')
-        self.assertIn('rm -rf -- "${RUNNER_TEMP:?}/refs"', remove)
-        for line in y.splitlines():                                         # any other Modal command would have to hide all its output
-            if re.search(r"\bmodal (run|deploy|volume|app|image)\b", line.split("#")[0]):
-                self.assertTrue('="$(' in line or "> /dev/null 2>&1" in line, line)
-        self.assertNotRegex(y, r"modal (run|deploy)\b")
+        self.assertEqual([n.split()[0] for n in names], ["Fetch", "Tools", "The", "One", "Delete"])
+        self.assertEqual([i for i, n in enumerate(names) if "secrets." in steps[n]], [3])      # only the take's own step gets the key
+        self.assertIn("--no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt", steps[names[1]])
+        self.assertRegex(steps[names[3]], r'exec "\$RUNNER_TEMP/venv/bin/python" python/flat_voice\.py --smoke --work "\$RUNNER_TEMP/voice"')
+        self.assertRegex(steps[names[4]], r"(?m)^        if: always\(\)$")
+        self.assertIn('rm -rf -- "${RUNNER_TEMP:?}/voice"', steps[names[4]])
+        self.assertLessEqual(sum(int(re.search(r"(?m)^        timeout-minutes: (\d+)$", s)[1]) for s in steps.values()), 20)
 
     def test_every_package_is_locked(self):
-        lock = (REPO / "modal_apps/setup-lock.txt").read_text(encoding="utf-8")
+        lock = "\n".join(line for line in (REPO / "python/flat_voice_lock.txt").read_text(encoding="utf-8").splitlines() if not line.startswith("#"))
         found = re.split(r"\n(?=[a-z0-9])", lock.strip())
-        self.assertGreater(len(found), 40)
+        self.assertGreater(len(found), 25)
         for p in found:
-            self.assertRegex(p, r"^[a-z0-9.-]+==[^ ]+ \\\\?\n\s+--hash=sha256:[0-9a-f]{64}")
-        for pin in ("modal==1.6.4", "faster-whisper==1.2.1", "ctranslate2==4.8.2", "numpy==1.26.4", "scipy==1.17.1", "soundfile==0.14.0", "misaki==0.9.4", "av==18.1.0"):
+            self.assertRegex(p, r"^[a-z0-9._-]+==[^ ]+ \\\n\s+--hash=sha256:[0-9a-f]{64}")
+        for pin in ("faster-whisper==1.2.1", "ctranslate2==4.8.2", "numpy==1.26.4", "scipy==1.17.1", "soundfile==0.14.0", "misaki==0.9.4", "av==18.1.1"):
             self.assertIn(f"\n{pin} ", "\n" + lock)
+
+    def test_the_config_holds_numbers_only(self):
+        d = json.loads(REAL_CONFIG.read_text(encoding="utf-8"))
+        self.assertEqual([(r["take"], r["wpm"], r["median_hz"], r["movement_st"]) for r in d["references"]], [("K", 218.1, 133.3, 5.86), ("L", 201.8, 117.6, 5.99)])
+        self.assertIs(d["max_output_tokens"], False)                        # off until a smoke test proves Gemini accepts it
+        self.assertEqual(voice.load_config.__wrapped__ if hasattr(voice.load_config, "__wrapped__") else None, None)
+        real = voice.CONFIG
+        self.addCleanup(setattr, voice, "CONFIG", real)
+        for body in ("", "{}", '{"references": [], "max_output_tokens": false}', json.dumps({**d, "max_output_tokens": "yes"}),
+                     json.dumps({**d, "references": [{"wpm": 900, "median_hz": 120, "movement_st": 5}]})):
+            voice.CONFIG = Path(tempfile.mkdtemp()) / "c.json"
+            voice.CONFIG.write_text(body)
+            stops(self, 1, voice.load_config)
+        self.assertFalse(list((REPO / "python").glob("*.mp3")) or list((REPO / "python").glob("*.wav")))
+
+
+class Offline(Quiet):
+    def test_only_the_first_signal_ends_the_job(self):
+        real = {n: signals.getsignal(n) for n in (signals.SIGINT, signals.SIGTERM)}
+        self.addCleanup(lambda: [signals.signal(n, h) for n, h in real.items()])
+        voice.end_on_signals()
+        self.assertIs(signals.getsignal(signals.SIGINT), signals.getsignal(signals.SIGTERM))
+        end = signals.getsignal(signals.SIGTERM)
+        self.assertNotIn(end, (signals.SIG_DFL, signals.SIG_IGN, signals.default_int_handler))
+        self.assertRaises(SystemExit, end)
+        end()                                                               # GitHub's second signal can't interrupt the clean-up
+        for n in real:
+            signals.signal(n, signals.SIG_IGN)
+        voice.main(["--script", "x", "--work", tempfile.mkdtemp()])
+        self.assertNotEqual(signals.getsignal(signals.SIGTERM), signals.SIG_IGN)
+
+    def test_nothing_in_these_tests_can_use_the_network(self):
+        for go in (lambda: socket.create_connection(("127.0.0.1", 9), 1), lambda: socket.getaddrinfo("example.test", 443),
+                   lambda: urllib.request.urlopen("https://example.test", timeout=1), lambda: gemini._send(None),
+                   lambda: socket.socket().connect(("127.0.0.1", 9))):
+            with self.assertRaises(NetworkUsed):
+                go()
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ LONG_GAP = 0.25                   # one this long must lie between two words
 NEAR, NEAR_MARK = 0.20, 0.35      # how far Whisper's word edge may be from a real gap (and after a punctuation mark)
 MOVE = 0.20                       # a word with no punctuation before it can't move further than this
 SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
+TOUCH = 0.12                      # two scenes this close are one run of speech, with no quiet needed between them
 EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
 
 
@@ -191,9 +192,15 @@ def check(script, timing, samples, y=None):
     if y is not None and not bad:
         db = sound.level(sound.band(y, 100, 7000))
         loud = db > sound.np.percentile(db, 95) - 35
-        for t in timing["scenes"]:
+        scenes = timing["scenes"]
+        for i, t in enumerate(scenes):
             a, b = round(t["start"] / sound.HOP), round(t["end"] / sound.HOP)
-            quiet_outside = not loud[max(0, a - 20):max(0, a - 2)].any() and not loud[b + 2:b + 20].any()
-            if not (quiet_outside and loud[a:a + 20].any() and loud[max(0, b - 20):b + 1].any()):
+            # A Short is one take, so two scenes can follow each other with no pause. Only where they touch (less than
+            # TOUCH apart) is no quiet needed between them. Everywhere else, a scene must start and end in quiet.
+            joined_before = i and t["start"] - scenes[i - 1]["end"] < TOUCH
+            joined_after = i < len(scenes) - 1 and scenes[i + 1]["start"] - t["end"] < TOUCH
+            quiet_outside = (joined_before or not loud[max(0, a - 20):max(0, a - 2)].any()) and (joined_after or not loud[b + 2:b + 20].any())
+            # 200 ms at the start: a soft first sound, like the F of "Forcing" in an approved take, can stay quiet that long
+            if not (quiet_outside and loud[a:a + 40].any() and loud[max(0, b - 20):b + 1].any()):
                 bad.append("a scene doesn't start and end with its sound")
     return sorted(set(bad))

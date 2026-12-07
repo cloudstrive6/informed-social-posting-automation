@@ -1,0 +1,56 @@
+name: Flat voice smoke test
+# Manual only. One short approved line from Gemini's Algenib voice, through every voice check and the finish, for under
+# one US cent. It shows numbers only: no text, no audio, no artifacts and no caches. The audio stays in this machine's
+# temporary folder and is deleted at the end. It uses no third-party actions: the repo is public, so it fetches its own
+# exact commit without a token. Only the step that makes the take gets the Gemini key.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: flat-voice-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this exact commit
+        timeout-minutes: 2
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          install -d -m 700 "$RUNNER_TEMP/voice"
+
+      - name: Tools (every package and hash is locked)
+        timeout-minutes: 6
+        run: |
+          python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+          command -v ffmpeg > /dev/null || { timeout 300 sudo apt-get update -qq && timeout 300 sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+
+      - name: The pinned Whisper model (no keys)
+        timeout-minutes: 4
+        run: exec "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --whisper
+
+      - name: One approved line, with every check (Gemini key only)
+        timeout-minutes: 5
+        env:
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          HF_HUB_OFFLINE: "1"
+        run: exec "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --smoke --work "$RUNNER_TEMP/voice"
+
+      - name: Delete the audio from this machine
+        if: always()
+        timeout-minutes: 1
+        run: rm -rf -- "${RUNNER_TEMP:?}/voice"

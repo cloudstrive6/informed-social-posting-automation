@@ -3,7 +3,6 @@ Whisper heard with the script. Anything it doesn't know how to read stops the jo
 
   read_scene(text)   [(script word, what the voice reads for it), ...]; captions always use the script word
   chunks(scenes)     whole sentences, at most 34 words a chunk, never across scenes (one longer sentence is its own chunk)
-  voice_text(text)   the only place where an approved spelling replaces a medicine name
   compare(want, got) short problem codes, never the words themselves
   changes(want, got) how many places differ word by word (for every take, and every chunk of the finished sound)
 """
@@ -15,7 +14,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-MAX_WORDS, HARD_MAX, MAX_CHARS = 34, 60, 600        # the last two are also the Modal worker's limits for one take
+MAX_WORDS, HARD_MAX, MAX_CHARS = 34, 60, 600        # words in one checked chunk; the most in one sentence, in words and letters
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = "x x twenty thirty forty fifty sixty seventy eighty ninety".split()
 ORDINAL = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth"}
@@ -59,19 +58,30 @@ SAME = dict(x.split("=") for x in """counselling=counseling fibre=fiber fibres=f
     labelling=labeling levelling=leveling levelled=leveled litre=liter litres=liters metre=meter metres=meters centre=center centres=centers
     programme=program programmes=programs behaviour=behavior behaviours=behaviors tumour=tumor tumours=tumors paediatric=pediatric
     haemoglobin=hemoglobin oesophagus=esophagus oedema=edema favour=favor grey=gray ok=okay""".split())
-# One approved name that Whisper sometimes writes as three words. Only allowed when the whole difference is the name.
-SPLIT_NAMES = {"founddayoh": "foundayo"}
 OK_WORDS = {"dana"}                  # outside the word list, but the prototype's takes said it correctly
-# Whisper's usual spellings of the approved medicine names. Each one must still sound like the name.
-NAMES = {"tirzepatide": r"t[eiu]rzepatide", "semaglutide": r"sem+aglutide", "ozempic": r"o+zempi[ck]+", "wegovy": r"we+gov(?:y|ie|ey)",
-         "mounjaro": r"(?<!kili)m(?:ou|oa|o)njar+o", "zepbound": r"ze[pt]+bound", "foundayo": r"foundd?(?:ayo|ao|eyo)",
-         "orforglipron": r"or(?:for|pha|fa)gl[iy]p+ron", "rybelsus": r"rye?bel+sus", "retatrutide": r"ret+atr(?:u|oo|ue)+tide"}
-# The spellings the owner approved by ear (2026-12-01). Semaglutide needs no change. Never add one without that approval.
-SAY = {"tirzepatide": "tur-zeppa-tide", "zepbound": "Zep-bound", "mounjaro": "Mown-jar-oh", "foundayo": "Fown-day-oh", "wegovy": "We-govy",
-       "ozempic": "O-zempic", "orforglipron": "or-for-glip-ron", "rybelsus": "Rye-bell-sus", "retatrutide": "retta-troo-tide"}
-# The approved names as they're written in scripts. python/flat_voice_names.json, which the planner reads, is made from this
-# list with "python python/flat_voice_text.py". Tests check that all four lists match.
-APPROVED = ["tirzepatide", "semaglutide", "orforglipron", "retatrutide", "Mounjaro", "Zepbound", "Wegovy", "Ozempic", "Rybelsus", "Foundayo"]
+# The medicine names this pipeline knows. Each one stops the job unless it's approved for the voice in use.
+KNOWN = {"tirzepatide", "semaglutide", "ozempic", "wegovy", "mounjaro", "zepbound", "foundayo", "orforglipron", "rybelsus", "retatrutide"}
+NAMES_FILE = Path(__file__).resolve().with_name("flat_voice_algenib_names.json")
+
+
+def approved_names(path=NAMES_FILE):
+    """(the approved names as scripts write them, {name: Whisper's allowed spellings}) for this voice, from its names file.
+    The file is the record of the owner's approval by ear. If it's missing or wrong in any way, no name is approved."""
+    try:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        rows = [(r["name"], list(r["heard"])) for r in d["names"]]
+        ok = d["voice"] == "Algenib" and d["approved_on"] and d["words"] and all(
+            n.lower() in KNOWN and all(isinstance(h, str) and re.fullmatch(r"[a-z]{4,30}", h) for h in heard) for n, heard in rows)
+    except (OSError, ValueError, KeyError, TypeError):
+        ok = False
+    if not ok or len({n.lower() for n, _ in rows}) != len(rows):
+        return [], {}
+    return [n for n, _ in rows], {n.lower(): sorted({n.lower(), *heard}, key=len, reverse=True) for n, heard in rows}
+
+
+APPROVED, HEARD = approved_names()
+# Whisper's spellings that count as each approved name: only those it wrote for audio the owner approved by ear.
+NAMES = {k: "(?:" + "|".join(map(re.escape, v)) + ")" for k, v in HEARD.items()}
 # Other medicines and ingredients always stop the job, even those in the English word list: a normal spelling was said wrongly
 # for most of the approved names, and Whisper still accepted some of them, so only an approval by ear counts. That includes
 # insulin, glucagon, hormones and supplements. This list is for names the word list would allow; it can't be complete, so
@@ -109,7 +119,7 @@ STEMS = re.compile(r"(?:tide|actide|glipron|gliptin|gliflozin|formin|glitazone|s
 NOT_MEDICINES = set("""peptide peptides polypeptide polypeptides neuropeptide neuropeptides dipeptide oligopeptide nucleotide nucleotides tide
     tides riptide riptides eventide april statin statins martin curtin sterol sterols cholesterol ergosterol equine
     angiostatin ghrelin noontide springtide yuletide betide aldosterone""".split())
-INSIDE = re.compile("|".join(sorted((w for w in OTHER_MEDICINES | set(NAMES) if len(w) > 6), key=len, reverse=True)))
+INSIDE = re.compile("|".join(sorted((w for w in OTHER_MEDICINES | KNOWN if len(w) > 6), key=len, reverse=True)))
 # What a script writer can do about each kind of problem.
 REWRITE = {
     "medicine name not approved": "Use one of the approved names, or describe the kind of medicine without naming it. If that would make the medical meaning less clear, choose another topic. Never just delete the name.",
@@ -279,14 +289,14 @@ def medicine(w):
     """Any medicine or ingredient name (lower case): listed, with a medicine's ending, or inside another word."""
     if w in NOT_MEDICINES:
         return False
-    return w in NAMES or w in OTHER_MEDICINES or (w.endswith("s") and w[:-1] in OTHER_MEDICINES) or bool(STEMS.search(w) or INSIDE.search(w))
+    return w in KNOWN or w in OTHER_MEDICINES or (w.endswith("s") and w[:-1] in OTHER_MEDICINES) or bool(STEMS.search(w) or INSIDE.search(w))
 
 
 def known(w):
     words, low = word_list(), w.lower()
     if re.fullmatch("[A-Z]", w):                        # a letter on its own: vitamin D, X-ray
         return True
-    if low in NAMES or low in OK_WORDS or low in PREFIXES or low in COMPOUNDS or low in curated() or low in words or w in PROPER:
+    if low in KNOWN or low in OK_WORDS or low in PREFIXES or low in COMPOUNDS or low in curated() or low in words or w in PROPER:
         return True
     if SAME.get(low) in words:
         return True
@@ -336,7 +346,7 @@ def word(core, strict):
         raise ValueError("symbol or format")
     parts = [re.sub(r"'s?$", "", p) for p in core.split("-")]
     joined = "".join(parts).lower()
-    if len(parts) > 1 and (joined in OTHER_MEDICINES or joined in NAMES):      # metho-trexate, semaglu-tide
+    if len(parts) > 1 and (joined in OTHER_MEDICINES or joined in KNOWN):      # metho-trexate, semaglu-tide
         raise ValueError("medicine name not approved")
     for p in parts:
         if medicine(p.lower()):
@@ -423,7 +433,7 @@ def read(text, strict=True):
                     raise ValueError("shortened word")
                 r = word(core, strict)
                 if strict and prev and not stopped:                 # a name split in two ("pheno barbital", "Plan B")
-                    if len(core) > 2 and (raw + core).lower() in OTHER_MEDICINES | set(NAMES):      # not "hero in"
+                    if len(core) > 2 and (raw + core).lower() in OTHER_MEDICINES | KNOWN:      # not "hero in"
                         raise ValueError("medicine name not approved")
                     three = " ".join(re.sub("'", "", t[2].lower()) for t in toks[max(0, i - 2):i + 1])
                     if any(three.endswith(p) and (len(three) == len(p) or three[-len(p) - 1] == " ") for p in PHRASES):
@@ -444,12 +454,6 @@ def read(text, strict=True):
 
 def speak(text, strict=True):
     return re.sub(r"\s+", " ", " ".join(r for _, r in read(text, strict))).strip()
-
-
-def voice_text(text):
-    for k, v in SAY.items():
-        text = re.sub(rf"\b{k}\b", lambda m, v=v: v[0].upper() + v[1:] if m[0][0].isupper() else v, text, flags=re.I)
-    return text
 
 
 def chunks(scenes):
@@ -473,9 +477,9 @@ def chunks(scenes):
         for s in sents + [None]:
             if group and (s is None or size(group) + size(s) > MAX_WORDS):
                 said = " ".join(r for _, r in group)
-                if max(len(said.split()), len(voice_text(said).split())) > HARD_MAX:
+                if len(said.split()) > HARD_MAX:
                     bad.append(detail(f"a sentence over {HARD_MAX} words", group[0][0], si, 1))
-                elif len(voice_text(said)) > MAX_CHARS:
+                elif len(said) > MAX_CHARS:
                     bad.append(detail(f"a sentence over {MAX_CHARS} letters", group[0][0], si, 1))
                 out.append({"n": len(out), "scene": si, "words": [w for w, _ in group], "said": [r for _, r in group],
                             "text": re.sub(r"\s+", " ", said).strip()})
@@ -523,7 +527,7 @@ def changes(text, heard):
         if op == "equal":
             continue
         want, got = "".join(a[i:j]), "".join(b[k:m])
-        got = SPLIT_NAMES.get(got, fix_names(got))
+        got = fix_names(got)
         short, split = sorted((a[i:j], b[k:m]), key=len)
         risky = len(short) < len(split) and any(x in ("a", "un", "in", "im", "non", "dis", "not", "no", "under", "over") for x in split[:-1]) and "to" not in split
         n += want != got or risky

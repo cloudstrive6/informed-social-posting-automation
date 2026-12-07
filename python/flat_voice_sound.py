@@ -81,8 +81,21 @@ def edges(y):
     return on[0] * HOP, (on[-1] + 1) * HOP, float(db[-6:].max() - top), float(db[:2].max() - top)
 
 
-def pitch(y16):
+def pitch(y16, track=None):
     """Median pitch in Hz (YIN, 10 ms steps): the same steps as the voice team's prosody_profile.py."""
+    clean = pitch_track(y16) if track is None else track
+    return float(np.nanmedian(clean)) if np.isfinite(clean).any() else float("nan")
+
+
+def movement(y16, track=None):
+    """How much the pitch moves: the spread (standard deviation) of every 10 ms step, in semitones from the median."""
+    f = pitch_track(y16) if track is None else track
+    f = f[np.isfinite(f)]
+    return float(np.std(12 * np.log2(f / np.median(f)))) if len(f) >= 10 else float("nan")
+
+
+def pitch_track(y16):
+    """Pitch in Hz for each 10 ms step, or NaN where there's no clear voice."""
     sr, frame, hop, lo, hi = 16000, 640, 160, 40, 228
     n = 1 + max(0, (len(y16) - frame) // hop)
     f0 = np.full(n, np.nan)
@@ -100,7 +113,7 @@ def pitch(y16):
         w = w[~np.isnan(w)]
         if len(w) >= 3 and abs(12 * np.log2(f0[i] / np.median(w))) > 7:
             clean[i] = np.nan
-    return float(np.nanmedian(clean)) if np.isfinite(clean).any() else float("nan")
+    return clean
 
 
 def silences(y, drop=30, shortest=0.02):
