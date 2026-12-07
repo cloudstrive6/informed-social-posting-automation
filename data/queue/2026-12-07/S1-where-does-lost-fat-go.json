@@ -1,0 +1,128 @@
+{
+  "id": "S1-where-does-lost-fat-go",
+  "date": "2026-12-07",
+  "kind": "short",
+  "format": "flat-space",
+  "status": "ready",
+  "plan": {
+    "id": "S1",
+    "kind": "short",
+    "topic": "Where lost body fat goes, and whether tirzepatide changes the route",
+    "angle": "Follow most of the fat's mass from stored fuel to the gas you breathe out",
+    "working_title": "Losing Fat on Tirzepatide: Where Does It Go?",
+    "target_keyword": "where does lost fat go",
+    "trend_stage": "evergreen",
+    "why": "A common question with a surprising, checkable answer",
+    "pillar": "life-on-glp1"
+  },
+  "package": {
+    "title": "Losing Fat on Tirzepatide: Where Does It Go?",
+    "tags": [
+      "tirzepatide",
+      "where does lost fat go",
+      "how fat leaves the body",
+      "fat metabolism",
+      "human body explained",
+      "carbon dioxide",
+      "health education"
+    ],
+    "social": {
+      "youtube_short_title": "Losing Fat on Tirzepatide: Where Does It Go?",
+      "youtube_short_description": "Where does lost fat go? Please don't force extra breathing to lose fat. It can make you dizzy.\n\nThis Short follows most of the fat's mass, from stored fuel to its way out of the body. That route is the same with or without tirzepatide. We don't compare how much fat is lost or how fast.\n\n#Tirzepatide #FatMetabolism #HumanBody\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.",
+      "instagram_caption": "Where do you think lost fat goes?\n\nFirst, please don't force extra breathing to lose fat. It can make you dizzy.\n\n• Body fat is stored fuel\n• Burning it fully takes oxygen, and makes carbon dioxide and water\n• Most of the fat's mass leaves as carbon dioxide you breathe out\n• That route is the same with or without tirzepatide. We don't compare how much fat is lost or how fast\n\nWhat was your first guess?\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#Tirzepatide #FatMetabolism #HumanBody #HealthEducation #ScienceExplained",
+      "tiktok_caption": "Where does lost fat go? Don't force extra breathing to lose fat. It can make you dizzy. Not medical advice: ask your prescriber. #Tirzepatide #HumanBody #HealthEducation",
+      "facebook_caption": "Where do you think lost fat goes?\n\nFirst, please don't force extra breathing to lose fat. It can make you dizzy.\n\nBody fat is stored fuel. Burning it fully takes oxygen, and makes carbon dioxide and water. Most of the fat's mass leaves as carbon dioxide you breathe out. That route is the same with or without tirzepatide. We don't compare how much fat is lost or how fast.\n\nWhat was your first guess?\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#Tirzepatide #HumanBody",
+      "threads_caption": ""
+    }
+  },
+  "media": {
+    "video": "S1-where-does-lost-fat-go.mp4",
+    "thumbnail": "S1-where-does-lost-fat-go-cover.jpg",
+    "duration": 44.8,
+    "tiktok_cover_ms": 8400
+  },
+  "release_tag": "content-2026-12-07",
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-08T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "instagram",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-08T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "tiktok",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-08T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "facebook",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-08T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "release": {
+    "item": "2026-12-07/S1-where-does-lost-fat-go",
+    "video": "d062661b2819633975bfce5e71f1797635e2fe36c43991f385d9f5a14c569379",
+    "cover": "54aeee369b4857c8d135ceb694ca7bf40ff188b4c5be48a121fbcfe7d8fa21b7",
+    "posts": {
+      "youtube:short": "4c6b00086bda037f278f667c41167ac468eb67a955710de7d214c2f76fb6b37f",
+      "instagram:reel": "eabfba378262565d3b42215dc1d6d4704ed07fc1f0bdda2f643c6f752911b4ed",
+      "tiktok:short": "fee9dbba1927b921421a10f23ea507035d488e5416c6e93b11a773e889de1614",
+      "facebook:reel": "bf70556e4ccf989081e7d618a591dbcb59a8748c6f32c379d69dc9de5ed31652"
+    },
+    "checks": {
+      "medical": {
+        "result": "PASS",
+        "video": "d062661b2819633975bfce5e71f1797635e2fe36c43991f385d9f5a14c569379"
+      },
+      "picture": {
+        "result": "PASS",
+        "video": "d062661b2819633975bfce5e71f1797635e2fe36c43991f385d9f5a14c569379"
+      },
+      "trust": {
+        "result": "PASS",
+        "video": "d062661b2819633975bfce5e71f1797635e2fe36c43991f385d9f5a14c569379"
+      },
+      "technical": {
+        "result": "PASS",
+        "video": "d062661b2819633975bfce5e71f1797635e2fe36c43991f385d9f5a14c569379"
+      },
+      "copy": {
+        "result": "PASS",
+        "video": "d062661b2819633975bfce5e71f1797635e2fe36c43991f385d9f5a14c569379",
+        "cover": "54aeee369b4857c8d135ceb694ca7bf40ff188b4c5be48a121fbcfe7d8fa21b7",
+        "posts": {
+          "youtube:short": "4c6b00086bda037f278f667c41167ac468eb67a955710de7d214c2f76fb6b37f",
+          "instagram:reel": "eabfba378262565d3b42215dc1d6d4704ed07fc1f0bdda2f643c6f752911b4ed",
+          "tiktok:short": "fee9dbba1927b921421a10f23ea507035d488e5416c6e93b11a773e889de1614",
+          "facebook:reel": "bf70556e4ccf989081e7d618a591dbcb59a8748c6f32c379d69dc9de5ed31652"
+        }
+      }
+    },
+    "score": {
+      "result": "FAIL_SCORE_ONLY",
+      "override": "2026-12-01"
+    },
+    "approved": {
+      "by": "owner",
+      "at": "2026-12-01T01:29:00Z"
+    }
+  },
+  "created_at": "2026-12-01T03:00:00.000Z"
+}
