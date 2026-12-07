@@ -3,4 +3,9 @@
 *.jpg binary
 *.mp3 binary
 *.wav binary
+*.flac binary
+*.ogg binary
+*.m4a binary
+*.aac binary
+*.mp4 binary
 *.ttf binary
