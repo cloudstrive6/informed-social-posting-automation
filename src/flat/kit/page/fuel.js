@@ -34,13 +34,13 @@ ART["fat-store"] = { hull: [[0, -2, 62], [-74, -4, 28], [74, -4, 28], [0, 54, 24
 /* ---------- one or two molecules, one of each kind and the same size, each appearing on its own word with a label tied to it */
 X.molecules = s => { const it = s.props.items, n = it.length; return { texts: list(title(s.props.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: it.map((q, i) => ev(q.label.t, i ? "change" : "reveal", 0.6)), state: t => it.filter(q => t >= q.label.t - 0.1).length, build: V => {
   const w = V.R.x1 - V.R.x0, cx = (V.R.x0 + V.R.x1) / 2, f = it.map(q => K.fit(q.label.text, Math.min(w / n - 60, 600), 2, [54, 40], 800)), th = Math.max(...f.map(q => K.tagSize(q)[1]));
-  const fm = s.props.most && K.fit(s.props.most.text, 520, 2, [44, 38], 800), r = Math.min(V.lay.hr * 0.3, w / n / 8), y = (V.R.y0 + V.R.y1) / 2 + th / 2 + 60, right = V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132), hx = V.lay.hx, left = hx + (V.R.x0 - hx) / 1.3, inner = hx + (right - hx) / 1.3, px = i => cx + (i - (n - 1) / 2) * (w / n) * 0.62, R = r * 1.15;
+  const fm = s.props.most && K.fit(s.props.most.text, n > 1 ? Math.min(520, (V.R.x1 - V.R.x0) / n * 0.8 - 130) : 520, 2, [44, 36], 800), r = Math.min(V.lay.hr * 0.3, w / n / (s.props.most ? 9 : 8)), y = (V.R.y0 + V.R.y1) / 2 + th / 2 + 60, right = V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132), hx = V.lay.hx, left = hx + (V.R.x0 - hx) / 1.3, inner = hx + (right - hx) / 1.3, gapX = (w / n) * (s.props.most ? 0.8 : 0.62), px = i => cx + (i - (n - 1) / 2) * gapX, R = r * 1.15;
   V.fits = V.fits && f.every(q => q.ok) && r > 34 && y - R - 70 - th > V.R.y0;
   return [{ Z: 1.06, logs: true, draw: t => it.forEach((q, i) => {
     const t0 = i === 0 ? s.show : Math.max(s.show, Math.min(q.label.t - 0.35, s.when(q.label, 0.9) - 0.6)), a = pr(t, t0, 0.35), x = px(i), yy = y - 26 * (1 - sm((t - t0) / 0.7)) + 7 * Math.sin(t * 1.1 + i * 2); if (a <= 0.004) return;
     K.molecule(q.molecule, x, yy, r, 0.06 * Math.sin(t * 0.7 + i), { a });
     K.log({ k: "dock", id: `mol${i}`, a: K.alpha() * a, c: [...K.pt(x, yy), R * K.scaleNow()] });
-    if (fm && q.molecule === "carbon-dioxide") chipAt(fm, clamp(x, left + K.tagSize(fm)[0] / 2 + 10, inner - K.tagSize(fm)[0] / 2 - 10), Math.min(yy + R + 30 + K.tagSize(fm)[1] / 2, V.lay.hy + (V.R.y1 - V.lay.hy) / 1.3 - K.tagSize(fm)[1] / 2), pr(t, Math.max(t0 + 0.3, s.props.most.t - 0.3), 0.3));
+    if (fm && q.molecule === "carbon-dioxide") chipAt(fm, clamp(n < 2 ? x : i === 0 ? Math.min(x, cx - K.tagSize(fm)[0] / 2 - 14) : Math.max(x, cx + K.tagSize(fm)[0] / 2 + 14), left + K.tagSize(fm)[0] / 2 + 10, inner - K.tagSize(fm)[0] / 2 - 10),   /* under carbon dioxide only: it never reaches across to the water */ Math.min(yy + R + 30 + K.tagSize(fm)[1] / 2, V.lay.hy + (V.R.y1 - V.lay.hy) / 1.3 - K.tagSize(fm)[1] / 2), pr(t, Math.max(t0 + 0.3, s.props.most.t - 0.3), 0.3));
     const [tw] = K.tagSize(f[i]); K.tag(`mol${i}t`, f[i], clamp(x, left + tw / 2 + 10, inner - tw / 2 - 10), yy - R - 64 - th / 2, [x, yy - R], pr(t, t0 + 0.32, 0.3), { target: `mol${i}`, bar: [C.blue, C.coral][i] });
   }) }];
 } }; };
