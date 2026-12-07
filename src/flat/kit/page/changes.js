@@ -141,6 +141,7 @@ function glide(j, u, drawA, drawB, kind) {
 }
 /** the one meaningful object a change carries: the outgoing shot's main subject, else its place's own door, else the middle of its picture */
 function carrier(v) {
+  if (v.scene.door?.prefer) return v.scene.door;   // a door the place chose, such as the opening question's middle route
   if (v.heroC) return { x: v.heroC[0], y: v.heroC[1], r: Math.max(70, v.heroC[2] * 0.5), Z: 1.1, rim: "cell", col: C.mint };
   if (v.scene.door && !v.scene.tunnel) return v.scene.door;
   return { x: v.lay.hx, y: v.lay.hy, r: v.lay.hr * 0.5, Z: 1, rim: "cell", col: C.mint };

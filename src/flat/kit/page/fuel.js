@@ -120,8 +120,8 @@ X.routes = s => { const p = s.props; return { texts: list(title(p.text)), solo: 
 } }; };
 
 /* ---------- some, not all: carbon dioxide drifts out across the frame. A few are marked, and the edge always cuts the stream, so nothing can be counted */
-X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: [ev(p.marked.t, "label", 0.6)], build: V => {
-  const { hx, hy, hr } = V.lay, from = [-K.W / 2 - 200, hy + hr * 0.9], to = [K.W / 2 + 200, hy - hr * 1.1], n = 9, r = Math.min(26, hr * 0.07), fm = K.fit(p.marked.text, 520, 2, [46, 38], 800), fo = null;
+X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: [ev(p.marked.t, "label", 0.6), ...(p.other ? [ev(p.other.t, "label", 0.4)] : [])], build: V => {
+  const { hx, hy, hr } = V.lay, from = [-K.W / 2 - 200, hy + hr * 0.9], to = [K.W / 2 + 200, hy - hr * 1.1], n = 9, r = Math.min(26, hr * 0.07), fm = K.fit(p.marked.text, 520, 2, [46, 38], 800), fo = p.other && K.fit(p.other.text, 480, 2, [42, 36], 800);
   const at = (i, t) => { const u = ((i / n + t * 0.035) % 1 + 1) % 1; return [lerp(from[0], to[0], u) + 40 * Math.sin(i * 2.1), lerp(from[1], to[1], u) + 90 * Math.sin(i * 1.7 + u * 3)]; }, MARK = [3, 7];
   return [{ Z: 1.06, logs: true, draw: t => {
     let cut = 0, seen = 0;
@@ -131,8 +131,9 @@ X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text))
     for (const [ex, ey, ph] of [[-K.W / 2, hy - hr * 0.3, 0], [K.W / 2, hy + hr * 0.4, 2], [hx * 0.3, -K.H / 2 + 60, 4]]) { const x = ex + 10 * Math.sin(t * 0.5 + ph), y = ey + 30 * Math.sin(t * 0.4 + ph); if (ey < 0 && ex === hx * 0.3) continue; K.molecule("carbon-dioxide", x, y, r, 0.2 + 0.2 * Math.sin(t * 0.5 + ph), { set: "stream" }); seen++; cut++; }   /* the edge always cuts some */
     K.log({ k: "set", id: "co2-stream", n: seen, cut, a: 1 });
     const pick = (list, want, when) => list.map(i => [i, at(i, when)]).sort((a, b) => Math.hypot(a[1][0] - want[0], a[1][1] - want[1]) - Math.hypot(b[1][0] - want[0], b[1][1] - want[1]))[0];
-    const tag = (f, q, want, id, bar, side) => { const i = pick(MARK, want, q.t)[0], [x, y] = at(i, t), [tw, th]   /* the tag keeps the one it was tied to when it was said */ = K.tagSize(f); K.log({ k: "dock", id, a: K.alpha(), c: [...K.pt(x, y), r * 3.3 * K.scaleNow()] }); const L = hx + (V.R.x0 - hx) / 1.3, Rr = hx + ((V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132)) - hx) / 1.3, B = hy + (V.R.y1 - hy) / 1.3; K.tag(`${id}t`, f, clamp(hx, L + tw / 2 + 10, Rr - tw / 2 - 10), B - th / 2, [x, y + r * 3.3], pr(t, s.when(q, 0.9), 0.3), { target: id, bar }); };
-    tag(fm, p.marked, [hx, hy], "marked", C.blue, -1);
+    const tag = (f, q, want, id, bar, side, from = MARK) => { const i = pick(from, want, q.t)[0], [x, y] = at(i, t), d = side < 0 ? 3.3 : 1.7, [tw, th] = K.tagSize(f); K.log({ k: "dock", id, a: K.alpha(), c: [...K.pt(x, y), r * d * K.scaleNow()] }); const L = hx + (V.R.x0 - hx) / 1.3, Rr = hx + ((V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132)) - hx) / 1.3, B = hy + (V.R.y1 - hy) / 1.3, T = hy + (V.R.y0 - hy) / 1.3; K.tag(`${id}t`, f, clamp(hx, L + tw / 2 + 10, Rr - tw / 2 - 10), side < 0 ? B - th / 2 : T + th / 2, [x, side < 0 ? y + r * d : y - r * d], pr(t, s.when(q, 0.9), 0.3), { target: id, bar }); };
+    tag(fm, p.marked, [hx, hy], "marked", C.blue, -1);   /* each tag keeps the one it was tied to when it was said */
+    if (fo) tag(fo, p.other, [hx + hr * 0.4, hy + hr * 0.15], "other", C.off, 1, [0, 1, 2, 4, 5, 6, 8]);   // a second tag on one that isn't ringed: the rest comes from other fuels
   } }];
 } }; };
 

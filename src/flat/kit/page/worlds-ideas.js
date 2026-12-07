@@ -33,8 +33,17 @@ W.space = o => {
 
 /* ---------- 20. the path: a dotted route between round gates. As a track, the route itself comes from the shot */
 const gate = (x, y, r) => { K.circ(x + 6, y + 8, r); K.ctx.lineWidth = r * 0.2; K.ctx.strokeStyle = "#0a1a28"; K.ctx.stroke(); K.circ(x, y, r); K.ctx.strokeStyle = Q.slate2; K.ctx.stroke(); K.circ(x, y, r * 1.16); K.ctx.lineWidth = r * 0.05; K.ctx.strokeStyle = Q.mint; K.ctx.stroke(); };
+const quest = (x, y, k, col) => { const g = K.ctx; g.save(); g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = k * 0.17; g.strokeStyle = col; g.beginPath(); g.arc(x, y - k * 0.34, k * 0.3, Math.PI * 1.08, Math.PI * 2.42); g.lineTo(x, y + k * 0.14); g.stroke(); g.restore(); K.circ(x, y + k * 0.46, k * 0.11); K.fill(col); };   /* drawn, not typed: a shape, never words */
 W.path = o => {
   const { hw, lay } = o, rest = lay.hy + lay.hr * 0.93, s = lay.hx > 0 ? -1 : 1;
+  if (o.ask && !o.track && !o.empty) {   // a question opens the video: three routes leave the subject, each to a gate with a question mark. The middle one is where the video goes next
+    const gr = Math.min(lay.hr * 0.2, hw * 0.16), from = [lay.hx, lay.hy - lay.hr * 0.35], gates = [[lay.hx - hw * 0.68, lay.hy - lay.hr * 0.6], [lay.hx, lay.hy - lay.hr * 0.88], [lay.hx + hw * 0.68, lay.hy - lay.hr * 0.62]];   /* under the headline, around the subject */
+    const way = (g, i) => { const c = [lerp(from[0], g[0], 0.5) + (i - 1) * 30, lerp(from[1], g[1], 0.5) - 30], at = u => [(1 - u) ** 2 * from[0] + 2 * u * (1 - u) * c[0] + u * u * g[0], (1 - u) ** 2 * from[1] + 2 * u * (1 - u) * c[1] + u * u * g[1]]; return at; };
+    const ways = gates.map(way);
+    const own = [S(1.3, () => { ways.forEach((at, i) => { for (let k = 2; k < 22; k++) { const [x, y] = at(k / 24); K.circ(x, y, 8); K.fill(i === 1 ? Q.mint : Q.slate2, i === 1 ? 0.9 : 0.8); } }); gates.forEach(([x, y], i) => { gate(x, y, gr); quest(x, y, gr * 1.05, i === 1 ? Q.off : Q.mint); }); }, { dim: 1 }),
+      L(1.25, t => { if (K.ctx.dry) return; ways.forEach((at, i) => { const u = (((t * 0.22 + i / 3) % 1) + 1) % 1, [x, y] = at(0.08 + u * 0.8); K.circ(x, y, 13); K.fill(Q.off, Math.min(1, u * 4, (1 - u) * 4)); }); }, { dim: 1 })];
+    return { base: Q.ink0, rest, pal: PAL, layers: [...K.spaceBack(o), drifting(o, 26, 1.4, o.seed), ...own], door: { x: gates[1][0], y: gates[1][1], r: gr * 0.9, Z: 1.25, rim: "cell", col: Q.mint, prefer: true }, tone: Q.ink1 };
+  }
   const route = [[-hw * 1.5, lay.hy + lay.hr * 0.55], [-hw * 0.4 * s, lay.hy + lay.hr * 0.2], [lay.hx, lay.hy - lay.hr * 0.1], [hw * 0.5 * s, lay.hy - lay.hr * 0.7], [hw * 1.5 * s, lay.hy - lay.hr * 0.95]];
   const own = o.track ? [] : [S(2.6, () => { for (const [x, y, r] of [[-hw * 0.9 * s, lay.hy - lay.hr * 1.5, 120], [hw * 0.95 * s, lay.hy + lay.hr * 1.1, 150]]) gate(x, y, r); }, { dim: 0.7 }),
     S(1.3, () => { const g = [lay.hx, lay.hy - lay.hr * 0.1], from = [[-hw * 1.5, lay.hy - lay.hr * 0.9], [-hw * 1.5, lay.hy + lay.hr * 1.3]]; for (const a of from) for (let i = 0; i < 26; i++) { const u = i / 26, x = lerp(a[0], route[1][0], u), y = lerp(a[1], route[1][1], u) + Math.sin(u * Math.PI) * (a[1] < g[1] ? -40 : 40); K.circ(x, y, 7); K.fill(Q.slate2); } }, { dim: 1 }),   // a second route joins the first: the same route
