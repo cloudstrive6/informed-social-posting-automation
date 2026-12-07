@@ -69,6 +69,8 @@ The last scene is the `reward` beat, alone: one complete, useful, true line that
 - Speak to the viewer as "you", like a friend explaining something. Avoid contrast turns built on "not ... but", and lines that hold back a reveal until after a colon.
 - Only say what the pictures in the catalogue can show truthfully.
 - Only name medicines in `names_the_voice_can_say`, and list each one in `medicines`.
+- Never put a medicine name in the first 4 words of scene 1. Move it later in the line, for example "Where does lost fat go when you take tirzepatide?" The title may still start with the name if the name test allows it.
+- Never put "on", "onto", "to", "at", "in", "for" or "with" straight before a medicine name that starts with a "t" sound, such as tirzepatide, anywhere in the script. The voice runs the two words together. Say "taking tirzepatide" or "people who take tirzepatide" instead.
 - Only mention planets, moons or space if the topic really needs them. Never mention other channels or studios, their characters, or brands that aren't in the list. Never mention doses. Never describe or suggest someone injecting a medicine.
 - For forced breathing, say "Don't force extra breathing to lose fat. It can make you dizzy." Never say that it burns no extra fat, or that breathing exercises don't work. Never say that a medicine makes no difference.
 - Every claim will be checked against sources, and evidence against it will be looked for. Use "some", "may", "can" or the exact group when the evidence needs it. Never call a reasonable inference proven.

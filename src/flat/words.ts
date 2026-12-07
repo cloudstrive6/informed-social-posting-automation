@@ -136,6 +136,7 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   const warnings = d.scenes.filter(isWarning);
   need((warnings.length > 0) === (d.key_warning !== ""), "a script with a warning needs its key warning, and other scripts mustn't have one");
   need(!d.key_warning || warnings.some(s => s.text.includes(d.key_warning)), "the key warning must be word for word from a warning scene");
+  out.push(...voiceNameProblems(d));
   out.push(...shapeProblems(d, kind, L));
   return [...new Set(out)];
 }
@@ -231,6 +232,24 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
     need(longest <= L.long.rehookEvery, `${longest} words go by without a re-hook, and the most is ${L.long.rehookEvery}`);
   }
   return out;
+}
+
+/**
+ * Where the voice can say a medicine's name (voice tests, 2026-12-08). With Gemini Algenib, "On tirzepatide" at the start
+ * ran the name's "t" into the word before it in most takes, and the voice's opening check needs the first 4 words heard
+ * exactly. So no medicine name in the first 4 words of scene 1, and never one of these little words straight before a
+ * name that starts with a "t" sound, anywhere in the spoken words. The title may still lead with the name.
+ */
+const BEFORE_T_NAME = /\b(on|onto|to|at|in|for|with)\s+([A-Za-z]+)/gi;
+export function voiceNameProblems(d: Draft): string[] {
+  const out: string[] = [], s1 = d.scenes[0];
+  if (s1 && medicinesIn(words(s1.text).slice(0, 4).join(" ")).length) out.push("scene 1 names a medicine in its first 4 words, which the voice can't say cleanly: move the name later in the line");
+  for (const s of d.scenes) {
+    for (const m of s.text.matchAll(BEFORE_T_NAME)) {
+      if (medicinesIn(m[2]).length && /^t/i.test(m[2])) out.push(`${s.id}: a word like "on", "to" or "with" comes straight before a medicine name that starts with a "t" sound, so the voice runs them together: say "taking" or "people on it" instead`);
+    }
+  }
+  return [...new Set(out)];
 }
 
 /**

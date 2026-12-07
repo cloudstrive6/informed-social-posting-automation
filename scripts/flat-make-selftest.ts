@@ -369,6 +369,25 @@ await caught("script", "M1: a long video with 4 myth scenes, only the last corre
   y.scenes[1].corrects = ""; y.scenes[4].corrects = "s4"; y.rehooks = ["s7"]; return y;
 }, /s1: a myth must be corrected by the very next scene/);
 await caught("script", "an unknown framework", d0, testShort, d => { (d as any).framework = "listicle"; }, /framework isn't one of the list/);
+// the voice can't say a medicine name cleanly at the very start, or straight after "on", "to" or "with" (voice tests, 2026-12-08)
+const named = (): any => { const d = draft(); d.medicines = ["tirzepatide"]; d.scenes[0].text = "You were probably told that tirzepatide turns fat into heat."; return d; };
+await test("voice names: the name as word 5 or later passes, and \"taking tirzepatide\" mid-script passes", () => {
+  assert.equal(named().scenes[0].text.split(" ").indexOf("tirzepatide"), 5);
+  assert.deepEqual(testShort(named()), []);
+  const d = named(); d.scenes[2].text = "But how does carbon leave people taking tirzepatide?";
+  assert.deepEqual(testShort(d), []);
+  const t = named(); t.title = "Tirzepatide and Where Fat Goes"; t.scenes[0].text = "You were probably told that burned fat turns into heat and energy.";
+  assert.deepEqual(testShort(t), [], "the title may still lead with the name");
+});
+await caught("script", "voice names: a medicine name in scene 1's first 4 words", named, testShort, d => { d.scenes[0].text = "Tirzepatide, you were told, turns burned fat into heat."; }, /scene 1 names a medicine in its first 4 words/);
+await caught("script", "voice names: \"On tirzepatide\" opening scene 1", named, testShort, d => { d.scenes[0].text = "On tirzepatide, you were told burned fat turns into heat."; }, /first 4 words/);
+for (const prep of ["on", "with", "to", "for", "in", "at", "onto"]) {
+  await caught("script", `voice names: "${prep} tirzepatide" mid-script`, named, testShort, d => { d.scenes[2].text = `But how does carbon leave people ${prep} tirzepatide?`; }, /s3: a word like "on", "to" or "with" comes straight before a medicine name/);
+}
+await test("voice names: a little word before a name without a \"t\" sound is fine", () => {
+  const d = named(); d.medicines = ["tirzepatide", "Zepbound"]; d.scenes[2].text = "But how does carbon leave people on Zepbound?";
+  assert.deepEqual(testShort(d), []);
+});
 // M2: the on-screen hook text never shows a myth, or a claim with its "not" taken away
 await caught("script", "M2: hook_text from a myth scene", d0, testShort, d => { d.hook_text = "burned fat turns into heat"; }, /hook_text must be empty when scene 1 is a myth/);
 await caught("script", "M2: hook_text from a line that's corrected later", piDraft, testShort, d => { d.scenes[1].corrects = "s1"; }, /hook_text must be empty when scene 1 is a myth or is corrected later/);
