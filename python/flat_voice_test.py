@@ -498,7 +498,9 @@ class Words(Quiet):
             u = unit(line)
             self.assertEqual(u["send"], sent)                               # whole words, in the script's case
             self.assertEqual((u["text"], u["count"]), (line, len(line.split())))       # the checks, pace and token limit use the real words
-        self.assertEqual(voice.for_voice("xtirzepatide tirzepatidex", voice.respellings()), "xtirzepatide tirzepatidex")
+        self.assertEqual(voice.for_voice("xtirzepatide tirzepatidex tirzepatidess", voice.respellings()), "xtirzepatide tirzepatidex tirzepatidess")
+        self.assertEqual(voice.for_voice("Tirzepatides and tirzepatides, TIRZEPATIDES.", voice.respellings()),
+                         "Tur-ZEP-uh-tides and tur-ZEP-uh-tides, TUR-ZEP-UH-TIDES.")      # the plural too
         for bad in ({"tirzepatide": "tur zep"}, {"Tylenol": "ty-LEN-ol"}, ["tirzepatide"], None):
             config(self, voice_respell=bad)
             stops(self, 1, voice.respellings)
@@ -584,19 +586,27 @@ class Sounds(Quiet):
         self.assertTrue(r["ok"] and any("no real pause" in w for w in r["warnings"]), r)
 
     def test_a_natural_start_at_the_first_sample_isnt_a_clip(self):
-        """Gemini often starts at sample 0, but softly: 35 real takes' first 2 ms were 24 to 57 dB under their loud speech,
-        and the owner heard no cut-off start. A take cut into its speech starts at full level, and still fails."""
+        """Gemini often starts at sample 0, but softly: 35 real takes' first 2 ms were 24.4 to 57 dB under their loud
+        speech, and the owner heard no cut-off start. A take cut into its speech starts loud, and still fails."""
         good = spoken("We take a day for your plan. We sleep.")
         natural = good[int(.15 * SR):].copy()                                # starts on its first sample, with an 8 ms attack
         natural[:int(.008 * SR)] *= np.linspace(0, 1, int(.008 * SR)) ** 2
-        self.assertLess(sound.start_level(natural), -voice.CLIP - 9)
+        self.assertLess(sound.start_level(natural), -voice.CLIP_BOTH - 2)
         self.assertGreater(sound.edges(natural)[3], -20)                    # the old rule (first 10 ms) called this cut off
+        self.assertFalse(voice.clipped(natural)[0])
         r = self.take(natural)
         self.assertTrue(r["ok"], r["problems"])
         # Planted: cut 50 to 350 ms into the speech. The test buzz is a train of pulses, so a cut can fall in a quiet moment
         # between two; real speech has none. Most cuts land at full level, and each of those fails.
-        cuts = [c for c in np.arange(.2, .5, .01) if sound.start_level(good[int(c * SR):]) > -voice.CLIP]
+        cuts = [c for c in np.arange(.2, .5, .01) if voice.clipped(good[int(c * SR):])[0]]
         self.assertGreaterEqual(len(cuts), 15)
+        # The two limits, at the real takes' numbers: a start as loud as the loudest real one passes, a little louder fails,
+        # and a 2 ms start just under the first limit fails when its first 10 ms are loud too
+        sine = np.sin(2 * np.pi * 1000 * np.arange(SR + 480) / SR)
+        tone = lambda first2, first10: sine * np.concatenate([np.full(96, 10 ** (first2 / 20)), np.full(384, 10 ** (first10 / 20)), np.ones(SR)])
+        for first2, first10, cut in ((-24.4, -24.6, False), (-26.6, -1.3, False), (-21.5, -30, True), (-23.5, -5, True), (-23.5, -25, False)):
+            got = voice.clipped(tone(first2, first10))
+            self.assertEqual(got[0], cut, (first2, first10, got))
         for cut in cuts[::5]:
             self.fails(good[int(cut * SR):], "already on")
 

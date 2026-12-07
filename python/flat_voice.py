@@ -46,9 +46,11 @@ TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 2, "long": 2, "sm
 SPEED = (185, 235)                                # words a minute while speaking, as written in the script
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
 QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
-CLIP = 15                                         # a take whose first 2 ms are this close (dB) to its loud speech starts clipped.
-                                                  # Gemini often starts at sample 0, but softly: 35 real takes were 24 to 57 dB
-                                                  # under; the same takes cut 30 to 300 ms into speech were over this in 154 of 210
+CLIP_2MS, CLIP_BOTH, CLIP_10MS = 22, 24, 20       # a take starts clipped if its first 2 ms are within 22 dB of its loud speech,
+                                                  # or within 24 dB while its first 10 ms are within 20. Gemini often starts at
+                                                  # sample 0, but softly: 35 real takes' first 2 ms were 24.4 to 57 dB under (the
+                                                  # 13 with a loud first 10 ms, 26.6 or more). 1,780 cuts into their speech: 96%
+                                                  # caught, and every cut into an S
 CUT_SHARE = 0.95                                  # a take that used this much of its max_output_tokens was cut off by it.
                                                   # The real API stopped at 193 of 200; normal Short takes use 825 to 900 of 1,535
 LONG_WORD = 0.8                                   # seconds for each spoken word, the most the first or last heard word may last
@@ -181,6 +183,12 @@ def ends_problems(said, heard):
     return bad
 
 
+def clipped(y):
+    """(starts clipped, its first 2 ms, its first 10 ms): levels against the take's loud speech."""
+    first2, first10 = sound.start_level(y), sound.edges(y)[3]
+    return first2 > -CLIP_2MS or (first2 > -CLIP_BOTH and first10 > -CLIP_10MS), first2, first10
+
+
 def check_take(unit, y, ears, refs):
     """Every check on one take. `unit` is the script text it was made from."""
     y16 = sound.to16(y)
@@ -197,9 +205,9 @@ def check_take(unit, y, ears, refs):
             bad.append(f"the {where} heard word lasts {w[0][2] - w[0][1]:.1f} s")
     if tail > -30:
         bad.append(f"cut off at the end ({tail:.0f} dB)")
-    head = sound.start_level(y)                     # a clip starts at full level; Gemini's own starts rise from near silence
-    if head > -CLIP:
-        bad.append(f"starts with the sound already on ({head:.0f} dB in its first 2 ms)")
+    cut, first2, first10 = clipped(y)               # a clip starts at full level; Gemini's own starts rise from near silence
+    if cut:
+        bad.append(f"starts with the sound already on ({first2:.0f} dB in its first 2 ms, {first10:.0f} dB in 10 ms)")
     track = sound.pitch_track(y16)                  # measured once, for both pitch numbers
     hz = sound.pitch(y16, track)
     st = min((12 * math.log2(hz / r["median_hz"]) for r in refs), key=abs) if hz > 0 else 99.0
@@ -283,13 +291,13 @@ def respellings():
 
 
 def for_voice(line, respell):
-    """The text sent to the voice: each respelled name as a whole word, in the script's case ("Tirzepatide" at a
-    sentence's start becomes "Tur-ZEP-uh-tide")."""
+    """The text sent to the voice: each respelled name as a whole word, or its plural, in the script's case ("Tirzepatide"
+    at a sentence's start becomes "Tur-ZEP-uh-tide", and "tirzepatides" becomes "tur-ZEP-uh-tides")."""
     def put(m, say):
         w = m.group(0)
-        return say.upper() if w.isupper() else say[0].upper() + say[1:] if w[0].isupper() else say
+        return (say.upper() if w.isupper() else say[0].upper() + say[1:] if w[0].isupper() else say) + m.group(1)
     for name, say in respell.items():
-        line = re.sub(rf"(?<![A-Za-z]){re.escape(name)}(?![A-Za-z])", lambda m, say=say: put(m, say), line, flags=re.IGNORECASE)
+        line = re.sub(rf"(?<![A-Za-z]){re.escape(name)}(s?)(?![A-Za-z])", lambda m, say=say: put(m, say), line, flags=re.IGNORECASE)
     return line
 
 
