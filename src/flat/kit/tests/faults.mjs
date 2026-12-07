@@ -1,6 +1,7 @@
 // Planted-fault tests: every check must catch its fault, and clean videos must pass.
 //   node tests/faults.mjs [part of a test's name]
 // This file tests the shot choices, the catalogue, the drawing and the hits. faults-files.mjs tests the pixels, words, covers and files.
+import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { DrawChecks, CHECKS } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
 import { FILM_LIMITS } from "../lib/film.mjs";
@@ -245,7 +246,7 @@ await draw("on-word", "a number that lights 1.2 s late", [A, "number"], act("num
 await draw("on-word", "a signal that never fits its receptor", [A, "signal"], act("signal", "r.state = () => 0"));
 await draw("repeat", "the same composition in neighbouring places", [A, "items", B, "notes"], wrap("setup", "const r = real(...a); r.visits[2].sig = r.visits[0].sig; return r;"));
 await draw("repeat", "one composition used too often", [...FILL, "look", "open", "items"], wrap("setup", "const r = real(...a); r.visits.forEach((v, i) => { if (i % 3 === 0) v.sig = 'same'; }); return r;"));
-await draw("repeat", "the same scene change twice in a row", [A, "items", B, "notes"], wrap("setup", "const r = real(...a); r.joins[1].kind = r.joins[0].kind; return r;"));
+await draw("transitions", "a second kind of scene change", [A, "items", B, "notes"], wrap("setup", "const r = real(...a); r.joins[1].kind = 'skin'; return r;"));
 await draw("panels", "a window with a picture in it", [A], after('K.log({ k: "window", id: "window", a: 1 })'));
 await draw("panels", "pages on screen most of the time", [A, "notes", "items", "compare", B], after('K.log({ k: "sheet", id: "page", a: 1, x: 0, y: 0, w: 5, h: 5 })'));
 await draw("trend", "a line that rises when its words say it levelled off", [A, "trend"], wrap("log", 'if (a[0].k === "trend") a[0] = { ...a[0], ys: a[0].ys.map((y, i) => y - 80 * i) }; return real(...a);'));
@@ -327,15 +328,20 @@ choice("a long-video shot shorter than its minimum", /allowed 1.8 to 6/, f => { 
 if (runs("hook text")) {
   const p = plan(fast()).plan, q = plan(example()).plan, none = { ...example() }; none.script = { ...none.script }; delete none.script.hook_text; const r = plan(none).plan;
   result(p.shots[0].props.title.text === "So heavy in your stomach?" && p.hook && !p.notes.length, "hook text: the script's hook_text becomes the first shot's title", JSON.stringify(p.shots[0].props.title));
-  result(q.hook && r && r.notes.some(n => /no hook_text/.test(n)), "hook text: without it, the plan says there's no hook text layer", JSON.stringify(r?.notes));
+  result(!r, "hook text: without it, a first title is refused");
+  const bare = clone(none); delete bare.shots.shots[0].props.title; delete bare.shots.shots[0].props.highlight; const s = plan(bare).plan;
+  result(q.hook && s && s.hook === false && s.notes.some(n => /no hook_text/.test(n)), "hook text: without it there's no hook layer, and the plan says so", JSON.stringify(s?.notes));
+  const cli = spawnSync(process.execPath, [fileURLToPath(new URL("../validate.mjs", import.meta.url)), "a.json", "b.json", "c.json"]); result(cli.status === 2, "recent: validate.mjs refuses to run without --recent");
 }
 choice("a first shot with a locked camera", /isn't allowed here/, f => { P(f, 0).camera = "rack-focus"; }, fast);
 choice("a foreshadow shot from a part that can't", /unknown field "foreshadow"/, f => { Object.assign(F(f, "g1b"), { part: "items", props: { world: "kitchen", foreshadow: true, items: [{ object: "meal", label: "meal" }, { object: "water", label: "meal" }] } }); }, fast);
 choice("a foreshadow shot outside the first scene", /goes inside the first scene/, f => { F(f, "g3").props.foreshadow = true; }, fast);
 choice("a foreshadow shot with words", /shows only its world and subject/, f => { F(f, "g1b").props.text = "So heavy"; }, fast);
+choice("a foreshadow of a later picture that has its own limits", /other limits than scene 1/, f => { f.script.scenes[2].limits = ["Made-up example for testing only."]; }, fast);
+choice("a medicine named only in the limits", /only drawn when the spoken words name it/, f => { f.script.scenes[1].text = f.script.scenes[1].text.replace("Zepbound", "This medicine"); f.script.scenes[1].limits = ["Zepbound comes in a pen."]; f.timing = fakeTiming(f.script, 0.82); }, med);
 choice("a foreshadow shot that nothing later uses", /nothing later uses this/, f => { F(f, "g1b").props.world = "path"; }, fast);
 choice("a foreshadow shot that lasts too long", /allowed 0.6 to 1.2 for a foreshadow shot/, f => { F(f, "g1c").at = 8; }, fast);
-choice("four foreshadow shots", /more than 3 foreshadow shots|lasts/, f => { f.shots.shots.splice(1, 0, ...[1, 2].map(n => ({ id: `x${n}`, scene: "g1", at: n, part: "look", props: { world: "park", foreshadow: true } }))); }, fast);
+choice("four foreshadow shots", /more than 3 foreshadow shots/, f => { f.shots.shots.splice(1, 0, ...[1, 2].map(n => ({ id: `x${n}`, scene: "g1", at: n, part: "look", props: { world: "park", foreshadow: true } }))); }, fast);
 choice("a long scene that stays on the shot before", /each sentence starts a new shot/, f => { f.shots.shots = f.shots.shots.filter(s => s.scene !== "g3"); }, fast);
 choice("a last line without its own shot", /last line needs its own shot/, f => { const l = L("Notes help.", "look", { world: "park" }); f.script.scenes.push({ id: "g99", text: "Good notes help you remember the most important things.", care: "none" }); f.timing = fakeTiming(f.script, 1.1); }, () => build("short", { lines: [FILL[0], ...lineFor("look", "number"), FILL[3]], pad: false }));
 choice("the same move twice in a row", /twice in a row/, f => { F(f, "g2").props.camera = "truck"; F(f, "g3").props.camera = "truck"; }, fast);

@@ -55,7 +55,7 @@ K.setup = p => {
   joins = [];
   const join = (a, b, B, loop) => {
     const sa = a.shots.at(-1), sb = b.shots[0], tight = !loop && !!sa.act.causeFirst && !!sb.act.causeFirst, hold = tight || (sa.key !== sb.key && !!sa.key && !!sb.key), calm = a.calm || b.calm, early = loop ? 0 : sb.act.causeFirst ? 0.3 : clamp(sb.pause - 0.12, 0, sb.part === "advice" ? 0.36 : 0.22);   // a cause or sign is fully bright before its scene's first caption
-    const quick = !loop && (sa.fore || sb.fore), len = quick ? 0.36 : hold ? (tight && wide ? 1.8 : 1.3) : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = quick ? B + 0.16 : loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, quick, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
+    const quick = !loop && (sa.fore || sb.fore) && sa.key === sb.key, len = quick ? 0.5 : hold ? (tight && wide ? 1.8 : 1.3) : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = quick ? B + 0.16 : loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, quick, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
     /* a cause leaves with its scene's last word, and only then does the next place come in. When another cause follows, the frame is covered while they swap */
     if (tight) { const out = lastCaption(sa.scene), on = firstCaption(sb.scene), mid = (out + on) / 2; j.fade = clamp((on - out) / 2, 0.06, 0.18); j.t0 = mid - len / 2; j.t1 = mid + len / 2; j.mid = mid; } else if (!loop && sa.act.causeFirst) { j.t0 = Math.max(j.t0, lastCaption(sa.scene) + 0.12); j.t1 = j.t0 + len; }
     if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key) j.newNote = j.t0 - 0.19; else j.oldNote = j.t1 + 0.02; }
@@ -96,7 +96,7 @@ K.setup = p => {
   const past = [], count = new Map();
   for (const j of joins) {
     const watery = /"(water|jug)"/.test(JSON.stringify([...j.a.shots, ...j.b.shots].map(s => p.shots[s.i].props))), { list, strong } = K.fitting(j.a, j.b, { hold: j.hold, calm: j.calm || j.steady, medicine: j.medicine, watery }), from = strong && strong.some(n => past.at(-1) !== n) ? strong : list;
-    j.kind = j.quick ? "whip" : from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
+    j.kind = j.quick || !j.hold ? "cell-carries" : "cells"; if (false) from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
     if (!j.quick) { past.push(j.kind); bump(count, j.kind); } j.topic = p.backdrop; const own = q => (K.BODY.has(q.name) ? q.scene.door?.col : null), PASS = ["#2f9fa8", "#7f74e0", "#e0708f", "#3f8fd0", "#e89a4f"], k = j.seed % 5; j.cols = [own(j.a) || PASS[k], own(j.b) || PASS[(k + 2) % 5]]; if (K.CHANGES[j.kind].up) j.dir = -1;
   }
 
@@ -115,6 +115,7 @@ function timeWords(s) {
   /* the cause or sign comes first, and the action also leaves first */
   const cause = s.blocks.find(b => b.cause); if (cause) { cause.from = s.i ? s.show : -2; if (s.quick) cause.rise = s.quick; for (const b of s.blocks) if (b.after) { b.from = Math.max(b.from, cause.from + 0.34); b.until = s.hide - 0.2; } s.wake = cause.from + 0.34; }
   const first = Math.min(...s.blocks.map(b => b.from)); if (!cause && s.i && s.blocks.length && first - s.show < 0.9) for (const b of s.blocks) if (b.from === first) b.from = s.show;   // a place doesn't wait long for its first words
+  const prev = shots[s.i - 1]; if (prev && !s.act.causeFirst) for (const b of s.blocks) b.from = Math.max(b.from, prev.gone + 0.02);   // no ghost text: the words before are fully gone first
   for (const b of s.blocks) if (b.next) { const n = s.blocks.find(q => q.id === b.next); n.from = Math.max(n.from, Math.min(n.from + 0.5, b.from + reads(b.text) + 0.12)); }   // the next words wait a moment if these still need it
   for (const b of s.blocks) if (b.next) b.until = s.blocks.find(q => q.id === b.next).from - 0.19;
   const ev = s.act.events.map(e => ({ ...e, t: Math.max(e.t, s.i ? s.t0 : 0) })).filter(e => e.t < s.hide);
@@ -134,7 +135,7 @@ const MOVES = {
 const ZOOMS = new Set(["dolly-in", "fast-push", "dolly-out", "crane", "orbit"]), ACCENTS = [[0.12, -90, 14], [-0.08, 90, -12], [0.11, -40, 20], [-0.09, 70, -16]];   // each beat is clearly different from the one before, and they never add up into a drift
 K.MOVES = MOVES;
 function moveCamera(v) {
-  const short = !K.wide(), gap = short ? 1.35 : 2.0, end = (v.to ? v.to.t0 : plan.T) - 0.35, hold = v.shots.some(s => SPOKEN.has(s.part)), steady = v.steady || v.hero === "lungs";
+  const short = !K.wide(), gap = short ? 1.25 : 2.0, end = (v.to ? v.to.t0 : plan.T) - 0.35, hold = v.shots.some(s => SPOKEN.has(s.part)), steady = v.steady || v.hero === "lungs";
   const B = bounds(v), cap = v.heroC ? Math.min((B[2] - B[0]) / 2 / v.heroC[2], (B[3] - B[1]) / 2 / v.heroC[2]) - 0.12 : 9;   // with a large subject, moves stop short of the frame's edge, leaving room for the beats
   const pose = (m, at) => { const z = steady ? 0 : hold ? 0.3 : 1, k = Math.min(cap, 1 + (m[at ? 1 : 0] - 1) * z); return [k, m[at ? 3 : 2] * (hold ? 0.6 : 1), m[at ? 5 : 4] * (hold ? 0.15 : 1), m[at ? 7 : 6]]; };   // builds with words inside barely move up or down
   const first = MOVES[v.shots[0].move || "dolly-in"]; v.start = pose(first, 0); v.beats = [];
@@ -224,7 +225,7 @@ function drawWords(t) {
   for (const [s, tt, out] of live) {
     K.cur = tt < 0 ? "loop" : s.i;
     for (const b of s.blocks) K.drawBlock(b, tt, out * (b.dimAt !== undefined ? 1 - 0.38 * pr(tt, b.dimAt, 0.4) : 1));
-    if (s.act.foot) { const wide = K.W > K.H, size = wide ? 34 : 36, a = Math.min(out, pr(tt, s.show, 0.12)), x = wide ? 960 : 505, w = K.textW(s.act.foot, size); if (a > 0.004) A(a, () => { K.shadeBox(x, s.visit.footY, w * 1.4 + 60, 170, 0.9); K.text(s.act.foot, x, s.visit.footY, size, "#e3f1f4", { role: "foot", id: "foot", shadow: true }); }); }
+    if (s.act.foot) { const wide = K.W > K.H, size = wide ? 34 : 36, a = Math.min(out, pr(tt, Math.max(s.show, s.full - 0.12), 0.12)), x = wide ? 960 : 505, w = K.textW(s.act.foot, size); if (a > 0.004) A(a, () => { K.shadeBox(x, s.visit.footY, w * 1.4 + 60, 170, 0.9); K.text(s.act.foot, x, s.visit.footY, size, "#e3f1f4", { role: "foot", id: "foot", shadow: true }); }); }
     K.cur = null;
   }
 }

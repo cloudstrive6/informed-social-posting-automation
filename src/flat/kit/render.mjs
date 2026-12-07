@@ -14,7 +14,7 @@ import { say, validate } from "./validate.mjs";
 
 const SHARED = 4, TRIES = 3, STALL_MS = 120_000;            // a frame gets one try and at most two more
 const args = process.argv.slice(2), opt = { workers: 4, batch: 240 }, files = [];
-const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json [--workers 4] [--batch 240] [--recent habits.json]"); process.exit(2); };
+const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json --recent recent.json [--workers 4] [--batch 240]"); process.exit(2); };
 for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch", "recent"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
 opt.workers = Number(opt.workers); opt.batch = Number(opt.batch);
 if (files.length !== 3 || !opt.out || !opt.hits || !opt.report || !(opt.workers >= 1 && opt.workers <= 8) || !(Number.isInteger(opt.batch) && opt.batch >= 30 && opt.batch <= 600)) usage();

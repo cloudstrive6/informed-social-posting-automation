@@ -27,14 +27,14 @@ export const CHECKS = {
   "under-label": "no object is ever behind text that isn't printed on it", "caption-clear": "captions stay clear of every object, label and limit",
   "even-fade": "joined parts (a label and its thread) fade together", "pop": "nothing appears, disappears or jumps in one frame", "blink": "nothing shows for only a moment",
   "full-screen": "places and scene changes always fill the whole frame, and every place is one from the catalogue", "subject-size": "every shot has one large main subject", "change": "something useful changes at least every 3 s, and new content arrives at least every 6.5 s",
-  "on-word": "each important action starts close to its own spoken word", "repeat": "compositions and scene changes don't repeat too soon or too often", "panels": "words sit in the place itself: no windows or panels, and few pages", "trend": "a path's shape matches its words, and is marked 'Not to scale'",
+  "on-word": "each important action starts close to its own spoken word", "repeat": "compositions don't repeat too soon or too often", "panels": "words sit in the place itself: no windows or panels, and few pages", "trend": "a path's shape matches its words, and is marked 'Not to scale'",
   "molecule": "molecules are correct and have no glow", "countable": "the edge always cuts into every crowd of cells", "joined": "a label's thread ends on its own object, which is already clear",
   "text-source": "every word drawn comes from that shot, its limits or the fixed labels", "onscreen": "the list of on-screen words is complete", "all-frames": "the checks looked at every frame",
   "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
   "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "in-frame": "the subject is never cut off by the frame",
-  "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
+  "transitions": "one transition grammar: one cell carries the next place in, or a crowd of cells covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
 const ACTS_ON = { number: ["value", -0.2, 0.5], signal: ["bind", -0.1, 0.8], wave: ["word", -0.1, 1] };
@@ -57,8 +57,7 @@ export class DrawChecks {
     const { visits, joins } = this.info, count = new Map();
     visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
-    joins.forEach((j, i) => { if (i && joins[i - 1].kind === j.kind && j.kind !== "whip") this.bad("repeat", "the same scene change twice in a row", Math.round(j.t0 * 60)); });
-    if (joins.length >= 8 && new Set(joins.map(j => j.kind)).size < 5) this.bad("repeat", "too few kinds of scene change", 0);
+    for (const j of joins) if (j.kind !== (j.hold ? "cells" : "cell-carries")) this.bad("transitions", `a ${j.kind} change: every change carries the next place in on one cell, or covers a change of limits with cells`, Math.round(j.t0 * 60));   // one transition grammar
   }
   frame(i, rec) {
     const { plan, wide } = this, W = plan.W, H = plan.H, by = k => rec.filter(r => r.k === k), bad = (id, msg) => this.bad(id, msg, i), t = i / 60; this.seen++; this.screen.frame(i, rec);

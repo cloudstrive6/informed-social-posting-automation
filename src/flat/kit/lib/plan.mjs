@@ -120,11 +120,12 @@ export function buildPlan(script, timing, shots) {
     const secs = !wide && def.shortSeconds ? def.shortSeconds : def.seconds, fore = m.s.props?.foreshadow === true, lo = fore ? 0.6 : i === 0 && metas[1]?.s.props?.foreshadow === true ? Math.min(1, secs[0]) : secs[0], hi = fore ? 1.2 : secs[1];
     if (len < lo - 1e-6 || len > hi + 1e-6) bad(`${m.where}: ${m.s.part} lasts ${len.toFixed(1)} s (allowed ${lo} to ${hi}${fore ? " for a foreshadow shot" : ""})`);
     if (fore) {                                            // quick shots of what's coming, inside the first scene, with no words
-      const said = Object.keys(m.s.props).filter(k => ["text", "list", "object", "value", "chartValue", "highlight", "medicine"].includes(def.props[k]?.type)), later = metas.some(x => x.si > 0 && x.s.part === m.s.part && x.s.props?.world === m.s.props.world && (m.s.props.subject === undefined || x.s.props?.subject === m.s.props.subject));
+      const said = Object.keys(m.s.props).filter(k => ["text", "list", "object", "value", "chartValue", "highlight", "medicine"].includes(def.props[k]?.type)), matches = metas.filter(x => x.si > 0 && x.s.part === m.s.part && x.s.props?.world === m.s.props.world && (m.s.props.subject === undefined || x.s.props?.subject === m.s.props.subject)), later = matches.length > 0, sameLimits = matches.some(x => limitKey(x.si) === limitKey(0));
       if (!def.foreshadow) bad(`${m.where}: ${m.s.part} can't foreshadow. Only these can: ${Object.keys(CAT.parts).filter(k => CAT.parts[k].foreshadow).join(", ")}`);
       else if (m.si !== 0 || i === 0) bad(`${m.where}: a foreshadow shot goes inside the first scene, after its first shot`);
       else if (said.length) bad(`${m.where}: a foreshadow shot shows only its world and subject. Leave out ${said.join(", ")}`);
       else if (!later) bad(`${m.where}: nothing later uses this. A foreshadow shot's part, world and subject must come back in a later scene`);
+      else if (!sameLimits) bad(`${m.where}: the later scene with this picture has other limits than scene 1, so a foreshadow would show it without them. Choose another picture`);
     }
     if (def.once && (used[m.s.part] = (used[m.s.part] || 0) + 1) > 1) bad(`${m.where}: ${m.s.part} can only be used once`);
     const run = m.s.part === "look" ? 3 : 2;               // 'look' changes its place or angle each time, so it may repeat more
@@ -159,11 +160,11 @@ export function buildPlan(script, timing, shots) {
   if (script.hook_text !== undefined) {
     const h = script.hook_text, raw = scenes[0].text.split(/\s+/), n = typeof h === "string" ? h.trim().split(/\s+/).length : 0;
     if (typeof h !== "string" || !h.trim() || n > 6) bad("script: hook_text must be 1 to 6 words");
-    else if (!findAll(raw, h).length || squash(h) !== squash(raw.slice(findAll(raw, h)[0].start, findAll(raw, h)[0].end).join(" "))) bad("script: hook_text must be words copied exactly, in order, from scene 1");
+    else if (!findAll(raw, h).length) bad("script: hook_text must be words copied exactly, in order, from scene 1");
     else if (!slot) bad(`${h0.where}: ${h0.s.part} can't show the script's hook_text. Use 'open' or 'look' for the h0 shot`);
     else if (h0.s.props?.[slot] === undefined) h0.s = { ...h0.s, props: { ...h0.s.props, [slot]: h } };
-    else if (squash(display(h0.s.props[slot])) !== squash(display(h))) bad(`${h0.where} ${slot}: the h0 shot's title must be the script's hook_text ("${h.slice(0, 40)}"), or left out`);
-  } else notes.push("the script has no hook_text, so the video has no hook text layer");
+    else if (squash(display(h0.s.props[slot])) !== squash(display(h))) bad(`${h0.where} ${slot}: the h0 shot's title must be the script's hook_text (${h.trim().split(/\s+/).length} words), or left out`);
+  } else { notes.push("the script has no hook_text, so the video has no hook text layer"); if (slot && h0.s.props?.[slot] !== undefined) bad(`${h0.where} ${slot}: the script has no hook_text, so the first shot has no title or text. Leave it out`); }
   { const p = h0.s.props || {}, hook = slot && typeof p[slot] === "string" ? p[slot] : null; if (hook && hook.trim().split(/\s+/).length > 6) bad(`${h0.where}: the hook title has ${hook.trim().split(/\s+/).length} words. Use at most 6 of scene 1's words`); }
   { const L = metas.at(-1); if (L.si !== scenes.length - 1 && L.s.part !== "advice") bad(`${L.where}: the last line needs its own shot, starting on its first word, so one large picture holds the whole line`); }
   if (metas[0].s.part === "urgent-help") bad(`${metas[0].where}: the first shot can't be urgent-help, because its sign must show before anything else`);
@@ -218,6 +219,7 @@ export function buildPlan(script, timing, shots) {
         const named = MEDS.filter(x => x.names.some(n => tokens(v).includes(n.toLowerCase())));
         if (!med || named.some(x => !own(x.forms, want))) { bad(`${at}: that medicine or form isn't in the fixed list`); return null; }
         for (const x of named) { const needs = x.forms[want].needs.map(w => w.toLowerCase()); if (needs.length && !needs.some(w => tokens(scene.text).includes(w))) bad(`${at}: the scene doesn't say this form`); }
+        if (p.source !== "script") { bad(`${at}: a medicine is only drawn when the spoken words name it, never from the limits`); return null; }
         form = want; return p;
       }
       if (spec.type === "list") {

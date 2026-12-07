@@ -22,7 +22,7 @@
     "The peak must start at least 2.3 s into the video. It must also be at least 5.1 s before the end of a Short, or 6.8 s before the end of a long video. The music lines up with it, so a video under about 21 s is too short.",
     "Each scene normally starts its own shot, at its first word. If a scene is too short for one, let the shot before it continue, but only if both have exactly the same limits and the same care. A short closing scene with care 'none' can also stay on the advice shot.",
     "The first shot can't be 'medicine' or 'chapter'. Its place must be the most striking one that truly fits the first line.",
-    "Hook, in the first 3 s: the first shot is one large subject people recognise straight away, and it moves within 0.5 s. If the script has 'hook_text' (1 to 6 words from scene 1), the kit shows it as the first shot's title, in full from frame 0, so use 'open' or 'look' first and leave its title out, or give exactly the same words. Without 'hook_text' there's no hook text layer, but a first title still has at most 6 words. Scene 1's first word gets a hit for the music.",
+    "Hook, in the first 3 s: the first shot is one large subject people recognise straight away, and it moves within 0.5 s. If the script has 'hook_text' (1 to 6 words from scene 1), the kit shows it as the first shot's title, in full from frame 0, so use 'open' or 'look' first and leave its title out, or give exactly the same words. Without 'hook_text' the first shot has no title or text at all. Scene 1's first word gets a hit for the music.",
     "Foreshadow: after the first shot, scene 1 may have up to 3 quick shots of 0.6 to 1.2 s each. Mark each with \"foreshadow\": true. Only parts with 'foreshadow' can do it. Each shows only its world and subject, with no words. A later shot must use the same part, world and subject. Never foreshadow a result, amount or claim. If you foreshadow, the first shot may be as short as 1 s.",
     "Times: each part's 'seconds' is its shortest and longest time on screen. In a Short (9:16), use 'shortSeconds' instead. Pace: in a Short, something useful changes at least every 2 s. In a long video, about every 3 s. The kit's camera does part of this, but drifting doesn't count. Each sentence's scene starts a new shot. Only a scene of 8 words or fewer may stay on the shot before, as can a short last line after the advice.",
     "Camera: each shot may set 'camera' to one of its part's moves ('cameraGuide' explains each one). If you leave it out, the kit chooses. Never the same move twice in a row. No move on more than 30% of the shots (at least 2 are always allowed). Never more than 3 'wide' or 3 'close' shots in a row. The first shot can't use 'static-locked', 'rack-focus' or 'handheld-drift'. Breathing scenes and lungs use only 'truck', 'pedestal', 'tilt-reveal' or 'static-locked'. There are no slow push-ins or slow zooms.",
@@ -450,12 +450,12 @@
   },
   "parts": {
     "open": {
-      "use": "The opening, or a big new question. The camera arrives in a full-screen place. Give 1 to 3 guesses only if the script says them.",
+      "use": "The opening, or a big new question. The camera arrives in a full-screen place. Give 1 to 3 guesses only if the script says them. As the first shot, its title is the script's hook_text, or nothing.",
       "never": "For guesses that aren't in the script, or to call a partly true guess wrong.",
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 5.5],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48, "optional": true}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 5.5],
       "foreshadow": false,
       "example": {"scene": "Where does food go first? The gut, the liver, or the stomach?", "props": {"world": "organ-space", "subject": "stomach", "title": "Where does food go first?", "highlight": "go first", "guesses": ["the gut", "the liver", "the stomach"]}}
@@ -477,9 +477,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 5],
-      "props": {"world": {"type": "world", "values": ["inside-gut", "inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["inside-gut", "inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 5],
-      "foreshadow": true,
+      "foreshadow": false,
       "example": {"scene": "The small bowel is several metres long, and folded up.", "props": {"world": "inside-gut", "text": "several metres long", "highlight": "several metres"}}
     },
     "follow": {
@@ -489,9 +489,9 @@
       "formats": ["9:16", "16:9"],
       "seconds": [2.4, 5.5],
       "sceneNeeds": ["blood", "bloodstream", "circulation"],
-      "props": {"world": {"type": "world", "values": ["inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 5.5],
-      "foreshadow": true,
+      "foreshadow": false,
       "example": {"scene": "Red cells make up a large part of your blood.", "props": {"world": "inside-vessel", "text": "a large part of your blood"}}
     },
     "reveal": {
@@ -500,9 +500,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.4, 5],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 5],
-      "foreshadow": true,
+      "foreshadow": false,
       "example": {"scene": "Muscle is made of long, thin fibres, packed side by side.", "props": {"world": "muscle-fibres", "text": "long, thin fibres", "highlight": "thin fibres"}}
     },
     "wave": {

@@ -58,6 +58,7 @@ export function build(kind, { lines = LINES, id = "kit-gallery", backdrop = "mix
   const use = lines.filter(l => kind === "long" || !l.wide); for (const l of FILL) if (pad && use.reduce((s, x) => s + x.text.length, 0) < 420) use.push(l);
   const script = { id, kind, scenes: use.map((l, i) => ({ id: `g${i + 1}`, text: l.text, care: l.care || "none", ...(l.limits ? { limits: l.limits } : {}) })) };
   const shots = use.flatMap((l, i) => l.shots.map(([from, part, props], n) => ({ id: `g${i + 1}${n ? "bcd"[n - 1] : ""}`, scene: `g${i + 1}`, at: from ? findAll(l.text.split(/\s+/), from)[0].start : 0, part, props })));
+  const t0 = shots[0]?.props, hook = t0 && (t0.title ?? t0.text); if (typeof hook === "string" && hook.split(/\s+/).length <= 6) script.hook_text = hook;   // the first title is the script's hook text
   const timing = fakeTiming(script, speed); return { script, timing, shots: { format: kind === "short" ? "9:16" : "16:9", backdrop, peak: findPeak(script, timing, shots), shots } };
 }
 /** a Short at the new voice's pace (about 210 words a minute, 20 to 30 s): a hook, two foreshadow shots, a re-hook, and the advice holding the last line */

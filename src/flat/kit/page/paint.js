@@ -40,18 +40,18 @@ P.pipe = (pts, w, base, dark, hi = 0.3, o = {}) => {
 const stops = (g, list) => { list.forEach((s, i) => (Array.isArray(s) ? g.addColorStop(s[0], s[1]) : g.addColorStop(i / (list.length - 1), s))); return g; };
 P.lin = (x0, y0, x1, y1, list) => stops(K.ctx.createLinearGradient(x0, y0, x1, y1), list);
 P.rad = (x, y, r0, r1, list) => stops(K.ctx.createRadialGradient(x, y, r0, x, y, r1), list);
-P.glow = (x, y, r, col, a) => {
+P.glow = (x, y, r, col, a) => { return;   /* the look card: flat shapes, no glow */
   const c = K.ctx; if (c.dry || a <= 0.003) return;
   c.save(); c.fillStyle = P.rad(x, y, 0, r, P.range(10, i => [i / 9, P.rgba(col, i === 9 ? 0 : +(a * (Math.exp(-4.6 * (i / 9) ** 2) - 0.01)).toFixed(4))])); c.fillRect(x - r, y - r, 2 * r, 2 * r); c.restore();
 };
 /** light along a horizon: wide and low, so it can't be taken for a sun or a moon */
 P.dawn = (x, y, col, a, rx = 1500, ry = 330) => { const c = K.ctx; c.save(); c.translate(x, y); c.scale(rx / 400, ry / 400); P.glow(0, 0, 400, col, a); c.restore(); };
 /** soft shafts of light from the upper left */
-P.shafts = (x, y, len, col, a, n = 4, seed = 1) => { const R = K.rng(seed), c = K.ctx; for (let i = 0; i < n; i++) { const w = 60 + 110 * R(), off = (i - n / 2) * 210 + 60 * R(), k = 0.5 + 0.15 * R(); c.save(); c.globalAlpha *= a * (0.5 + 0.5 * R()); c.beginPath(); c.moveTo(x + off, y); c.lineTo(x + off + w, y); c.lineTo(x + off + w * 2.2 + len * k, y + len); c.lineTo(x + off + len * k - w * 0.3, y + len); c.closePath(); c.fillStyle = P.lin(x, y, x + len * k, y + len, [P.rgba(col, 0.9), P.rgba(col, 0)]); c.fill(); c.restore(); } };
+P.shafts = (x, y, len, col, a, n = 4, seed = 1) => { return;   /* no light rays */ const R = K.rng(seed), c = K.ctx; for (let i = 0; i < n; i++) { const w = 60 + 110 * R(), off = (i - n / 2) * 210 + 60 * R(), k = 0.5 + 0.15 * R(); c.save(); c.globalAlpha *= a * (0.5 + 0.5 * R()); c.beginPath(); c.moveTo(x + off, y); c.lineTo(x + off + w, y); c.lineTo(x + off + w * 2.2 + len * k, y + len); c.lineTo(x + off + len * k - w * 0.3, y + len); c.closePath(); c.fillStyle = P.lin(x, y, x + len * k, y + len, [P.rgba(col, 0.9), P.rgba(col, 0)]); c.fill(); c.restore(); } };
 P.fill = (path, c, a = 1) => { path(); K.fill(c, a); };
 
 /** dots that gather towards the shaded side of a shape, like a soft dry brush. box: [x, y, w, h] */
-P.stip = (path, col, n, [x, y, w, h], o = {}) => {
+P.stip = (path, col, n, [x, y, w, h], o = {}) => { return;   /* no texture */
   const c = K.ctx; if (c.dry) return;
   const R = K.rng(o.seed || 7), dx = o.dx ?? 0.6, dy = o.dy ?? 0.8, s = o.size || 2.6;
   c.save(); if (path) { path(); c.clip(); } c.globalAlpha *= o.a ?? 0.3; c.fillStyle = col; c.beginPath();
@@ -75,7 +75,7 @@ P.still = (hw, hh, paint, o = {}) => {
   K.rec = null; K.useCanvas(g); K.W = c.width; K.H = c.height; K.still = true;   // words are never painted into a still layer
   try {
     g.scale(res, res); g.translate(hw, hh); g.lineJoin = "round"; paint(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
-    if (o.grain !== 0) { g.globalCompositeOperation = "source-atop"; g.fillStyle = g.createPattern(grain(), "repeat"); g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = "source-over"; }
+    if (false) {   /* no grain */ g.globalCompositeOperation = "source-atop"; g.fillStyle = g.createPattern(grain(), "repeat"); g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = "source-over"; }
   } finally { K.W = W; K.H = H; K.useCanvas(keep); K.rec = rec; K.still = inside; }
   if (!o.blur) return { c, hw, hh };
   const b = make(), f = b.getContext("2d", { willReadFrequently: true }); f.filter = `blur(${o.blur * res}px)`; f.drawImage(c, 0, 0); return { c: b, hw, hh };
