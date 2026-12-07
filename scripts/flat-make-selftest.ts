@@ -384,6 +384,13 @@ await caught("script", "voice names: \"On tirzepatide\" opening scene 1", named,
 for (const prep of ["on", "with", "to", "for", "in", "at", "onto"]) {
   await caught("script", `voice names: "${prep} tirzepatide" mid-script`, named, testShort, d => { d.scenes[2].text = `But how does carbon leave people ${prep} tirzepatide?`; }, /s3: a word like "on", "to" or "with" comes straight before a medicine name/);
 }
+await test("voice names: the writer prompt names the medicine in sentence 1 after its first 4 words, with no little word before a \"t\" name", () => {
+  const w = readFileSync(join(REPO, "agents/flat-writer.md"), "utf8");
+  assert.ok(w.includes("If the topic passed the name test, name the medicine in scene 1's first sentence, after its first 4 words."));
+  assert.ok(w.includes("Never put a medicine name in the first 4 words of scene 1"));
+  assert.ok(w.includes("Never put \"on\", \"onto\", \"to\", \"at\", \"in\", \"for\" or \"with\" straight before a medicine name that starts with a \"t\" sound"));
+  for (const example of w.match(/"[^"]*tirzepatide[^"]*"/gi) ?? []) assert.ok(!/(on|onto|to|at|in|for|with) tirzepatide/i.test(example), `the prompt's own example breaks the rule: ${example}`);
+});
 await test("voice names: a little word before a name without a \"t\" sound is fine", () => {
   const d = named(); d.medicines = ["tirzepatide", "Zepbound"]; d.scenes[2].text = "But how does carbon leave people on Zepbound?";
   assert.deepEqual(testShort(d), []);
@@ -447,7 +454,18 @@ await test("S5, N2: script.json carries hook_text for the kit, and leaves it out
   assert.deepEqual(Object.keys(words.scriptFile("S1-x", "short", draft())), ["id", "kind", "scenes"], "a myth-bust script has no hook text");
 });
 /** The real kit's plan builder: on main once the kit merges, or in the kit's worktree next to this one. */
-const realKit = [join(REPO, "src/flat/kit/lib/plan.mjs"), join(REPO, "..", "wt-worlds", "src/flat/kit/lib/plan.mjs")].find(f => existsSync(f));
+/**
+ * Inside the repo (once the kit merges), the kit's plan builder must be there and load, or the test fails. A sibling kit
+ * worktree is only used if it's there; without either, the test notes it and passes.
+ */
+const kitInRepo = existsSync(join(REPO, "src/flat/kit"));
+const realKit = kitInRepo ? join(REPO, "src/flat/kit/lib/plan.mjs") : [join(REPO, "..", "wt-worlds", "src/flat/kit/lib/plan.mjs")].find(f => existsSync(f));
+await test("real tools: the kit inside the repo has a plan builder that loads", async () => {
+  if (!kitInRepo) { console.log("note: the kit isn't inside the repo yet"); return; }
+  assert.ok(existsSync(realKit!), "src/flat/kit is here, so lib/plan.mjs must be too");
+  const kit = await import(pathToFileURL(realKit!).href);
+  assert.equal(typeof kit.buildPlan, "function", "lib/plan.mjs must export buildPlan");
+});
 await test("N2: the real kit accepts a myth-bust script.json, and refuses an empty hook_text", async () => {
   if (!realKit) { console.log("note: the real kit isn't here yet, so its script check wasn't run"); return; }
   const { buildPlan } = await import(pathToFileURL(realKit).href);
@@ -783,6 +801,27 @@ for (const [code, why] of [[2, "an input is missing or breaks the contract"], [5
     assert.deepEqual([w.counts.peak, w.counts.render, p.json<any>("peak-check.json").tried.map((x: any) => x.result)], [1, undefined, ["stopped"]]);
   });
 }
+/** The mixer's flags, read from its source: main()'s add_argument calls, in a for-loop or one per line, and MOODS. */
+function mixerFlagsFrom(src: string) {
+  const start = src.indexOf("def main():"), end = src.indexOf("a = ap.parse_args()", start), main = start >= 0 && end > start ? src.slice(start, end) : "";
+  const loops = [...main.matchAll(/for name in \(([^)]*)\):\s*\n\s*ap\.add_argument\(f"--\{name\}"(, required=True)?/g)];
+  const names = (m: RegExpMatchArray) => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1]);
+  const flags = [...new Set([...loops.flatMap(names), ...[...main.matchAll(/ap\.add_argument\("--([a-z-]+)"/g)].map(m => m[1])])];
+  // required flags from either form: the for-loop, or one add_argument line with required=True
+  const required = [...new Set([...loops.filter(m => m[2]).flatMap(names), ...[...main.matchAll(/ap\.add_argument\("--([a-z-]+)"[^\n]*required=True/g)].map(m => m[1])])];
+  const moods = [...(/^MOODS = \(([^)]*)\)/m.exec(src)?.[1] ?? "").matchAll(/"([a-z-]+)"/g)].map(m => m[1]);
+  return { flags, required, moods, parsed: main !== "" };
+}
+await test("N1: the mixer's flags are read from either form of add_argument", () => {
+  const loop = 'MOODS = ("curious", "careful")\ndef main():\n    for name in ("narration", "timing"):\n        ap.add_argument(f"--{name}", required=True)\n    ap.add_argument("--peak-check", action="store_true")\n    a = ap.parse_args()\n';
+  const lines = 'MOODS = ("curious", "careful")\ndef main():\n    ap.add_argument("--narration", required=True)\n    ap.add_argument("--timing", type=str, required=True)\n    ap.add_argument("--peak-check", action="store_true")\n    ap.add_argument("--script")\n    a = ap.parse_args()\n';
+  for (const src of [loop, lines]) {
+    const r = mixerFlagsFrom(src);
+    assert.deepEqual([r.required.sort(), r.moods, r.parsed], [["narration", "timing"], ["curious", "careful"], true]);
+  }
+  assert.deepEqual(mixerFlagsFrom(lines).flags.sort(), ["narration", "peak-check", "script", "timing"]);
+  assert.equal(mixerFlagsFrom("print('no main here')").parsed, false);
+});
 await test("N1: the peak check is called with the mixer's real flags, the same inputs as the mix, and the fake refuses missing ones", async () => {
   const w = world(), { p } = newPiece(w), args = tools.peakCheckArgs(p, settings.MOOD), mixArgs = tools.mixArgs(p, settings.MOOD);
   const at = (a: string[], f: string) => a[a.indexOf(`--${f}`) + 1];
@@ -790,15 +829,16 @@ await test("N1: the peak check is called with the mixer's real flags, the same i
   for (const f of ["narration", "timing", "script", "kind", "mood"]) assert.equal(at(args, f), at(mixArgs, f), `--${f} is the same as the mix's`);
   // the old call, without --script, --kind and --mood, and other broken ones, are refused like argparse refuses them
   for (const bad of [["python/flat_mix.py", "--peak-check", "--narration", "n", "--timing", "t", "--hits", "h", "--hits-file", "x"], ["python/flat_mix.py", "--peak-check", "--timing", "t", "--hits", "h"],
+    args.filter((x, i) => x !== "--script" && args[i - 1] !== "--script"),
     ["python/flat_mix.py", "--peak-check", "--narration", "n", "--timing", "t"], [...args, "--peak-time", "3"], args.map((x, i) => (args[i - 1] === "--mood" ? "happy" : x))]) assert.notEqual(mixerArgsProblem(bad, true), "", bad.join(" "));
   // the real mixer, wherever it is: on main once the music merges, or in the music worktree next to this one
-  const real = [join(REPO, "python/flat_mix.py"), join(REPO, "..", "wt-music", "python/flat_mix.py")].find(f => existsSync(f) && readFileSync(f, "utf8").includes("--peak-check"));
+  // inside the repo, the mixer must have --peak-check and a main() that parses. Only a sibling worktree is optional.
+  const inRepo = join(REPO, "python/flat_mix.py"), sibling = join(REPO, "..", "wt-music", "python/flat_mix.py");
+  if (existsSync(inRepo)) assert.ok(readFileSync(inRepo, "utf8").includes("--peak-check"), "python/flat_mix.py is in the repo, so it must have --peak-check");
+  const real = existsSync(inRepo) ? inRepo : existsSync(sibling) && readFileSync(sibling, "utf8").includes("--peak-check") ? sibling : undefined;
   if (!real) { console.log("note: the real mixer with --peak-check isn't here yet, so its flags weren't compared"); return; }
-  const src = readFileSync(real, "utf8"), main = src.slice(src.indexOf("def main():"), src.indexOf("a = ap.parse_args()"));
-  const loops = [...main.matchAll(/for name in \(([^)]*)\):\s*\n\s*ap\.add_argument\(f"--\{name\}"(, required=True)?/g)];
-  const flags = [...new Set([...loops.flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1])), ...[...main.matchAll(/ap\.add_argument\("--([a-z-]+)"/g)].map(m => m[1])])];
-  const required = loops.filter(m => m[2]).flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1]));
-  const moods = [...(/^MOODS = \(([^)]*)\)/m.exec(src)?.[1] ?? "").matchAll(/"([a-z-]+)"/g)].map(m => m[1]);
+  const src = readFileSync(real, "utf8"), { flags, required, moods, parsed } = mixerFlagsFrom(src);
+  assert.ok(parsed && flags.length >= 5 && flags.includes("peak-check"), "the mixer's main() must parse");
   assert.deepEqual([flags.sort(), required.sort(), moods], [[...tools.MIXER.flags].sort(), [...tools.MIXER.required].sort(), [...tools.MIXER.moods]], "tools.MIXER must match the real mixer");
   for (const code of [0, 2, 3, 4, 5]) assert.match(src, new RegExp(`^  ${code}  `, "m"), `the mixer still documents exit ${code}`);
   assert.deepEqual(tools.PEAK_EXITS.move, [3, 4]);

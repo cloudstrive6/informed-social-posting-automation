@@ -465,7 +465,8 @@ export function mixerArgsProblem(args: string[], peakCheck: boolean): string {
   if (MIXER.required.some(f => !has(f))) return "the following arguments are required";
   if (has("kind") && !["short", "long"].includes(value("kind"))) return "invalid choice for --kind";
   if (has("mood") && !(MIXER.moods as readonly string[]).includes(value("mood"))) return "invalid choice for --mood";
-  if (peakCheck) return has("hits") === has("peak-time") ? "the peak check needs --hits or --peak-time, not both" : "";
+  // read_inputs needs script.json. The producer always passes it, so the fake refuses a peak check without it.
+  if (peakCheck) return has("hits") === has("peak-time") ? "the peak check needs --hits or --peak-time, not both" : has("script") ? "" : "the peak check needs script.json";
   return ["hits", "out", "report", "kind", "mood"].every(has) && !has("peak-time") ? "" : "the mix needs --hits, --out, --report, --kind and --mood";
 }
 
