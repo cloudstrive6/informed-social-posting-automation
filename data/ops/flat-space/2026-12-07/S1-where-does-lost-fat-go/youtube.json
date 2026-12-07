@@ -1,6 +1,9 @@
 {
-  "claim": "898f799f-4a09-4fbc-905a-95ee3a1d8f2e",
   "at": "2026-12-07T21:36:29.627Z",
-  "status": "sending",
-  "slot": "2026-12-08T01:00:00.000Z"
+  "claim": "898f799f-4a09-4fbc-905a-95ee3a1d8f2e",
+  "status": "scheduled",
+  "slot": "2026-12-08T01:00:00.000Z",
+  "remote_id": "ZX0m3WaYmQk",
+  "url": "https://youtube.com/shorts/ZX0m3WaYmQk",
+  "published_at": "2026-12-08T01:00:00.000Z"
 }
