@@ -8,6 +8,8 @@ import { http, httpJson, sleep } from "../lib/http.js";
 const V = () => env("META_GRAPH_VERSION") ?? "v23.0";
 /** flat-space Reels only: the Graph version whose official page lists is_ai_generated for Facebook Reels. */
 const REEL_V = "v27.0";
+/** flat-space Instagram calls: fixed here, like REEL_V, so META_GRAPH_VERSION can't change what is sent or read. */
+const IG_V = "v23.0";
 const G = (path: string, version = V()) => `https://graph.facebook.com/${version}/${path}`;
 const token = () => env("META_PAGE_ACCESS_TOKEN", true)!;
 const igUser = () => env("META_IG_USER_ID", true)!;
@@ -18,10 +20,10 @@ async function post(path: string, params: Record<string, string>, opts: { once?:
   return httpJson<any>(G(path, opts.version), { method: "POST", ...(opts.once ? { retries: 0 } : {}), body: new URLSearchParams({ ...params, access_token: token() }) });
 }
 
-async function waitContainer(id: string, minutes = 15) {
+async function waitContainer(id: string, minutes = 15, version = V()) {
   const until = Date.now() + minutes * 60_000;
   while (Date.now() < until) {
-    const j = await httpJson<any>(G(`${id}?fields=status_code,status&access_token=${token()}`));
+    const j = await httpJson<any>(G(`${id}?fields=status_code,status&access_token=${token()}`, version));
     if (j.status_code === "FINISHED") return;
     if (j.status_code === "ERROR" || j.status_code === "EXPIRED") throw new Error(`IG container ${id} ${j.status_code}: ${j.status}`);
     await sleep(10_000);
@@ -29,9 +31,9 @@ async function waitContainer(id: string, minutes = 15) {
   throw new Error(`IG container ${id} not ready after ${minutes} min`);
 }
 
-async function igPublish(creationId: string, once = false) {
-  const { id } = await post(`${igUser()}/media_publish`, { creation_id: creationId }, { once });
-  const p = await httpJson<any>(G(`${id}?fields=permalink&access_token=${token()}`)).catch(() => ({}));
+async function igPublish(creationId: string, once = false, version = V()) {
+  const { id } = await post(`${igUser()}/media_publish`, { creation_id: creationId }, { once, version });
+  const p = await httpJson<any>(G(`${id}?fields=permalink&access_token=${token()}`, version)).catch(() => ({}));
   return { id: id as string, url: p.permalink as string | undefined };
 }
 
@@ -72,15 +74,15 @@ export async function instagramReel(file: string, caption: string, publicUrl?: s
 
 /** flat-space: Instagram fetches the checked video and cover from their public URLs. One try, and never a direct upload (it changes the file). */
 export async function instagramReelOnce(settings: Record<string, string>, videoUrl: string, coverUrl?: string) {
-  const c = await post(`${igUser()}/media`, { ...settings, video_url: videoUrl, ...(coverUrl ? { cover_url: coverUrl } : {}) }, { once: true });
+  const c = await post(`${igUser()}/media`, { ...settings, video_url: videoUrl, ...(coverUrl ? { cover_url: coverUrl } : {}) }, { once: true, version: IG_V });
   if (!c.id) throw new Error("Instagram returned no container id");
-  await waitContainer(c.id);
-  return igPublish(c.id, true);
+  await waitContainer(c.id, 15, IG_V);
+  return igPublish(c.id, true, IG_V);
 }
 
 /** Does Instagram say this post has the AI label? Throws if it can't be read. */
 export async function instagramAiLabel(mediaId: string): Promise<boolean> {
-  return (await httpJson<any>(G(`${mediaId}?fields=is_ai_generated&access_token=${token()}`))).is_ai_generated === true;
+  return (await httpJson<any>(G(`${mediaId}?fields=is_ai_generated&access_token=${token()}`, IG_V))).is_ai_generated === true;
 }
 
 /** Instagram carousel. The IG API only accepts public image URLs (we host them on the repo's `media` branch). */

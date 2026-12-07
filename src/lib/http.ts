@@ -15,7 +15,7 @@ export async function http(url: string, init: RequestInit & { retries?: number; 
       });
       if ((res.status === 429 || res.status >= 500) && attempt < retries) {
         const wait = Number(res.headers.get("retry-after")) * 1000 || 2000 * 2 ** attempt;
-        log.warn(`HTTP ${res.status} ${url.slice(0, 90)} — retrying in ${wait}ms`);
+        log.warn(`HTTP ${res.status} ${url.split("?")[0].slice(0, 90)} — retrying in ${wait}ms`); // the query can hold a key
         await sleep(wait);
         continue;
       }

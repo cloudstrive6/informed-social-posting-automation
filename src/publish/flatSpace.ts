@@ -393,7 +393,8 @@ async function recheckLabel(item: ContentItem) {
   const ig = item.posts.find(x => x.platform === "instagram");
   if (ig && !ig.label) {
     const age = flatDeps.now() - Date.parse(ig.published_at ?? ""), key = `label-try:${refOf(item)}`;
-    if (age > 24 * 60 * MIN || (age > 15 * MIN && within(key, 15 * MIN))) return;
+    // a missing or unreadable time counts as too old, so this can't go on for ever
+    if (!(age <= 24 * 60 * MIN) || (age > 15 * MIN && within(key, 15 * MIN))) return;
     if (age > 15 * MIN) mark(key);
   }
   await checkLabel(item);
@@ -444,7 +445,7 @@ export const isPrivate = (i: Ref) => madePrivate.has(refOf(i)) || !!readRecord(i
  * records, so nothing wrong with the queue can stop it. The second time, after the queue is read, it also looks in the
  * items, in case a record is damaged, and tells the owner about pulls that have no video to make private.
  */
-export async function privatePulled(items?: ContentItem[]) {
+export async function privatePulled(items?: ContentItem[], now = false) {
   if (!items) madePrivate.clear(); // a new cycle
   for (const ref of savedRefs().filter(isPulled)) {
     const name = refOf(ref);
@@ -452,7 +453,7 @@ export async function privatePulled(items?: ContentItem[]) {
       if (isPrivate(ref)) continue;
       const posts = (items ?? []).filter(i => refOf(i) === name).flatMap(i => i.posts).filter(p => p.platform === "youtube");
       const yt: Partial<PostTarget> = { ...(posts.find(p => p.remote_id) ?? posts[0]), ...readRecord(ref, "youtube") };
-      if (yt.remote_id) await privateVideo(ref, yt);
+      if (yt.remote_id) await privateVideo(ref, yt, now);
       else if (items && flatDeps.now() - pulledAt(ref) < 30 * 24 * 60 * MIN) {
         if (yt.status && OUT.includes(yt.status)) await alertOwner(`noid:${name}`, `${name} is pulled, but its YouTube video has no id in our records. If it's in YouTube Studio, please make it private.${alsoOut(ref)}`);
         else await alertOwner(`pulled:${name}`, `${name} is pulled. There's no record of a YouTube upload.${alsoOut(ref)}`, Infinity, "🛑");
@@ -469,10 +470,14 @@ function alsoOut(ref: Ref): string {
   return out.length ? ` Already out, or may be out: ${out.join(", ")}. Please remove those by hand.` : "";
 }
 
-async function privateVideo(ref: Ref, yt: Partial<PostTarget>) {
+/** now: the owner's manual command (youtube-unschedule), which never waits for the publisher's last try. */
+async function privateVideo(ref: Ref, yt: Partial<PostTarget>, now = false) {
   const name = refOf(ref), id = yt.remote_id!, age = flatDeps.now() - pulledAt(ref);
-  // every minute at first, then every 15 minutes, so a long outage can't use up YouTube's daily quota
-  if (within(`try-private:${name}`, within(`gone:${name}`, 30 * MIN) ? 5 * MIN : age > 15 * MIN ? 15 * MIN : MIN / 2)) return; // half a minute: once each cycle
+  // Every cycle while the slot is within an hour (before or after), and in the first 15 minutes. Otherwise every 15
+  // minutes, so a long outage can't use up YouTube's daily quota. Half a minute means once each cycle.
+  const nearSlot = Math.abs(Date.parse(yt.slot ?? "") - flatDeps.now()) <= 60 * MIN;
+  const wait = within(`gone:${name}`, 30 * MIN) ? 5 * MIN : nearSlot || age <= 15 * MIN ? MIN / 2 : 15 * MIN;
+  if (!now && within(`try-private:${name}`, wait)) return;
   mark(`try-private:${name}`);
   let gone = false;
   try {

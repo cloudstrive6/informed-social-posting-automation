@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -17,8 +17,20 @@ import type { ContentItem, PostTarget } from "../src/lib/items.js";
 // ---------- a safe place: temporary folders, fake keys, no network ----------
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** Delete a test folder. Git makes its object files read-only, and Windows can refuse for a moment, so it tries for a while. */
+function removeTree(dir: string) {
+  for (const f of readdirSync(dir, { recursive: true }) as string[]) if (f.includes("objects")) try { chmodSync(join(dir, f), 0o700); } catch { /* gone */ }
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+}
 const TSX = import.meta.resolve("tsx");
-const base = mkdtempSync(join(tmpdir(), "informed-flat-"));
+const MARK = ".flat-release-selftest", TEMP_ROOT = tmpdir();
+// Windows can refuse to delete a folder for a while (a virus scan, a git process ending): a later run finishes the job.
+// Only folders this test marked, and only ones over 2 hours old, so a run still going is never touched.
+for (const d of readdirSync(TEMP_ROOT).filter(d => d.startsWith("informed-flat-"))) {
+  try { if (existsSync(join(TEMP_ROOT, d, MARK)) && Date.now() - statSync(join(TEMP_ROOT, d, MARK)).mtimeMs > 2 * 3600_000) removeTree(join(TEMP_ROOT, d)); } catch { /* next time */ }
+}
+const base = mkdtempSync(join(TEMP_ROOT, "informed-flat-"));
+writeFileSync(join(base, MARK), "made by scripts/flat-release-selftest.ts\n");
 const bare = join(base, "main.git"), seed = join(base, "seed"), work = join(base, "work"), home = join(base, "home"), shim = join(base, "shim");
 for (const d of [seed, home, shim]) mkdirSync(d);
 writeFileSync(join(home, "gitconfig"), "[user]\n\tname = test\n\temail = test@example.invalid\n");
@@ -1665,6 +1677,89 @@ try {
     }
   });
 
+  // ==================== 13. re-review 2 ====================
+
+  await test("unschedule right after the publisher's failed try still makes it private (no waiting)", async () => {
+    const i = await bookedShort();
+    editMain({ [pullFile(i)]: { at: new Date(Date.now() - 20 * 60_000).toISOString(), by: "owner" } }); pull();
+    clock = Date.now();
+    fault = r => (r.method === "PUT" && /part=status/.test(r.url) ? down() : undefined);
+    await cycle();
+    assert.equal(alerts(/could NOT be made private/), 1, "control: the publisher's try failed");
+    fault = () => undefined;
+    const r = cli("youtube-unschedule", `${DAY}/${i.id}`);
+    assert.equal(r.requests.filter(q => /^PUT .*"privacyStatus":"private"/.test(q)).length, 1, r.text.slice(-300));
+    assert.equal(r.code, 0, r.text.slice(-300));
+  });
+  await test("pulled 20 minutes before the slot, YouTube failing for 16 minutes: private before the slot", async () => {
+    const i = await bookedShort();
+    const slot = Date.parse(i.posts[0].slot);
+    clock = slot - 20 * 60_000;
+    await pullItem(i, "owner"); pull();
+    let fails = true;
+    fault = r => (fails && r.method === "PUT" && /part=status/.test(r.url) ? down() : undefined);
+    for (; clock < slot - 4 * 60_000; clock += 60_000) await cycle();
+    fails = false;
+    for (; clock < slot; clock += 60_000) await cycle();
+    assertUnbooked("still booked at the slot");
+  });
+  await test("far from the slot, a failing private call is tried every 15 minutes, not every minute", async () => {
+    const i = await bookedShort();
+    clock = Date.parse(i.posts[0].slot) - 4 * HOUR;
+    editMain({ [pullFile(i)]: { at: new Date(clock - 20 * 60_000).toISOString(), by: "owner" } }); // pulled 20 minutes ago
+    // a refusal isn't retried inside one call, so each try is exactly one request
+    fault = r => (r.method === "PUT" && /part=status/.test(r.url) ? new Response("no", { status: 403 }) : undefined);
+    for (let n = 0; n < 60; n++) { await cycle(); clock += 60_000; }
+    assert.equal(privateCalls(), 4, "once every 15 minutes");
+  });
+  await test("a typo in the unschedule ref saves no pull", async () => {
+    const i = make("short"); start([i]);
+    for (const ghost of [`${addDays(DAY, 1)}/${i.id}`, `${DAY}/S1-no-such-item`]) {
+      const r = cli("youtube-unschedule", ghost);
+      assert.notEqual(r.code, 0);
+      assert.match(r.text, /File not found/);
+      assert.deepEqual([onMain(`data/ops/flat-space/${ghost}/pulled.json`), existsSync(join(work, `data/ops/flat-space/${ghost}`)), r.requests], [undefined, false, []], ghost);
+    }
+  });
+  await test("Instagram posted over 15 minutes ago, its last read was just now, and it now reads false: TikTok isn't claimed", async () => {
+    const i = stoppedAfterInstagram({ published_at: at(-0.4) });
+    pull(); // this run knows Instagram is out
+    write(join(work, "data", "ops", "flat-alerts.json"), text({ [`label-try:${DAY}/${i.id}`]: new Date(clock).toISOString() }));
+    label = false;
+    await publishDue(); // no pull: the alerts file stays
+    assert.equal(reads(), 4, "read just before the claim, not in the background");
+    const created = calls(/^(POST|PUT) .*(postforme|pfm\.test|video_reels|rupload)/).length; // the account lookup before it only reads
+    assert.deepEqual([created, record(i, "tiktok")?.status, record(i, "tiktok")?.claim, record(i, "instagram").label, statuses(i).tiktok], [0, "held", "none", "missing", "held"]);
+  });
+  await test("Instagram uses its own fixed Graph version, whatever META_GRAPH_VERSION says", async () => {
+    process.env.META_GRAPH_VERSION = "v99.0";
+    try {
+      const i = make("short", { slot: at(0) }); start([i]);
+      await cycle();
+      const graph = calls(/graph\.facebook\.com/).map(r => `${r.method} ${r.url.split("?")[0]}`);
+      assert.ok(graph.length >= 5 && graph.every(u => /\/v(23|27)\.0\//.test(u)), graph.join("\n"));
+      assert.ok(calls(/is_ai_generated/).every(r => /\/v23\.0\//.test(r.url)), "the label is read with the version it was posted with");
+    } finally { delete process.env.META_GRAPH_VERSION; }
+  });
+  await test("a retry log line never shows a key from the address", async () => {
+    const { http } = await import("../src/lib/http.js");
+    const said: string[] = [], warn = console.warn;
+    console.warn = (...a: unknown[]) => { said.push(a.join(" ")); };
+    fault = r => (/retry-check/.test(r.url) ? new Response("busy", { status: 503 }) : undefined);
+    try { await http("https://graph.facebook.com/v23.0/retry-check?fields=x&access_token=SECRET-KEY-123", { retries: 1 }); }
+    finally { console.warn = warn; }
+    assert.ok(said.some(s => /HTTP 503/.test(s)), "control: the retry was logged");
+    assert.ok(said.every(s => !/SECRET|access_token/.test(s)), said.join("\n"));
+  });
+  await test("with no time for Instagram's post, its label isn't read again for ever", async () => {
+    const i = make("short", { slot: at(-0.5), posts: ["instagram:reel"] }); start([i]);
+    const result = { status: "published", remote_id: "IG1" };
+    editMain({ [recordFile(i, "instagram")]: { claim: "x", at: at(0), slot: i.posts[0].slot, ...result }, [itemFile(i)]: { ...i, posts: [{ ...i.posts[0], ...result }] } });
+    fault = unreadable;
+    for (let n = 0; n < 5; n++) { await cycle(); clock += 20 * 60_000; }
+    assert.equal(reads(), 0);
+  });
+
   // a pull pass never touches an item that's fine
   await test("enforcing a pull on an item that isn't pulled does nothing to its video", async () => {
     const i = make("short", { posts: ["youtube:short"] }); start([i]);
@@ -1678,8 +1773,6 @@ try {
   console.log(`flat-release-selftest: ${only ? `only "${only}":` : "all"} ${passed.length} tests passed (${faults.length} planted record and text faults, ${steps.length + 1} errors after the claim, all requests faked)`);
 } finally {
   process.chdir(REPO);
-  try {
-    for (const f of readdirSync(base, { recursive: true }) as string[]) if (f.includes("objects")) chmodSync(join(base, f), 0o700); // git makes these read-only
-    rmSync(base, { recursive: true, force: true, maxRetries: 5 });
-  } catch (e) { console.error(`couldn't delete ${base}: ${(e as Error).message}`); }
+  try { removeTree(base); }
+  catch (e) { console.error(`couldn't delete ${base} yet, so a later run will: ${(e as Error).message.split("\n")[0]}`); }
 }

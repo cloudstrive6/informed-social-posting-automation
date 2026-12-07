@@ -217,12 +217,13 @@ const commands: Record<string, () => Promise<unknown>> = {
     const { parseObject, readRecord } = await import("./lib/flat.js");
     const ref = { date: d, id }, flat = loadItems([d], []).filter(i => i.id === id && isFlat(i));
     const file = itemPath(d, id), there = existsSync(file) ? parseObject(readFileSync(file, "utf8")) : undefined;
-    // a file that's missing or can't be read might be flat-space
-    if (validRef(ref) && (!there || isFlat(there) || flat.length || hasRecords(ref))) {
+    // a file that can't be read might be flat-space, and so might a missing one with saved records. A ref with neither
+    // (a typo) saves no pull: it fails below with "File not found".
+    if (validRef(ref) && ((existsSync(file) && (!there || isFlat(there) || flat.length > 0)) || hasRecords(ref))) {
       const { holdPosts, isPrivate, privatePulled, pullItem } = await import("./publish/flatSpace.js");
       const saved = await pullItem(ref, "command");
       for (const i of flat) await holdPosts(i);
-      await privatePulled(flat);
+      await privatePulled(flat, true); // now: never wait for the publisher's last try
       const sent = !flat.length || !!readRecord(ref, "youtube") || flat.some(i => i.posts.some(p => p.platform === "youtube" && p.remote_id));
       if (!saved || (sent && !isPrivate(ref))) throw new Error(`${refOf(ref)} isn't fully pulled yet: ${saved ? "its YouTube video isn't confirmed private, so check YouTube Studio" : "the pull isn't on main"}. The publisher keeps trying.`);
       log.info(`${refOf(ref)} is pulled`);
