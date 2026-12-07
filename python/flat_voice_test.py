@@ -1063,6 +1063,10 @@ class Times(Quiet):
         y = np.concatenate([quiet(.15), buzz(.6), quiet(.205), buzz(.6), quiet(.3)])
         out = timing.chunk_times(c, [(" Body", .15, .45), (" fat", .45, .705), (" is", .705, 1.0), (" stored.", 1.0, 1.555)], y, 0.0, len(y) / SR)[0]
         self.assertAlmostEqual(out[2][0], .955, delta=.01)
+        # A smoke take read as one scene: Whisper ends "stored" 0.135 s before the real pause (a D's closure and a soft F)
+        # and starts "fuel." there. The pause is right, and the word starts after it
+        out = timing.correct(["is", "stored", "fuel."], [(7.6, 7.82, 1), (7.82, 8.14, 1), (8.14, 8.56, 1)], [(7.91, 7.965), (8.275, 8.35)], 7.6, 8.63)
+        self.assertAlmostEqual(out[2][0], 8.35)
         # A pause inside a word still stops it: there Whisper gives 0.18 s of the word's sound to the word before
         with self.assertRaisesRegex(timing.TimingProblem, "moved"):
             timing.correct(["the", "treatment", "helps"], [(0, .28, 1), (.28, 1.06, 1), (1.06, 1.5, 1)], [(.46, .56)], 0, 1.5)
