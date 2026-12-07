@@ -919,15 +919,18 @@ class Times(Quiet):
         s_db = sound.level(sound.band(ess, 2500, 8000))[int(.8 / sound.HOP):int(.85 / sound.HOP)].min() - sound.loudest(ess)
         self.assertTrue(-12 < s_db < -5, s_db)                             # as loud as the real S sounds
         self.assertFalse(covered(ess, .8, .85))
-        short = np.concatenate([quiet(.15), buzz(.385), quiet(.15), breath, quiet(.095), buzz(1.15), quiet(.3)])
-        self.assertFalse(covered(short, .7, .9))
+        short = np.concatenate([quiet(.15), buzz(.385), quiet(.05), breath, quiet(.095), buzz(1.15), quiet(.3)])
+        self.assertFalse(covered(short, .6, .8))                            # 50 ms of quiet isn't a pause
+        rapid = np.concatenate([quiet(.15), buzz(.385), quiet(.15), breath, quiet(.095), buzz(1.15), quiet(.3)])
+        self.assertTrue(covered(rapid, .7, .9))                             # 0.15 s is: rapid speech breathes in pauses that short
         tail = np.concatenate([quiet(.15), buzz(.6), quiet(.03), breath[:int(.06 * SR)], quiet(.4)])
         self.assertFalse(covered(tail, .79, .83))                           # the soft end of a word before a pause
         self.assertFalse(any(timing.join_breaths(sound.silences(tail), tail, sound.loudest(tail), lead=.4)[1]))
-        # A take that starts with a click, 30 ms of quiet and then its first word: the narration's lead-in (0.12 s) is no
-        # pause, so the click stays the chunk's first sound, as the scene check sees it. Found on three real takes.
+        # A take that starts with a click 24 dB under the speech, 30 ms of quiet and then its first word, found on three
+        # real takes: a click that loud, with no real pause after it, stays the chunk's first sound, as the scene check
+        # sees it, even though the narration's lead-in (0.12 s) is a pause a breath could follow
         click = np.concatenate([quiet(.12), breath[:int(.01 * SR)], quiet(.03), buzz(1.0), quiet(.3)])
-        self.assertLess(timing.pause_at(click, 0.0, sound.loudest(click)), timing.BREATH_PAUSE)
+        self.assertGreaterEqual(timing.pause_at(click, 0.0, sound.loudest(click)), timing.BREATH_PAUSE)
         self.assertAlmostEqual(timing.pause_at(y, cut[1], sound.loudest(y)), .245, delta=.01)
         c1 = text.chunks(["Body fat is stored fuel."])[0]
         got, _ = timing.chunk_times(c1, [(" Body", .12, .4), (" fat", .4, .6), (" is", .6, .75), (" stored", .75, .95), (" fuel.", .95, 1.16)], click, 0.0, len(click) / SR)
@@ -983,8 +986,90 @@ class Times(Quiet):
             {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
             for k, (sc, ws) in enumerate(zip(script["scenes"], (first, second)))]}
         self.assertEqual(timing.check(script, times, len(soft), soft), [])
-        # but a short word with a short gap after it, or sound at the very start of a take, is never dropped
-        self.assertAlmostEqual(timing.speech_edges(np.concatenate([quiet(.12), click, quiet(.03), buzz(1.0)]), top)[0], .12, delta=.006)
+        # A soft click (no voice, more than 27 dB under the speech) 30 ms before a take's first word isn't its first sound,
+        # but a short voiced word with a short gap after it is never dropped
+        self.assertAlmostEqual(timing.speech_edges(np.concatenate([quiet(.12), click, quiet(.03), buzz(1.0)]), top)[0], .17, delta=.006)
+        self.assertAlmostEqual(timing.speech_edges(np.concatenate([quiet(.12), buzz(.04), quiet(.03), buzz(1.0)]), top)[0], .12, delta=.006)
+
+    @staticmethod
+    def noise(seconds, db_under, seed, lo=300, hi=3000):
+        """Unvoiced, hiss-free noise (a breath) at `db_under` dB under a buzz's loud speech."""
+        top = np.percentile(sound.level(sound.band(buzz(.6), 100, 7000)), 95)
+        n = sound.band(np.random.default_rng(seed).standard_normal(int(seconds * SR)), lo, hi)
+        return n * 10 ** ((top - db_under) / 20) / np.sqrt(np.mean(n ** 2))
+
+    @staticmethod
+    def scenes_check(texts, chunks, heard, y):
+        """Word times for each chunk, cut as a job cuts them, and the scene check's verdict."""
+        y = np.concatenate([y, quiet(-len(y) % (3 * sound.FRAME) / SR)])
+        cut = voice.snap_cuts(timing.chunk_cuts(chunks, heard, len(y) / SR), y)
+        ws = [timing.chunk_times(c, heard, y, a, b)[0] for c, a, b in zip(chunks, cut, cut[1:])]
+        script = {"scenes": [{"id": f"s{k + 1}", "text": t} for k, t in enumerate(texts)]}
+        times = {"fps": 60, "duration": len(y) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": w[0][0], "end": w[-1][1], "words": [{"w": x, "start": a, "end": b} for x, (a, b) in zip(t.split(), w)]}
+            for k, (t, w) in enumerate(zip(texts, ws))]}
+        return ws, timing.check(script, times, len(y), y)
+
+    def test_rapid_speech_breathes_in_short_pauses(self):
+        """Three real takes in the approved rapid style, one scene per sentence, failed "a pause moved a word too far":
+        their breaths came after pauses of 0.14 to 0.19 s, under the old 0.2 s breath rule. From course5: "how." ends,
+        0.165 s of quiet, a breath 22 dB under the speech for 0.175 s, a soft tail 31 dB under, 0.08 s of quiet, then
+        "Body" (Whisper starts it 30 ms early). The quiet after the breath was given to "Body fat", 0.21 s from Whisper."""
+        WORDS.update("here's how body fat is stored".split())
+        texts = ["Here's how.", "Body fat is stored."]
+        chunks = text.chunks(texts)
+        y = np.concatenate([quiet(.15), buzz(.5), quiet(.165), self.noise(.175, 22, 7), self.noise(.05, 31, 8), quiet(.08), buzz(.9), quiet(.3)])
+        body = .15 + .5 + .165 + .175 + .05 + .08                           # 1.12 s
+        heard = [(" Here's", .15, .4), (" how.", .4, .65), (" Body", body - .03, body + .21), (" fat", body + .21, body + .45),
+                 (" is", body + .45, body + .6), (" stored.", body + .6, body + .9)]
+        ws, bad = self.scenes_check(texts, chunks, heard, y)
+        self.assertEqual(bad, [])
+        self.assertAlmostEqual(ws[1][0][0], body, delta=.01)                # "Body" starts with its voice, past the breath and its tail
+        self.assertAlmostEqual(ws[1][1][0], body + .25, delta=.01)          # "fat": Whisper's start, 40 ms later
+        self.assertAlmostEqual(ws[0][1][1], .65, delta=.01)                 # "how." ends where its voice ends
+        # From course5 too: "fat", then a real 0.205 s pause, then "is stored". Whisper starts "is" 45 ms before the pause,
+        # in the T of "fat". The pause is right; only 45 ms of sound changes hands, so it isn't "moved too far"
+        c = text.chunks(["Body fat is stored."])[0]
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.205), buzz(.6), quiet(.3)])
+        out = timing.chunk_times(c, [(" Body", .15, .45), (" fat", .45, .705), (" is", .705, 1.0), (" stored.", 1.0, 1.555)], y, 0.0, len(y) / SR)[0]
+        self.assertAlmostEqual(out[2][0], .955, delta=.01)
+        # A pause inside a word still stops it: there Whisper gives 0.18 s of the word's sound to the word before
+        with self.assertRaisesRegex(timing.TimingProblem, "moved"):
+            timing.correct(["the", "treatment", "helps"], [(0, .28, 1), (.28, 1.06, 1), (1.06, 1.5, 1)], [(.46, .56)], 0, 1.5)
+        # and so does a pause given to the wrong word, with Whisper's word 0.18 s past it (the first smoke fault, with no
+        # breath before to explain it)
+        with self.assertRaisesRegex(timing.TimingProblem, "moved"):
+            timing.correct(["how.", "Body", "fat", "is"], [(5.96, 6.335, 1), (6.64, 7.12, 1), (7.12, 7.36, 1), (7.36, 7.56, 1)],
+                           [(6.335, 6.58), (6.845, 6.94)], 5.96, 7.56)
+
+    def test_soft_sound_near_a_scene_edge_is_quiet_but_a_voice_is_not(self):
+        """Breath tails and onsets 27 to 35 dB under the speech, with no voice or hiss, sat within 100 ms of a scene's
+        start on three real takes, so the scene check saw sound outside the scene. They are quiet now. A voiced sound in
+        the same place is never quiet: it stays part of the scene's sound, where Whisper's word check hears it, and a
+        dropped or extra word is still a word fault."""
+        WORDS.update("we lose fat then it goes out um".split())
+        texts = ["We lose fat.", "Then it goes out."]
+        chunks = text.chunks(texts)
+        second = .15 + .6 + .3 + .05 + .04
+        heard = [(" We", .15, .35), (" lose", .35, .55), (" fat.", .55, .75), (" Then", second, second + .2), (" it", second + .2, second + .3),
+                 (" goes", second + .3, second + .5), (" out.", second + .5, second + .7)]
+        soft = self.noise(.05, 32, 9)                                       # a soft breath tail 40 ms before the scene, inside the pause
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.3), soft, quiet(.04), buzz(.7), quiet(.3)])
+        ws, bad = self.scenes_check(texts, chunks, heard, y)
+        self.assertEqual(bad, [])
+        self.assertAlmostEqual(ws[1][0][0], second, delta=.01)              # it started there before: 93 ms before the voice
+        self.assertTrue(timing.soft_frames(y, sound.loudest(y))[int(1.06 / sound.HOP):int(1.09 / sound.HOP)].all())
+        # Planted: a voiced sound, then an extra short word, in the same place
+        for extra in (buzz(.05), buzz(.12)):
+            y = np.concatenate([quiet(.15), buzz(.6), quiet(.3), extra, quiet(.04), buzz(.7), quiet(.3)])
+            self.assertFalse(timing.soft_frames(y, sound.loudest(y))[int(1.06 / sound.HOP):int(1.09 / sound.HOP)].any())
+            ws, bad = self.scenes_check(texts, chunks, heard, y)
+            self.assertAlmostEqual(ws[1][0][0], 1.05, delta=.01)           # the scene starts with it: nothing hides it
+        self.assertTrue(voice.word_problems(chunks[1], "Then it out.")[0])   # a dropped word is still a word fault
+        self.assertTrue(voice.word_problems(chunks[1], "Um, then it goes out.")[0])     # and so is an extra one
+        # Word starts are on the scene check's 5 ms frames, wherever the cut between chunks falls
+        for w in ws[1]:
+            self.assertAlmostEqual(w[0] / sound.HOP, round(w[0] / sound.HOP), places=6)
 
     def test_cuts_between_chunks_move_into_a_real_pause(self):
         """Whisper ended a word early on a real take, and the cut landed in its tail. It moves into the pause next to it."""
