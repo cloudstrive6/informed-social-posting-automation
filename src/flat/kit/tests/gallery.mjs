@@ -30,7 +30,7 @@ export const WORLD_LINES = [
   look("A cell has many different receptors on its surface.", "cell-surface", { text: "many different receptors" }), look("Muscle is a busy, living tissue too.", "muscle-fibres"),
   look("The stomach wall has many deep, soft folds.", "inside-stomach", { text: "many deep, soft folds" }), look("The gut has many small folds along its wall.", "inside-gut"),
   P("Your blood flows past in every second of the day.", "travel", { world: "inside-vessel", text: "every second of the day" }), look("A new trial looks at many people over a long time.", "lab", { subject: "book" }),
-  P("At first it was new, and then it was normal.", "timeline", { world: "path", points: ["At first it was new", "then it was normal"] }), P("In the stomach it comes first, and in the gut it comes next.", "timeline", { world: "inside-gut", points: ["In the stomach it comes first", "in the gut it comes next"] }),
+  P("At first it was new, and then, after a while, it was normal.", "timeline", { world: "path", points: ["At first it was new", "it was normal"] }), P("In the stomach it comes first, and in the gut it comes next.", "timeline", { world: "inside-gut", points: ["In the stomach it comes first", "in the gut it comes next"] }),
   P("The artery comes first, and the small vessel comes after it.", "timeline", { world: "inside-vessel", points: ["The artery comes first", "the small vessel comes after it"] }),
   P("In this story the plane was climbing, and then it was levelling off.", "trend", { world: "path", traveller: "plane", stages: [{ text: "the plane was climbing", direction: "up" }, { text: "it was levelling off", direction: "flat" }] }),
 ];
@@ -55,6 +55,7 @@ export function mixUp(lines) {
 }
 /** lines: which lines to use. Returns {script, timing, shots} */
 export function build(kind, { lines = LINES, id = "kit-gallery", backdrop = "mixed-cells", speed = 0.82, pad = true } = {}) {
+  lines = JSON.parse(JSON.stringify(lines));                // fresh objects every time
   const use = lines.filter(l => kind === "long" || !l.wide); for (const l of FILL) if (pad && use.reduce((s, x) => s + x.text.length, 0) < 420) use.push(l);
   const script = { id, kind, scenes: use.map((l, i) => ({ id: `g${i + 1}`, text: l.text, care: l.care || "none", ...(l.limits ? { limits: l.limits } : {}) })) };
   const shots = use.flatMap((l, i) => l.shots.map(([from, part, props], n) => ({ id: `g${i + 1}${n ? "bcd"[n - 1] : ""}`, scene: `g${i + 1}`, at: from ? findAll(l.text.split(/\s+/), from)[0].start : 0, part, props })));

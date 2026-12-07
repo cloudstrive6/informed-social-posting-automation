@@ -35,7 +35,7 @@ export const CHECKS = {
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
   "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "in-frame": "the subject is never cut off by the frame",
-  "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, or a crowd of cells covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
+  "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, or a crowd of cells covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line, larger than any other picture after the hook", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
 const ACTS_ON = { number: ["value", -0.2, 0.5], signal: ["bind", -0.1, 0.8], wave: ["word", -0.1, 1] };
@@ -44,7 +44,7 @@ export class DrawChecks {
   constructor(plan, info) {
     this.plan = plan; this.info = info; this.found = new Map(); this.wide = plan.W > plan.H; this.allowed = allowedText(plan).map(a => [...new Set(a)]); this.screen = new OnScreen(plan); this.seen = 0;
     this.prev = new Map(); this.vel = new Map(); this.runs = new Map(); this.read = new Map(); this.spans = new Map(); this.changes = [[0, "content"]]; this.states = new Map(); this.flips = new Map(); this.told = new Set(); this.cams = []; this.capFrames = []; this.poses = []; this.sheetFrames = 0; this.big = new Map(); this.steady = null;
-    this.mixes = new Map(); this.slow = 0; this.capWords = plan.captions.flatMap((c, i) => c.words.map((w, n) => ({ ...w, card: i, n, first: null }))); this.memo = new Map(); this.adviceRun = 0; this.adviceBest = 0;
+    this.mixes = new Map(); this.own = new Map(); this.slow = 0; this.capWords = plan.captions.flatMap((c, i) => c.words.map((w, n) => ({ ...w, card: i, n, first: null }))); this.memo = new Map(); this.adviceRun = 0; this.adviceBest = 0;
     for (const s of info.shots) if (!s.fits) this.bad("text-fits", `shot ${s.id}: its words or limits don't fit`, Math.round(Math.max(0, s.t0) * 60));
     this.repeats();
   }
@@ -184,6 +184,7 @@ export class DrawChecks {
       if (BANNED.test(o.kind) || (!own(CAT.subjects, o.kind) && !(o.medicine && shot?.form === o.kind))) bad("banned", `${String(o.kind).slice(0, 20)} isn't an allowed picture`);
       if (o.medicine) {
         const w = worlds.find(q => q.sh === o.sh), key = o.fixed?.join(), p = this.prevMed; if (!shot || shot.form !== o.kind || !MEDS.some(m => m.forms[o.kind]) || shot.world !== "shelf") bad("medicine-still", "a medicine form that isn't in the list, or isn't on the shelf");
+        const named = shot?.props.name?.t; if (named !== undefined && o.a > DIM && t < named - 0.02) bad("medicine-still", "a medicine shows before its name is said");
         if (!w?.still || !o.fixed) bad("medicine-still", "a medicine is in a place that isn't still"); else if (p && p.sh === o.sh && p.key !== key) bad("medicine-still", "a medicine moves"); this.prevMed = { key, sh: o.sh };
       }
       if (!joining && o.a >= 0.97 && o.part === undefined && o.hull.some(([x, y, r]) => x - r < -6 || x + r > W + 6 || y - r < -6 || y + r > H + 6)) bad("in-frame", `${o.kind} is cut off`);
@@ -208,6 +209,8 @@ export class DrawChecks {
     const size = b => Math.max(Math.min(b.x + b.w, W) - Math.max(b.x, 0), Math.min(b.y + b.h, H) - Math.max(b.y, 0)) / Math.min(W, H), values = text.filter(r => r.role === "value" && r.a > 0.5), heroes = settled.filter(o => o.id === "hero"), items = settled.filter(o => o.id !== "hero");
     const large = Math.max(0, ...heroes.map(o => size(hullBox(o))), items.length ? size(bounds(items.map(hullBox))) : 0, ...docks.map(d => 2 * d.c[2] / Math.min(W, H)), ...sheets.map(size), values.length ? size(bounds(values)) : 0, by("bar").length ? 0.5 : 0, ...(heroes.length ? [] : by("focus").map(size)));
     if (!joining && main && typeof main.sh === "number") { const s = this.info.shots[main.sh]; if (t > s.full && t < s.hide) this.big.set(main.sh, Math.max(this.big.get(main.sh) || 0, large)); }
+    const molBox = m => bounds(m.atoms.map(q => ({ x: q.x - q.r, y: q.y - q.r, w: 2 * q.r, h: 2 * q.r }))), subject = Math.max(0, ...heroes.map(o => size(hullBox(o))), ...items.map(o => size(hullBox(o))), ...docks.filter(d => d.part === undefined).map(d => 2 * d.c[2] / Math.min(W, H)), ...mols.filter(m => m.part === undefined && m.a > 0.5).map(m => size(molBox(m))));   // pictures only: pages, numbers and bars are words
+    if (!joining && main && typeof main.sh === "number") { const s = this.info.shots[main.sh], last = main.sh === plan.shots.length - 1; if (t > s.full && t < s.hide && (!last || t >= plan.scenes.at(-1).start)) { const q = this.own.get(main.sh) || []; q.push(subject || (last ? large : 0)); this.own.set(main.sh, q); } }   // the subject's own size (one item, one molecule), not the whole build; for the last shot, while its last line is said, and its place's own picture if it has no subject
 
     /* frame 0 and the loop */
     if (i === 0) {
@@ -228,6 +231,8 @@ export class DrawChecks {
     for (const q of this.read.values()) { const need = q.role === "limit" ? Math.max(2, 0.24 * q.words) : Math.min(5, Math.max(1, 0.15 + 0.23 * q.words)); if (q.best / 60 < need - 0.02) this.bad("read-time", `${q.name}: fully bright for ${(q.best / 60).toFixed(2)} s, needs ${need.toFixed(2)} s`, Math.max(0, q.last)); }
     if (plan.shots.some(s => s.part === "advice") && this.adviceBest < 210) this.bad("advice", `fully bright for only ${(this.adviceBest / 60).toFixed(2)} s`, 0);
     const end = plan.shots.length - 1; if ((this.big.get(end) || 0) < 0.42) this.bad("reward", `shot ${plan.shots[end].id}: the last picture is only ${Math.round(100 * (this.big.get(end) || 0))}% of the frame's short side. It needs one large subject (42% or more)`, Math.round(plan.shots[end].t0 * 60));
+    { const typical = q => [...q].sort((a, b) => a - b)[Math.floor(q.length / 2)] || 0, L = plan.shots.length - 1, mine = typical(this.own.get(L) || []), best = [...this.own].map(([sh, q]) => [sh, typical(q)]).filter(([sh]) => sh !== L && this.info.shots[sh].t0 >= 3 && !plan.shots[sh].fore).reduce((m, [sh, v]) => (v > m.v ? { sh, v } : m), { sh: -1, v: 0 });   // the reward is the largest picture after the hook
+      if (best.v > mine * 1.02 + 0.005) this.bad("reward", `shot ${plan.shots[L].id}: the last line's own subject is ${Math.round(100 * mine)}% of the frame's short side, but shot ${plan.shots[best.sh].id}'s is ${Math.round(100 * best.v)}%. The reward must be the largest picture after the hook`, Math.round(plan.shots[L].t0 * 60)); }
     for (const [sh, big] of this.big) if (big < 0.34) this.bad("subject-size", `shot ${plan.shots[sh].id}: its main subject is only ${Math.round(100 * big)}% of the frame's short side`, Math.round(this.info.shots[sh].t0 * 60));
     plan.shots.forEach((s, n) => { if (ACTS_ON[s.part] && !this.flips.has(n)) this.bad("on-word", `shot ${s.id}: its action never happens`, Math.round(s.t0 * 60)); });
     if (N > 1800 && this.sheetFrames > 0.3 * N) this.bad("panels", `pages are on screen for ${Math.round(100 * this.sheetFrames / N)}% of the video`, 0);

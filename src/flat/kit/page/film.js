@@ -55,10 +55,11 @@ K.setup = p => {
   /* when each change happens */
   joins = [];
   const join = (a, b, B, loop) => {
-    const sa = a.shots.at(-1), sb = b.shots[0], tight = !loop && !!sa.act.causeFirst && !!sb.act.causeFirst, hold = tight || (sa.key !== sb.key && !!sa.key && !!sb.key), calm = a.calm || b.calm, early = loop ? 0 : sb.act.causeFirst ? 0.3 : clamp(sb.pause - 0.12, 0, sb.part === "advice" ? 0.36 : 0.22);   // a cause or sign is fully bright before its scene's first caption
+    const sa = a.shots.at(-1), sb = b.shots[0], tight = !loop && !!sa.act.causeFirst && !!sb.act.causeFirst, hold = tight || (sa.key !== sb.key && !!sa.key && !!sb.key), calm = a.calm || b.calm, early = loop ? 0 : sb.act.causeFirst ? 0.5 : clamp(sb.pause - 0.12, 0, sb.part === "advice" ? 0.36 : 0.22);   // a cause or sign is fully bright before its scene's first caption
     const quick = !loop && (sa.fore || sb.fore) && sa.key === sb.key, len = quick ? 0.5 : hold ? (tight && wide ? 1.8 : 1.3) : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = quick ? B + 0.16 : loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, quick, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
     /* a cause leaves with its scene's last word, and only then does the next place come in. When another cause follows, the frame is covered while they swap */
     if (tight) { const out = lastCaption(sa.scene), on = firstCaption(sb.scene), mid = (out + on) / 2; j.fade = clamp((on - out) / 2, 0.06, 0.18); j.t0 = mid - len / 2; j.t1 = mid + len / 2; j.mid = mid; } else if (!loop && sa.act.causeFirst) { j.t0 = Math.max(j.t0, lastCaption(sa.scene) + 0.12); j.t1 = j.t0 + len; }
+    if (loop && hold) { const out = lastCaption(sa.scene) + 0.06; if (out < j.t0) { j.t0 = out; j.t1 = out + len; } }   // the rest of the video then shows the first place, with its limits
     if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key) j.newNote = j.t0 - 0.19; else j.oldNote = j.t1 + 0.02; }
     return j;
   };
@@ -68,7 +69,7 @@ K.setup = p => {
     v.from = i ? joins[i - 1] : null; v.to = joins[i] || null;
     v.shots.forEach((s, n) => {
       const first = n === 0, last = n === v.shots.length - 1;
-      s.show = first ? (v.from ? v.from.t1 - (v.from.spoken ? 0.04 : 0.42) : -9) : s.t0 - 0.02; s.full = first ? (v.from ? v.from.t1 : 0) : s.t0 + 0.28;
+      s.show = first ? (v.from ? v.from.t1 - 0.06 : -9) : s.t0 - 0.02; s.full = first ? (v.from ? v.from.t1 : 0) : s.t0 + 0.28;
       s.hide = last ? (v.to ? (s.part === "advice" ? v.to.t0 + (v.to.loop ? 0.36 : 0.2) : v.to.t0 - (v.to.spoken ? 0.2 : 0.02)) : p.T + 9) : s.t1 - 0.22; if (s.act.causeFirst && last && v.to) s.hide = Math.max(s.hide, lastCaption(s.scene)); s.fade = last && v.to?.tight ? v.to.fade : 0.18; s.gone = s.hide + s.fade; if (first && v.from?.tight) { s.show = v.from.mid; s.quick = v.from.fade; }
     });
     if (v.shots.some(s => s.fore)) { const h = shots[0]; h.hide = Math.max(h.hide, v.t1 - 0.6); h.gone = h.hide + h.fade; }   // the hook title stays up through the quick shots
@@ -114,11 +115,13 @@ K.setup = p => {
 function timeWords(s) {
   for (const b of [...s.blocks].reverse()) { const n = b.next && s.blocks.find(q => q.id === b.next); b.from = !s.i && b.k === "title" && b === s.blocks[0] ? -2 : s.when(b, 0.9, n ? n.from - 0.19 : undefined); }
   /* the cause or sign comes first, and the action also leaves first */
-  const cause = s.blocks.find(b => b.cause); if (cause) { cause.from = s.i ? s.show : -2; if (s.quick) cause.rise = s.quick; for (const b of s.blocks) if (b.after) { b.from = Math.max(b.from, cause.from + 0.34); b.until = s.hide - 0.2; } s.wake = cause.from + 0.34; }
+  const cause = s.blocks.find(b => b.cause); if (cause) { cause.from = s.i ? s.show : -2; cause.rise = s.quick || 0.16; for (const b of s.blocks) if (b.after) { b.from = Math.max(b.from, cause.from + 0.34); b.until = s.hide - 0.2; } s.wake = cause.from + 0.34; }
   const first = Math.min(...s.blocks.map(b => b.from)); if (!cause && s.i && s.blocks.length && first - s.show < 0.9) for (const b of s.blocks) if (b.from === first) b.from = s.show;   // a place doesn't wait long for its first words
   const prev = shots[s.i - 1]; if (prev && !s.act.causeFirst) for (const b of s.blocks) b.from = Math.max(b.from, prev.gone + 0.02);   // no ghost text: the words before are fully gone first
   for (const b of s.blocks) if (b.next) { const n = s.blocks.find(q => q.id === b.next); n.from = Math.max(n.from, Math.min(n.from + 0.5, b.from + reads(b.text) + 0.12)); }   // the next words wait a moment if these still need it
   for (const b of s.blocks) if (b.next) b.until = s.blocks.find(q => q.id === b.next).from - 0.19;
+  /* the advice, when the last line shares its shot: fully bright for 3.5 s and more, then it leaves, so the last line's picture can fill the frame */
+  const line = plan.scenes.at(-1); if (s === shots.at(-1) && s.part === "advice" && s.scene !== plan.scenes.length - 1 && Math.max(...s.blocks.map(b => b.from + 4.0)) < line.end - 1.2) { for (const b of s.blocks) b.until = Math.max(b.from + 4.0, line.start - 0.1); s.visit.open = Math.max(...s.blocks.map(b => b.until)) + 0.2; }
   const ev = s.act.events.map(e => ({ ...e, t: Math.max(e.t, s.i ? s.t0 : 0) })).filter(e => e.t < s.hide);
   s.events = [...ev, ...(s.peak === null ? [] : [{ t: s.peak, kind: "peak", weight: 1 }])].map(e => ({ ...e, shot: s.i })).sort((a, b) => a.t - b.t);
 }
@@ -133,10 +136,10 @@ const MOVES = {
   truck: [1.05, 1.05, -130, 90, 0, 0, 0, 0, 1.3], "whip-pan": [1.03, 1.03, 560, 0, 0, 0, 0, 0, 0.42], orbit: [1.12, 1.2, 120, -80, 0, 0, 0.03, -0.02, 1.4],
   "rack-focus": [1.16, 1.18, 0, 0, 0, 0, 0, 0, 1.1], "handheld-drift": [1.17, 1.17, 0, 0, 0, 0, 0, 0, 0.6], "static-locked": [1.1, 1.1, 0, 0, 0, 0, 0, 0, 0.6],
 };
-const ZOOMS = new Set(["dolly-in", "fast-push", "dolly-out", "crane", "orbit"]), ACCENTS = [[0.12, -90, 14], [-0.08, 90, -12], [0.11, -40, 20], [-0.09, 70, -16]];   // each beat is clearly different from the one before, and they never add up into a drift
+const REWARD = 0.85, ZOOMS = new Set(["dolly-in", "fast-push", "dolly-out", "crane", "orbit"]), ACCENTS = [[0.12, -90, 14], [-0.08, 90, -12], [0.11, -40, 20], [-0.09, 70, -16]];   // each beat is clearly different from the one before, and they never add up into a drift
 K.MOVES = MOVES;
 function moveCamera(v) {
-  const short = !K.wide(), gap = short ? 1.25 : 2.0, end = (v.to ? v.to.t0 : plan.T) - 0.35, hold = v.shots.some(s => SPOKEN.has(s.part)), steady = v.steady || v.hero === "lungs";
+  const short = !K.wide(), gap = short ? 1.25 : 2.0, end = (v.to ? v.to.t0 : plan.T) - 0.35, hold = v.shots.some(s => SPOKEN.has(s.part)), steady = v.steady || v.hero === "lungs" || v.medicine;
   const B = bounds(v), cap = v.heroC ? Math.min((B[2] - B[0]) / 2 / v.heroC[2], (B[3] - B[1]) / 2 / v.heroC[2]) - 0.12 : 9;   // with a large subject, moves stop short of the frame's edge, leaving room for the beats
   const pose = (m, at) => { const z = steady ? 0 : hold ? 0.3 : 1, k = Math.min(cap, 1 + (m[at ? 1 : 0] - 1) * z); return [k, m[at ? 3 : 2] * (hold ? 0.6 : 1), m[at ? 5 : 4] * (hold ? 0.15 : 1), m[at ? 7 : 6]]; };   // builds with words inside barely move up or down
   const first = MOVES[v.shots[0].move || "dolly-in"]; v.start = pose(first, 0); v.beats = [];
@@ -146,12 +149,18 @@ function moveCamera(v) {
     v.beats.push({ t: begin, f: to, d: m[8] }); if (s.move === "static-locked") return;
     /* beats spread evenly up to the next change (the next shot, or the next scene change), each on an event when one is near */
     const last = begin + Math.min(m[8], 0.6), until = n < v.shots.length - 1 ? v.shots[n + 1].t0 : v.to ? v.to.B : plan.T, room = (v.to ? v.to.t0 : plan.T - 0.3) - 0.15, cut = until > room, span = (cut ? room : until) - last, count = span < 0.5 ? 0 : Math.max(0, Math.ceil(span / gap) - (cut ? 0 : 1));   // a quick shot too short for a clear beat gets none
-    for (let i = 1; i <= count; i++) { const even = last + span * i / (cut ? count : count + 1), near = s.events.map(e => e.t).find(t => Math.abs(t - even) < 0.3 && t > last + 0.5 && t <= room), at = near ?? even, a = ACCENTS[(i + s.i) % 4], z = steady ? 0 : hold ? 0.3 : 1, w = hold ? 0.6 : 1; v.beats.push({ t: at, f: [to[0] + a[0] * z, to[1] + (hold ? (i % 2 ? 46 : -46) : a[1] * w), to[2] + a[2] * (hold ? 0 : 1), to[3]], d: Math.max(0.45, Math.min(0.75, span / (count + 1) * 0.8)) }); }
+    for (let i = 1; i <= count; i++) { const even = last + span * i / (cut ? count : count + 1), near = s.events.map(e => e.t).find(t => Math.abs(t - even) < 0.3 && t > last + 0.5 && t <= room), at = near ?? even, a = ACCENTS[(i + s.i) % 4], z = steady ? 0 : s.calm ? 0.8 : hold ? 0.3 : 1,   /* calm shots: gentler beats, under 10%, never the 12% ones */ w = hold ? 0.6 : 1; v.beats.push({ t: at, f: [to[0] + a[0] * z, to[1] + (hold ? (i % 2 ? 46 : -46) : a[1] * w), to[2] + a[2] * (hold ? 0 : 1), to[3]], d: Math.max(0.45, Math.min(0.75, span / (count + 1) * 0.8)) }); }
   });
+  const last = shots.at(-1), line = plan.scenes.at(-1), own = v.shots.includes(last) && v.heroC && !steady;
+  if (own) {                                               // one clear reframe as the last line starts: the subject then fills most of the frame's short side
+    const t = v.open ?? Math.max(line.start - 0.6, (v.from ? v.from.t1 : 0) + 0.2), B2 = bounds(v, 1e9), room = Math.min((B2[2] - B2[0]) / 2 / v.heroC[2], (B2[3] - B2[1]) / 2 / v.heroC[2]), k = Math.min((v.open === undefined ? cap + 0.12 : room) - 0.12, REWARD * Math.min(K.W, K.H) / (2 * v.heroC[2])), at = v.beats.filter(b => b.t <= t).at(-1)?.f || v.start;
+    const after = v.beats.filter(b => b.t > t).map((b, i) => ({ ...b, f: [k + (i % 2 ? 0 : -0.12), b.f[1] * 0.3, b.f[2] * 0.3, b.f[3]] }));   // later beats keep the closer framing, and still breathe in and out a little
+    v.beats = [...v.beats.filter(b => b.t <= t), { t, f: [Math.max(k, at[0]), at[1] * 0.3, at[2] * 0.3, at[3]], d: 0.8 }, ...after]; last.reward = v.rewardT = t;
+  }
   for (const s of v.shots) s.moves = v.beats.filter(b => !b.cut && b.t >= s.t0 - 0.4 && b.t < s.t1).map(b => b.t);
 }
 /* where the main subject may be, from the frame's middle: [left, top, right, bottom]. The bottom is the top of the captions */
-const bounds = v => [Math.max(-K.W / 2 + 14, v.R.x0 - 40), Math.max(-K.H / 2 + 14, v.R.y0 - 30), Math.min(K.W / 2 - 14, v.R.x1 + 40), Math.min(K.H / 2 - 14, v.R.y1 + 24)];   // the picture's own space in the layout, so it never goes under words or captions
+const bounds = (v, t = -1e9) => [Math.max(-K.W / 2 + 14, v.R.x0 - 40), Math.max(-K.H / 2 + 14, lerp(v.R.y0, (K.W > K.H ? 122 : 210) - K.H / 2, v.open === undefined ? 0 : sm((t - v.open) / 0.8)) - 30), Math.min(K.W / 2 - 14, v.R.x1 + 40), Math.min(K.H / 2 - 14, v.R.y1 + 24)];   // the picture's own space in the layout, so it never goes under words or captions
 function camera(v, t) {
   const own = v.shots.find(s => s.act.cam), { hx, hy } = v.lay, go = v.shots.reduce((s, q) => s + (q.act.go ? q.act.go(t) : 0), 0);
   if (own) { own.camAt ||= own.act.cam(v); const c = own.camAt(t); return { ...c, go: 0 }; }
@@ -161,10 +170,12 @@ function camera(v, t) {
   if (s.move === "handheld-drift") { dx += 9 * Math.sin(t * 2.3 + v.i) + 4 * Math.sin(t * 5.3); dy += 7 * Math.sin(t * 1.9 + 2) + 3 * Math.sin(t * 4.7); r += 0.004 * Math.sin(t * 1.4); }
   else if (s.move !== "static-locked") { dx += 3 * Math.sin(t * 0.6 + v.i); dy += 3 * Math.sin(t * 0.5 + v.i * 2); }
   if (v.heroC) {                                           // the main subject stays in the frame and above the captions. A soft limit, so it never stops dead
-    const [x0, y0, hr] = v.heroC, B = bounds(v), soft = (d, c, lo, hi) => { lo -= c; hi -= c; if (hi <= lo) return (lo + hi) / 2; const mid = (lo + hi) / 2, half = (hi - lo) / 2; return mid + half * Math.tanh((d - mid) / half); };
+    const [x0, y0, hr] = v.heroC, B = bounds(v, t), soft = (d, c, lo, hi) => { lo -= c; hi -= c; if (hi <= lo) return (lo + hi) / 2 + 12 * Math.tanh((d - (lo + hi) / 2) / 48); const mid = (lo + hi) / 2, half = (hi - lo) / 2; return mid + half * Math.tanh((d - mid) / half); };
     k = Math.min(k, (B[2] - B[0]) / 2 / hr, (B[3] - B[1]) / 2 / hr); const cx = (x0 - v.lay.hx) * k + v.lay.hx, cy = (y0 - v.lay.hy) * k + v.lay.hy;
     dx = soft(dx, cx, B[0] + hr * k, B[2] - hr * k); dy = soft(dy, cy, B[1] + hr * k, B[3] - hr * k);
   }
+  if (v.heroC && s.move !== "static-locked") { dx += 5 * Math.sin(t * 0.9 + v.i); dy += 4 * Math.sin(t * 0.7 + v.i * 2); }   // a subject that fills its space still drifts a little, so the picture never freezes
+  if (v.rewardT !== undefined && t >= v.rewardT) { dx += 10 * Math.sin(t * 1.3); dy += 8 * Math.sin(t * 1.1 + 1); }
   return { x: hx - (hx + dx) / k, y: hy - (hy + dy) / k, z: 1 - 1 / k, r, go: go + far * (v.scene.tunnel ? 0.8 : 0.5) };
 }
 /* rack focus: a soft, out-of-focus shape close to the lens slides away, so the eye moves from it to the subject */
@@ -176,7 +187,7 @@ function focusPull(v, t) {
 
 /* ---------- the main object in a place. It answers each event with a small lift. Medicine never moves at all */
 function heroLayer(v) {
-  const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const inside = v.name === "organ-space", r = v.lay.hr * (inside ? 1 : STANDS[v.name] || 0.97), low = Math.max(...art.hull.map(h => h[1] + h[2])) / 100, x = v.lay.hx, talk = v.hero === "talk";
+  const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const inside = v.name === "organ-space", r0 = v.lay.hr * (v === visits.at(-1) ? (inside ? 1 : 0.97) : (inside ? 1 : STANDS[v.name] || 0.97)), reach = Math.max(...art.hull.map(h => Math.hypot(h[0], h[1]) + h[2])) / 100, r = v === visits.at(-1) || v.i === 0 ? r0 : Math.min(r0, 0.25 * Math.min(K.W, K.H) / reach), low = Math.max(...art.hull.map(h => h[1] + h[2])) / 100, x = v.lay.hx, talk = v.hero === "talk";
   const y = inside ? v.lay.hy : (talk && v.name === "consult" ? v.rest - r * 1.16 : v.rest - r * Math.min(1, low) * 0.98), fixed = art.medicine || v.steady;
   const mid = (Math.max(...art.hull.map(h => h[1] + h[2])) + Math.min(...art.hull.map(h => h[1] - h[2]))) / 2; v.heroC = [x, y + r * mid / 100, r * Math.max(...art.hull.map(h => Math.hypot(h[0], h[1] - mid) + h[2])) / 100 + 30];   // its middle and reach, for the camera
   return { Z: 1.1, logs: true, draw: t => {
@@ -190,7 +201,8 @@ function heroLayer(v) {
       const ring = s.act.ring; if (ring !== undefined && t > ring) for (let i = 0; i < 3; i++) { const u = ((t - ring) * 0.28 + i / 3) % 1; A((0.5 + (s.act.lift ? 0.4 * pr(t, s.act.lift, 0.8) : 0)) * pr(t, ring, 0.6) * (1 - u) * Math.min(1, u * 6), () => { circ(x, y - r * 0.12, r * (0.5 + 0.75 * u)); c.lineWidth = 9; c.strokeStyle = C.mint; c.stroke(); }); }
     }
     const off = v.hero === "phone" && s.wake !== undefined ? 1 - Math.min(pr(t, s.wake, 0.5), 1 - pr(t, s.hide - 0.4, 0.35)) : 0; if (v.hero === "phone") K.log({ k: "call", id: "call", a: (1 - off) * K.alpha() }); K.phoneOff = off;
-    K.subject(v.hero, t, x, y - up, r * (art.medicine ? 0.84 : 1) * (1 + grow), { rot: tip, steady: fixed || v.calm && v.steady, id: "hero", scene: s.scene }); K.phoneOff = 0;
+    const named = art.medicine ? Math.min(...v.shots.map(q => q.props.name?.t ?? 1e9)) : -1e9;   // a medicine is never shown before its name is said
+    K.subject(v.hero, t, x, y - up, r * (art.medicine ? 0.84 : 1) * (1 + grow), { rot: tip, steady: fixed || v.calm && v.steady, id: "hero", scene: s.scene, a: art.medicine ? pr(t, named, 0.3) : 1 }); K.phoneOff = 0;
     const q = v.shots.find(z => z.act.search !== undefined); if (q && !c.dry) { const u = sm((t - q.t0) / Math.max(1.4, q.t1 - q.t0 - 1)), k = r / 100, rows = q.act.search ? [-44, -27, -10, 7] : [-42, -25, -8, 9]; A(0.4, () => at(x, y - up, k, tip - 0.035, () => rows.forEach((yy, i) => { const w = clamp(u * 4 - i); if (w > 0) P.fill(P.rr(-50, yy - 5, 92 * w, 14, 6), C.hi); }))); }   // a marker pen moves along its lines
   } };
 }

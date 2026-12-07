@@ -208,6 +208,8 @@ if (runs("numbers")) {
   result(["up to four percent", "more than thirty percent", "one and three-quarters percent", "a fifty-two-week trial"].every(s => chartValue(s) === null) && chartValue("about fifteen to twenty-one percent").hi === 21, "numbers: a bar refuses values it can't show honestly");
 }
 
+if (runs("gallery")) { const a = GALLERIES.fast(); a.shots.shots[0].props.world = "changed"; a.script.scenes[0].text = "changed"; const b = GALLERIES.fast(); result(b.shots.shots[0].props.world !== "changed" && b.script.scenes[0].text !== "changed" && JSON.stringify(GALLERIES.fast()) === JSON.stringify(b), "gallery: fast() gives fresh objects every time"); }
+
 /* ---------- pictures act out the words */
 { const walking = one("A short walk after you eat can help you feel more comfortable.", "look", { world: "space", subject: "shoe" });
   if (runs("choice: words")) { const p = plan(walking()); result(!p.problems.length, "words: a walking shoe under 'walk' passes", p.problems.slice(0, 2).join("; ")); }
@@ -367,6 +369,8 @@ if (runs("habit: producer")) {
 }
 await draw("change", "a Short with no useful change for 2.3 s", [A, "items", B, "notes"], "K.hooks.time = t => (t > 6 && t < 8.3 ? 6 : t);");
 await draw("camera", "a slow zoom", [A, "items", B, "notes"], wrap("log", 'if (a[0].k === "world" && K.now > 3 && K.now < 9) a[0] = { ...a[0], cam: [0, 0, 0.05 + 0.0002 * Math.round(K.now * 60), 0] }; return real(...a);') + timed);
+await draw("medicine-still", "a medicine shown before its name", [A, "medicine"], wrap("subject", "if (a[5] && a[5].a !== undefined) a[5] = { ...a[5], a: 1 }; return real(...a);"));
+await draw("reward", "a middle picture larger than the last one", [A, "items", L("Your notes help each visit go well.", "look", { world: "desk", subject: "notebook" })], wrap("subject", "if (K.cur === 1) a[4] *= 2.2; return real(...a);"));
 await draw("reward", "a small last picture", [A, "items", B], p => wrap("log", `if (K.cur === ${p.shots.length - 1}) { if (a[0].k === "focus") a[0] = { ...a[0], w: a[0].w * 0.3, h: a[0].h * 0.3 }; if (a[0].id === "hero" && a[0].hull) a[0] = { ...a[0], hull: a[0].hull.map(([x, y, r]) => [x, y, r * 0.3]) }; } return real(...a);`));
 await draw("look", "a world whose colours change when it comes back", [A, "items", L("A short walk is also a good time to rest your eyes.", "look", { world: "space", subject: "shoe" })], wrap("log", 'if (a[0].k === "world" && K.now > 9) a[0] = { ...a[0], mix: (a[0].mix + 1) % 3 }; return real(...a);') + timed);
 await draw("look", "a caption in another style", [A, B], wrap("log", 'if (a[0].k === "cap") a[0] = { ...a[0], size: 46 }; return real(...a);'));
