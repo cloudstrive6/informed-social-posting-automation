@@ -47,10 +47,10 @@ SPEED = (185, 235)                                # words a minute while speakin
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
 QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
 CLIP_2MS, CLIP_BOTH, CLIP_10MS = 22, 24, 20       # a take starts clipped if its first 2 ms are within 22 dB of its loud speech,
-                                                  # or within 24 dB while its first 10 ms are within 20. Gemini often starts at
-                                                  # sample 0, but softly: 35 real takes' first 2 ms were 24.4 to 57 dB under (the
-                                                  # 13 with a loud first 10 ms, 26.6 or more). 1,780 cuts into their speech: 96%
-                                                  # caught, and every cut into an S
+                                                  # or within 24 dB while its first 10 ms are within 20 (all in the speech band).
+                                                  # Gemini often starts at sample 0, but softly: 35 real takes' first 2 ms were
+                                                  # 24.5 dB or more under (the 13 with a loud first 10 ms, 25.5 or more). 1,780
+                                                  # cuts into their speech: 95% caught, and every cut into an S
 CUT_SHARE = 0.95                                  # a take that used this much of its max_output_tokens was cut off by it.
                                                   # The real API stopped at 193 of 200; normal Short takes use 825 to 900 of 1,535
 LONG_WORD = 0.8                                   # seconds for each spoken word, the most the first or last heard word may last
@@ -294,10 +294,10 @@ def for_voice(line, respell):
     """The text sent to the voice: each respelled name as a whole word, or its plural, in the script's case ("Tirzepatide"
     at a sentence's start becomes "Tur-ZEP-uh-tide", and "tirzepatides" becomes "tur-ZEP-uh-tides")."""
     def put(m, say):
-        w = m.group(0)
-        return (say.upper() if w.isupper() else say[0].upper() + say[1:] if w[0].isupper() else say) + m.group(1)
+        w = m.group(1)
+        return (say.upper() if w.isupper() else say[0].upper() + say[1:] if w[0].isupper() else say) + m.group(2)
     for name, say in respell.items():
-        line = re.sub(rf"(?<![A-Za-z]){re.escape(name)}(s?)(?![A-Za-z])", lambda m, say=say: put(m, say), line, flags=re.IGNORECASE)
+        line = re.sub(rf"(?<![A-Za-z])({re.escape(name)})(s?)(?![A-Za-z])", lambda m, say=say: put(m, say), line, flags=re.IGNORECASE)
     return line
 
 

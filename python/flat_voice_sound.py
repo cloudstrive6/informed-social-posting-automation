@@ -79,8 +79,9 @@ def loudest(y):
 
 
 def start_level(y, seconds=0.002):
-    """The level of a sound's first 2 ms, against its loud speech. A clip starts at full level."""
-    return float(10 * np.log10(np.mean(y[:max(1, int(seconds * SR))] ** 2) + 1e-12) - loudest(y))
+    """The level of a sound's first 2 ms, against its loud speech, both in the same 100 Hz to 7 kHz band, so a small DC
+    offset or rumble can't look like a clip. A clip starts at full level."""
+    return float(10 * np.log10(np.mean(band(y, 100, 7000)[:max(1, int(seconds * SR))] ** 2) + 1e-12) - loudest(y))
 
 
 def edges(y, drop=40, top=None):

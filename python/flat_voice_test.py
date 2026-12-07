@@ -501,6 +501,7 @@ class Words(Quiet):
         self.assertEqual(voice.for_voice("xtirzepatide tirzepatidex tirzepatidess", voice.respellings()), "xtirzepatide tirzepatidex tirzepatidess")
         self.assertEqual(voice.for_voice("Tirzepatides and tirzepatides, TIRZEPATIDES.", voice.respellings()),
                          "Tur-ZEP-uh-tides and tur-ZEP-uh-tides, TUR-ZEP-UH-TIDES.")      # the plural too
+        self.assertEqual(voice.for_voice("TIRZEPATIDEs", voice.respellings()), "TUR-ZEP-UH-TIDEs")      # the name's own case
         for bad in ({"tirzepatide": "tur zep"}, {"Tylenol": "ty-LEN-ol"}, ["tirzepatide"], None):
             config(self, voice_respell=bad)
             stops(self, 1, voice.respellings)
@@ -604,9 +605,21 @@ class Sounds(Quiet):
         # and a 2 ms start just under the first limit fails when its first 10 ms are loud too
         sine = np.sin(2 * np.pi * 1000 * np.arange(SR + 480) / SR)
         tone = lambda first2, first10: sine * np.concatenate([np.full(96, 10 ** (first2 / 20)), np.full(384, 10 ** (first10 / 20)), np.ones(SR)])
-        for first2, first10, cut in ((-24.4, -24.6, False), (-26.6, -1.3, False), (-21.5, -30, True), (-23.5, -5, True), (-23.5, -25, False)):
+        # Each pair pins a limit from both sides (measured: the band filter smears a loud 10 ms a little into the first 2)
+        for first2, first10, cut in ((-24.4, -24.6, False), (-26.6, -1.3, False),
+                                     (-21.5, -30, True), (-23.5, -25, False),       # 2 ms alone: -21.7 fails, -23.7 passes
+                                     (-23.5, -19, True), (-23.5, -21, False),       # 10 ms: -18.6 fails, -20.4 passes
+                                     (-23, -5, True), (-25, -5, False)):            # both: 2 ms at -22.6 fails, -24.3 passes
             got = voice.clipped(tone(first2, first10))
             self.assertEqual(got[0], cut, (first2, first10, got))
+        # A DC offset is no clip: a natural start with 0.05 of DC measured -17 dB in its raw first 2 ms. Measured in the
+        # speech band, as the loud speech is, it is a soft start. A clipped start with the same offset still fails.
+        soft = 0.5 * np.sin(2 * np.pi * 1000 * np.arange(SR) / SR)
+        soft[:int(.008 * SR)] *= np.linspace(0, 1, int(.008 * SR)) ** 2
+        self.assertGreater(10 * np.log10(np.mean((soft + .05)[:96] ** 2)) - sound.loudest(soft + .05), -voice.CLIP_2MS)
+        self.assertFalse(voice.clipped(soft + .05)[0])
+        self.assertFalse(voice.clipped(np.concatenate([np.full(int(.02 * SR), .05), 0.5 * np.sin(2 * np.pi * 1000 * np.arange(SR) / SR)]))[0])
+        self.assertTrue(voice.clipped(0.5 * np.sin(2 * np.pi * 1000 * np.arange(SR) / SR + 1) + .05)[0])
         for cut in cuts[::5]:
             self.fails(good[int(cut * SR):], "already on")
 
