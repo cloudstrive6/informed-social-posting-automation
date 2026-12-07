@@ -55,7 +55,7 @@ export class PopScan {
   /* something that sweeps past comes in from one neighbour and leaves into the opposite one, and is about as strong in both.
    * A real pop or flash stays in its place, and is stronger than whatever moves beside it */
   sweeps(p, before, b, after) {
-    const { gx, gy } = this.g, x = p % gx, y = Math.floor(p / gx), min = Math.max(3, 0.5 * b[p]), at = (X, Y) => (X < 0 || Y < 0 || X >= gx || Y >= gy ? -1 : Y * gx + X);
+    const { gx, gy } = this.g, x = p % gx, y = Math.floor(p / gx), min = Math.max(3, 0.45 * b[p])   /* a thin line can straddle two patches, so each half is a little under half as strong */, at = (X, Y) => (X < 0 || Y < 0 || X >= gx || Y >= gy ? -1 : Y * gx + X);
     const was = q => q >= 0 && before[q] > min, next = q => q >= 0 && after[q] > min, some = (list, f) => list.some(([X, Y]) => f(at(X, Y))), off = list => list.every(([X, Y]) => at(X, Y) < 0);
     for (const s of [-1, 1]) {
       const beside = d => [1, 2, 3].flatMap(n => [-1, 0, 1].map(m => [x + d * n, y + m])), above = d => [-1, 0, 1].map(m => [x + m, y + d]);

@@ -504,7 +504,7 @@
       "formats": ["9:16", "16:9"],
       "seconds": [4, 12],
       "props": {"world": {"type": "world", "values": ["landmark", "lab"]}, "title": {"type": "text", "max": 64}, "bars": {"type": "list", "min": 2, "max": 4, "item": {"type": "object", "props": {"label": {"type": "text", "max": 36}, "value": {"type": "chartValue", "max": 36}}}}, "group": {"type": "text", "max": 64, "optional": true}},
-      "example": {"scene": "In the same example, it was about thirty to forty percent in group one, twenty percent in group two, and five percent in group three, all measured the same way.", "limits": ["Made-up example for testing only."], "props": {"world": "lab", "title": "all measured the same way", "bars": [{"label": "group one", "value": "about thirty to forty percent"}, {"label": "group two", "value": "twenty percent"}, {"label": "group three", "value": "five percent"}]}}
+      "example": {"scene": "In this example, it was about thirty to forty percent in group one, twenty percent in group two, and five percent in group three, all measured the same way.", "limits": ["Made-up example for testing only."], "props": {"world": "lab", "title": "all measured the same way", "bars": [{"label": "group one", "value": "about thirty to forty percent"}, {"label": "group two", "value": "twenty percent"}, {"label": "group three", "value": "five percent"}]}}
     },
     "correction": {
       "use": "A claim people make, then its correction in the same shot. The correction is larger and brighter.",

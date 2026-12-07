@@ -7,7 +7,7 @@ import { contrast } from "./lib/checks.mjs";
 import { dryRun } from "./lib/dry.mjs";
 import { brief, sha256 } from "./lib/media.mjs";
 import { CAT, buildPlan } from "./lib/plan.mjs";
-import { display, findAll, losesHedge, losesNot, squash, tokens } from "./lib/text.mjs";
+import { display, findAll, losesCondition, losesHedge, losesNot, squash, tokens } from "./lib/text.mjs";
 import { readJson } from "./validate.mjs";
 
 const PHONE = 168, LEAST = 16;                             // at 168 px wide, capitals must be at least 16 px tall on a Short's cover, and 11 px on a 16:9 one
@@ -24,9 +24,10 @@ export function checkSpec(spec, script, plan, onscreen) {
   const text = display(spec.words.trim()), n = text.split(/\s+/).length; if (n > 4 || tokens(spec.words).length > 4) bad("words: more than 4");
   const hit = script.scenes.flatMap(s => { const raw = s.text.split(/\s+/); return findAll(raw, spec.words).map(h => ({ raw, h, s })); });
   if (!hit.length) bad("words: they aren't in the script, in this order");
-  else if (hit.every(({ raw, h }) => losesNot(raw, h))) bad("words: they leave out a \"not\" beside them, which changes the meaning");
-  else if (/^\d/.test(text) && hit.every(({ raw, h }) => losesHedge(raw, h))) bad("words: they leave out a word in front of the number, such as \"about\"");
-  else if (hit.every(({ s }) => s.limits?.length || s.care !== "none")) bad("words: their scene has limits or needs care, and a cover can't carry those");
+  else {                                                   // one place in the script must pass every rule
+    const why = ({ raw, h, s }) => (losesNot(raw, h) ? "they leave out a \"not\" beside them, which changes the meaning" : losesCondition(raw, h) ? "they leave out their sentence's condition, such as its \"if\", \"when\" or \"before\" part" : /^\d/.test(text) && losesHedge(raw, h) ? "they leave out a word in front of the number, such as \"about\"" : s.limits?.length || s.care !== "none" ? "their scene has limits or needs care, and a cover can't carry those" : null);
+    if (hit.every(why)) bad(`words: ${why(hit[0])}`);
+  }
   if (onscreen.some(x => x.kind !== "limit" && same(x.text) === same(text)) || script.scenes.some(s => same(s.text) === same(text))) bad("words: they repeat a whole line that's on screen");
   /* a cover can't carry limits, and never shows care scenes or a medicine. Any other action shows only its place: no result, comparison or process */
   if (shot) {

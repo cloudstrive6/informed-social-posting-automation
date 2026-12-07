@@ -17,7 +17,7 @@ const look = (text, world, more = {}) => P(text, "look", { world, ...more });
 export const FILL = [
   look("A short walk is a good time to think about what you want to ask.", "park", { text: "a good time to think" }),
   P("This reading guide says to take each page slowly, and then to keep it somewhere safe.", "source", { world: "desk", object: "study", source: "This reading guide", text: "take each page slowly" }),
-  look("Every part of you is made of living cells, in many shapes.", "drifting-cells", { text: "living cells" }),
+  look("Every part of you is made of living cells, in many shapes.", "drifting-cells"),
   look("A quiet evening is a good time to read your notes again.", "bedroom"),
   P("A short list of questions helps you remember what matters most to you on the day.", "ask", { world: "consult", object: "clipboard", question: "what matters most to you" }),
   look("It can take a few weeks before a new habit feels easy.", "calendar-pages"),
@@ -64,7 +64,7 @@ export function build(kind, { lines = LINES, id = "kit-gallery", backdrop = "mix
 export const GALLERIES = {
   short: () => build("short", { lines: mixUp([...LINES, ...FILL]) }),
   long: () => build("long", { lines: mixUp([...LINES, ...FILL]) }),
-  worlds: () => build("long", { lines: mixUp([FILL[2], ...WORLD_LINES, ...SUBJECT_LINES, ...lineFor("notes", "correction", "ask", "compare", "open", "source", "items", "number")]), id: "kit-worlds", backdrop: "red-blood-cells", speed: 0.76 }),
+  worlds: () => build("long", { lines: mixUp([FILL[0], ...WORLD_LINES, ...SUBJECT_LINES, ...lineFor("notes", "correction", "ask", "compare", "open", "source", "items", "number")]), id: "kit-worlds", backdrop: "red-blood-cells", speed: 0.76 }),
 };
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , name, folder] = process.argv, files = GALLERIES[name](); fs.mkdirSync(folder, { recursive: true });
