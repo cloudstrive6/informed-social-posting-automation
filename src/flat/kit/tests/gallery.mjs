@@ -57,11 +57,24 @@ export function mixUp(lines) {
 export function build(kind, { lines = LINES, id = "kit-gallery", backdrop = "mixed-cells", speed = 0.82, pad = true } = {}) {
   const use = lines.filter(l => kind === "long" || !l.wide); for (const l of FILL) if (pad && use.reduce((s, x) => s + x.text.length, 0) < 420) use.push(l);
   const script = { id, kind, scenes: use.map((l, i) => ({ id: `g${i + 1}`, text: l.text, care: l.care || "none", ...(l.limits ? { limits: l.limits } : {}) })) };
-  const shots = use.flatMap((l, i) => l.shots.map(([from, part, props], n) => ({ id: `g${i + 1}${n ? "b" : ""}`, scene: `g${i + 1}`, at: from ? findAll(l.text.split(/\s+/), from)[0].start : 0, part, props })));
+  const shots = use.flatMap((l, i) => l.shots.map(([from, part, props], n) => ({ id: `g${i + 1}${n ? "bcd"[n - 1] : ""}`, scene: `g${i + 1}`, at: from ? findAll(l.text.split(/\s+/), from)[0].start : 0, part, props })));
   const timing = fakeTiming(script, speed); return { script, timing, shots: { format: kind === "short" ? "9:16" : "16:9", backdrop, peak: findPeak(script, timing, shots), shots } };
 }
+/** a Short at the new voice's pace (about 210 words a minute, 20 to 30 s): a hook, two foreshadow shots, a re-hook, and the advice holding the last line */
+const fore = (world, more = {}) => ["", "look", { world, foreshadow: true, ...more }];
+export const FAST = [
+  { text: "Why does a big meal feel so heavy in your stomach?", shots: [["", "open", { world: "organ-space", subject: "stomach", title: "So heavy in your stomach?", camera: "fast-push" }], ["feel", ...fore("park").slice(1)], ["your", ...fore("calendar-pages").slice(1)]] },
+  P("After a large meal, the stomach empties more slowly than after a small one.", "wave", { world: "inside-stomach", text: "After a large meal", word: "slowly" }),
+  P("A short walk after you eat can help you feel more comfortable.", "look", { world: "park", text: "feel more comfortable", camera: "dolly-in" }),
+  P("A small plate and a glass of water can make the next meal easier.", "items", { world: "kitchen", items: [{ object: "meal", label: "A small plate" }, { object: "water", label: "a glass of water" }] }),
+  P("It can take a few weeks before a new habit feels easy.", "look", { world: "calendar-pages", camera: "truck" }),
+  P("Not personal advice, so ask your prescriber.", "advice", { world: "consult", subject: "talk", text: "Not personal advice, so ask your prescriber." }, { care: "advice" }),
+  { text: "Your notes help each visit go well.", shots: [] },
+];
+
 /** three galleries: every part in a Short, every part in a long video, and then every world and subject in a long video */
 export const GALLERIES = {
+  fast: () => { const f = build("short", { lines: FAST, pad: false, speed: 1.1, id: "kit-fast" }); f.shots.rehook = "g5"; f.script.hook_text = "so heavy in your stomach?"; delete f.shots.shots[0].props.title; return f; },
   short: () => build("short", { lines: mixUp([...LINES, ...FILL]) }),
   long: () => build("long", { lines: mixUp([...LINES, ...FILL]) }),
   worlds: () => build("long", { lines: mixUp([FILL[0], ...WORLD_LINES, ...SUBJECT_LINES, ...lineFor("notes", "correction", "ask", "compare", "open", "source", "items", "number")]), id: "kit-worlds", backdrop: "red-blood-cells", speed: 0.76 }),

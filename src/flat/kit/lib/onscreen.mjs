@@ -18,7 +18,7 @@ export class OnScreen {
   frame(i, rec) {
     this.frames++; const caps = rec.filter(r => r.k === "cap"), blocks = new Map(), limits = rec.filter(r => r.k === "text" && r.role === "limit" && r.a > SEEN);
     if (caps.length) this.put(`cap|${caps[0].card}`, "caption", this.plan.captions[caps[0].card]?.scene ?? this.sceneAt(i), caps.map(c => [c.n, c.s]), i);
-    for (const r of rec) if (r.k === "text" && r.role !== "limit" && r.a > SEEN) { const k = `${r.sh ?? "-"}|${base(r.id)}`; (blocks.get(k) || blocks.set(k, []).get(k)).push([row(r.id), r.s]); }
+    for (const r of rec) if (r.k === "text" && r.role !== "limit" && (r.seen ?? r.a) > SEEN) { const k = `${r.sh ?? "-"}|${base(r.id)}`; (blocks.get(k) || blocks.set(k, []).get(k)).push([row(r.id), r.s]); }
     for (const [k, parts] of blocks) { const sh = k.split("|")[0], s = sh === "loop" ? 0 : Number(sh); this.put(`label|${k}`, "label", Number.isInteger(s) && this.plan.shots[s] ? this.plan.scenes[this.plan.shots[s].scene].id : this.sceneAt(i), parts, i); }
     for (const m of rec.filter(r => r.k === "mol" && r.a > SEEN)) this.put(`atoms|${m.sh}|${m.type}`, "label", this.sceneAt(i), [[0, m.atoms.map(a => a.el).join(" ")]], i);
     if (limits.length) {                                   // rows of the box, matched to the limits it's showing now. One that stays up is listed for every scene it covers

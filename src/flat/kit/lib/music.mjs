@@ -6,7 +6,7 @@ import { REPO } from "./browser.mjs";
 import { clean } from "./text.mjs";
 
 export const CARES = ["none", "warning", "advice", "urgent", "breathing"];
-const KINDS = ["reveal", "change", "label", "peak", "move"], SR = 48000, PER_FRAME = SR / 60;
+const KINDS = ["reveal", "change", "label", "peak", "move", "hook"], SR = 48000, PER_FRAME = SR / 60;
 const library = path.join(REPO, "assets/flat/library.json");
 /** One bar of music, in samples. The music library decides it; the number here is its value on 2026-12-01. */
 export const BAR = fs.existsSync(library) ? JSON.parse(fs.readFileSync(library, "utf8")).bar : 106560;
@@ -38,19 +38,23 @@ const SMALL = new Set("about above after again also although among another aroun
 /** A clearly spoken word: at least 4 letters, not a small linking word, and at least 0.2 s long. */
 export const clearWord = w => clean(w.w).replace(/[^a-z]/g, "").length >= 4 && !SMALL.has(clean(w.w)) && w.end - w.start >= 0.2;
 
+/** scene 1's first spoken word, which the music marks as the hook. None if scene 1 needs care */
+export const hookAt = plan => (plan.scenes[0].care === "none" && plan.captions[0] ? +plan.captions[0].words[0].start.toFixed(3) : null);
 /** hits.json. Care scenes have no hits, and neither do the changes into and out of them. */
 export function makeHits(plan, info) {
   const zones = careZones(plan.scenes).map(([a, b]) => [a - 0.6, b + 0.15]), out = [];
   for (const s of info.shots) { if (s !== info.shots[0]) out.push({ t: s.t0, kind: "move", weight: 0.4 }); for (const e of s.events) if (e.t > 0.2 && !e.frame && e.kind !== "peak") out.push({ t: e.t, kind: e.kind, weight: e.weight }); }
   const ok = out.filter(h => h.t < plan.T - 0.6 && Math.abs(h.t - plan.peak.t) >= 0.3 && !zones.some(([a, b]) => h.t > a && h.t < b)).sort((a, b) => a.t - b.t || b.weight - a.weight), kept = [];
   for (const h of ok) { const l = kept.at(-1); if (l && h.t - l.t < 0.25) { if (h.weight > l.weight) kept[kept.length - 1] = h; } else kept.push(h); }
-  return [...kept.map(h => ({ t: +h.t.toFixed(3), kind: h.kind, weight: +h.weight.toFixed(2) })), { t: plan.peak.t, kind: "peak", weight: 1 }].sort((a, b) => a.t - b.t);
+  const hook = hookAt(plan), list = hook === null ? kept : [...kept.filter(h => Math.abs(h.t - hook) >= 0.25), { t: hook, kind: "hook", weight: 0.8 }];
+  return [...list.map(h => ({ t: +h.t.toFixed(3), kind: h.kind, weight: +h.weight.toFixed(2) })), { t: plan.peak.t, kind: "peak", weight: 1 }].sort((a, b) => a.t - b.t);
 }
 /** Checks the finished list, exactly as it will be written. */
 export function checkHits(plan, hits) {
   const bad = [], zones = careZones(plan.scenes), peaks = hits.filter(h => h.kind === "peak");
   if (!hits.every((h, i) => KINDS.includes(h.kind) && h.t >= 0 && h.t < plan.T && h.weight >= 0 && h.weight <= 1 && (!i || h.t >= hits[i - 1].t))) bad.push("hits: a hit isn't valid or in order");
   if (hits.some(h => zones.some(([a, b]) => h.t >= a && h.t <= b))) bad.push("hits: a hit is inside a care scene");
+  const hooks = hits.filter(h => h.kind === "hook"), hook = hookAt(plan); if (hook === null ? hooks.length : hooks.length !== 1 || hooks[0].t !== hook) bad.push("hits: scene 1's first word needs exactly one hook hit, unless scene 1 needs care");
   if (peaks.length !== 1) bad.push(`hits: ${peaks.length} peaks instead of 1`);
   else { if (peaks[0].t !== plan.peak.t) bad.push("hits: the peak isn't on the planner's word"); const why = peakPlace(plan.loop ? "short" : "long", plan.N, plan.scenes, peaks[0].t); if (why) bad.push(`hits: ${why}`); }
   return bad;

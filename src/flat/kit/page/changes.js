@@ -27,6 +27,7 @@ K.CHANGES = {
   page: { pass: 1, calm: true, says: "a page of a study, label or calendar turns across the frame" },
   trunk: { pass: 1, calm: true, says: "a tree close to the lens passes by" },
   water: { pass: 1, up: true, says: "water rises past the lens" },
+  whip: { pass: 1, quick: true, says: "a fast whip pan between the quick shots of the opening" },
 };
 /** Which changes fit this pair of visits. hold: the limits change, so the frame must be covered for a moment, and only passers can do that */
 K.fitting = (a, b, { hold, calm, medicine, watery }) => {
@@ -74,6 +75,10 @@ const PAINT = {
     for (let i = 0; i < 4; i++) { const x = (R() * 1.3 - 0.65) * h, y = lerp(-0.8, 0.8, i / 3) * v; for (const [k, col] of [[1, "#4a2c3c"], [0.72, "#7d5050"], [0.42, "#4a2c3c"]]) fill(oval(x, y, 84 * k, 130 * k, 0.1), col); }
     for (let i = 0; i < 26; i++) { const s = K.LEAF("trunk", "#5fae6b", "#1d5f55"), side = i % 2 ? 1 : -1; K.ctx.save(); K.ctx.translate(side * h * (0.8 + 0.12 * R()), (R() * 2.1 - 1.05) * v); K.ctx.rotate(side * (1.2 + R())); K.ctx.scale(1.1, 1); P.put(s); K.ctx.restore(); }
   },
+  whip: (h, v, c) => {                                     // speed streaks in both places' colours
+    K.ctx.fillStyle = P.lin(-h, 0, h, 0, [[0, P.rgba(c[0], 0)], [0.25, c[0]], [0.75, c[1]], [1, P.rgba(c[1], 0)]]); K.ctx.fillRect(-h, -v, 2 * h, 2 * v);
+    const R = K.rng(9); for (let i = 0; i < 70; i++) { const y = (R() * 2 - 1) * v, w = h * (0.5 + R()), x = (R() - 0.5) * h; K.ctx.fillStyle = P.rgba(i % 3 ? "#ffffff" : c[i % 2], 0.18 + 0.3 * R()); K.ctx.fillRect(x - w / 2, y, w, 4 + 14 * R()); }
+  },
   water: (h, v, c, seed) => {
     const R = rng(seed), e = (s, k) => range(13, i => [s * h * 0.98 + 34 * Math.sin(i * 1.5 + k), lerp(-v, v, i / 12)]);
     for (const [k, col] of [[1, "#8fe0ee"], [0.93, null]]) { K.ctx.save(); K.ctx.scale(k, 1); fill(() => { K.ctx.beginPath(); P.through(e(-1, 1)); P.through(e(1, 2).reverse(), false, false); K.ctx.closePath(); }, col || P.lin(-h, 0, h, 0, ["#4fc3e0", "#1a7fae", "#2fa8cf"])); K.ctx.restore(); }
@@ -86,7 +91,7 @@ const steady = x => { x = clamp(x); const a = 0.32, v = 1 / (1 - a); return x < 
 const held = u => 0.47 * sm(u / 0.38) + 0.06 * clamp(u) + 0.47 * sm((u - 0.62) / 0.38);
 
 function pass(j, u, drawA, drawB, q) {
-  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = F * (j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + 350, reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
+  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (j.quick ? 120 : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
   const span = (x0, x1) => { x0 = clamp(x0, 0, F); x1 = clamp(x1, 0, F); return [Math.min(x0, x1), Math.abs(x1 - x0)]; }, [a0, aw] = span(sA, j.dir > 0 ? F : 0), [b0, bw] = span(sB, j.dir > 0 ? 0 : F);
   const part = (s, w, draw, dx) => { if (w < 1) return; c.save(); c.beginPath(); if (up) c.rect(0, s, W, w); else c.rect(s, 0, w, H); if (!c.dry) c.clip(); draw(up ? { y: -dx } : { x: -dx }, w / F); c.restore(); };
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep

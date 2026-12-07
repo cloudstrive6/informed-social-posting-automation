@@ -24,7 +24,7 @@ if (!only || only === "clean") for (const [n, make] of Object.entries({ ...GALLE
 
 /* ---------- the catalogue explains everything the planner needs, and each example passes the validator */
 function catalogueProblems(cat) {
-  const out = [], told = (x, what) => { for (const k of ["allowed", "use", "example"]) if (x?.[k] === undefined || x[k] === "") out.push(`${what}: no ${k}`); if (x?.required !== true) out.push(`${what}: doesn't say if it's required`); };
+  const out = [], told = (x, what) => { for (const k of ["allowed", "use", "example"]) if (x?.[k] === undefined || x[k] === "") out.push(`${what}: no ${k}`); if (typeof x?.required !== "boolean") out.push(`${what}: doesn't say if it's required`); };
   const ex = cat.example, files = { script: ex.script, timing: fakeTiming(ex.script, 0.82), shots: ex.shots }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   for (const p of buildPlan(files.script, files.timing, files.shots).problems) out.push(`example: ${p}`);
   for (const k of Object.keys(ex.shots)) if (!cat.fields[k]) out.push(`fields: ${k} isn't explained`);
@@ -34,12 +34,24 @@ function catalogueProblems(cat) {
   for (const [name, part] of Object.entries(cat.parts)) {
     const walk = p => { if (!cat.propTypes[p.type]) out.push(`propTypes: ${p.type} isn't explained`); if (p.item) walk(p.item); if (p.props) Object.values(p.props).forEach(walk); }; Object.values(part.props).forEach(walk);
     if (!part.example || !part.use || !part.never) { out.push(`parts.${name}: no example, use or never`); continue; }
-    const line = L(part.example.scene, name, part.example.props, { care: part.example.care, limits: part.example.limits }), first = ["chapter", "medicine", "urgent-help"].includes(name), f = build(part.formats.includes("9:16") ? "short" : "long", { lines: [...(first ? [FILL[0]] : []), line, FILL[2]] });
+    const line = L(part.example.scene, name, part.example.props, { care: part.example.care, limits: part.example.limits }), first = true, f = build(part.formats.includes("9:16") ? "short" : "long", { lines: [...(first ? [FILL[0]] : []), line, FILL[2]] });
     for (const p of plan(f).problems) if (p.startsWith(`shot g${first ? 2 : 1}`) || p.startsWith(`scene g${first ? 2 : 1}`)) out.push(`parts.${name}: its example fails: ${p}`);
   }
-  for (const [k, w] of Object.entries(cat.worlds)) if (!w.shows || !w["good-for"] || !w["could-suggest"] || !w.never) out.push(`worlds.${k}: not fully explained`);
+  for (const [k, w] of Object.entries(cat.worldGuide)) if (!w.shows || !w["good-for"] || !w["could-suggest"] || !w.never) out.push(`worlds.${k}: not fully explained`);
   for (const [k, b] of Object.entries(cat.backdrops)) if (!b.for) out.push(`backdrops.${k}: not explained`);
-  const seen = new Map(); for (const list of ["parts", "worlds", "subjects", "backdrops", "formats"]) for (const n of Object.keys(cat[list])) { if (seen.has(n)) out.push(`${n} is in both ${seen.get(n)} and ${list}, so its count isn't clear`); seen.set(n, list); }
+  const seen = new Map(); for (const list of ["parts", "worldGuide", "subjects", "backdrops", "formats"]) for (const n of Object.keys(cat[list])) { if (seen.has(n)) out.push(`${n} is in both ${seen.get(n)} and ${list}, so its count isn't clear`); seen.set(n, list); }
+  /* the names the producer reads */
+  const list = x => Array.isArray(x) && x.length > 0 && x.every(v => typeof v === "string" && v);
+  if (!list(cat.features) || cat.features.some(f => !["camera", "foreshadow", "world"].includes(f))) out.push("features: must list only camera, foreshadow and world");
+  if (!list(cat.cameras) || !list(cat.worlds)) out.push("cameras and worlds must be lists of names");
+  else for (const [name, p] of Object.entries(cat.parts)) {
+    if (typeof p.foreshadow !== "boolean") out.push(`parts.${name}: foreshadow must be true or false`);
+    if (!p.props.camera || p.props.camera.values.some(v => !cat.cameras.includes(v))) out.push(`parts.${name}: its camera values must come from cameras`);
+    if (p.props.world && p.props.world.values.some(v => !cat.worlds.includes(v))) out.push(`parts.${name}: its world values must come from worlds`);
+    if (p.foreshadow !== !!p.props.foreshadow) out.push(`parts.${name}: foreshadow and its prop disagree`);
+  }
+  for (const k of list(cat.cameras) ? cat.cameras : []) if (!cat.cameraGuide?.[k]?.framing) out.push(`cameraGuide.${k}: missing`);
+  for (const k of list(cat.worlds) ? cat.worlds : []) if (!cat.worldGuide?.[k]) out.push(`worldGuide.${k}: missing`);
   return out;
 }
 if (runs("catalogue")) {
@@ -50,7 +62,10 @@ if (runs("catalogue")) {
   broken("a field has no example", /fields.backdrop: no example/, c => { delete c.fields.backdrop.example; }); broken("a field's example isn't the tested one", /isn't from the tested/, c => { c.fields.backdrop.example = "planets"; });
   broken("the whole example is wrong", /example: shot c/, c => { c.example.shots.shots[2].props.items[0] = "words nobody says"; }); broken("a part's example is wrong", /parts.look: its example fails/, c => { c.parts.look.example.props.text = "words nobody says"; });
   broken("a part has no example", /parts.number: no example/, c => { delete c.parts.number.example; }); broken("a prop type isn't explained", /propTypes: highlight/, c => { delete c.propTypes.highlight; });
-  broken("a world doesn't say what it's good for", /worlds.park/, c => { delete c.worlds.park["good-for"]; }); broken("one name is in two lists", /count isn't clear/, c => { c.worlds.stomach = c.worlds.park; });
+  broken("a world doesn't say what it's good for", /worlds.park/, c => { delete c.worldGuide.park["good-for"]; }); broken("one name is in two lists", /count isn't clear/, c => { c.worldGuide.stomach = c.worldGuide.park; });
+  broken("features lists something that isn't there", /features/, c => { c.features.push("lighting"); }); broken("cameras isn't a list of names", /lists of names/, c => { c.cameras = c.cameraGuide; });
+  broken("foreshadow as a string", /foreshadow must be true or false/, c => { c.parts.look.foreshadow = "true"; }); broken("a part with no foreshadow value", /foreshadow must be true or false/, c => { delete c.parts.chart.foreshadow; });
+  broken("a camera move that isn't in cameras", /camera values must come from cameras/, c => { c.parts.look.props.camera.values.push("zoom"); }); broken("a world that isn't in worlds", /world values must come from worlds/, c => { c.parts.look.props.world.values.push("moon"); });
 }
 
 /* ---------- choices: each change must give a problem that matches */
@@ -60,7 +75,7 @@ const shot = (f, i) => f.shots.shots[i], P = (f, i) => shot(f, i).props;
 /** one line, then ordinary ones */
 const one = (text, part, props, more) => () => build("short", { lines: [L(text, part, props, more), ...FILL] });
 
-for (const k of Object.keys(CAT.fields)) choice(`no "${k}"`, new RegExp(`"${k}" is missing|needs one peak`), f => { delete f.shots[k]; });
+for (const k of Object.keys(CAT.fields).filter(k => CAT.fields[k].required)) choice(`no "${k}"`, new RegExp(`"${k}" is missing|needs one peak`), f => { delete f.shots[k]; });
 for (const k of ["id", "scene", "at", "part", "props"]) choice(`a shot with no "${k}"`, /^shot/, f => { delete shot(f, 1)[k]; });
 choice("unknown part", /unknown part/, f => { shot(f, 1).part = "planet"; });
 choice("a part named like a built-in", /unknown part/, f => { shot(f, 1).part = "constructor"; });
@@ -97,7 +112,7 @@ choice("a place filling over a third of the video", /becoming a fixed background
 choice("four shots in a row in one place", /four shots in a row/, f => { for (const i of [5, 6, 7, 8]) Object.assign(shot(f, i), { part: "look", props: { world: "path" } }); });
 choice("too few places", /different worlds/, f => { f.shots.shots.forEach((s, i) => Object.assign(s, { part: "look", props: { world: ["park", "path", "bedroom"][i % 3] } })); });
 choice("words on most 'look' shots", /more than half of the 'look' shots/, f => { f.shots.shots.forEach((s, i) => { if (i !== 4 && i !== 2) Object.assign(s, { part: "look", props: { world: ["park", "path", "bedroom", "landmark"][i % 4], text: f.script.scenes[i].text.split(" ").slice(0, 4).join(" ") } }); }); });
-if (runs("sharing: scenery")) for (const w of ["park", "path", "landmark", "bedroom"]) { const p = plan(one("Your kidneys help keep your fluids in balance every single day, all year.", "look", { world: w })()); result(!!p.plan, `sharing: scenery such as '${w}' may be used for any topic`, p.problems.slice(0, 2).join("; ")); }
+if (runs("sharing: scenery")) for (const w of ["park", "path", "landmark", "bedroom"]) { const p = plan(one("Your kidneys help keep your fluids in balance every single day, all year.", "look", { world: w, text: "keep your fluids in balance" })()); result(!!p.plan, `sharing: scenery such as '${w}' may be used for any topic`, p.problems.slice(0, 2).join("; ")); }
 if (runs("habit")) {
   const p = plan(example()).plan, me = habit(p), other = { id: "other", first: "kitchen", main: "kitchen", worlds: ["kitchen", "desk"] }, says = (list, re) => habitProblems(p, list).some(x => re.test(x));
   result(!habitProblems(p, []).length && !habitProblems(p, [other, other, other]).length && !habitProblems(p, [{ ...other, first: me.first }]).length, "habit: a different video passes");
@@ -164,13 +179,13 @@ choice("a medicine as the first shot", /can't be medicine/, () => {}, () => buil
 choice("one subject four times in a row", /four times in a row/, f => { for (const i of [0, 1, 2, 3]) Object.assign(shot(f, i), { part: i % 2 ? "look" : "open", props: { world: "desk", subject: "notebook" } }); });
 choice("a chart with two units", /different units/, f => { f.script.scenes[0].text = f.script.scenes[0].text.replace("twenty percent", "twenty weeks"); f.timing.scenes[0].words.forEach((w, i, a) => { if (a[i - 1]?.w === "twenty" && w.w === "percent") w.w = "weeks"; }); P(f, 0).bars[1].value = "twenty weeks"; }, () => build("short", { lines: lineFor("chart") }));
 choice("a chart of words that aren't a value", /honestly|has no number/, f => { P(f, 0).bars[1].value = "in group two"; }, () => build("short", { lines: lineFor("chart") }));
-choice("a correction that comes first", /must come after/, f => { [P(f, 0).claim, P(f, 0).correction] = [P(f, 0).correction, P(f, 0).claim]; }, () => build("short", { lines: lineFor("correction") }));
+choice("a correction that comes first", /must come after/, f => { [P(f, 1).claim, P(f, 1).correction] = [P(f, 1).correction, P(f, 1).claim]; }, () => build("short", { lines: [FILL[0], ...lineFor("correction")] }));
 choice("a signal without a receptor", /word this prop needs/, f => { P(f, 0).receptor = "on the cell"; }, () => build("short", { lines: lineFor("signal") }));
 choice("a slow stomach the scene doesn't describe", /doesn't say what wave would show/, f => { f.script.scenes[0].text = f.script.scenes[0].text.replace("more slowly", "as usual"); f.timing.scenes[0].words.forEach(w => { if (w.w === "more") w.w = "as"; if (w.w === "slowly") w.w = "usual"; }); P(f, 0).word = "usual"; }, () => build("short", { lines: lineFor("wave") }));
 choice("blood cells the scene never mentions", /doesn't say what follow would show/, f => { Object.assign(shot(f, 1), { part: "follow", props: { world: "inside-vessel", text: "write down what you notice" } }); });
-choice("a rising line for words that say it levelled off", /don't say this direction/, f => { P(f, 0).stages[1].direction = "up"; }, () => build("short", { lines: lineFor("trend") }));
-choice("a falling line for 'kept going, but more slowly'", /don't say this direction/, f => { P(f, 0).stages = [{ text: "kept going, but more slowly", direction: "down-gently" }]; }, () => build("short", { lines: [L("In this made-up study, it kept going, but more slowly, for months.", "trend", { world: "path", stages: [] }), ...FILL] }));
-choice("a plane the script never mentions", /doesn't mention a plane/, f => { P(f, 0).traveller = "plane"; }, () => build("short", { lines: lineFor("trend") }));
+choice("a rising line for words that say it levelled off", /don't say this direction/, f => { P(f, 1).stages[1].direction = "up"; }, () => build("short", { lines: [FILL[0], ...lineFor("trend")] }));
+choice("a falling line for 'kept going, but more slowly'", /don't say this direction/, f => { P(f, 1).stages = [{ text: "kept going, but more slowly", direction: "down-gently" }]; }, () => build("short", { lines: [FILL[0], L("In this made-up study, it kept going, but more slowly, for months.", "trend", { world: "path", stages: [] }), ...FILL] }));
+choice("a plane the script never mentions", /doesn't mention a plane/, f => { P(f, 1).traveller = "plane"; }, () => build("short", { lines: [FILL[0], ...lineFor("trend")] }));
 if (runs("trend words")) result(sameWay("it did not fall", "down") === false && sameWay("rose and then fell", "up") === false && sameWay("fell slowly", "down") === false && sameWay("fell slowly", "down-gently"), "trend words: a negative, mixed or differently paced phrase never counts");
 
 choice("a timing word that's different", /don't match the script/, f => { f.timing.scenes[1].words[2].w = "hurt"; });
@@ -225,7 +240,7 @@ await draw("full-screen", "a place that fills only 80% of the frame", [A], wrap(
 await draw("full-screen", "a place that isn't in the catalogue", [A], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], name: "planet" }; return real(...a);'));
 await draw("full-screen", "a shot drawn in another listed place", [A], wrap("log", 'if (a[0].k === "world" && a[0].name === "park") a[0] = { ...a[0], name: "bedroom" }; return real(...a);'));
 await draw("subject-size", "a tiny main subject", ["look", A], wrap("subject", 'if (a[5]?.id === "hero") a[4] *= 0.25; return real(...a);'));
-await draw("change", "nothing happens for 5 s", ["number", "items"], "K.hooks.time = t => (t > 5.2 && t < 10.2 ? 5.2 : t);");
+await draw("change", "nothing happens for 5 s", [A, "number", "items"], "K.hooks.time = t => (t > 5.2 && t < 10.2 ? 5.2 : t);");
 await draw("on-word", "a number that lights 1.2 s late", [A, "number"], act("number", "const f = r.state; r.state = t => f(t - 1.2)"));
 await draw("on-word", "a signal that never fits its receptor", [A, "signal"], act("signal", "r.state = () => 0"));
 await draw("repeat", "the same composition in neighbouring places", [A, "items", B, "notes"], wrap("setup", "const r = real(...a); r.visits[2].sig = r.visits[0].sig; return r;"));
@@ -296,6 +311,59 @@ if (runs("hits")) {
   }
   const none = [{ start: 0, end: 60, care: "none" }], at = (kind, t) => peakPlace(kind, 3600, none, t), bar = BAR / 48000;
   result(!at("short", bar + 0.001) && /start/.test(at("short", bar - 0.001)) && !at("short", 60 - 2.3 * bar) && /end/.test(at("short", 60 - 1.5 * bar)) && !at("long", 60 - 3 * bar) && /end/.test(at("long", 60 - 2.99 * bar)), "hits: the peak's limits are exact, to the bar, for both kinds");
+}
+
+
+/* ---------- the course rules (2026-12-07): hook, foreshadow, pace, camera, re-hook, reward last, look card */
+const fast = () => GALLERIES.fast(), F = (f, id) => f.shots.shots.find(s => s.id === id);
+choice("a hook title of 7 words", /hook title has 7 words/, f => { P(f, 0).title = "a big meal feel so heavy in"; delete P(f, 0).highlight; }, fast);
+choice("hook text on a first shot that can't show it", /can't show the script's hook_text/, f => { Object.assign(shot(f, 0), { part: "number", props: { world: "landmark" } }); }, fast);
+choice("hook text that isn't scene 1's words", /copied exactly, in order, from scene 1/, f => { f.script.hook_text = "so heavy in your belly?"; }, fast);
+choice("hook text of 7 words", /hook_text must be 1 to 6 words/, f => { f.script.hook_text = "a big meal feel so heavy in"; }, fast);
+choice("a first title that isn't the hook text", /must be the script's hook_text/, f => { P(f, 0).title = "Why does a big meal"; }, fast);
+choice("a script field that isn't allowed", /script: unknown field/, f => { f.script.hook = "x"; }, fast);
+choice("a Short shot shorter than its Short minimum", /allowed 1.2 to 6/, f => { f.shots.shots.splice(f.shots.shots.indexOf(F(f, "g3")) + 1, 0, { id: "x", scene: "g3", at: 11, part: "look", props: { world: "path" } }); }, fast);
+choice("a long-video shot shorter than its minimum", /allowed 1.8 to 6/, f => { f.shots.shots.splice(1, 0, { id: "x", scene: "g1", at: 12, part: "look", props: { world: "park" } }); }, () => build("long", { lines: [L("Here is a long first line with many words in it for this test.", "look", { world: "desk", subject: "book", text: "a long first line" }), ...lineFor("notes", "items")] }));
+if (runs("hook text")) {
+  const p = plan(fast()).plan, q = plan(example()).plan, none = { ...example() }; none.script = { ...none.script }; delete none.script.hook_text; const r = plan(none).plan;
+  result(p.shots[0].props.title.text === "So heavy in your stomach?" && p.hook && !p.notes.length, "hook text: the script's hook_text becomes the first shot's title", JSON.stringify(p.shots[0].props.title));
+  result(q.hook && r && r.notes.some(n => /no hook_text/.test(n)), "hook text: without it, the plan says there's no hook text layer", JSON.stringify(r?.notes));
+}
+choice("a first shot with a locked camera", /isn't allowed here/, f => { P(f, 0).camera = "rack-focus"; }, fast);
+choice("a foreshadow shot from a part that can't", /unknown field "foreshadow"/, f => { Object.assign(F(f, "g1b"), { part: "items", props: { world: "kitchen", foreshadow: true, items: [{ object: "meal", label: "meal" }, { object: "water", label: "meal" }] } }); }, fast);
+choice("a foreshadow shot outside the first scene", /goes inside the first scene/, f => { F(f, "g3").props.foreshadow = true; }, fast);
+choice("a foreshadow shot with words", /shows only its world and subject/, f => { F(f, "g1b").props.text = "So heavy"; }, fast);
+choice("a foreshadow shot that nothing later uses", /nothing later uses this/, f => { F(f, "g1b").props.world = "path"; }, fast);
+choice("a foreshadow shot that lasts too long", /allowed 0.6 to 1.2 for a foreshadow shot/, f => { F(f, "g1c").at = 8; }, fast);
+choice("four foreshadow shots", /more than 3 foreshadow shots|lasts/, f => { f.shots.shots.splice(1, 0, ...[1, 2].map(n => ({ id: `x${n}`, scene: "g1", at: n, part: "look", props: { world: "park", foreshadow: true } }))); }, fast);
+choice("a long scene that stays on the shot before", /each sentence starts a new shot/, f => { f.shots.shots = f.shots.shots.filter(s => s.scene !== "g3"); }, fast);
+choice("a last line without its own shot", /last line needs its own shot/, f => { const l = L("Notes help.", "look", { world: "park" }); f.script.scenes.push({ id: "g99", text: "Good notes help you remember the most important things.", care: "none" }); f.timing = fakeTiming(f.script, 1.1); }, () => build("short", { lines: [FILL[0], ...lineFor("look", "number"), FILL[3]], pad: false }));
+choice("the same move twice in a row", /twice in a row/, f => { F(f, "g2").props.camera = "truck"; F(f, "g3").props.camera = "truck"; }, fast);
+choice("one move on too many shots", /may be on at most/, f => { f.shots.shots.forEach((s, i) => { s.props.camera = i % 2 ? "orbit" : "truck"; }); delete F(f, "g6").props.camera; }, () => build("long", { lines: [...lineFor("open", "look", "notes", "items", "compare", "source", "ask", "correction", "number", "chart")] }));
+choice("four wide shots in a row", /4 wide shots in a row/, f => { ["truck", "crane", "pedestal", "dolly-out"].forEach((m, i) => { shot(f, i + 1).props.camera = m; }); }, () => build("long", { lines: [...lineFor("open", "look", "notes", "items", "compare", "source", "ask")] }));
+choice("a move this part can't use", /isn't a move this part can use/, f => { F(f, "g2").props.camera = "static-locked"; }, fast);
+choice("a zoom in a breathing scene", /isn't allowed here/, f => { P(f, 1).camera = "dolly-in"; }, () => build("short", { lines: [FILL[0], L("Sit somewhere quiet and let your shoulders drop.", "look", { world: "park" }, { care: "breathing" }), ...FILL.slice(1)] }));
+choice("a re-hook that isn't a scene", /rehook: it must be a scene id/, f => { f.shots.rehook = "g99"; }, fast);
+choice("a re-hook too early", /Choose a scene between 25% and 80%/, f => { f.shots.rehook = "g2"; }, fast);
+choice("a re-hook in the same world", /re-hook shot needs a different world/, f => { Object.assign(F(f, "d").props, { world: "desk", subject: "book", camera: "crane" }); }, example);
+choice("a re-hook with the same framing", /needs the other framing/, f => { F(f, "g4").props.camera = "truck"; F(f, "g5").props.camera = "crane"; }, fast);
+if (runs("habit: producer")) {
+  const p = plan(fast()).plan, them = { format: "9:16", backdrop: p.backdrop, peak: {}, shots: [{ props: { world: p.shots[0].world } }, { props: { world: "desk" } }] }, x = habitProblems(p, [them, them]);
+  result(x.some(m => /also opened in/.test(m)), "habit: the producer's own shots.json files are read as recent history", JSON.stringify(x));
+  const fat = build("short", { lines: [L("Fat is a living tissue that your body uses in many ways.", "look", { world: "fat", text: "a living tissue" }), ...FILL] }), q = plan(fat).plan, same = { ...habit(q), id: "old", first: "kitchen", main: "kitchen", worlds: ["kitchen"] };
+  result(habitProblems(q, [same, { ...same, id: "old2" }]).some(m => /backdrop/.test(m)) && !habitProblems(p, [{ ...same, backdrop: p.backdrop }, { ...same, id: "o2", backdrop: p.backdrop }]).some(m => /backdrop/.test(m)), "habit: the same backdrop 3 times only fails when another one fits");
+}
+await draw("change", "a Short with no useful change for 2.3 s", [A, "items", B, "notes"], "K.hooks.time = t => (t > 6 && t < 8.3 ? 6 : t);");
+await draw("camera", "a slow zoom", [A, "items", B, "notes"], wrap("log", 'if (a[0].k === "world" && K.now > 3 && K.now < 9) a[0] = { ...a[0], cam: [0, 0, 0.05 + 0.0002 * Math.round(K.now * 60), 0] }; return real(...a);') + timed);
+await draw("reward", "a small last picture", [A, "items", B], p => wrap("log", `if (K.cur === ${p.shots.length - 1}) { if (a[0].k === "focus") a[0] = { ...a[0], w: a[0].w * 0.3, h: a[0].h * 0.3 }; if (a[0].id === "hero" && a[0].hull) a[0] = { ...a[0], hull: a[0].hull.map(([x, y, r]) => [x, y, r * 0.3]) }; } return real(...a);`));
+await draw("look", "a world whose colours change when it comes back", [A, "items", L("A short walk is also a good time to rest your eyes.", "look", { world: "park" })], wrap("log", 'if (a[0].k === "world" && K.now > 9) a[0] = { ...a[0], mix: (a[0].mix + 1) % 3 }; return real(...a);') + timed);
+await draw("look", "a caption in another style", [A, B], wrap("log", 'if (a[0].k === "cap") a[0] = { ...a[0], size: 46 }; return real(...a);'));
+await draw("frame0", "a hook title of more than 6 words", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) a[0] = { ...a[0], s: a[0].s + " and more words here" }; return real(...a);'));
+if (runs("hits: hook")) {
+  const f = fast(), p = plan(f).plan, { info } = await dryRun(p), hits = makeHits(p, info), hook = hits.filter(h => h.kind === "hook"), says = (hs, re) => checkHits(p, hs).some(m => re.test(m));
+  result(hook.length === 1 && hook[0].t === p.captions[0].words[0].start && !checkHits(p, hits).length, "hits: scene 1's first word has the one hook hit", JSON.stringify(hook));
+  result(says(hits.filter(h => h.kind !== "hook"), /hook hit/), "hits: a list without its hook"); result(says(hits.map(h => (h.kind === "hook" ? { ...h, t: h.t + 0.3 } : h)), /hook hit/), "hits: a hook that isn't on the first word");
+  const c = { ...p, scenes: p.scenes.map((s, i) => (i ? s : { ...s, care: "warning" })) }; result(checkHits(c, hits).some(m => /hook hit|care scene/.test(m)) && !makeHits(c, info).some(h => h.kind === "hook"), "hits: no hook when scene 1 needs care");
 }
 
 await fileFaults({ result, runs, caught, base, plan, one, lineFor });

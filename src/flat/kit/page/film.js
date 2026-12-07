@@ -17,7 +17,7 @@ const noteBox = (rows, wide) => { const lh = wide ? 44 : 46, size = wide ? 34 : 
 const LAYOUTS = wide => (wide ? ["left", "right", "top"] : ["top", "low", "left", "right"]);
 function layout(V, kind, wide) {
   const W = K.W, H = K.H, top = wide ? 122 : 210, foot = V.shots.some(s => s.act.foot) ? (wide ? 50 : 56) : 0, bottom = V.bottom - foot, width = wide ? (kind === "top" ? 1480 : 780) : kind === "low" ? 860 : 900;
-  const sets = V.shots.map(s => { const blocks = s.act.texts.map(b => K.block(b, width, wide)); return { blocks, st: K.stackUp(blocks) }; }), th = Math.max(0, ...sets.map(q => q.st.h)), gap = th ? (wide ? 34 : 44) : 0, ok = sets.every(q => q.blocks.every(b => b.ok));
+  const sets = V.shots.map(s => { const blocks = s.act.texts.map(b => K.block(b, width, wide)); return { blocks, st: K.stackUp(blocks) }; }), th = Math.max(0, V.reserve || 0, ...sets.map(q => q.st.h)), gap = th ? (wide ? 34 : 44) : 0, ok = sets.every(q => q.blocks.every(b => b.ok));
   let r = { x0: 40, x1: W - 40, y0: top + th + gap, y1: bottom }, dx = 0;
   if (wide && kind !== "top") r = kind === "left" ? { x0: 960, x1: W - 70, y0: top, y1: bottom } : { x0: 70, x1: W - 960, y0: top, y1: bottom };
   if (wide && kind === "top") r = { ...r, x0: 150, x1: W - 150 };
@@ -26,7 +26,7 @@ function layout(V, kind, wide) {
   const R = { x0: r.x0 - W / 2 + 36, x1: r.x1 - W / 2 - 36, y0: r.y0 - H / 2, y1: r.y1 - H / 2 }, hr = Math.min(wide ? 390 : V.i ? 410 : 440, (R.x1 - R.x0) / 2 / 1.22 - Math.abs(dx) * 0.8, (R.y1 - R.y0) / 2 / 1.24), low = GROUND.has(V.shots[0].part);
   const lay = { hx: (R.x0 + R.x1) / 2 + (low ? 0 : dx), hy: low ? R.y1 - 40 - hr * 0.93 : (R.y0 + R.y1) / 2, hr };
   for (const { st } of sets) { const h = st.h; if (wide && kind !== "top") K.placeStack(st, kind === "left" ? 120 : W - 120 - Math.min(width, st.w + 40), clamp((top + bottom) / 2 - h / 2, top, Math.max(top, bottom - h)), "left"); else K.placeStack(st, !wide && kind === "left" ? 78 : kind === "low" ? 505 : W / 2, kind === "low" ? bottom - h : top, !wide && kind === "left" ? "left" : "center"); }
-  return { kind, lay, R, sets, ok: ok && hr >= (V.shots[0].act.track ? 130 : wide ? 190 : 200) && (!wide || kind === "top" || th <= bottom - top), footY: V.bottom - (wide ? 20 : 24) };
+  return { kind, lay, R, sets, ok: ok && hr >= (V.shots[0].act.track || V.shots[0].act.view !== undefined ? 130 : wide ? 190 : 200) && (!wide || kind === "top" || th <= bottom - top), footY: V.bottom - (wide ? 20 : 24) };
 }
 
 /* ---------- plan the whole film once */
@@ -34,7 +34,7 @@ K.setup = p => {
   plan = p; K.T = p.T; K.W = p.W; K.H = p.H; cards = new Map(); K.onWorld = null;
   const wide = p.W > p.H, R = K.rng(p.seed), seedOf = k => (p.seed ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0;
   shots = p.shots.map((s, i) => {
-    const q = { ...s, i, key: s.limits.join("|"), rows: noteRows(s.limits, wide), calm: s.care !== "none", steady: s.care === "breathing", show: s.t0, hide: s.t1 };
+    const q = { ...s, i, key: s.limits.join("|"), rows: noteRows(s.limits, wide), move: s.camera, fore: !!s.fore, calm: s.care !== "none", steady: s.care === "breathing", show: s.t0, hide: s.t1 };
     q.reads = x => reads(x.text); q.when = (x, early = 0.9, end = q.hide) => { if (x.t < q.t0 + 0.7) return q.i ? q.show : Math.max(0.35, x.t - LEAD); const t = x.t - LEAD; return Math.max(q.show, t - early, Math.min(t, end - reads(x.text))); };
     q.note = q.rows.length ? noteBox(q.rows, wide) : null; q.act = K.ACTS[s.part](q); q.hero = q.act.hero || null; q.steady ||= q.hero === "lungs"; return q;
   });
@@ -43,7 +43,7 @@ K.setup = p => {
   visits = [];
   for (const s of shots) {
     const v = visits.at(-1), last = v?.shots.at(-1);
-    if (v && v.name === s.world && !s.act.solo && !last.act.solo && v.hero === s.hero && last.key === s.key && v.shots.length < 3 && last.calm === s.calm && last.steady === s.steady) v.shots.push(s); else visits.push({ i: visits.length, name: s.world, hero: s.hero, shots: [s] });
+    if (v && v.name === s.world && !s.fore && !last.fore && !s.act.solo && !last.act.solo && v.hero === s.hero && last.key === s.key && v.shots.length < 3 && last.calm === s.calm && last.steady === s.steady) v.shots.push(s); else visits.push({ i: visits.length, name: s.world, hero: s.hero, shots: [s] });
     s.visit = visits.at(-1);
   }
   const nv = visits.length; visits.forEach((v, i) => { v.t0 = v.shots[0].t0; v.t1 = v.shots.at(-1).t1; v.calm = v.shots[0].calm; v.steady = v.shots[0].steady; v.medicine = !!v.shots[0].form; v.wide = wide; });
@@ -55,7 +55,7 @@ K.setup = p => {
   joins = [];
   const join = (a, b, B, loop) => {
     const sa = a.shots.at(-1), sb = b.shots[0], tight = !loop && !!sa.act.causeFirst && !!sb.act.causeFirst, hold = tight || (sa.key !== sb.key && !!sa.key && !!sb.key), calm = a.calm || b.calm, early = loop ? 0 : sb.act.causeFirst ? 0.3 : clamp(sb.pause - 0.12, 0, sb.part === "advice" ? 0.36 : 0.22);   // a cause or sign is fully bright before its scene's first caption
-    const len = hold ? 1.3 : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
+    const quick = !loop && (sa.fore || sb.fore), len = quick ? 0.36 : hold ? 1.3 : calm ? (loop ? 0.9 : 1) : wide ? 0.95 : 0.82, end = quick ? B + 0.16 : loop ? B - 0.04 : B + 0.3 - early, j = { a, b, B, loop, hold, calm, swap: sa.key !== sb.key, t0: end - len, t1: end, tight, quick, dir: R() < 0.5 ? 1 : -1, seed: Math.floor(R() * 1e6), medicine: a.medicine || b.medicine, steady: a.steady || b.steady };
     /* a cause leaves with its scene's last word, and only then does the next place come in. When another cause follows, the frame is covered while they swap */
     if (tight) { const out = lastCaption(sa.scene), on = firstCaption(sb.scene), mid = (out + on) / 2; j.fade = clamp((on - out) / 2, 0.06, 0.18); j.t0 = mid - len / 2; j.t1 = mid + len / 2; j.mid = mid; } else if (!loop && sa.act.causeFirst) { j.t0 = Math.max(j.t0, lastCaption(sa.scene) + 0.12); j.t1 = j.t0 + len; }
     if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key) j.newNote = j.t0 - 0.19; else j.oldNote = j.t1 + 0.02; }
@@ -70,6 +70,7 @@ K.setup = p => {
       s.show = first ? (v.from ? v.from.t1 - (v.from.spoken ? 0.04 : 0.42) : -9) : s.t0 - 0.02; s.full = first ? (v.from ? v.from.t1 : 0) : s.t0 + 0.28;
       s.hide = last ? (v.to ? (s.part === "advice" ? v.to.t0 + (v.to.loop ? 0.36 : 0.2) : v.to.t0 - (v.to.spoken ? 0.2 : 0.02)) : p.T + 9) : s.t1 - 0.22; if (s.act.causeFirst && last && v.to) s.hide = Math.max(s.hide, lastCaption(s.scene)); s.fade = last && v.to?.tight ? v.to.fade : 0.18; s.gone = s.hide + s.fade; if (first && v.from?.tight) { s.show = v.from.mid; s.quick = v.from.fade; }
     });
+    if (v.shots.some(s => s.fore)) { const h = shots[0]; h.hide = Math.max(h.hide, v.t1 - 0.6); h.gone = h.hide + h.fade; }   // the hook title stays up through the quick shots
     const before = visits[i - 1]?.shots.at(-1); if (before?.act.causeFirst && !v.from.tight) v.shots[0].show = Math.max(v.shots[0].show, before.gone + 0.02);
     const near = [v, visits[i - 1] || (p.loop && visits.at(-1)), visits[i + 1] || (p.loop && visits[0])].filter(Boolean).flatMap(q => q.shots).filter(s => s.note).map(s => s.note.y - s.note.h / 2 - (wide ? 22 : 26));
     v.bottom = Math.min(wide ? 900 : 1386, ...near);       // neighbours' limits keep their space too
@@ -78,9 +79,11 @@ K.setup = p => {
   /* each visit's composition: the least used one that fits, never the one just before it */
   const used = new Map(), seen = new Map(), bump = (m, k) => m.set(k, (m.get(k) || 0) + 1); let prev = null;
   for (const v of visits) {
-    const acts = v.shots.map(s => s.act), room = ROOM_LAYOUTS[v.name]?.[wide ? 1 : 0], allow = [...acts.map(a => a.layouts), room].filter(Boolean).reduce((a, b) => a.filter(x => b.includes(x)), LAYOUTS(wide)), view = acts.find(a => a.view !== undefined)?.view, nth = seen.get(v.name) || 0, start = (p.seed >>> 3) + K.hash(v.name);
+    if (v.shots[0].fore) v.reserve = visits[0].hookH;   // a quick shot keeps the hook title's space clear
+    const acts = v.shots.map(s => s.act), room = ROOM_LAYOUTS[v.name]?.[wide ? 1 : 0], allow = v.shots[0].fore ? [visits[0].layout] : [...acts.map(a => a.layouts), room].filter(Boolean).reduce((a, b) => a.filter(x => b.includes(x)), LAYOUTS(wide)), view = acts.find(a => a.view !== undefined)?.view, nth = seen.get(v.name) || 0, start = (p.seed >>> 3) + K.hash(v.name);
     const options = allow.map(k => layout(v, k, wide)).flatMap((q, n) => (view === undefined ? (v.name === "drifting-cells" && !GROUND.has(v.shots[0].part) ? [0, 1, 2] : [0, 1]) : [view]).map(w => ({ q, w, sig: `${v.name}|${w}|${q.kind}`, cost: (q.ok ? 0 : 1000) + 30 * (used.get(`${v.name}|${w}|${q.kind}`) || 0) + 9 * (used.get(`${v.name}|${w}`) || 0) + (prev === q.kind ? 7 : 0) + 2 * (used.get(q.kind) || 0) / Math.max(1, v.i) * 3 + ((start + n * 5 + w * 3 + nth) % 7) * 0.6 + (!v.i ? (w !== 0 ? 60 : 0) + (430 - q.lay.hr) / 4 : 0) + (q.lay.hr < 260 ? (260 - q.lay.hr) / 12 : 0) })));
-    const pick = options.sort((a, b) => a.cost - b.cost)[0], { q } = pick; Object.assign(v, { lay: q.lay, R: q.R, footY: q.footY, layout: q.kind, view: pick.w, mix: (start + nth) % 3, sig: pick.sig, fits: q.ok && v.shots.every(s => s.rows.length <= (wide ? 3 : 4)) });
+    const pick = options.sort((a, b) => a.cost - b.cost)[0], { q } = pick; Object.assign(v, { lay: q.lay, R: q.R, footY: q.footY, layout: q.kind, view: pick.w, mix: (p.seed + K.hash(v.name)) % 3, sig: pick.sig, fits: q.ok && v.shots.every(s => s.rows.length <= (wide ? 3 : 4)) });
+    if (!v.i) v.hookH = Math.max(0, ...q.sets.map(x => x.st.h));
     for (const k of [pick.sig, `${v.name}|${pick.w}`, q.kind]) bump(used, k); bump(seen, v.name); prev = q.kind;
     v.shots.forEach((s, n) => { s.blocks = q.sets[n].blocks; if (SPOKEN.has(s.part)) for (const b of s.blocks) b.tight = true; });
     v.scene = K.makeScene(v.name, { seed: seedOf(v.i) % 9973, view: v.view, mix: v.mix, lay: v.lay, since: v.t0, topic: p.backdrop, track: v.shots.some(s => s.act.track), empty: !v.hero && !GROUND.has(v.shots[0].part), ...Object.assign({}, ...v.shots.map(s => (s.act.opts ? s.act.opts(s) : {}))) });
@@ -93,8 +96,8 @@ K.setup = p => {
   const past = [], count = new Map();
   for (const j of joins) {
     const watery = /"(water|jug)"/.test(JSON.stringify([...j.a.shots, ...j.b.shots].map(s => p.shots[s.i].props))), { list, strong } = K.fitting(j.a, j.b, { hold: j.hold, calm: j.calm || j.steady, medicine: j.medicine, watery }), from = strong && strong.some(n => past.at(-1) !== n) ? strong : list;
-    j.kind = from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
-    past.push(j.kind); bump(count, j.kind); j.topic = p.backdrop; const own = q => (K.BODY.has(q.name) ? q.scene.door?.col : null), PASS = ["#2f9fa8", "#7f74e0", "#e0708f", "#3f8fd0", "#e89a4f"], k = j.seed % 5; j.cols = [own(j.a) || PASS[k], own(j.b) || PASS[(k + 2) % 5]]; if (K.CHANGES[j.kind].up) j.dir = -1;
+    j.kind = j.quick ? "whip" : from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
+    if (!j.quick) { past.push(j.kind); bump(count, j.kind); } j.topic = p.backdrop; const own = q => (K.BODY.has(q.name) ? q.scene.door?.col : null), PASS = ["#2f9fa8", "#7f74e0", "#e0708f", "#3f8fd0", "#e89a4f"], k = j.seed % 5; j.cols = [own(j.a) || PASS[k], own(j.b) || PASS[(k + 2) % 5]]; if (K.CHANGES[j.kind].up) j.dir = -1;
   }
 
   notes = [];                                              // one box per run of visits with the same limits
@@ -102,8 +105,8 @@ K.setup = p => {
   for (const n of notes) { n.in = n.start ? joins[n.start - 1].newNote : -9; const j = joins[n.end]; n.out = j && j.swap ? j.oldNote : 1e9; }
   if (p.loop && joins.at(-1).newNote !== undefined) notes.push({ rows: shots[0].rows, box: shots[0].note, in: joins.at(-1).newNote, out: 1e9, sh: 0 });
   if (!K.ctx.dry) dark = null;
-  return { shots: shots.map(s => ({ id: s.id, part: s.part, world: s.world, visit: s.visit.i, t0: s.t0, t1: s.t1, show: s.show, full: s.full, hide: s.hide, gone: s.gone, fits: s.visit.fits, calm: s.calm, events: s.events })),
-    visits: visits.map(v => ({ name: v.name, view: v.view, mix: v.mix, layout: v.layout, sig: v.sig, t0: v.t0, t1: v.t1, shots: v.shots.map(s => s.i) })), joins: joins.map(j => ({ B: j.B, t0: j.t0, t1: j.t1, loop: j.loop, swap: j.swap, hold: j.hold, kind: j.kind, a: j.a.i, b: j.b.i })) };
+  return { shots: shots.map(s => ({ id: s.id, part: s.part, world: s.world, move: s.move || null, fore: s.fore, visit: s.visit.i, t0: s.t0, t1: s.t1, show: s.show, full: s.full, hide: s.hide, gone: s.gone, fits: s.visit.fits, calm: s.calm, events: s.events })),
+    look: { mixes: Object.fromEntries(visits.map(v => [v.name, v.mix])), font: "Montserrat", captions: "white capitals, the spoken word in yellow, a dark outline and a soft shadow" }, visits: visits.map(v => ({ name: v.name, view: v.view, mix: v.mix, layout: v.layout, sig: v.sig, t0: v.t0, t1: v.t1, shots: v.shots.map(s => s.i) })), joins: joins.map(j => ({ B: j.B, t0: j.t0, t1: j.t1, loop: j.loop, swap: j.swap, hold: j.hold, kind: j.kind, a: j.a.i, b: j.b.i })) };
 };
 
 /* words arrive as they are said, or up to 0.9 s early if they need longer to read */
@@ -119,34 +122,61 @@ function timeWords(s) {
 }
 
 /* ---------- camera: each visit has its own chain of framings. Moves start on events, and no more than about 2.2 s apart */
-const FRAMES = {
-  hero: [[0.94, 0, 0, 0], [1.2, -12, 4, 0.006], [1, 44, -6, 0], [1.22, 6, 6, -0.006], [0.96, -46, 2, 0], [1.16, 24, 8, 0.006]],
-  open: [[0.96, 0, 0, 0], [1.4, -34, 16, 0.014], [1.06, 120, -14, -0.012], [1.5, 24, 26, 0], [0.98, -126, 0, 0.014], [1.3, 76, -26, -0.014]],
-  hold: [[1, 0, 0, 0], [1.085, -12, 0, 0], [1, 22, -3, 0], [1.09, 6, 2, 0]],
-  slide: [[1.05, -64, 0, 0], [1.05, 64, 0, 0], [1.05, -30, 0, 0], [1.05, 70, 0, 0]],   // breathing and lungs: only sideways, because a zoom could look like a breath
-  still: [[1, -26, 0, 0], [1.1, 10, 2, 0], [1.04, 30, -4, 0], [1.12, -16, 2, 0]],
+/* ---------- the camera. Each shot has one named move from the catalogue's 'cameras', done quickly (never a slow push-in or zoom).
+ * Then it reframes on the shot's events, crisply, at least every 1.7 s in a Short and 2.3 s in a long video.
+ * A move: [zoom at its start, zoom after it, sideways, then up and down, at its start and after it, roll at its start and after it, seconds] */
+const MOVES = {
+  "dolly-in": [1, 1.22, 0, 0, 0, 0, 0, 0, 1.1], "fast-push": [1, 1.3, 0, 0, 0, 0, 0, 0, 0.5], "dolly-out": [1.24, 0.98, 0, 0, 0, 0, 0, 0, 1.2],
+  crane: [1.1, 0.98, 0, 0, 110, -30, 0, 0, 1.3], "tilt-reveal": [1.02, 1, 0, 0, -190, 0, 0, 0, 1.2], pedestal: [1.03, 1.03, 0, 0, 100, -40, 0, 0, 1.2],
+  truck: [1.05, 1.05, -130, 90, 0, 0, 0, 0, 1.3], "whip-pan": [1.03, 1.03, 560, 0, 0, 0, 0, 0, 0.42], orbit: [1.12, 1.2, 120, -80, 0, 0, 0.03, -0.02, 1.4],
+  "rack-focus": [1.16, 1.18, 0, 0, 0, 0, 0, 0, 1.1], "handheld-drift": [1.17, 1.17, 0, 0, 0, 0, 0, 0, 0.6], "static-locked": [1.1, 1.1, 0, 0, 0, 0, 0, 0, 0.6],
 };
+const ZOOMS = new Set(["dolly-in", "fast-push", "dolly-out", "crane", "orbit"]), ACCENTS = [[0.12, -90, 14], [-0.08, 90, -12], [0.11, -40, 20], [-0.09, 70, -16]];   // each beat is clearly different from the one before, and they never add up into a drift
+K.MOVES = MOVES;
 function moveCamera(v) {
-  const acts = v.shots.map(s => s.act), set = FRAMES[v.steady ? "slide" : v.medicine ? "still" : acts.some(a => a.hold) ? "hold" : v.hero ? "hero" : "open"], step = v.i % 2 ? 1 : set.length - 1, n0 = (plan.seed + v.i * 3) % set.length, slow = v.calm || v.medicine;
-  const begin = v.from ? v.from.t0 + 0.2 : 0, marks = [begin]; for (const s of v.shots) for (const e of [{ t: s.t0 }, ...s.events]) if (e.t > marks.at(-1) + (slow ? 2 : 1.5)) marks.push(e.t - 0.05);
-  const intro = v.shots[0].act.intro && v.shots[0].blocks[0].from - v.t0 > 0.9 ? v.shots[0].blocks[0].from - 1.1 : null;
-  const end = (v.to ? v.to.t0 : plan.T) - 0.5, all = []; marks.forEach((m, i) => { all.push(m); const stop = marks[i + 1] ?? end, n = Math.ceil((stop - m) / (slow ? 2.5 : 2.2)) - 1; for (let k = 1; k <= n; k++) { const t = m + (stop - m) * k / (n + 1); if (t < end) all.push(t); } });
-  v.beats = all.filter((t, i) => i === 0 || t < end); v.slow = slow; v.frames = v.beats.map((_, i) => set[(n0 + (i + 1) * step) % set.length]); v.start = set[n0]; if (intro !== null) { v.start = [1.5, 0, -60, 0]; v.beats = [intro, ...v.beats.filter(t => t > intro + 1.6)]; v.frames = v.beats.map((_, i) => set[(n0 + (i + 1) * step) % set.length]); }
-  v.beats.forEach((t, i) => { const s = v.shots.filter(q => q.t0 <= t).at(-1) || v.shots[0]; s.moves = [...(s.moves || []), t]; });
+  const short = !K.wide(), gap = short ? 1.35 : 2.0, end = (v.to ? v.to.t0 : plan.T) - 0.35, hold = v.shots.some(s => SPOKEN.has(s.part)), steady = v.steady || v.hero === "lungs";
+  const B = bounds(v), cap = v.heroC ? Math.min((B[2] - B[0]) / 2 / v.heroC[2], (B[3] - B[1]) / 2 / v.heroC[2]) - 0.12 : 9;   // with a large subject, moves stop short of the frame's edge, leaving room for the beats
+  const pose = (m, at) => { const z = steady ? 0 : hold ? 0.3 : 1, k = Math.min(cap, 1 + (m[at ? 1 : 0] - 1) * z); return [k, m[at ? 3 : 2] * (hold ? 0.6 : 1), m[at ? 5 : 4] * (hold ? 0.15 : 1), m[at ? 7 : 6]]; };   // builds with words inside barely move up or down
+  const first = MOVES[v.shots[0].move || "dolly-in"]; v.start = pose(first, 0); v.beats = [];
+  v.shots.forEach((s, n) => {
+    const m = MOVES[s.move || "dolly-in"], begin = n ? s.t0 - 0.05 : v.from ? v.from.t1 - Math.min(0.3, (v.from.t1 - v.from.t0) * 0.6) : 0, stop = n < v.shots.length - 1 ? v.shots[n + 1].t0 - 0.05 : end, to = pose(m, 1);
+    if (n) v.beats.push({ t: begin - 0.01, f: pose(m, 0), d: 0.01, cut: true });            // a new move starts from its own first framing, inside the same place
+    v.beats.push({ t: begin, f: to, d: m[8] }); if (s.move === "static-locked") return;
+    /* beats spread evenly up to the next change (the next shot, or the next scene change), each on an event when one is near */
+    const last = begin + Math.min(m[8], 0.6), until = n < v.shots.length - 1 ? v.shots[n + 1].t0 : v.to ? v.to.B : plan.T, room = (v.to ? v.to.t0 : plan.T - 0.3) - 0.15, cut = until > room, span = (cut ? room : until) - last, count = span < 0.5 ? 0 : Math.max(0, Math.ceil(span / gap) - (cut ? 0 : 1));   // a quick shot too short for a clear beat gets none
+    for (let i = 1; i <= count; i++) { const even = last + span * i / (cut ? count : count + 1), near = s.events.map(e => e.t).find(t => Math.abs(t - even) < 0.3 && t > last + 0.5 && t <= room), at = near ?? even, a = ACCENTS[(i + s.i) % 4], z = steady ? 0 : hold ? 0.3 : 1, w = hold ? 0.6 : 1; v.beats.push({ t: at, f: [to[0] + a[0] * z, to[1] + (hold ? (i % 2 ? 46 : -46) : a[1] * w), to[2] + a[2] * (hold ? 0 : 1), to[3]], d: Math.max(0.45, Math.min(0.75, span / (count + 1) * 0.8)) }); }
+  });
+  for (const s of v.shots) s.moves = v.beats.filter(b => !b.cut && b.t >= s.t0 - 0.4 && b.t < s.t1).map(b => b.t);
 }
+/* where the main subject may be, from the frame's middle: [left, top, right, bottom]. The bottom is the top of the captions */
+const bounds = v => [Math.max(-K.W / 2 + 14, v.R.x0 - 40), Math.max(-K.H / 2 + 14, v.R.y0 - 30), Math.min(K.W / 2 - 14, v.R.x1 + 40), Math.min(K.H / 2 - 14, v.R.y1 + 24)];   // the picture's own space in the layout, so it never goes under words or captions
 function camera(v, t) {
   const own = v.shots.find(s => s.act.cam), { hx, hy } = v.lay, go = v.shots.reduce((s, q) => s + (q.act.go ? q.act.go(t) : 0), 0);
   if (own) { own.camAt ||= own.act.cam(v); const c = own.camAt(t); return { ...c, go: 0 }; }
   let [k, dx, dy, r] = v.start, far = 0;
-  v.beats.forEach((b, i) => { const q = sm((t - b) / (v.slow ? 2 : 1.35)), f = v.frames[i]; k = lerp(k, f[0], q); dx = lerp(dx, f[1], q); dy = lerp(dy, f[2], q); r = lerp(r, f[3], q); far += 0.9 * q; });
-  if (!v.steady) k += 0.004 * clamp(t - v.t0, 0, 8); dx += 5 * Math.sin(t * 0.6 + v.i); dy += 4 * Math.sin(t * 0.5 + v.i * 2);
+  for (const b of v.beats) { if (t < b.t) break; const q = b.cut ? 1 : sm((t - b.t) / b.d); k = lerp(k, b.f[0], q); dx = lerp(dx, b.f[1], q); dy = lerp(dy, b.f[2], q); r = lerp(r, b.f[3], q); far += b.cut ? 0 : 0.6 * q; }
+  const s = v.shots.filter(q => q.t0 <= t + 0.05).at(-1) || v.shots[0];
+  if (s.move === "handheld-drift") { dx += 9 * Math.sin(t * 2.3 + v.i) + 4 * Math.sin(t * 5.3); dy += 7 * Math.sin(t * 1.9 + 2) + 3 * Math.sin(t * 4.7); r += 0.004 * Math.sin(t * 1.4); }
+  else if (s.move !== "static-locked") { dx += 3 * Math.sin(t * 0.6 + v.i); dy += 3 * Math.sin(t * 0.5 + v.i * 2); }
+  if (v.heroC) {                                           // the main subject stays in the frame and above the captions. A soft limit, so it never stops dead
+    const [x0, y0, hr] = v.heroC, B = bounds(v), soft = (d, c, lo, hi) => { lo -= c; hi -= c; if (hi <= lo) return (lo + hi) / 2; const mid = (lo + hi) / 2, half = (hi - lo) / 2; return mid + half * Math.tanh((d - mid) / half); };
+    k = Math.min(k, (B[2] - B[0]) / 2 / hr, (B[3] - B[1]) / 2 / hr); const cx = (x0 - v.lay.hx) * k + v.lay.hx, cy = (y0 - v.lay.hy) * k + v.lay.hy;
+    dx = soft(dx, cx, B[0] + hr * k, B[2] - hr * k); dy = soft(dy, cy, B[1] + hr * k, B[3] - hr * k);
+  }
   return { x: hx - (hx + dx) / k, y: hy - (hy + dy) / k, z: 1 - 1 / k, r, go: go + far * (v.scene.tunnel ? 0.8 : 0.5) };
+}
+/* rack focus: a soft, out-of-focus shape close to the lens slides away, so the eye moves from it to the subject */
+function focusPull(v, t) {
+  const s = v.shots.find(q => q.move === "rack-focus" && t >= q.t0 - 1 && t < q.t1); if (!s || K.ctx.dry) return; const start = s === v.shots[0] && v.from ? v.from.t1 - 0.2 : s.t0, u = sm((t - start) / 1.1); if (u >= 1) return;
+  const c = K.ctx, W = K.W, H = K.H, img = (v.bokeh ||= P.still(W * 0.5, H * 0.5, () => { const R = K.rng(v.i + 7); for (let i = 0; i < 9; i++) { const x = (R() - 0.5) * W * 0.9, y = (R() - 0.5) * H * 0.9, r = 120 + 220 * R(); K.ctx.fillStyle = P.rad(x, y, 0, r, [[0, P.rgba(v.scene.tone, 0.85)], [0.7, P.rgba(v.scene.tone, 0.5)], [1, P.rgba(v.scene.tone, 0)]]); K.ctx.fillRect(x - r, y - r, 2 * r, 2 * r); } }, { blur: 30, res: 0.25, grain: 0 }));
+  c.save(); c.globalAlpha *= 1 - u; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
 }
 
 /* ---------- the main object in a place. It answers each event with a small lift. Medicine never moves at all */
 function heroLayer(v) {
   const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const inside = v.name === "organ-space", r = v.lay.hr * (inside ? 1 : STANDS[v.name] || 0.97), low = Math.max(...art.hull.map(h => h[1] + h[2])) / 100, x = v.lay.hx, talk = v.hero === "talk";
   const y = inside ? v.lay.hy : (talk && v.name === "consult" ? v.rest - r * 1.16 : v.rest - r * Math.min(1, low) * 0.98), fixed = art.medicine || v.steady;
+  const mid = (Math.max(...art.hull.map(h => h[1] + h[2])) + Math.min(...art.hull.map(h => h[1] - h[2]))) / 2; v.heroC = [x, y + r * mid / 100, r * Math.max(...art.hull.map(h => Math.hypot(h[0], h[1] - mid) + h[2])) / 100 + 30];   // its middle and reach, for the camera
   return { Z: 1.1, logs: true, draw: t => {
     let up = 0, tip = 0, grow = 0; const c = K.ctx, s = v.shots.filter(q => q.t0 <= t + 0.2).at(-1) || v.shots[0];
     if (!fixed) for (const q of v.shots) { if (!v.calm) q.events.forEach((e, n) => { const b = K.hop(t, e.t, e.kind === "peak" ? 1.3 : 0.95), w = e.kind === "peak" ? 1.9 : 1; up += 26 * w * b; tip += (n % 2 ? 1 : -1) * 0.035 * w * b; grow += 0.03 * w * Math.max(0, b); }); if (q.act.lift) up += 30 * (pr(t, q.act.lift, 1.1) - pr(t, q.act.lift + 2.4, 1.2)); if (q.act.tilt) tip += 0.12 * (pr(t, q.act.tilt[0], 1.2) - pr(t, Math.min(q.act.tilt[1], q.hide - 1), 1)); }
@@ -165,10 +195,10 @@ function heroLayer(v) {
 function place(v, t, move = {}, share = 1) {
   const c0 = camera(v, t), q = move.set, cam = q ? { ...q, go: c0.go } : { x: c0.x + (move.x || 0), y: c0.y + (move.y || 0), z: c0.z + (move.z || 0), r: c0.r, go: c0.go + (move.go || 0) }, part = K.part, cur = K.cur, s = v.shots.filter(z => z.t0 <= t + 1e-6).at(-1) || v.shots[0];
   K.part = share < 0.9999 ? share : undefined; K.cur = t < 0 ? "loop" : s.i;
-  K.log({ k: "world", id: `w${v.i}`, name: v.name, sig: v.sig, share, still: v.medicine, cam: [cam.x, cam.y, cam.z, cam.go] });
+  K.log({ k: "world", id: `w${v.i}`, name: v.name, sig: v.sig, mix: v.mix, move: s.move || null, share, still: v.medicine, cam: [cam.x, cam.y, cam.z, cam.go] });
   K.ctx.save(); if (K.lens(cam, 1)) { const { hx, hy, hr } = v.lay; if (!v.shots.some(z => z.act.track)) K.log({ k: "focus", id: "focus", a: 1, ...K.box(hx - hr, hy - hr, 2 * hr, 2 * hr) }); } K.ctx.restore();
   for (const z of v.shots) if (z.act.state && z === s) K.log({ k: "state", id: "state", v: z.act.state(t) });
-  K.placeTone = v.scene.tone; K.world = K.lensNow = cam; K.drawScene(v.scene, t, cam, v.extra); K.part = part; K.cur = cur;
+  K.placeTone = v.scene.tone; K.world = K.lensNow = cam; K.drawScene(v.scene, t, cam, v.extra); focusPull(v, t); K.part = part; K.cur = cur;
 }
 /* only the very corners are a little darker, like a lens. The scene fills the rest of the frame, right to the bottom */
 function lensShade() {
@@ -236,6 +266,7 @@ function captions(t) {
 const logoShade = (x, y, w) => K.shadeBox(x + w / 2, y + w * 0.11, w * 2.5, w * 1.35, 0.66);
 function drawLogo(x, y, w) { const c = K.ctx, h = w * 51 / 230; if (!c.dry) A(0.95, () => { c.imageSmoothingQuality = "high"; c.drawImage(logo, x, y, w, w * logo.height / logo.width); }); K.log({ k: "logo", id: "logo", a: 0.95, x, y, w, h }); }
 
+K.wide = () => K.W > K.H;
 K.hooks = { before: null, after: null, time: null };       // used only by the tests, to plant faults
 K.renderAt = (t, o = {}) => {
   const c = K.ctx, W = K.W, H = K.H, wide = W > H; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; K.part = undefined; K.cur = null;
@@ -285,7 +316,7 @@ K.send = async (i, url, look) => {
   const seen = [], c = K.ctx;
   K.onText = look ? b => b.rows.forEach((r, i) => { const w = K.textW(r, b.size, b.weight); sample(c, b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84, (back, busy) => seen.push({ color: b.paint || C.off, size: b.size, back, busy, s: r })); }) : null;   // each row by itself
   K.onCaption = look ? (x, y, w, h) => sample(c, x, y, w, h, (back, busy) => seen.push({ color: "#ffffff", size: 44, back, busy, s: "caption" })) : null;
-  K.onPlain = look ? (b, color, size) => { if (K.ctx === c && K.part === undefined && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
+  K.onPlain = look ? (b, color, size) => { if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
   K.onLimits = look ? q => { const d = c.getImageData(Math.floor(q.x - q.w / 2 + 16), Math.floor(q.y - q.h / 2 + 4), Math.floor(q.w - 32), Math.floor(q.h - 8)).data, W1 = Math.floor(q.w - 32), rows = Math.round((q.h - 14) / q.lh); for (let r = 0; r < rows; r++) { let top = 0; const y0 = Math.floor(r * (d.length / 4 / W1) / rows), y1 = Math.floor((r + 1) * (d.length / 4 / W1) / rows); for (let y = y0; y < y1; y += 2) for (let x = 0; x < W1; x += 2) { const p = (y * W1 + x) * 4; top = Math.max(top, 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]); } seen.push({ limit: top }); } } : null;   // the brightest part of each line
   /* words drawn inside a place: were any covered or dimmed by something drawn later? */
   const taken = [], grab = b => { const x = Math.max(0, Math.floor(b.x)), y = Math.max(0, Math.floor(b.y)), d = c.getImageData(x, y, Math.max(1, Math.min(K.W - x, Math.ceil(b.w))), Math.max(1, Math.min(K.H - y, Math.ceil(b.h)))).data, out = []; for (let p = 0; p < d.length; p += 4 * 13) out.push(d[p], d[p + 1], d[p + 2]); return out; };

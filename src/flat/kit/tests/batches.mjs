@@ -2,12 +2,12 @@
 //   node tests/batches.mjs <work folder> [workers]
 import { spawn } from "node:child_process"; import { createHash } from "node:crypto"; import fs from "node:fs"; import path from "node:path";
 import { KIT } from "../lib/browser.mjs"; import { run } from "../lib/media.mjs";
-import { LINES, build } from "./gallery.mjs";
+import { GALLERIES } from "./gallery.mjs";
 
 const dir = path.resolve(process.argv[2] || "batches-test"), workers = process.argv[3] || "4"; let bad = 0;
 const result = (ok, name, why = "") => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${name} ${why}`); };
 fs.rmSync(path.join(dir, "job"), { recursive: true, force: true }); fs.mkdirSync(path.join(dir, "job"), { recursive: true });
-const pick = n => LINES.find(l => l.shots[0][1] === n), files = build("short", { lines: [pick("hero-question"), pick("food"), LINES.at(-1)] }), job = ["script", "timing", "shots"].map(n => { const f = path.join(dir, "job", n + ".json"); fs.writeFileSync(f, JSON.stringify(files[n])); return f; });
+const files = GALLERIES.fast(), job = ["script", "timing", "shots"].map(n => { const f = path.join(dir, "job", n + ".json"); fs.writeFileSync(f, JSON.stringify(files[n])); return f; });
 const render = (name, batch, stopAfter = 0) => new Promise(done => {
   const out = path.join(dir, name + ".mp4"), p = spawn(process.execPath, [path.join(KIT, "render.mjs"), ...job, "--out", out, "--hits", out + ".hits.json", "--report", out + ".json", "--workers", workers, "--batch", String(batch)], { stdio: ["ignore", "pipe", "inherit"] });
   if (stopAfter) { const t = setInterval(() => { const w = fs.readdirSync(dir).find(f => f.startsWith(name + ".mp4.work-")); if (w && fs.readdirSync(path.join(dir, w)).filter(f => /^seg_\d+\.json$/.test(f)).length >= stopAfter) { clearInterval(t); p.kill(); } }, 100); p.on("close", () => clearInterval(t)); }

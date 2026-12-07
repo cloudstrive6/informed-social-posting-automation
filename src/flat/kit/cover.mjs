@@ -31,6 +31,7 @@ export function checkSpec(spec, script, plan, onscreen) {
   if (onscreen.some(x => x.kind !== "limit" && same(x.text) === same(text)) || script.scenes.some(s => same(s.text) === same(text))) bad("words: they repeat a whole line that's on screen");
   /* a cover can't carry limits, and never shows care scenes or a medicine. Any other action shows only its place: no result, comparison or process */
   if (shot) {
+    if (i === 0) bad("shot: the cover can't be the first shot, because it must never repeat frame 0. Choose the moment the title is about");
     if (shot.care !== "none") bad("shot: warnings, advice, urgent and breathing shots can't be a cover"); if (shot.form) bad("shot: a medicine can't be a cover, because it could look like an advert");
   }
   return { problems, shot, text };

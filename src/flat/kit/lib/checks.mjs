@@ -12,7 +12,7 @@ const base = id => String(id).split("#")[0], own = (o, k) => Object.prototype.ha
 const bounds = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
 const hullBox = o => bounds(o.hull.map(([x, y, r]) => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })));
 const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;
-const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "opening"]);
+const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "whip", "opening"]);
 const DIM = 0.02;                                          // anything fainter than this can't be seen
 // Written out again here on purpose, so a mistake in the drawing code can't hide: atoms, bonds [elements, order] and the angle
 const CHEM = {
@@ -34,6 +34,7 @@ export const CHECKS = {
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
   "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "in-frame": "the subject is never cut off by the frame",
+  "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
 const ACTS_ON = { number: ["value", -0.2, 0.5], signal: ["bind", -0.1, 0.8], wave: ["word", -0.1, 1] };
@@ -42,7 +43,7 @@ export class DrawChecks {
   constructor(plan, info) {
     this.plan = plan; this.info = info; this.found = new Map(); this.wide = plan.W > plan.H; this.allowed = allowedText(plan).map(a => [...new Set(a)]); this.screen = new OnScreen(plan); this.seen = 0;
     this.prev = new Map(); this.vel = new Map(); this.runs = new Map(); this.read = new Map(); this.spans = new Map(); this.changes = [[0, "content"]]; this.states = new Map(); this.flips = new Map(); this.told = new Set(); this.cams = []; this.capFrames = []; this.poses = []; this.sheetFrames = 0; this.big = new Map(); this.steady = null;
-    this.capWords = plan.captions.flatMap((c, i) => c.words.map((w, n) => ({ ...w, card: i, n, first: null }))); this.memo = new Map(); this.adviceRun = 0; this.adviceBest = 0;
+    this.mixes = new Map(); this.slow = 0; this.capWords = plan.captions.flatMap((c, i) => c.words.map((w, n) => ({ ...w, card: i, n, first: null }))); this.memo = new Map(); this.adviceRun = 0; this.adviceBest = 0;
     for (const s of info.shots) if (!s.fits) this.bad("text-fits", `shot ${s.id}: its words or limits don't fit`, Math.round(Math.max(0, s.t0) * 60));
     this.repeats();
   }
@@ -56,7 +57,7 @@ export class DrawChecks {
     const { visits, joins } = this.info, count = new Map();
     visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
-    joins.forEach((j, i) => { if (i && joins[i - 1].kind === j.kind) this.bad("repeat", "the same scene change twice in a row", Math.round(j.t0 * 60)); });
+    joins.forEach((j, i) => { if (i && joins[i - 1].kind === j.kind && j.kind !== "whip") this.bad("repeat", "the same scene change twice in a row", Math.round(j.t0 * 60)); });
     if (joins.length >= 8 && new Set(joins.map(j => j.kind)).size < 5) this.bad("repeat", "too few kinds of scene change", 0);
   }
   frame(i, rec) {
@@ -66,7 +67,7 @@ export class DrawChecks {
 
     /* places: always full-screen, always from the catalogue, and always the one this shot chose */
     const cover = worlds.reduce((s, w) => s + w.share, 0) + (pass ? pass.cover : 0); if ((!worlds.length && !pass) || Math.abs(cover - 1) > 0.02) bad("full-screen", "the places and changes don't fill the frame");
-    for (const w of worlds) { if (!own(CAT.worlds, w.name) || BANNED.test(w.name)) bad("full-screen", "a place that isn't in the catalogue"); else if (shotOf(w) && shotOf(w).world !== w.name) bad("full-screen", `shot ${shotOf(w).id}: it's drawn in another place`); }
+    for (const w of worlds) { if (!CAT.worlds.includes(w.name) || BANNED.test(w.name)) bad("full-screen", "a place that isn't in the catalogue"); else if (shotOf(w) && shotOf(w).world !== w.name) bad("full-screen", `shot ${shotOf(w).id}: it's drawn in another place`); }
     if (pass && !PASSERS.has(pass.kind)) bad("banned", "something that isn't allowed crosses the frame");
     if (rec.some(r => r.k === "carrier" || r.k === "window" || r.k === "panel")) bad("panels", "a window or panel"); if (sheets.some(s => s.a > 0.5)) this.sheetFrames++;
 
@@ -143,6 +144,11 @@ export class DrawChecks {
       if (["text", "obj", "tag", "dock", "bar"].includes(r.k) && r.role !== "limit" && r.role !== "foot" && r.a >= 0.5) { const k = r.id === "hero" ? `h|${r.sh}|${r.kind}` : `${r.sh}|${base(r.id)}`; if (!this.spans.has(k)) { this.spans.set(k, i); if (i) this.changes.push([i, "content"]); } }
     }
     const main = worlds[0], cam = main && !joining ? main : null, old = this.cams[i - 60]; this.cams.push(cam);
+    /* slow zooms: the zoom keeps creeping the same way, slowly, for 2 s */
+    if (cam && this.zPrev?.id === cam.id) { const dz = cam.cam[2] - this.zPrev.z, slow = Math.abs(dz) > 1e-5 && Math.abs(dz) < 4e-4; this.slow = slow && Math.sign(dz) === this.slowWay ? this.slow + 1 : slow ? 1 : 0; this.slowWay = Math.sign(dz); if (this.slow === 120) bad("camera", `shot ${plan.shots[cam.sh]?.id}: a slow zoom or push-in`); } else this.slow = 0;
+    this.zPrev = cam ? { id: cam.id, z: cam.cam[2] } : null;
+    for (const w of worlds) { const m = this.mixes.get(w.name); if (m === undefined) this.mixes.set(w.name, w.mix); else if (m !== w.mix) bad("look", `${w.name} changes its colours within the video`); }
+    for (const r of caps) if (!Number.isInteger(r.size) || r.size < 44 || r.size > 52 || (!wide && ![44, 48, 52].includes(r.size))) bad("look", "a caption isn't in the one caption style");
     if (cam && old && cam.id === old.id && i - (this.lastMove ?? -99) > 60 && (Math.abs(cam.cam[2] - old.cam[2]) > 0.055 || Math.hypot(cam.cam[0] - old.cam[0], cam.cam[1] - old.cam[1]) > 40 || Math.abs(cam.cam[3] - old.cam[3]) > 0.7)) { this.changes.push([i - 30, "move"]); this.lastMove = i; }
     plan.shots.forEach((s, n) => { const q = ACTS_ON[s.part], f = this.flips.get(n), w = q && s.props[q[0]]?.t; if (w !== undefined && f !== undefined && !this.told.has(n)) { this.told.add(n); if (f / 60 < w + q[1] || f / 60 > w + q[2]) bad("on-word", `shot ${s.id}: it acts ${(f / 60 - w).toFixed(1)} s from its word`); } });
 
@@ -178,7 +184,7 @@ export class DrawChecks {
         const w = worlds.find(q => q.sh === o.sh), key = o.fixed?.join(), p = this.prevMed; if (!shot || shot.form !== o.kind || !MEDS.some(m => m.forms[o.kind]) || shot.world !== "shelf") bad("medicine-still", "a medicine form that isn't in the list, or isn't on the shelf");
         if (!w?.still || !o.fixed) bad("medicine-still", "a medicine is in a place that isn't still"); else if (p && p.sh === o.sh && p.key !== key) bad("medicine-still", "a medicine moves"); this.prevMed = { key, sh: o.sh };
       }
-      if (o.a >= 0.97 && o.part === undefined && o.hull.some(([x, y, r]) => x - r < -6 || x + r > W + 6 || y - r < -6 || y + r > H + 6)) bad("in-frame", `${o.kind} is cut off`);
+      if (!joining && o.a >= 0.97 && o.part === undefined && o.hull.some(([x, y, r]) => x - r < -6 || x + r > W + 6 || y - r < -6 || y + r > H + 6)) bad("in-frame", `${o.kind} is cut off`);
     }
     const pair = by("pair"); if (pair.length && pair[0].part === undefined && (pair.length !== 2 || ["a", "y", "size", "r"].some(k => Math.abs(pair[0][k] - pair[1][k]) > (k === "a" ? 0.01 : 2.5)))) bad("equal-pair", "the two sides aren't equal");
     const cl = text.filter(r => r.role === "claim"), co = text.filter(r => r.role === "correction" && r.a > 0.97); if (cl.length && co.length && this.read.get(`${co[0].sh}|${base(co[0].id)}`)?.run > 30 && (co[0].size <= cl[0].size || Math.max(...cl.map(r => r.a)) > 0.75)) bad("correction", "the correction isn't clearer than its claim");
@@ -203,7 +209,7 @@ export class DrawChecks {
 
     /* frame 0 and the loop */
     if (i === 0) {
-      if (joining || worlds.length !== 1 || large < 0.36) bad("frame0", "no large subject"); if (!text.some(r => r.role === "title" && r.a >= 0.97)) bad("frame0", "its title isn't complete");
+      if (joining || worlds.length !== 1 || large < 0.36) bad("frame0", "no large subject"); if (plan.hook && !text.some(r => r.role === "title" && r.a >= 0.97)) bad("frame0", "its hook title isn't complete"); if (text.filter(r => r.role === "title" && r.sh === 0).map(r => r.s).join(" ").split(/\s+/).length > 6) bad("frame0", "its hook title has more than 6 words");
       this.zero = { rec, cam: main?.cam };
     }
     if (i === 30 && this.zero?.cam) { const c = main?.cam, z = this.zero.cam; if (!c || (Math.abs(c[2] - z[2]) < 0.012 && Math.hypot(c[0] - z[0], c[1] - z[1]) < 10 && Math.abs(c[3] - z[3]) < 0.1)) bad("frame0", "nothing clearly moves in the first 0.5 s"); }
@@ -219,11 +225,12 @@ export class DrawChecks {
     if (this.seen !== N) this.bad("all-frames", `the drawing checks looked at ${this.seen} of ${N} frames`, 0);
     for (const q of this.read.values()) { const need = q.role === "limit" ? Math.max(2, 0.24 * q.words) : Math.min(5, Math.max(1, 0.15 + 0.23 * q.words)); if (q.best / 60 < need - 0.02) this.bad("read-time", `${q.name}: fully bright for ${(q.best / 60).toFixed(2)} s, needs ${need.toFixed(2)} s`, Math.max(0, q.last)); }
     if (plan.shots.some(s => s.part === "advice") && this.adviceBest < 210) this.bad("advice", `fully bright for only ${(this.adviceBest / 60).toFixed(2)} s`, 0);
+    const end = plan.shots.length - 1; if ((this.big.get(end) || 0) < 0.42) this.bad("reward", `shot ${plan.shots[end].id}: the last picture is only ${Math.round(100 * (this.big.get(end) || 0))}% of the frame's short side. It needs one large subject (42% or more)`, Math.round(plan.shots[end].t0 * 60));
     for (const [sh, big] of this.big) if (big < 0.34) this.bad("subject-size", `shot ${plan.shots[sh].id}: its main subject is only ${Math.round(100 * big)}% of the frame's short side`, Math.round(this.info.shots[sh].t0 * 60));
     plan.shots.forEach((s, n) => { if (ACTS_ON[s.part] && !this.flips.has(n)) this.bad("on-word", `shot ${s.id}: its action never happens`, Math.round(s.t0 * 60)); });
     if (N > 1800 && this.sheetFrames > 0.3 * N) this.bad("panels", `pages are on screen for ${Math.round(100 * this.sheetFrames / N)}% of the video`, 0);
-    const c = [...this.changes, ...this.info.joins.filter(j => !j.loop).map(j => [Math.round(j.B * 60), "content"]), [N, "content"]].sort((a, b) => a[0] - b[0]); let any = 0, content = 0;
-    for (const [f, kind] of c) { if (f - any > 186) this.bad("change", `nothing useful changes from ${(any / 60).toFixed(1)} to ${(f / 60).toFixed(1)} s`, any); any = f; if (kind === "content") { if (f - content > 396) this.bad("change", `no new content from ${(content / 60).toFixed(1)} to ${(f / 60).toFixed(1)} s`, content); content = f; } }
+    const c = [...this.changes, ...this.info.joins.filter(j => !j.loop).map(j => [Math.round(Math.min(j.B, j.t0 + 0.15) * 60), "content"])   /* a scene change counts from when the picture starts to change */, [N, "content"]].sort((a, b) => a[0] - b[0]); let any = 0, content = 0;
+    const most = plan.loop ? 120 : 186; for (const [f, kind] of c) { if (f - any > most) this.bad("change", `nothing useful changes from ${(any / 60).toFixed(1)} to ${(f / 60).toFixed(1)} s`, any); any = f; if (kind === "content") { if (f - content > 396) this.bad("change", `no new content from ${(content / 60).toFixed(1)} to ${(f / 60).toFixed(1)} s`, content); content = f; } }
     let lastWord = -1;
     for (const w of this.capWords) { if (w.first === null) { this.bad("captions", "a spoken word is never lit", Math.round(w.start * 60)); continue; } if (w.first < lastWord) this.bad("captions", "words light out of order", w.first); lastWord = w.first; const lead = w.start - w.first / 60; if (w.first > 0 && (lead < 0.04 || lead > 0.12)) this.bad("captions", `a word lights ${lead.toFixed(2)} s early (0.04 to 0.12 allowed)`, w.first); }
     for (const w of this.capWords) for (const f of [Math.ceil(w.start * 60), Math.min(N - 4, Math.floor(w.end * 60) - 1)]) if (f >= 0 && f < N - 3 && this.capFrames[f] !== w.card && this.capFrames[f] !== w.card + 1) this.bad("captions", "a caption is missing while its word is spoken", f);

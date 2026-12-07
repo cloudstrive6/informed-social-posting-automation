@@ -28,7 +28,7 @@ let kit = null, encoder = null;
 try {
   for (const f of [opt.out, opt.hits]) { fs.mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); fs.rmSync(f, { force: true }); }   // an old result never looks like a new one
   const { problems, plan, info, hits, onscreen, frames: drawing } = await validate(files, { workers: Math.min(opt.workers, 4), recent: opt.recent }); if (problems.length) fail("the checks before rendering", problems);
-  report.places = placeShares(plan); report.habit = habit(plan); report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
+  report.notes = plan.notes; report.places = placeShares(plan); report.habit = habit(plan); report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
 
   /* the work folder's name is made from everything that decides the picture, so old work is never mixed in */
   const key = createHash("sha256"); key.update(JSON.stringify([plan, ENCODE, SHARED, opt.batch]));

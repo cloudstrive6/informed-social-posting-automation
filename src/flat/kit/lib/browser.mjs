@@ -27,7 +27,9 @@ export async function openKit({ onFrame } = {}) {
     if (!file) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] }); res.end(fs.readFileSync(file));
   });
-  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  /* the system's random port, but never one Chromium refuses to open (its list of unsafe ports) */
+  const UNSAFE = new Set([1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+  for (let tries = 0; ; tries++) { await new Promise(r => server.listen(0, "127.0.0.1", r)); if (!UNSAFE.has(server.address().port) || tries > 20) break; await new Promise(r => server.close(r)); }
   const base = `http://127.0.0.1:${server.address().port}`, errors = [];
   // the page can't reach the internet: every name but this computer's fails. (Playwright's own blocking would copy every 8 MB frame)
   const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--disable-gpu", "--force-color-profile=srgb", "--disable-lcd-text"] });

@@ -21,6 +21,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     const t = Date.now(), r = await validate(a, { workers, recent });
     for (const p of r.problems.slice(0, 60)) console.error("PROBLEM " + p);
     if (r.problems.length) { console.error(`${r.problems.length} problems`); process.exit(1); }
+    for (const n of r.plan.notes) console.log(`note: ${n}`);
     console.log(`ok: ${r.plan.shots.length} shots, ${r.plan.N} frames checked in ${((Date.now() - t) / 1000).toFixed(0)} s`);
   } catch (e) { console.error("FAILED " + brief(e)); process.exit(1); }
 }

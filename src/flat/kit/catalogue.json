@@ -22,6 +22,13 @@
     "The peak must start at least 2.3 s into the video. It must also be at least 5.1 s before the end of a Short, or 6.8 s before the end of a long video. The music lines up with it, so a video under about 21 s is too short.",
     "Each scene normally starts its own shot, at its first word. If a scene is too short for one, let the shot before it continue, but only if both have exactly the same limits and the same care. A short closing scene with care 'none' can also stay on the advice shot.",
     "The first shot can't be 'medicine' or 'chapter'. Its place must be the most striking one that truly fits the first line.",
+    "Hook, in the first 3 s: the first shot is one large subject people recognise straight away, and it moves within 0.5 s. If the script has 'hook_text' (1 to 6 words from scene 1), the kit shows it as the first shot's title, in full from frame 0, so use 'open' or 'look' first and leave its title out, or give exactly the same words. Without 'hook_text' there's no hook text layer, but a first title still has at most 6 words. Scene 1's first word gets a hit for the music.",
+    "Foreshadow: after the first shot, scene 1 may have up to 3 quick shots of 0.6 to 1.2 s each. Mark each with \"foreshadow\": true. Only parts with 'foreshadow' can do it. Each shows only its world and subject, with no words. A later shot must use the same part, world and subject. Never foreshadow a result, amount or claim. If you foreshadow, the first shot may be as short as 1 s.",
+    "Times: each part's 'seconds' is its shortest and longest time on screen. In a Short (9:16), use 'shortSeconds' instead. Pace: in a Short, something useful changes at least every 2 s. In a long video, about every 3 s. The kit's camera does part of this, but drifting doesn't count. Each sentence's scene starts a new shot. Only a scene of 8 words or fewer may stay on the shot before, as can a short last line after the advice.",
+    "Camera: each shot may set 'camera' to one of its part's moves ('cameraGuide' explains each one). If you leave it out, the kit chooses. Never the same move twice in a row. No move on more than 30% of the shots (at least 2 are always allowed). Never more than 3 'wide' or 3 'close' shots in a row. The first shot can't use 'static-locked', 'rack-focus' or 'handheld-drift'. Breathing scenes and lungs use only 'truck', 'pedestal', 'tilt-reveal' or 'static-locked'. There are no slow push-ins or slow zooms.",
+    "Re-hook: you may set 'rehook' to the scene, between a quarter and four fifths of the way through, that starts a new question. Its first shot must start on its first word, in a different world from the shot before, with the other framing (wide after close, or close after wide).",
+    "Reward last: the last shot starts on the last line's first word, and holds one large, clear subject for the whole line. A short last line after the advice may stay on the advice shot. A Short's last frame leads back into its first.",
+    "Look: one look card for the whole video. Each world keeps the same colours every time it comes back, and the type and captions never change. Rotate worlds and the backdrop from video to video, so none becomes a fixed one.",
     "The kit chooses the composition, colours, camera moves and scene changes. It also adds the captions, logo, limits and the Short's loop. Don't plan them."
   ],
   "fixedLabels": [
@@ -32,6 +39,7 @@
     "Simplified illustration, not to scale",
     "Shown side by side, not ranked"
   ],
+  "features": ["camera", "foreshadow", "world"],
   "fields": {
     "format": {"required": true, "allowed": "a name from 'formats': \"9:16\" for a short script, or \"16:9\" for a long one", "use": "The video's shape. It must match the script's 'kind'.", "example": "9:16"},
     "backdrop": {
@@ -39,6 +47,12 @@
       "allowed": "a name from 'backdrops'",
       "use": "Which cells pass close to the lens in some scene changes, and drift behind the 'drifting-cells', 'lab' and 'calendar-pages' worlds. It isn't any shot's background: each shot's own 'world' is. Choose it by the video's topic. If it has 'needs', the script must say one of those words. 'mixed-cells' suits every video.",
       "example": "mixed-cells"
+    },
+    "rehook": {
+      "required": false,
+      "allowed": "a scene's id, or leave it out",
+      "use": "The scene that starts a new question, part way through. Its first shot must be a clearly bigger change: another world and the other framing.",
+      "example": "s3"
     },
     "peak": {
       "required": true,
@@ -55,13 +69,13 @@
         "scene": {"required": true, "allowed": "a scene's id from the script", "use": "The scene this shot starts in.", "example": "s2"},
         "at": {"required": true, "allowed": "the number of one of that scene's words, counting from 0", "use": "The word the shot starts on. The scene's first shot starts at 0. To split a scene, start the next shot at the first word of a new idea.", "example": 6},
         "part": {"required": true, "allowed": "a name from 'parts' that allows this format and the scene's 'care'", "use": "What happens in the shot. Match it to what the sentence says.", "example": "notes"},
-        "props": {"required": true, "allowed": "exactly that part's own props, including its 'world'", "use": "The part's choices and its words. Every prop is required unless it says 'optional'.", "example": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"]}}
+        "props": {"required": true, "allowed": "exactly that part's own props, including its 'world'", "use": "The part's choices and its words. Every prop is required unless it says 'optional'. 'camera' and 'foreshadow' are optional on every part that has them.", "example": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"], "camera": "dolly-in"}}
       },
-      "example": [{"id": "a", "scene": "s1", "at": 0, "part": "open", "props": {"world": "consult", "subject": "clipboard", "title": "What should you bring", "highlight": "bring"}}, {"id": "b", "scene": "s2", "at": 0, "part": "look", "props": {"world": "calendar-pages"}}]
+      "example": [{"id": "a", "scene": "s1", "at": 0, "part": "open", "props": {"world": "consult", "subject": "clipboard", "title": "What should you bring", "highlight": "bring", "camera": "fast-push"}}, {"id": "b", "scene": "s2", "at": 0, "part": "look", "props": {"world": "calendar-pages"}}]
     }
   },
   "propTypes": {
-    "world": "one of this part's 'values'. 'worlds' explains each one",
+    "world": "one of this part's 'values'. All of them are in 'worlds', and 'worldGuide' explains each one",
     "subject": "a name from 'subjects', from this part's 'groups' if it lists any. The scene must say one of its 'needs' words, and none of its 'avoid' words. The world must be able to hold it (see 'holds')",
     "text": "words copied in order from this scene, or from its limits, up to 'max' characters. 'must' means it needs one of those words. 'sentence' means a whole sentence. 'timingOnly' means it sets a time, and is never shown",
     "value": "like text, but it must hold a number, with any 'about' or 'up to' in front of it",
@@ -70,23 +84,55 @@
     "enum": "one of 'values', spelled exactly the same",
     "medicine": "the medicine's name, copied from this scene. The kit can only draw the medicines and forms on its fixed list",
     "list": "from 'min' to 'max' items, in spoken order. 'item' explains each one",
-    "object": "a group of props with these names"
+    "object": "a group of props with these names",
+    "camera": "one of this part's 'values', from 'cameras'. 'cameraGuide' explains each one. Optional: the kit chooses one if it's left out",
+    "flag": "true, or leave it out"
+  },
+  "cameras": [
+    "dolly-in",
+    "fast-push",
+    "dolly-out",
+    "crane",
+    "tilt-reveal",
+    "pedestal",
+    "truck",
+    "whip-pan",
+    "orbit",
+    "rack-focus",
+    "handheld-drift",
+    "static-locked"
+  ],
+  "cameraGuide": {
+    "dolly-in": {"framing": "close", "does": "moves straight in towards the subject, and finishes within about 1 s"},
+    "fast-push": {"framing": "close", "does": "a quick, strong push in, done within half a second. Best on a hook or a big moment"},
+    "dolly-out": {"framing": "wide", "does": "pulls back from close to wide, so more of the place comes into view"},
+    "crane": {"framing": "wide", "does": "rises and pulls back a little, like a crane, for a sense of scale"},
+    "tilt-reveal": {"framing": "wide", "does": "starts above the subject and tilts down to reveal it"},
+    "pedestal": {"framing": "wide", "does": "rises straight up past the subject, without turning"},
+    "truck": {"framing": "wide", "does": "slides sideways past the subject. Near things pass faster, for depth"},
+    "whip-pan": {"framing": "wide", "does": "arrives with a fast sideways whip, then settles"},
+    "orbit": {"framing": "close", "does": "a quarter arc round the subject, with a slight roll"},
+    "rack-focus": {"framing": "close", "does": "a soft shape close to the lens slides away, so the eye moves to the subject"},
+    "handheld-drift": {"framing": "close", "does": "small, natural hand movement, close to the subject"},
+    "static-locked": {"framing": "close", "does": "a still camera. Only for medicine, and calm warning or urgent shots"}
   },
   "example": {
     "script": {
       "id": "example-visit-notes",
       "kind": "short",
+      "hook_text": "What should you bring",
       "scenes": [{"id": "s1", "text": "What should you bring to your next visit?", "care": "none"}, {"id": "s2", "text": "Start with a few simple notes. Write down what you noticed each week, and when it happened.", "care": "none"}, {"id": "s3", "text": "Then think about your questions. A quiet walk is a good time for that, and so is the end of the day.", "care": "none"}, {"id": "s4", "text": "Bring a list of your medicines as well. A plain list helps everyone see the whole picture.", "care": "none"}, {"id": "s5", "text": "Not personal advice, so ask your prescriber.", "care": "advice"}, {"id": "s6", "text": "Good notes make visits easier.", "care": "none"}]
     },
     "shots": {
       "format": "9:16",
       "backdrop": "mixed-cells",
       "peak": {"scene": "s4", "at": 12},
+      "rehook": "s3",
       "shots": [
-        {"id": "a", "scene": "s1", "at": 0, "part": "open", "props": {"world": "consult", "subject": "clipboard", "title": "What should you bring", "highlight": "bring"}},
+        {"id": "a", "scene": "s1", "at": 0, "part": "open", "props": {"world": "consult", "subject": "clipboard", "title": "What should you bring", "highlight": "bring", "camera": "fast-push"}},
         {"id": "b", "scene": "s2", "at": 0, "part": "look", "props": {"world": "calendar-pages"}},
-        {"id": "c", "scene": "s2", "at": 6, "part": "notes", "props": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"]}},
-        {"id": "d", "scene": "s3", "at": 0, "part": "look", "props": {"world": "path"}},
+        {"id": "c", "scene": "s2", "at": 6, "part": "notes", "props": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"], "camera": "dolly-in"}},
+        {"id": "d", "scene": "s3", "at": 0, "part": "look", "props": {"world": "path", "camera": "truck"}},
         {"id": "e", "scene": "s3", "at": 5, "part": "look", "props": {"world": "park", "text": "A quiet walk is a good time", "highlight": "good time"}},
         {"id": "f", "scene": "s3", "at": 14, "part": "look", "props": {"world": "bedroom"}},
         {"id": "g", "scene": "s4", "at": 0, "part": "source", "props": {"world": "desk", "object": "label", "source": "a list of your medicines"}},
@@ -104,7 +150,33 @@
   },
   "limits": {"maxCharsPerLimit": 160},
   "formats": {"9:16": {"kind": "short"}, "16:9": {"kind": "long"}},
-  "worlds": {
+  "worlds": [
+    "drifting-cells",
+    "inside-gut",
+    "inside-stomach",
+    "inside-vessel",
+    "cell-surface",
+    "fat",
+    "muscle-fibres",
+    "nerves",
+    "pancreas-cells",
+    "liver-tissue",
+    "kidney",
+    "air-sacs",
+    "organ-space",
+    "lab",
+    "calendar-pages",
+    "kitchen",
+    "desk",
+    "consult",
+    "help",
+    "bedroom",
+    "path",
+    "landmark",
+    "park",
+    "shelf"
+  ],
+  "worldGuide": {
     "drifting-cells": {
       "kind": "body",
       "shows": "whole cells drifting close up, or a sheet of cells. No organ, and nothing is happening",
@@ -383,7 +455,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 5.5],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 5.5],
+      "foreshadow": false,
       "example": {"scene": "Where does food go first? The gut, the liver, or the stomach?", "props": {"world": "organ-space", "subject": "stomach", "title": "Where does food go first?", "highlight": "go first", "guesses": ["the gut", "the liver", "the stomach"]}}
     },
     "look": {
@@ -392,7 +466,9 @@
       "care": ["none", "advice", "breathing"],
       "formats": ["9:16", "16:9"],
       "seconds": [1.8, 6],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "text": {"type": "text", "max": 96, "optional": true}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "also": {"type": "text", "max": 56, "optional": true}, "subject": {"type": "subject", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "text": {"type": "text", "max": 96, "optional": true}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "also": {"type": "text", "max": 56, "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "shortSeconds": [1.2, 6],
+      "foreshadow": true,
       "example": {"scene": "Good notes make every visit easier, so write down what you notice.", "props": {"world": "desk", "subject": "notebook", "text": "write down what you notice", "highlight": "write down"}}
     },
     "travel": {
@@ -401,7 +477,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 5],
-      "props": {"world": {"type": "world", "values": ["inside-gut", "inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["inside-gut", "inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "shortSeconds": [1.2, 5],
+      "foreshadow": true,
       "example": {"scene": "The small bowel is several metres long, and folded up.", "props": {"world": "inside-gut", "text": "several metres long", "highlight": "several metres"}}
     },
     "follow": {
@@ -411,7 +489,9 @@
       "formats": ["9:16", "16:9"],
       "seconds": [2.4, 5.5],
       "sceneNeeds": ["blood", "bloodstream", "circulation"],
-      "props": {"world": {"type": "world", "values": ["inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "shortSeconds": [1.2, 5.5],
+      "foreshadow": true,
       "example": {"scene": "Red cells make up a large part of your blood.", "props": {"world": "inside-vessel", "text": "a large part of your blood"}}
     },
     "reveal": {
@@ -420,7 +500,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.4, 5],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "shortSeconds": [1.2, 5],
+      "foreshadow": true,
       "example": {"scene": "Muscle is made of long, thin fibres, packed side by side.", "props": {"world": "muscle-fibres", "text": "long, thin fibres", "highlight": "thin fibres"}}
     },
     "wave": {
@@ -430,7 +512,9 @@
       "formats": ["9:16", "16:9"],
       "seconds": [3, 6.5],
       "sceneNeeds": ["slow", "slows", "slowed", "slower", "slowly", "slowing"],
-      "props": {"world": {"type": "world", "values": ["inside-stomach"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "word": {"type": "text", "max": 30, "must": "slows?|slowed|slower|slowly|slowing", "timingOnly": true}},
+      "props": {"world": {"type": "world", "values": ["inside-stomach"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "word": {"type": "text", "max": 30, "must": "slows?|slowed|slower|slowly|slowing", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2, 6.5],
+      "foreshadow": false,
       "example": {"scene": "After a large meal, the stomach empties more slowly than after a small one.", "props": {"world": "inside-stomach", "text": "After a large meal", "word": "slowly"}}
     },
     "signal": {
@@ -440,7 +524,9 @@
       "formats": ["9:16", "16:9"],
       "seconds": [4, 8],
       "sceneNeeds": ["binds", "bind", "binding", "attaches", "attach", "activates", "activate", "activating", "acts", "fits"],
-      "props": {"world": {"type": "world", "values": ["cell-surface"]}, "signal": {"type": "text", "max": 34}, "receptor": {"type": "text", "max": 34, "must": "receptors?"}, "bind": {"type": "text", "max": 40, "must": "binds?|binding|attach(es)?|activat(es?|ing)|acts|fits", "timingOnly": true}, "result": {"type": "text", "max": 44, "optional": true}},
+      "props": {"world": {"type": "world", "values": ["cell-surface"]}, "signal": {"type": "text", "max": 34}, "receptor": {"type": "text", "max": 34, "must": "receptors?"}, "bind": {"type": "text", "max": 40, "must": "binds?|binding|attach(es)?|activat(es?|ing)|acts|fits", "timingOnly": true}, "result": {"type": "text", "max": 44, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.4, 8],
+      "foreshadow": false,
       "example": {"scene": "A hormone from the gut binds to its receptor on the cell, and then the cell gets the message.", "props": {"world": "cell-surface", "signal": "A hormone from the gut", "receptor": "its receptor on the cell", "bind": "binds to", "result": "the cell gets the message"}}
     },
     "compare": {
@@ -449,7 +535,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3, 6.5],
-      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "landmark"]}, "left": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "right": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "same": {"type": "text", "max": 44, "optional": true}},
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "landmark"]}, "left": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "right": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "same": {"type": "text", "max": 44, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2, 6.5],
+      "foreshadow": false,
       "example": {"scene": "A printed leaflet and a trial report are both worth reading slowly.", "props": {"world": "desk", "left": {"subject": "label", "label": "A printed leaflet"}, "right": {"subject": "study", "label": "a trial report"}, "same": "both worth reading slowly"}}
     },
     "items": {
@@ -458,7 +546,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3, 8.5],
-      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "park", "landmark"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 3, "item": {"type": "object", "props": {"object": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 40}}}}},
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "park", "landmark"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 3, "item": {"type": "object", "props": {"object": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2, 8.5],
+      "foreshadow": false,
       "example": {"scene": "Some people pick plain toast, a little warm soup, or small sips of water.", "props": {"world": "kitchen", "items": [{"object": "toast", "label": "plain toast"}, {"object": "soup", "label": "a little warm soup"}, {"object": "water", "label": "small sips of water"}]}}
     },
     "notes": {
@@ -467,7 +557,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3.5, 11],
-      "props": {"world": {"type": "world", "values": ["desk"]}, "marks": {"type": "enum", "values": ["ticks", "dots"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 52}}},
+      "props": {"world": {"type": "world", "values": ["desk"]}, "marks": {"type": "enum", "values": ["ticks", "dots"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 52}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.4, 11],
+      "foreshadow": false,
       "example": {"scene": "Bring your questions, a list of your medicines, and any notes you made to the visit.", "props": {"world": "desk", "marks": "ticks", "title": "Bring", "items": ["your questions", "a list of your medicines", "any notes you made"]}}
     },
     "timeline": {
@@ -476,7 +568,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3.5, 10],
-      "props": {"world": {"type": "world", "values": ["calendar-pages", "path", "inside-gut", "inside-vessel"]}, "points": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 44}}},
+      "props": {"world": {"type": "world", "values": ["calendar-pages", "path", "inside-gut", "inside-vessel"]}, "points": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 44}}, "camera": {"type": "camera", "values": ["truck"], "optional": true}},
+      "shortSeconds": [2.4, 10],
+      "foreshadow": false,
       "example": {"scene": "In the early weeks it feels new, by the third month it feels normal, and later on it becomes a quiet habit.", "props": {"world": "calendar-pages", "points": ["In the early weeks it feels new", "by the third month it feels normal", "later on it becomes a quiet habit"]}}
     },
     "trend": {
@@ -485,7 +579,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 10.5],
-      "props": {"world": {"type": "world", "values": ["path", "lab"]}, "stages": {"type": "list", "min": 1, "max": 4, "item": {"type": "object", "props": {"text": {"type": "text", "max": 48}, "direction": {"type": "enum", "values": ["up", "up-gently", "flat", "down-gently", "down"]}}}}, "traveller": {"type": "enum", "values": ["own", "plane"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["path", "lab"]}, "stages": {"type": "list", "min": 1, "max": 4, "item": {"type": "object", "props": {"text": {"type": "text", "max": 48}, "direction": {"type": "enum", "values": ["up", "up-gently", "flat", "down-gently", "down"]}}}}, "traveller": {"type": "enum", "values": ["own", "plane"], "optional": true}, "camera": {"type": "camera", "values": ["truck"], "optional": true}},
+      "shortSeconds": [2, 10.5],
+      "foreshadow": false,
       "example": {"scene": "In this made-up study, the line rose steeply at first, and then it levelled off.", "props": {"world": "lab", "stages": [{"text": "the line rose steeply", "direction": "up"}, {"text": "it levelled off", "direction": "flat"}]}}
     },
     "number": {
@@ -494,7 +590,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.6, 7.5],
-      "props": {"world": {"type": "world", "values": ["landmark", "lab", "drifting-cells"]}, "value": {"type": "value", "max": 40}, "measure": {"type": "text", "max": 64}, "group": {"type": "text", "max": 64, "optional": true}, "period": {"type": "text", "max": 40, "optional": true}},
+      "props": {"world": {"type": "world", "values": ["landmark", "lab", "drifting-cells"]}, "value": {"type": "value", "max": 40}, "measure": {"type": "text", "max": 64}, "group": {"type": "text", "max": 64, "optional": true}, "period": {"type": "text", "max": 40, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.6, 7.5],
+      "foreshadow": false,
       "example": {"scene": "In this example, about forty-two percent of people drank more water over twelve weeks at home.", "limits": ["Made-up example for testing only."], "props": {"world": "landmark", "value": "about forty-two percent", "measure": "of people drank more water", "period": "over twelve weeks"}}
     },
     "chart": {
@@ -503,7 +601,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [4, 12],
-      "props": {"world": {"type": "world", "values": ["landmark", "lab"]}, "title": {"type": "text", "max": 64}, "bars": {"type": "list", "min": 2, "max": 4, "item": {"type": "object", "props": {"label": {"type": "text", "max": 36}, "value": {"type": "chartValue", "max": 36}}}}, "group": {"type": "text", "max": 64, "optional": true}},
+      "props": {"world": {"type": "world", "values": ["landmark", "lab"]}, "title": {"type": "text", "max": 64}, "bars": {"type": "list", "min": 2, "max": 4, "item": {"type": "object", "props": {"label": {"type": "text", "max": 36}, "value": {"type": "chartValue", "max": 36}}}}, "group": {"type": "text", "max": 64, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.6, 12],
+      "foreshadow": false,
       "example": {"scene": "In this example, it was about thirty to forty percent in group one, twenty percent in group two, and five percent in group three, all measured the same way.", "limits": ["Made-up example for testing only."], "props": {"world": "lab", "title": "all measured the same way", "bars": [{"label": "group one", "value": "about thirty to forty percent"}, {"label": "group two", "value": "twenty percent"}, {"label": "group three", "value": "five percent"}]}}
     },
     "correction": {
@@ -512,7 +612,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [3.5, 10],
-      "props": {"world": {"type": "world", "values": ["desk", "lab", "consult", "drifting-cells", "landmark", "path", "park", "bedroom"]}, "claim": {"type": "text", "max": 80}, "correction": {"type": "text", "max": 90}},
+      "props": {"world": {"type": "world", "values": ["desk", "lab", "consult", "drifting-cells", "landmark", "path", "park", "bedroom"]}, "claim": {"type": "text", "max": 80}, "correction": {"type": "text", "max": 90}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.4, 10],
+      "foreshadow": false,
       "example": {"scene": "People say one slow week means nothing is working. But one slow week says very little on its own, good or bad.", "props": {"world": "path", "claim": "one slow week means nothing is working", "correction": "one slow week says very little on its own"}}
     },
     "source": {
@@ -521,7 +623,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 6.5],
-      "props": {"world": {"type": "world", "values": ["desk"]}, "object": {"type": "enum", "values": ["label", "study"]}, "source": {"type": "text", "max": 48}, "text": {"type": "text", "max": 72, "optional": true}},
+      "props": {"world": {"type": "world", "values": ["desk"]}, "object": {"type": "enum", "values": ["label", "study"]}, "source": {"type": "text", "max": 48}, "text": {"type": "text", "max": 72, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 6.5],
+      "foreshadow": false,
       "example": {"scene": "The health service leaflet says to eat slowly and to chew well.", "props": {"world": "desk", "object": "label", "source": "The health service leaflet", "text": "eat slowly and to chew well"}}
     },
     "medicine": {
@@ -530,7 +634,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.4, 6.5],
-      "props": {"world": {"type": "world", "values": ["shelf"]}, "name": {"type": "medicine", "max": 40}, "form": {"type": "enum", "values": ["pen", "vial", "tablet"]}, "text": {"type": "text", "max": 64, "optional": true}, "also": {"type": "text", "max": 64, "optional": true}},
+      "props": {"world": {"type": "world", "values": ["shelf"]}, "name": {"type": "medicine", "max": 40}, "form": {"type": "enum", "values": ["pen", "vial", "tablet"]}, "text": {"type": "text", "max": 64, "optional": true}, "also": {"type": "text", "max": 64, "optional": true}, "camera": {"type": "camera", "values": ["static-locked", "rack-focus", "truck", "pedestal"], "optional": true}},
+      "shortSeconds": [1.6, 6.5],
+      "foreshadow": false,
       "example": {"scene": "Zepbound comes in a pen, and this picture only shows its general shape.", "props": {"world": "shelf", "name": "Zepbound", "form": "pen", "text": "only shows its general shape"}}
     },
     "ask": {
@@ -539,7 +645,9 @@
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [2.2, 6.5],
-      "props": {"world": {"type": "world", "values": ["consult"]}, "object": {"type": "enum", "values": ["talk", "clipboard"]}, "who": {"type": "text", "max": 40, "must": "prescribers?|doctors?|clinicians?|pharmacists?|providers?|dermatologist|team", "optional": true}, "question": {"type": "text", "max": 96}, "highlight": {"type": "highlight", "of": "question", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["consult"]}, "object": {"type": "enum", "values": ["talk", "clipboard"]}, "who": {"type": "text", "max": 40, "must": "prescribers?|doctors?|clinicians?|pharmacists?|providers?|dermatologist|team", "optional": true}, "question": {"type": "text", "max": 96}, "highlight": {"type": "highlight", "of": "question", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 6.5],
+      "foreshadow": false,
       "example": {"scene": "Not sure? Ask your pharmacist how your other medicines fit with this plan.", "props": {"world": "consult", "object": "talk", "question": "Ask your pharmacist how your other medicines fit with this plan", "highlight": "your other medicines"}}
     },
     "warning": {
@@ -548,7 +656,9 @@
       "care": ["warning", "breathing"],
       "formats": ["9:16", "16:9"],
       "seconds": [3.2, 16],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "organ-space", "kitchen", "desk", "consult", "bedroom", "park"]}, "subject": {"type": "subject", "optional": true}, "cause": {"type": "text", "max": 110}, "effect": {"type": "text", "max": 80, "optional": true}, "action": {"type": "text", "max": 70, "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "organ-space", "kitchen", "desk", "consult", "bedroom", "park"]}, "subject": {"type": "subject", "optional": true}, "cause": {"type": "text", "max": 110}, "effect": {"type": "text", "max": 80, "optional": true}, "action": {"type": "text", "max": 70, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus", "static-locked"], "optional": true}},
+      "shortSeconds": [3.2, 16],
+      "foreshadow": false,
       "example": {"scene": "Standing up too fast after a long rest can make you feel dizzy, so please take your time.", "care": "warning", "props": {"world": "bedroom", "cause": "Standing up too fast after a long rest", "effect": "can make you feel dizzy", "action": "please take your time"}}
     },
     "urgent-help": {
@@ -557,7 +667,9 @@
       "care": ["urgent"],
       "formats": ["9:16", "16:9"],
       "seconds": [4, 20],
-      "props": {"world": {"type": "world", "values": ["help"]}, "sign": {"type": "text", "max": 150}, "action": {"type": "text", "max": 110}},
+      "props": {"world": {"type": "world", "values": ["help"]}, "sign": {"type": "text", "max": 150}, "action": {"type": "text", "max": 110}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus", "static-locked"], "optional": true}},
+      "shortSeconds": [4, 20],
+      "foreshadow": false,
       "example": {"scene": "Call your local emergency number right away if someone faints and does not wake up.", "care": "urgent", "props": {"world": "help", "sign": "if someone faints and does not wake up", "action": "Call your local emergency number right away"}}
     },
     "advice": {
@@ -567,7 +679,9 @@
       "formats": ["9:16", "16:9"],
       "seconds": [4.1, 6.5],
       "once": true,
-      "props": {"world": {"type": "world", "values": ["consult"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard"]}},
+      "props": {"world": {"type": "world", "values": ["consult"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard"]}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus"], "optional": true}},
+      "shortSeconds": [4.1, 6.5],
+      "foreshadow": false,
       "example": {"scene": "Not personal advice, so ask your prescriber. They know your plan.", "care": "advice", "props": {"world": "consult", "subject": "talk", "text": "Not personal advice, so ask your prescriber."}}
     },
     "chapter": {
@@ -576,7 +690,8 @@
       "care": ["none"],
       "formats": ["16:9"],
       "seconds": [1.8, 4.5],
-      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}},
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "park"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "foreshadow": false,
       "example": {"scene": "Now for part two, the habits that last.", "props": {"world": "landmark", "title": "the habits that last", "highlight": "that last"}}
     }
   }
