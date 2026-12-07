@@ -56,20 +56,34 @@ export const topic = {
 topic.pillar = JSON.parse(readFileSync("config/channel.json", "utf8")).youtube.playlists[0].pillar;
 
 const scene = (id: string, text: string, more: object = {}) => ({ id, text, limits: [] as string[], care: "none" as Draft["scenes"][number]["care"], cause: "", corrects: "", ...more });
-export const draft = (): Draft => ({
+/** A myth-bust script that fits the real Short limits: 75 words, with the re-hook at 39% of them, and under 24 s. */
+export const draft = (kind: "short" | "long" = "short"): Draft => ({
   title: "Where Does Stored Fat Go?", sentence: topic.sentence, medicines: [], answer_scene: "s2", key_warning: "Forcing extra breathing can make you dizzy.",
+  framework: "myth-bust", hook_text: "burned fat turns into heat",
+  rehook_scene: kind === "short" ? "s4" : "", rehooks: kind === "short" ? [] : ["s4"],
   scenes: [
-    scene("s1", "When your body burns stored fat, where does it go?"),
-    scene("s2", "Most of its mass leaves as carbon dioxide.", { limits: ["Amounts aren't compared."] }),
-    scene("s3", "But how does the carbon reach your lungs?"),
-    scene("s4", "Your blood carries the carbon there."),
+    scene("s1", "You were probably told that burned fat turns into heat and energy."),
+    scene("s2", "Most of its mass leaves as carbon dioxide.", { limits: ["Amounts aren't compared."], corrects: "s1" }),
+    scene("s3", "But how does that carbon get to your lungs?"),
+    scene("s4", "You see, your blood carries the carbon there."),
     scene("s5", "Then your lungs let it out as you breathe.", { care: "breathing" }),
     scene("s6", "Don't force extra breathing to lose fat. Forcing extra breathing can make you dizzy.", { care: "warning", cause: "Forcing extra breathing can make you dizzy", corrects: "s5" }),
     scene("s7", ADVICE, { care: "advice" }),
     scene("s8", "So stored fat can leave as a gas."),
   ],
+  beats: ["myth", "bust", "science", "science", "science", "fix", "fix", "reward"].map((beat, i) => ({ scene: `s${i + 1}`, beat })),
   settled: [],
 });
+
+/** Put new scenes after scene number `after` (from 1), and renumber every id and every reference to one. */
+export function insertScenes(d: Draft, after: number, add: { text: string; beat: string; more?: object }[]): Draft {
+  const old = d.scenes.map(s => s.id);
+  const list = [...d.scenes.slice(0, after).map((s, i) => ({ s, b: d.beats[i].beat })), ...add.map(x => ({ s: scene("new", x.text, x.more), b: x.beat })), ...d.scenes.slice(after).map((s, i) => ({ s, b: d.beats[after + i].beat }))];
+  const id = new Map(old.map(o => [o, `s${list.findIndex(x => x.s.id === o) + 1}`]));
+  const map = (x: string) => (x ? id.get(x) ?? x : x);
+  const scenes = list.map((x, i) => ({ ...x.s, id: `s${i + 1}`, corrects: map(x.s.corrects) }));
+  return { ...d, scenes, beats: list.map((x, i) => ({ scene: `s${i + 1}`, beat: x.b })), answer_scene: map(d.answer_scene), rehook_scene: map(d.rehook_scene), rehooks: d.rehooks.map(map) };
+}
 
 export function timingFor(script: { scenes: { id: string; text: string }[] }) {
   let t = 0.17;
@@ -94,15 +108,33 @@ export const postText = (kind: "short" | "long") => {
   };
 };
 
+/** Every part has a camera move and a place. "slow-zoom" is listed so the ban is tested even when the kit offers it. */
+const camera = { type: "camera", values: ["whip-pan", "tilt-up", "orbit", "slow-zoom"] }, place = { type: "place", values: ["soft-cells", "park", "planets"] };
 export const catalogue = {
   parts: {
-    "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] } } },
-    lungs: { formats: ["9:16", "16:9"], props: { label: { type: "text" } } }, "wide-only": { formats: ["16:9"], props: {} },
+    "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", foreshadow: true, props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] }, place, camera } },
+    lungs: { formats: ["9:16", "16:9"], foreshadow: false, props: { label: { type: "text" }, place, camera } }, "wide-only": { formats: ["16:9"], foreshadow: false, props: { camera } },
+    molecule: { formats: ["9:16", "16:9"], foreshadow: true, props: { place, camera } },
   },
   // made-up list names, because the code mustn't depend on the kit's
   scenery: { "soft-cells": { for: "anything" }, park: { for: "anything" }, planets: { for: "anything" } }, fixedLabels: ["Not to scale"],
 };
 export const parts = Object.entries(catalogue.parts).map(([name, x]) => ({ name, formats: x.formats }));
+
+/**
+ * A good shot plan: a shot for every sentence, cut every 5 words, so nothing stays over 1.7 s. Calm scenes get one shot.
+ * Each scene has its own part and place, so the re-hook changes both, and the camera move changes on every shot.
+ */
+export function planShots(script: { scenes: { id: string; text: string; care: string }[] }) {
+  const cams = ["whip-pan", "tilt-up", "orbit"], places = ["soft-cells", "park", "planets"], out: { id: string; scene: string; at: number; part: string; props: Record<string, unknown> }[] = [];
+  for (const [n, s] of script.scenes.entries()) {
+    const starts: number[] = [];
+    if (s.care !== "none") starts.push(0);
+    else { let at = 0; for (const line of sentences(s.text)) { const k = line.split(" ").length; for (let j = 0; j < k; j += 5) starts.push(at + j); at += k; } }
+    for (const at of starts) out.push({ id: `a${out.length + 1}`, scene: s.id, at, part: n % 2 ? "lungs" : "fat-cell", props: { place: places[n % 3], camera: cams[out.length % 3] } });
+  }
+  return out;
+}
 export const SOURCE = "https://pubmed.ncbi.nlm.nih.gov/12345";
 const AREAS = ["hook", "payoff"];
 
@@ -169,7 +201,7 @@ export function world(o: { real?: boolean } = {}): World {
   const good = (t: Task): any => {
     const i = t.input as any;
     switch (t.name) {
-      case "flat-writer": return { ...draft(), settled: i.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+      case "flat-writer": return { ...draft(i.kind), settled: i.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
       case "flat-fact-check": return {
         verdict: "PASS", findings: [], care: i.scenes.map((s: any) => ({ scene: s.id, care: s.care })),
         rewordings: i.reworded_for_the_voice.map((r: any) => ({ scene: r.scene, meaning: "same", why: "It says the same thing." })),
@@ -180,7 +212,7 @@ export function world(o: { real?: boolean } = {}): World {
           against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
         })),
       };
-      case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: { scene: "s4", at: 1 }, shots: i.script.scenes.map((s: any, n: number) => ({ id: `a${n + 1}`, scene: s.id, at: 0, part: n % 2 ? "lungs" : "fat-cell", props_json: "{}" })) };
+      case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: { scene: "s4", at: 1 }, shots: planShots(i.script).map(({ props, ...x }) => ({ ...x, props_json: JSON.stringify(props) })) };
       case "flat-post": return postText(i.kind);
       case "flat-medical": return {
         verdict: "PASS", issues: [], care: i.spoken.map((s: any) => ({ scene: s.scene, care: s.care })), looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
@@ -267,7 +299,7 @@ export function world(o: { real?: boolean } = {}): World {
         return ok(JSON.stringify({ format: { duration: String(duration), tags: { encoder: "x" } }, streams: [
           { codec_type: "video", codec_name: "h264", pix_fmt: "yuv420p", width: l.width, height: l.height, r_frame_rate: "60/1", nb_read_packets: String(Math.round(duration * 60)) }, { codec_type: "audio", codec_name: "aac" }] }));
       }
-      if (to.endsWith("%03d.jpg")) { const first = Number(arg(args, "-start_number")); for (let i = 0; i < 12; i++) writeFileSync(join(dirname(to), `${String(first + i).padStart(3, "0")}.jpg`), JPEG); return ok(); }
+      if (to.endsWith("%03d.jpg")) { const first = Number(arg(args, "-start_number")), n = Math.max(12, Number(arg(args, "-frames:v")) || 0); for (let i = 0; i < n; i++) writeFileSync(join(dirname(to), `${String(first + i).padStart(3, "0")}.jpg`), JPEG); return ok(); }
       if (to === "-" && args.includes("rawvideo")) {
         const [, width, height] = /crop=(\d+):(\d+)/.exec(arg(args, "-vf"))!;
         const out = Buffer.alloc(Number(width) * Number(height), 250);

@@ -42,9 +42,16 @@ export function refuseOldPipeline(kind: VideoKind) {
 
 /** Every limit in one place. Tests may pass smaller numbers. Nothing at run time can change them. */
 export const LIMITS = {
-  short: { words: [100, 160], seconds: [38, 88], scenes: [5, 14], answerWords: 20, answerBy: 6.5, width: 1080, height: 1920, format: "9:16" },
-  long: { words: [1150, 2200], seconds: [470, 910], scenes: [40, 130], answerWords: 75, answerBy: 30, width: 1920, height: 1080, format: "16:9" },
+  /**
+   * The voice runs at about 200 to 220 words a minute, so 95 words is about 27 to 29 s. `change` is the longest a shot may
+   * stay on screen, in seconds. A Short's re-hook starts within `rehook` of its words; a long video has one at least every
+   * `rehookEvery` words (about 45 to 50 s).
+   */
+  short: { words: [70, 95], seconds: [18, 45], scenes: [6, 14], answerWords: 24, answerBy: 7.0, change: 2.0, rehook: [0.35, 0.65], width: 1080, height: 1920, format: "9:16" },
+  long: { words: [1150, 2200], seconds: [470, 910], scenes: [40, 130], answerWords: 75, answerBy: 30, change: 3.0, rehookEvery: 170, width: 1920, height: 1080, format: "16:9" },
   sceneWords: 34,
+  /** the most words in `hook_text`, and the most quick foreshadow shots in the first scene */
+  hookWords: 6, foreshadowShots: 3,
   fps: 60,
   /** a correction starts this soon after the line it corrects, in seconds */
   correctionGap: 3,
@@ -61,6 +68,28 @@ export const LIMITS = {
   leadHours: 48,
 };
 export type Limits = typeof LIMITS;
+
+/**
+ * The script frameworks (the owner's chosen course frameworks, 2026-12-07), adapted to health. Each beat
+ * lists the scenes it may have in a Short. A scene whose care isn't "none", or that corrects the line before it, never
+ * counts toward a beat's most, so a safety point never has to be cut to fit. Long videos keep the order, with no ranges.
+ * The reward is always the last scene, alone.
+ */
+export const FRAMEWORKS = {
+  "myth-bust": [
+    { beat: "myth", scenes: [1, 2] }, { beat: "bust", scenes: [1, 2] }, { beat: "science", scenes: [2, 3] }, { beat: "fix", scenes: [1, 2] }, { beat: "reward", scenes: [1, 1] },
+  ],
+  "five-beat-reveal": [
+    { beat: "reversal-hook", scenes: [1, 2] }, { beat: "callout", scenes: [1, 2] }, { beat: "bridge", scenes: [1, 1] }, { beat: "mechanism", scenes: [2, 3] },
+    { beat: "reframe", scenes: [1, 2] }, { beat: "reward", scenes: [1, 1] },
+  ],
+  "pattern-interrupt": [
+    { beat: "interrupt", scenes: [1, 2] }, { beat: "hook", scenes: [1, 2] }, { beat: "problem", scenes: [2, 3] }, { beat: "value", scenes: [1, 2] }, { beat: "reward", scenes: [1, 1] },
+  ],
+} as const satisfies Record<string, readonly { beat: string; scenes: readonly [number, number] }[]>;
+export type Framework = keyof typeof FRAMEWORKS;
+export const FRAMEWORK_NAMES = Object.keys(FRAMEWORKS) as Framework[];
+export const BEATS = [...new Set(Object.values(FRAMEWORKS).flatMap(f => f.map(b => b.beat)))];
 
 /** The date of the owner's schedule-and-learn decision. A low score alone never holds a post. */
 export const OVERRIDE_DATE = "2026-12-01";

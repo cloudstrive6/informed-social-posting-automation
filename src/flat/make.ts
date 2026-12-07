@@ -4,14 +4,15 @@
  */
 import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure } from "./media.js";
 import type { PostingCheck } from "./release.js";
 import {
   draftSchema, factSchema, postSchema, shotsSchema,
-  type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shots,
+  type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shot, type Shots,
 } from "./schema.js";
-import { ADVICE, MOOD, type Limits } from "./settings.js";
+import { ADVICE, FRAMEWORKS, MOOD, type Limits, type VideoKind } from "./settings.js";
 import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import type { Kit } from "./store.js";
 import { commands, python, reportProblems, type Exec, type Supported } from "./tools.js";
@@ -90,7 +91,7 @@ async function script(p: Piece, d: Deps) {
       name: "flat-writer", schema: draftSchema, tries: 2,
       input: {
         job,
-        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords }, names_the_voice_can_say: names, advice_line: ADVICE,
+        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, advice_line: ADVICE,
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
@@ -191,6 +192,92 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
   return [...new Set(out)];
 }
 
+// ---------- pace, camera, foreshadowing and the re-hook (the course frameworks, 2026-12-07) ----------
+
+/** A list in the catalogue: an array of names, a prop's `values`, or the keys of a list of named entries. */
+const listOf = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string")
+  : v && typeof v === "object" ? (Array.isArray((v as any).values) ? listOf((v as any).values) : "type" in v ? [] : Object.keys(v)) : [];
+const partsOf = (raw: any): [string, any][] => (raw?.parts && typeof raw.parts === "object" && !Array.isArray(raw.parts) ? Object.entries(raw.parts) : []);
+
+/** The catalogue's camera moves: a top-level list, or each part's `camera` prop. Empty until the kit adds them. */
+export const cameraMoves = (raw: any): string[] => [...new Set([...listOf(raw?.cameras), ...listOf(raw?.camera), ...partsOf(raw).flatMap(([, x]) => listOf(x?.props?.camera))])];
+/** Slow push-ins and slow zooms are banned, whatever the catalogue calls them. */
+export const SLOW_MOVE = /slow[-_ ]?(push|zoom|dolly|creep)|(push|zoom|dolly)[-_ ]?(in|out)?[-_ ]?slow|ken[-_ ]?burns|creep[-_ ]?in/i;
+
+/**
+ * The props that choose where a shot is: each part's props whose values are names from one of the catalogue's other
+ * lists, such as its places. The camera isn't one. The kit decides what these lists are called.
+ */
+function settingProps(raw: any): Set<string> {
+  const names = new Set(Object.entries(raw ?? {}).filter(([k, v]) => k !== "parts" && v && typeof v === "object").flatMap(([, v]) => listOf(v)));
+  return new Set(partsOf(raw).flatMap(([, x]) => Object.entries(x?.props ?? {}).filter(([k, spec]) => k !== "camera" && listOf((spec as any)?.values).some(n => names.has(n))).map(([k]) => k)));
+}
+
+export interface EditCheck { problems: string[]; skipped: string[] }
+
+/**
+ * What can be measured from shots.json and the draft: each sentence starts a shot, the pace, the camera moves, the quick
+ * foreshadow shots in the first scene and the re-hook's change. Scenes whose care isn't "none" stay calm, so the kit's
+ * own rules decide their shots. Checks the catalogue can't support yet are skipped, with a note.
+ */
+export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: VideoKind, L: Limits): EditCheck {
+  const out: string[] = [], skipped: string[] = [], cat = raw as any;
+  const times = shotTimes(s, t), care = (id: string) => d.scenes.find(c => c.id === id)?.care ?? "none";
+  const lastWord = t.scenes.at(-1)?.words.at(-1)?.end ?? t.duration;
+
+  // each sentence starts a new shot
+  for (const scene of d.scenes) {
+    if (scene.care !== "none") continue;
+    let at = 0;
+    for (const line of sentences(scene.text)) {
+      if (!s.shots.some(x => x.scene === scene.id && x.at === at)) out.push(`${scene.id}: the sentence starting at word ${at} needs its own new shot`);
+      at += line.split(/\s+/).filter(Boolean).length;
+    }
+  }
+
+  // a useful change at least every L[kind].change seconds
+  for (const [i, x] of times.entries()) {
+    if (care(x.scene) !== "none") continue;
+    const end = i === times.length - 1 ? Math.min(x.end, lastWord) : x.end;
+    if (end - x.start > L[kind].change + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(1)} s, and something must change at least every ${L[kind].change} s`);
+  }
+
+  // every shot names its camera move from the catalogue, never the same twice in a row, and never a slow one
+  const moves = cameraMoves(cat);
+  if (!moves.length) skipped.push("the catalogue has no camera list yet, so the camera checks were skipped");
+  else {
+    s.shots.forEach((x, i) => {
+      const move = x.props?.camera;
+      if (typeof move !== "string" || !moves.includes(move)) out.push(`shot ${x.id}: "camera" must be one of the catalogue's camera moves`);
+      else if (SLOW_MOVE.test(move)) out.push(`shot ${x.id}: slow push-ins and slow zooms aren't allowed`);
+      if (i > 0 && typeof move === "string" && move === s.shots[i - 1].props?.camera) out.push(`shot ${x.id} repeats the camera move of the shot before`);
+    });
+  }
+
+  // up to 3 quick foreshadow shots after the opening shot in s1, each showing a part a later shot uses
+  const first = d.scenes[0]?.id, early = s.shots.filter(x => x.scene === first).slice(1);
+  if (early.length > L.foreshadowShots) out.push(`the first scene has ${early.length} foreshadow shots, and the most is ${L.foreshadowShots}`);
+  if (!partsOf(cat).some(([, x]) => typeof x?.foreshadow === "boolean")) skipped.push("the catalogue has no foreshadow flags yet, so the foreshadow parts weren't checked");
+  else for (const x of early) {
+    if (cat.parts[x.part]?.foreshadow !== true) out.push(`shot ${x.id}: the catalogue doesn't allow ${x.part} to foreshadow`);
+    else if (!s.shots.some(y => y.scene !== first && y.part === x.part)) out.push(`shot ${x.id}: a foreshadow shot must show a part that a later shot uses`);
+  }
+
+  // the re-hook is the biggest change: a new part in a new place
+  const where = settingProps(cat), placeOf = (x: Shot) => new Set([...where].map(k => x.props?.[k]).filter((v): v is string => typeof v === "string"));
+  for (const id of [d.rehook_scene, ...d.rehooks].filter(Boolean)) {
+    const i = s.shots.findIndex(x => x.scene === id && x.at === 0), x = s.shots[i], before = s.shots[i - 1];
+    if (!x || !before) { out.push(`${id}: the re-hook needs its own new shot at its first word`); continue; }
+    if (x.part === before.part) out.push(`shot ${x.id}: the re-hook must change to a different part from the shot before`);
+    if (!where.size) skipped.push("the catalogue has no per-shot places yet, so the re-hook's change of place wasn't checked");
+    else {
+      const a = placeOf(x), b = placeOf(before);
+      if (!a.size || [...a].some(n => b.has(n))) out.push(`shot ${x.id}: the re-hook must move to a different place from the shot before`);
+    }
+  }
+  return { problems: [...new Set(out)], skipped: [...new Set(skipped)] };
+}
+
 interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
 
 async function shots(p: Piece, d: Deps) {
@@ -208,6 +295,10 @@ async function shots(p: Piece, d: Deps) {
     name: "flat-shots", schema: shotsSchema, tries: 2,
     input: {
       format, script: made, timing, catalogue: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "shots").map(l => l.rule),
+      plan: {
+        hook_text: draft.hook_text, rehook_scenes: [draft.rehook_scene, ...draft.rehooks].filter(Boolean), reward_scene: draft.scenes.at(-1)?.id ?? "",
+        beats: draft.beats, change_every_seconds: d.limits[kind].change, foreshadow_shots: d.limits.foreshadowShots,
+      },
       choices_in_recent_videos: p.has("recent-in.json") ? recentChoices(p.json<Shots[]>("recent-in.json"), catalogue.raw) : {},
       faults_to_fix: (fix.shots ?? []).map(({ line, problem, fix: how }) => ({ where: line, problem, fix: how })),
       previous_shots: last ?? null, problems_to_fix: problems ?? [],
@@ -215,7 +306,9 @@ async function shots(p: Piece, d: Deps) {
   }), async x => {
     let s: Shots;
     try { s = read(x); } catch { return ["choices_json and every props_json must be a JSON object"]; }
-    const problems = shotProblems(s, draft, timing, catalogue, format);
+    const edit = editProblems(s, draft, timing, catalogue.raw, kind, d.limits);
+    for (const note of edit.skipped) log.warn(`shots: ${note}`);
+    const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems];
     if (problems.length) return problems;
     p.write("shots-try.json", s);
     const said = await commands.validate(d.exec, p, "shots-try.json");

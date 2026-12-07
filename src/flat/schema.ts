@@ -1,5 +1,7 @@
 /** The strict JSON each flat space agent must return. Code checks every answer again: schemaProblems() must find nothing. */
 
+import { BEATS, FRAMEWORK_NAMES, type Framework } from "./settings.js";
+
 export type Schema = Record<string, any>;
 
 const str = { type: "string", maxLength: 2000 };
@@ -86,6 +88,15 @@ export interface Scene {
 }
 export interface Draft {
   title: string; sentence: string; medicines: string[];
+  /** the script framework (FRAMEWORKS in settings.ts), and each scene's beat in it, in scene order */
+  framework: Framework;
+  beats: { scene: string; beat: string }[];
+  /** up to 6 words copied exactly from scene 1, for the on-screen hook text */
+  hook_text: string;
+  /** a Short's one mid re-hook scene ("" in a long video) */
+  rehook_scene: string;
+  /** a long video's re-hook scenes, in order (empty in a Short) */
+  rehooks: string[];
   /** the scene that ends the first answer */
   answer_scene: string;
   /** the safety line every post puts near its start, word for word from a warning or urgent scene, or "" if there's no warning */
@@ -95,7 +106,10 @@ export interface Draft {
   settled: { finding: string; how: string }[];
 }
 export const draftSchema = obj({
-  title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6), answer_scene: text(2, 5), key_warning: str,
+  title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
+  framework: oneOf(...FRAMEWORK_NAMES), beats: list(obj({ scene: text(2, 5), beat: oneOf(...BEATS) }), 1, 140),
+  hook_text: text(1, 80), rehook_scene: { type: "string", maxLength: 5 }, rehooks: list(text(2, 5), 0, 40),
+  answer_scene: text(2, 5), key_warning: str,
   scenes: list(obj({ id: text(2, 5), text: text(2, 400), limits: list(text(3, 120), 0, 4), care: oneOf(...CARE), cause: str, corrects: str }), 1, 140),
   settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
 });

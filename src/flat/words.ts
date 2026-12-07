@@ -8,7 +8,7 @@ import { stripVideoLinks } from "../publish/funnel.js";
 import { cleanDescription } from "../publish/youtube.js";
 import { sourceUrl } from "./agent.js";
 import type { ClaimCheck, Draft, FactResult, Finding, PostText, Scene, Settled, Shots, Topic } from "./schema.js";
-import { ADVICE, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, FRAMEWORKS, type Limits, type VideoKind } from "./settings.js";
 
 export const words = (s: string) => s.split(/\s+/).filter(Boolean);
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -125,11 +125,83 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   need(advice.length === 1 && advice[0].text.includes(ADVICE), `exactly one advice scene must say "${ADVICE}"`);
   need(advice.length === 1 && at(advice[0].id) < d.scenes.length - 1, "the advice must come before the last useful line");
   const last = d.scenes.at(-1);
-  need(!!last && /[a-z0-9)"'][.!?]$/i.test(last.text) && last.care === "none", "the last scene must be a complete, useful line");
+  // the reward is a statement: nothing follows it, and it never trails off into a question
+  need(!!last && /[a-z0-9)"'][.!]$/i.test(last.text) && last.care === "none", "the last scene must be a complete, useful line");
   const warnings = d.scenes.filter(isWarning);
   need((warnings.length > 0) === (d.key_warning !== ""), "a script with a warning needs its key warning, and other scripts mustn't have one");
   need(!d.key_warning || warnings.some(s => s.text.includes(d.key_warning)), "the key warning must be word for word from a warning scene");
+  out.push(...shapeProblems(d, kind, L));
   return [...new Set(out)];
+}
+
+/** "Did you know" and "have you ever wondered" are the weak openers the courses replace with a statement. */
+const WEAK_HOOK = /\b(did you know|have you ever wondered)\b/i;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** `part` appears in `text` exactly, as whole words. */
+export const wholeWordsIn = (text: string, part: string) => !!part && new RegExp(`(^|[^A-Za-z0-9'])${escape(part)}($|[^A-Za-z0-9'])`).test(text);
+
+/** The framework's beats, the hook, the re-hook and the reward (the course frameworks, 2026-12-07). */
+export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
+  const out: string[] = [];
+  const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
+  const at = (id: string) => d.scenes.findIndex(s => s.id === id);
+  const counts = d.scenes.map(s => words(s.text).length), total = counts.reduce((a, b) => a + b, 0);
+  /** how many words come before scene i */
+  const startOf = (i: number) => counts.slice(0, i).reduce((a, b) => a + b, 0);
+
+  // beats: each scene names its beat, in the framework's order
+  const frame = Object.hasOwn(FRAMEWORKS, d.framework) ? FRAMEWORKS[d.framework] : undefined;
+  if (!frame) out.push("the framework isn't one of the list");
+  else {
+    const order: string[] = frame.map(b => b.beat);
+    const beatOf = d.scenes.map(s => { const b = d.beats.filter(x => x.scene === s.id); return b.length === 1 ? order.indexOf(b[0].beat) : -1; });
+    need(d.beats.length === d.scenes.length && d.beats.every((b, i) => b.scene === d.scenes[i]?.id), "beats must name each scene's beat once, in scene order");
+    need(beatOf.every(b => b >= 0), `every scene's beat must be one of ${d.framework}'s: ${order.join(", ")}`);
+    need(beatOf.every((b, i) => i === 0 || b >= beatOf[i - 1]), `the beats must follow ${d.framework}'s order: ${order.join(", ")}`);
+    for (const [n, b] of frame.entries()) {
+      const mine = d.scenes.filter((_, i) => beatOf[i] === n);
+      // safety scenes never push a beat over its most
+      const counted = mine.filter(s => s.care === "none" && !s.corrects).length;
+      if (!mine.length) out.push(`the ${b.beat} beat is missing`);
+      else if (kind === "short" && (mine.length < b.scenes[0] || counted > b.scenes[1])) out.push(`the ${b.beat} beat needs ${b.scenes.join(" to ")} scenes, not counting safety scenes`);
+    }
+    const rewards = beatOf.filter(b => b === order.length - 1).length;
+    need(rewards === 1 && beatOf.at(-1) === order.length - 1, "the reward must be the last scene, alone, with nothing after it");
+    if (d.framework === "myth-bust") {
+      // the myth is a line someone could believe, so the bust corrects it straight away
+      const bust = beatOf.indexOf(order.indexOf("bust"));
+      need(bust > 0 && d.scenes[bust].corrects === d.scenes[bust - 1].id, "the bust must correct the myth in the very next scene");
+    }
+  }
+
+  // the hook: a statement, and its on-screen words copied from scene 1
+  const s1 = d.scenes[0];
+  need(!!s1 && !(sentences(s1.text)[0] ?? "").endsWith("?") && !WEAK_HOOK.test(s1.text), "the hook must open with a confident statement, never a question or \"did you know\"");
+  const n = words(d.hook_text).length;
+  need(n >= 1 && n <= L.hookWords && d.hook_text === flat(d.hook_text), `hook_text must be 1 to ${L.hookWords} words`);
+  need(!!s1 && wholeWordsIn(s1.text, d.hook_text), "hook_text must be copied exactly from scene 1");
+  out.push(...plainProblems("hook_text", d.hook_text));
+
+  // the re-hook resets curiosity in the middle. It's never a safety scene or a correction, so it can't hold one back.
+  const calm = (i: number) => d.scenes[i].care === "none" && !d.scenes[i].corrects;
+  if (kind === "short") {
+    need(d.rehooks.length === 0, "a Short has one rehook_scene and no rehooks list");
+    const r = at(d.rehook_scene), [lo, hi] = L.short.rehook;
+    need(r > 0 && r < d.scenes.length - 1, "rehook_scene must name a scene between the hook and the reward");
+    if (r > 0 && total > 0) {
+      const share = startOf(r) / total;
+      need(share >= lo && share <= hi, `the re-hook starts at ${Math.round(share * 100)}% of the words, and must start between ${lo * 100}% and ${hi * 100}%`);
+      need(calm(r), "the re-hook must be a scene whose care is none, and never a correction");
+    }
+  } else {
+    need(d.rehook_scene === "", "a long video uses rehooks, not rehook_scene");
+    const list = d.rehooks.map(at);
+    need(list.length > 0 && list.every((r, i) => r > 0 && r < d.scenes.length - 1 && (i === 0 || r > list[i - 1])), "rehooks must name scenes between the hook and the reward, in order, once each");
+    need(list.every(r => r < 0 || calm(r)), "a re-hook must be a scene whose care is none, and never a correction");
+    const marks = [0, ...list.filter(r => r > 0).map(startOf), total], longest = Math.max(...marks.slice(1).map((m, i) => m - marks[i]));
+    need(longest <= L.long.rehookEvery, `${longest} words go by without a re-hook, and the most is ${L.long.rehookEvery}`);
+  }
+  return out;
 }
 
 /** The contract's script file, plus each scene's care value (the one added field, which the music mixer requires). */
@@ -166,7 +238,7 @@ const NOT = /\b(no|not|never|none|nothing|nobody|neither|nor|without|cannot)\b|n
 
 /** A rewrite for the voice may only change the words of the listed scenes, and can't add or remove a "not". */
 export function rewriteProblems(before: Draft, after: Draft, listed: string[]): string[] {
-  const rest = ({ settled: _s, key_warning: _k, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
+  const rest = ({ settled: _s, key_warning: _k, hook_text: _h, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
   return [
     ...(rest(before) === rest(after) ? [] : ["a rewrite for the voice may only change the words of the listed scenes"]),
     ...rewordingsOf(before, after).filter(r => (r.before.match(NOT) ?? []).length !== (r.after.match(NOT) ?? []).length).map(r => `${r.scene}: a rewrite for the voice can't add or remove a "not"`),
@@ -191,6 +263,9 @@ export function factProblems(d: Draft, r: FactResult, opened: string[], searches
     if (a.length !== 1 || a[0].meaning !== "same") out.push(`${x.scene}: rewording it for the voice changed its meaning, or wasn't checked`);
   }
   for (const c of r.claims) out.push(...claimProblems(d.scenes, c, opened));
+  // the reward is a useful, true line, so every line in it is a checked claim
+  const reward = d.scenes.at(-1);
+  if (reward && r.claims.some(c => c.scene === reward.id && !FACTUAL.includes(c.result))) out.push("the reward (the last scene) must be a checked, useful claim");
   if (r.claims.some(c => FACTUAL.includes(c.result)) && searches < 1) out.push("it didn't search for evidence against the claims");
   return [...new Set([...out, ...settledProblems(earlier, r.settled)])];
 }

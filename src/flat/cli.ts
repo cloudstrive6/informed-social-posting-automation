@@ -26,7 +26,7 @@ import { countedAgent, makeAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
-import { finalizePiece, notConnected, type FinalizeDeps } from "./release.js";
+import { finalizePiece, notConnected, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
@@ -174,7 +174,7 @@ const commands: Record<string, () => Promise<void>> = {
       try {
         await restorePiece(store, pieces(), "real", s.date, s.piece);
         const p = Piece.open(pieces(), s.date, s.piece);
-        const remember = { ...d.posting, queue: async (item: ContentItem, covered: object) => { const r = await d.posting.queue(item, covered); queued.push(item); return r; } };
+        const remember = { ...d.posting, queue: async (item: FlatItem, covered: object) => { const r = await d.posting.queue(item, covered); queued.push(item); return r; } };
         const problem = await finalizePiece(p, { ...d, posting: remember }, f, env.FLAT_MODE);
         if (problem) problems.push({ piece: name, problem });
         if (p.has("lessons-out.json")) lessons.push({ piece: name, file: p.json("lessons-out.json") });
