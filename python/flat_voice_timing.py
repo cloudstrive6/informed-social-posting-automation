@@ -18,7 +18,8 @@ BURST = 0.06                      # a sound this short between two real gaps is 
 LONG_GAP = 0.25                   # one this long must lie between two words
 NEAR, NEAR_MARK = 0.20, 0.35      # how far Whisper's word edge may be from a real gap (and after a punctuation mark)
 MOVE = 0.20                       # a word with no punctuation before it can't move further than this
-MOVE_SOUND = 0.12                 # or, after a real pause, give this much sound to the word before or after it
+MOVE_SOUND = 0.15                 # or, after a real pause, give this much sound to the word before or after it. Real takes
+                                  # needed up to 0.135 s ("stored fuel."); a pause inside a word, or given to the wrong one, 0.18
 SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
 SPEECH = 35                       # dB under the loud speech that still counts as speech, in word times and in check()
 TOUCH = 0.12                      # two scenes this close are one run of speech, with no quiet needed between them

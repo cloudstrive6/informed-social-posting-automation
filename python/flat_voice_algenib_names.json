@@ -5,6 +5,7 @@
  "approved_by": "the owner, by ear",
  "words": "All A",
  "heard_note": "Whisper large-v3-turbo's own spellings of approved audio only: each name's A clip, and the approved takes K, L and N, also as the job receives them (24 kHz) and once finished. Never add one without that approval.",
+ "respelled_note": "Since 2026-12-08 the voice is sent tirzepatide as tur-ZEP-uh-tide (the owner, by ear: \"C, hook fits\"; flat_voice_config.json voice_respell). Whisper wrote the approved C takes' name as terzepatide and terseptide, both already listed, so nothing was added. Never add the trisepatide family without the owner's approval.",
  "names": [
   {"name": "tirzepatide", "heard": ["therzepatide", "terzepatide", "terseptide", "terzepatite", "tersepotide"]},
   {"name": "Zepbound", "heard": []},
