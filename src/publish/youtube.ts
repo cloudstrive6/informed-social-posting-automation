@@ -77,7 +77,9 @@ export async function makePublicNow(videoId: string) {
 export async function makePrivate(videoId: string, aiLabel = false, once = false) {
   const token = await youtubeToken();
   await httpJson<any>("https://www.googleapis.com/youtube/v3/videos?part=status", {
-    method: "PUT", ...(once ? { retries: 0 } : {}), // once: the caller has its own retry schedule (50 quota units a call) headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    // once: the caller has its own retry schedule (50 quota units a call)
+    method: "PUT", ...(once ? { retries: 0 } : {}),
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ id: videoId, status: { privacyStatus: "private", selfDeclaredMadeForKids: false, ...(aiLabel ? { embeddable: true, license: "youtube", containsSyntheticMedia: true } : {}) } }),
   });
 }

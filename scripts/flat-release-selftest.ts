@@ -101,7 +101,7 @@ const DAY = localDate(config.audience.timezone);
 
 // ---------- the fake internet ----------
 
-interface Req { method: string; url: string; body: any; raw?: Buffer }
+interface Req { method: string; url: string; body: any; raw?: Buffer; auth?: string | null }
 let reqs: Req[] = [], told: string[] = [], buttons: string[] = [], updates: any[] = [], broken: string[] = [];
 let served = new Map<string, Buffer>(), videos: Record<string, any> = {}, label: unknown = true, checkClaims = true;
 /** planted fault: answers a request instead of the fake platform */
@@ -112,6 +112,20 @@ const onMain = (path: string): any => { try { return JSON.parse(git(bare, "show"
 /** requests that could create or change something on a platform */
 const changes = () => reqs.filter(r => r.method !== "GET" && !/oauth2\.googleapis\.com|api\.telegram\.org/.test(r.url));
 const calls = (re: RegExp) => reqs.filter(r => re.test(`${r.method} ${r.url}`));
+/**
+ * Each platform refuses a request without its sign-in (HTTP 401), as the real one would. The keys are all "fake".
+ * Presigned upload addresses and public file downloads need none, as in real life.
+ */
+function signInProblem(r: Req): string | undefined {
+  const u = r.url, bearer = r.auth === "Bearer fake";
+  if (/oauth2\.googleapis\.com/.test(u)) return undefined; // the sign-in itself
+  if (/googleapis\.com\/(youtube|upload\/youtube)\/|\/\/upload\.test\//.test(u)) return bearer ? undefined : "YouTube";
+  if (/graph\.facebook\.com\//.test(u)) return /[?&]access_token=fake(&|$)/.test(u) || r.body?.access_token === "fake" ? undefined : "Meta Graph";
+  if (/rupload\.test\//.test(u)) return r.auth === "OAuth fake" ? undefined : "Facebook upload";
+  if (/api\.postforme\.dev\//.test(u)) return bearer ? undefined : "Post for Me";
+  if (/api\.telegram\.org\//.test(u)) return u.includes("/botfake/") ? undefined : "Telegram";
+  return undefined;
+}
 const PLATFORM: [RegExp, string][] = [[/upload\/youtube\/v3\/videos|\/\/upload\.test/, "youtube"], [/\/fake\/media/, "instagram"], [/video_reels|rupload\.test/, "facebook"], [/postforme|pfm\.test/, "tiktok"]];
 
 globalThis.fetch = (async (input: any, init: any = {}) => {
@@ -119,7 +133,11 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   if (b instanceof URLSearchParams) r.body = Object.fromEntries(b);
   else if (typeof b === "string") r.body = JSON.parse(b);
   else if (b instanceof Uint8Array) r.raw = Buffer.from(b);
+  else if (b instanceof FormData) r.body = Object.fromEntries([...b].filter(([, v]) => typeof v === "string"));
+  r.auth = new Headers(init.headers ?? {}).get("authorization");
   reqs.push(r);
+  const unsigned = signInProblem(r);
+  if (unsigned) { broken.push(`${r.method} ${r.url.split("?")[0].slice(0, 80)} without ${unsigned}'s sign-in`); return new Response('{"error":{"code":401}}', { status: 401 }); }
   const platform = r.method !== "GET" && PLATFORM.find(([re]) => re.test(r.url))?.[1];
   if (platform && checkClaims) {
     const claimed = flat.some(i => onMain(recordFile(i, platform))?.status === "sending" && onMain(itemFile(i)).posts.some((p: PostTarget) => p.platform === platform && p.status === "sending"));
@@ -244,6 +262,8 @@ globalThis.fetch = async (url, init) => {
   if (!u.includes("telegram")) appendFileSync(process.env.FAKE_LOG, m + " " + u.split("?")[0] + " " + (typeof init?.body === "string" ? init.body : "") + "\\n");
   if (u.includes("telegram")) return new Response('{"ok":true,"result":{}}');
   if (u.includes("/token")) return new Response('{"access_token":"fake","expires_in":3600}');
+  // like YouTube, refuse a call without its sign-in, and log it so the test sees it
+  if (u.includes("googleapis.com/youtube") && new Headers(init?.headers ?? {}).get("authorization") !== "Bearer fake") { appendFileSync(process.env.FAKE_LOG, "NO SIGN-IN " + m + " " + u.split("?")[0] + "\\n"); return new Response("{}", { status: 401 }); }
   if (u.includes("/youtube/v3/videos") && m === "PUT") { status = { uploadStatus: "processed", ...JSON.parse(init.body).status }; return new Response("{}"); }
   if (u.includes("/youtube/v3/videos") && m === "GET") return new Response(JSON.stringify({ items: [{ status, snippet: { description: "d" } }] }));
   return new Response("{}", { status: 418 });
@@ -255,7 +275,9 @@ function cli(...args: string[]) {
   const r = spawnSync(process.execPath, ["--import", TSX, "--import", pathToFileURL(PRELOAD).href, join(REPO, "src", "cli.ts"), ...args],
     { cwd: work, encoding: "utf8", timeout: 120_000, env: { ...ENV, FAKE_LOG: logFile } as NodeJS.ProcessEnv });
   assert.equal(r.error, undefined);
-  return { code: r.status, stdout: r.stdout, text: r.stdout + r.stderr, requests: readFileSync(logFile, "utf8").split("\n").filter(Boolean) };
+  const requests = readFileSync(logFile, "utf8").split("\n").filter(Boolean);
+  broken.push(...requests.filter(q => q.startsWith("NO SIGN-IN")));
+  return { code: r.status, stdout: r.stdout, text: r.stdout + r.stderr, requests };
 }
 
 try {
@@ -1758,6 +1780,27 @@ try {
     fault = unreadable;
     for (let n = 0; n < 5; n++) { await cycle(); clock += 20 * 60_000; }
     assert.equal(reads(), 0);
+  });
+
+  await test("makePrivate sends YouTube's sign-in, with and without its options", async () => {
+    start([]);
+    const { makePrivate } = await import("../src/publish/youtube.js");
+    await makePrivate("VID1");
+    await makePrivate("VID2", true, true);
+    const puts = calls(/^PUT .*part=status/);
+    assert.deepEqual(puts.map(p => [p.body.id, p.auth]), [["VID1", "Bearer fake"], ["VID2", "Bearer fake"]]);
+    assert.deepEqual([videos.VID1?.privacyStatus, videos.VID2?.containsSyntheticMedia], ["private", true]);
+  });
+  await test("a request without its sign-in is refused, as the real platforms would", async () => {
+    start([]);
+    const { http } = await import("../src/lib/http.js");
+    for (const url of ["https://www.googleapis.com/youtube/v3/videos?part=status", "https://graph.facebook.com/v23.0/x", "https://rupload.test/x", "https://api.postforme.dev/v1/social-posts"]) {
+      assert.equal((await http(url, { method: "PUT", retries: 0 })).status, 401, url);
+    }
+    assert.equal(broken.length, 4, "and the test is told");
+    broken = [];
+    const r = cli("youtube-unschedule", `${DAY}/S1-missing-item`);
+    assert.ok(!r.requests.some(q => q.startsWith("NO SIGN-IN")), "the commands' fake checks it too");
   });
 
   // ==================== 14. YouTube's quota when a pulled video won't go private ====================
