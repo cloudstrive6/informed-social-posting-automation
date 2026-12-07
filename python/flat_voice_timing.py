@@ -19,6 +19,10 @@ SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
 SPEECH = 35                       # dB under the loud speech that still counts as speech, in word times and in check()
 TOUCH = 0.12                      # two scenes this close are one run of speech, with no quiet needed between them
 EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
+BREATH = 0.4                      # a breath in a pause: sound this short between two quiet gaps, ...
+BREATH_PAUSE = 0.2                # ... after a gap this long, ...
+VOICED = 20                       # ... with no 30 ms of voice (100 Hz to 1 kHz) or hiss (2.5 to 8 kHz) closer than this to the
+                                  # loud speech. On the real takes: breaths 30 to 36 dB under it, the S of "stored" 7 to 9 dB
 
 
 class TimingProblem(ValueError):
@@ -117,6 +121,31 @@ def chunk_cuts(chunks, heard, seconds):
     return cuts + [seconds]
 
 
+def join_breaths(gaps, y, top, lead=0.0):
+    """A breath taken in a pause splits it in two, and the second part could be taken for a pause between the next two
+    words. Found on real takes, after "Here's how.": a pause, a breath 24 dB under the speech, 95 ms of quiet, then
+    "Body", whose quiet was given to "fat". A gap joins the pause before it when that pause is at least BREATH_PAUSE long
+    (a breath is taken after a pause, before the next words; the soft end of a word before a pause must stay a word) and
+    the sound between them is short, with no voice in it, as every spoken word has, and no S (an S, a T's closure and then
+    the word, as in "Study", must stay a word). `lead` is how long the pause is that `y` starts in, for a chunk cut
+    inside a pause. `gaps` are seconds in `y`. Returns (gaps, breaths)."""
+    voiced = (sound.level(sound.band(y, 100, 1000)) > top - VOICED) | (sound.level(sound.band(y, 2500, 8000)) > top - VOICED)
+    run = round(SHORTEST / sound.HOP)
+    out, breaths = [], []
+    for a, b in gaps:
+        if out and a - out[-1][1] <= BREATH and max(out[-1][1] - out[-1][0], lead if out[-1][0] < sound.HOP else 0) >= BREATH_PAUSE - 1e-6:
+            longest = now = 0
+            for v in voiced[round(out[-1][1] / sound.HOP):round(a / sound.HOP)]:
+                now = now + 1 if v else 0
+                longest = max(longest, now)
+            if longest < run:
+                breaths.append((out[-1][1], a))
+                out[-1] = (out[-1][0], b)
+                continue
+        out.append((a, b))
+    return out, breaths
+
+
 def correct(words, rough, gaps, first, last):
     """Word edges inside one chunk. `gaps` are the real silences; `first` and `last` are where its sound starts and ends."""
     n, joined = len(words), []
@@ -155,16 +184,38 @@ def correct(words, rough, gaps, first, last):
     return [(cuts[i][1], cuts[i + 1][0]) for i in range(n)]
 
 
+def pause_at(y, t, top):
+    """How long the quiet is that `t` seconds lies in (silences()' rule, against the whole sound), or 0 in sound. Looks
+    BREATH seconds each way, which is longer than a pause needs to be to hold a breath."""
+    w = max(0.0, t - BREATH)
+    q = sound.level(sound.band(y[int(w * sound.SR):int((t + BREATH) * sound.SR)], 100, 7000)) < top - 30
+    k = round((t - w) / sound.HOP)
+    if not k < len(q) or not q[k]:
+        return 0.0
+    a, b = k, k
+    while a > 0 and q[a - 1]:
+        a -= 1
+    while b < len(q) - 1 and q[b + 1]:
+        b += 1
+    return (b + 1 - a) * sound.HOP
+
+
 def chunk_times(chunk, heard, y, start, stop):
     """Times for one chunk's words in the finished sound, where the chunk lies between `start` and `stop` seconds.
     Returns (times, rough times)."""
     piece = y[int(start * sound.SR):int(stop * sound.SR)]
-    on, off, _, _ = sound.edges(piece, SPEECH, sound.loudest(y))      # check()'s rule, so a breath can't stretch a word into a pause
+    top = sound.loudest(y)
+    on, off, _, _ = sound.edges(piece, SPEECH, top)                  # check()'s rule, so a breath can't stretch a word into a pause
     rough = align(chunk["said"], [w for w in heard if start - 0.1 <= (w[1] + w[2]) / 2 <= stop + 0.1])
     weak = [r[2] < 0.5 for r in rough]
     if any(a and b for a, b in zip(weak, weak[1:])) or sum(weak) > max(1, 0.1 * len(weak)):
         raise TimingProblem("too many words couldn't be found in the sound")
-    out = correct(chunk["words"], rough, [(a + start, b + start) for a, b in sound.silences(piece)], start + on, start + off)
+    gaps, breaths = join_breaths(sound.silences(piece), piece, top, pause_at(y, start, top))
+    for a, b in gaps:                               # a breath in the pause the chunk was cut in isn't its first or last sound
+        if any(a <= s and e <= b for s, e in breaths):
+            on = max(on, b) if a < sound.HOP else on
+            off = min(off, a) if b > len(piece) / sound.SR - sound.HOP else off
+    out = correct(chunk["words"], rough, [(a + start, b + start) for a, b in gaps], start + on, start + off)
     for (a, b), r in zip(out, chunk["said"]):
         if not SHORTEST * 0.99 <= b - a <= LONGEST * max(1, len(r.split())):
             raise TimingProblem("a word is too short or too long")
@@ -192,7 +243,12 @@ def check(script, timing, samples, y=None):
             last = w["end"]
     if y is not None and not bad:
         db = sound.level(sound.band(y, 100, 7000))
-        loud = db > sound.loudest(y) - SPEECH
+        top = sound.loudest(y)
+        loud = db > top - SPEECH
+        pauses, breaths = join_breaths(sound.silences(y), y, top)
+        for a, b in pauses:                         # a pause with a breath in it is quiet, as in word times
+            if any(a <= s and e <= b for s, e in breaths):
+                loud[round(a / sound.HOP):round(b / sound.HOP)] = False
         scenes = timing["scenes"]
         for i, t in enumerate(scenes):
             a, b = round(t["start"] / sound.HOP), round(t["end"] / sound.HOP)
