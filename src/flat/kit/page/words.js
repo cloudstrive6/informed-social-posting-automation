@@ -39,16 +39,16 @@ K.halo = (b, x, y, a, tone = K.tone) => { if (a > 0.004 && !K.ctx.dry) { const q
 K.shadeBlock = (b, t, out, tone = K.tone) => { const a = Math.min(...showing(b, t, out)); K.halo(b, b.x, b.y, 0.82 * a, tone); K.shadeBox(b.align === "left" ? b.x + b.w / 2 : b.x, b.y, b.w * (b.tight ? 1.1 : 1.45) + (b.tight ? 130 : 330), b.h * (b.tight ? 1.1 : 1.7) + (b.tight ? 70 : 250), 0.62 * a); };
 K.drawBlock = (b, t, out) => {
   const until = b.until === undefined ? 1 : 1 - pr(t, b.until, 0.16), gone = Math.min(out, until), inn = pr(t, b.from, b.rise || 0.3); if (Math.min(gone, inn) <= 0.004) return;
-  const lh = b.size * 1.12, hl = marks(b), lit = b.lit === undefined ? 0 : pr(t, Math.max(b.lit, b.from + 1), 0.5), col = P.mix(b.color || C.off, C.mark, lit), words = b.rows.map(r => r.split(" ")), space = K.textW(" ", b.size, b.weight); let wi = 0;
+  const lh = b.size * 1.12, hl = marks(b), lit = b.lit === undefined ? 0 : pr(t, Math.max(b.lit, b.from + 1), 0.5), col = b.k === "title" ? C.off : b.color || C.off, words = b.rows.map(r => r.split(" ")), space = K.textW(" ", b.size, b.weight); let wi = 0;
   if (b.lit !== undefined) K.log({ k: "state", id: `${b.id} lit`, v: lit > 0.5 ? 1 : 0 });
   b.rows.forEach((r, i) => {
     const y = b.y + (i - (b.rows.length - 1) / 2) * lh, widths = words[i].map(w => K.textW(w, b.size, b.weight)), total = widths.reduce((x, q) => x + q, 0) + space * (widths.length - 1), left = b.align === "left" ? b.x : b.x - total / 2;
     let x = left, low = 1, high = 0, from = null, to = null;
     words[i].forEach((w, j) => {
       const at0 = b.from + 0.03 * wi * (b.quick ? 0 : 1), a = pr(t, at0, b.rise || 0.26), on = hl && wi >= hl[0] && wi < hl[1]; low = Math.min(low, a); high = Math.max(high, a); if (on) { from ??= x; to = x + widths[j]; }
-      A(Math.min(a, gone), () => K.text(w, x, y + (1 - a) * 30, b.size, b.paint || (on ? C.mark : col), { weight: b.weight, align: "left", quiet: true, shadow: true })); x += widths[j] + space; wi++;
+      A(Math.min(a, gone), () => K.text(w, x, y + (1 - a) * 30, b.size, b.paint || col, { weight: b.weight, align: "left", quiet: true, shadow: true })); x += widths[j] + space; wi++;
     });
-    if (from !== null && b.k === "title") { const u = pr(t, b.from + 0.03 * wi + 0.1, 0.45) * gone; if (u > 0.01) { const yy = y + b.size * 0.5; A(0.95, () => P.curve([[from, yy + 3], [from + (to - from) * 0.5 * u, yy - 4], [from + (to - from) * u, yy + 2]], b.size * 0.085, C.coral)); } }
+    if (from !== null && b.k === "title") { const u = pr(t, b.from + 0.03 * wi + 0.1, 0.45) * gone; if (u > 0.01) { const yy = y + b.size * 0.5; A(0.95, () => P.curve([[from, yy + 3], [from + (to - from) * 0.5 * u, yy - 4], [from + (to - from) * u, yy + 2]], b.size * 0.085, C.mark)); } }   // one headline style: off-white words, the highlight underlined in brand blue
     const al = Math.min(low, gone);
     const seen = Math.max(al, Math.min(high, gone));      // a: the faintest word, for reading time. seen: the clearest, for the list of what's on screen
     A(seen, () => { K.log({ k: "text", s: r, id: `${b.id}#${i}`, role: b.role || b.k, size: b.size, a: K.alpha() * al / Math.max(seen, 1e-9), seen: K.alpha(), color: b.paint || col, bg: null, on: null, group: null, x: left, y: y - b.size * 0.42, w: total, h: b.size * 0.84 }); });

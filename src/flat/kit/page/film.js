@@ -14,7 +14,7 @@ const noteRows = (limits, wide) => { const size = wide ? 34 : 36, out = []; for 
 const noteBox = (rows, wide) => { const lh = wide ? 44 : 46, size = wide ? 34 : 36, h = rows.length * lh + 14, w = Math.max(...rows.map(r => K.textW(r, size))) + 48, bottom = wide ? 924 : 1398; return { x: wide ? 960 : 500, y: bottom - h / 2, w, h, size, lh }; };
 
 /* ---------- compositions, made separately for each format. R is the space for the picture, from the middle of the frame */
-const LAYOUTS = wide => (wide ? ["left", "right", "top"] : ["top", "low", "left", "right"]);
+const LAYOUTS = wide => (wide ? ["left", "right", "top"] : ["top", "left", "right"]);   // in 9:16 the words always sit at the top, centred: one headline position
 function layout(V, kind, wide) {
   const W = K.W, H = K.H, top = wide ? 122 : 210, foot = V.shots.some(s => s.act.foot) ? (wide ? 50 : 56) : 0, bottom = V.bottom - foot, width = wide ? (kind === "top" ? 1480 : 780) : kind === "low" ? 860 : 900;
   const sets = V.shots.map(s => { const blocks = s.act.texts.map(b => K.block(b, width, wide)); return { blocks, st: K.stackUp(blocks) }; }), th = Math.max(0, V.reserve || 0, ...sets.map(q => q.st.h)), gap = th ? (wide ? 34 : 44) : 0, ok = sets.every(q => q.blocks.every(b => b.ok));
@@ -25,7 +25,7 @@ function layout(V, kind, wide) {
   if (!wide && kind === "left") dx = 64; if (!wide && kind === "right") dx = -64;
   const R = { x0: r.x0 - W / 2 + 36, x1: r.x1 - W / 2 - 36, y0: r.y0 - H / 2, y1: r.y1 - H / 2 }, hr = Math.min(wide ? 390 : V.i ? 410 : 440, (R.x1 - R.x0) / 2 / 1.22 - Math.abs(dx) * 0.8, (R.y1 - R.y0) / 2 / 1.24), low = GROUND.has(V.shots[0].part);
   const lay = { hx: (R.x0 + R.x1) / 2 + (low ? 0 : dx), hy: low ? R.y1 - 40 - hr * 0.93 : (R.y0 + R.y1) / 2, hr };
-  for (const { st } of sets) { const h = st.h; if (wide && kind !== "top") K.placeStack(st, kind === "left" ? 120 : W - 120 - Math.min(width, st.w + 40), clamp((top + bottom) / 2 - h / 2, top, Math.max(top, bottom - h)), "left"); else K.placeStack(st, !wide && kind === "left" ? 78 : kind === "low" ? 505 : W / 2, kind === "low" ? bottom - h : top, !wide && kind === "left" ? "left" : "center"); }
+  for (const { st } of sets) { const h = st.h; if (wide && kind !== "top") K.placeStack(st, kind === "left" ? 120 : W - 120 - Math.min(width, st.w + 40), clamp((top + bottom) / 2 - h / 2, top, Math.max(top, bottom - h)), "left"); else K.placeStack(st, kind === "low" ? 505 : W / 2, kind === "low" ? bottom - h : top, "center"); }
   return { kind, lay, R, sets, ok: ok && hr >= (V.shots[0].act.track || V.shots[0].act.view !== undefined ? 130 : wide ? 190 : 200) && (!wide || kind === "top" || th <= bottom - top), footY: V.bottom - (wide ? 20 : 24) };
 }
 
@@ -95,10 +95,10 @@ K.setup = p => {
   shots.forEach(timeWords); visits.forEach(moveCamera);
 
   /* choose the changes: one that fits, and not one that was just used */
-  const past = [], count = new Map();
+  const past = [], count = new Map(), KINDS = ["carry", "push", "slide"]; let nth = 0;
   for (const j of joins) {
     const watery = /"(water|jug)"/.test(JSON.stringify([...j.a.shots, ...j.b.shots].map(s => p.shots[s.i].props))), { list, strong } = K.fitting(j.a, j.b, { hold: j.hold, calm: j.calm || j.steady, medicine: j.medicine, watery }), from = strong && strong.some(n => past.at(-1) !== n) ? strong : list;
-    j.kind = j.hold ? "cells" : "carry";   // one grammar: the outgoing subject carries the change, or cells cover a change of limits if (false) from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
+    j.kind = j.hold ? "cells" : KINDS[(p.seed + nth++) % KINDS.length];   // one grammar: the outgoing subject carries the change (into it, through it, or panning along), never the same way twice in a row; cells cover a change of limits if (false) from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
     if (!j.quick) { past.push(j.kind); bump(count, j.kind); } j.topic = p.backdrop; const own = q => (K.BODY.has(q.name) ? q.scene.door?.col : null), PASS = ["#2f9fa8", "#7f74e0", "#e0708f", "#3f8fd0", "#e89a4f"], k = j.seed % 5; j.cols = [own(j.a) || PASS[k], own(j.b) || PASS[(k + 2) % 5]]; if (K.CHANGES[j.kind].up) j.dir = -1;
   }
 

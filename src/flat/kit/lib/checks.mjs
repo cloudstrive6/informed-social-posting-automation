@@ -12,7 +12,7 @@ const base = id => String(id).split("#")[0], own = (o, k) => Object.prototype.ha
 const bounds = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
 const hullBox = o => bounds(o.hull.map(([x, y, r]) => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })));
 const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;
-const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "whip", "opening"]);
+const PASSERS = new Set(["slide", "push", "red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "whip", "opening"]);
 const DIM = 0.02;                                          // anything fainter than this can't be seen
 // Written out again here on purpose, so a mistake in the drawing code can't hide: atoms, bonds [elements, order] and the angle
 const CHEM = {
@@ -22,7 +22,7 @@ const CHEM = {
   bicarbonate: { atoms: "CHOOO", bonds: ["CO2", "CO1", "CO1", "HO1"] },
 };
 export const CHECKS = {
-  "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another", "text-shots": "words from two shots never share the screen, not even faintly",
+  "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another", "text-shots": "words from two shots never share the screen, not even faintly", "headline": "one headline style in 9:16: off-white, centred on the frame",
   "text-size": "text is at least 36 px in 9:16 and 34 px in 16:9", "text-contrast": "text printed on an object has a contrast of at least 4.5", "read-time": "every text is fully bright long enough to read",
   "limits": "a scene's limits are fully bright whenever its place or words show", "advice": "the advice line is fully bright for at least 3.5 s, with a calm, moving picture",
   "under-label": "no object is ever behind text that isn't printed on it", "caption-clear": "captions stay clear of every object, label and limit",
@@ -58,7 +58,8 @@ export class DrawChecks {
     const { visits, joins } = this.info, count = new Map();
     visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
-    for (const j of joins) if (j.kind !== (j.hold ? "cells" : "carry")) this.bad("transitions", `a ${j.kind} change: every change is carried by the outgoing shot's own subject, or covers a change of limits with cells`, Math.round(j.t0 * 60));   // one transition grammar
+    let run = 0; joins.forEach((j, n) => { if (j.hold ? j.kind !== "cells" : !["carry", "push", "slide"].includes(j.kind)) this.bad("transitions", `a ${j.kind} change: every change is carried by the outgoing shot's own subject (into it, through it or panning along), or covers a change of limits with cells`, Math.round(j.t0 * 60));
+      run = n && joins[n - 1].kind === j.kind ? run + 1 : 1; if (run > 3) this.bad("transitions", `the same ${j.kind} change ${run} times in a row: vary it`, Math.round(j.t0 * 60)); });   // one transition grammar
   }
   frame(i, rec) {
     const { plan, wide } = this, W = plan.W, H = plan.H, by = k => rec.filter(r => r.k === k), bad = (id, msg) => this.bad(id, msg, i), t = i / 60; this.seen++; this.screen.frame(i, rec);
@@ -88,6 +89,7 @@ export class DrawChecks {
       if (logo && solid[a].part === undefined && boxes(solid[a], logo, 4)) bad("text-overlap", `${name(solid[a])} and the logo`);
       if (solid[a].role !== "limit" && solid[a].part === undefined) for (const q of boxed) if (q.a > DIM && boxes(solid[a], q, -1)) bad("text-overlap", `${name(solid[a])} and the limits`);
     }
+    if (!wide) for (const r of text) if (r.role === "title" && r.part === undefined && r.a >= 0.97 && (Math.abs(r.x + r.w / 2 - W / 2) > 8 || String(r.color).toLowerCase() !== "#f2f1f0")) bad("headline", `${name(r)}: a headline that isn't off-white and centred`);
     const faint = text.filter(r => r.a > 0.004 && r.role !== "limit" && r.sh !== undefined);           // ghost words: two shots' words on top of each other, however faint
     for (let a = 0; a < faint.length; a++) for (let b = a + 1; b < faint.length; b++) if (faint[a].sh !== faint[b].sh && boxes(faint[a], faint[b], 0)) bad("text-shots", `${name(faint[a])} and ${name(faint[b])}: words from two shots on top of each other`);
     for (const r of [...solid, ...tags.filter(q => q.a > DIM)].filter(q => q.part === undefined)) {     // nothing behind words, except what they are printed on

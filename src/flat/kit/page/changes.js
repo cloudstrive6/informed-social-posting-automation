@@ -9,6 +9,8 @@ const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf",
 K.BODY = { has: n => !TOPIC.has(n) };
 const INSIDE = { gut: ["inside-gut"], stomach: ["inside-stomach"], brain: ["nerves"], pancreas: ["pancreas-cells"], liver: ["liver-tissue"], kidneys: ["kidney"], lungs: ["air-sacs"], heart: ["inside-vessel"], cell: ["cell-surface", "drifting-cells"] };
 K.CHANGES = {
+  push: { push: true, says: "the camera pushes through the outgoing subject, which grows and clears as the next place settles in behind it" },
+  slide: { pass: 1, slide: true, says: "the camera pans along: the next place slides in beside the old one, with a thin seam between them" },
   carry: { door: "into", carry: true, says: "the outgoing shot's own main subject carries the change: the camera goes into it, and the next place is already inside it" },
   "into-part": { door: "into", says: "the camera goes into an organ or cell, and the next place is inside it" },
   "out-of-part": { door: "out", says: "the camera pulls back out of an organ or cell" },
@@ -65,6 +67,7 @@ const PAINT = {
     for (let y = -v * 1.05, i = 0; y < v * 1.05; y += 62, i++) for (const s of [-1, 1]) for (const d of [-12, 12]) { const p = [[xOf(s * 0.64, y), y + d], [xOf(s * 0.46, y), y + d * 2 + 12 * Math.sin(i * 1.7 + s)], [xOf(s * 0.26, y), y + d - 12 * Math.sin(i * 1.3 + s)], [xOf(s * 0.1, y), y + d * 1.6]]; curve(p, 9, mix(tail, dark, 0.35)); curve(p, 5, tail); }
     for (let y = -v * 1.05; y < v * 1.05; y += 92) for (const s of [-1, 1]) { const x = xOf(s * 0.76, y), r = Math.min(58, h * 0.17); K.circ(x + 4, y + 8, r + 6); fill(() => K.circ(x + 4, y + 8, r + 6), dark); K.ball(x, y, r, i2(y) ? light : mix(light, col, 0.45), mix(col, dark, 0.4)); }
   },
+  slide: (h, v) => { K.rr(-h * 0.5, -v * 1.1, h, v * 2.2, h * 0.5); K.fill(C.mint); },   // the seam between two places
   page: (h, v) => {
     const e = s => range(13, i => { const y = lerp(-v, v, i / 12); return [s * h * 0.9 + h * 0.16 * (1 - (y / v) ** 2) - h * 0.08, y]; }), sheet = () => { K.ctx.beginPath(); P.through(e(-1)); P.through(e(1).reverse(), false, false); K.ctx.closePath(); };   // bent, like a page being turned
     K.ctx.save(); K.ctx.translate(-24, 0); fill(sheet, "#000814", 0.45); K.ctx.restore(); fill(sheet, "#e9e4d8"); form(sheet, "#f2ece0", "#a9b4b8", 40, [-h, -v, 2 * h, 2 * v], { n: 2600, a: 0.16 });
@@ -92,7 +95,7 @@ const steady = x => { x = clamp(x); const a = 0.32, v = 1 / (1 - a); return x < 
 const held = u => 0.47 * sm(u / 0.38) + 0.06 * clamp(u) + 0.47 * sm((u - 0.62) / 0.38);
 
 function pass(j, u, drawA, drawB, q) {
-  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
+  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = q.slide ? 10 : F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (q.slide ? 8 : j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
   const span = (x0, x1) => { x0 = clamp(x0, 0, F); x1 = clamp(x1, 0, F); return [Math.min(x0, x1), Math.abs(x1 - x0)]; }, [a0, aw] = span(sA, j.dir > 0 ? F : 0), [b0, bw] = span(sB, j.dir > 0 ? 0 : F);
   const part = (s, w, draw, dx) => { if (w < 1) return; c.save(); c.beginPath(); if (up) c.rect(0, s, W, w); else c.rect(s, 0, w, H); if (!c.dry) c.clip(); draw(up ? { y: -dx } : { x: -dx }, w / F); c.restore(); };
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep
@@ -146,6 +149,10 @@ const changeNow = (j, u, drawA, drawB, camA, camB) => {
   const q = K.CHANGES[j.kind];
   if (q.pass) return pass(j, u, drawA, drawB, q);
   if (q.glide) return glide(j, u, drawA, drawB, q.glide);
+  if (q.push) {                                            // the old place grows and clears over the new one: they always fill the frame together
+    const e = sm(u), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.18); try { drawA(m, sh); } finally { K.placeWords = 1; } };
+    drawB({ z: -0.22 * (1 - e) }, e); K.G(1 - e, () => out({ z: 0.5 * e }, 1 - e)); K.log({ k: "pass", id: "pass", kind: "push", a: 1, cover: 0 }); return;
+  }
   if (q.carry) { const d = carrier(j.a), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.18); try { drawA(m, sh); } finally { K.placeWords = 1; } }; return door({ door: d }, camA, u, out, drawB, d.rim); }   // words inside the old place leave before the camera dives, so they never swell
   const kind = j.kind === "through-lens" ? "lens" : (q.door === "into" ? j.a : j.b).scene.door.rim;
   if (q.door === "into") door(j.a.scene, camA, u, drawA, drawB, kind); else door(j.b.scene, camB, 1 - u, drawB, drawA, kind);

@@ -81,7 +81,7 @@ K.line = (pts, w, c, o = {}) => { ctx.save(); ctx.strokeStyle = c; ctx.lineWidth
 K.path = pts => () => { ctx.beginPath(); trace(pts); ctx.closePath(); };
 /* fill a path, darken its lower right and lift its upper left: one light for everything */
 K.shaded = (path, base, dark, dx, dy, k = 0.5, hi = 0.16) => {
-  if (ctx.dry) return;
+  if (ctx.dry) return; if (K.LOCK?.on && K.LOCK.dim < 0.99) { k *= 0.5; hi = 0; }   // places are flatter than their subject: half the shade, no light edge
   ctx.save(); path(); ctx.fillStyle = base; ctx.fill(); ctx.clip();
   const cut = (x, y, col, al) => {
     ctx.save(); ctx.globalAlpha *= al; ctx.fillStyle = col; ctx.beginPath(); ctx.rect(-1e4, -1e4, 2e4, 2e4); ctx.translate(x, y);
