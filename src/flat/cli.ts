@@ -133,11 +133,9 @@ const commands: Record<string, () => Promise<void>> = {
     const lessons = await readAll<Parameters<typeof activeLessons>[0][number]>(store, "lessons/");
     saveJson(join(privateDir(), "lessons.json"), activeLessons(lessons, await readAll(store, "results/")));
     freezeLessons(p, privateDir());
-    if (!p.has("recent-in.json")) {
-      // only helps with variety, so a problem reading it never stops a piece
-      try { p.write("recent-in.json", await recentShots(store, dates())); }
-      catch { p.write("recent-in.json", []); log.warn("recent videos' choices couldn't be read, so the planner won't get them"); }
-    }
+    // the kit always checks that no background becomes fixed across videos, so the history must be read: an empty list
+    // only means there are no finished videos yet. A problem reading it stops this run, and the next run tries again.
+    if (!p.has("recent-in.json")) p.write("recent-in.json", await recentShots(store, dates()));
     saveJson(join(privateDir(), "ledger.json"), await readLedger(store));
     await fetchKit(store, join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
     await savePiece(store, p, run()); // so this run counts, even if its runner is lost

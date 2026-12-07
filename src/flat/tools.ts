@@ -48,6 +48,15 @@ async function command(run: Exec, p: Piece, name: string, cmd: string, args: str
 
 const KIT = "src/flat/kit";
 /**
+ * The recent videos' shots, for the kit's check that no background becomes fixed across videos. The kit requires it
+ * (validate.mjs and render.mjs --recent). The pull step saves it from the private store, as an empty list before the
+ * first video. Without it nothing is checked or rendered.
+ */
+export function recentFile(p: Piece): string {
+  if (!p.has("recent-in.json")) throw new Error("recent-in.json is missing, so the kit can't check backgrounds across videos");
+  return p.path("recent-in.json");
+}
+/**
  * Only the paid voice run gets the Gemini key. The word check, the Whisper download and --hear get no keys. The voice's own
  * Telegram alert can never fire by design: it never gets the Telegram keys. Its stops reach the owner through this
  * pipeline's alerts instead.
@@ -118,12 +127,12 @@ export const commands = {
   },
   /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
   validate: async (run: Exec, p: Piece, shots: string): Promise<string> => {
-    const r = await run(NODE, [`${KIT}/validate.mjs`, p.path("script.json"), p.path("timing.json"), p.path(shots)]);
+    const r = await run(NODE, [`${KIT}/validate.mjs`, p.path("script.json"), p.path("timing.json"), p.path(shots), "--recent", recentFile(p)]);
     const said = `${r.out.toString("utf8")}\n${r.err}`.trim().slice(0, 6000);
     return r.code === 0 ? "" : said || "the shots aren't valid";
   },
   render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
-    "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4"], { minutes: 200 }),
+    "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p)], { minutes: 200 }),
   /** The mixer also needs --script, for each scene's care value. */
   mix: (run: Exec, p: Piece, mood: string) => command(run, p, "mix", python(), mixArgs(p, mood), { minutes: 40 }),
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),

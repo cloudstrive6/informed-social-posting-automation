@@ -357,13 +357,16 @@ export function world(o: { real?: boolean } = {}): World {
         out = ""; break;
       }
       case "validate": {
-        // like the real kit (lib/plan.mjs): a hook_text that's there must be 1 to 6 words, so an empty one is refused
+        // like the real kit: --recent is required (the recent videos' shots), and a hook_text that's there must be 1 to 6
+        // words, so an empty one is refused (lib/plan.mjs)
+        if (!Array.isArray(JSON.parse(readFileSync(arg(args, "--recent"), "utf8")))) throw new Error("validate.mjs needs --recent");
         const s = JSON.parse(readFileSync(args[1], "utf8"));
         out = "";
         if (s.hook_text !== undefined && !(typeof s.hook_text === "string" && s.hook_text.trim())) code = 1;
         break;
       }
       case "render": {
+        if (!Array.isArray(JSON.parse(readFileSync(arg(args, "--recent"), "utf8")))) throw new Error("render.mjs needs --recent");
         const d = p.json<Draft>("draft.json"), t = p.json<any>("timing.json"), l = limits[p.state.kind], to = arg(args, "--out");
         if (w.real) video(to, t.duration, `${l.width}x${l.height}`); else put(to, `silent ${p.sha("shots.json")} ${p.sha("timing.json")}`);
         // the kit's hits: since 2026-12-08 one "hook" on s1's first word in a Short, and exactly one "peak"
@@ -453,6 +456,8 @@ export function newPiece(w: World, o: { kind?: "short" | "long"; mode?: "real" |
   const dir = join(base, "pieces", String(++made)), kind = o.kind ?? "short";
   const p = Piece.create(dir, { date: "2026-12-03", piece: kind === "short" ? "S1" : "L1", kind, mode: o.mode ?? "real", topic: structuredClone(topic) });
   p.write("lessons-in.json", o.lessons ?? []);
+  // what the pull step saves: the recent videos' shots, an empty list before the first video
+  p.write("recent-in.json", []);
   w.piece = p;
   return { p, dir };
 }

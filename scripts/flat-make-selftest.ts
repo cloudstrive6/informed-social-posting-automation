@@ -674,6 +674,27 @@ await test("rehook: the real kit reads the same rehook field (a scene id) the pr
   // the kit's own planted fault: the re-hook shot "d" moved into the shot before's world
   assert.ok(rehookProblems(f => { Object.assign(f.shots.shots.find((x: any) => x.id === "d").props, { world: "desk", subject: "book", camera: "crane" }); }).some(x => /different world/.test(x)), "and checks its change of world, like the producer");
 });
+await test("recent: every kit check and render gets --recent with the recent videos' shots, and nothing runs without them", async () => {
+  const w = world(), { p } = newPiece(w), seen: string[][] = [];
+  const keep = w.deps.exec;
+  w.deps.exec = async (cmd, args, o) => { if (/(validate|render)\.mjs$/.test(args[0] ?? "")) seen.push(args); return keep(cmd, args, o); };
+  p.write("recent-in.json", [shots0()]);
+  await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.ok(seen.some(a => a[0].endsWith("validate.mjs")) && seen.some(a => a[0].endsWith("render.mjs")));
+  for (const a of seen) assert.equal(a[a.indexOf("--recent") + 1], p.path("recent-in.json"), a[0]);
+  // without the history, the kit isn't called at all
+  const v = world(), q = newPiece(v).p;
+  rmSync(q.path("recent-in.json"));
+  await runJob(v);
+  assert.equal(v.counts.validate, undefined);
+  assert.notEqual(q.state.status, "ready");
+});
+await test("recent: the pull step reads the history from the private store, and a read problem stops it", () => {
+  const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8");
+  assert.match(cliText, /if \(!p\.has\("recent-in\.json"\)\) p\.write\("recent-in\.json", await recentShots\(store, dates\(\)\)\);/);
+  assert.ok(!/recent-in\.json", \[\]\)/.test(cliText), "no silent empty history");
+});
 await test("edit: the real kit reads foreshadow marks the same way", async () => {
   if (!realKit) { console.log("note: the real kit isn't here yet, so its foreshadow check wasn't run"); return; }
   const { buildPlan } = await import(pathToFileURL(realKit).href);
