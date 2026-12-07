@@ -1004,7 +1004,11 @@ class Request(Quiet):
     def test_the_key_comes_out_of_the_environment(self):
         env = {gemini.KEY_NAME: KEY, "OTHER": "1"}
         self.assertEqual((gemini.read_key(env), env), (KEY, {"OTHER": "1"}))
-        for bad in ({}, {gemini.KEY_NAME: ""}, {gemini.KEY_NAME: "short"}, {gemini.KEY_NAME: KEY + " "}, {gemini.KEY_NAME: KEY + "\n"}):
+        dotted = "AQ." + "Ab8RNfake" + "k" * 40                                    # the newer Google key format has dots
+        env = {gemini.KEY_NAME: dotted}
+        self.assertEqual(gemini.read_key(env), dotted)
+        for bad in ({}, {gemini.KEY_NAME: ""}, {gemini.KEY_NAME: "short"}, {gemini.KEY_NAME: KEY + " "}, {gemini.KEY_NAME: KEY + "\n"},
+                    {gemini.KEY_NAME: "." + KEY}, {gemini.KEY_NAME: "AQ.." + KEY}, {gemini.KEY_NAME: KEY + "/x"}):
             self.assertIn(gemini.KEY_NAME, stops(self, 5, gemini.read_key, dict(bad)))
 
     def test_costs_at_the_higher_2027_price(self):
