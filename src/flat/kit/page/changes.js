@@ -9,6 +9,8 @@ const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf",
 K.BODY = { has: n => !TOPIC.has(n) };
 const INSIDE = { gut: ["inside-gut"], stomach: ["inside-stomach"], brain: ["nerves"], pancreas: ["pancreas-cells"], liver: ["liver-tissue"], kidneys: ["kidney"], lungs: ["air-sacs"], heart: ["inside-vessel"], cell: ["cell-surface", "drifting-cells"] };
 K.CHANGES = {
+  rise: { pass: 1, slide: true, up: true, says: "the camera tilts down the route: the next place rises into view below the old one, with a flat band between them" },
+  out: { door: "out", carry: true, out: true, says: "the camera pulls back out of the next shot's own subject: the old place shrinks into it" },
   push: { push: true, says: "the camera pushes through the outgoing subject, which grows and clears as the next place settles in behind it" },
   slide: { pass: 1, slide: true, says: "the camera pans along: the next place slides in beside the old one, with a thin seam between them" },
   carry: { door: "into", carry: true, says: "the outgoing shot's own main subject carries the change: the camera goes into it, and the next place is already inside it" },
@@ -101,7 +103,7 @@ function pass(j, u, drawA, drawB, q) {
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep
   K.log({ k: "pass", id: "pass", kind: j.kind, a: 1, cover: Math.max(0, 1 - (aw + bw) / F) });
   if (c.dry) return;
-  if (!j.art) j.art = P.still(wide, X * 0.56, () => PAINT[j.kind](h, X * 0.56, j.cols, j.seed, j.topic), { blur: 2.5, res: 0.8 });
+  if (!j.art) j.art = P.still(wide, X * 0.56, () => PAINT[q.slide ? "slide" : j.kind](h, X * 0.56, j.cols, j.seed, j.topic), { blur: 2.5, res: 0.8 });
   c.save(); if (up) { c.translate(W / 2, pos); c.rotate(-Math.PI / 2); } else { c.translate(pos, H / 2); if (j.dir < 0) c.scale(-1, 1); } P.put(j.art); c.restore();
 }
 
@@ -154,6 +156,7 @@ const changeNow = (j, u, drawA0, drawB0, camA, camB) => {
     const e = sm(u), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.18); try { drawA(m, sh); } finally { K.placeWords = 1; } };
     drawB({ z: -0.22 * (1 - e) }, e); K.G(1 - e, () => out({ z: 0.5 * e }, 1 - e)); K.log({ k: "pass", id: "pass", kind: "push", a: 1, cover: 0 }); return;
   }
+  if (q.out) { const d = carrier(j.b); return door({ door: d }, camB, 1 - u, drawB, drawA, d.rim); }
   if (q.carry) { const d = carrier(j.a), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.18); try { drawA(m, sh); } finally { K.placeWords = 1; } }; return door({ door: d }, camA, u, out, drawB, d.rim); }   // words inside the old place leave before the camera dives, so they never swell
   const kind = j.kind === "through-lens" ? "lens" : (q.door === "into" ? j.a : j.b).scene.door.rim;
   if (q.door === "into") door(j.a.scene, camA, u, drawA, drawB, kind); else door(j.b.scene, camB, 1 - u, drawB, drawA, kind);

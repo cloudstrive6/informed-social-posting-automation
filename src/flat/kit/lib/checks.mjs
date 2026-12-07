@@ -12,7 +12,7 @@ const base = id => String(id).split("#")[0], own = (o, k) => Object.prototype.ha
 const bounds = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
 const hullBox = o => bounds(o.hull.map(([x, y, r]) => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })));
 const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;
-const PASSERS = new Set(["slide", "push", "red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "whip", "opening"]);
+const PASSERS = new Set(["slide", "rise", "push", "red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "whip", "opening"]);
 const DIM = 0.02;                                          // anything fainter than this can't be seen
 // Written out again here on purpose, so a mistake in the drawing code can't hide: atoms, bonds [elements, order] and the angle
 const CHEM = {
@@ -58,8 +58,10 @@ export class DrawChecks {
     const { visits, joins } = this.info, count = new Map();
     visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
-    let run = 0; joins.forEach((j, n) => { if (j.hold ? j.kind !== "cells" : !["carry", "push", "slide"].includes(j.kind)) this.bad("transitions", `a ${j.kind} change: every change is carried by the outgoing shot's own subject (into it, through it or panning along), or covers a change of limits with cells`, Math.round(j.t0 * 60));
-      run = n && joins[n - 1].kind === j.kind ? run + 1 : 1; if (run > 3) this.bad("transitions", `the same ${j.kind} change ${run} times in a row: vary it`, Math.round(j.t0 * 60)); });   // one transition grammar
+    const free = joins.filter(j => !j.hold), share = new Map(); for (const j of free) share.set(j.kind, (share.get(j.kind) || 0) + 1);
+    joins.forEach((j, n) => { if (j.hold ? j.kind !== "cells" : !["carry", "out", "slide", "rise", "push"].includes(j.kind)) this.bad("transitions", `a ${j.kind} change: every change is carried by one object (into the old subject, out of the new one, or panning or tilting along), or covers a change of limits with cells`, Math.round(j.t0 * 60));
+      if (n && !j.hold && !joins[n - 1].hold && joins[n - 1].kind === j.kind) this.bad("transitions", `the same ${j.kind} change twice in a row: vary it`, Math.round(j.t0 * 60)); });
+    if (free.length >= 5) for (const [k, c] of share) if (c > Math.ceil(0.4 * free.length)) this.bad("transitions", `the ${k} change is ${c} of ${free.length} changes: no kind may be more than about 40%`, 0);   // one transition grammar
   }
   frame(i, rec) {
     const { plan, wide } = this, W = plan.W, H = plan.H, by = k => rec.filter(r => r.k === k), bad = (id, msg) => this.bad(id, msg, i), t = i / 60; this.seen++; this.screen.frame(i, rec);

@@ -95,10 +95,10 @@ K.setup = p => {
   shots.forEach(timeWords); visits.forEach(moveCamera);
 
   /* choose the changes: one that fits, and not one that was just used */
-  const past = [], count = new Map(), KINDS = ["carry", "slide"];   /* push (a dissolve) left the old subject ghosting through the new one */ let nth = 0;
+  const past = [], count = new Map(), KINDS = ["carry", "slide", "out", "rise"];   /* push (a dissolve) left the old subject ghosting through the new one */ let nth = 0, lastKind = null;
   for (const j of joins) {
     const watery = /"(water|jug)"/.test(JSON.stringify([...j.a.shots, ...j.b.shots].map(s => p.shots[s.i].props))), { list, strong } = K.fitting(j.a, j.b, { hold: j.hold, calm: j.calm || j.steady, medicine: j.medicine, watery }), from = strong && strong.some(n => past.at(-1) !== n) ? strong : list;
-    j.kind = j.hold ? "cells" : KINDS[(p.seed + nth++) % KINDS.length]; if (j.kind === "slide" && j.swap && !j.hold && j.oldNote !== undefined) j.oldNote = j.t1 + 0.02;   /* a slide keeps the old place to its last frame */   // one grammar: the outgoing subject carries the change (into it, through it, or panning along), never the same way twice in a row; cells cover a change of limits if (false) from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
+    if (j.hold) j.kind = "cells"; else { let k = 0, c; do { c = KINDS[(p.seed + nth + k++) % KINDS.length]; } while (k < KINDS.length && (c === lastKind || (c === "out" && !j.b.heroC && !j.b.scene.door))); j.kind = c; nth++; lastKind = c; } if ((j.kind === "slide" || j.kind === "rise") && j.swap && !j.hold && j.oldNote !== undefined) j.oldNote = j.t1 + 0.02;   /* a slide keeps the old place to its last frame */   // one grammar: the outgoing subject carries the change (into it, through it, or panning along), never the same way twice in a row; cells cover a change of limits if (false) from.map((n, i) => ({ n, c: (past.at(-1) === n ? 40 : past.at(-2) === n ? 14 : 0) + 6 * (count.get(n) || 0) + ((p.seed + i * 7 + j.seed) % 5) })).sort((a, b) => a.c - b.c)[0].n;
     if (!j.quick) { past.push(j.kind); bump(count, j.kind); } j.topic = p.backdrop; const own = q => (K.BODY.has(q.name) ? q.scene.door?.col : null), PASS = ["#2f9fa8", "#7f74e0", "#e0708f", "#3f8fd0", "#e89a4f"], k = j.seed % 5; j.cols = [own(j.a) || PASS[k], own(j.b) || PASS[(k + 2) % 5]]; if (K.CHANGES[j.kind].up) j.dir = -1;
   }
 
