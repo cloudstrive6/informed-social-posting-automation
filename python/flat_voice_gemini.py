@@ -96,7 +96,7 @@ def body(text, max_tokens=None):
 def read_key(env=os.environ):
     """Takes the key out of the environment, so nothing started later can read it."""
     key = env.pop(KEY_NAME, "")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{30,200}", key):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{30,200}", key) or key.startswith(".") or ".." in key:   # newer Google keys contain dots ("AQ." style, 2026-12)
         raise Stop(5, f"{KEY_NAME} isn't set, or doesn't look like a key")
     return key
 
