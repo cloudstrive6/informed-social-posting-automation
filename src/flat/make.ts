@@ -166,7 +166,7 @@ const catalogueNames = (raw: unknown) => new Set(Object.values(raw as object).fl
 /** Catalogue names used in recent videos, with how many of them used each one. None of their words are kept. */
 export function recentChoices(recent: Shots[], raw: unknown): Record<string, number> {
   const names = catalogueNames(raw), out: Record<string, number> = {};
-  for (const { format: _f, peak: _p, shots: list, ...choices } of recent) {
+  for (const { format: _f, peak: _p, rehook: _r, shots: list, ...choices } of recent) {
     for (const n of new Set([...stringsIn(Object.values(choices)), ...list.flatMap(x => [x.part, ...stringsIn(Object.values(x.props))])])) if (names.has(n)) out[n] = (out[n] ?? 0) + 1;
   }
   return out;
@@ -183,7 +183,7 @@ const stringsIn = (v: unknown): string[] => (typeof v === "string" ? [v] : v && 
 export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue, format: string): string[] {
   const out: string[] = [], known = catalogueWords(catalogue.raw);
   // other choices can only be catalogue names. The kit decides which fields there are, and what each may be.
-  const { format: _f, peak: _p, shots: _s, ...choices } = s, names = catalogueNames(catalogue.raw);
+  const { format: _f, peak: _p, rehook: _r, shots: _s, ...choices } = s, names = catalogueNames(catalogue.raw);
   if (Object.values(choices).some(v => typeof v !== "string" || !names.has(v))) out.push("choices_json has something that isn't a name from the catalogue");
   if (new Set(s.shots.map(x => x.id)).size !== s.shots.length || s.shots.some(x => !/^[a-z][a-z0-9]{0,11}$/.test(x.id))) out.push("shot ids must be different, short and lower case");
   for (const x of s.shots) {
@@ -364,7 +364,10 @@ async function shots(p: Piece, d: Deps) {
     return v;
   };
   // the fixed fields go last, so a choice can never replace one
-  const read = (raw: RawShots): Shots => ({ ...object(raw.choices_json), format, peak: raw.peak, shots: raw.shots.map(({ props_json, ...x }) => ({ ...x, props: object(props_json) })) });
+  // a Short's re-hook scene goes in shots.json as "rehook", which the kit reads (flat-worlds, 2026-12-08). Long videos
+  // have a list of re-hooks, and the kit takes only one, so they leave it out.
+  const rehook = kind === "short" && draft.rehook_scene ? { rehook: draft.rehook_scene } : {};
+  const read = (raw: RawShots): Shots => ({ ...object(raw.choices_json), format, peak: raw.peak, ...rehook, shots: raw.shots.map(({ props_json, ...x }) => ({ ...x, props: object(props_json) })) });
   const dir = `shots/${keyOf([p.sha("script.json"), p.sha("timing.json"), hash, fix.shots ?? null])}`;
   let skipped: string[] = [];
   const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => ({

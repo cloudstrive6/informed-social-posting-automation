@@ -639,6 +639,41 @@ await caught("edit", "a marked foreshadow with words", fore, editShort, s => { s
 await caught("edit", "a marked opening shot", fore, editShort, s => { s.shots[0].props.foreshadow = true; }, /goes inside the first scene, after its first shot/);
 await caught("edit", "a marked shot outside scene 1", fore, editShort, s => { shotAt(s, "s2").props.foreshadow = true; }, /goes inside the first scene, after its first shot/);
 await caught("edit", "a foreshadow mark that isn't true or false", fore, editShort, s => { shotAt(s, "s1", 10).props.foreshadow = "yes"; }, /"foreshadow" must be true or false/);
+await allows("rehook: a Short's shots.json names its re-hook scene for the kit", w => {
+  w.answer["flat-shots"] = o => { o.choices_json = '{"look":"soft-cells"}'; };
+}, (_w, p) => {
+  const s = p.json<any>("shots.json");
+  assert.equal(s.rehook, "s4");
+  assert.deepEqual(Object.keys(s), ["look", "format", "peak", "rehook", "shots"]);
+});
+await test("rehook: a long video's shots.json has no rehook, and a choice can never set it", async () => {
+  const w = world(), { p } = newPiece(w, { kind: "long" });
+  await runJob(w, "shots");
+  assert.equal("rehook" in p.json<any>("shots.json"), false);
+  const v = world(), q = newPiece(v).p;
+  v.answer["flat-shots"] = o => { o.choices_json = '{"look":"soft-cells","rehook":"s2"}'; };
+  await runJob(v, "shots");
+  assert.equal(q.json<any>("shots.json").rehook, "s4", "the draft's re-hook wins");
+  assert.deepEqual(make.shotProblems({ ...shots0(), rehook: "s4" }, draft(), timingFor(draft()), cat, "9:16"), [], "rehook isn't read as a catalogue choice");
+});
+await test("rehook: the real kit reads the same rehook field (a scene id) the producer writes", async () => {
+  if (!realKit) { console.log("note: the real kit isn't here yet, so its rehook check wasn't run"); return; }
+  // the kit's own valid example video (its catalogue's "example", timed by its test helper), so only the re-hook changes
+  const helper = join(realKit, "..", "..", "tests", "timing.mjs");
+  if (!existsSync(helper)) { console.log("note: the kit's test timing helper isn't here, so its rehook check wasn't run"); return; }
+  const { buildPlan, CAT } = await import(pathToFileURL(realKit).href), { fakeTiming } = await import(pathToFileURL(helper).href);
+  const rehookProblems = (change: (f: any) => void) => {
+    const f = { script: structuredClone(CAT.example.script), timing: fakeTiming(CAT.example.script, 0.82), shots: structuredClone(CAT.example.shots) };
+    change(f);
+    return (buildPlan(f.script, f.timing, f.shots).problems as string[]).filter(x => /rehook|re-hook/.test(x));
+  };
+  assert.equal(typeof CAT.example.shots.rehook, "string", "the kit's example names its re-hook scene");
+  assert.deepEqual(rehookProblems(() => {}), [], "the kit's own example with a rehook passes");
+  assert.deepEqual(rehookProblems(f => { delete f.shots.rehook; }), [], "a long video leaves it out, and that's fine");
+  assert.ok(rehookProblems(f => { f.shots.rehook = "s99"; }).some(x => /rehook: it must be a scene id/.test(x)), "the kit reads the field as a scene id");
+  // the kit's own planted fault: the re-hook shot "d" moved into the shot before's world
+  assert.ok(rehookProblems(f => { Object.assign(f.shots.shots.find((x: any) => x.id === "d").props, { world: "desk", subject: "book", camera: "crane" }); }).some(x => /different world/.test(x)), "and checks its change of world, like the producer");
+});
 await test("edit: the real kit reads foreshadow marks the same way", async () => {
   if (!realKit) { console.log("note: the real kit isn't here yet, so its foreshadow check wasn't run"); return; }
   const { buildPlan } = await import(pathToFileURL(realKit).href);
