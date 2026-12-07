@@ -2179,8 +2179,8 @@
  "unit_phone_db": -42.0,
  "effects": {
   "file": "effects.flac",
-  "frames": 1425600,
-  "sha256": "cdfab1d51fc4fa1de844b005690292f102a7cdd1a7f068dbca7c57aa9f7268be",
+  "frames": 1569600,
+  "sha256": "dd0513286dfffba5db43ca0cf83e3d1c99e1c305a69dd7dec46804b44a2ac5ac",
   "sounds": [
    {
     "kind": "reveal",
@@ -2391,6 +2391,48 @@
     "version": 3,
     "at": 1396800,
     "frames": 28800
+   },
+   {
+    "kind": "hook",
+    "notes": "home",
+    "version": 1,
+    "at": 1425600,
+    "frames": 24000
+   },
+   {
+    "kind": "hook",
+    "notes": "home",
+    "version": 2,
+    "at": 1449600,
+    "frames": 24000
+   },
+   {
+    "kind": "hook",
+    "notes": "home",
+    "version": 3,
+    "at": 1473600,
+    "frames": 24000
+   },
+   {
+    "kind": "hook",
+    "notes": "open",
+    "version": 1,
+    "at": 1497600,
+    "frames": 24000
+   },
+   {
+    "kind": "hook",
+    "notes": "open",
+    "version": 2,
+    "at": 1521600,
+    "frames": 24000
+   },
+   {
+    "kind": "hook",
+    "notes": "open",
+    "version": 3,
+    "at": 1545600,
+    "frames": 24000
    }
   ]
  }

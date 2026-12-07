@@ -2,9 +2,28 @@
 
   python python/flat_mix.py --narration narration.wav --timing timing.json --hits hits.json --kind short --mood curious
                             --script script.json --out mix.wav --report mix.json
+  python python/flat_mix.py --peak-check --narration narration.wav --timing timing.json (--hits hits.json | --peak-time 12.34)
+                            [--script script.json] [--mood curious] [--kind short] [--date YYYY-MM-DD] [--report peak.json]
 
-script.json must be in its own piece folder, out/<date>/<id>/. Each scene needs a "care" value: none, warning, advice, urgent
-or breathing. The code never works this out from the words, so a missing value stops the video.
+The piece's date picks which of the two pieces for each mood plays, and it seeds the choices. It comes from --date
+YYYY-MM-DD, or else from the name of the folder above script.json's folder (out/<date>/<id>/script.json). With neither,
+the mixer stops. Each scene needs a "care" value: none, warning, advice, urgent or breathing. The code never works this
+out from the words, so a missing value stops the video. hits.json needs exactly one "peak".
+
+The peak check (--peak-check) runs only the music level maths for the peak, in about half a second a mood, with no effects
+and no files written except the optional report. The producer runs it after the voice and before the shot plan is final,
+and doesn't render a peak that gets a non-zero exit: it moves the peak to another word. It uses the mixer's own code, so a
+peak that passes here passes the mix's level checks. script.json is found next to timing.json if --script isn't given, and
+gives the kind. Without --mood, the peak must work under every mood; with it, the answer is exact for that mood. It
+doesn't place effects: the peak's own effect is placed in the mix, where it may move into a nearby gap in the voice.
+Its exit codes (any non-zero one means: don't render this peak):
+  0  the peak works here
+  2  an input is missing, damaged or breaks the contract (argparse's own errors use 2 as well)
+  3  the peak's place breaks a rule: too near the start or end, less than 2 s before a care scene, or not exactly one peak
+  4  the music can't lift on this word without breaking a level rule (too weak on a phone, or a level check near the peak
+     fails): try another word
+  5  a music level check fails away from the peak, so moving the peak won't help
+The mix itself exits 0 when every check passes and 1 otherwise.
 
 How it works: the planned peak sits on a bar line. Every other part joins on a bar line, rings over the join, and is never
 stretched. The only exceptions are the peak, which can fade into a care scene on a beat, and the last bar before a Short's
@@ -26,14 +45,14 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 from scipy import signal
-from scipy.ndimage import gaussian_filter1d, median_filter, minimum_filter1d, uniform_filter1d
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter, minimum_filter1d, uniform_filter1d
 
 import flat_mix_measure as me
 
 SR = me.SR
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "flat"
 MOODS = ("curious", "wonder", "reassuring", "careful")
-KINDS = ("peak", "reveal", "change", "move", "label")             # most important first
+KINDS = ("peak", "hook", "reveal", "change", "move", "label")     # most important first
 CARE = ("none", "warning", "advice", "urgent", "breathing")
 # A long video moves through these moods, changing only at a scene start.
 MOOD_MAP = {"curious": ("curious", "wonder", "curious", "reassuring"), "wonder": ("wonder", "curious", "wonder", "reassuring"),
@@ -44,9 +63,14 @@ HOME = {"G", "Gadd9", "G/B", "Em7", "Cmaj7"}                      # chords that 
 # Levels, in dB. A gap is how far the music sits under the voice in the phone band. The owner picked 20 (17 to 23 allowed).
 # The Short he approved measured 21.4, and the voice stays sharper there than at 20.
 GAP, CARE_GAP, BEFORE_PEAK_GAP, PEAK_GAP, SECOND_GAP, PEAK_SECOND_GAP = 21.4, 22.5, 22.2, 17.3, 17.6, 17.2
-PEAK_RISE_AIM, BEFORE_PEAK_MAX_CUT = 4.2, 1.2
-EFFECT_UNDER = {"peak": 12.5, "reveal": 14.0, "change": 14.5, "move": 15.0, "label": 15.0}   # at weight 1, under the loud voice
+# The peak is lifted last, after every clarity ride, as far as each second of speech allows (never closer than
+# PEAK_SECOND_GAP), and aims to rise PEAK_RISE_AIM over the 5 s before it. If the voice there can't allow that, the bars
+# before the peak are lowered, but no 5 s may go further under the voice than BEFORE_PEAK_MOST.
+PEAK_RISE_AIM, PEAK_MOST_LIFT, BEFORE_PEAK_MAX_CUT, BEFORE_PEAK_MOST, PEAK_STEP = 3.3, 7.0, 2.0, 22.7, 5.3
+EFFECT_UNDER = {"peak": 12.5, "hook": 13.5, "reveal": 14.0, "change": 14.5, "move": 15.0, "label": 15.0}  # at weight 1, under the loud voice
 EFFECT_MARGIN, MAX_SOFTEN, TOO_SOON, SOON = 0.7, 6.0, 0.30, 0.70
+EARLY, EARLY_GAP = 0.35, 0.08     # the peak's and hook's effects may move up to 0.35 s early, into a word gap of 80 ms or more
+LATE = 0.25                       # or, if their word time falls in a gap, onto the word as it's heard, up to 0.25 s later
 LUFS, CEILING = -14.0, -1.6
 
 LIMITS = {"gap": (17.0, 23.0), "second_gap": 17.0, "five_second_gap": (17.0, 23.0), "effect_gap": 10.0, "lufs": 0.5, "true_peak": -1.5,
@@ -76,14 +100,30 @@ def read_json(path, name):
         raise Stop(f"{name} is missing or damaged")
 
 
+def piece_date(a, folder):
+    """The piece's date: --date, or else the name of the folder above the piece's own folder."""
+    text = getattr(a, "date", None) or folder.parent.name
+    try:
+        return text, date.fromisoformat(text).toordinal()
+    except (TypeError, ValueError):
+        raise Stop("the piece has no date: give --date YYYY-MM-DD, or keep script.json in out/<date>/<id>/")
+
+
 def read_inputs(a):
-    """Read and check every input. Returns the voice (mono), the scenes, word times, hits and the piece's turn and seed."""
+    """Read and check every input. Returns the voice (mono), the scenes, word times, hits and the piece's turn and seed.
+    With a peak time (--peak-time), hits.json isn't read and the hits are that one peak."""
     need(a.script, "the mixer needs --script, with a care value for every scene")
-    script, timing, hits = read_json(a.script, "script.json"), read_json(a.timing, "timing.json"), read_json(a.hits, "hits.json")
+    script, timing = read_json(a.script, "script.json"), read_json(a.timing, "timing.json")
+    peak_time = getattr(a, "peak_time", None)
+    if peak_time is None:
+        need(a.hits, "the mixer needs --hits")
+        hits = read_json(a.hits, "hits.json")
+    else:
+        hits = [{"t": peak_time, "kind": "peak", "weight": 1.0}]
     folder = Path(a.script).resolve().parent
+    day_text, day = piece_date(a, folder)
     try:
         need(script["id"] == folder.name and script["kind"] == a.kind, "script.json doesn't match its folder or --kind")
-        day = date.fromisoformat(folder.parent.name).toordinal()
         slot = re.match(r"([SL])([1-9]\d?)(-|$)", script["id"])
         need(slot and (slot[1] == "S") == (a.kind == "short"), "the piece ID doesn't fit its kind")
         care = [s["care"] for s in script["scenes"]]
@@ -123,7 +163,7 @@ def read_inputs(a):
     need(abs(loud + 16) <= 1, "the narration isn't at -16 LUFS")
     n = int(slot[2])
     turn = day * 3 + n - 1 if a.kind == "short" else day + n - 1  # Shorts take turns with Shorts, and long videos with long videos
-    seed = int.from_bytes(hashlib.sha256(f"{folder.parent.name}/{script['id']}".encode()).digest()[:8], "big")
+    seed = int.from_bytes(hashlib.sha256(f"{day_text}/{script['id']}".encode()).digest()[:8], "big")
     return voice, scenes, words, sorted(hits, key=lambda h: h["t"]), turn, seed
 
 
@@ -362,15 +402,131 @@ def smooth_zone(size, start, end, side=0.5):
     return np.clip(np.minimum((t - start) / side + 1, (end - t) / side + 1), 0, 1)
 
 
+def peak_rise(music_p, plan):
+    """How far the music rises at the peak on a phone, over its first second and over its bar, against the 5 s before it.
+    music_p: the music's phone-band power in 10 ms blocks, exactly as it plays."""
+    p, end = plan["peak"], plan["peak_end"]
+    before = region_db(music_p, max(0, p - 5), p)
+    return region_db(music_p, p, min(p + 1, end)) - before, region_db(music_p, p, min(p + 2.22, end)) - before
+
+
+def peak_lift(voice_p, music_k, music_p, talk, plan, gain, zones):
+    """The peak's own gain (dB, every 10 ms), added after every clarity ride. Over the peak, the music comes up towards
+    PEAK_GAP under the voice, as far as each second of speech allows: no second of speech may have it closer than
+    PEAK_SECOND_GAP. So the lift follows the voice, and a quiet word gets less of it. Then, if the rise would still be short of
+    PEAK_RISE_AIM, the bars before the peak go down (no 5 s further under the voice than BEFORE_PEAK_MOST). Last, no change
+    over 300 ms may be bigger than PEAK_STEP. Returns (lift, cut before the peak), both in dB, both 0 or more."""
+    size, p, end = len(music_p), plan["peak"], plan["peak_end"]
+    t = np.arange(size) / 100
+    ease = lambda x: np.sin(np.pi / 2 * np.clip(x, 0, 1)) ** 2
+    # the lift comes in on the peak's downbeat, not in any pause before it, and goes as the peak's bar ends
+    env = ease(np.interp(t, [p - 0.05, p + 0.2, max(p + 0.3, end - 0.2), end + 1.2], [0, 1, 1, 0])) * (1 - zones)
+    music = lambda lift, cut=0.0: music_p * 10 ** ((gain + lift - cut) / 10)
+    g, enough = me.second_gaps(voice_p, music(0.0), talk)
+    tg = np.arange(len(g)) / 10 + 0.2                                # the middle of each 1 s, in seconds
+    if not enough.any():
+        return np.zeros(size), np.zeros(size)
+    room = np.interp(np.arange(len(g)), np.flatnonzero(enough), (g - PEAK_GAP)[enough])
+    lift = gaussian_filter1d(np.clip(np.interp(t, tg, room), 0, PEAK_MOST_LIFT), 12) * env
+    spoken = to_steps(talk.astype(float), size) > 0.5
+    for a, b in me.runs(~spoken):                                   # in a pause, never above where it was as the pause began
+        lift[a:b] = np.minimum(lift[a:b], lift[max(0, a - 1)])
+    for last in range(14):                                           # pull it down wherever a second of speech comes too close
+        g, enough = me.second_gaps(voice_p, music(lift), talk)
+        over = np.where(enough, np.maximum(0.0, PEAK_SECOND_GAP + 0.03 - g), 0.0)
+        if over.max() <= 0.0:
+            break
+        lower = np.interp(t, tg, maximum_filter1d(over, 11))
+        lift = np.maximum(0.0, lift - lower)
+        if last < 10:
+            lift = np.minimum(lift, gaussian_filter1d(lift, 6) + 0.05)
+    for _ in range(4):                                               # and no 5 s may come closer than PEAK_GAP
+        close = [(a, PEAK_GAP + 0.1 - g5) for a, g5 in me.five_second_gaps(voice_p, music(lift), talk) if g5 < PEAK_GAP]
+        if not close:
+            break
+        for a, d in close:
+            lift = np.maximum(0.0, lift - d * ((t >= a) & (t < a + 5)))
+    # the bars before the peak: lower them if the rise would be short, as far as each part of them allows: every 5 s keeps
+    # its level, no second almost disappears and no 100 ms drops out
+    r1, rb = peak_rise(music(lift), plan)
+    lack = min(PEAK_RISE_AIM - min(r1, rb), BEFORE_PEAK_MAX_CUT)
+    cut = np.zeros(size)
+    if lack > 0:
+        m, room = music(lift), np.full(size, 99.0)
+        for a, g5 in me.five_second_gaps(voice_p, m, talk):
+            room[(t >= a) & (t < a + 5)] = BEFORE_PEAK_MOST - g5
+        one = me.windows(m, 1.0)
+        quiet = one - np.median(one[ordinary_seconds(size, plan)[:len(one)]]) - LIMITS["quietest"] - 0.8
+        room = np.minimum(room, np.interp(t, np.arange(len(one)) / 10 + 0.5, minimum_filter1d(quiet, 11)))
+        short = me.windows(music_k * 10 ** ((gain + lift) / 10), 0.1, 0.01)
+        room = np.minimum(room, np.interp(t, np.arange(len(short)) / 100 + 0.05, minimum_filter1d(short - np.median(short) - LIMITS["dropout"] - 2.5, 11)))
+        cut = np.clip(np.minimum(lack, room), 0, None) * ease(np.interp(t, [p - 6, p - 5, p - 0.05, p + 0.2], [0, 1, 1, 0])) * (1 - zones)
+        cut = np.minimum(cut, gaussian_filter1d(minimum_filter1d(cut, 61), 10))
+    # no sudden change: take the lift down on the louder side of any big step it makes
+    for _ in range(40):
+        level = me.windows(music_k * 10 ** ((gain + lift - cut) / 10), 0.4)
+        d = level[3:] - level[:-3]
+        louder = (np.where(d < 0, np.arange(len(d)), np.arange(len(d)) + 3)) / 10 + 0.2
+        at = np.clip(np.round(louder * 100).astype(int), 0, size - 1)
+        bad = (np.abs(d) > PEAK_STEP) & (lift[at] > 0.05)
+        if not bad.any():
+            break
+        i = int(np.argmax(np.where(bad, np.abs(d), 0)))
+        lift = np.maximum(0.0, lift - (abs(d[i]) - PEAK_STEP + 0.1) * np.exp(-0.5 * ((t - louder[i]) / 0.18) ** 2))
+    return lift, cut
+
+
+def ordinary_seconds(size, plan):
+    """Which 1 s music windows (every 100 ms) are ordinary music, not the lifted peak: the reference for "almost disappears"."""
+    t = np.arange(max(0, size - 99)) / 10
+    if plan["peak"] is None:
+        return np.ones(len(t), bool)
+    return (t + 1 <= plan["peak"]) | (t >= plan["peak_end"] + 1.2)
+
+
+def settle(voice_p, music_k, music_p, talk, plan, gain, zones):
+    """Last, put right what the rides left: bring up any 5 s that ended up too far under the voice, any second that almost
+    disappears and any 100 ms that drops out, as far as every second of speech around it allows. Never in a care scene, and
+    never up in a pause."""
+    size = len(music_p)
+    spoken = to_steps(talk.astype(float), size) > 0.5
+    for _ in range(3):
+        m = music_p * 10 ** (gain / 10)
+        g1, enough = me.second_gaps(voice_p, m, talk)
+        room = np.interp(np.arange(size) / 100, np.arange(len(g1)) / 10 + 0.2,
+                         minimum_filter1d(np.where(enough, g1 - SECOND_GAP - 0.1, 99.0), 11))
+        up = np.zeros(size)
+        for a, g5 in me.five_second_gaps(voice_p, m, talk):
+            if g5 > LIMITS["five_second_gap"][1] - 0.3:
+                up = np.maximum(up, (g5 - LIMITS["five_second_gap"][1] + 0.6) * smooth_zone(size, a, a + 5, 0.5))
+        one = me.windows(m, 1.0)
+        ref = np.median(one[ordinary_seconds(size, plan)[:len(one)]]) if len(one) else 0.0
+        for i in np.flatnonzero(one < ref + LIMITS["quietest"] + 0.4):
+            up = np.maximum(up, (ref + LIMITS["quietest"] + 0.6 - one[i]) * smooth_zone(size, i / 10, i / 10 + 1, 0.3))
+        short = me.windows(music_k * 10 ** (gain / 10), 0.1, 0.01)
+        for i in np.flatnonzero(short < np.median(short) + LIMITS["dropout"] + 0.6):
+            up = np.maximum(up, (np.median(short) + LIMITS["dropout"] + 1.0 - short[i]) * smooth_zone(size, i / 100, i / 100 + 0.1, 0.15))
+        up = np.clip(np.minimum(up, room), 0, 3.0) * (1 - zones)
+        for a, b in me.runs(~spoken):                               # in a pause, no higher than where the pause began
+            up[a:b] = np.minimum(up[a:b], up[max(0, a - 1)])
+        if up.max() < 0.05:
+            break
+        gain = gain + np.minimum(up, gaussian_filter1d(up, 8))
+    return gain
+
+
 def ride_music(voice_k, voice_p, music_k, music_p, plan, kind, trim):
-    """The music's gain (dB) every 10 ms: the planned shape, then rides that only ever lower it."""
+    """The music's gain (dB) every 10 ms: the planned shape, then rides that only ever lower it, then the peak's lift."""
     size, talk = len(music_p), me.speaking(voice_k)
     t, peak = np.arange(size) / 100, plan["peak"]
-    # the planned gap under the voice
+    # the planned gap under the voice. The peak is planned at the level before it, and lifted last (see peak_lift)
     shape = np.full(size, GAP)
     if peak is not None:
-        points = [(peak - 6, GAP), (peak - 5, BEFORE_PEAK_GAP), (peak - 0.12, BEFORE_PEAK_GAP), (peak + 0.08, PEAK_GAP),
-                  (max(peak + 0.2, plan["peak_end"] - 0.2), PEAK_GAP), (plan["peak_end"] + 1.2, GAP)]
+        # an early peak's quieter bars start no sooner than 2 s in (or a bar before it), so the opening 5 s, which also has to
+        # meet the loop's end, doesn't slip too far under the voice
+        before = max(peak - 5, min(2.0, peak - 2.22))
+        points = [(before - 1, GAP), (before, BEFORE_PEAK_GAP), (max(peak + 0.2, plan["peak_end"] - 0.2), BEFORE_PEAK_GAP),
+                  (plan["peak_end"] + 1.2, GAP)]
         shape = np.interp(t, *np.array(points).T)
     zones = np.zeros(size)
     for a, b in plan["zones"]:
@@ -382,7 +538,8 @@ def ride_music(voice_k, voice_p, music_k, music_p, plan, kind, trim):
     slow = me.db(uniform_filter1d(np.where(on, voice_p, 0.0), 300)) - me.db(share)
     good = share > 0.2
     slow = np.interp(t, t[good], slow[good])
-    slow = gaussian_filter1d(np.clip(slow, np.median(slow[good]) - 6, np.median(slow[good]) + 1.5), 60)
+    # it follows quieter speech only part of the way down, so the music never almost disappears (the 1 s ride keeps it clear)
+    slow = gaussian_filter1d(np.clip(slow, np.median(slow[good]) - 4.5, np.median(slow[good]) + 1.5), 60)
     gain = slow - gaussian_filter1d(me.db(uniform_filter1d(music_p, 250, mode="wrap" if kind == "short" else "nearest")), 60) - shape
     if kind == "short":                                              # the same level on both sides of the loop
         gap = gain[0] - gain[-1]
@@ -415,18 +572,21 @@ def ride_music(voice_k, voice_p, music_k, music_p, plan, kind, trim):
         cut = np.where(zones > 0.5, -0.9 * np.maximum(0, over - 4.0), -0.6 * np.maximum(0, over_k - 3.5))
         cut[keep] = 0
         gain += ride(minimum_filter1d(cut, 3), 2.0)
-    # even_steps: lower the louder side of any jump near 6 dB
-    for _ in range(30):
-        m = me.windows(scaled(music_k), 0.4)
-        d = m[3:] - m[:-3]
-        loud = (np.where(d < 0, np.arange(len(d)), np.arange(len(d)) + 3)) / 10 + 0.2
-        ok = (np.abs(d) > 5.5) & ~np.interp(loud, t, keep.astype(float)).astype(bool)
-        if kind == "long":                                           # never the start or the final fade: cutting before a fade has no end
-            ok &= (loud > 1.0) & (loud < size / 100 - 3.0)
-        if not ok.any():
-            break
-        i = int(np.argmax(np.where(ok, np.abs(d), 0)))
-        gain -= (abs(d[i]) - 5.3) * np.exp(-0.5 * ((t - loud[i]) / 0.18) ** 2)
+    def even_steps(gain):
+        """Lower the louder side of any jump near 6 dB."""
+        for _ in range(30):
+            m = me.windows(music_k * 10 ** (gain / 10), 0.4)
+            d = m[3:] - m[:-3]
+            loud = (np.where(d < 0, np.arange(len(d)), np.arange(len(d)) + 3)) / 10 + 0.2
+            ok = np.abs(d) > 5.5
+            if kind == "long":                                       # never the start or the final fade: cutting before a fade has no end
+                ok &= (loud > 1.0) & (loud < size / 100 - 3.0)
+            if not ok.any():
+                break
+            i = int(np.argmax(np.where(ok, np.abs(d), 0)))
+            gain = gain - (abs(d[i]) - 5.3) * np.exp(-0.5 * ((t - loud[i]) / 0.18) ** 2)
+        return gain
+    gain = even_steps(gain)
     # lift any 5 s that has ended up too quiet, before the last word goes to the voice
     for _ in range(2):
         for a, g in me.five_second_gaps(voice_p, scaled(music_p), talk):
@@ -434,23 +594,43 @@ def ride_music(voice_k, voice_p, music_k, music_p, plan, kind, trim):
     # no 1 s of speech may have the music too close, with the cut held through pauses so it can't come up between words
     for _ in range(3):
         g, enough = me.second_gaps(voice_p, scaled(music_p), talk)
-        floor = np.interp(np.arange(len(g)) / 10 + 0.2, t, np.where(keep, PEAK_SECOND_GAP, SECOND_GAP))
-        cut = np.where(enough, np.clip(g - floor, -8, 0), 0.0)
+        cut = np.where(enough, np.clip(g - SECOND_GAP, -8, 0), 0.0)
         pause = uniform_filter1d(talk.astype(float), 3) < 0.5
         cut = np.where(pause, minimum_filter1d(cut, 15), cut)
         gain += to_steps(ride(minimum_filter1d(cut, 9), 2.0), size)
-    if peak is not None:                                             # if the peak wouldn't stand out enough, lower the bars before it
-        m = scaled(music_p)
-        lack = region_db(m, max(0, peak - 5), peak) + PEAK_RISE_AIM - min(
-            region_db(m, peak, peak + 1), region_db(m, peak, min(peak + 2.22, plan["peak_end"])) + 0.6)
-        near = [g for a, g in me.five_second_gaps(voice_p, m, talk) if peak - 10 < a < peak]
-        room = max(0.0, LIMITS["five_second_gap"][1] - 0.4 - max(near, default=0.0))
-        gain -= np.clip(lack, 0, min(BEFORE_PEAK_MAX_CUT, room)) * np.interp(t, [peak - 6, peak - 5, peak - 0.15, peak + 0.05], [0, 1, 1, 0])
-    if kind == "short":                                              # lower the louder side of the loop join
+    if peak is not None:
+        lift, cut = peak_lift(voice_p, music_k, music_p, talk, plan, gain, zones)
+        gain += lift - cut
+    gain = even_steps(gain)                                          # once more, for any step the 1 s ride or the peak made
+    gain = settle(voice_p, music_k, music_p, talk, plan, gain, zones)
+
+    def guard(gain):
+        """Last word on clarity: whatever the steps above did, no second of speech gets the music closer than PEAK_SECOND_GAP.
+        It only ever lowers."""
+        for _ in range(4):
+            g, enough = me.second_gaps(voice_p, music_p * 10 ** (gain / 10), talk)
+            cut = np.where(enough, np.minimum(g - PEAK_SECOND_GAP - 0.05, 0.0), 0.0)
+            if cut.min() >= 0:
+                break
+            gain = gain + to_steps(np.minimum(0.0, gaussian_filter1d(minimum_filter1d(cut, 11), 1.0)) * 1.1, size)
+        return gain
+    if kind == "long":
+        gain = guard(gain)
+    if kind == "short":                                              # lower the louder side of the loop join, to within 2 dB
         m = scaled(music_k)
         jump = float(me.db(m[:100].mean()) - me.db(m[-100:].mean()))
+        lower, raise_end = max(0.0, abs(jump) - 1.2), 0.0
+        if jump > 0:                                                 # not so far that the first 5 s slips too far under the voice:
+            first = [g for a, g in me.five_second_gaps(voice_p, scaled(music_p), talk) if a == 0]
+            room = max(0.0, BEFORE_PEAK_MOST + 0.1 - max(first, default=0.0))
+            g1, enough = me.second_gaps(voice_p, scaled(music_p), talk)  # the rest by bringing the end up a little, if the
+            end_room = np.where(enough, g1 - SECOND_GAP - 0.2, 99.0)[-30:].min(initial=99.0)   # last words allow it
+            raise_end = float(np.clip(min(lower - min(lower, room), 1.5, end_room), 0, None))
+            lower = max(min(lower, room), abs(jump) - 2.2 - raise_end, 0.0)
         side = np.clip(1 - (t if jump > 0 else t[-1] - t) / 3, 0, 1)
-        gain -= max(0.0, abs(jump) - 1.0) * np.sin(np.pi / 2 * side) ** 2
+        gain -= lower * np.sin(np.pi / 2 * side) ** 2
+        gain += raise_end * np.sin(np.pi / 2 * np.clip(1 - (t[-1] - t) / 3, 0, 1)) ** 2
+        gain = guard(gain)
         step = gain[0] - gain[-1]                                    # and make the gain meet exactly, or the join clicks
         gain -= abs(step) * np.clip(1 - (t if step > 0 else t[-1] - t) / 0.5, 0, 1)
     return gain
@@ -477,10 +657,42 @@ def word_mask(words):
     return mask
 
 
+def voice_gaps(voice):
+    """(start, end) in seconds of every gap in the voice of EARLY_GAP or more: 10 ms blocks 40 dB or more under its loud
+    level. Taken from the sound itself, because word times can be 0.2 s off."""
+    level = me.db(me.blocks(voice, me.PHONE))
+    quiet = level < np.percentile(level, 95) - 40
+    quiet |= minimum_filter1d(maximum_filter1d(quiet.astype(np.int8), 5), 5).astype(bool)   # a click of 40 ms or less isn't a word
+    return [(a / 100, b / 100) for a, b in me.runs(quiet) if b - a >= round(EARLY_GAP * 100)]
+
+
+def late_onsets(t, gaps):
+    """If the word time t falls in a gap in the voice (word times can be up to 0.2 s early), the moments just after the gap
+    ends, when the word is heard, if that's within LATE. In seconds."""
+    return [round(g1 + d, 3) for g0, g1 in gaps if g0 <= t + 0.01 and t < g1 <= t + LATE for d in (0.03, 0.06)]
+
+
+def early_onsets(t, gaps):
+    """Where the peak's or hook's effect may start instead of on its word: in a gap in the voice that ends within EARLY
+    before the word, so its attack is heard between words. Nearest first, in seconds."""
+    out = []
+    for g0, g1 in gaps:
+        if g1 - g0 >= EARLY_GAP and g1 > t - EARLY and g0 < t:
+            first = max(g0 + 0.005, t - EARLY)
+            for back in (0.1, 0.18, 0.26, EARLY):                     # a few places in the gap, latest first
+                at = max(first, min(g1, t) - back)
+                if at < t - 0.005:
+                    out.append(round(at, 3))
+    return sorted(set(out), key=lambda a: t - a)
+
+
 def place_effects(lib, n, voice, hits, plan, words, seed, trim):
-    """The effects track, and what happened to each hit. Effects play only at hit times, and never in a care scene."""
+    """The effects track, and what happened to each hit. Effects play only near hit times, and never in a care scene.
+    The peak's and the hook's effects may move up to EARLY s before their word, into a word gap, or up to LATE s later, onto
+    the word as it's heard, to stay clear of the voice. Each move costs a little, so on time wins a tie."""
     out, log, kept = np.zeros((n, 2), np.float32), [], []
     sounds, rng, last, mask = lib.data["effects"], np.random.default_rng(seed ^ 1), {}, word_mask(words)
+    gaps = voice_gaps(voice)
     for h in sorted(hits, key=lambda h: (KINDS.index(h["kind"]), -h["weight"], h["t"])):
         entry = dict(h, played=False, why="")
         log.append(entry)
@@ -497,68 +709,131 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
         at = round(h["t"] * SR)
         chords = {chord_at(lib, plan, min(n - 1, at + k)) for k in (0, SR // 2, SR)}
         pool = "home" if chords <= HOME else "open"
-        options = [s for s in sounds["sounds"] if s["kind"] == h["kind"] and s["notes"] == pool]
-        options = [s for s in options if s["version"] != last.get(h["kind"])]
+        of_kind = [s for s in sounds["sounds"] if s["kind"] == h["kind"]]
+        options = [s for s in of_kind if s["notes"] == pool] or [s for s in of_kind if s["notes"] == "open"]   # open fits every chord
+        options = [s for s in options if s["version"] != last.get(h["kind"])] or options
+        if not options:
+            h["why"] = "dropped: the library has no sound for this kind"
+            continue
         s = options[int(rng.integers(len(options)))]
         last[h["kind"]] = s["version"]
-        x = lib.part(sounds, s)
-        stop = min([n] + [int(a * SR) for a, _ in plan["zones"] if a * SR > at])
-        x = x[:max(0, stop - at)]
-        if at + s["frames"] > stop:
-            f = min(len(x), SR // 8)
-            x[len(x) - f:] *= (np.cos(np.linspace(0, np.pi / 2, f)) ** 2)[:, None].astype(np.float32)
+        x0 = lib.part(sounds, s)
         level = loud - EFFECT_UNDER[h["kind"]] - 3 * (1 - h["weight"]) - lib.data["unit_phone_db"] + trim
         if i and h["t"] - kept[i - 1]["t"] < SOON:
             level -= 3
             h["why"] = "softened: soon after another effect"
-        a, b = max(0, at - 14400), min(n, at + len(x) + 14400)
-        before, side, tries = out[a:b].copy(), me.voice_windows(np.repeat(voice[a:b, None], 2, 1), a, mask), []
-        for length in (1.0, 0.6, 0.35):                              # a shorter ring can clear a quiet syllable after the hit
-            y, f = x[:int(len(x) * length)].copy(), SR // 10
-            if length < 1:
-                f = min(f, len(y))
-                y[len(y) - f:] *= (np.cos(np.linspace(0, np.pi / 2, f)) ** 2)[:, None].astype(np.float32)
-            soft = 0.0
-            while soft <= MAX_SOFTEN:
+        starts = [h["t"]] + (early_onsets(h["t"], gaps) + late_onsets(h["t"], gaps) if h["kind"] in ("peak", "hook") else [])
+        best = None
+        for k, start in enumerate(starts):
+            on = round(start * SR)
+            stop = min([n] + [int(a * SR) for a, _ in plan["zones"] if a * SR > on])
+            x = x0[:max(0, stop - on)].copy()
+            if on + s["frames"] > stop:
+                f = min(len(x), SR // 8)
+                x[len(x) - f:] *= (np.cos(np.linspace(0, np.pi / 2, f)) ** 2)[:, None].astype(np.float32)
+            a, b = max(0, on - 14400), min(n, on + len(x) + 14400)
+            before, side = out[a:b].copy(), me.voice_windows(np.repeat(voice[a:b, None], 2, 1), a, mask)
+            moved = (h["t"] - start) / EARLY if start <= h["t"] else 1.5 * (start - h["t"]) / EARLY   # moving costs a little
+            for length in (1.0, 0.6, 0.35):                              # a shorter ring can clear a quiet syllable after the hit
+                y, f = x[:int(len(x) * length)].copy(), SR // 10
+                if length < 1:
+                    f = min(f, len(y))
+                    y[len(y) - f:] *= (np.cos(np.linspace(0, np.pi / 2, f)) ** 2)[:, None].astype(np.float32)
+                soft, cost = 0.0, None
+                while soft <= MAX_SOFTEN:
+                    out[a:b] = before
+                    out[on:on + len(y)] += y * np.float32(10 ** ((level - soft) / 20))
+                    gap, _ = me.effect_gap(side, out[a:b])
+                    if gap >= LIMITS["effect_gap"] + EFFECT_MARGIN:
+                        cost = soft + 3 * (1 - length) + moved
+                        break
+                    soft += max(0.3, LIMITS["effect_gap"] + EFFECT_MARGIN - gap)
                 out[a:b] = before
-                out[at:at + len(y)] += y * np.float32(10 ** ((level - soft) / 20))
-                gap, _ = me.effect_gap(side, out[a:b])
-                if gap >= LIMITS["effect_gap"] + EFFECT_MARGIN:
-                    tries.append((soft + 3 * (1 - length), soft, length, y))
+                if cost is not None and (best is None or cost < best[0]):
+                    best = (cost, soft, length, y, on, start)
+                if cost is not None and cost - moved < 1:
                     break
-                soft += max(0.3, LIMITS["effect_gap"] + EFFECT_MARGIN - gap)
-            if tries and tries[-1][0] < 1:
+            if best is not None and best[0] < 1:
                 break
-        out[a:b] = before
-        fits = bool(tries)
-        if fits:
-            _, soft, length, y = min(tries, key=lambda q: q[0])
-            out[at:at + len(y)] += y * np.float32(10 ** ((level - soft) / 20))
-        if fits:
-            h.update(played=True, level=round(level - soft, 1), sound=f"{s['kind']}-{pool}-{s['version']}")
-            if soft or length < 1:
-                h["why"] = f"softened {soft:.1f} dB and cut to {length:.0%} of its length, to keep the words clear"
-        else:
+        if best is None:
             h["why"] = "dropped: it would cover a word"
+            continue
+        _, soft, length, y, on, start = best
+        out[on:on + len(y)] += y * np.float32(10 ** ((level - soft) / 20))
+        h.update(played=True, level=round(level - soft, 1), sound=f"{s['kind']}-{s['notes']}-{s['version']}", at=round(start, 3))
+        notes = []
+        if start < h["t"]:
+            notes.append(f"moved {h['t'] - start:.2f} s early, into a word gap")
+        elif start > h["t"]:
+            notes.append(f"moved {start - h['t']:.2f} s later, onto the word as it's heard")
+        if soft or length < 1:
+            notes.append(f"softened {soft:.1f} dB and cut to {length:.0%} of its length, to keep the words clear")
+        if notes:
+            h["why"] = "; ".join(notes)
     return out, sorted(log, key=lambda h: h["t"])
+
+
+def effect_problems(log):
+    """The peak's effect is required. A missing hook effect is only a warning. Others may drop quietly.
+    Returns (problems, warnings)."""
+    bad, warn = [], []
+    for h in log:
+        if h["kind"] == "peak" and not h["played"]:
+            bad.append("the peak's effect can't be placed")
+        if h["kind"] == "hook" and not h["played"]:
+            warn.append(f"the hook's effect wasn't played ({h['why'] or 'dropped'})")
+    return bad, warn
 
 
 # ---- final checks -------------------------------------------------------------------------------------------------------------
 
+def music_numbers(vk, vp, mk, mp, plan, kind):
+    """Every music level number, from 10 ms block powers: vk and vp are the voice's (K-weighted and phone band, counted as
+    two channels), mk and mp the music's, exactly as it plays. The mix and the peak check both use this."""
+    n_blocks, r = len(mp), {}
+    talk = me.speaking(vk)
+    g1, enough = me.second_gaps(vp, mp, talk)
+    r.update(phone_gap=float(np.median(me.gaps(vp, mp, talk))), full_gap=float(np.median(me.gaps(vk, mk, talk))),
+             closest_second=float(g1[enough].min()), closest_second_at=float(np.flatnonzero(enough)[g1[enough].argmin()] / 10),
+             five_second_gaps=me.five_second_gaps(vp, mp, talk),
+             music_every_5s=[round(region_db(mp, a, a + 5), 1) for a in range(0, int(n_blocks / 100) - 1, 5)])
+    t, d = me.steps(mk, kind == "long")
+    r.update(biggest_step=float(np.abs(d).max()), biggest_step_at=float(t[np.abs(d).argmax()]))
+    r["pause_rise"], r["pause_rise_at"] = me.pause_rise(mk, talk, where=True)
+    one = me.windows(mp, 1.0)
+    edge = 0 if kind == "short" else 15                             # a long video fades out
+    ref = np.median(one[ordinary_seconds(len(mp), plan)[:len(one)]])  # against ordinary music: the lifted peak doesn't count
+    one = one[:len(one) - edge]
+    r.update(quietest_second=float(one.min() - ref), quietest_second_at=float(one.argmin() / 10))
+    r["dropout"], r["dropout_at"] = me.dropout(mk, 0 if kind == "short" else 300)
+    ts, out = me.standout(mp)
+    inside = lambda ts, pad: np.any([(ts > a + pad) & (ts < b - pad) for a, b in plan["zones"]], axis=0) if plan["zones"] else np.zeros(len(ts), bool)
+    r["care_standout"] = float(out[inside(ts, 0.1)].max(initial=0))
+    tb = np.arange(len(mp)) / 100
+    care, p = inside(tb, 0.0), plan["peak"]
+    plain = ~care & ((tb < p - 6) | (tb > plan["peak_end"] + 1.2) if p is not None else True)
+    tw = np.arange(len(talk)) / 10 + 0.2
+    of = lambda keep: me.windows(vp, 0.4)[talk & keep] - me.windows(mp, 0.4)[talk & keep]
+    care_w, plain_w = np.interp(tw, tb, care) > 0.5, np.interp(tw, tb, plain) > 0.5
+    r["care_lower"] = float(np.median(of(care_w)) - np.median(of(plain_w))) if (talk & care_w).any() and (talk & plain_w).any() else None
+    if kind == "short":
+        wrapped = np.concatenate([mk[-200:], mk[:200]])
+        r["seam_change"] = float(abs(me.db(mk[-100:].mean()) - me.db(mk[:100].mean())))
+        r["seam_step"] = float(np.abs(me.windows(wrapped, 0.4)[3:] - me.windows(wrapped, 0.4)[:-3]).max())
+    if p is not None:
+        r["peak_at"] = p
+        r["peak_rise_1s"], r["peak_rise_bar"] = peak_rise(mp, plan)
+        r["peak_gap"] = float(np.median((me.windows(vp, 0.4) - me.windows(mp, 0.4))[(tw > p) & (tw < plan["peak_end"])]))
+    return r
+
+
 def measure(voice, music, fx, mix, plan, kind, words, narration_pulse, limiter, top=None):
     """Every number for the final sound. voice, music and fx are the parts exactly as they are in the mix.
     top is the true peak, if the limiter has already measured this exact mix."""
-    n, r = len(mix), {}
+    n = len(mix)
     vk, vp = (me.blocks(voice, s) * 2 for s in (me.K_WEIGHT, me.PHONE))
-    mk, mp = (me.blocks(music, s) for s in (me.K_WEIGHT, me.PHONE))
-    talk = me.speaking(vk)
-    gap = me.gaps(vp, mp, talk)
-    g1, enough = me.second_gaps(vp, mp, talk)
-    five = me.five_second_gaps(vp, mp, talk)
-    r.update(samples=n, seconds=n / SR, phone_gap=float(np.median(gap)), full_gap=float(np.median(me.gaps(vk, mk, talk))),
-             closest_second=float(g1[enough].min()), closest_second_at=float(np.flatnonzero(enough)[g1[enough].argmin()] / 10),
-             five_second_gaps=five,
-             music_every_5s=[round(region_db(mp, a, a + 5), 1) for a in range(0, int(n / SR) - 1, 5)])
+    r = dict(samples=n, seconds=n / SR)
+    r.update(music_numbers(vk, vp, *(me.blocks(music, s) for s in (me.K_WEIGHT, me.PHONE)), plan, kind))
     r["lufs"], r["true_peak"], r["limiter"] = me.loudness(me.blocks(mix, me.K_WEIGHT)), me.true_peak(mix) if top is None else top, limiter
     r["finite"] = bool(np.isfinite(mix).all())
     kept, frames = me.pulse(mix.mean(1))
@@ -571,34 +846,8 @@ def measure(voice, music, fx, mix, plan, kind, words, narration_pulse, limiter, 
     spans = me.runs(np.isin(np.arange(n // me.BLOCK + 1), loud))
     gap_fx, at_fx = min(me.POOL.map(check_part, spans), default=(99.0, 0.0))
     r.update(effect_gap=gap_fx, effect_gap_at=at_fx)
-    t, d = me.steps(mk, kind == "long")
-    r.update(biggest_step=float(np.abs(d).max()), biggest_step_at=float(t[np.abs(d).argmax()]), pause_rise=me.pause_rise(mk, talk))
-    one = me.windows(mp, 1.0)
-    edge = 0 if kind == "short" else 15                             # a long video fades out
-    one = one[:len(one) - edge]
-    r.update(quietest_second=float(one.min() - np.median(one)), quietest_second_at=float(one.argmin() / 10))
-    r["dropout"], r["dropout_at"] = me.dropout(mk, 0 if kind == "short" else 300)
     r["care_effects"] = float(max([np.abs(fx[round(a * SR):round(b * SR)]).max(initial=0) for a, b in plan["zones"]], default=0))
-    ts, out = me.standout(mp)
-    inside = lambda ts, pad: np.any([(ts > a + pad) & (ts < b - pad) for a, b in plan["zones"]], axis=0) if plan["zones"] else np.zeros(len(ts), bool)
-    r["care_standout"] = float(out[inside(ts, 0.1)].max(initial=0))
-    tb = np.arange(len(mp)) / 100
-    care, p = inside(tb, 0.0), plan["peak"]
-    plain = ~care & ((tb < p - 6) | (tb > plan["peak_end"] + 1.2) if p is not None else True)
-    tw = np.arange(len(talk)) / 10 + 0.2
-    of = lambda keep: me.windows(vp, 0.4)[talk & keep] - me.windows(mp, 0.4)[talk & keep]
-    care_w, plain_w = np.interp(tw, tb, care) > 0.5, np.interp(tw, tb, plain) > 0.5
-    r["care_lower"] = float(np.median(of(care_w)) - np.median(of(plain_w))) if (talk & care_w).any() and (talk & plain_w).any() else None
     r["click"], r["click_at"] = me.click_score(music + fx, kind == "short")
-    if kind == "short":
-        wrapped = np.concatenate([mk[-200:], mk[:200]])
-        r["seam_change"] = float(abs(me.db(mk[-100:].mean()) - me.db(mk[:100].mean())))
-        r["seam_step"] = float(np.abs(me.windows(wrapped, 0.4)[3:] - me.windows(wrapped, 0.4)[:-3]).max())
-    if p is not None:
-        before = region_db(mp, max(0, p - 5), p)
-        r["peak_rise_1s"] = region_db(mp, p, min(p + 1, plan["peak_end"])) - before
-        r["peak_rise_bar"] = region_db(mp, p, min(p + 2.22, plan["peak_end"])) - before
-        r["peak_gap"] = float(np.median((me.windows(vp, 0.4) - me.windows(mp, 0.4))[(tw > p) & (tw < plan["peak_end"])]))
     return r
 
 
@@ -625,48 +874,82 @@ def repeats(plan, bar):
             "soonest_link_repeat_s": round(min(links), 1) if links else None}
 
 
+def music_problems(r, kind):
+    """The music level limits that aren't met, each as (problem, [(start, end) in seconds where it is, or none if all over])."""
+    out, lim = [], LIMITS
+    rule = lambda ok, text, where=(): None if ok else out.append((text, list(where)))
+    rule(lim["gap"][0] <= r["phone_gap"] <= lim["gap"][1], "music level under the voice")
+    rule(r["closest_second"] >= lim["second_gap"], "music too close to the voice", [(r["closest_second_at"], r["closest_second_at"] + 1)])
+    off = [(a, a + 5) for a, g in r["five_second_gaps"] if not lim["five_second_gap"][0] <= g <= lim["five_second_gap"][1]]
+    rule(not off, "music level not steady", off)
+    rule(r["biggest_step"] <= lim["step"], "sudden music change", [(r["biggest_step_at"] - 0.4, r["biggest_step_at"])])
+    rule(r["pause_rise"] <= lim["pause_rise"], "music rises in a pause", [tuple(r["pause_rise_at"])])
+    rule(r["quietest_second"] >= lim["quietest"], "music almost disappears", [(r["quietest_second_at"], r["quietest_second_at"] + 1)])
+    rule(r["dropout"] >= lim["dropout"], "gap in the music", [(r["dropout_at"], r["dropout_at"] + 0.1)])
+    rule(r["care_standout"] <= lim["care_standout"], "accent in a care scene")
+    rule(r["care_lower"] is None or r["care_lower"] >= lim["care_lower"], "care scene music not lower")
+    if kind == "short":
+        rule(r["seam_change"] <= lim["seam"] and r["seam_step"] <= lim["step"], "loop join")
+    if "peak_rise_1s" in r:
+        rule(r["peak_rise_1s"] >= lim["peak_rise_1s"] and r["peak_rise_bar"] >= lim["peak_rise_bar"], "peak too weak on a phone",
+             [(r.get("peak_at", 0.0), r.get("peak_at", 0.0) + 2.22)])
+    return out
+
+
 def problems(r, n, kind):
     """Every limit that isn't met. Each one blocks the video."""
-    out, lim = [], LIMITS
+    out, lim, music = [], LIMITS, dict(music_problems(r, kind))
     rule = lambda ok, text: None if ok else out.append(text)
+    levels = lambda *texts: out.extend(t for t in texts if t in music)
     rule(r["samples"] == n, "wrong length")
     rule(r["finite"] and r["true_peak"] <= lim["true_peak"], "true peak too high")
     rule(abs(r["lufs"] - LUFS) <= lim["lufs"], "wrong loudness")
     rule(r["limiter"] <= lim["limiter"], "limiter cut too much")
-    rule(lim["gap"][0] <= r["phone_gap"] <= lim["gap"][1], "music level under the voice")
-    rule(r["closest_second"] >= lim["second_gap"], "music too close to the voice")
-    rule(all(lim["five_second_gap"][0] <= g <= lim["five_second_gap"][1] for _, g in r["five_second_gaps"]), "music level not steady")
+    levels("music level under the voice", "music too close to the voice", "music level not steady")
     rule(r["effect_gap"] >= lim["effect_gap"], "an effect is too close to the voice")
     rule(r["pulse_kept"] >= lim["pulse"] and r["pulse_frames"] >= 50, "voice sharpness changed")
-    rule(r["biggest_step"] <= lim["step"], "sudden music change")
-    rule(r["pause_rise"] <= lim["pause_rise"], "music rises in a pause")
-    rule(r["quietest_second"] >= lim["quietest"], "music almost disappears")
-    rule(r["dropout"] >= lim["dropout"], "gap in the music")
+    levels("sudden music change", "music rises in a pause", "music almost disappears", "gap in the music")
     rule(r["care_effects"] == 0, "effect in a care scene")
-    rule(r["care_standout"] <= lim["care_standout"], "accent in a care scene")
-    rule(r["care_lower"] is None or r["care_lower"] >= lim["care_lower"], "care scene music not lower")
+    levels("accent in a care scene", "care scene music not lower")
     rule(r["click"] <= lim["click"], "click in the music")
     rule(r["repeats"]["soonest_repeat_s"] is None or r["repeats"]["soonest_repeat_s"] >= lim["repeat_s"], "music repeats too soon")
-    if kind == "short":
-        rule(r["seam_change"] <= lim["seam"] and r["seam_step"] <= lim["step"], "loop join")
-    if "peak_rise_1s" in r:
-        rule(r["peak_rise_1s"] >= lim["peak_rise_1s"] and r["peak_rise_bar"] >= lim["peak_rise_bar"], "peak too weak on a phone")
+    levels("loop join", "peak too weak on a phone")
     return out
 
 
 # ---- one video ----------------------------------------------------------------------------------------------------------------
 
+def the_peak(hits, zones):
+    """The one peak's time. A mix needs exactly one, and no hit may be inside a care scene."""
+    need(not any(a <= h["t"] <= b for h in hits for a, b in zones), "a hit is inside a care scene")
+    peaks = [h["t"] for h in hits if h["kind"] == "peak"]
+    need(peaks, "there's no peak (a mix needs exactly one)")
+    need(len(peaks) == 1, "there's more than one peak")
+    return peaks[0]
+
+
+def has_speech(voice, words, voiced):
+    """Noise has few voiced frames, and a hum or tone never changes level. Inside timing.json's words, speech rises and falls
+    with its syllables, and between words (if there are pauses) it's much quieter. This needs no pauses at all."""
+    level = me.windows(me.blocks(voice, me.PHONE), 0.05, 0.01)
+    t, inside = np.arange(len(level)) / 100 + 0.025, np.zeros(len(level), bool)
+    for a, b in words:
+        inside[max(0, int(np.ceil((a - 0.025) * 100))):max(0, int(np.floor((b - 0.025) * 100)) + 1)] = True
+    if voiced < 10 * len(voice) / SR or inside.sum() < 50:
+        return False
+    w, gaps = level[inside], level[~inside]
+    syllables = np.percentile(w, 95) - np.percentile(w, 10) >= 10
+    apart = len(gaps) >= 30 and np.median(w) - np.median(gaps) >= 12
+    return bool(syllables or apart)
+
+
 def make_mix(voice, scenes, words, hits, kind, mood, turn, seed, lib):
     """Returns (mix, report, parts). parts holds the voice, music and effects exactly as they are in the mix."""
     n, zones = len(voice), care_zones(scenes)
-    need(not any(a <= h["t"] <= b for h in hits for a, b in zones), "a hit is inside a care scene")
-    peaks = [h for h in hits if h["kind"] == "peak"]
-    need(len(peaks) <= 1, "there's more than one peak")
+    peak = the_peak(hits, zones)
     sharp, voiced = me.pulse(voice)
-    level = me.windows(me.blocks(voice, me.PHONE), 0.05, 0.01)
-    need(voiced >= 10 * n / SR and np.percentile(level, 95) - np.percentile(level, 5) >= 12,
-         "the narration has no speech")                               # noise has few voiced frames, and a hum never changes level
-    plan = plan_music(lib, n, kind, mood, scenes, peaks[0]["t"] if peaks else None, turn, seed)
+    need(has_speech(voice, words, voiced), "the narration has no speech")
+    plan = plan_music(lib, n, kind, mood, scenes, peak, turn, seed)
     base = build_music(lib, n, plan, kind == "short")
     vk, vp = (me.blocks(voice, s) * 2 for s in (me.K_WEIGHT, me.PHONE))
     mk, mp = (me.blocks(base, s) for s in (me.K_WEIGHT, me.PHONE))
@@ -681,14 +964,50 @@ def make_mix(voice, scenes, words, hits, kind, mood, turn, seed, lib):
         parts = (voice * gain, music * gain, fx * gain)
         report = measure(*parts, mix, plan, kind, words, sharp, cut, top)
         report["repeats"] = repeats(plan, lib.bar)
-        bad = problems(report, n, kind)
+        fx_bad, warnings = effect_problems(log)
+        bad = problems(report, n, kind) + fx_bad
         if not bad:
             break
     report = {k: round(v, 3) if isinstance(v, float) else v for k, v in report.items()}   # only now: limits use exact numbers
     report["five_second_gaps"] = [[a, round(g, 1)] for a, g in report["five_second_gaps"]]
-    report.update(ok=not bad, problems=bad, adjusted=attempt > 0, narration_pulse=round(sharp, 3), mood=mood, set=plan["set"],
+    report.update(ok=not bad, problems=bad, warnings=warnings, adjusted=attempt > 0, narration_pulse=round(sharp, 3), mood=mood, set=plan["set"],
                   care_scenes=[[round(a, 2), round(b, 2)] for a, b in zones], sections=plan["sections"], hits=log, limits=LIMITS)
     return mix, report, parts
+
+
+def check_peak(voice, scenes, words, hits, kind, mood, turn, seed, lib):
+    """The peak check: only the music level maths, for both of the mix's level settings. Returns (exit code, report).
+    It runs the mixer's own planning and level code, so its numbers are the mix's numbers."""
+    n, zones = len(voice), care_zones(scenes)
+    try:
+        peak = the_peak(hits, zones)
+        need(peak <= n / SR - 0.35, "the peak is too close to the start or end")
+        plan = plan_music(lib, n, kind, mood, scenes, peak, turn, seed)
+    except Stop as e:
+        return (3 if "peak" in str(e) or "care scene" in str(e) else 2), {"ok": False, "problems": [str(e)]}
+    base = build_music(lib, n, plan, kind == "short")
+    vk, vp = (me.blocks(voice, s) * 2 for s in (me.K_WEIGHT, me.PHONE))
+    mk, mp = (me.blocks(base, s) for s in (me.K_WEIGHT, me.PHONE))
+    reach = (peak - 6.5, plan["peak_end"] + 2.5)                         # how far the peak's shaping can change the music
+    near, away, numbers, where = [], [], [], {}
+    for trim in (0.0, -0.4):                                          # the mix's first try and its one fixed adjustment
+        gain = 10 ** (ride_music(vk, vp, mk, mp, plan, kind, trim) / 10)
+        r = music_numbers(vk, vp, mk * gain, mp * gain, plan, kind)
+        numbers.append({k: round(r[k], 2) for k in ("peak_rise_1s", "peak_rise_bar", "peak_gap", "closest_second", "biggest_step",
+                                                    "quietest_second", "dropout", "pause_rise", "phone_gap") + (("seam_change", "seam_step") if kind == "short" else ())})
+        numbers[-1]["five_second_gaps"] = [[a, round(g, 1)] for a, g in r["five_second_gaps"]]
+        found = []
+        for text, spans in music_problems(r, kind):
+            hit = text == "peak too weak on a phone" or any(a < reach[1] and b > reach[0] for a, b in spans)
+            (near if hit else found).append(text)
+            where.setdefault(text, [[round(a, 2), round(b, 2)] for a, b in spans])
+        away.append(found)
+    # the peak must pass in both tries, because the mix may end on either. Away from the peak, the mix fails only if both do
+    near, away = sorted(set(near)), sorted(set(away[0]) & set(away[1]) - set(near))
+    code = 4 if near else 5 if away else 0
+    return code, {"ok": code == 0, "peak": peak, "peak_end": round(plan["peak_end"], 3), "problems": near + away,
+                  "near_peak": near, "away_from_peak": away, "where": {k: v for k, v in where.items() if k in near + away},
+                  "numbers": numbers, "limits": LIMITS}
 
 
 def save(mix, out, temp):
@@ -708,14 +1027,66 @@ def save(mix, out, temp):
         raise Stop("the mix file couldn't be saved")
 
 
+def peak_check_main(a):
+    report_path = Path(a.report) if a.report else None
+    if report_path:
+        report_path.unlink(missing_ok=True)
+    try:
+        if a.script is None and (Path(a.timing).parent / "script.json").is_file():   # the piece's own folder holds it
+            a.script = str(Path(a.timing).parent / "script.json")
+        need(a.script, "the peak check needs script.json (--script, or next to timing.json), for the care scenes")
+        if a.kind is None:
+            data = read_json(a.script, "script.json")
+            a.kind = data.get("kind") if isinstance(data, dict) else None
+            need(a.kind in ("short", "long"), "script.json has no valid kind")
+        voice, scenes, words, hits, turn, seed = read_inputs(a)
+        lib, results = Library(), {}
+        for mood in [a.mood] if a.mood else MOODS:                   # without --mood, the peak must work under every mood
+            results[mood] = check_peak(voice, scenes, words, hits, a.kind, mood, turn, seed, lib)
+        worst = {0: 0, 5: 1, 4: 2, 3: 3, 2: 4}
+        code = max((c for c, _ in results.values()), key=worst.get)
+        report = next(r for c, r in results.values() if c == code)
+        if a.mood is None:
+            report = dict(report, moods={m: {"exit": c, "problems": r["problems"], "numbers": r.get("numbers")} for m, (c, r) in results.items()})
+            report["numbers"] = [x for _, r in results.values() for x in r.get("numbers", [])]
+    except Stop as e:
+        code, report = 2, {"ok": False, "problems": [str(e)]}
+    report["exit"] = code
+    try:
+        if report_path:
+            report_path.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    except OSError:
+        report_path.unlink(missing_ok=True)
+        print("flat_mix peak check: FAILED: the report couldn't be saved")
+        return 2
+    if code == 0:
+        n = report["numbers"]
+        print(f"flat_mix peak check: ok (rise {min(x['peak_rise_1s'] for x in n):.1f} dB over 1 s, "
+              f"{min(x['peak_rise_bar'] for x in n):.1f} dB over the bar)")
+    else:
+        print(f"flat_mix peak check: FAILED ({code}): " + "; ".join(report["problems"]))
+    return code
+
+
 def main():
-    ap = argparse.ArgumentParser()
-    for name in ("narration", "timing", "hits", "out", "report"):
+    ap = argparse.ArgumentParser(description="Music, effects and sound checks for one flat space video (see the top of this file).")
+    ap.add_argument("--peak-check", action="store_true", help="only check the peak's music levels (exit codes at the top of this file)")
+    for name in ("narration", "timing"):
         ap.add_argument(f"--{name}", required=True)
+    for name in ("hits", "out", "report"):
+        ap.add_argument(f"--{name}")
     ap.add_argument("--script", help="script.json, with a care value for every scene (required)")
-    ap.add_argument("--kind", required=True, choices=("short", "long"))
-    ap.add_argument("--mood", required=True, choices=MOODS)
+    ap.add_argument("--kind", choices=("short", "long"), help="required for the mix; the peak check takes it from script.json")
+    ap.add_argument("--mood", choices=MOODS, help="required for the mix; without it, the peak check tries every mood")
+    ap.add_argument("--date", help="the piece's date, YYYY-MM-DD (default: the name of the folder above script.json's folder)")
+    ap.add_argument("--peak-time", type=float, help="with --peak-check: the peak's time in seconds, instead of --hits")
     a = ap.parse_args()
+    if a.peak_check:
+        if (a.hits is None) == (a.peak_time is None):
+            ap.error("the peak check needs --hits or --peak-time, not both")
+        return peak_check_main(a)
+    if None in (a.hits, a.out, a.report, a.kind, a.mood) or a.peak_time is not None:
+        ap.error("the mix needs --hits, --out, --report, --kind and --mood (--peak-time is only for --peak-check)")
     out, temp = Path(a.out), Path(a.out + ".part")
     for old in (out, temp, Path(a.report)):
         old.unlink(missing_ok=True)

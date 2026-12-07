@@ -1,0 +1,232 @@
+# VSCO 2 Community Edition samples used
+
+The 213 sample files that the flat space library's eight instruments map, as paths inside VSCO 2 CE (https://github.com/sgossner/VSCO-2-CE, version 1.1.0, commit 440300901dfe9275fd84e0b7763af1f8443ae62e). CC0 1.0. The notes the pieces play use a subset of them. Held strings were evened out first (see `README.md`).
+
+## marimba (10 files)
+- `Percussion/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_B4_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_C2_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_F1_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_F3_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_F5_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_G2_loud_01.wav`
+- `Percussion/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav`
+
+## glock (6 files)
+- `Percussion/Glock/glock_medium_C5.wav`
+- `Percussion/Glock/glock_medium_C6.wav`
+- `Percussion/Glock/glock_medium_C7.wav`
+- `Percussion/Glock/glock_medium_G4.wav`
+- `Percussion/Glock/glock_medium_G5.wav`
+- `Percussion/Glock/glock_medium_G6.wav`
+
+## cellos_pizz (52 files)
+- `Strings/Cello Section/pizzT/pizzT_A2_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_A2_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_A2_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_A2_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_B1_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_B1_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_B1_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_B1_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_B3_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_B3_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_B3_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_B3_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_C1_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_C1_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_C1_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_C1_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_C3_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_C3_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_C3_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_C3_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_D2_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_D2_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_D2_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_D2_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_D4_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_D4_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_D4_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_D4_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_E1_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_E1_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_E1_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_E1_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_E3_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_E3_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_E3_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_E3_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_F2_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_F2_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_F2_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_F2_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_F4_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_F4_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_F4_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_F4_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_G1_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_G1_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_G1_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_G1_v2_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_G3_v1_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_G3_v1_RR2.wav`
+- `Strings/Cello Section/pizzT/pizzT_G3_v2_RR1.wav`
+- `Strings/Cello Section/pizzT/pizzT_G3_v2_RR2.wav`
+
+## violins_pizz (44 files)
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A2_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A2_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A2_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A2_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A3_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A3_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A3_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_A3_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B2_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B2_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B2_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B2_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B4_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B4_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B4_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_B4_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_C4_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_C4_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_C4_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_C4_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D3_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D3_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D3_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D3_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D5_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D5_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D5_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_D5_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_E4_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_E4_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_E4_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_E4_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_F#3_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_F#3_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_F#3_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_F#3_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G2_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G2_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G2_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G2_v2_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G4_v1_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G4_v1_rr2.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G4_v2_rr1.wav`
+- `Strings/Violin Section/Pizz/VlnEns_Pizz_G4_v2_rr2.wav`
+
+## violins_sus (22 files)
+- `Strings/Violin Section/susVib/VlnEns_susVib_A2_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_A2_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_A3_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_B2_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_B2_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_B4_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_B4_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_D3_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_D5_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_D5_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_E4_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_G2_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_G4_v1.wav`
+- `Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav`
+
+## violas_sus (26 files)
+- `Strings/Viola Section/susvib/ViolaEns_susvib_A3_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_A3_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_B2_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_B2_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_B4_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_B4_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_C2_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_C2_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_C4_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_C4_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_D2_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_D2_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_D3_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_D3_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_D5_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_D5_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_E2_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_E2_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_E4_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_E4_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_F3_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_F3_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_G4_v1_1.wav`
+- `Strings/Viola Section/susvib/ViolaEns_susvib_G4_v2_1.wav`
+
+## cellos_sus (27 files)
+- `Strings/Cello Section/susvib/susvib_A2_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_A2_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_B1_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_B1_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_B3_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_B3_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_C1_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_C1_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_C3_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_C3_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_D2_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_D2_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_D4_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_D4_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_E1_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_E1_v1_2.wav`
+- `Strings/Cello Section/susvib/susvib_E1_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_E3_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_E3_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_F2_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_F2_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_F4_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_F4_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_G1_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_G1_v3_1.wav`
+- `Strings/Cello Section/susvib/susvib_G3_v1_1.wav`
+- `Strings/Cello Section/susvib/susvib_G3_v3_1.wav`
+
+## basses_sus (26 files)
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A#0_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A#0_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A1_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A1_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_B2_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_B2_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C#2_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C#2_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_D1_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_D1_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E1_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E1_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E2_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_E2_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#0_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#0_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#1_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_F#1_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#1_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#1_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#2_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G#2_v3_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v1_rr1.wav`
+- `Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_G0_v3_rr1.wav`

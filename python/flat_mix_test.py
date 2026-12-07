@@ -1,6 +1,8 @@
 """Tests for flat_mix.py: python python/flat_mix_test.py   (no network; every voice here is generated)
 
 Every check that can block a video has a planted fault that must trigger it. The fault goes into a good mix's own parts.
+Two made-up voices are used: fake_voice, a slower narrator with long pauses, and gemini_voice, at the Gemini Algenib voice's
+pace (about 210 words a minute, few and short pauses, digital silence between words).
 """
 import contextlib
 import copy
@@ -8,7 +10,9 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -62,9 +66,72 @@ def fake_voice(seconds, seed=1, quiet=()):
     return out, scenes
 
 
-def write_piece(root, kind="short", day="2026-12-02", pid="S1-test", seconds=45.0, care=(-2,), hits=None, peak=0.62, quiet=(), seed=1, every=2.4):
-    """A whole piece folder in the contract's format. care: scene numbers that are warnings."""
-    voice, scenes = fake_voice(seconds, seed, quiet)
+def gemini_voice(seconds, seed=1, scenes=None, pauses=True):
+    """Speech at the Gemini Algenib voice's pace: about 210 words a minute, scene pauses of 0.12 to 0.22 s, and digital
+    silence between words. Its syllables have a held vowel (a flat top with quick edges), like the real voice's. Sine-shaped
+    syllables spend much longer at low level, where music fills in the voice's gaps, so they made "voice sharpness changed"
+    fail at 18 s with a fake voice only (0.886 to 0.896 kept; the real Gemini takes keep 0.92 to 0.97). Returns (audio,
+    scenes of word times)."""
+    rng, n = np.random.default_rng(seed), round(seconds * 60) * 800
+    level, noise, out, at, stop = np.zeros(n), np.zeros(n), [], 0.12, seconds - 0.35
+    scenes = scenes or max(6, round(seconds / 2.7))
+    per = (stop - at) / scenes
+    for _ in range(scenes):
+        end, words = min(stop, at + per - (rng.uniform(0.12, 0.22) if pauses else 0)), []
+        while at < end - (0.25 if pauses else 0.0):
+            start = at
+            for _ in range(int(rng.choice([1, 2, 3], p=[0.35, 0.4, 0.25]))):
+                length = float(rng.uniform(0.09, 0.15))
+                if at + length > stop:
+                    break
+                a, b = round(at * SR), round((at + length) * SR)
+                loud = rng.uniform(0.8, 1.0)
+                level[a:b] = np.maximum(level[a:b], loud * signal.windows.tukey(b - a, 0.5))
+                if rng.random() < 0.3:                                     # an unvoiced consonant before some syllables
+                    f = round(rng.uniform(0.03, 0.05) * SR)
+                    noise[a:a + f] = np.maximum(noise[a:a + f], loud * np.hanning(f))
+                at += length * 0.95
+            if at == start:
+                break
+            words.append((round(start, 3), round(at, 3)))
+            at += float(rng.uniform(0.015, 0.045)) if pauses else 0.0
+        out.append(words)
+        at = max(at, end) + (rng.uniform(0.12, 0.22) if pauses else 0.0)
+        if at > stop - 0.5:
+            break
+    t = np.arange(n) / SR
+    hz = 118 + 18 * np.sin(2 * np.pi * 0.23 * t) + 9 * np.sin(2 * np.pi * 1.3 * t + 1)
+    x = signal.lfilter([1], [1, -0.97], np.diff(np.floor(np.cumsum(hz) / SR), prepend=0.0) + 0.01 * rng.standard_normal(n))
+    voice = np.zeros(n)
+    for f, bw, g in ((160, 90, CHEST), (560, 80, 1.0), (1500, 110, 0.6), (2600, 160, 0.35), (3600, 250, AIR), (4800, 400, AIR), (6300, 500, AIR)):
+        r = np.exp(-np.pi * bw / SR)
+        voice += g * signal.lfilter([1 - r], [1, -2 * r * np.cos(2 * np.pi * f / SR), r * r], x)
+    voice = signal.sosfilt(signal.butter(2, 80, "high", fs=SR, output="sos"), voice) * level
+    hiss = signal.sosfilt(signal.butter(4, [2500, 8000], "band", fs=SR, output="sos"), rng.standard_normal(n))
+    voice += hiss / hiss.std() * noise * np.sqrt(np.mean(voice[level > 0.5] ** 2)) * 0.4
+    for _ in range(4):
+        voice *= 10 ** ((-16 - me.loudness(me.blocks(voice, me.K_WEIGHT))) / 20)
+        me.limit(voice[:, None], -1.7)
+    return voice, out
+
+
+def clear_words(scenes, seconds, care=()):
+    """Every word the kit could put the peak on (at least 0.2 s, not in or near a care scene), one for each bar it starts in."""
+    zones = [(scenes[k][0][0], scenes[k][-1][1]) for k in care]
+    seen, out = set(), []
+    for w in (w for k, s in enumerate(scenes) if k not in care for w in s):
+        if w[1] - w[0] >= 0.2 and 2.0 < w[0] < seconds - 0.35 and int(w[0] // 2.22) not in seen:
+            if not any(a - 0.35 < w[0] < b + 0.15 or 0 <= a - w[0] < 2.0 for a, b in zones):
+                seen.add(int(w[0] // 2.22))
+                out.append(w[0])
+    return out
+
+
+def write_piece(root, kind="short", day="2026-12-02", pid="S1-test", seconds=45.0, care=(-2,), hits=None, peak=0.62, quiet=(), seed=1, every=2.4,
+                gemini=False):
+    """A whole piece folder in the contract's format. care: scene numbers that are warnings. gemini: the Gemini-pace voice,
+    with the kit's hook hit on scene 1's first word."""
+    voice, scenes = gemini_voice(seconds, seed) if gemini else fake_voice(seconds, seed, quiet)
     care = {c % len(scenes) for c in care}
     folder = Path(root) / day / pid
     folder.mkdir(parents=True, exist_ok=True)
@@ -82,23 +149,27 @@ def write_piece(root, kind="short", day="2026-12-02", pid="S1-test", seconds=45.
             if w[1] - t > every and abs(w[1] - top) > 0.8:
                 hits.append({"t": w[1], "kind": kinds[k % 4], "weight": 0.6})
                 t = w[1]
+        if gemini and 0 not in care:
+            hits = [h for h in hits if abs(h["t"] - scenes[0][0][0]) >= 0.25] + [{"t": scenes[0][0][0], "kind": "hook", "weight": 0.8}]
     for name, data in (("script", script), ("timing", timing), ("hits", sorted(hits, key=lambda h: h["t"]))):
         (folder / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
     return folder
 
 
-def run(folder, kind="short", mood="curious", script=True):
-    """Runs the real command. Returns (exit code, report)."""
-    args = ["flat_mix.py", "--kind", kind, "--mood", mood, "--out", str(folder / "mix.wav"), "--report", str(folder / "mix.json")]
+def run(folder, kind="short", mood="curious", script=True, check=False, more=()):
+    """Runs the real command (the mix, or with check the peak check). Returns (exit code, report)."""
+    report = folder / ("peak.json" if check else "mix.json")
+    args = ["flat_mix.py", "--kind", kind, "--mood", mood, "--report", str(report)] + (["--peak-check"] if check else ["--out", str(folder / "mix.wav")])
     for name, file in (("narration", "narration.wav"), ("timing", "timing.json"), ("hits", "hits.json")) + ((("script", "script.json"),) if script else ()):
-        args += [f"--{name}", str(folder / file)]
-    old, sys.argv = sys.argv, args
+        if not (name == "hits" and "--peak-time" in more):
+            args += [f"--{name}", str(folder / file)]
+    old, sys.argv = sys.argv, args + list(more)
     try:
         with contextlib.redirect_stdout(io.StringIO()):
             code = fm.main()
     finally:
         sys.argv = old
-    return code, json.loads((folder / "mix.json").read_text(encoding="utf-8"))
+    return code, json.loads(report.read_text(encoding="utf-8"))
 
 
 def edit(folder, name, change):
@@ -152,10 +223,11 @@ class GoodMixes(Base):
             if a["part"] in fm.MOODS and b["part"] in fm.MOODS:
                 self.assertLess(min(abs(b["t"] - s) for s in starts), 1.2)
 
-    def test_no_hits(self):
-        code, report = run(write_piece(self.root, hits=[]))
-        self.assertEqual((code, report["problems"]), (0, []))
-        self.assertNotIn("peak_rise_1s", report)
+    def test_a_mix_needs_exactly_one_peak(self):
+        self.stops(write_piece(self.root, hits=[]), "no peak")
+        f = write_piece(self.root, pid="S2-test")
+        edit(f, "hits", lambda h: [x for x in h if x["kind"] != "peak"])
+        self.stops(f, "no peak")
 
     def test_quiet_words(self):
         """Words 6 dB quieter: the music stays clear of them, and an effect on one is softened or dropped."""
@@ -337,7 +409,8 @@ class BadInputs(Base):
 
     def test_too_short(self):
         for kind, pid, seconds in (("short", "S1-tiny", 10.0), ("long", "L1-tiny", 14.0)):
-            self.stops(write_piece(self.root, kind, pid=pid, seconds=seconds, care=(), hits=[]), "too short for the music", kind=kind)
+            self.stops(write_piece(self.root, kind, pid=pid, seconds=seconds, care=(), hits=[{"t": 3.0, "kind": "peak", "weight": 1.0}]),
+                       "too short for the music", kind=kind)
 
     def test_bad_peak_positions(self):
         """Under 2 s from the start, near the end, and two peaks."""
@@ -596,6 +669,300 @@ class LibraryFiles(unittest.TestCase):
         for turn in range(6):
             sets.append(fm.plan_music(lib, 60 * SR, "short", "curious", [], None, turn, turn)["set"])
         self.assertTrue(all(a != b for a, b in zip(sets, sets[1:])))
+
+class GeminiPace(Base):
+    """The Gemini Algenib voice's pace: Shorts of 18, 20, 25 and 30 s, and the peak on every bar the kit could pick."""
+    LENGTHS = (18.0, 20.0, 25.0, 30.0)
+
+    def piece(self, seconds, seed=1):
+        voice, scenes = gemini_voice(seconds, seed)
+        words = [w for s in scenes for w in s]
+        return voice.astype(np.float32), [{"start": s[0][0], "end": s[-1][1], "care": "none"} for s in scenes], words, scenes
+
+    def test_the_fixture_is_at_gemini_pace(self):
+        for seconds in self.LENGTHS:
+            voice, _, words, scenes = self.piece(seconds)
+            wpm = len(words) / seconds * 60
+            self.assertTrue(195 <= wpm <= 230, (seconds, wpm))
+            self.assertTrue(70 * seconds / 30 <= len(words), (seconds, len(words)))
+            gaps = [b[0] - a[1] for a, b in zip(words, words[1:])]
+            self.assertLess(max(gaps), 0.5)                               # few and short pauses
+            between = voice[round(words[3][1] * SR) + 480:round(words[4][0] * SR) - 48]
+            self.assertTrue(len(between) == 0 or np.abs(between).max() < 1e-6)   # digital silence between words
+
+    def test_every_bar_for_the_peak_passes(self):
+        """The full mix, with the hook and the peak, on every bar the kit could choose, at every length."""
+        lib, tried = fm.Library(), 0
+        for seconds in self.LENGTHS:
+            voice, scenes, words, sc = self.piece(seconds)
+            for peak in clear_words(sc, seconds):
+                hits = [{"t": words[0][0], "kind": "hook", "weight": 0.8}, {"t": peak, "kind": "peak", "weight": 1.0}]
+                try:
+                    fm.plan_music(lib, len(voice), "short", "curious", scenes, peak, 0, 1)
+                except fm.Stop:
+                    continue                                              # not a legal place: the kit doesn't pick it
+                tried += 1
+                code, check = fm.check_peak(voice, scenes, words, hits, "short", "curious", 0, 1, lib)
+                _, report, _ = fm.make_mix(voice, scenes, words, hits, "short", "curious", 0, 1, lib)
+                self.assertEqual((code, report["problems"]), (0, []), (seconds, peak))
+                self.assertEqual(report["warnings"], [], (seconds, peak))
+                self.assertGreaterEqual(report["pulse_kept"], 0.90)
+                for h in report["hits"]:
+                    self.assertTrue(h["played"], (seconds, peak, h))
+                # the peak check gives the mix's own numbers
+                self.assertAlmostEqual(check["numbers"][0]["peak_rise_bar"], report["peak_rise_bar"], delta=0.05)
+                self.assertAlmostEqual(check["numbers"][0]["peak_rise_1s"], report["peak_rise_1s"], delta=0.05)
+                self.assertGreaterEqual(report["closest_second"], 17.0)       # never closer than 17 dB under the voice
+        self.assertGreaterEqual(tried, 16)
+
+    def test_the_real_command_at_18_s(self):
+        f = write_piece(self.root, seconds=18.0, care=(), gemini=True)
+        code, report = run(f)
+        self.assertEqual((code, report["problems"], report["warnings"]), (0, [], []))
+        hook = next(h for h in report["hits"] if h["kind"] == "hook")
+        self.assertTrue(hook["played"] and hook["sound"].startswith("hook-"), hook)
+
+
+class PeakCheck(Base):
+    """--peak-check: only the peak's level maths, with its own exit codes."""
+
+    def setUp(self):
+        super().setUp()
+        self.f = write_piece(self.root, seconds=25.0, care=(), gemini=True)
+        self.timing = json.loads((self.f / "timing.json").read_text())
+
+    def test_a_good_peak(self):
+        code, report = run(self.f, check=True)
+        self.assertEqual((code, report["exit"], report["problems"]), (0, 0, []))
+        self.assertEqual(len(report["numbers"]), 2)                       # the mix's first try and its one fixed adjustment
+        self.assertFalse((self.f / "mix.wav").exists())
+
+    def test_the_peak_time_instead_of_hits(self):
+        peak = next(h["t"] for h in json.loads((self.f / "hits.json").read_text()) if h["kind"] == "peak")
+        self.assertEqual(run(self.f, check=True, more=("--peak-time", str(peak)))[0], 0)
+        self.assertEqual(run(self.f, check=True, more=("--peak-time", "1.5"))[0], 3)       # too near the start
+        self.assertEqual(run(self.f, check=True, more=("--peak-time", str(self.timing["duration"] - 0.2)))[0], 3)
+
+    def test_rule_breaks_exit_3(self):
+        for change in (lambda h: [x for x in h if x["kind"] != "peak"], lambda h: h + [dict(next(x for x in h if x["kind"] == "peak"), t=4.0)]):
+            edit(self.f, "hits", change)
+            self.assertEqual(run(self.f, check=True)[0], 3)
+            self.f = write_piece(self.root, seconds=25.0, care=(), gemini=True, pid="S2-test")
+        start = self.timing["scenes"][-2]["start"]
+        edit(self.f, "script", lambda d: d["scenes"][-2].update(care="advice"))
+        self.assertEqual(run(self.f, check=True, more=("--peak-time", str(round(start - 1.5, 3))))[0], 3)
+
+    def test_bad_inputs_exit_2(self):
+        (self.f / "timing.json").write_text("{")
+        code, report = run(self.f, check=True)
+        self.assertEqual(code, 2)
+        self.assertIn("timing.json", report["problems"][0])
+
+    def test_a_weak_peak_exits_4(self):
+        old = fm.PEAK_MOST_LIFT, fm.BEFORE_PEAK_MAX_CUT
+        fm.PEAK_MOST_LIFT, fm.BEFORE_PEAK_MAX_CUT = 0.0, 0.0
+        try:
+            code, report = run(self.f, check=True)
+        finally:
+            fm.PEAK_MOST_LIFT, fm.BEFORE_PEAK_MAX_CUT = old
+        self.assertEqual(code, 4)
+        self.assertIn("peak too weak on a phone", report["near_peak"])
+        self.assertIn("peak too weak on a phone", report["where"])
+
+    def test_a_problem_away_from_the_peak_exits_5(self):
+        """Very quiet words late in the piece: no music level suits them, wherever the peak goes."""
+        f = write_piece(self.root, seconds=50, quiet=((36.0, 39.0, 0.25),), care=(), pid="S3-test", peak=0.2)
+        code, report = run(f, check=True)
+        self.assertEqual(code, 5, report)
+        self.assertIn("music almost disappears", report["away_from_peak"])
+
+    def test_no_date_folder(self):
+        """script.json outside out/<date>/<id>/ needs --date, which gives the same music as the folder's date."""
+        loose = self.root / "loose" / "S1-test"
+        shutil.copytree(self.f, loose)
+        code, report = run(loose, check=True)
+        self.assertEqual(code, 2)
+        self.assertIn("--date", report["problems"][0])
+        with_date = run(loose, check=True, more=("--date", self.f.parent.name))[1]
+        self.assertEqual(with_date["numbers"], run(self.f, check=True)[1]["numbers"])
+        code, report = run(loose, more=("--date", self.f.parent.name))
+        self.assertEqual((code, report["problems"]), (0, []))
+
+    def test_the_producers_call(self):
+        """--peak-check with only --narration, --timing and --hits: script.json and its kind come from the piece's folder,
+        and the peak must work under every mood."""
+        args = ["flat_mix.py", "--peak-check", "--narration", str(self.f / "narration.wav"), "--timing", str(self.f / "timing.json"),
+                "--hits", str(self.f / "hits.json"), "--report", str(self.f / "peak.json")]
+        old, sys.argv = sys.argv, args
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = fm.main()
+        finally:
+            sys.argv = old
+        report = json.loads((self.f / "peak.json").read_text(encoding="utf-8"))
+        self.assertEqual((code, report["problems"]), (0, []))
+        self.assertEqual(sorted(report["moods"]), sorted(fm.MOODS))
+
+    def test_the_command_line(self):
+        for more in ((), ("--peak-time", "5.0")):
+            args = ["flat_mix.py", "--peak-check", "--kind", "short", "--mood", "curious", "--narration", "n", "--timing", "t", "--script", "s"]
+            old, sys.argv = sys.argv, args + (["--hits", "h", "--peak-time", "5.0"] if more else [])
+            try:
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
+                    fm.main()
+            finally:
+                sys.argv = old
+            self.assertEqual(stop.exception.code, 2)
+
+
+class Hook(Base):
+    """The kit's hook hit, its own sounds, early moves into word gaps, and kinds with no sounds."""
+
+    def setUp(self):
+        super().setUp()
+        self.voice, self.scenes = fake_voice(45)
+        self.words = [w for s in self.scenes for w in s]
+        self.lib = fm.Library()
+        self.plan = fm.plan_music(self.lib, len(self.voice), "short", "curious", [], None, 0, 1)
+
+    def place(self, *hits, lib=None):
+        hits = [{"t": t, "kind": k, "weight": w} for t, k, w in hits]
+        return fm.place_effects(lib or self.lib, len(self.voice), self.voice.astype(np.float32), hits, self.plan, self.words, 1, 0.0)
+
+    def test_hook_sounds(self):
+        hooks = [s for s in self.lib.data["effects"]["sounds"] if s["kind"] == "hook"]
+        self.assertEqual(sorted((s["notes"], s["version"]) for s in hooks), [(p, v) for p in ("home", "open") for v in (1, 2, 3)])
+        allowed = {g * 2 ** k for g in (392.0, 493.88, 587.33, 440.0) for k in range(4)}        # G, B, D and A, in any octave
+        for s in hooks:
+            x = self.lib.part(self.lib.data["effects"], s).mean(1)
+            self.assertLessEqual(len(x) / SR, 0.5)                        # quick
+            self.assertLess(np.abs(x[:24]).max(), 0.02)                   # a soft attack, no click
+            spec = np.abs(np.fft.rfft(x * np.hanning(len(x)), 1 << 17))
+            top = np.fft.rfftfreq(1 << 17, 1 / SR)[np.argmax(spec)]
+            self.assertTrue(min(abs(top / a - 1) for a in allowed) < 0.01, (s, top))   # in key, at A440
+            self.assertLess(spec[np.fft.rfftfreq(1 << 17, 1 / SR) < 700].max(), spec.max() / 100)   # nothing low: no boom
+        t = self.words[0][0]
+        _, log = self.place((t, "hook", 0.8))
+        self.assertTrue(log[0]["played"] and log[0]["sound"].startswith("hook-"), log)
+
+    def test_hook_comes_before_other_hits(self):
+        t = self.words[0][0]
+        _, log = self.place((t + 0.1, "reveal", 1.0), (t, "hook", 0.8))
+        self.assertEqual([(h["kind"], h["played"]) for h in log], [("hook", True), ("reveal", False)])
+
+    def test_effects_made_the_documented_way(self):
+        tool = Path(__file__).resolve().parent.parent / "scripts" / "flat-music" / "make_effects.py"
+        out = subprocess.run([sys.executable, "-I", str(tool), "--check"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    def test_a_kind_with_no_sounds(self):
+        lib = fm.Library()
+        lib.data = copy.deepcopy(lib.data)
+        lib.data["effects"]["sounds"] = [s for s in lib.data["effects"]["sounds"] if s["kind"] not in ("label", "peak")]
+        t = self.words[6][0]
+        _, log = self.place((t, "label", 1.0), (t + 2.0, "peak", 1.0), lib=lib)
+        self.assertEqual([h["played"] for h in log], [False, False])
+        self.assertIn("no sound for this kind", log[0]["why"])
+        bad, warn = fm.effect_problems(log)
+        self.assertEqual((bad, warn), (["the peak's effect can't be placed"], []))
+        lib.data["effects"]["sounds"] = [s for s in lib.data["effects"]["sounds"] if not (s["kind"] == "move" and s["notes"] == "home")]
+        _, log = self.place((t, "move", 1.0), lib=lib)                    # no home notes: the open ones fit every chord
+        self.assertTrue(log[0]["played"] and "-open-" in log[0]["sound"], log)
+        lib.data["effects"]["sounds"] = [s for s in lib.data["effects"]["sounds"] if not (s["kind"] == "move" and s["version"] > 1)]
+        _, log = self.place((t, "move", 1.0), (t + 3, "move", 1.0), lib=lib)   # one version only: it may play twice in a row
+        self.assertEqual([h["played"] for h in log], [True, True])
+
+    def test_moves_into_and_out_of_gaps(self):
+        """The peak's and hook's effects may start up to 0.35 s early in a pause, or, if their word time falls in a pause (word
+        times can be 0.2 s early), just after it, when the word is heard. A hook that fits nowhere is only a warning."""
+        first = next(s[0] for s in self.scenes[1:])                       # a word after a scene pause
+        gaps = fm.voice_gaps(self.voice)
+        self.assertTrue(any(a <= first[0] - 0.08 and b >= first[0] - 0.02 for a, b in gaps), gaps)
+        self.assertTrue(all(b - a >= fm.EARLY_GAP for a, b in gaps))
+        starts = fm.early_onsets(first[0], gaps)
+        self.assertTrue(starts and all(first[0] - fm.EARLY <= a < first[0] for a in starts), starts)
+        self.assertEqual(starts, sorted(starts, reverse=True))           # nearest first
+        early = round(first[0] - 0.15, 3)                                 # a word time that came out 0.15 s early
+        late = fm.late_onsets(early, gaps)
+        self.assertTrue(late and all(early < a <= early + fm.LATE + 0.06 for a in late), late)
+        self.assertEqual(fm.late_onsets(first[0] - 0.6, gaps), [])        # too far before the word: no move later
+        _, log = self.place((early, "hook", 0.8))
+        self.assertTrue(log[0]["played"], log)
+        self.assertTrue(early - fm.EARLY <= log[0]["at"] <= early + fm.LATE + 0.06, log)
+        mid = next(w for v, w in zip(self.words[5:], self.words[6:]) if w[0] - v[1] < 0.05)     # no pause before it
+        self.assertEqual(fm.early_onsets(mid[0], gaps) + fm.late_onsets(mid[0], gaps), [])
+        old = dict(fm.EFFECT_UNDER)
+        fm.EFFECT_UNDER["hook"] = -6.0                                    # far too loud for anywhere near a word
+        try:
+            _, log = self.place((mid[0], "hook", 0.8))
+        finally:
+            fm.EFFECT_UNDER.update(old)
+        self.assertFalse(log[0]["played"], log)
+        bad, warn = fm.effect_problems(log)
+        self.assertEqual(bad, [])
+        self.assertTrue(warn and "hook" in warn[0], warn)
+
+    def test_a_missing_hook_effect_is_a_warning_in_mix_json(self):
+        f = write_piece(self.root, seconds=20.0, care=(), gemini=True)
+        old = dict(fm.EFFECT_UNDER)
+        fm.EFFECT_UNDER["hook"] = -30.0
+        try:
+            code, report = run(f)
+        finally:
+            fm.EFFECT_UNDER.update(old)
+        self.assertEqual((code, report["problems"]), (0, []))
+        self.assertTrue(any("hook" in w for w in report["warnings"]), report["warnings"])
+
+    def test_a_missing_peak_effect_stops(self):
+        f = write_piece(self.root, seconds=20.0, care=(), gemini=True)
+        old = dict(fm.EFFECT_UNDER)
+        fm.EFFECT_UNDER["peak"] = -30.0
+        try:
+            self.stops(f, "the peak's effect can't be placed")
+        finally:
+            fm.EFFECT_UNDER.update(old)
+
+
+class Speech(unittest.TestCase):
+    def test_speech_with_no_pauses(self):
+        """The no-speech check uses timing.json's words, so speech with no pause at all still counts as speech."""
+        voice, scenes = gemini_voice(20.0, 2, pauses=False)
+        words = [w for s in scenes for w in s]
+        self.assertLess(max(b[0] - a[1] for a, b in zip(words, words[1:])), 0.01)
+        self.assertTrue(fm.has_speech(voice, words, me.pulse(voice)[1]))
+        t = np.arange(len(voice)) / SR
+        for x in (np.random.default_rng(0).standard_normal(len(voice)), np.sin(2 * np.pi * 150 * t)):
+            self.assertFalse(fm.has_speech(x * 0.1, words, me.pulse(x * 0.1)[1]))
+
+
+class Setup(unittest.TestCase):
+    """The mixer's own locked packages and its manual check on Linux."""
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_lock(self):
+        """The mixer runs in the voice's hash-locked environment (python/flat_voice_lock.txt, on main): it needs only numpy,
+        scipy and soundfile (with cffi and pycparser), and every one of them must be in that lock with its hashes."""
+        for module in ("flat_mix.py", "flat_mix_measure.py"):
+            used = set(re.findall(r"^(?:import|from) (\w+)", (self.ROOT / "python" / module).read_text(encoding="utf-8"), re.M))
+            self.assertLessEqual(used - set(sys.stdlib_module_names) - {"flat_mix_measure"}, {"numpy", "scipy", "soundfile"})
+        lock = self.ROOT / "python" / "flat_voice_lock.txt"
+        if not lock.exists():
+            self.skipTest("python/flat_voice_lock.txt is on main, not on this branch")
+        text = lock.read_text(encoding="utf-8")
+        for name in ("numpy", "scipy", "soundfile", "cffi", "pycparser"):
+            block = re.search(rf"(?m)^{name}==\S+ \\\n(    --hash=sha256:[0-9a-f]{{64}}( \\)?\n)+", text)
+            self.assertTrue(block, name)
+
+    def test_workflow(self):
+        text = (self.ROOT / ".github" / "workflows" / "flat-mix-check.yml").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^on:\n  workflow_dispatch:\n\n")
+        self.assertIn("permissions: {}", text)
+        self.assertIn("if: github.ref == 'refs/heads/main'", text)
+        self.assertIn("runs-on: ubuntu-24.04", text)
+        self.assertIn("--require-hashes", text)
+        self.assertIn("python/flat_voice_lock.txt", text)
+        for bad in ("uses:", "secrets.", "upload-artifact", "actions/cache", "GITHUB_TOKEN"):
+            self.assertNotIn(bad, text)
 
 
 if __name__ == "__main__":

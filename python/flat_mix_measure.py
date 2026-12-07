@@ -23,6 +23,8 @@ SHARP = signal.firwin(2001, [300, 3400], pass_zero=False, fs=SR)
 EFFECT_FILTERS = (lambda x: signal.sosfilt(PHONE, x, axis=0), lambda x: signal.sosfiltfilt(PHONE, x, axis=0),
                   lambda x: signal.oaconvolve(x, SHARP[:, None], "same", axes=0), lambda x: signal.sosfilt(K_WEIGHT, x, axis=0))
 CLICK = signal.butter(4, 12000, "high", fs=SR, output="sos")
+QUIET_WORD = -50.0                                                # a word quieter than this (dB) is silence, for the effect checks
+SOUNDING, HEARD = -55.0, 2400                                    # the voice sounds where its 10 ms level is over -55 dB; 50 ms
 
 
 def db(power):
@@ -100,15 +102,18 @@ def steps(music_k, skip_edges):
     return t[keep], d[keep]
 
 
-def pause_rise(music_k, talk, longest=2.2):
-    """The most the music rises in a short pause, compared with the music around it."""
-    m, worst, talks = windows(music_k, 0.4), 0.0, runs(talk)
+def pause_rise(music_k, talk, longest=2.2, where=False):
+    """The most the music rises in a short pause, compared with the music around it. With where, also (start, end) of that
+    pause in seconds."""
+    m, worst, at, talks = windows(music_k, 0.4), 0.0, (0.0, 0.0), runs(talk)
     for (s0, e0), (s1, e1) in zip(talks, talks[1:]):
         if (s1 - e0) / 10 <= longest:
             before = m[max(s0, e0 - 10):e0]
             near = np.concatenate([before, m[s1:min(e1, s1 + 10)]])
-            worst = max(worst, float(m[e0:s1].max() - max(np.median(near), np.median(before))))
-    return worst
+            rise = float(m[e0:s1].max() - max(np.median(near), np.median(before)))
+            if rise > worst:
+                worst, at = rise, (e0 / 10, s1 / 10 + 0.4)
+    return (worst, at) if where else worst
 
 
 def standout(music_phone):
@@ -180,30 +185,42 @@ def limit(x, ceiling_db):
 def voice_windows(voice, at, word_mask):
     """The voice side of effect_gap: its level and which 200 ms windows count, starting at sample `at`.
 
-    A window counts if the voice is over -40 dB there, or if it's at least half spoken words and the voice is over -60 dB.
-    That way, quiet words are protected too. word_mask(a, b) gives 1 for each sample inside a word.
+    Both sides of a window are measured only while the voice sounds (its 10 ms level over SOUNDING). In a window that's all
+    speech, that's the whole window. In one that's mostly a pause, the effect is compared with the speech in it while it
+    sounds, not with the pause's silence: the Gemini voice has digital silence between words, and averaging that silence in
+    made any effect near a pause "too close". A window counts if at least HEARD (50 ms, a short syllable) of it sounds and
+    the voice is over -40 dB there, or if it's at least half spoken words and the voice is over QUIET_WORD (-50 dB).
+    A sliver of a word's fading end or first onset, shorter than that, doesn't count alone; the windows that hold more of
+    the word protect it. That way, quiet words are protected too. Below that, a "word" is silence: word
+    times can be 0.2 s off. word_mask(a, b) gives 1 for each sample inside a word.
     """
     total = lambda p: np.concatenate([[0.0], np.cumsum(p)])
     words, out, w = total(word_mask(at, at + len(voice))), [], 9600
     if len(voice) < w:
-        return at, []
+        return at, None, []
+    x = voice.astype(np.float64)
+    sounding = (uniform_filter1d((x ** 2).sum(1), BLOCK) > 10 ** (SOUNDING / 10)).astype(np.float64)
+    heard = total(sounding)
+    heard = heard[w:] - heard[:-w]
     for band in EFFECT_FILTERS:
-        v = total((band(voice.astype(np.float64)) ** 2).sum(1))
-        v = db((v[w:] - v[:-w]) / w)
-        out.append((band, v, (v > -40) | ((words[w:] - words[:-w] >= w / 2) & (v > -60))))
-    return at, out
+        v = total((band(x) ** 2).sum(1) * sounding)
+        v = db((v[w:] - v[:-w]) / np.maximum(heard, 1))
+        out.append((band, v, (heard >= HEARD) & ((v > -40) | ((words[w:] - words[:-w] >= w / 2) & (v > QUIET_WORD)))))
+    return at, (sounding, np.maximum(heard, 1)), out
 
 
 def effect_gap(voice_side, fx):
-    """The smallest voice minus effects gap (dB) in any 200 ms window, at any start sample, with any of the EFFECT_FILTERS.
-    voice_side comes from voice_windows for the same part. Returns (gap, seconds), or (99, 0) if no window counts."""
-    at, sides = voice_side
+    """The smallest voice minus effects gap (dB) in any 200 ms window, at any start sample, with any of the EFFECT_FILTERS,
+    both measured while the voice sounds (see voice_windows). voice_side comes from voice_windows for the same part.
+    Returns (gap, seconds), or (99, 0) if no window counts."""
+    at, heard, sides = voice_side
     w, worst = 9600, (99.0, 0.0)
-    if len(fx) < w or not np.any(fx):
+    if len(fx) < w or not np.any(fx) or heard is None:
         return worst
+    sounding, count_heard = heard
     for band, v, count in sides:
-        f = np.concatenate([[0.0], np.cumsum((band(fx.astype(np.float64)) ** 2).sum(1))])
-        f = db((f[w:] - f[:-w]) / w)
+        f = np.concatenate([[0.0], np.cumsum((band(fx.astype(np.float64)) ** 2).sum(1) * sounding)])
+        f = db((f[w:] - f[:-w]) / count_heard)
         both = count & (f > -90)
         if both.any():
             g = np.where(both, v - f, 99.0)
