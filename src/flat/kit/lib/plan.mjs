@@ -135,6 +135,10 @@ export function buildPlan(script, timing, shots) {
     if (i > 2 && [1, 2, 3].every(q => metas[i - q].world === m.world)) bad(`${m.where}: four shots in a row in one world`);
     if (def.sceneNeeds && !def.sceneNeeds.some(w => tokens(scenes[m.si].text).includes(w))) bad(`${m.where}: the scene doesn't say what ${m.s.part} would show`);
   });
+  /* pictures act out the words: a scene that says an action word needs a shot whose part or subject acts it out, and a part that acts something needs its own scene to say it */
+  const acted = m => [...(CAT.parts[m.s.part].acts || []), ...((typeof m.s.props?.subject === "string" && CAT.subjects[m.s.props.subject]?.acts) || [])], sceneShots = i => { const own = metas.filter(m => m.si === i); return own.length ? own : metas.filter(m => m.si < i).slice(-1); };
+  scenes.forEach((s, i) => { for (const w of new Set(tokens(s.text).filter(x => (CAT.actionWords || []).includes(x)))) if (!sceneShots(i).some(m => acted(m).includes(w))) bad(`scene ${s.id}: it says the action word '${w}', but no shot acts it out. Use a part or subject whose 'acts' has it`); });
+  for (const m of metas) { const a = CAT.parts[m.s.part].acts; if (a && !a.some(w => sceneWords[m.si].has(w))) bad(`${m.where}: ${m.s.part} acts out what its 'acts' list says, but its scene never says any of those words`); }
   /* the one peak: a clear word that the planner chooses, where its picture has settled and the music can put it on a bar line */
   let peak = null;
   if (!isObj(shots.peak)) bad("peak: shots.json needs one peak, such as {\"scene\": \"s5\", \"at\": 3}");
@@ -247,7 +251,7 @@ export function buildPlan(script, timing, shots) {
     const world = props.world; delete props.world;
     if (m.s.part === "signal" && props.bind.t + 1 > m.t1) bad(`${where}: there's no time left to show the signal fitting`);
     const camera = props.camera, fore = props.foreshadow === true; delete props.camera; delete props.foreshadow;
-    return { id: m.s.id, part: m.s.part, world, props, camera, fore, t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
+    return { id: m.s.id, part: m.s.part, world, props, camera, fore, acts: acted(m).filter(w => sceneWords[si].has(w)), t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
   });
   if (problems.length) return { problems, plan: null };
   const seed = hash(script.id); cameraPlan(out, metas, scenes, seed, bad, shots.rehook === undefined ? -1 : metas.findIndex(m => m.s.scene === shots.rehook), !wide);

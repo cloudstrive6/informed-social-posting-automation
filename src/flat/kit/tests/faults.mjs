@@ -208,6 +208,11 @@ if (runs("numbers")) {
   result(["up to four percent", "more than thirty percent", "one and three-quarters percent", "a fifty-two-week trial"].every(s => chartValue(s) === null) && chartValue("about fifteen to twenty-one percent").hi === 21, "numbers: a bar refuses values it can't show honestly");
 }
 
+/* ---------- pictures act out the words */
+{ const walking = one("A short walk after you eat can help you feel more comfortable.", "look", { world: "space", subject: "shoe" });
+  if (runs("choice: words")) { const p = plan(walking()); result(!p.problems.length, "words: a walking shoe under 'walk' passes", p.problems.slice(0, 2).join("; ")); }
+  choice("an empty dock under 'walk', with nothing walking", /no shot acts it out/, f => { delete f.shots.shots[0].props.subject; }, walking); }
+
 /* ---------- drawing: JavaScript run in the page before setup plants each fault. inject can also be a function of the plan */
 const draw = async (id, name, lines, inject, kind = "short") => {
   if (!runs(`${id}: ${name}`)) return; caught.add(id);
@@ -254,6 +259,7 @@ await draw("trend", "a line without 'Not to scale'", [A, "trend"], wrap("text", 
 await draw("molecule", "carbon dioxide with a single bond", [A], 'K.MOLS["carbon-dioxide"].bonds[0][2] = 1;' + after('K.molecule("carbon-dioxide", 500, 1250, 17)'));
 await draw("molecule", "straight water", [A], 'K.MOLS["water-molecule"].atoms[1][2] = 0; K.MOLS["water-molecule"].atoms[2][2] = 0;' + after('K.molecule("water-molecule", 500, 1250, 17)'));
 await draw("molecule", "a glowing molecule", [A], after('K.ctx.save(); K.ctx.shadowBlur = 20; K.molecule("oxygen", 500, 1250, 17); K.ctx.restore()'));
+await draw("text-shots", "a faint word of the next shot on top of this shot's words", [A], after('K.cur = 0; K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted0" }); K.cur = 1; K.A(0.01, () => K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted1" }))'));
 await draw("countable", "two molecules", [A], after('K.molecule("oxygen", 300, 1250, 17); K.molecule("oxygen", 700, 1250, 17)'));
 await draw("countable", "a whole set of cells", [A], after('K.log({ k: "set", id: "cells", n: 5, cut: 0, a: 1 })'));
 await draw("joined", "a label's thread that misses its object", [A, "signal"], wrap("log", 'if (a[0].k === "pointer") a[0].to = [a[0].to[0] + 160, a[0].to[1]]; return real(...a);'));
@@ -362,7 +368,7 @@ if (runs("habit: producer")) {
 await draw("change", "a Short with no useful change for 2.3 s", [A, "items", B, "notes"], "K.hooks.time = t => (t > 6 && t < 8.3 ? 6 : t);");
 await draw("camera", "a slow zoom", [A, "items", B, "notes"], wrap("log", 'if (a[0].k === "world" && K.now > 3 && K.now < 9) a[0] = { ...a[0], cam: [0, 0, 0.05 + 0.0002 * Math.round(K.now * 60), 0] }; return real(...a);') + timed);
 await draw("reward", "a small last picture", [A, "items", B], p => wrap("log", `if (K.cur === ${p.shots.length - 1}) { if (a[0].k === "focus") a[0] = { ...a[0], w: a[0].w * 0.3, h: a[0].h * 0.3 }; if (a[0].id === "hero" && a[0].hull) a[0] = { ...a[0], hull: a[0].hull.map(([x, y, r]) => [x, y, r * 0.3]) }; } return real(...a);`));
-await draw("look", "a world whose colours change when it comes back", [A, "items", L("A short walk is also a good time to rest your eyes.", "look", { world: "space" })], wrap("log", 'if (a[0].k === "world" && K.now > 9) a[0] = { ...a[0], mix: (a[0].mix + 1) % 3 }; return real(...a);') + timed);
+await draw("look", "a world whose colours change when it comes back", [A, "items", L("A short walk is also a good time to rest your eyes.", "look", { world: "space", subject: "shoe" })], wrap("log", 'if (a[0].k === "world" && K.now > 9) a[0] = { ...a[0], mix: (a[0].mix + 1) % 3 }; return real(...a);') + timed);
 await draw("look", "a caption in another style", [A, B], wrap("log", 'if (a[0].k === "cap") a[0] = { ...a[0], size: 46 }; return real(...a);'));
 await draw("frame0", "a hook title of more than 6 words", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) a[0] = { ...a[0], s: a[0].s + " and more words here" }; return real(...a);'));
 if (runs("hits: hook")) {

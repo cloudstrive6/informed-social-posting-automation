@@ -96,7 +96,7 @@ W.lab = o => {
 /* ---------- 15. the calendar: large pages that sway and turn, in front of drifting cells. There are no dates and no boxes to count */
 const HEADS = ["#e2695f", "#3fb0a5", "#e8ac45", "#6f8fe0"];
 const page = (key, head, paper = "#f5efe2", cast = true) => P.sprite(`page${key}${head}${paper}${cast}`, 330, 400, () => {
-  K.ctx.save(); if (cast) K.ctx.shadowColor = "rgba(4,10,30,.4)"; K.ctx.shadowBlur = 26; K.ctx.shadowOffsetX = 12; K.ctx.shadowOffsetY = 18; fill(rr(-280, -330, 560, 680, 40), paper); K.ctx.restore(); form(rr(-280, -330, 560, 680, 40), paper, mix(paper, "#5a5a78", 0.45), 18, [-280, -330, 560, 680], { n: 1600, a: 0.14 });
+  if (cast) fill(rr(-268, -312, 560, 680, 40), "#040a1e", 0.4); fill(rr(-280, -330, 560, 680, 40), paper); form(rr(-280, -330, 560, 680, 40), paper, mix(paper, "#5a5a78", 0.45), 18, [-280, -330, 560, 680], { n: 1600, a: 0.14 });
   K.ctx.save(); rr(-280, -330, 560, 680, 40)(); K.ctx.clip(); K.ctx.fillStyle = head; K.ctx.fillRect(-280, -330, 560, 190); K.ctx.fillStyle = P.rgba("#0a1030", 0.2); K.ctx.fillRect(150, -330, 140, 190); stip(null, mix(head, "#0a1030", 0.6), 700, [-280, -330, 560, 190], { a: 0.3 }); K.ctx.restore();
   fill(rr(-210, -262, 250, 50, 25), "#ffffff", 0.75); for (const [y, w] of [[-66, 420], [26, 340], [118, 400]]) fill(rr(-210, y, w, 46, 23), mix(paper, "#3f5a86", 0.22)); form(lump(150, 246, 62, 60, 0.03, 2), head, mix(head, "#0a1030", 0.5), 12, null);
   for (const x of [-150, 150]) { block(x - 19, -392, 38, 130, 19, "#22365c", "#0a1530", 7, { n: 0 }); block(x - 10, -386, 20, 112, 10, "#cfe0ea", "#7d97a8", 4, { n: 0 }); }

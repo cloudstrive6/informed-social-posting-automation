@@ -67,7 +67,7 @@ const PAINT = {
   },
   page: (h, v) => {
     const e = s => range(13, i => { const y = lerp(-v, v, i / 12); return [s * h * 0.9 + h * 0.16 * (1 - (y / v) ** 2) - h * 0.08, y]; }), sheet = () => { K.ctx.beginPath(); P.through(e(-1)); P.through(e(1).reverse(), false, false); K.ctx.closePath(); };   // bent, like a page being turned
-    K.ctx.save(); K.ctx.shadowColor = "rgba(0,8,20,.5)"; K.ctx.shadowBlur = 60; fill(sheet, "#e9e4d8"); K.ctx.restore(); form(sheet, "#f2ece0", "#a9b4b8", 40, [-h, -v, 2 * h, 2 * v], { n: 2600, a: 0.16 });
+    K.ctx.save(); K.ctx.translate(-24, 0); fill(sheet, "#000814", 0.45); K.ctx.restore(); fill(sheet, "#e9e4d8"); form(sheet, "#f2ece0", "#a9b4b8", 40, [-h, -v, 2 * h, 2 * v], { n: 2600, a: 0.16 });
     for (let y = -v * 1.1, i = 0; y < v * 1.2; y += 92, i++) { if (i % 7 === 0) fill(P.rr(-h * 0.74, y, h * 0.8, 46, 20), i % 2 ? C.coral : "#3fa39c"); else fill(P.rr(-h * 0.74, y, h * [1.46, 1.3, 1.4, 1.0][i % 4], 24, 12), "#b7c4c8"); }
   },
   trunk: (h, v, c, seed) => {

@@ -63,7 +63,7 @@ const tagNow = (id, f, x, y, anchor, a, o) => {
   if (a <= 0.004) return; const fs = f.size, w = f.w + fs * 1.7, h = fs * (0.7 + 1.16 * f.rows.length), side = Math.abs(anchor[0] - x) > w / 2 + 10 ? Math.sign(anchor[0] - x) : 0, from = side ? [x + side * w / 2, y] : [x, y + Math.sign(anchor[1] - y) * h / 2];
   A(a, () => {
     K.line([from, anchor], 4, C.off); circ(anchor[0], anchor[1], 8); fill(C.off); K.log({ k: "pointer", id, a: K.alpha(), to: K.pt(...anchor), target: o.target, group: id });
-    K.ctx.save(); K.ctx.shadowColor = "rgba(0,12,20,.4)"; K.ctx.shadowBlur = 12; K.ctx.shadowOffsetX = 4; K.ctx.shadowOffsetY = 6; rr(x - w / 2, y - h / 2, w, h, 16); fill(C.off); K.ctx.restore();
+    rr(x - w / 2 + 4, y - h / 2 + 6, w, h, 16); fill("#000c14", 0.4); rr(x - w / 2, y - h / 2, w, h, 16); fill(C.off);   // flat: a hard-edged shadow
     rr(x - w / 2, y - h / 2, 12, h, [16, 0, 0, 16]); fill(o.bar || C.coral); K.log({ k: "tag", id, group: id, a: K.alpha(), ...K.box(x - w / 2, y - h / 2, w, h) });
     f.rows.forEach((r, i) => K.text(r, x + 4, y + fs * 0.04 + (i - (f.rows.length - 1) / 2) * fs * 1.16, fs, C.ink, { bg: C.off, id: `${id}#${i}`, role: "tag", group: id }));
   });

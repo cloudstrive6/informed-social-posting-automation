@@ -88,6 +88,8 @@ W["inside-stomach"] = o => {
       S(8, (w, h) => { K.ctx.fillStyle = P.lin(-w, 0, w, 0, [c.cols[1], c.cols[2], c.cols[1]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); glow(lay.hx, lay.hy, 640, c.light, 0.9); }),
       S(4, (w, h) => { for (let i = 0; i < 9; i++) { const x = ((i + 0.5) / 9 - 0.5) * 2 * w; A(0.6, () => ridge(range(7, j => [x + 34 * Math.sin(j * 1.3 + i), lerp(-h, h, j / 6)]), 62, 62, mix(c.cols[2], c.cols[3], 0.4), c.cols[1], c.hi)); } glow(lay.hx, lay.hy, 460, c.light, 0.55); }),
       side(1.9, -1, 60, [mix(c.cols[1], c.cols[2], 0.6), c.cols[1], c.cols[2]]), side(1.9, 1, 60, [mix(c.cols[1], c.cols[2], 0.6), c.cols[1], c.cols[2]]),
+      ...(o.wave ? [L(1.45, t => { if (K.ctx.dry) return; const go = o.wave(t) * 300, span = hw * 3.2, band = range(29, i => [(i / 14 - 1) * hw * 1.5, lay.hy + 16 * Math.sin(i * 0.9 + go / 200)]);   // the contents flow towards the outlet, as fast as the waves move
+        curve(band, o.wide ? 120 : 150, mix(c.cols[2], "#f2f1f0", 0.25)); for (let k = 0; k < 12; k++) { const x = ((k * span / 12 + go) % span + span) % span - span / 2; A(0.6, () => curve([[x - 46, lay.hy - 44], [x + 10, lay.hy], [x - 46, lay.hy + 44]], 16, mix(c.cols[2], "#f2f1f0", 0.6))); } }, { dim: 0.9 })] : []),
       floaters(o, 22, [c.light, c.hi], 1.5, o.seed, [3, 8]),
       side(1, -1, 130, [c.cols[1], c.deep, c.cols[2]]), side(1, 1, 130, [c.cols[1], c.deep, c.cols[2]]), near(o, [c.cols[0], c.deep], o.seed + 3),
     ], door: { ...o.door, rim: "tissue", col: c.cols[2] }, tone: c.deep, waves: true };

@@ -5,10 +5,10 @@ import { levels, lineUp, samePicture } from "../finish.mjs";
 import { KIT, openKit } from "../lib/browser.mjs";
 import { contrast } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
-import { FILM_LIMITS, filmProblems, measure } from "../lib/film.mjs";
+import { EVERY, FILM_LIMITS, filmProblems, measure, paletteOf, paletteProblems } from "../lib/film.mjs";
 import { checkVideo, join, joinList, startEncoder } from "../lib/media.mjs";
 import { framesChecked, unlisted } from "../lib/onscreen.mjs";
-import { PopScan, makeGrid, wholeVideo, wordProblems } from "../lib/pixels.mjs";
+import { PopScan, flatProblems, makeGrid, wholeVideo, wordProblems } from "../lib/pixels.mjs";
 import { FILL, build } from "./gallery.mjs";
 
 export async function fileFaults({ result, runs, caught, plan, one, lineFor }) {
@@ -35,6 +35,24 @@ export async function fileFaults({ result, runs, caught, plan, one, lineFor }) {
     t = lively(720).map((x, f) => { const s = still(); for (let i = 100; i < 140; i++) s[i] += Math.round(60 * Math.sin(f / 12 + i)); return s; }); test("pixel-dull", "only small drifting", t);
     t = lively(720); t[300] = new Uint16Array(g.n); test("pixel-blank", "one empty frame", t);
     t = lively(720); t[719] = t[719].map((v, i) => v + (i % 5 ? 0 : 64 * 20)); test("pixel-loop", "a last frame that doesn't match", t, true);
+  }
+
+  /* ---------- the flat look: a made-up frame of flat shapes and specks, then with a soft glow, then with fine grain */
+  if (runs("pixel-glow", "pixel-texture", "flat")) {
+    const frame = (glow, grain) => { const b = Buffer.alloc(W * H * 4); let s = 7; const R = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = (y * W + x) * 4; let c = y > 1200 && y < 1500 && x > 200 && x < 880 ? [54, 86, 107] : [10, 44, 64]; if ((x * 7 + y * 13) % 9973 === 0) c = [242, 241, 240];
+        if (glow) { const d = Math.hypot(x - 540, y - 700) / 220, a = d < 1 ? 0.4 * (Math.exp(-4.6 * d * d) - 0.01) : 0; c = c.map(v => v + (242 - v) * Math.max(0, a)); }
+        if (grain && R() < 0.5) { const k = R() * 0.06; c = c.map(v => v + ((R() < 0.5 ? 0 : 255) - v) * k); } b[p] = c[0]; b[p + 1] = c[1]; b[p + 2] = c[2]; b[p + 3] = 255; }
+      return b; };
+    const ids = b => flatProblems(b, W, H).map(p => p.id); caught.add("pixel-glow"); caught.add("pixel-texture");
+    result(!ids(frame(0, 0)).length, "flat: flat shapes and round specks pass", ids(frame(0, 0)).join());
+    result(ids(frame(1, 0)).join() === "pixel-glow", "pixel-glow: a soft halo of light", ids(frame(1, 0)).join()); result(ids(frame(0, 1)).join() === "pixel-texture", "pixel-texture: fine grain", ids(frame(0, 1)).join());
+  }
+  /* ---------- one palette: two made-up places, the same family, then one in another */
+  if (runs("film-palette", "palette")) {
+    const tint = rgb => { const a = new Uint8Array(g.n * 4); for (let k = 0; k < g.n; k++) { const j = (k % 7) * 3; a[k * 4] = rgb[0] + j; a[k * 4 + 1] = rgb[1] + j; a[k * 4 + 2] = rgb[2] + j; a[k * 4 + 3] = 30; } return a; };
+    const film = second => Array.from({ length: 40 }, (_, n) => tint(n < 20 ? [12, 60, 82] : second)), at = f => (f / EVERY < 20 ? "space" : "inside-gut"), ids = second => paletteProblems(paletteOf(film(second), g, at)).map(p => p.id);
+    caught.add("film-palette"); result(!ids([14, 70, 88]).length, "palette: two places in the ink-teal family pass", ids([14, 70, 88]).join()); result(ids([210, 92, 84]).join() === "film-palette", "film-palette: one place in crimson", ids([210, 92, 84]).join());
   }
 
   /* ---------- slideshow limits: a made-up 40 s film, then the same film with one fault. shot: a new place every 2.5 s */

@@ -22,7 +22,7 @@ const CHEM = {
   bicarbonate: { atoms: "CHOOO", bonds: ["CO2", "CO1", "CO1", "HO1"] },
 };
 export const CHECKS = {
-  "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another",
+  "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another", "text-shots": "words from two shots never share the screen, not even faintly",
   "text-size": "text is at least 36 px in 9:16 and 34 px in 16:9", "text-contrast": "text printed on an object has a contrast of at least 4.5", "read-time": "every text is fully bright long enough to read",
   "limits": "a scene's limits are fully bright whenever its place or words show", "advice": "the advice line is fully bright for at least 3.5 s, with a calm, moving picture",
   "under-label": "no object is ever behind text that isn't printed on it", "caption-clear": "captions stay clear of every object, label and limit",
@@ -88,6 +88,8 @@ export class DrawChecks {
       if (logo && solid[a].part === undefined && boxes(solid[a], logo, 4)) bad("text-overlap", `${name(solid[a])} and the logo`);
       if (solid[a].role !== "limit" && solid[a].part === undefined) for (const q of boxed) if (q.a > DIM && boxes(solid[a], q, -1)) bad("text-overlap", `${name(solid[a])} and the limits`);
     }
+    const faint = text.filter(r => r.a > 0.004 && r.role !== "limit" && r.sh !== undefined);           // ghost words: two shots' words on top of each other, however faint
+    for (let a = 0; a < faint.length; a++) for (let b = a + 1; b < faint.length; b++) if (faint[a].sh !== faint[b].sh && boxes(faint[a], faint[b], 0)) bad("text-shots", `${name(faint[a])} and ${name(faint[b])}: words from two shots on top of each other`);
     for (const r of [...solid, ...tags.filter(q => q.a > DIM)].filter(q => q.part === undefined)) {     // nothing behind words, except what they are printed on
       for (const o of settled) if (o.a > DIM && o.hull.some(c => touches(r, c, -3))) bad("under-label", `${name(r)}: ${o.kind} is behind it`);
       for (const d of docks) if (d.a > DIM && d.part === undefined && touches(r, d.c, -4)) bad("under-label", `${name(r)}: ${d.id} is behind it`);

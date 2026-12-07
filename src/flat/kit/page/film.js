@@ -142,7 +142,7 @@ function moveCamera(v) {
   const first = MOVES[v.shots[0].move || "dolly-in"]; v.start = pose(first, 0); v.beats = [];
   v.shots.forEach((s, n) => {
     const m = MOVES[s.move || "dolly-in"], begin = n ? s.t0 - 0.05 : v.from ? v.from.t1 - Math.min(0.3, (v.from.t1 - v.from.t0) * 0.6) : 0, stop = n < v.shots.length - 1 ? v.shots[n + 1].t0 - 0.05 : end, to = pose(m, 1);
-    if (n) v.beats.push({ t: begin - 0.01, f: pose(m, 0), d: 0.01, cut: true });            // a new move starts from its own first framing, inside the same place
+    if (n && !v.hero) v.beats.push({ t: begin - 0.01, f: pose(m, 0), d: 0.01, cut: true });            // a new move starts from its own first framing, inside the same place. A subject that stays never jumps: its new move starts from where it is
     v.beats.push({ t: begin, f: to, d: m[8] }); if (s.move === "static-locked") return;
     /* beats spread evenly up to the next change (the next shot, or the next scene change), each on an event when one is near */
     const last = begin + Math.min(m[8], 0.6), until = n < v.shots.length - 1 ? v.shots[n + 1].t0 : v.to ? v.to.B : plan.T, room = (v.to ? v.to.t0 : plan.T - 0.3) - 0.15, cut = until > room, span = (cut ? room : until) - last, count = span < 0.5 ? 0 : Math.max(0, Math.ceil(span / gap) - (cut ? 0 : 1));   // a quick shot too short for a clear beat gets none
@@ -180,7 +180,9 @@ function heroLayer(v) {
   const y = inside ? v.lay.hy : (talk && v.name === "consult" ? v.rest - r * 1.16 : v.rest - r * Math.min(1, low) * 0.98), fixed = art.medicine || v.steady;
   const mid = (Math.max(...art.hull.map(h => h[1] + h[2])) + Math.min(...art.hull.map(h => h[1] - h[2]))) / 2; v.heroC = [x, y + r * mid / 100, r * Math.max(...art.hull.map(h => Math.hypot(h[0], h[1] - mid) + h[2])) / 100 + 30];   // its middle and reach, for the camera
   return { Z: 1.1, logs: true, draw: t => {
-    let up = 0, tip = 0, grow = 0; const c = K.ctx, s = v.shots.filter(q => q.t0 <= t + 0.2).at(-1) || v.shots[0];
+    let up = 0, tip = 0, grow = 0; const c = K.ctx, s = v.shots.filter(q => q.t0 <= t + 0.2).at(-1) || v.shots[0], walk = v.hero === "shoe" && s.acts?.some(w => w.startsWith("walk"));
+    if (walk) { const ph = t * 0.9, f = ph - Math.floor(ph); up += r * 0.15 * Math.max(0, Math.sin(f * K.TAU)); tip += 0.15 * Math.sin(f * K.TAU + 1.2);   // a step, heel to toe
+      if (!c.dry) for (let j = 0; j < 6; j++) { const age = f + j, n = Math.floor(ph) - j, a = 0.75 * K.clamp(age * 3) * K.clamp((6 - age) / 1.6); A(a, () => P.fill(P.oval(x - r * 0.35 - age * r * 0.42, v.rest + 14 + (n % 2 ? 10 : -10), r * 0.13, r * 0.05), C.mint)); } }
     if (!fixed) for (const q of v.shots) { if (!v.calm) q.events.forEach((e, n) => { const b = K.hop(t, e.t, e.kind === "peak" ? 1.3 : 0.95), w = e.kind === "peak" ? 1.9 : 1; up += 26 * w * b; tip += (n % 2 ? 1 : -1) * 0.035 * w * b; grow += 0.03 * w * Math.max(0, b); }); if (q.act.lift) up += 30 * (pr(t, q.act.lift, 1.1) - pr(t, q.act.lift + 2.4, 1.2)); if (q.act.tilt) tip += 0.12 * (pr(t, q.act.tilt[0], 1.2) - pr(t, Math.min(q.act.tilt[1], q.hide - 1), 1)); }
     if (!c.dry) {
       if (!inside && !talk) A(0.45, () => P.fill(P.oval(x + 22, v.rest + 12, r * (0.74 - up / 900), 26), "#12061a"));

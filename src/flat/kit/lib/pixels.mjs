@@ -106,7 +106,48 @@ export function wordProblems(seen, contrast) {
   if (q.covered > MOST_COVERED) out.push({ id: "pixel-covered", msg: `something covers ${Math.round(q.covered * 100)}% of some words inside a place` });
   return out;
 }
+/** The flat look, measured on one full-size RGBA frame. Returns {texture, glow}, both as parts of the frame.
+ *  texture: tiny specks of grain or stipple. A pixel counts when it is brighter or darker than all four neighbours by more than 4 levels,
+ *           on every third row. Flat shapes, their edges and lines of 3 px or more have none; a few round specks hardly count.
+ *  glow:    soft halos and light falloff. On a quarter-size picture, a run of 10 or more pixels (40 px) that keeps rising or falling gently,
+ *           by 0.6 to 6 levels a pixel and at least 14 in all, with no hard edge in it, rising from about the line's usual brightness to well above it.
+ *           The page's own gentle ink gradient is far below this, and the dark shade behind words falls the other way. */
+export function flatness(buf, W, H) {
+  const lum = p => 0.2126 * buf[p] + 0.7152 * buf[p + 1] + 0.0722 * buf[p + 2];
+  let specks = 0, seen = 0;
+  for (let y = 2; y < H - 2; y += 3) for (let x = 2; x < W - 2; x++) {
+    const p = (y * W + x) * 4, v = lum(p), n = [lum(p - 4), lum(p + 4), lum(p - 4 * W), lum(p + 4 * W)]; seen++;
+    if (n.every(q => v - q > 4) || n.every(q => q - v > 4)) specks++;
+  }
+  const w = W >> 2, h = H >> 2, L = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += lum(((y * 4 + j) * W + x * 4 + i) * 4); L[y * w + x] = s / 16; }
+  const soft = new Uint8Array(w * h);
+  const scan = (n, len, at) => {                          // one line of the quarter-size picture
+    let start = 0, way = 0; const all = Array.from({ length: len }, (_, k) => L[at(k)]).sort((x, y) => x - y), mid = all[len >> 1];
+    /* light falloff: it rises from about the line's usual brightness to something clearly brighter. A dark shade behind words falls below it instead */
+    const close = end => { const a = L[at(start)], b = L[at(end)]; if (end - start >= 10 && Math.abs(b - a) >= 14 && Math.max(a, b) > mid + 12 && Math.min(a, b) <= mid + 6) for (let k = start; k <= end; k++) soft[at(k)] = 1; };
+    for (let k = 1; k < len; k++) {
+      const d = L[at(k)] - L[at(k - 1)], s = Math.abs(d) >= 0.6 && Math.abs(d) <= 6 ? Math.sign(d) : 0;
+      if (!s || s !== way) { close(k - 1); start = k - 1; way = s; }
+    }
+    close(len - 1);
+  };
+  for (let y = 0; y < h; y++) scan(y, w, k => y * w + k);
+  for (let x = 0; x < w; x++) scan(x, h, k => k * w + x);
+  let glow = 0; for (const v of soft) glow += v;
+  return { texture: specks / seen, glow: glow / (w * h) };
+}
+export const GLOW_MOST = 0.025, TEXTURE_MOST = 0.005;      // clean flat frames measure under 0.015 and 0.0002; a small soft glow 0.035, light grain 0.07
+/** one frame's flat-look problems */
+export function flatProblems(buf, W, H) {
+  const q = flatness(buf, W, H), out = [];
+  if (q.glow > GLOW_MOST) out.push({ id: "pixel-glow", msg: `soft light halos cover ${(100 * q.glow).toFixed(1)}% of the frame, but they must stay under ${100 * GLOW_MOST}%` });
+  if (q.texture > TEXTURE_MOST) out.push({ id: "pixel-texture", msg: `fine grain or stipple covers ${(100 * q.texture).toFixed(2)}% of the frame, but it must stay under ${100 * TEXTURE_MOST}%` });
+  return out;
+}
 export const PIXEL_CHECKS = {
+  "pixel-glow": "the look is flat: no soft halos or light falloff", "pixel-texture": "the look is flat: no grain or stipple texture",
+  "film-palette": "one palette: every place keeps the video's own colour family",
   "pixel-covered": "nothing is drawn over the words inside a place",
   "pixel-busy": "nothing too busy is behind any words", "pixel-limits": "every line of the limits is fully bright in the finished picture",
   "pixel-pop": "no one-frame jumps or flashes, including across every batch join", "pixel-frozen": "something moves in every 0.5 s", "pixel-dull": "a clear change on screen at least every 3.3 s", "pixel-blank": "no empty frame", "pixel-loop": "a Short's last frame matches its first", "pixel-contrast": "words and captions stand out from what is really behind them" };

@@ -5,14 +5,14 @@
 import { createHash } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { KIT, PAGES, REPO, openKit } from "./lib/browser.mjs";
 import { contrast } from "./lib/checks.mjs";
-import { filmProblems, measure } from "./lib/film.mjs";
+import { filmProblems, measure, paletteOf, paletteProblems } from "./lib/film.mjs";
 import { ENCODE, brief, checkVideo, join, joinList, run, sha256, startEncoder } from "./lib/media.mjs";
 import { habit, placeShares } from "./lib/plan.mjs";
 import { framesChecked, unlisted } from "./lib/onscreen.mjs";
-import { PopScan, makeGrid, wholeVideo, wordProblems, wordTrouble, worstContrast } from "./lib/pixels.mjs";
+import { PopScan, flatProblems, makeGrid, wholeVideo, wordProblems, wordTrouble, worstContrast } from "./lib/pixels.mjs";
 import { say, validate } from "./validate.mjs";
 
-const SHARED = 4, TRIES = 3, STALL_MS = 120_000;            // a frame gets one try and at most two more
+const SHARED = 4, TRIES = 3, STALL_MS = 120_000;   // the flat-look check reads every 12th settled frame: a scene change magnifies a place for a moment            // a frame gets one try and at most two more
 const args = process.argv.slice(2), opt = { workers: 4, batch: 240 }, files = [];
 const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json --recent recent.json [--workers 4] [--batch 240]"); process.exit(2); };
 for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch", "recent"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
@@ -73,12 +73,12 @@ try {
     }));
   }
   async function pack({ b, from, to, draw: start }) {                                  // check, encode, check the segment, then delete this batch's own frames
-    const scan = new PopScan(grid, i => info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 - 0.02)), hashes = [], tmp = seg(b, "part.mp4"); encoder = startEncoder(tmp, plan.W, plan.H); let bytes = 0, head = null;
+    const scan = new PopScan(grid, i => info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 - 0.02)), flat = [], hashes = [], tmp = seg(b, "part.mp4"); encoder = startEncoder(tmp, plan.W, plan.H); let bytes = 0, head = null;
     for (let i = start; i < to; i++) {
       const buf = await fs.promises.readFile(frameFile(b, i)); if (buf.length !== size) throw new Error("a saved frame is the wrong size"); bytes += buf.length;
-      hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
+      hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i >= from && i % 12 === 0 && !info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 + 0.05)) for (const q of flatProblems(buf, plan.W, plan.H)) flat.push({ ...q, first: i, frames: 1 }); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
     }
-    await encoder.end(); encoder = null; if (scan.problems.length) throw Object.assign(new Error("a pop"), { list: scan.problems.map(say) });
+    await encoder.end(); encoder = null; if (scan.problems.length) throw Object.assign(new Error("a pop"), { list: scan.problems.map(say) }); if (flat.length) throw Object.assign(new Error("not flat"), { list: flat.map(say) });
     const bad = await checkVideo(tmp, { W: plan.W, H: plan.H, N: to - from, segment: true }); lastFrame = Date.now();
     const back = await run("ffmpeg", ["-v", "error", "-i", tmp, "-frames:v", "1", "-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgba", "-f", "rawvideo", "-"], { raw: true });   // the colours must survive
     let d = 0, n = 0; for (let p = 0; p < size; p += 4 * 97, n++) d += Math.abs(back[p] - head[p]) + Math.abs(back[p + 1] - head[p + 1]) + Math.abs(back[p + 2] - head[p + 2]); if (!(d / (3 * n) < 2.5)) bad.push("its colours changed");
@@ -108,6 +108,8 @@ try {
   report.words = { busiest: +words.busy.toFixed(1), dimmestLimit: +words.limit.toFixed(0) };
   const counted = framesChecked(plan.N, { "drawing checks": drawing, "pixel checks": thumbs.length, "word checks": metas.reduce((s, m) => s + m.audited, 0) }); report.checked_frames = counted.checked; bad.push(...counted.problems);
   const film = measure(looks, grid); report.film = film; bad.push(...filmProblems(film).map(say));
+  const placeAt = f => { const t = f / 60; if (info.joins.some(j => t >= j.t0 - 0.05 && t <= j.t1 + 0.05)) return null; return info.visits.filter(v => v.t0 <= t + 1e-6).at(-1)?.name ?? null; };
+  const palette = paletteOf(looks, grid, placeAt); report.palette = palette; bad.push(...paletteProblems(palette).map(say));
   const whole = wholeVideo(thumbs, grid, { loop: plan.loop }); bad.push(...whole.problems.map(say)); if (bad.length) fail("the checks after rendering", bad);
 
   fs.writeFileSync(path.join(work, "list.txt"), joinList(batches.map(x => ({ file: path.basename(seg(x.b, "mp4")), frames: x.to - x.from }))));

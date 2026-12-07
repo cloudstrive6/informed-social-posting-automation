@@ -15,7 +15,7 @@ export const lineFor = (...names) => names.map(n => LINES.find(l => l.shots[0][1
 const look = (text, world, more = {}) => P(text, "look", { world, ...more });
 /** short, ordinary lines. Short test clips use some of these, because the music needs about 21 s */
 export const FILL = [
-  look("A short walk is a good time to think about what you want to ask.", "space", { text: "a good time to think" }),
+  look("A short walk is a good time to think about what you want to ask.", "space", { subject: "shoe", text: "a good time to think" }),
   P("This reading guide says to take each page slowly, and then to keep it somewhere safe.", "source", { world: "desk", object: "study", source: "This reading guide", text: "take each page slowly" }),
   look("Every part of you is made of living cells, in many shapes.", "drifting-cells"),
   look("A quiet evening is a good time to read your notes again.", "bedroom"),
@@ -66,7 +66,7 @@ const fore = (world, more = {}) => ["", "look", { world, foreshadow: true, ...mo
 export const FAST = [
   { text: "Why does a big meal feel so heavy in your stomach?", shots: [["", "open", { world: "organ-space", subject: "stomach", title: "So heavy in your stomach?", camera: "fast-push" }], ["feel", ...fore("space").slice(1)], ["your", ...fore("calendar-pages").slice(1)]] },
   P("After a large meal, the stomach empties more slowly than after a small one.", "wave", { world: "inside-stomach", text: "After a large meal", word: "slowly" }),
-  P("A short walk after you eat can help you feel more comfortable.", "look", { world: "space", text: "feel more comfortable", camera: "dolly-in" }),
+  P("A short walk after you eat can help you feel more comfortable.", "look", { world: "space", subject: "shoe", text: "feel more comfortable", camera: "dolly-in" }),
   P("A small plate and a glass of water can make the next meal easier.", "items", { world: "kitchen", items: [{ object: "meal", label: "A small plate" }, { object: "water", label: "a glass of water" }] }),
   P("It can take a few weeks before a new habit feels easy.", "look", { world: "calendar-pages", camera: "truck" }),
   P("Not personal advice, so ask your prescriber.", "advice", { world: "consult", subject: "talk", text: "Not personal advice, so ask your prescriber." }, { care: "advice" }),

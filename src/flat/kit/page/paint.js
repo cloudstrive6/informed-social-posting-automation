@@ -83,7 +83,7 @@ P.still = (hw, hh, paint, o = {}) => {
 P.put = b => { const c = K.ctx; if (c.dry) return; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "low"; c.drawImage(b.c, -b.hw, -b.hh, 2 * b.hw, 2 * b.hh); };
 /** small pictures used many times (blood cells, leaves), painted once per key */
 const SPR = new Map();
-P.sprite = (key, hw, hh, paint, o = {}) => { if (K.ctx.dry) return null; key = `${K.LOCK.on ? Math.round(K.LOCK.dim * 40) : "raw"}|${key}`; let s = SPR.get(key); if (!s) { if (SPR.size > 160) SPR.clear(); s = P.still(hw, hh, paint, { grain: 0, ...o }); SPR.set(key, s); } return s; };
+P.sprite = (key, hw, hh, paint, o = {}) => { if (K.ctx.dry) return null; key = `${K.LOCK.on ? K.LOCK.dim : "raw"}|${key}`; let s = SPR.get(key); if (!s) { if (SPR.size > 160) SPR.clear(); s = P.still(hw, hh, paint, { grain: 0, ...o }); SPR.set(key, s); } return s; };
 P.stamp = (s, x, y, k, rot = 0, a = 1) => { const c = K.ctx; if (!s || c.dry || a <= 0.004) return; c.save(); c.globalAlpha *= a; c.translate(x, y); if (rot) c.rotate(rot); c.scale(k, k); P.put(s); c.restore(); };
 
 /* ---------- the channel palette. Every colour that a place, a scene change or an object paints is locked to it while K.LOCK.on is set:
@@ -112,13 +112,13 @@ K.family = rgb => {
   if (h < 160) return "green"; if (h < 196) return "teal"; if (h < 252) return "blue"; if (h < 300) return v.violet; return v.pink;
 };
 const CACHE = new Map(), OWN = new Set(Object.values(PAL));
-/** the palette colour for any CSS colour, at the current dim */
+/** the palette colour for any CSS colour, at the current dim. Cached by the exact dim, so nothing depends on what was drawn before */
 K.lock = (s, dim = LOCK.dim) => {
-  const key = `${LOCK.variant}|${Math.round(dim * 40)}|${s}`; let out = CACHE.get(key); if (out) return out;
+  const key = `${LOCK.variant}|${dim}|${s}`; let out = CACHE.get(key); if (out) return out;
   const q = parse(String(s)); if (!q) return s;
   if (dim >= 0.95 && OWN.has(String(s).toLowerCase().slice(0, 7))) return s;   // the palette's own colours stay exactly as they are
   const near = (list, want) => list.reduce((b, x) => (Math.abs(x.L - want) < Math.abs(b.L - want) ? x : b), list[0]), fam = dim < 0.5 ? "cool" : K.family(q.rgb), want = Math.min(93, lstar(q.rgb) * dim);
-  let c = near(STEPS[fam], want).c; if (fam !== "cool" && dim < 0.72) c = P.mix(c, near(STEPS.cool, want).c, 0.5);   // the middle distance keeps only half its hue, so the subject's own colour leads
+  let c = near(STEPS[fam], want).c; if (fam !== "cool" && dim < 0.95) c = P.mix(c, near(STEPS.cool, want).c, dim < 0.72 ? 0.5 : 0.32);   // the place keeps only part of its hue, so the ink-teal leads and the subject's own colour stands out
   out = q.a >= 0.999 ? c : P.rgba(c, +q.a.toFixed(3)); if (CACHE.size > 20000) CACHE.clear(); CACHE.set(key, out); return out;
 };
 /** run fn with the palette lock on (at a dim) or off, and put it back afterwards */

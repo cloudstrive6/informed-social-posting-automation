@@ -25,6 +25,12 @@ const moved = (a, b, use) => part(use, k => apart(a, b, k) > 14);
 /** the frame's main colour family, 0 to 11 round the colour wheel */
 function family(a, use) { let x = 0, y = 0; for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; x += r - (g + b) / 2; y += (g - b) * 0.866; } return Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * 12); }
 
+/** how many colour families the video's vivid patches use (each at least 2% of them). One palette still has its accents: coral, green and blue on the ink-teal */
+function accents(pick, use) {
+  const count = new Map(); let vivid = 0;
+  for (const a of pick) for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue; vivid++; const f = Math.floor(((Math.atan2((g - b) * 0.866, r - (g + b) / 2) / (2 * Math.PI) + 1) % 1) * 12); count.set(f, (count.get(f) || 0) + 1); }
+  return [...count.values()].filter(n => n >= 0.02 * vivid).length;
+}
 /** looks: one Uint8Array for each 0.25 s, in order */
 export function measure(looks, g) {
   const use = areas(g), N = looks.length, fill = looks.map(a => part(use, k => a[k * 4 + 3] >= 16)), move = [], change = [], pick = [], round = v => +v.toFixed(3);   // detail of 4 or more
@@ -38,8 +44,22 @@ export function measure(looks, g) {
   const second = []; for (let i = 0; i + PER <= move.length; i += PER) second.push(Math.max(...move.slice(i, i + PER)));
   return {
     seconds: round(N / PER), fillLowest: round(at(fill, 0.02)), fillMedian: round(at(fill, 0.5)), moveMedian: round(at(move, 0.5)), stillSeconds: round(part(second, v => v < 0.06)),
-    changeMedian: round(at(change, 0.5)), fixed: round(fixed / use.length), fresh: round(at(fresh, 0.5)), colours: new Set(pick.map(a => family(a, use))).size,
+    changeMedian: round(at(change, 0.5)), fixed: round(fixed / use.length), fresh: round(at(fresh, 0.5)), colours: accents(pick, use),
   };
+}
+
+/** One palette for the whole video: each place's colour family, from the looks taken while it is settled (none during a scene change).
+ * looks: one per EVERY frames, in order. placeAt(frame): the place's name, or null during a change. Returns {main, places: {name: family}} */
+export function paletteOf(looks, g, placeAt) {
+  const use = areas(g), by = new Map(), mode = list => { const c = new Map(); for (const v of list) c.set(v, (c.get(v) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0]; };
+  looks.forEach((a, k) => { const p = placeAt(k * EVERY); if (p) { if (!by.has(p)) by.set(p, []); by.get(p).push(family(a, use)); } });
+  const places = Object.fromEntries([...by].map(([p, f]) => [p, mode(f)])), all = []; for (const [p, f] of by) for (let i = 0; i < f.length; i++) all.push(places[p]);
+  return { main: mode(all) ?? null, places };
+}
+/** a place whose family is more than two steps (60 degrees) round the colour wheel from the video's main family is a change of palette */
+export function paletteProblems(p) {
+  const far = (a, b) => Math.min(Math.abs(a - b), 12 - Math.abs(a - b));
+  return Object.entries(p.places).filter(([, f]) => far(f, p.main) > 2).map(([name, f]) => ({ id: "film-palette", msg: `'${name}' is in another colour family (${f}) from the rest of the video (${p.main}), so the palette changes within the video`, first: 0, frames: 1 }));
 }
 
 /** [limit, whether the value must be at least it, what it means, shortest video in seconds].
@@ -53,7 +73,7 @@ export const FILM_LIMITS = {
   "film-move": ["moveMedian", 0.11, true, "too little of the picture moves", 10],
   "film-change": ["changeMedian", 0.6, true, "the picture changes too little every 2.5 s", 10],
   "film-fresh": ["fresh", 45, true, "the same compositions keep coming back", 30],
-  "film-colours": ["colours", 3, true, "the whole video is one colour", 30],
+  "film-colours": ["colours", 3, true, "the whole video is one colour, with no accents", 30],
 };
 /** problems: the limits this video misses. m: the result of measure() */
 export function filmProblems(m) {

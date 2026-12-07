@@ -29,7 +29,8 @@
     "Re-hook: you may set 'rehook' to the scene, between a quarter and four fifths of the way through, that starts a new question. Its first shot must start on its first word, in a different world from the shot before, with the other framing (wide after close, or close after wide).",
     "Reward last: the last shot starts on the last line's first word, and holds one large, clear subject for the whole line. A short last line after the advice may stay on the advice shot. A Short's last frame leads back into its first.",
     "Look: one look card for the whole video. Each world keeps the same colours every time it comes back, and the type and captions never change. Rotate worlds and the backdrop from video to video, so none becomes a fixed one.",
-    "The kit chooses the composition, colours, camera moves and scene changes. It also adds the captions, logo, limits and the Short's loop. Don't plan them."
+    "The kit chooses the composition, colours, camera moves and scene changes. It also adds the captions, logo, limits and the Short's loop. Don't plan them.",
+    "Pictures act out the words: when a scene says a word from 'actionWords', one of its shots must use a part or subject whose 'acts' list has that word (a shoe walks; the stomach's waves empty it). A part with an 'acts' list is only used when its scene says one of those words."
   ],
   "fixedLabels": [
     "The claim",
@@ -88,7 +89,8 @@
     "list": "from 'min' to 'max' items, in spoken order. 'item' explains each one",
     "object": "a group of props with these names",
     "camera": "one of this part's 'values', from 'cameras'. 'cameraGuide' explains each one. Optional: the kit chooses one if it's left out",
-    "flag": "true, or leave it out"
+    "flag": "true, or leave it out",
+    "acts": "the words a part or subject acts out on screen. See 'actionWords'"
   },
   "cameras": [
     "dolly-in",
@@ -135,7 +137,7 @@
         {"id": "b", "scene": "s2", "at": 0, "part": "look", "props": {"world": "calendar-pages"}},
         {"id": "c", "scene": "s2", "at": 6, "part": "notes", "props": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"], "camera": "dolly-in"}},
         {"id": "d", "scene": "s3", "at": 0, "part": "look", "props": {"world": "path", "camera": "truck"}},
-        {"id": "e", "scene": "s3", "at": 5, "part": "look", "props": {"world": "space", "text": "A quiet walk is a good time", "highlight": "good time"}},
+        {"id": "e", "scene": "s3", "at": 5, "part": "look", "props": {"world": "space", "subject": "shoe", "text": "A quiet walk is a good time", "highlight": "good time"}},
         {"id": "f", "scene": "s3", "at": 14, "part": "look", "props": {"world": "bedroom"}},
         {"id": "g", "scene": "s4", "at": 0, "part": "source", "props": {"world": "desk", "object": "label", "source": "a list of your medicines"}},
         {"id": "h", "scene": "s4", "at": 8, "part": "look", "props": {"world": "landmark", "text": "A plain list helps everyone", "highlight": "helps everyone"}},
@@ -432,7 +434,7 @@
     },
     "cuff": {"group": "object", "shows": "a home blood pressure cuff with a blank display", "needs": ["pressure", "cuff"]},
     "dumbbell": {"group": "object", "shows": "a dumbbell", "needs": ["strength", "training", "exercise", "muscle", "resistance", "lift"]},
-    "shoe": {"group": "object", "shows": "a walking shoe", "needs": ["walk", "walking", "activity", "active", "exercise", "move", "moving", "stairs"]},
+    "shoe": {"group": "object", "shows": "a walking shoe", "needs": ["walk", "walking", "activity", "active", "exercise", "move", "moving", "stairs"], "acts": ["walk", "walks", "walking", "walked"]},
     "phone": {"group": "call", "shows": "a phone ready to call. Only 'urgent-help' uses it", "needs": []},
     "label": {"group": "object", "shows": "a printed medicine leaflet or label", "needs": []},
     "study": {"group": "object", "shows": "a study paper under a magnifying glass", "needs": []},
@@ -522,7 +524,8 @@
       "props": {"world": {"type": "world", "values": ["inside-stomach"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "word": {"type": "text", "max": 30, "must": "slows?|slowed|slower|slowly|slowing", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [2, 6.5],
       "foreshadow": false,
-      "example": {"scene": "After a large meal, the stomach empties more slowly than after a small one.", "props": {"world": "inside-stomach", "text": "After a large meal", "word": "slowly"}}
+      "example": {"scene": "After a large meal, the stomach empties more slowly than after a small one.", "props": {"world": "inside-stomach", "text": "After a large meal", "word": "slowly"}},
+      "acts": ["slow", "slows", "slowed", "slower", "slowly", "slowing", "empties", "emptying"]
     },
     "signal": {
       "use": "A hormone or medicine that the script says binds to, attaches to, activates or acts on a named receptor.",
@@ -722,7 +725,8 @@
       "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "carry|carries|carried|carrying", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
-      "example": {"scene": "Blood carries the carbon to your lungs.", "props": {"world": "space", "word": "carries"}}
+      "example": {"scene": "Blood carries the carbon to your lungs.", "props": {"world": "space", "word": "carries"}},
+      "acts": ["carry", "carries", "carried", "carrying"]
     },
     "breathe-out": {
       "use": "Breathing out: a still pair of lungs, and one carbon dioxide at a time rises up the windpipe and leaves at the top, calmly, from 'word', the script's word for breathing out. It's marked 'Carbon dioxide is invisible'.",
@@ -734,7 +738,9 @@
       "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "breathe|breath|breathed|exhale|exhaled", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
-      "example": {"scene": "You breathe out the carbon dioxide from your lungs.", "props": {"world": "space", "word": "breathe"}}
+      "example": {"scene": "You breathe out the carbon dioxide from your lungs.", "props": {"world": "space", "word": "breathe"}},
+      "acts": ["breathe", "breathes", "breathed", "breathing", "breath", "exhale", "exhaled"]
     }
-  }
+  },
+  "actionWords": ["walk", "walks", "walking", "walked", "empties", "emptying"]
 }
