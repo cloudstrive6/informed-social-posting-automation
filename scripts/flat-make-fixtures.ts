@@ -119,14 +119,14 @@ export const postText = (kind: "short" | "long") => {
  * every part a `camera` prop, a `world` prop and a true or false `foreshadow`. "slow-zoom" is listed so the ban is tested
  * even when the kit offers it.
  */
-const camera = { type: "camera" }, worldProp = { type: "world", values: ["soft-cells", "park", "planets"] };
+const camera = { type: "camera" }, worldProp = { type: "world", values: ["soft-cells", "park", "planets"] }, foreshadow = { type: "flag", optional: true };
 export const catalogue = {
   features: ["camera", "foreshadow", "world"],
   cameras: ["whip-pan", "tilt-up", "orbit", "slow-zoom"],
   parts: {
-    "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", foreshadow: true, props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] }, world: worldProp, camera } },
-    lungs: { formats: ["9:16", "16:9"], foreshadow: false, props: { label: { type: "text" }, world: worldProp, camera } }, "wide-only": { formats: ["16:9"], foreshadow: false, props: { world: worldProp, camera } },
-    molecule: { formats: ["9:16", "16:9"], foreshadow: true, props: { world: worldProp, camera } },
+    "fat-cell": { formats: ["9:16", "16:9"], never: "for comparisons", foreshadow: true, props: { label: { type: "text" }, size: { type: "enum", values: ["whole", "close"] }, world: worldProp, camera, foreshadow } },
+    lungs: { formats: ["9:16", "16:9"], foreshadow: false, props: { label: { type: "text" }, world: worldProp, camera, foreshadow } }, "wide-only": { formats: ["16:9"], foreshadow: false, props: { world: worldProp, camera, foreshadow } },
+    molecule: { formats: ["9:16", "16:9"], foreshadow: true, props: { world: worldProp, camera, foreshadow } },
   },
   // made-up list names, because the code mustn't depend on the kit's
   worlds: { "soft-cells": { for: "anything" }, park: { for: "anything" }, planets: { for: "anything" } }, fixedLabels: ["Not to scale"],

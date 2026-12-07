@@ -577,12 +577,48 @@ await caught("edit", "a re-hook shot in a world its part doesn't allow", shots0,
 await caught("edit", "a re-hook in the same part, new world", shots0, editShort, s => { shotAt(s, "s4").part = before(s, "s4").part; }, /re-hook must change to a different part/);
 await caught("edit", "a re-hook with no shot of its own", shots0, editShort, s => drop(s, "s4"), /s4: the re-hook needs its own new shot/);
 await caught("edit", "a long video's re-hook shot in the same world", longShots, editLong, s => { shotAt(s, "s4").props.world = before(s, "s4").props.world; }, /re-hook must move to a different world/);
-await caught("edit", "four foreshadow shots", shots0, editShort, s => {
-  s.shots.splice(1, 0, { id: "f1", scene: "s1", at: 2, part: "fat-cell", props: { world: "park", camera: "orbit" } });
-  s.shots.splice(3, 0, { id: "f2", scene: "s1", at: 7, part: "fat-cell", props: { world: "park", camera: "whip-pan" } });
-}, /the first scene has 4 foreshadow shots, and the most is 3/);
-await caught("edit", "a foreshadow part the catalogue doesn't allow", shots0, editShort, s => { shotAt(s, "s1", 5).part = "lungs"; }, /doesn't allow lungs to foreshadow/);
-await caught("edit", "a foreshadow part no later shot uses", shots0, editShort, s => { shotAt(s, "s1", 5).part = "molecule"; }, /must show a part that a later shot uses/);
+// foreshadow shots are the ones marked "foreshadow": true, as the kit reads them (coordinator, 2026-12-08)
+/** mark scene 1's shot at word `at` as a foreshadow of the scene-3 picture (fat-cell in soft-cells... or whatever s3 shows) */
+const foreshadowAt = (s: any, at: number, part?: string) => {
+  const x = shotAt(s, "s1", at), later = s.shots.find((y: any) => y.scene !== "s1" && y.part === (part ?? x.part));
+  Object.assign(x, { part: part ?? x.part, props: { world: later?.props.world ?? "park", camera: x.props.camera, foreshadow: true } });
+  return x;
+};
+const fore = (): any => { const s = shots0(); foreshadowAt(s, 5); return s; };
+await test("edit: a marked foreshadow shot passes, and an unmarked extra shot in scene 1 is a normal shot", () => {
+  assert.deepEqual(cut(fore()), { problems: [], skipped: [] });
+  const s = shots0(); shotAt(s, "s1", 5).part = "lungs";
+  assert.deepEqual(cut(s).problems, [], "an unmarked lungs shot in scene 1 is a normal shot, though lungs can't foreshadow");
+});
+await caught("edit", "four foreshadow shots", fore, editShort, s => {
+  s.shots.splice(1, 0, { id: "f1", scene: "s1", at: 2, part: "fat-cell", props: { world: shotAt(s, "s1", 5).props.world, camera: "orbit", foreshadow: true } });
+  s.shots.splice(3, 0, { id: "f2", scene: "s1", at: 7, part: "fat-cell", props: { world: shotAt(s, "s1", 5).props.world, camera: "whip-pan", foreshadow: true } });
+  foreshadowAt(s, 10);
+}, /there are 4 foreshadow shots, and the most is 3/);
+await caught("edit", "a marked foreshadow with a part the catalogue doesn't allow", fore, editShort, s => { foreshadowAt(s, 5, "lungs"); }, /doesn't allow lungs to foreshadow/);
+await caught("edit", "a marked foreshadow no later scene shows again", fore, editShort, s => { const x = shotAt(s, "s1", 5); x.part = "molecule"; }, /must come back in a later scene/);
+await caught("edit", "a marked foreshadow in another world from the later shot", fore, editShort, s => { const x = shotAt(s, "s1", 5); x.props.world = ["soft-cells", "park", "planets"].find(w => !s.shots.some((y: any) => y.scene !== "s1" && y.part === x.part && y.props.world === w)); }, /must come back in a later scene/);
+await caught("edit", "a marked foreshadow with words", fore, editShort, s => { shotAt(s, "s1", 5).props.label = "Burned fat"; }, /shows only its world and subject, with no words/);
+await caught("edit", "a marked opening shot", fore, editShort, s => { s.shots[0].props.foreshadow = true; }, /goes inside the first scene, after its first shot/);
+await caught("edit", "a marked shot outside scene 1", fore, editShort, s => { shotAt(s, "s2").props.foreshadow = true; }, /goes inside the first scene, after its first shot/);
+await caught("edit", "a foreshadow mark that isn't true or false", fore, editShort, s => { shotAt(s, "s1", 10).props.foreshadow = "yes"; }, /"foreshadow" must be true or false/);
+await test("edit: the real kit reads foreshadow marks the same way", async () => {
+  if (!realKit) { console.log("note: the real kit isn't here yet, so its foreshadow check wasn't run"); return; }
+  const { buildPlan } = await import(pathToFileURL(realKit).href);
+  const d = draft(), t = timingFor(d);
+  // look and travel are foreshadow parts in the real catalogue, open isn't. The marked shots last 0.84 s, inside 0.6 to 1.2 s.
+  const plan = (marks: number[], part = "look") => ({
+    format: "9:16", backdrop: "mixed-cells", peak: { scene: "s4", at: 1 },
+    shots: d.scenes.flatMap((c, i) => i === 0
+      ? [0, 2, 5, 8, 10].map((at, k) => ({ id: `o${k}`, scene: c.id, at, part: marks.includes(at) ? part : "look", props: marks.includes(at) ? { world: "park", foreshadow: true } : { world: k % 2 ? "lab" : "desk" } }))
+      : [{ id: `a${i}`, scene: c.id, at: 0, part: "look", props: { world: i === 1 ? "park" : "lab" } }]),
+  });
+  const foreshadowProblems = (marks: number[], part?: string) => (buildPlan(words.scriptFile("S1-where-fat-goes", "short", d), t, plan(marks, part)).problems as string[]).filter(x => /foreshadow/.test(x));
+  assert.deepEqual(foreshadowProblems([5]), [], "a marked foreshadow passes");
+  assert.deepEqual(foreshadowProblems([]), [], "unmarked extra scene 1 shots are normal shots");
+  assert.ok(foreshadowProblems([2, 5, 8, 10]).some(x => /more than 3 foreshadow shots/.test(x)), "a 4th marked one is refused");
+  assert.ok(foreshadowProblems([5], "open").some(x => /can't foreshadow/.test(x)), "a marked one with a part that can't foreshadow is refused");
+});
 
 // S1: the camera, foreshadow and world checks are turned on by the catalogue's declared features, never guessed
 const SKIPS = [

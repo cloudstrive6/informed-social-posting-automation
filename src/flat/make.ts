@@ -256,14 +256,19 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
     if (i > 0 && typeof move === "string" && move === s.shots[i - 1].props?.camera) out.push(`shot ${x.id} repeats the camera move of the shot before`);
   });
 
-  // up to 3 quick foreshadow shots after the opening shot in s1, each showing a part a later shot uses
-  const first = d.scenes[0]?.id, early = s.shots.filter(x => x.scene === first).slice(1);
-  if (early.length > L.foreshadowShots) out.push(`the first scene has ${early.length} foreshadow shots, and the most is ${L.foreshadowShots}`);
-  if (!has.on.has("foreshadow")) skipped.push("the catalogue doesn't declare the foreshadow feature yet, so the foreshadow parts weren't checked");
-  else for (const x of early) {
-    if (has.foreshadow[x.part] !== true) out.push(`shot ${x.id}: the catalogue doesn't allow ${x.part} to foreshadow`);
-    else if (!s.shots.some(y => y.scene !== first && y.part === x.part)) out.push(`shot ${x.id}: a foreshadow shot must show a part that a later shot uses`);
+  // foreshadow shots are the ones the planner marks with "foreshadow": true, as the kit reads them (coordinator, 2026-12-08).
+  // At most 3, inside scene 1 after its opening shot, showing only a world and subject that a later scene shows again.
+  // Other shots after the opener in scene 1 are normal shots.
+  const first = d.scenes[0]?.id, marked = s.shots.filter(x => x.props?.foreshadow === true);
+  for (const x of s.shots) if (x.props?.foreshadow !== undefined && typeof x.props.foreshadow !== "boolean") out.push(`shot ${x.id}: "foreshadow" must be true or false`);
+  if (marked.length > L.foreshadowShots) out.push(`there are ${marked.length} foreshadow shots, and the most is ${L.foreshadowShots}`);
+  for (const x of marked) {
+    if (x.scene !== first || x === s.shots[0]) out.push(`shot ${x.id}: a foreshadow shot goes inside the first scene, after its first shot`);
+    if (Object.keys(x.props).some(k => !["world", "subject", "camera", "foreshadow"].includes(k))) out.push(`shot ${x.id}: a foreshadow shot shows only its world and subject, with no words`);
+    if (!s.shots.some(y => y.scene !== first && y.part === x.part && y.props?.world === x.props.world && (x.props.subject === undefined || y.props?.subject === x.props.subject))) out.push(`shot ${x.id}: a foreshadow shot's part, world and subject must come back in a later scene`);
   }
+  if (!has.on.has("foreshadow")) skipped.push("the catalogue doesn't declare the foreshadow feature yet, so the foreshadow parts weren't checked");
+  else for (const x of marked) if (has.foreshadow[x.part] !== true) out.push(`shot ${x.id}: the catalogue doesn't allow ${x.part} to foreshadow`);
 
   // the re-hook is the biggest change: a new part in a new world
   for (const id of [d.rehook_scene, ...d.rehooks].filter(Boolean)) {
