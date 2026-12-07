@@ -10,18 +10,18 @@ YYYY-MM-DD, or else from the name of the folder above script.json's folder (out/
 the mixer stops. Each scene needs a "care" value: none, warning, advice, urgent or breathing. The code never works this
 out from the words, so a missing value stops the video. hits.json needs exactly one "peak".
 
-The peak check (--peak-check) runs only the music level maths for the peak, in about half a second a mood, with no effects
-and no files written except the optional report. The producer runs it after the voice and before the shot plan is final,
+The peak check (--peak-check) runs only the music level maths for the peak and places the peak's own effect, in a few
+seconds a mood, with no files written except the optional report. The producer runs it after the voice and before the shot plan is final,
 and doesn't render a peak that gets a non-zero exit: it moves the peak to another word. It uses the mixer's own code, so a
 peak that passes here passes the mix's level checks. script.json is found next to timing.json if --script isn't given, and
 gives the kind. Without --mood, the peak must work under every mood; with it, the answer is exact for that mood. It
-doesn't place effects: the peak's own effect is placed in the mix, where it may move into a nearby gap in the voice.
+also places the peak's own effect (and any other hits given) to check it fits; the other effects are only placed in the mix.
 Its exit codes (any non-zero one means: don't render this peak):
   0  the peak works here
   2  an input is missing, damaged or breaks the contract (argparse's own errors use 2 as well)
   3  the peak's place breaks a rule: too near the start or end, less than 2 s before a care scene, or not exactly one peak
   4  the music can't lift on this word without breaking a level rule (too weak on a phone, or a level check near the peak
-     fails): try another word
+     fails), or the peak's own effect can't be placed without covering a word: try another word
   5  a music level check fails away from the peak, so moving the peak won't help
 The mix itself exits 0 when every check passes and 1 otherwise.
 
@@ -47,7 +47,8 @@ import soundfile as sf
 from scipy import signal
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter, minimum_filter1d, uniform_filter1d
 
-import flat_mix_measure as me
+sys.path.insert(0, str(Path(__file__).resolve().parent))         # so it also runs with python -I, which leaves this folder out
+import flat_mix_measure as me  # noqa: E402
 
 SR = me.SR
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "flat"
@@ -70,7 +71,7 @@ PEAK_RISE_AIM, PEAK_MOST_LIFT, BEFORE_PEAK_MAX_CUT, BEFORE_PEAK_MOST, PEAK_STEP 
 EFFECT_UNDER = {"peak": 12.5, "hook": 13.5, "reveal": 14.0, "change": 14.5, "move": 15.0, "label": 15.0}  # at weight 1, under the loud voice
 EFFECT_MARGIN, MAX_SOFTEN, TOO_SOON, SOON = 0.7, 6.0, 0.30, 0.70
 EARLY, EARLY_GAP = 0.35, 0.08     # the peak's and hook's effects may move up to 0.35 s early, into a word gap of 80 ms or more
-LATE = 0.25                       # or, if their word time falls in a gap, onto the word as it's heard, up to 0.25 s later
+LATE = 0.35                       # or onto the loud part of their word (word times can be 0.3 s early), up to 0.35 s later
 LUFS, CEILING = -14.0, -1.6
 
 LIMITS = {"gap": (17.0, 23.0), "second_gap": 17.0, "five_second_gap": (17.0, 23.0), "effect_gap": 10.0, "lufs": 0.5, "true_peak": -1.5,
@@ -666,10 +667,18 @@ def voice_gaps(voice):
     return [(a / 100, b / 100) for a, b in me.runs(quiet) if b - a >= round(EARLY_GAP * 100)]
 
 
-def late_onsets(t, gaps):
-    """If the word time t falls in a gap in the voice (word times can be up to 0.2 s early), the moments just after the gap
-    ends, when the word is heard, if that's within LATE. In seconds."""
-    return [round(g1 + d, 3) for g0, g1 in gaps if g0 <= t + 0.01 and t < g1 <= t + LATE for d in (0.03, 0.06)]
+def voice_onsets(voice):
+    """Where the voice's loud part of a word begins (the vowel, not a soft consonant or breath before it): 10 ms blocks
+    within 15 dB of its loud level, for 30 ms or more. In seconds."""
+    level = me.db(me.blocks(voice, me.PHONE))
+    strong = level > np.percentile(level, 95) - 15
+    return [a / 100 for a, b in me.runs(strong) if b - a >= 3]
+
+
+def late_onsets(t, onsets):
+    """If the word's loud part begins after its word time t (word times can be 0.2 s early, and a soft consonant or breath
+    can come first), the moments just after it begins, if that's within LATE. Nearest first, in seconds."""
+    return [round(o + d, 3) for o in onsets if t < o <= t + LATE for d in (0.01, 0.04)][:4]
 
 
 def early_onsets(t, gaps):
@@ -692,7 +701,7 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
     the word as it's heard, to stay clear of the voice. Each move costs a little, so on time wins a tie."""
     out, log, kept = np.zeros((n, 2), np.float32), [], []
     sounds, rng, last, mask = lib.data["effects"], np.random.default_rng(seed ^ 1), {}, word_mask(words)
-    gaps = voice_gaps(voice)
+    gaps, onsets = voice_gaps(voice), voice_onsets(voice)
     for h in sorted(hits, key=lambda h: (KINDS.index(h["kind"]), -h["weight"], h["t"])):
         entry = dict(h, played=False, why="")
         log.append(entry)
@@ -722,7 +731,7 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
         if i and h["t"] - kept[i - 1]["t"] < SOON:
             level -= 3
             h["why"] = "softened: soon after another effect"
-        starts = [h["t"]] + (early_onsets(h["t"], gaps) + late_onsets(h["t"], gaps) if h["kind"] in ("peak", "hook") else [])
+        starts = [h["t"]] + (early_onsets(h["t"], gaps) + late_onsets(h["t"], onsets) if h["kind"] in ("peak", "hook") else [])
         best = None
         for k, start in enumerate(starts):
             on = round(start * SR)
@@ -734,7 +743,8 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
             a, b = max(0, on - 14400), min(n, on + len(x) + 14400)
             before, side = out[a:b].copy(), me.voice_windows(np.repeat(voice[a:b, None], 2, 1), a, mask)
             moved = (h["t"] - start) / EARLY if start <= h["t"] else 1.5 * (start - h["t"]) / EARLY   # moving costs a little
-            for length in (1.0, 0.6, 0.35):                              # a shorter ring can clear a quiet syllable after the hit
+            # a shorter ring can clear a quiet syllable after the hit; the peak's and hook's may get shorter still
+            for length in (1.0, 0.6, 0.35) + ((0.2, 0.1) if h["kind"] in ("peak", "hook") else ()):
                 y, f = x[:int(len(x) * length)].copy(), SR // 10
                 if length < 1:
                     f = min(f, len(y))
@@ -765,7 +775,7 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
         if start < h["t"]:
             notes.append(f"moved {h['t'] - start:.2f} s early, into a word gap")
         elif start > h["t"]:
-            notes.append(f"moved {start - h['t']:.2f} s later, onto the word as it's heard")
+            notes.append(f"moved {start - h['t']:.2f} s later, onto the word's loud part")
         if soft or length < 1:
             notes.append(f"softened {soft:.1f} dB and cut to {length:.0%} of its length, to keep the words clear")
         if notes:
@@ -1003,6 +1013,11 @@ def check_peak(voice, scenes, words, hits, kind, mood, turn, seed, lib):
             where.setdefault(text, [[round(a, 2), round(b, 2)] for a, b in spans])
         away.append(found)
     # the peak must pass in both tries, because the mix may end on either. Away from the peak, the mix fails only if both do
+    # the peak's own effect must fit too. The mix's second try has quieter effects, which fit wherever louder ones do, so
+    # one placement covers both tries
+    if effect_problems(place_effects(lib, n, voice, hits, plan, words, seed, 0.0)[1])[0]:
+        near.append("the peak's effect can't be placed")
+        where["the peak's effect can't be placed"] = [[round(peak, 2), round(peak, 2)]]
     near, away = sorted(set(near)), sorted(set(away[0]) & set(away[1]) - set(near))
     code = 4 if near else 5 if away else 0
     return code, {"ok": code == 0, "peak": peak, "peak_end": round(plan["peak_end"], 3), "problems": near + away,

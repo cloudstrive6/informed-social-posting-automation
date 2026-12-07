@@ -769,6 +769,16 @@ class PeakCheck(Base):
         self.assertIn("peak too weak on a phone", report["near_peak"])
         self.assertIn("peak too weak on a phone", report["where"])
 
+    def test_a_peak_effect_that_cannot_fit_exits_4(self):
+        old = dict(fm.EFFECT_UNDER)
+        fm.EFFECT_UNDER["peak"] = -30.0
+        try:
+            code, report = run(self.f, check=True)
+        finally:
+            fm.EFFECT_UNDER.update(old)
+        self.assertEqual(code, 4)
+        self.assertIn("the peak's effect can't be placed", report["near_peak"])
+
     def test_a_problem_away_from_the_peak_exits_5(self):
         """Very quiet words late in the piece: no music level suits them, wherever the peak goes."""
         f = write_piece(self.root, seconds=50, quiet=((36.0, 39.0, 0.25),), care=(), pid="S3-test", peak=0.2)
@@ -883,16 +893,18 @@ class Hook(Base):
         self.assertTrue(starts and all(first[0] - fm.EARLY <= a < first[0] for a in starts), starts)
         self.assertEqual(starts, sorted(starts, reverse=True))           # nearest first
         early = round(first[0] - 0.15, 3)                                 # a word time that came out 0.15 s early
-        late = fm.late_onsets(early, gaps)
-        self.assertTrue(late and all(early < a <= early + fm.LATE + 0.06 for a in late), late)
-        self.assertEqual(fm.late_onsets(first[0] - 0.6, gaps), [])        # too far before the word: no move later
+        onsets = fm.voice_onsets(self.voice)
+        late = fm.late_onsets(early, onsets)
+        self.assertTrue(late and all(early < a <= early + fm.LATE + 0.04 for a in late), late)
+        self.assertEqual(fm.late_onsets(len(self.voice) / SR - 0.05, onsets), [])   # no word after it: no move later
+        self.assertTrue(all(first[0] - 0.6 < a <= first[0] - 0.6 + fm.LATE + 0.04 for a in fm.late_onsets(first[0] - 0.6, onsets)))
         _, log = self.place((early, "hook", 0.8))
         self.assertTrue(log[0]["played"], log)
-        self.assertTrue(early - fm.EARLY <= log[0]["at"] <= early + fm.LATE + 0.06, log)
+        self.assertTrue(early - fm.EARLY <= log[0]["at"] <= early + fm.LATE + 0.04, log)
         mid = next(w for v, w in zip(self.words[5:], self.words[6:]) if w[0] - v[1] < 0.05)     # no pause before it
-        self.assertEqual(fm.early_onsets(mid[0], gaps) + fm.late_onsets(mid[0], gaps), [])
+        self.assertEqual(fm.early_onsets(mid[0], gaps), [])
         old = dict(fm.EFFECT_UNDER)
-        fm.EFFECT_UNDER["hook"] = -6.0                                    # far too loud for anywhere near a word
+        fm.EFFECT_UNDER["hook"] = -20.0                                   # far too loud for anywhere near a word
         try:
             _, log = self.place((mid[0], "hook", 0.8))
         finally:
@@ -904,8 +916,13 @@ class Hook(Base):
 
     def test_a_missing_hook_effect_is_a_warning_in_mix_json(self):
         f = write_piece(self.root, seconds=20.0, care=(), gemini=True)
+        words = [(w["start"], w["end"]) for s in json.loads((f / "timing.json").read_text())["scenes"] for w in s["words"]]
+        mid = next(b for a, b in zip(words[8:], words[9:]) if b[0] - a[1] < 0.05)      # mid-sentence, no pause before it
+        peak = next(h["t"] for h in json.loads((f / "hits.json").read_text()) if h["kind"] == "peak")
+        edit(f, "hits", lambda h: [x for x in h if x["kind"] != "hook" and abs(x["t"] - mid[0]) > 0.3] + [{"t": mid[0], "kind": "hook", "weight": 0.8}]
+             if abs(peak - mid[0]) > 0.3 else h)
         old = dict(fm.EFFECT_UNDER)
-        fm.EFFECT_UNDER["hook"] = -30.0
+        fm.EFFECT_UNDER["hook"] = -20.0                                   # too loud for anywhere near a word
         try:
             code, report = run(f)
         finally:
