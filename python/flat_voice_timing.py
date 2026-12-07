@@ -209,11 +209,12 @@ def runs(loud):
     return list(zip(np.flatnonzero(d == 1).tolist(), np.flatnonzero(d == -1).tolist()))
 
 
-def speech_edges(y, top):
+def speech_edges(y, top, after=0.0):
     """Where a chunk's sound starts and ends: check()'s 35 dB line, so a breath can't stretch a word into a pause, but
     not a mouth click in the pause the chunk was cut in. Found on real takes: a 20 ms click 37 dB under the speech, in
-    the pause before "Forcing" and before "Most", made the word start there, 0.21 and 0.17 s before the voice."""
-    rs = runs(sound.level(sound.band(y, 100, 7000)) > top - SPEECH)
+    the pause before "Forcing" and before "Most", made the word start there, 0.21 and 0.17 s before the voice. Only
+    sound from `after` seconds (a breath's end) counts."""
+    rs = [r for r in runs(sound.level(sound.band(y, 100, 7000)) > top - SPEECH) if r[0] * sound.HOP >= after - 1e-9]
     if not rs:
         raise TimingProblem("a chunk with no sound")
     short, quiet = round(CLICK / sound.HOP), round(GAP / sound.HOP)
@@ -235,10 +236,18 @@ def chunk_times(chunk, heard, y, start, stop):
     if any(a and b for a, b in zip(weak, weak[1:])) or sum(weak) > max(1, 0.1 * len(weak)):
         raise TimingProblem("too many words couldn't be found in the sound")
     gaps, breaths = join_breaths(sound.silences(piece), piece, top, pause_at(y, start, top))
-    for a, b in gaps:                               # a breath in the pause the chunk was cut in isn't its first or last sound
-        if any(a <= s and e <= b for s, e in breaths):
-            on = max(on, b) if a < sound.HOP else on
-            off = min(off, a) if b > len(piece) / sound.SR - sound.HOP else off
+    # A breath in the pause the chunk was cut in isn't its first or last sound. At the start, the speech line still
+    # decides where the words start after the breath (a soft H is under the pause rule, 30 dB, but is sound for the scene
+    # check, 35 dB), and a lone click is left to speech_edges(). A breath can come in pieces, each shorter than a click.
+    after = 0.0
+    for a, b in gaps:
+        inside = [(s, e) for s, e in breaths if a <= s and e <= b]
+        if inside and a < sound.HOP and inside[-1][1] - inside[0][0] > CLICK:
+            after = inside[-1][1]
+        if inside and b > len(piece) / sound.SR - sound.HOP:
+            off = min(off, a)
+    if after:
+        on = speech_edges(piece, top, after)[0]
     out = correct(chunk["words"], rough, [(a + start, b + start) for a, b in gaps], start + on, start + off)
     for (a, b), r in zip(out, chunk["said"]):
         if not SHORTEST * 0.99 <= b - a <= LONGEST * max(1, len(r.split())):

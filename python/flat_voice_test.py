@@ -963,6 +963,26 @@ class Times(Quiet):
         # A click 80 ms before the word is still a click: a real pause (75 ms) is all it needs after it
         near = np.concatenate([quiet(.15), buzz(.6), quiet(.8), click, quiet(.08), buzz(.9), quiet(.3)])
         self.assertAlmostEqual(timing.speech_edges(near[int(1.0 * SR):], sound.loudest(near))[0] + 1.0, 1.65, delta=.006)
+        # A breath in the pause, then a click 30 ms before a soft H ("Here's"), from a real take. The click and the H are
+        # under the pause rule (30 dB) but over the speech line (35 dB). The breath must not move the start past them
+        # into the vowel, where the scene check would find sound just before the scene.
+        h = sound.band(np.random.default_rng(6).standard_normal(int(.04 * SR)), 1000, 6000)
+        h *= 10 ** ((top - 33) / 20) / np.sqrt(np.mean(h ** 2))
+        breath = sound.band(np.random.default_rng(3).standard_normal(int(.15 * SR)), 300, 3000)
+        breath *= 10 ** ((top - 24) / 20) / np.sqrt(np.mean(breath ** 2))
+        soft = np.concatenate([quiet(.15), buzz(.6), quiet(.25), breath, quiet(.12), click[:int(.005 * SR)], quiet(.03), h, buzz(.9), quiet(.3)])
+        soft = np.concatenate([soft, quiet(-len(soft) % (3 * sound.FRAME) / SR)])
+        click_at = .15 + .6 + .25 + .15 + .12                               # 1.27 s, then the H at 1.305 s and the vowel at 1.345 s
+        heard = [(" We", .15, .3), (" lose", .3, .5), (" fat.", .5, .75), (" Forcing", 1.0, 1.6), (" it", 1.6, 1.75),
+                 (" won't", 1.75, 2.0), (" help.", 2.0, 2.24)]
+        cut = voice.snap_cuts(timing.chunk_cuts(two, heard, len(soft) / SR), soft)
+        first, _ = timing.chunk_times(two[0], heard, soft, cut[0], cut[1])
+        second, _ = timing.chunk_times(two[1], heard, soft, cut[1], cut[2])
+        self.assertTrue(click_at - .01 <= second[0][0] <= click_at + .045, second[0])      # with the click or the H, never the vowel
+        times = {"fps": 60, "duration": len(soft) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
+            for k, (sc, ws) in enumerate(zip(script["scenes"], (first, second)))]}
+        self.assertEqual(timing.check(script, times, len(soft), soft), [])
         # but a short word with a short gap after it, or sound at the very start of a take, is never dropped
         self.assertAlmostEqual(timing.speech_edges(np.concatenate([quiet(.12), click, quiet(.03), buzz(1.0)]), top)[0], .12, delta=.006)
 
