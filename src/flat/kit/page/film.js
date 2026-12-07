@@ -175,7 +175,7 @@ function camera(v, t) {
     dx = soft(dx, cx, B[0] + hr * k, B[2] - hr * k); dy = soft(dy, cy, B[1] + hr * k, B[3] - hr * k);
   }
   if (v.heroC && s.move !== "static-locked") { dx += 5 * Math.sin(t * 0.9 + v.i); dy += 4 * Math.sin(t * 0.7 + v.i * 2); }   // a subject that fills its space still drifts a little, so the picture never freezes
-  if (v.rewardT !== undefined && t >= v.rewardT) { dx += 10 * Math.sin(t * 1.3); dy += 8 * Math.sin(t * 1.1 + 1); }
+  if (v.rewardT !== undefined && t >= v.rewardT) { const e = sm((t - v.rewardT) / 0.8); dx += 10 * e * Math.sin(t * 1.3); dy += 8 * e * Math.sin(t * 1.1 + 1); }
   return { x: hx - (hx + dx) / k, y: hy - (hy + dy) / k, z: 1 - 1 / k, r, go: go + far * (v.scene.tunnel ? 0.8 : 0.5) };
 }
 /* rack focus: a soft, out-of-focus shape close to the lens slides away, so the eye moves from it to the subject */

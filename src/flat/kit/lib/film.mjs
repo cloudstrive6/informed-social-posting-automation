@@ -25,11 +25,12 @@ const moved = (a, b, use) => part(use, k => apart(a, b, k) > 14);
 /** the frame's main colour family, 0 to 11 round the colour wheel */
 function family(a, use) { let x = 0, y = 0; for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; x += r - (g + b) / 2; y += (g - b) * 0.866; } return Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * 12); }
 
-/** how many colour families the video's vivid patches use (each at least 2% of them). One palette still has its accents: coral, green and blue on the ink-teal */
+/** how many separate groups of colour the video's vivid patches use (families of at least 2% of them; neighbouring families are one group). One palette still has its accents: coral or gold apart from the ink-teal and blue */
 function accents(pick, use) {
   const count = new Map(); let vivid = 0;
   for (const a of pick) for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue; vivid++; const f = Math.floor(((Math.atan2((g - b) * 0.866, r - (g + b) / 2) / (2 * Math.PI) + 1) % 1) * 12); count.set(f, (count.get(f) || 0) + 1); }
-  return [...count.values()].filter(n => n >= 0.02 * vivid).length;
+  const on = Array.from({ length: 12 }, (_, f) => (count.get(f) || 0) >= 0.02 * vivid), n = on.filter(Boolean).length;   // neighbouring families are one group of colour
+  return n === 12 ? 12 : on.filter((v, f) => v && !on[(f + 11) % 12]).length;   // the whole wheel: every colour
 }
 /** looks: one Uint8Array for each 0.25 s, in order */
 export function measure(looks, g) {
@@ -64,7 +65,8 @@ export function paletteProblems(p) {
 
 /** [limit, whether the value must be at least it, what it means, shortest video in seconds].
  * `fixed` and `stillSeconds` come from the approved Short (0.44 and 0.11). The other limits are our own full-screen standard:
- * they sit between the rejected videos and the first good ones, and the approved Short doesn't meet them either. They are judgement calls. */
+ * they sit between the rejected videos and the first good ones, and the approved Short doesn't meet them either. They are judgement calls.
+ * film-colours fell from 3 to 2 with the one channel palette: ink-teal and blue are one family, so a video needs at least one more. */
 export const FILM_LIMITS = {
   "film-fixed": ["fixed", 0.46, false, "too much of the frame stays the same for the whole video", 30],
   "film-still": ["stillSeconds", 0.2, false, "too many seconds where almost nothing moves", 10],
@@ -73,7 +75,7 @@ export const FILM_LIMITS = {
   "film-move": ["moveMedian", 0.11, true, "too little of the picture moves", 10],
   "film-change": ["changeMedian", 0.6, true, "the picture changes too little every 2.5 s", 10],
   "film-fresh": ["fresh", 45, true, "the same compositions keep coming back", 30],
-  "film-colours": ["colours", 3, true, "the whole video is one colour, with no accents", 30],
+  "film-colours": ["colours", 2, true, "the whole video is one colour, with no accents", 30],   // one palette: the ink-teal and blue family, and at least one accent
 };
 /** problems: the limits this video misses. m: the result of measure() */
 export function filmProblems(m) {

@@ -137,7 +137,7 @@ export function flatness(buf, W, H) {
   let glow = 0; for (const v of soft) glow += v;
   return { texture: specks / seen, glow: glow / (w * h) };
 }
-export const GLOW_MOST = 0.025, TEXTURE_MOST = 0.005;      // clean flat frames measure under 0.015 and 0.0002; a small soft glow 0.035, light grain 0.07
+export const GLOW_MOST = 0.03, TEXTURE_MOST = 0.005;       // clean flat frames measure up to 0.023 and 0.0002; a small soft glow 0.035, light grain 0.07
 /** one frame's flat-look problems */
 export function flatProblems(buf, W, H) {
   const q = flatness(buf, W, H), out = [];
