@@ -86,7 +86,7 @@ const chain = (x, y, r, a) => K.unlocked(() => K.A(a, () => {
   cs.forEach(([cx, cy]) => K.ball(cx, cy, r, "#ffd83d", "#a97a08"));
 }));
 /** a small label chip under a molecule, the same style as a tag but with no thread: "most of the fat's mass" */
-const chip = K.chip = (f, x, y, a) => { if (a <= 0.004) return; const [w, h] = K.tagSize(f); K.unlocked(() => A(a * K.placeWords, () => { K.rr(x - w / 2, y - h / 2, w, h, 16); K.fill(C.off); K.rr(x - w / 2, y - h / 2, 12, h, [16, 0, 0, 16]); K.fill(C.blue); K.log({ k: "tag", id: "most", group: "most", a: K.alpha(), ...K.box(x - w / 2, y - h / 2, w, h) }); f.rows.forEach((r, i) => K.text(r, x + 4, y + f.size * 0.04 + (i - (f.rows.length - 1) / 2) * f.size * 1.16, f.size, C.ink, { bg: C.off, id: `most#${i}`, role: "tag", group: "most" })); })); };
+const chip = K.chip = (f, x, y, a) => { if (a <= 0.004) return; const [w, h] = K.tagSize(f), pw = K.placeWords; K.placeWords = 1; try { K.unlocked(() => A(a * pw, () => { K.rr(x - w / 2, y - h / 2, w, h, 16); K.fill(C.off); K.rr(x - w / 2, y - h / 2, 12, h, [16, 0, 0, 16]); K.fill(C.blue); K.log({ k: "tag", id: "most", group: "most", a: K.alpha(), ...K.box(x - w / 2, y - h / 2, w, h) }); f.rows.forEach((r, i) => K.text(r, x + 4, y + f.size * 0.04 + (i - (f.rows.length - 1) / 2) * f.size * 1.16, f.size, C.ink, { bg: C.off, id: `most#${i}`, role: "tag", group: "most" })); })); } finally { K.placeWords = pw; } };
 
 /* ---------- the reaction: a short chain of fat and one oxygen meet in a ring of many steps, and carbon dioxide and water come out.
  * Simplified on purpose: the atoms aren't traced, and one of each kind is never an amount */
@@ -137,5 +137,5 @@ X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text))
 
 /* ---------- warnings: when the effect is said, a small ring of dots tilts and turns slowly beside the subject. Calm, never a fall */
 const warn = X.warning;
-X.warning = s => { const r = warn(s), e = s.props.effect; if (!e) return r; return { ...r, build: V => [{ Z: 1.05, draw: t => { if (K.ctx.dry) return; const a = pr(t, e.t - 0.1, 0.5), { hx, hy, hr } = V.lay, x = hx + hr * 0.62, y = hy - hr * 0.62; if (a <= 0.004) return; A(a, () => K.at(x, y, 1, 0, () => { K.ctx.save(); K.ctx.scale(1, 0.45); K.ctx.rotate(0.35 * Math.sin(t * 0.5)); for (let i = 0; i < 7; i++) { const q = i / 7 * K.TAU + t * 0.6; K.circ(Math.cos(q) * 105, Math.sin(q) * 105, 16); K.fill(i % 2 ? Q.off : Q.mint); } K.ctx.restore(); })); } }] }; };
+X.warning = s => { const r = warn(s), e = s.props.effect; if (!e) return r; return { ...r, build: V => [{ Z: 1.05, draw: t => { if (K.ctx.dry) return; const a = 0.45 * pr(t, s.show, 0.5) + 0.55 * pr(t, e.t - 0.1, 0.5), { hx, hy, hr } = V.lay, x = hx + hr * 0.62, y = hy - hr * 0.62; if (a <= 0.004) return; A(a, () => K.at(x, y, 1, 0, () => { K.ctx.save(); K.ctx.scale(1, 0.45); K.ctx.rotate(0.35 * Math.sin(t * 0.5)); for (let i = 0; i < 7; i++) { const q = i / 7 * K.TAU + t * 0.6; K.circ(Math.cos(q) * 105, Math.sin(q) * 105, 16); K.fill(i % 2 ? Q.off : Q.mint); } K.ctx.restore(); })); } }] }; };
 })();

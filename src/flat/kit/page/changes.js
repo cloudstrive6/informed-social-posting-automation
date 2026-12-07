@@ -67,7 +67,7 @@ const PAINT = {
     for (let y = -v * 1.05, i = 0; y < v * 1.05; y += 62, i++) for (const s of [-1, 1]) for (const d of [-12, 12]) { const p = [[xOf(s * 0.64, y), y + d], [xOf(s * 0.46, y), y + d * 2 + 12 * Math.sin(i * 1.7 + s)], [xOf(s * 0.26, y), y + d - 12 * Math.sin(i * 1.3 + s)], [xOf(s * 0.1, y), y + d * 1.6]]; curve(p, 9, mix(tail, dark, 0.35)); curve(p, 5, tail); }
     for (let y = -v * 1.05; y < v * 1.05; y += 92) for (const s of [-1, 1]) { const x = xOf(s * 0.76, y), r = Math.min(58, h * 0.17); K.circ(x + 4, y + 8, r + 6); fill(() => K.circ(x + 4, y + 8, r + 6), dark); K.ball(x, y, r, i2(y) ? light : mix(light, col, 0.45), mix(col, dark, 0.4)); }
   },
-  slide: (h, v) => { K.rr(-h * 0.5, -v * 1.1, h, v * 2.2, h * 0.5); K.fill(C.mint); },   // the seam between two places
+  slide: (h, v) => { K.rr(-h * 0.5, -v * 1.1, h, v * 2.2, 0); K.fill(K.PALETTE.slate2); K.rr(-h * 0.5, -v * 1.1, h * 0.18, v * 2.2, 0); K.fill(K.PALETTE.ink1); },   // a flat slate band between the two places, never a bright line
   page: (h, v) => {
     const e = s => range(13, i => { const y = lerp(-v, v, i / 12); return [s * h * 0.9 + h * 0.16 * (1 - (y / v) ** 2) - h * 0.08, y]; }), sheet = () => { K.ctx.beginPath(); P.through(e(-1)); P.through(e(1).reverse(), false, false); K.ctx.closePath(); };   // bent, like a page being turned
     K.ctx.save(); K.ctx.translate(-24, 0); fill(sheet, "#000814", 0.45); K.ctx.restore(); fill(sheet, "#e9e4d8"); form(sheet, "#f2ece0", "#a9b4b8", 40, [-h, -v, 2 * h, 2 * v], { n: 2600, a: 0.16 });
@@ -95,7 +95,7 @@ const steady = x => { x = clamp(x); const a = 0.32, v = 1 / (1 - a); return x < 
 const held = u => 0.47 * sm(u / 0.38) + 0.06 * clamp(u) + 0.47 * sm((u - 0.62) / 0.38);
 
 function pass(j, u, drawA, drawB, q) {
-  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = q.slide ? 10 : F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (q.slide ? 8 : j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
+  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = q.slide ? 30 : F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (q.slide ? 8 : j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
   const span = (x0, x1) => { x0 = clamp(x0, 0, F); x1 = clamp(x1, 0, F); return [Math.min(x0, x1), Math.abs(x1 - x0)]; }, [a0, aw] = span(sA, j.dir > 0 ? F : 0), [b0, bw] = span(sB, j.dir > 0 ? 0 : F);
   const part = (s, w, draw, dx) => { if (w < 1) return; c.save(); c.beginPath(); if (up) c.rect(0, s, W, w); else c.rect(s, 0, w, H); if (!c.dry) c.clip(); draw(up ? { y: -dx } : { x: -dx }, w / F); c.restore(); };
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep
@@ -145,8 +145,9 @@ function carrier(v) {
 }
 /** j: the join. u: 0 to 1. drawA and drawB draw a place with an extra camera move, and how much of the frame it fills */
 K.change = (j, u, drawA, drawB, camA, camB) => K.locked(0.85, () => changeNow(j, u, drawA, drawB, camA, camB));   // what crosses the frame is in the palette too
-const changeNow = (j, u, drawA, drawB, camA, camB) => {
-  const q = K.CHANGES[j.kind];
+const changeNow = (j, u, drawA0, drawB0, camA, camB) => {
+  const q = K.CHANGES[j.kind], keep = K.placeWords;   /* words inside a place never meet a change's edge: the old place's leave first, the new place's wait for the end */
+  const drawA = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.2); try { drawA0(m, sh); } finally { K.placeWords = keep; } }, drawB = (m, sh) => { K.placeWords = 0; try { drawB0(m, sh); } finally { K.placeWords = keep; } };
   if (q.pass) return pass(j, u, drawA, drawB, q);
   if (q.glide) return glide(j, u, drawA, drawB, q.glide);
   if (q.push) {                                            // the old place grows and clears over the new one: they always fill the frame together
