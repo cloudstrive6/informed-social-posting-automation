@@ -174,6 +174,11 @@ const molecule = (type, x, y, r, ang, o) => {
       const el = M.atoms[i][0], R = SIZE[el] * r; K.ball(P[i][0], P[i][1], R, ...EL[el]);
       if (!o.plain) K.text(el, P[i][0], P[i][1] + R * 0.06, R * 0.95, "#06222f", { weight: 800, quiet: true });
     }
-  }, [x, y, r * 3.2, r * 3.2]);
+    if (M.brackets) {                                      // an ion: brackets round it and its charge
+      const [bw, bh] = M.brackets.map(v => v * r), c = ctx; c.save(); c.strokeStyle = "#f2f1f0"; c.lineWidth = r * 0.17; c.lineCap = "round"; c.lineJoin = "round";
+      for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * (bw - r * 0.5), y - bh); c.lineTo(x + s * bw, y - bh); c.lineTo(x + s * bw, y + bh); c.lineTo(x + s * (bw - r * 0.5), y + bh); c.stroke(); }
+      c.beginPath(); c.moveTo(x + bw + r * 0.35, y - bh); c.lineTo(x + bw + r * 1.05, y - bh); c.stroke(); c.restore();
+    }
+  }, [x, y, r * 4.4, r * 4.4]);
 };
 })();

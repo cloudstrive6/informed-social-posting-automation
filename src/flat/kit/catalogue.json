@@ -37,7 +37,9 @@
     "0",
     "Not to scale",
     "Simplified illustration, not to scale",
-    "Shown side by side, not ranked"
+    "Shown side by side, not ranked",
+    "Simplified route, not to scale",
+    "Carbon dioxide is invisible"
   ],
   "features": ["camera", "foreshadow", "world"],
   "fields": {
@@ -441,7 +443,12 @@
     "bulb": {"group": "object", "shows": "a light bulb, for an idea or question", "needs": []},
     "home": {"group": "object", "shows": "a house, for daily life", "needs": []},
     "jug": {"group": "food", "shows": "a jug of water with no marks", "needs": ["water", "fluid", "fluids", "drink", "drinks", "sip", "sips", "sipping", "dehydration", "hydrated"]},
-    "small-cup": {"group": "food", "shows": "a small cup of water for small sips", "needs": ["sip", "sips", "sipping", "small"]}
+    "small-cup": {"group": "food", "shows": "a small cup of water for small sips", "needs": ["sip", "sips", "sipping", "small"]},
+    "fat-store": {
+      "group": "object",
+      "shows": "a plain slate store of fuel with a hatch, a tank, a flat base and a round window onto one short chain of stored fuel. Never gold, and never a body",
+      "needs": ["fat", "fuel", "stored", "store"]
+    }
   },
   "backdrops": {
     "mixed-cells": {"for": "any topic. Use it unless one of the others fits better", "needs": []},
@@ -693,6 +700,41 @@
       "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "space"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "foreshadow": false,
       "example": {"scene": "Now for part two, the habits that last.", "props": {"world": "landmark", "title": "the habits that last", "highlight": "that last"}}
+    },
+    "molecules": {
+      "use": "One or two molecules that the scene names: carbon dioxide, water or oxygen. Each appears on its own word, with a label tied to it. They are the same size, and there is never more than one of each kind, so nothing can be counted.",
+      "never": "For amounts, mass, speed or how much of anything is made. Never two of the same kind.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space", "lab"]}, "text": {"type": "text", "max": 48, "optional": true}, "items": {"type": "list", "min": 1, "max": 2, "item": {"type": "object", "props": {"molecule": {"type": "subject", "groups": ["molecule"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "The atoms end up in carbon dioxide and in water.", "props": {"world": "space", "items": [{"molecule": "carbon-dioxide", "label": "carbon dioxide"}, {"molecule": "water-molecule", "label": "water"}]}}
+    },
+    "blood-route": {
+      "use": "Blood carries carbon to the lungs: a vessel with one gentle bend runs to a still pair of lungs, and one bicarbonate travels along it on 'word', the script's word for carrying. It's marked 'Simplified route, not to scale'.",
+      "never": "For a medicine, speed, pressure or an amount. It never shows gas bubbles in the blood.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["blood", "bloodstream"],
+      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "carry|carries|carried|carrying", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Blood carries the carbon to your lungs.", "props": {"world": "space", "word": "carries"}}
+    },
+    "breathe-out": {
+      "use": "Breathing out: a still pair of lungs, and one carbon dioxide at a time rises up the windpipe and leaves at the top, calmly, from 'word', the script's word for breathing out. It's marked 'Carbon dioxide is invisible'.",
+      "never": "For a breathing pace, a breathing exercise, or anything faster shown as better. The lungs never swell or shrink.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["breathe", "breath", "breathed", "exhale", "exhaled"],
+      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "breathe|breath|breathed|exhale|exhaled", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "You breathe out the carbon dioxide from your lungs.", "props": {"world": "space", "word": "breathe"}}
     }
   }
 }

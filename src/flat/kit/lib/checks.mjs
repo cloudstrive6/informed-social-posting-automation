@@ -19,6 +19,7 @@ const CHEM = {
   "carbon-dioxide": { atoms: "COO", bonds: ["CO2", "CO2"], mid: "C", angle: [178, 182] },
   "water-molecule": { atoms: "HHO", bonds: ["HO1", "HO1"], mid: "O", angle: [102, 107] },
   oxygen: { atoms: "OO", bonds: ["OO2"] },
+  bicarbonate: { atoms: "CHOOO", bonds: ["CO2", "CO1", "CO1", "HO1"] },
 };
 export const CHECKS = {
   "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another",
@@ -167,7 +168,7 @@ export class DrawChecks {
       let shape = true; if (ok && c.angle) { const mid = m.atoms.find(a => a.el === c.mid), [p, q] = m.atoms.filter(a => a !== mid), d = Math.abs(Math.atan2(p.y - mid.y, p.x - mid.x) - Math.atan2(q.y - mid.y, q.x - mid.x)) * 180 / Math.PI, an = Math.min(d, 360 - d); shape = an >= c.angle[0] && an <= c.angle[1]; }
       if (!ok || !shape) bad("molecule", `${String(m.type).slice(0, 20)}: wrong structure`); if (m.glow) bad("molecule", "a molecule glows");
     }
-    if (mols.length > 1) bad("countable", "more than one molecule, which could be counted");
+    const kinds = mols.filter(m => m.a > DIM).map(m => `${m.sh}|${m.type}`); if (kinds.length !== new Set(kinds).size) bad("countable", "more than one molecule of a kind, which could be counted");   // in one shot
     for (const r of by("set")) if (r.a > DIM && r.cut < 2) bad("countable", `${r.id}: the whole crowd can be counted`);
     for (const r of by("pointer")) {
       if (r.a < 0.06 || r.part !== undefined) continue; const d = docks.find(q => q.id === r.target && q.sh === r.sh), o = objs.find(q => q.id === r.target && q.sh === r.sh), b = o && o.a >= 0.9 && hullBox(o);
@@ -228,7 +229,7 @@ export class DrawChecks {
     for (const [sh, big] of this.big) if (big < 0.34) this.bad("subject-size", `shot ${plan.shots[sh].id}: its main subject is only ${Math.round(100 * big)}% of the frame's short side`, Math.round(this.info.shots[sh].t0 * 60));
     plan.shots.forEach((s, n) => { if (ACTS_ON[s.part] && !this.flips.has(n)) this.bad("on-word", `shot ${s.id}: its action never happens`, Math.round(s.t0 * 60)); });
     if (N > 1800 && this.sheetFrames > 0.3 * N) this.bad("panels", `pages are on screen for ${Math.round(100 * this.sheetFrames / N)}% of the video`, 0);
-    const c = [...this.changes, ...this.info.joins.filter(j => !j.loop).map(j => [Math.round(Math.min(j.B, j.t0 + 0.15) * 60), "content"])   /* a scene change counts from when the picture starts to change */, [N, "content"]].sort((a, b) => a[0] - b[0]); let any = 0, content = 0;
+    const c = [...this.changes, ...this.info.joins.filter(j => !j.loop).flatMap(j => [[Math.round(Math.min(j.B, j.t0 + 0.15) * 60), "content"], [Math.round(j.t1 * 60), "move"]])   /* a scene change counts from when the picture starts to change, and the new place arriving whole is a change too */, [N, "content"]].sort((a, b) => a[0] - b[0]); let any = 0, content = 0;
     const most = plan.loop ? 120 : 186; for (const [f, kind] of c) { if (f - any > most) this.bad("change", `nothing useful changes from ${(any / 60).toFixed(1)} to ${(f / 60).toFixed(1)} s`, any); any = f; if (kind === "content") { if (f - content > 396) this.bad("change", `no new content from ${(content / 60).toFixed(1)} to ${(f / 60).toFixed(1)} s`, content); content = f; } }
     let lastWord = -1;
     for (const w of this.capWords) { if (w.first === null) { this.bad("captions", "a spoken word is never lit", Math.round(w.start * 60)); continue; } if (w.first < lastWord) this.bad("captions", "words light out of order", w.first); lastWord = w.first; const lead = w.start - w.first / 60; if (w.first > 0 && (lead < 0.04 || lead > 0.12)) this.bad("captions", `a word lights ${lead.toFixed(2)} s early (0.04 to 0.12 allowed)`, w.first); }

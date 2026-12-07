@@ -268,8 +268,9 @@ export function buildPlan(script, timing, shots) {
 export const FIRST_MOVES = ["fast-push", "dolly-in", "orbit", "truck", "whip-pan", "crane", "pedestal", "tilt-reveal", "dolly-out"], STEADY_MOVES = ["truck", "pedestal", "tilt-reveal", "static-locked"];
 export const moveQuota = n => Math.max(2, Math.ceil(0.3 * n));
 function cameraPlan(out, metas, scenes, seed, bad, rehook, short) {
-  const n = out.length, quota = moveQuota(n), used = {}, framing = m => CAT.cameraGuide[m].framing, own = i => metas[i]?.s.props?.camera;
+  const n = out.length, quota = moveQuota(n), used = {}, framing = m => CAT.cameraGuide[m].framing;
   const allowed = (s, i) => { let v = CAT.parts[s.part].props.camera.values; if (scenes[s.scene].care === "breathing" || s.props.subject === "lungs") v = v.filter(m => STEADY_MOVES.includes(m)); if (i === 0) v = v.filter(m => FIRST_MOVES.includes(m)); if (short) v = v.filter(m => m !== "static-locked"); return v; };   // a Short needs a change every 2 s, which a locked camera can't give
+  const own = i => { if (i >= n) return undefined; const set = metas[i]?.s.props?.camera; if (set !== undefined) return set; const only = allowed(out[i], i); return only.length === 1 ? only[0] : undefined; };   // a part with one move has it chosen already
   const run = (i, f) => { let k = 0; for (let j = i - 1; j >= 0 && framing(out[j].camera) === f; j--) k++; return k; };
   out.forEach((s, i) => {
     const ok = allowed(s, i);

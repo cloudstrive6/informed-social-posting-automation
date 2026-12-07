@@ -26,7 +26,7 @@ const PAL = { solid: [Q.off, Q.slate2, Q.off], stone: [Q.slate2, Q.slate, Q.mint
 /* ---------- space: a calm dock in deep space */
 W.space = o => {
   const { lay } = o, rest = lay.hy + lay.hr * 0.93;
-  const ring = o.empty ? [L(1.1, t => { if (K.ctx.dry) return; const r = lay.hr * 0.62, y = rest - r * 1.08; gate(lay.hx, y, r); const a = t * 0.5; K.circ(lay.hx + Math.cos(a) * r * 1.16, y + Math.sin(a) * r * 1.16, 12); K.fill(Q.off); }, { dim: 1 })] : [];   // with no subject, a round gate stands on the dock
+  const ring = o.empty && !o.clear ? [L(1.1, t => { if (K.ctx.dry) return; const r = lay.hr * 0.62, y = rest - r * 1.08; gate(lay.hx, y, r); const a = t * 0.5; K.circ(lay.hx + Math.cos(a) * r * 1.16, y + Math.sin(a) * r * 1.16, 12); K.fill(Q.off); }, { dim: 1 })] : [];   // with no subject, a round gate stands on the dock
   return { base: Q.ink0, rest, pal: PAL, layers: [...K.spaceBack(o), drifting(o, 22, 1.5, o.seed), dock(lay.hx, rest, Math.min(o.wide ? 1100 : 900, lay.hr * 2.7)), ...ring], door: { x: lay.hx, y: lay.hy, r: lay.hr * 0.5, rim: "cell", col: Q.mint }, tone: Q.ink1 };
 };
 
@@ -36,8 +36,8 @@ W.path = o => {
   const { hw, lay } = o, rest = lay.hy + lay.hr * 0.93, s = lay.hx > 0 ? -1 : 1;
   const route = [[-hw * 1.5, lay.hy + lay.hr * 0.55], [-hw * 0.4 * s, lay.hy + lay.hr * 0.2], [lay.hx, lay.hy - lay.hr * 0.1], [hw * 0.5 * s, lay.hy - lay.hr * 0.7], [hw * 1.5 * s, lay.hy - lay.hr * 0.95]];
   const own = o.track ? [] : [S(2.6, () => { for (const [x, y, r] of [[-hw * 0.9 * s, lay.hy - lay.hr * 1.5, 120], [hw * 0.95 * s, lay.hy + lay.hr * 1.1, 150]]) gate(x, y, r); }, { dim: 0.7 }),
-    L(1.25, t => { if (K.ctx.dry) return; const pts = range(64, i => { const u = i / 63, k = Math.min(3, Math.floor(u * 4)), f = u * 4 - k; return [lerp(route[k][0], route[k + 1][0], f), lerp(route[k][1], route[k + 1][1], f)]; }); for (let i = 0; i < 64; i += 2) { const [x, y] = pts[i]; K.circ(x, y, 9); K.fill(Q.mint, 0.85); } const u = ((t * 0.12) % 1) * 63, [x, y] = pts[Math.floor(u)]; K.circ(x, y, 15); K.fill(Q.off); }, { dim: 1 }),
-    S(1.2, () => gate(lay.hx, lay.hy - lay.hr * 0.1, lay.hr * 0.42), { dim: 1 })];
+    L(1.25, t => { if (K.ctx.dry) return; const pts = range(64, i => { const u = i / 63, k = Math.min(3, Math.floor(u * 4)), f = u * 4 - k; return [lerp(route[k][0], route[k + 1][0], f), lerp(route[k][1], route[k + 1][1], f)]; }); for (let i = 0; i < 64; i += 2) { const [x, y] = pts[i]; K.circ(x, y, 9); K.fill(Q.mint, 0.85); } const u = ((((t * 0.12) % 1) + 1) % 1) * 63, [x, y] = pts[Math.floor(u)]; K.circ(x, y, 15); K.fill(Q.off); }, { dim: 1 }),
+    ...(o.empty ? [S(1.2, () => gate(lay.hx, lay.hy - lay.hr * 0.1, lay.hr * 0.42), { dim: 1 })] : [])];   // a subject stands where the middle gate would be
   return { base: Q.ink0, rest, pal: PAL, track: o.track ? "path" : undefined, layers: [...K.spaceBack(o), drifting(o, 26, 1.4, o.seed), ...own], door: o.track ? null : { x: lay.hx, y: lay.hy - lay.hr * 0.1, r: lay.hr * 0.36, Z: 1.2, rim: "cell", col: Q.mint }, tone: Q.ink1 };
 };
 
