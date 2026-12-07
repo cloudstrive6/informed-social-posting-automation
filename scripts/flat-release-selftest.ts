@@ -1774,5 +1774,9 @@ try {
 } finally {
   process.chdir(REPO);
   try { removeTree(base); }
-  catch (e) { console.error(`couldn't delete ${base} yet, so a later run will: ${(e as Error).message.split("\n")[0]}`); }
+  catch (e) {
+    // a failed delete may already have removed the mark, so it's written again for the later run to find
+    try { writeFileSync(join(base, MARK), "made by scripts/flat-release-selftest.ts\n"); } catch { /* nothing more to do */ }
+    console.error(`couldn't delete ${base} yet, so a later run will: ${(e as Error).message.split("\n")[0]}`);
+  }
 }
