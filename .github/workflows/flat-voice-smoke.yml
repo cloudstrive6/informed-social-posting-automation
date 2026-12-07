@@ -1,6 +1,6 @@
 name: Flat voice smoke test
-# Manual only. One short approved line from Gemini's Algenib voice, through every voice check and the finish, for under
-# one US cent. It shows numbers only: no text, no audio, no artifacts and no caches. The audio stays in this machine's
+# Manual only. An approved 26-word opening from Gemini's Algenib voice, run like a Short (3 takes a round, up to 2 rounds),
+# through every voice check and the finish, for at most 5 US cents. It shows numbers only: no text, no audio, no artifacts and no caches. The audio stays in this machine's
 # temporary folder and is deleted at the end. It uses no third-party actions: the repo is public, so it fetches its own
 # exact commit without a token. Only the step that makes the take gets the Gemini key.
 
@@ -17,7 +17,7 @@ jobs:
   smoke:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -43,8 +43,8 @@ jobs:
         timeout-minutes: 4
         run: exec "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --whisper
 
-      - name: One approved line, with every check (Gemini key only)
-        timeout-minutes: 5
+      - name: One approved opening, run like a Short, with every check (Gemini key only)
+        timeout-minutes: 10
         env:
           GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
           HF_HUB_OFFLINE: "1"
