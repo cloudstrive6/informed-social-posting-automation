@@ -635,6 +635,10 @@ await caught("edit", "four foreshadow shots", fore, editShort, s => {
 await caught("edit", "a marked foreshadow with a part the catalogue doesn't allow", fore, editShort, s => { foreshadowAt(s, 5, "lungs"); }, /doesn't allow lungs to foreshadow/);
 await caught("edit", "a marked foreshadow no later scene shows again", fore, editShort, s => { const x = shotAt(s, "s1", 5); x.part = "molecule"; }, /must come back in a later scene/);
 await caught("edit", "a marked foreshadow in another world from the later shot", fore, editShort, s => { const x = shotAt(s, "s1", 5); x.props.world = ["soft-cells", "park", "planets"].find(w => !s.shots.some((y: any) => y.scene !== "s1" && y.part === x.part && y.props.world === w)); }, /must come back in a later scene/);
+await caught("edit", "a marked foreshadow whose picture comes back only in a scene with other limits", fore, editShort, s => {
+  // scene 2 has a limit and scene 1 has none: point the marked shot at scene 2's picture, which nothing else shares
+  const x = shotAt(s, "s1", 5), y = shotAt(s, "s2"); y.part = "molecule"; Object.assign(x, { part: "molecule", props: { world: y.props.world, camera: x.props.camera, foreshadow: true } });
+}, /the later scene with this picture has other limits than scene 1/);
 await caught("edit", "a marked foreshadow with words", fore, editShort, s => { shotAt(s, "s1", 5).props.label = "Burned fat"; }, /shows only its world and subject, with no words/);
 await caught("edit", "a marked opening shot", fore, editShort, s => { s.shots[0].props.foreshadow = true; }, /goes inside the first scene, after its first shot/);
 await caught("edit", "a marked shot outside scene 1", fore, editShort, s => { shotAt(s, "s2").props.foreshadow = true; }, /goes inside the first scene, after its first shot/);
@@ -704,7 +708,8 @@ await test("edit: the real kit reads foreshadow marks the same way", async () =>
     format: "9:16", backdrop: "mixed-cells", peak: { scene: "s4", at: 1 },
     shots: d.scenes.flatMap((c, i) => i === 0
       ? [0, 2, 5, 8, 10].map((at, k) => ({ id: `o${k}`, scene: c.id, at, part: marks.includes(at) ? part : "look", props: marks.includes(at) ? { world: "park", foreshadow: true } : { world: k % 2 ? "lab" : "desk" } }))
-      : [{ id: `a${i}`, scene: c.id, at: 0, part: "look", props: { world: i === 1 ? "park" : "lab" } }]),
+      // the picture comes back in s3, which has scene 1's limits (none). s2 has a limit, so it can't be the one
+      : [{ id: `a${i}`, scene: c.id, at: 0, part: "look", props: { world: i === 2 ? "park" : "lab" } }]),
   });
   const foreshadowProblems = (marks: number[], part?: string) => (buildPlan(words.scriptFile("S1-where-fat-goes", "short", d), t, plan(marks, part)).problems as string[]).filter(x => /foreshadow/.test(x));
   assert.deepEqual(foreshadowProblems([5]), [], "a marked foreshadow passes");

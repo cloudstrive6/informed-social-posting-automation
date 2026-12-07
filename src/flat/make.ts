@@ -265,7 +265,11 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
   for (const x of marked) {
     if (x.scene !== first || x === s.shots[0]) out.push(`shot ${x.id}: a foreshadow shot goes inside the first scene, after its first shot`);
     if (Object.keys(x.props).some(k => !["world", "subject", "camera", "foreshadow"].includes(k))) out.push(`shot ${x.id}: a foreshadow shot shows only its world and subject, with no words`);
-    if (!s.shots.some(y => y.scene !== first && y.part === x.part && y.props?.world === x.props.world && (x.props.subject === undefined || y.props?.subject === x.props.subject))) out.push(`shot ${x.id}: a foreshadow shot's part, world and subject must come back in a later scene`);
+    const matches = s.shots.filter(y => y.scene !== first && y.part === x.part && y.props?.world === x.props.world && (x.props.subject === undefined || y.props?.subject === x.props.subject));
+    // and, like the kit (flat-worlds a4b26390), one of those later scenes has scene 1's limits, so no limit goes missing
+    const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
+    if (!matches.length) out.push(`shot ${x.id}: a foreshadow shot's part, world and subject must come back in a later scene`);
+    else if (!matches.some(y => limitsOf(y.scene) === limitsOf(first))) out.push(`shot ${x.id}: the later scene with this picture has other limits than scene 1, so a foreshadow would show it without them`);
   }
   if (!has.on.has("foreshadow")) skipped.push("the catalogue doesn't declare the foreshadow feature yet, so the foreshadow parts weren't checked");
   else for (const x of marked) if (has.foreshadow[x.part] !== true) out.push(`shot ${x.id}: the catalogue doesn't allow ${x.part} to foreshadow`);
