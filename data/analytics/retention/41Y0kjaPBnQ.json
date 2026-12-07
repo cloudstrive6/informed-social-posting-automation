@@ -5,7 +5,7 @@
   "duration_sec": 668,
   "tries": {
     "d7": 3,
-    "d28": 1
+    "d28": 3
   },
   "milestones": {
     "d7": {
@@ -13,6 +13,23 @@
       "window": [
         "2026-11-01",
         "2026-11-08"
+      ],
+      "curve_pct": [],
+      "relative_pct": [],
+      "hold_pct": {
+        "s5": null,
+        "s15": null,
+        "s30": null,
+        "s60": null
+      },
+      "biggest_drop": null,
+      "empty": true
+    },
+    "d28": {
+      "captured_at": "2026-12-04T19:51:37.592Z",
+      "window": [
+        "2026-11-01",
+        "2026-11-29"
       ],
       "curve_pct": [],
       "relative_pct": [],

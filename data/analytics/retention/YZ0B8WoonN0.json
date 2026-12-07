@@ -1,0 +1,28 @@
+{
+  "video_id": "YZ0B8WoonN0",
+  "format": "short",
+  "published": "2026-11-28",
+  "duration_sec": 63,
+  "tries": {
+    "d3": 3
+  },
+  "milestones": {
+    "d3": {
+      "captured_at": "2026-12-06T19:28:23.372Z",
+      "window": [
+        "2026-11-28",
+        "2026-12-01"
+      ],
+      "curve_pct": [],
+      "relative_pct": [],
+      "hold_pct": {
+        "s5": null,
+        "s15": null,
+        "s30": null,
+        "s60": null
+      },
+      "biggest_drop": null,
+      "empty": true
+    }
+  }
+}

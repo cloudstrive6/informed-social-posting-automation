@@ -4,7 +4,43 @@
   "published": "2026-11-23",
   "duration_sec": 46,
   "tries": {
-    "d3": 3
+    "d3": 3,
+    "d7": 3
   },
-  "milestones": {}
+  "milestones": {
+    "d3": {
+      "captured_at": "2026-12-02T09:20:18.154Z",
+      "window": [
+        "2026-11-23",
+        "2026-11-26"
+      ],
+      "curve_pct": [],
+      "relative_pct": [],
+      "hold_pct": {
+        "s5": null,
+        "s15": null,
+        "s30": null,
+        "s60": null
+      },
+      "biggest_drop": null,
+      "empty": true
+    },
+    "d7": {
+      "captured_at": "2026-12-05T19:27:54.819Z",
+      "window": [
+        "2026-11-23",
+        "2026-11-30"
+      ],
+      "curve_pct": [],
+      "relative_pct": [],
+      "hold_pct": {
+        "s5": null,
+        "s15": null,
+        "s30": null,
+        "s60": null
+      },
+      "biggest_drop": null,
+      "empty": true
+    }
+  }
 }
