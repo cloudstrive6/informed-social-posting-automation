@@ -1724,7 +1724,7 @@ await test("store: a saved piece comes back the same, and only the newest comple
   await assert.rejects(store.restorePiece(s, back, "real", p.state.date, p.state.piece), /missing or damaged/);
   assert.equal(Piece.open(back, p.state.date, p.state.piece).state.tokens.in, 777, "a failed restore leaves the folder as it was");
 });
-await test("store: the planner gets the newest five finished real videos' shots, and a damaged one is never used", async () => {
+await test("store: the planner gets the newest five finished real videos' shots, newest last as the kit reads them, and a damaged one is never used", async () => {
   const { s, dir } = newStore();
   const save = async (date: string, status: string, mode: "real" | "test" = "real") => {
     const p = Piece.create(join(base, "recent", `${date}-${status}-${mode}`), { date, piece: "S1", kind: "short", mode, topic: clone(topic) });
@@ -1736,7 +1736,7 @@ await test("store: the planner gets the newest five finished real videos' shots,
   for (const d of days.slice(0, 5)) await save(d, "queued");
   const last = await save("2026-12-06", "ready");
   await save("2026-12-07", "skipped"); await save("2026-12-07", "made", "test");
-  assert.deepEqual((await store.recentShots(s, days)).map(x => x.look), ["2026-12-06", "2026-12-05", "2026-12-04", "2026-12-03", "2026-12-02"]);
+  assert.deepEqual((await store.recentShots(s, days)).map(x => x.look), ["2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"], "newest last: the kit compares with the end of the list");
   writeFileSync(join(dir, "blobs", last), "damaged");
   await assert.rejects(store.recentShots(s, days), /missing or damaged/);
 });

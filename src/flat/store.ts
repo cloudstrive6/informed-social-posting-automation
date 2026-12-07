@@ -125,10 +125,10 @@ export async function restorePiece(store: Store, root: string, mode: Mode, date:
 /** The newest state of every piece saved for these dates. */
 export const savedStates = async (store: Store, mode: Mode, dates: string[]): Promise<State[]> => (await savedPieces(store, mode, dates)).map(x => x.state);
 
-/** The shots of the newest finished real videos. They were saved with each piece. */
+/** The shots of the newest finished real videos, oldest first and newest last (the kit compares a new video with the end of this list). They were saved with each piece. */
 export async function recentShots(store: Store, dates: string[], most = 5): Promise<Shots[]> {
   const done = (await savedPieces(store, "real", dates)).filter(x => (x.state.status === "ready" || x.state.status === "queued") && x.files["shots.json"]);
-  const newest = done.sort((a, b) => `${b.state.date} ${b.state.piece}`.localeCompare(`${a.state.date} ${a.state.piece}`)).slice(0, most), out: Shots[] = [];
+  const newest = done.sort((a, b) => `${b.state.date} ${b.state.piece}`.localeCompare(`${a.state.date} ${a.state.piece}`)).slice(0, most).reverse(), out: Shots[] = [];
   for (const { files: list } of newest) {
     const data = await store.get(`blobs/${list["shots.json"]}`);
     if (!data || sha256(data) !== list["shots.json"]) throw new Error("a saved file is missing or damaged");
