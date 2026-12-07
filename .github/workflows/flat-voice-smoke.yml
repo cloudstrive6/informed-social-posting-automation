@@ -1,5 +1,5 @@
 name: Flat voice smoke test
-# Manual only. An approved 26-word opening from Gemini's Algenib voice, run like a Short (3 takes a round, up to 2 rounds),
+# Manual only. An approved 28-word opening from Gemini's Algenib voice, run like a Short (3 takes a round, up to 2 rounds),
 # through every voice check and the finish, for at most 5 US cents. It shows numbers only: no text, no audio, no artifacts and no caches. The audio stays in this machine's
 # temporary folder and is deleted at the end. It uses no third-party actions: the repo is public, so it fetches its own
 # exact commit without a token. Only the step that makes the take gets the Gemini key.

@@ -5,7 +5,7 @@
   python python/flat_voice.py --hear final.mp4 --script script.json --report hear.json [--narration narration.wav]
                               checks a finished video's words, and that the checked narration is exactly what's in it (no keys)
   python python/flat_voice.py --smoke --work <private dir>
-                              26 words of an approved opening, run like a Short, for at most 5 US cents. Prints numbers only
+                              28 words of an approved opening, run like a Short, for at most 5 US cents. Prints numbers only
   python python/flat_voice.py --whisper                     downloads the pinned Whisper model, with no keys
 
 The voice is Gemini 3.8 Flash TTS's Algenib, through the paid API (flat_voice_gemini.py), exactly as approved by ear on
@@ -46,6 +46,9 @@ TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 2, "long": 2, "sm
 SPEED = (185, 235)                                # words a minute while speaking, as written in the script
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
 QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
+CLIP = 15                                         # a take whose first 2 ms are this close (dB) to its loud speech starts clipped.
+                                                  # Gemini often starts at sample 0, but softly: 35 real takes were 24 to 57 dB
+                                                  # under; the same takes cut 30 to 300 ms into speech were over this in 154 of 210
 CUT_SHARE = 0.95                                  # a take that used this much of its max_output_tokens was cut off by it.
                                                   # The real API stopped at 193 of 200; normal Short takes use 825 to 900 of 1,535
 LONG_WORD = 0.8                                   # seconds for each spoken word, the most the first or last heard word may last
@@ -57,8 +60,10 @@ LEAD, TAIL, GAP = 0.12, 0.30, 0.55
 REBUILDS = 3                                      # times the finished narration may be put together with other good takes
 # The sentences of the opening the owner approved by ear (K and L), with an approved name. A 10-word line didn't work: short
 # lines run at 248 to 300 words a minute, so a good take failed the pace range, which was measured on a whole script. Since
-# 2026-12-08 the name is word 7, not word 2: "On tirzepatide" was misheard at the start in 8 of 9 takes ("Onto zepatide").
-SMOKE = "Where does lost fat go on tirzepatide? Most of that fat's mass leaves as a gas you breathe out. Here's how. Body fat is stored fuel."
+# 2026-12-08 the line is the one the owner chose the respelled voice on (take C): the name is word 9, after a verb, not after
+# "On" or "on", where it was misheard in 8 of 9 takes ("Onto zepatide").
+SMOKE = ("Where does lost fat go when you take tirzepatide? Most of that fat's mass leaves as a gas you breathe out. Here's how. "
+         "Body fat is stored fuel.")
 HISS = re.compile(r"(?!(?:the|this|that|these|those|they|them|their|there|then|than|though|thus|sure|sugar)\b)(?:f|th|sh|s(?=[aeiouy]|t))")
 
 
@@ -182,7 +187,7 @@ def check_take(unit, y, ears, refs):
     heard, words = ears.hear(y16)
     bad, match = word_problems(unit, heard)
     bad += ends_problems(unit["said"], heard)
-    on, off, tail, head = sound.edges(y)
+    on, off, tail, _ = sound.edges(y)
     if words and words[0][1] - on > QUIET_START:    # sound that Whisper didn't write down: quiet speech, noise, a breath read out
         bad.append(f"{words[0][1] - on:.1f} s of sound before the first word")
     if words and off - words[-1][2] > QUIET_END:
@@ -192,8 +197,9 @@ def check_take(unit, y, ears, refs):
             bad.append(f"the {where} heard word lasts {w[0][2] - w[0][1]:.1f} s")
     if tail > -30:
         bad.append(f"cut off at the end ({tail:.0f} dB)")
-    if head > -20:
-        bad.append(f"starts with the sound already on ({head:.0f} dB)")
+    head = sound.start_level(y)                     # a clip starts at full level; Gemini's own starts rise from near silence
+    if head > -CLIP:
+        bad.append(f"starts with the sound already on ({head:.0f} dB in its first 2 ms)")
     track = sound.pitch_track(y16)                  # measured once, for both pitch numbers
     hz = sound.pitch(y16, track)
     st = min((12 * math.log2(hz / r["median_hz"]) for r in refs), key=abs) if hz > 0 else 99.0
@@ -261,10 +267,38 @@ def review(res, ns, refs):
     return None, missing, gaps
 
 
+def respellings():
+    """{name: how the voice is asked to say it}. Only the text sent to the voice is respelled: the script, every check,
+    timing.json and the captions keep the script's own spelling, and Whisper's words are checked against it. Recorded in
+    the config with the owner's approval; a damaged entry stops the job before anything is sent."""
+    try:
+        d = json.loads(CONFIG.read_text(encoding="utf-8"))["voice_respell"]
+        ok = isinstance(d, dict) and all(isinstance(k, str) and k in text.KNOWN and isinstance(v, str)
+                                         and re.fullmatch(r"[A-Za-z]+(?:-[A-Za-z]+)+", v) for k, v in d.items())
+    except (OSError, ValueError, KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise Stop(1, "flat_voice_config.json is missing or damaged")
+    return d
+
+
+def for_voice(line, respell):
+    """The text sent to the voice: each respelled name as a whole word, in the script's case ("Tirzepatide" at a
+    sentence's start becomes "Tur-ZEP-uh-tide")."""
+    def put(m, say):
+        w = m.group(0)
+        return say.upper() if w.isupper() else say[0].upper() + say[1:] if w[0].isupper() else say
+    for name, say in respell.items():
+        line = re.sub(rf"(?<![A-Za-z]){re.escape(name)}(?![A-Za-z])", lambda m, say=say: put(m, say), line, flags=re.IGNORECASE)
+    return line
+
+
 def units(script, chunks):
     """What each take reads. A Short is one take. A long video is split into whole scenes of about UNIT words. The text sent
-    is the script's own words, as written."""
+    is the script's own words, as written, but for respelled names (respellings()). Word counts, the pace and the token
+    limit always use the script's words."""
     scenes = [re.sub(r"\s+", " ", s["text"]).strip() for s in script["scenes"]]
+    respell = respellings()
     groups, now = [], []
     size = lambda ss: sum(len(scenes[i].split()) for i in ss)
     for i in range(len(scenes)):
@@ -284,7 +318,7 @@ def units(script, chunks):
         said = [r for c in cs for r in c["said"]]
         spoken = len(" ".join(said).split())
         words = [w for c in cs for w in c["words"]]
-        out.append({"n": u, "send": " ".join(scenes[i] for i in ss), "chunks": [c["n"] for c in cs], "text": " ".join(c["text"] for c in cs),
+        out.append({"n": u, "send": for_voice(" ".join(scenes[i] for i in ss), respell), "chunks": [c["n"] for c in cs], "text": " ".join(c["text"] for c in cs),
                     "words": words, "said": said, "spoken": spoken, "count": max(len(words), spoken)})
     return out
 
@@ -528,7 +562,7 @@ def run(args):
 
 
 def run_smoke(args):
-    """26 words of an approved opening, through every check and the finish, with a Short's takes and rounds. Its cap is 5 US
+    """28 words of an approved opening, through every check and the finish, with a Short's takes and rounds. Its cap is 5 US
     cents, and it always sends max_output_tokens, whatever the config says. Nothing is kept but the numbers."""
     script = {"id": "smoke", "kind": "smoke", "scenes": [{"id": "s1", "text": SMOKE}]}
     work = Path(args.work)

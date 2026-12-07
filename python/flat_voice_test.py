@@ -482,13 +482,26 @@ class Words(Quiet):
         self.assertEqual(e.exception.items[0][0], "a sentence over 600 letters")
 
     def test_the_voice_gets_the_script_as_written(self):
-        """Real names, real numbers, no respellings: only the words, exactly as the script has them."""
+        """Real names, real numbers: only the words, exactly as the script has them, but for the one name the owner chose
+        to respell by ear on 2026-12-08 ("C, hook fits"), and only in the text sent to the voice."""
         script = {"kind": "short", "scenes": [{"id": "s1", "text": "Now Foundayo helps in 72 weeks."}, {"id": "s2", "text": "We  take   a day\nfor your plan."}]}
         us = voice.units(script, text.chunks([s["text"] for s in script["scenes"]]))
         self.assertEqual([u["send"] for u in us], ["Now Foundayo helps in 72 weeks. We take a day for your plan."])
+        self.assertEqual(voice.respellings(), {"tirzepatide": "tur-ZEP-uh-tide"})      # only tirzepatide
         for name in text.APPROVED:
-            self.assertEqual(unit(f"{name} helps.")["send"], f"{name} helps.")
+            said = "tur-ZEP-uh-tide" if name == "tirzepatide" else name
+            self.assertEqual(unit(f"We take {name} now.")["send"], f"We take {said} now.")
             self.assertEqual(text.chunks([f"{name} helps."])[0]["words"], [name, "helps."])      # captions keep the real name too
+        for line, sent in (("Tirzepatide helps.", "Tur-ZEP-uh-tide helps."), ("TIRZEPATIDE helps.", "TUR-ZEP-UH-TIDE helps."),
+                           ("Now tirzepatide's dose helps.", "Now tur-ZEP-uh-tide's dose helps."),
+                           ("On tirzepatide, we take a day.", "On tur-ZEP-uh-tide, we take a day.")):
+            u = unit(line)
+            self.assertEqual(u["send"], sent)                               # whole words, in the script's case
+            self.assertEqual((u["text"], u["count"]), (line, len(line.split())))       # the checks, pace and token limit use the real words
+        self.assertEqual(voice.for_voice("xtirzepatide tirzepatidex", voice.respellings()), "xtirzepatide tirzepatidex")
+        for bad in ({"tirzepatide": "tur zep"}, {"Tylenol": "ty-LEN-ol"}, ["tirzepatide"], None):
+            config(self, voice_respell=bad)
+            stops(self, 1, voice.respellings)
         terms = json.loads((REPO / "config/pronunciations.json").read_text(encoding="utf-8"))["terms"]
         for k in ("GLP-1", "GLP-1s", "GIP", "SGLT2", "HbA1c", "A1c"):           # how the checks read letters agrees with the curated list
             self.assertEqual(text.letters(text.speak(k)), text.letters(terms[k]), k)
@@ -569,6 +582,23 @@ class Sounds(Quiet):
         self.fails(good, "words", said="We think some other line is here now.")
         r = self.take(spoken("We take a day for your plan. We sleep.", pause=0))      # only a warning: the approved takes have no pause there
         self.assertTrue(r["ok"] and any("no real pause" in w for w in r["warnings"]), r)
+
+    def test_a_natural_start_at_the_first_sample_isnt_a_clip(self):
+        """Gemini often starts at sample 0, but softly: 35 real takes' first 2 ms were 24 to 57 dB under their loud speech,
+        and the owner heard no cut-off start. A take cut into its speech starts at full level, and still fails."""
+        good = spoken("We take a day for your plan. We sleep.")
+        natural = good[int(.15 * SR):].copy()                                # starts on its first sample, with an 8 ms attack
+        natural[:int(.008 * SR)] *= np.linspace(0, 1, int(.008 * SR)) ** 2
+        self.assertLess(sound.start_level(natural), -voice.CLIP - 9)
+        self.assertGreater(sound.edges(natural)[3], -20)                    # the old rule (first 10 ms) called this cut off
+        r = self.take(natural)
+        self.assertTrue(r["ok"], r["problems"])
+        # Planted: cut 50 to 350 ms into the speech. The test buzz is a train of pulses, so a cut can fall in a quiet moment
+        # between two; real speech has none. Most cuts land at full level, and each of those fails.
+        cuts = [c for c in np.arange(.2, .5, .01) if sound.start_level(good[int(c * SR):]) > -voice.CLIP]
+        self.assertGreaterEqual(len(cuts), 15)
+        for cut in cuts[::5]:
+            self.fails(good[int(cut * SR):], "already on")
 
     def test_pauses_and_first_consonants_are_only_warnings(self):
         """They were made for VoxCPM. Both approved Gemini takes fail them, so they're shown but never stop a take."""
@@ -1377,6 +1407,29 @@ class Job(Quiet):
         for w in ("foundayo", "sleep", "seventy", "72 weeks", KEY.lower(), str(self.dir).lower()):
             self.assertNotIn(w, self.log.getvalue().lower())
 
+    def test_the_voice_hears_the_respelling_and_everything_else_the_real_name(self):
+        """The owner's choice by ear, 2026-12-08: "C, hook fits". Only the request says "tur-ZEP-uh-tide". The take checks
+        compare Whisper's words with the real script, so a spelling Whisper wrote for the approved C takes passes, and a
+        wrong name ("Tears Appetite", the clip the owner didn't choose) still fails. timing.json, and so the captions,
+        keep the real name, and the log never shows either."""
+        WORDS.update("tirzepatide we take".split())
+        scenes = ["Tirzepatide helps. We take a day.", "We take tirzepatide for your plan."]
+        self.assertEqual(self.run_job(scenes=scenes), 0, self.log.getvalue())
+        self.assertEqual(self.fake.sent, ["Tur-ZEP-uh-tide helps. We take a day. We take tur-ZEP-uh-tide for your plan."] * 3)
+        words = " ".join(scenes).split()
+        self.assertEqual(json.loads(self.fake.requests[0].data)["generation_config"]["max_output_tokens"], gemini.output_limit(len(words)))
+        t = json.loads((self.dir / "t.json").read_text(encoding="utf-8"))
+        self.assertEqual([w["w"] for s in t["scenes"] for w in s["words"]], words)
+        for w in ("tirzepatide", "zep", "tide"):
+            self.assertNotIn(w, self.log.getvalue().lower())
+        heard = "Terzepatide helps. We take a day. We take terseptide for your plan."      # as Whisper wrote the approved C takes
+        self.assertEqual(self.run_job(scenes=scenes, hears=[heard]), 0, self.log.getvalue())
+        wrong = "Tears appetite helps. We take a day. We take tears appetite for your plan."
+        self.assertEqual(self.run_job(scenes=scenes, hears=[wrong] * 6), 3)
+        self.assertIn("medicine name", self.log.getvalue())
+        trisepatide = "Trisepatide helps. We take a day. We take trisepatide for your plan."      # never approved
+        self.assertEqual(self.run_job(scenes=scenes, hears=[trisepatide] * 6), 3)
+
     def test_the_take_closest_to_the_approved_ones_is_used(self):
         rates = iter((.26, .28, .30))                                       # all inside 185 to 235 spoken words a minute
         self.assertEqual(self.run_job(makes=lambda t: spoken(t, rate=next(rates))), 0, self.log.getvalue())
@@ -1806,16 +1859,17 @@ class Smoke(Quiet):
         voice.Ears = lambda: Ears()
         os.environ[gemini.KEY_NAME] = KEY
         self.fake = FakeGemini().install(self)
-        WORDS.update("on where does lost fat go most of that fats mass leaves as a gas you breathe out body is stored fuel here's how".split())
+        WORDS.update("on where does lost fat go when you take most of that fats mass leaves as a gas breathe out body is stored fuel here's how".split())
 
     def test_an_approved_opening_run_like_a_short(self):
         self.assertEqual(voice.main(["--smoke", "--work", str(self.dir)]), 0, self.log.getvalue())
-        self.assertEqual(self.fake.sent, [voice.SMOKE] * 3)                 # 3 takes, like a Short
+        sent = voice.SMOKE.replace("tirzepatide", "tur-ZEP-uh-tide")
+        self.assertEqual(self.fake.sent, [sent] * 3)                        # 3 takes, like a Short, with the owner's respelling
         limit = json.loads(self.fake.requests[0].data)["generation_config"]["max_output_tokens"]
-        worst = gemini.worst_case(voice.SMOKE, limit)
+        worst = gemini.worst_case(sent, limit)
         self.assertLess(worst, 0.01)                                        # each request, proven before it's sent
         self.assertLess(worst * voice.TAKES["smoke"] * voice.ROUNDS["smoke"], 0.05)      # every take of both rounds
-        self.assertEqual(limit, gemini.output_limit(len(voice.SMOKE.split())))
+        self.assertEqual(limit, gemini.output_limit(len(voice.SMOKE.split())))      # the real words, not the respelling's parts
         report = json.loads((self.dir / "voice.json").read_text())
         self.assertEqual((report["requests"], report["cap_usd"]), (3, 0.05))
         for hz, ok in ((172.0, True), (190.0, False)):                     # an approved take's opening was 172 Hz
@@ -1838,10 +1892,11 @@ class Smoke(Quiet):
 
     def test_the_smoke_line_is_like_a_script(self):
         """At least 25 words, the approved Short's opening sentences, with only approved names, read safely. No name in
-        the words the opening check needs heard exactly: "On tirzepatide" was misheard at the start in 8 of 9 takes."""
-        self.assertEqual(len(voice.SMOKE.split()), 26)
+        the words the opening check needs heard exactly: "On tirzepatide" was misheard at the start in 8 of 9 takes. It is
+        the line the owner chose the respelled voice on (2026-12-08), with a verb before the name."""
+        self.assertEqual(len(voice.SMOKE.split()), 28)
         words = text.chunks([voice.SMOKE])[0]["words"]
-        self.assertEqual(words[:7], ["Where", "does", "lost", "fat", "go", "on", "tirzepatide?"])
+        self.assertEqual(words[:9], ["Where", "does", "lost", "fat", "go", "when", "you", "take", "tirzepatide?"])
         self.assertFalse(any(w in text.KNOWN for w in text.norm(" ".join(words[:voice.OPENING + 1]))))
         names = {w for w in text.norm(voice.SMOKE) if w in text.KNOWN}
         self.assertTrue(names and names <= {n.lower() for n in text.APPROVED})
