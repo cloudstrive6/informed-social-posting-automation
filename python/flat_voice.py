@@ -5,7 +5,7 @@
   python python/flat_voice.py --hear final.mp4 --script script.json --report hear.json [--narration narration.wav]
                               checks a finished video's words, and that the checked narration is exactly what's in it (no keys)
   python python/flat_voice.py --smoke --work <private dir>
-                              an approved 26-word opening, run like a Short, for at most 5 US cents. Prints numbers only
+                              26 words of an approved opening, run like a Short, for at most 5 US cents. Prints numbers only
   python python/flat_voice.py --whisper                     downloads the pinned Whisper model, with no keys
 
 The voice is Gemini 3.8 Flash TTS's Algenib, through the paid API (flat_voice_gemini.py), exactly as approved by ear on
@@ -55,9 +55,10 @@ PAUSE_MIN, HISS_MIN = 0.04, -27.0                 # seconds of real silence; dB 
 SHARP_MIN, TEMPO = 0.90, (0.90, 1.10)
 LEAD, TAIL, GAP = 0.12, 0.30, 0.55
 REBUILDS = 3                                      # times the finished narration may be put together with other good takes
-# The opening of the Short the owner approved by ear (K and L), with an approved name. A 10-word line didn't work: short
-# lines run at 248 to 300 words a minute, so a good take failed the pace range, which was measured on a whole script.
-SMOKE = "On tirzepatide, where does lost fat go? Most of that fat's mass leaves as a gas you breathe out. Here's how. Body fat is stored fuel."
+# The sentences of the opening the owner approved by ear (K and L), with an approved name. A 10-word line didn't work: short
+# lines run at 248 to 300 words a minute, so a good take failed the pace range, which was measured on a whole script. Since
+# 2026-12-08 the name is word 7, not word 2: "On tirzepatide" was misheard at the start in 8 of 9 takes ("Onto zepatide").
+SMOKE = "Where does lost fat go on tirzepatide? Most of that fat's mass leaves as a gas you breathe out. Here's how. Body fat is stored fuel."
 HISS = re.compile(r"(?!(?:the|this|that|these|those|they|them|their|there|then|than|though|thus|sure|sugar)\b)(?:f|th|sh|s(?=[aeiouy]|t))")
 
 
@@ -527,7 +528,7 @@ def run(args):
 
 
 def run_smoke(args):
-    """An approved 26-word opening, through every check and the finish, with a Short's takes and rounds. Its cap is 5 US
+    """26 words of an approved opening, through every check and the finish, with a Short's takes and rounds. Its cap is 5 US
     cents, and it always sends max_output_tokens, whatever the config says. Nothing is kept but the numbers."""
     script = {"id": "smoke", "kind": "smoke", "scenes": [{"id": "s1", "text": SMOKE}]}
     work = Path(args.work)
