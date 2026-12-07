@@ -34,20 +34,22 @@ ART["fat-store"] = { hull: [[0, -2, 62], [-74, -4, 28], [74, -4, 28], [0, 54, 24
 /* ---------- one or two molecules, one of each kind and the same size, each appearing on its own word with a label tied to it */
 X.molecules = s => { const it = s.props.items, n = it.length; return { texts: list(title(s.props.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: it.map((q, i) => ev(q.label.t, i ? "change" : "reveal", 0.6)), state: t => it.filter(q => t >= q.label.t - 0.1).length, build: V => {
   const w = V.R.x1 - V.R.x0, cx = (V.R.x0 + V.R.x1) / 2, f = it.map(q => K.fit(q.label.text, Math.min(w / n - 60, 600), 2, [54, 40], 800)), th = Math.max(...f.map(q => K.tagSize(q)[1]));
-  const r = Math.min(V.lay.hr * 0.3, w / n / 6.2), y = (V.R.y0 + V.R.y1) / 2 + th / 2 + 60, right = V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132), hx = V.lay.hx, left = hx + (V.R.x0 - hx) / 1.3, inner = hx + (right - hx) / 1.3, px = i => cx + (i - (n - 1) / 2) * (w / n), R = r * 1.15;
+  const fm = s.props.most && K.fit(s.props.most.text, 520, 2, [44, 38], 800), r = Math.min(V.lay.hr * 0.3, w / n / 8), y = (V.R.y0 + V.R.y1) / 2 + th / 2 + 60, right = V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132), hx = V.lay.hx, left = hx + (V.R.x0 - hx) / 1.3, inner = hx + (right - hx) / 1.3, px = i => cx + (i - (n - 1) / 2) * (w / n) * 0.62, R = r * 1.15;
   V.fits = V.fits && f.every(q => q.ok) && r > 34 && y - R - 70 - th > V.R.y0;
   return [{ Z: 1.06, logs: true, draw: t => it.forEach((q, i) => {
-    const t0 = Math.max(s.show, s.when(q.label, 0.9) - 0.6), a = pr(t, t0, 0.35), x = px(i), yy = y - 26 * (1 - sm((t - t0) / 0.7)) + 7 * Math.sin(t * 1.1 + i * 2); if (a <= 0.004) return;
+    const t0 = i === 0 ? s.show : Math.max(s.show, Math.min(q.label.t - 0.35, s.when(q.label, 0.9) - 0.6)), a = pr(t, t0, 0.35), x = px(i), yy = y - 26 * (1 - sm((t - t0) / 0.7)) + 7 * Math.sin(t * 1.1 + i * 2); if (a <= 0.004) return;
     K.molecule(q.molecule, x, yy, r, 0.06 * Math.sin(t * 0.7 + i), { a });
     K.log({ k: "dock", id: `mol${i}`, a: K.alpha() * a, c: [...K.pt(x, yy), R * K.scaleNow()] });
+    if (fm && q.molecule === "carbon-dioxide") chipAt(fm, clamp(x, left + K.tagSize(fm)[0] / 2 + 10, inner - K.tagSize(fm)[0] / 2 - 10), Math.min(yy + R + 30 + K.tagSize(fm)[1] / 2, V.lay.hy + (V.R.y1 - V.lay.hy) / 1.3 - K.tagSize(fm)[1] / 2), pr(t, Math.max(t0 + 0.3, s.props.most.t - 0.3), 0.3));
     const [tw] = K.tagSize(f[i]); K.tag(`mol${i}t`, f[i], clamp(x, left + tw / 2 + 10, inner - tw / 2 - 10), yy - R - 64 - th / 2, [x, yy - R], pr(t, t0 + 0.32, 0.3), { target: `mol${i}`, bar: [C.blue, C.coral][i] });
   }) }];
 } }; };
 
+const chipAt = (f, x, y, a) => K.chip(f, x, y, a);
 /* where the lungs stand in a place, as the hero layer draws them */
 const lungsAt = V => { if (V.name === "organ-space") return { x: V.lay.hx, y: V.lay.hy, r: V.lay.hr }; const r = V.lay.hr * 0.97; return { x: V.lay.hx, y: V.rest - r * 0.86 * 0.98, r }; };
 /* ---------- blood carries the carbon to the lungs: a vessel with one gentle bend, red cells that never leave it, and one bicarbonate that travels on the word */
-X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Simplified route, not to scale", events: [ev(tw, "move", 0.7)], state: t => (t > tw + 0.2 ? 1 : 0) + (t > tw + 2.1 ? 1 : 0), build: V => {
+X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Simplified route, not to scale", opts: () => ({ clear: true }), events: [ev(tw, "move", 0.7)], state: t => (t > tw + 0.2 ? 1 : 0) + (t > tw + 2.1 ? 1 : 0), build: V => {
   const L = lungsAt(V), x0 = -K.W / 2 - 160, y0 = L.y + L.r * 1.05, p = [[x0, y0], [L.x - L.r * 1.6, y0 + L.r * 0.18], [L.x - L.r * 0.1, L.y + L.r * 1.3], [L.x, L.y + L.r * 0.55]], wv = L.r * 0.32;
   const pts = Array.from({ length: 33 }, (_, i) => K.bez(p, i / 32)), cell = (u, k) => K.bez(p, u);
   return [{ Z: 1.15, logs: true, draw: t => {
@@ -55,17 +57,85 @@ X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(
     if (!c.dry) { K.line(pts, wv * 1.18, Q.coralD); K.line(pts, wv, Q.coral); A(0.3, () => K.line(pts.map(([a, b]) => [a - wv * 0.1, b - wv * 0.14]), wv * 0.16, Q.off)); }
     let n = 0, cut = 0; for (let i = 0; i < 16; i++) { const u = ((i / 16 + t * 0.06) % 1 + 1) % 1, [x, y] = cell(u), side = (i % 3 - 1) * wv * 0.22, q = K.pt(x, y + side), hidden = u > 0.86 || q[0] < 12; n++; if (hidden) cut++; if (!c.dry) { K.oval(x, y + side, wv * 0.22, wv * 0.14, i); K.fill("#8f2b29", Math.min(1, u * 8, (1 - u) * 7)); } }
     K.log({ k: "set", id: "red-cells", n, cut, a: 1 });
-    const u = 0.22 + 0.7 * glide((t - tw + 0.1) / 2.4), [x, y] = cell(u), a = 1 - clamp((u - 0.84) / 0.07);   // it slips behind the lungs before it fades
+    const u = 0.36 + 0.56 * glide((t - tw + 0.1) / 2.4), [x, y] = cell(u), a = 1 - clamp((u - 0.84) / 0.07);   // it slips behind the lungs before it fades
     if (a > 0.004) K.molecule("bicarbonate", x, y, wv * 0.15, -0.2, { a });
   } }];
 } }; };
 
 /* ---------- breathing out: one carbon dioxide rises up the windpipe and leaves at the top, calmly, then the next one. The lungs never move */
-X["breathe-out"] = s => { const tw = s.props.word.t, gap = 1.9, from = Math.min(tw - 0.1, s.t0 + 0.25); return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Carbon dioxide is invisible", events: [ev(tw, "move", 0.7)], state: t => Math.max(0, Math.floor((t - from) / gap) + 1), build: V => {
+X["breathe-out"] = s => { const tw = s.props.word.t, gap = 1.9, from = Math.min(tw - 0.1, s.t0 + 0.25); return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Carbon dioxide is invisible", opts: () => ({ clear: true }), events: [ev(tw, "move", 0.7)], state: t => Math.max(0, Math.floor((t - from) / gap) + 1), build: V => {
   const L = lungsAt(V), path = [[L.x, L.y - L.r * 0.06], [L.x, L.y - L.r * 0.5], [L.x, L.y - L.r * 1.0], [L.x + L.r * 0.1, L.y - L.r * 1.5]];
   return [{ Z: 1.05, logs: true, draw: t => {
     const k = Math.floor((t - from) / gap); if (k < 0) return; const u = glide((t - from - k * gap) / 1.8), a = Math.min(clamp(u / 0.12), 1 - clamp((u - 0.78) / 0.2)), q = K.bez(path, u);
     if (a > 0.004) K.molecule("carbon-dioxide", q[0], q[1], L.r * 0.09, 0, { a });
   } }];
 } }; };
+})();
+
+/* ---------- Short 01's mechanisms, round 2 */
+(() => {
+const { C, A, clamp, lerp, sm, pr, PALETTE: Q } = K, X = K.ACTS;
+const ev = (t, kind = "reveal", weight = 0.6) => ({ t, kind, weight });
+const title = p => p && { k: "title", text: p.text, t: p.t, id: p.key };
+const list = (...l) => l.filter(Boolean);
+/* one short chain of stored fuel: four carbons with their hydrogens. Not a logged molecule: it's part of a fat, drawn whole */
+const chain = (x, y, r, a) => K.unlocked(() => K.A(a, () => {
+  const cs = [-1.5, -0.5, 0.5, 1.5].map((u, i) => [x + u * r * 2.2, y + (i % 2 ? 0.55 : -0.55) * r]);
+  for (let i = 0; i < 3; i++) K.line([cs[i], cs[i + 1]], r * 0.28, "#c9dde2");
+  cs.forEach(([cx, cy], i) => { const up = i % 2 ? 1 : -1; K.line([[cx, cy], [cx, cy + up * r * 1.9]], r * 0.22, "#c9dde2"); K.ball(cx, cy + up * r * 1.9, r * 0.62, "#f2f1f0", "#93a7ae"); });
+  cs.forEach(([cx, cy]) => K.ball(cx, cy, r, "#ffd83d", "#a97a08"));
+}));
+/** a small label chip under a molecule, the same style as a tag but with no thread: "most of the fat's mass" */
+const chip = K.chip = (f, x, y, a) => { if (a <= 0.004) return; const [w, h] = K.tagSize(f); K.unlocked(() => A(a * K.placeWords, () => { K.rr(x - w / 2, y - h / 2, w, h, 16); K.fill(C.off); K.rr(x - w / 2, y - h / 2, 12, h, [16, 0, 0, 16]); K.fill(C.blue); K.log({ k: "tag", id: "most", group: "most", a: K.alpha(), ...K.box(x - w / 2, y - h / 2, w, h) }); f.rows.forEach((r, i) => K.text(r, x + 4, y + f.size * 0.04 + (i - (f.rows.length - 1) / 2) * f.size * 1.16, f.size, C.ink, { bg: C.off, id: `most#${i}`, role: "tag", group: "most" })); })); };
+
+/* ---------- the reaction: a short chain of fat and one oxygen meet in a ring of many steps, and carbon dioxide and water come out.
+ * Simplified on purpose: the atoms aren't traced, and one of each kind is never an amount */
+X.reaction = s => { const p = s.props, tw = p.word.t; return { texts: list(title(p.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: [ev(Math.max(s.t0 + 0.6, tw - 1.2), "move", 0.6), ev(Math.max(s.t0 + 1.55, tw - 0.25), "change", 0.8)], state: t => (t > Math.max(s.t0 + 1.55, tw - 0.25) ? 1 : 0), build: V => {
+  const { hx, hy, hr } = V.lay, r = Math.min(hr * 0.15, 54), cx = hx, cy = hy - hr * 0.05, ring = r * 3.4, fm = p.most && K.fit(p.most.text, 520, 2, [44, 38], 800);
+  return [{ Z: 1.06, logs: true, draw: t => {
+    const t1 = Math.max(s.t0 + 0.6, tw - 1.2), g = sm((t - t1) / 1.1), gone = clamp((g - 0.8) / 0.2), out = pr(t, t1 + 0.95, 0.4);   // they meet before the word, and what comes out is there as it's said
+    if (!K.ctx.dry) { const ra = Math.min(pr(t, t1 - 0.2, 0.4), 1 - pr(t, t1 + 1.8, 0.5)); if (ra > 0.004) A(ra, () => { K.circ(cx, cy, ring); K.ctx.lineWidth = r * 0.22; K.ctx.setLineDash([r * 0.5, r * 0.4]); K.ctx.strokeStyle = Q.mint; K.ctx.stroke(); K.ctx.setLineDash([]); }); }
+    const fx = lerp(cx - hr * 0.62, cx, g), ox = lerp(cx + hr * 0.62, cx, g), k = lerp(1, 0.45, g), drift = 8 * Math.sin(t * 1.2);
+    if (gone < 1) { chain(fx, cy + drift, r * 0.62 * k, 1 - gone); K.molecule("oxygen", ox, cy - drift, r * k, 0.1 * Math.sin(t), { a: 1 - gone }); }
+    if (out > 0.004) { const dx = hr * 0.55; K.molecule("carbon-dioxide", cx - dx, cy + ring * 1.15, r, 0, { a: out }); K.molecule("water-molecule", cx + dx, cy + ring * 1.15, r, 0, { a: out }); if (fm) chip(fm, cx - dx, cy + ring * 1.15 + r * 2.4 + K.tagSize(fm)[1] / 2, pr(t, t1 + 1.2, 0.3)); }
+  } }];
+} }; };
+
+/* ---------- the same route: two dotted strands, each with its own label, meet as one route. A dot travels each at the same speed */
+X.routes = s => { const p = s.props; return { texts: list(title(p.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: [ev(Math.min(p.a.t, p.b.t), "reveal", 0.6), ev(Math.max(p.a.t, p.b.t), "label", 0.45)], build: V => {
+  const { hx, hy, hr } = V.lay, left0 = hx + (V.R.x0 - hx) * 1.05, join = [hx + hr * 0.25, hy], ends = [[left0, hy - hr * 0.6], [left0, hy + hr * 0.6]], exit = [hx + hr * 1.5, hy], fa = K.fit(p.a.text, 420, 2, [46, 38], 800), fb = K.fit(p.b.text, 420, 2, [46, 38], 800);
+  const strand = (e, u) => { const c = [lerp(e[0], join[0], 0.55), e[1] + (join[1] - e[1]) * 0.15]; const v = 1 - u; return [v * v * e[0] + 2 * v * u * c[0] + u * u * join[0], v * v * e[1] + 2 * v * u * c[1] + u * u * join[1]]; };
+  return [{ Z: 1.06, logs: true, draw: t => {
+    const c = K.ctx; if (!c.dry) {
+      for (const e of ends) for (let i = 0; i < 22; i++) { const [x, y] = strand(e, i / 22); K.circ(x, y, 9); K.fill(Q.mint); }
+      for (let i = 0; i <= 14; i++) { K.circ(lerp(join[0], exit[0], i / 14), join[1], 11); K.fill(Q.mint); }
+      const u = ((t * 0.28) % 1 + 1) % 1; for (const e of ends) { const [x, y] = u < 0.6 ? strand(e, u / 0.6) : [lerp(join[0], exit[0], (u - 0.6) / 0.4), join[1]]; K.circ(x, y, 17); K.fill(Q.off, Math.min(1, u * 8, (1 - u) * 8)); }
+    }
+    [[ends[0], fa, p.a, "strandA"], [ends[1], fb, p.b, "strandB"]].forEach(([e, f, q, id], i) => {
+      const at = strand(e, 0.62); K.log({ k: "dock", id, a: K.alpha(), c: [...K.pt(...at), 14 * K.scaleNow()] });
+      const [tw, th] = K.tagSize(f), L = hx + (V.R.x0 - hx) / 1.45 + 30, Rr = hx + ((V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132)) - hx) / 1.45, T = hy + (V.R.y0 - hy) / 1.45, B = hy + (V.R.y1 - hy) / 1.45; K.tag(`${id}t`, f, Math.max(L + tw / 2 + 10, at[0] - 44 - tw / 2), clamp(at[1] + (i ? 1 : -1) * (th / 2 + 40), T + th / 2 + 10, B - th / 2 - 10), [at[0] + (i ? -10 : -10), at[1] + (i ? 10 : -10)], pr(t, s.when(q, 0.9), 0.3), { target: id, bar: [C.blue, C.coral][i] });
+    });
+  } }];
+} }; };
+
+/* ---------- some, not all: carbon dioxide drifts out across the frame. A few are marked, and the edge always cuts the stream, so nothing can be counted */
+X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: [ev(p.marked.t, "label", 0.6)], build: V => {
+  const { hx, hy, hr } = V.lay, from = [-K.W / 2 - 200, hy + hr * 0.9], to = [K.W / 2 + 200, hy - hr * 1.1], n = 9, r = Math.min(26, hr * 0.07), fm = K.fit(p.marked.text, 520, 2, [46, 38], 800), fo = null;
+  const at = (i, t) => { const u = ((i / n + t * 0.035) % 1 + 1) % 1; return [lerp(from[0], to[0], u) + 40 * Math.sin(i * 2.1), lerp(from[1], to[1], u) + 90 * Math.sin(i * 1.7 + u * 3)]; }, MARK = [3, 7];
+  return [{ Z: 1.06, logs: true, draw: t => {
+    let cut = 0, seen = 0;
+    for (let i = 0; i < n; i++) { const [x, y] = at(i, t), q = K.pt(x, y), w = r * 3.2 * K.scaleNow(); if (q[0] + w < 0 || q[0] - w > K.W || q[1] + w < 0 || q[1] - w > K.H) continue; seen++; if (q[0] - w < 0 || q[0] + w > K.W || q[1] - w < 0 || q[1] + w > K.H) cut++;
+      K.molecule("carbon-dioxide", x, y, r, 0.3 * Math.sin(t * 0.6 + i), { set: "stream" });
+      if (MARK.includes(i) && !K.ctx.dry) { K.circ(x, y, r * 3.3); K.ctx.lineWidth = 5; K.ctx.strokeStyle = Q.mint; K.ctx.stroke(); } }
+    for (const [ex, ey, ph] of [[-K.W / 2, hy - hr * 0.3, 0], [K.W / 2, hy + hr * 0.4, 2], [hx * 0.3, -K.H / 2 + 60, 4]]) { const x = ex + 10 * Math.sin(t * 0.5 + ph), y = ey + 30 * Math.sin(t * 0.4 + ph); if (ey < 0 && ex === hx * 0.3) continue; K.molecule("carbon-dioxide", x, y, r, 0.2 + 0.2 * Math.sin(t * 0.5 + ph), { set: "stream" }); seen++; cut++; }   // the edge always cuts some
+    K.log({ k: "set", id: "co2-stream", n: seen, cut, a: 1 });
+    const pick = (list, want) => list.map(i => [i, at(i, t)]).sort((a, b) => Math.hypot(a[1][0] - want[0], a[1][1] - want[1]) - Math.hypot(b[1][0] - want[0], b[1][1] - want[1]))[0];
+    const tag = (f, q, want, id, bar, side) => { const [i, [x, y]] = pick(MARK, want), [tw, th] = K.tagSize(f); K.log({ k: "dock", id, a: K.alpha(), c: [...K.pt(x, y), r * 3.3 * K.scaleNow()] }); const L = hx + (V.R.x0 - hx) / 1.3, Rr = hx + ((V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132)) - hx) / 1.3, B = hy + (V.R.y1 - hy) / 1.3; K.tag(`${id}t`, f, clamp(hx, L + tw / 2 + 10, Rr - tw / 2 - 10), B - th / 2, [x, y + r * 3.3], pr(t, s.when(q, 0.9), 0.3), { target: id, bar }); };
+    tag(fm, p.marked, [hx, hy], "marked", C.blue, -1);
+  } }];
+} }; };
+
+/* ---------- warnings: when the effect is said, a small ring of dots tilts and turns slowly beside the subject. Calm, never a fall */
+const warn = X.warning;
+X.warning = s => { const r = warn(s), e = s.props.effect; if (!e) return r; return { ...r, build: V => [{ Z: 1.05, draw: t => { if (K.ctx.dry) return; const a = pr(t, e.t - 0.1, 0.5), { hx, hy, hr } = V.lay, x = hx + hr * 0.62, y = hy - hr * 0.62; if (a <= 0.004) return; A(a, () => K.at(x, y, 1, 0, () => { K.ctx.save(); K.ctx.scale(1, 0.45); K.ctx.rotate(0.35 * Math.sin(t * 0.5)); for (let i = 0; i < 7; i++) { const q = i / 7 * K.TAU + t * 0.6; K.circ(Math.cos(q) * 70, Math.sin(q) * 70, 11); K.fill(i % 2 ? Q.off : Q.mint); } K.ctx.restore(); })); } }] }; };
 })();

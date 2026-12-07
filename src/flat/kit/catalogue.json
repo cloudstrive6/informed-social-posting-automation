@@ -689,7 +689,7 @@
       "formats": ["9:16", "16:9"],
       "seconds": [4.1, 6.5],
       "once": true,
-      "props": {"world": {"type": "world", "values": ["consult"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard"]}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["consult", "space"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard"]}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus"], "optional": true}},
       "shortSeconds": [4.1, 6.5],
       "foreshadow": false,
       "example": {"scene": "Not personal advice, so ask your prescriber. They know your plan.", "care": "advice", "props": {"world": "consult", "subject": "talk", "text": "Not personal advice, so ask your prescriber."}}
@@ -705,12 +705,12 @@
       "example": {"scene": "Now for part two, the habits that last.", "props": {"world": "landmark", "title": "the habits that last", "highlight": "that last"}}
     },
     "molecules": {
-      "use": "One or two molecules that the scene names: carbon dioxide, water or oxygen. Each appears on its own word, with a label tied to it. They are the same size, and there is never more than one of each kind, so nothing can be counted.",
+      "use": "One or two molecules that the scene names: carbon dioxide, water or oxygen. Each appears on its own word, with a label tied to it. They are the same size, and there is never more than one of each kind, so nothing can be counted. 'most' adds a chip under the carbon dioxide with the script's own words for most of the mass, so one of each never reads as an even split.",
       "never": "For amounts, mass, speed or how much of anything is made. Never two of the same kind.",
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [1.6, 8],
-      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space", "lab"]}, "text": {"type": "text", "max": 48, "optional": true}, "items": {"type": "list", "min": 1, "max": 2, "item": {"type": "object", "props": {"molecule": {"type": "subject", "groups": ["molecule"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space", "lab"]}, "text": {"type": "text", "max": 48, "optional": true}, "items": {"type": "list", "min": 1, "max": 2, "item": {"type": "object", "props": {"molecule": {"type": "subject", "groups": ["molecule"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "most": {"type": "text", "max": 48, "optional": true}},
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
       "example": {"scene": "The atoms end up in carbon dioxide and in water.", "props": {"world": "space", "items": [{"molecule": "carbon-dioxide", "label": "carbon dioxide"}, {"molecule": "water-molecule", "label": "water"}]}}
@@ -735,11 +735,47 @@
       "formats": ["9:16", "16:9"],
       "seconds": [1.6, 8],
       "sceneNeeds": ["breathe", "breath", "breathed", "exhale", "exhaled"],
-      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "breathe|breath|breathed|exhale|exhaled", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs", "drifting-cells"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "breathe|breath|breathed|exhale|exhaled", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
       "example": {"scene": "You breathe out the carbon dioxide from your lungs.", "props": {"world": "space", "word": "breathe"}},
       "acts": ["breathe", "breathes", "breathed", "breathing", "breath", "exhale", "exhaled"]
+    },
+    "reaction": {
+      "use": "A short chain of fat and one oxygen meet in a ring that stands for many steps, and one carbon dioxide and one water come out after 'word', the script's word for the change (such as 'rearrange'). 'most' can label the carbon dioxide with the script's own words for most of the mass.",
+      "never": "For amounts, speed, or to trace single atoms. One of each kind is never a count.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["oxygen"],
+      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "rearrange|rearranges|react|reacts|burn|burns|burning", "timingOnly": true}, "most": {"type": "text", "max": 48, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Atoms from the fat and oxygen rearrange.", "props": {"world": "space", "word": "rearrange"}},
+      "acts": ["rearrange", "rearranges", "react", "reacts", "burn", "burns", "burning"]
+    },
+    "routes": {
+      "use": "Two dotted strands, each tied to its own label from the scene (such as 'with' and 'without the medicine'), meet as one route, and a dot travels each at the same speed. The scene's limits should say what isn't compared.",
+      "never": "To compare amounts or speeds, or to show one as better.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "props": {"world": {"type": "world", "values": ["space", "path"]}, "text": {"type": "text", "max": 48, "optional": true}, "a": {"type": "text", "max": 36}, "b": {"type": "text", "max": 36}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "The route is the same with or without the medicine.", "props": {"world": "space", "a": "with", "b": "without the medicine"}}
+    },
+    "some-marked": {
+      "use": "Carbon dioxide drifts across the frame and out of it. A few are ringed, and one label ties the script's own words (such as 'may once have been in stored fat') to a ringed one. The frame's edge always cuts the stream, so nothing can be counted.",
+      "never": "To show how much, or that all of it comes from one source.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["carbon"],
+      "props": {"world": {"type": "world", "values": ["space", "organ-space"]}, "text": {"type": "text", "max": 48, "optional": true}, "marked": {"type": "text", "max": 56}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Some carbon in your next breath may once have been in stored fat.", "props": {"world": "space", "marked": "may once have been in stored fat"}}
     }
   },
   "actionWords": ["walk", "walks", "walking", "walked", "empties", "emptying"]

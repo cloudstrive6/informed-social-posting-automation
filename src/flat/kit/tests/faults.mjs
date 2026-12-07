@@ -264,6 +264,7 @@ await draw("molecule", "a glowing molecule", [A], after('K.ctx.save(); K.ctx.sha
 await draw("text-shots", "a faint word of the next shot on top of this shot's words", [A], after('K.cur = 0; K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted0" }); K.cur = 1; K.A(0.01, () => K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted1" }))'));
 await draw("headline", "a headline moved to the left", [A, "items"], wrap("drawBlock", "if (a[0].k === 'title') a[0] = { ...a[0], x: a[0].x - 200 }; return real(...a);"));
 await draw("transitions", "the same change four times in a row", [A, "items", B, "notes", FILL[3]], wrap("setup", "const r = real(...a); r.joins.forEach(j => { if (!j.hold) j.kind = 'carry'; }); return r;"));
+await draw("in-frame", "a molecule cut by the frame's edge", [A], after('K.molecule("oxygen", 6, 1000, 30)'));
 await draw("countable", "two molecules", [A], after('K.molecule("oxygen", 300, 1250, 17); K.molecule("oxygen", 700, 1250, 17)'));
 await draw("countable", "a whole set of cells", [A], after('K.log({ k: "set", id: "cells", n: 5, cut: 0, a: 1 })'));
 await draw("joined", "a label's thread that misses its object", [A, "signal"], wrap("log", 'if (a[0].k === "pointer") a[0].to = [a[0].to[0] + 160, a[0].to[1]]; return real(...a);'));

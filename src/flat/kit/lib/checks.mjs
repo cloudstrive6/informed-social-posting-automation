@@ -100,7 +100,7 @@ export class DrawChecks {
 
     /* captions: clear of everything, except while a scene change passes behind them */
     for (const r of caps) {
-      if (r.x < safe.l || r.x + r.w > safe.r || r.y + r.h > safe.b || (!wide && r.x + r.w > 958)) bad("text-cut", "a caption is outside the safe area");
+      if (r.x < safe.l || r.x + r.w > safe.r || r.y + r.h > (wide ? safe.b : 1536) || (!wide && r.x + r.w > 958)) bad("text-cut", "a caption is outside the safe area");   // 9:16: above the bottom 20%, where the Shorts and Reels buttons and titles sit
       if (r.size < 44) bad("text-size", "a caption is too small");
       for (const q of solid) if ((q.part === undefined || q.role === "limit") && boxes(r, q, 2)) bad("caption-clear", `${name(q)} is too close`);
       for (const q of [...tags, ...boxed, ...sheets]) if (q.a > DIM && (q.part === undefined || q.k === "limits") && boxes(r, q, 2)) bad("caption-clear", "a label, page or limit is too close");
@@ -172,7 +172,7 @@ export class DrawChecks {
       let shape = true; if (ok && c.angle) { const mid = m.atoms.find(a => a.el === c.mid), [p, q] = m.atoms.filter(a => a !== mid), d = Math.abs(Math.atan2(p.y - mid.y, p.x - mid.x) - Math.atan2(q.y - mid.y, q.x - mid.x)) * 180 / Math.PI, an = Math.min(d, 360 - d); shape = an >= c.angle[0] && an <= c.angle[1]; }
       if (!ok || !shape) bad("molecule", `${String(m.type).slice(0, 20)}: wrong structure`); if (m.glow) bad("molecule", "a molecule glows");
     }
-    const kinds = mols.filter(m => m.a > DIM).map(m => `${m.sh}|${m.type}`); if (kinds.length !== new Set(kinds).size) bad("countable", "more than one molecule of a kind, which could be counted");   // in one shot
+    const kinds = mols.filter(m => m.a > DIM && !m.set).map(m => `${m.sh}|${m.type}`);   /* a stream that the edge cuts is checked as a crowd instead */ if (kinds.length !== new Set(kinds).size) bad("countable", "more than one molecule of a kind, which could be counted");   // in one shot
     for (const r of by("set")) if (r.a > DIM && r.cut < 2) bad("countable", `${r.id}: the whole crowd can be counted`);
     for (const r of by("pointer")) {
       if (r.a < 0.06 || r.part !== undefined) continue; const d = docks.find(q => q.id === r.target && q.sh === r.sh), o = objs.find(q => q.id === r.target && q.sh === r.sh), b = o && o.a >= 0.9 && hullBox(o);
@@ -189,8 +189,10 @@ export class DrawChecks {
         const named = shot?.props.name?.t; if (named !== undefined && o.a > DIM && t < named - 0.02) bad("medicine-still", "a medicine shows before its name is said");
         if (!w?.still || !o.fixed) bad("medicine-still", "a medicine is in a place that isn't still"); else if (p && p.sh === o.sh && p.key !== key) bad("medicine-still", "a medicine moves"); this.prevMed = { key, sh: o.sh };
       }
+      if (false) {}
       if (!joining && o.a >= 0.97 && o.part === undefined && o.hull.some(([x, y, r]) => x - r < -6 || x + r > W + 6 || y - r < -6 || y + r > H + 6)) bad("in-frame", `${o.kind} is cut off`);
     }
+    if (!joining) for (const m of mols) if (m.a >= 0.97 && m.part === undefined && !m.set && m.atoms.some(q => q.x - q.r < -6 || q.x + q.r > W + 6 || q.y - q.r < -6 || q.y + q.r > H + 6)) bad("in-frame", `a ${m.type} molecule is cut off by the frame`);   // subjects and molecules stay whole, through every camera beat
     const pair = by("pair"); if (pair.length && pair[0].part === undefined && (pair.length !== 2 || ["a", "y", "size", "r"].some(k => Math.abs(pair[0][k] - pair[1][k]) > (k === "a" ? 0.01 : 2.5)))) bad("equal-pair", "the two sides aren't equal");
     const cl = text.filter(r => r.role === "claim"), co = text.filter(r => r.role === "correction" && r.a > 0.97); if (cl.length && co.length && this.read.get(`${co[0].sh}|${base(co[0].id)}`)?.run > 30 && (co[0].size <= cl[0].size || Math.max(...cl.map(r => r.a)) > 0.75)) bad("correction", "the correction isn't clearer than its claim");
     const bars = by("bar").filter(b => b.done && b.part === undefined); for (const b of bars) { const a = bars[0]; if (Math.abs(b.from - a.from) > 0.6 || Math.abs(b.len / b.value - a.len / a.value) > 0.01 * a.len / a.value || Math.abs(b.lowLen / b.low - a.len / a.value) > 0.01 * a.len / a.value || !plan.shots[b.sh]?.props.bars?.some(q => q.value.hi === b.value && q.value.lo === b.low)) bad("chart", "a bar doesn't match its number or its start"); }
