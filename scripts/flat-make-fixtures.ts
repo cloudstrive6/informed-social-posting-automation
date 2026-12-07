@@ -28,6 +28,7 @@ const { LIMITS, ADVICE } = await import("../src/flat/settings.js");
 const { Piece, runSteps, beginRun, fileSha, hashOf, sha256, stable } = await import("../src/flat/state.js");
 const { cleanEnv } = await import("../src/flat/agent.js");
 const { openKit, voiceFolder } = await import("../src/flat/store.js");
+const { MIXER } = await import("../src/flat/tools.js");
 const { steps } = await import("../src/flat/cli.js");
 const { voiceClaim, peakPlaceProblems } = await import("../src/flat/make.js");
 const { disclaimer, sentences } = await import("../src/flat/words.js");
@@ -348,12 +349,20 @@ export function world(o: { real?: boolean } = {}): World {
         break;
       case "words": put(join(arg(args, "--work"), "text_report.json"), '{"ok": true, "changes": []}'); break;
       case "peak": {
-        // the mixer's peak check reads one peak hit, and says only yes (0) or move it (anything else)
+        // like the real mixer: argparse refuses unknown or missing flags with exit 2, and so does a broken input
+        const bad = mixerArgsProblem(args, true);
+        if (bad) { code = 2; out = bad; break; }
         const hits = JSON.parse(readFileSync(arg(args, "--hits"), "utf8"));
-        assert.ok(Array.isArray(hits) && hits.length === 1 && hits[0].kind === "peak" && existsSync(arg(args, "--narration")) && existsSync(arg(args, "--timing")));
+        assert.ok(Array.isArray(hits) && hits.length === 1 && hits[0].kind === "peak" && existsSync(arg(args, "--narration")) && existsSync(arg(args, "--timing")) && existsSync(arg(args, "--script")));
         out = ""; break;
       }
-      case "validate": out = ""; break;
+      case "validate": {
+        // like the real kit (lib/plan.mjs): a hook_text that's there must be 1 to 6 words, so an empty one is refused
+        const s = JSON.parse(readFileSync(args[1], "utf8"));
+        out = "";
+        if (s.hook_text !== undefined && !(typeof s.hook_text === "string" && s.hook_text.trim())) code = 1;
+        break;
+      }
       case "render": {
         const d = p.json<Draft>("draft.json"), t = p.json<any>("timing.json"), l = limits[p.state.kind], to = arg(args, "--out");
         if (w.real) video(to, t.duration, `${l.width}x${l.height}`); else put(to, `silent ${p.sha("shots.json")} ${p.sha("timing.json")}`);
@@ -368,6 +377,8 @@ export function world(o: { real?: boolean } = {}): World {
         break;
       }
       case "mix": {
+        const bad = mixerArgsProblem(args, false);
+        if (bad) { code = 2; out = bad; break; }
         // the real mixer's own rules
         const s = JSON.parse(readFileSync(arg(args, "--script"), "utf8")), folder = dirname(arg(args, "--script"));
         assert.ok(s.id === folder.split(/[\\/]/).pop() && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dirname(folder).split(/[\\/]/).pop()!), "the mixer needs <date>/<full id>/");
@@ -444,6 +455,18 @@ export function newPiece(w: World, o: { kind?: "short" | "long"; mode?: "real" |
   p.write("lessons-in.json", o.lessons ?? []);
   w.piece = p;
   return { p, dir };
+}
+
+/** The real mixer's argparse rules (main() in python/flat_mix.py): its flags, the two it always needs, and each mode's own. */
+export function mixerArgsProblem(args: string[], peakCheck: boolean): string {
+  const flags = args.filter(a => a.startsWith("--")).map(a => a.slice(2)), has = (f: string) => flags.includes(f);
+  const value = (f: string) => args[args.indexOf(`--${f}`) + 1];
+  if (flags.some(f => !(MIXER.flags as readonly string[]).includes(f))) return "unrecognized arguments";
+  if (MIXER.required.some(f => !has(f))) return "the following arguments are required";
+  if (has("kind") && !["short", "long"].includes(value("kind"))) return "invalid choice for --kind";
+  if (has("mood") && !(MIXER.moods as readonly string[]).includes(value("mood"))) return "invalid choice for --mood";
+  if (peakCheck) return has("hits") === has("peak-time") ? "the peak check needs --hits or --peak-time, not both" : "";
+  return ["hits", "out", "report", "kind", "mood"].every(has) && !has("peak-time") ? "" : "the mix needs --hits, --out, --report, --kind and --mood";
 }
 
 /** Like a good planner: s4's second word, or else the first word anywhere that follows the peak rules. */

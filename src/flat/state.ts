@@ -62,6 +62,8 @@ export interface State {
   rerun: string[];
   calls: number; tokens: { in: number; out: number };
   updated: string;
+  /** checks that couldn't run yet, such as ones the kit or the mixer doesn't support. They reach the owner's alerts. */
+  notes?: string[];
 }
 
 const ID = /^[SL][1-9][0-9]?(-[a-z0-9]+)+$/;

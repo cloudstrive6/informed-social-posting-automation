@@ -15,7 +15,7 @@ import {
 import { ADVICE, FRAMEWORKS, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
 import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
-import { catalogueFeatures, commands, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
+import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import {
   bare, disclaimer, factProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, timingProblems,
@@ -285,6 +285,9 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
 export function peakPlaceProblems(peak: Shots["peak"], d: Draft, t: Timing): string[] {
   const i = t.scenes.findIndex(c => c.id === peak.scene), w = t.scenes[i]?.words[peak.at], out: string[] = [];
   if (!w) return ["the peak isn't on a spoken word"];
+  // a Short names its one re-hook scene, and a long video lists its re-hooks
+  const end = PEAK.end[d.rehook_scene ? "short" : "long"];
+  if (w.start > t.duration - end) out.push(`the peak is too near the end: the music needs ${end} s after it`);
   if (d.scenes[i]?.care !== "none") out.push("the peak must be in a scene whose care is none");
   if (w.start < PEAK.earliest) out.push(`the peak is at ${w.start.toFixed(2)} s, before the music's first bar at ${PEAK.earliest} s`);
   if (w.end - w.start < PEAK.word || bare(w.w).length < 3) out.push("the peak must be on a clearly spoken word");
@@ -305,7 +308,14 @@ export function peakCandidates(first: Shots["peak"], d: Draft, t: Timing, most: 
   return [first, ...same, ...others].map(({ scene, at }) => ({ scene, at })).filter(ok).slice(0, most);
 }
 
-export interface PeakRecord { checked: boolean; note: string; tried: { scene: string; at: number; result: "kit refused" | "too weak" | "ok" }[] }
+export interface PeakRecord { checked: boolean; note: string; tried: { scene: string; at: number; result: "kit refused" | "place refused" | "too weak" | "stopped" | "ok"; exit?: number }[] }
+
+/** A check that couldn't run is recorded in the piece's state, so it reaches the owner's alerts, and logged. */
+export function notePiece(p: Piece, note: string) {
+  log.warn(`${p.state.piece}: ${note}`);
+  const notes = p.state.notes ?? [];
+  if (!notes.includes(note)) { p.state.notes = [...notes, note]; p.save(); }
+}
 
 /**
  * Check the planned peak with the mixer before rendering, and move it to the next-best place when the music can't make a
@@ -313,8 +323,9 @@ export interface PeakRecord { checked: boolean; note: string; tried: { scene: st
  */
 async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Timing): Promise<Shots> {
   if (!d.peakCheckReady()) {
-    log.warn("shots: the mixer has no --peak-check yet, so the peak wasn't checked against the music");
-    p.write("peak-check.json", { checked: false, note: "the mixer has no --peak-check yet, so the peak wasn't checked against the music", tried: [] } satisfies PeakRecord);
+    const note = "the mixer has no --peak-check yet, so the peak wasn't checked against the music";
+    notePiece(p, note);
+    p.write("peak-check.json", { checked: false, note, tried: [] } satisfies PeakRecord);
     return s;
   }
   const tried: PeakRecord["tried"] = [];
@@ -324,9 +335,14 @@ async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Tim
       p.write("shots-try.json", plan);
       if (await commands.validate(d.exec, p, "shots-try.json")) { tried.push({ ...peak, result: "kit refused" }); continue; }
     }
-    const strong = await commands.peakCheck(d.exec, p, at);
-    tried.push({ ...peak, result: strong ? "ok" : "too weak" });
-    if (strong) { p.write("peak-check.json", { checked: true, note: "", tried } satisfies PeakRecord); return plan; }
+    const r = await commands.peakCheck(d.exec, p, at, MOOD);
+    if (r.code === PEAK_EXITS.ok) { tried.push({ ...peak, result: "ok", exit: 0 }); p.write("peak-check.json", { checked: true, note: "", tried } satisfies PeakRecord); return plan; }
+    if (PEAK_EXITS.move.includes(r.code)) { tried.push({ ...peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
+    // an input problem, or a level that fails away from the peak: moving the peak won't help, so stop now
+    tried.push({ ...peak, result: "stopped", exit: r.code });
+    const why = `the music's peak check stopped at once (exit ${r.code}: ${PEAK_EXITS.why[r.code] ?? "an unexpected error"})${r.problems.length ? `: ${r.problems.join("; ")}` : ""}`;
+    p.write("peak-check.json", { checked: true, note: why, tried } satisfies PeakRecord);
+    throw new Skip(why);
   }
   p.write("peak-check.json", { checked: true, note: "no strong enough peak", tried } satisfies PeakRecord);
   throw new Skip(`the music's peak check found no strong enough peak in ${tried.length} places (${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})`);
@@ -369,8 +385,9 @@ async function shots(p: Piece, d: Deps) {
     const said = await commands.validate(d.exec, p, "shots-try.json");
     return said ? said.split("\n").filter(Boolean).slice(0, 40) : [];
   });
-  // the piece records which checks the catalogue couldn't support yet, so a skip is never silent
-  for (const note of skipped) log.warn(`shots: ${note}`);
+  // the piece records which checks the catalogue couldn't support yet, so a skip is never silent: its state (and so the
+  // owner's alerts) and shots-skipped.json both have them
+  for (const note of skipped) notePiece(p, note);
   p.write("shots-skipped.json", skipped);
   p.write("shots.json", await settlePeak(p, d, read(raw), draft, timing));
 }

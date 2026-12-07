@@ -140,9 +140,19 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   return [...new Set(out)];
 }
 
-/** "Did you know", "ever wondered" and "guess" are the weak openers the courses replace with a statement. */
-const WEAK_HOOK = /\b(did you know|ever wondered|guess)\b/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** "Did you know" and "ever wondered" anywhere, or "guess" as the opening word, are the weak hooks the courses replace. */
+const WEAK_HOOK = /\b(did you know|ever wondered)\b|^\W*((can|could) you |just |try to )?guess\b/i;
+/** The clause of `text` that holds `part`: from the punctuation before it to the punctuation after it. */
+function clauseOf(text: string, part: string): string {
+  const m = new RegExp(`(^|[^A-Za-z0-9'])${escape(part)}($|[^A-Za-z0-9'])`).exec(text);
+  if (!m) return text;
+  const from = m.index + m[1].length, to = from + part.length, stops = /[,;:.!?]/;
+  let a = from, b = to;
+  while (a > 0 && !stops.test(text[a - 1])) a--;
+  while (b < text.length && !stops.test(text[b])) b++;
+  return text.slice(a, b);
+}
 /** `part` appears in `text` exactly, as whole words. */
 export const wholeWordsIn = (text: string, part: string) => !!part && new RegExp(`(^|[^A-Za-z0-9'])${escape(part)}($|[^A-Za-z0-9'])`).test(text);
 
@@ -196,7 +206,8 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
     const n = words(d.hook_text).length, nots = (t: string) => (t.match(NOT) ?? []).length;
     need(n >= 1 && n <= L.hookWords && d.hook_text === flat(d.hook_text), `hook_text must be 1 to ${L.hookWords} words`);
     need(!!s1 && wholeWordsIn(s1.text, d.hook_text), "hook_text must be copied exactly from scene 1");
-    need(!!s1 && nots(d.hook_text) === nots(s1.text), "hook_text can't drop or change a \"not\", \"never\" or \"no\" from scene 1");
+    // a "not" elsewhere in scene 1 doesn't matter. One in the hook's own clause must come with it.
+    need(!!s1 && nots(d.hook_text) === nots(clauseOf(s1.text, d.hook_text)), "hook_text can't drop or change a \"not\", \"never\" or \"no\" from scene 1");
   }
   out.push(...plainProblems("hook_text", d.hook_text));
 
@@ -224,9 +235,11 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
 
 /**
  * The contract's script file, plus each scene's care value (which the music mixer requires) and the on-screen hook text
- * for the kit ("" when there's none).
+ * for the kit. With no hook text the field is left out: the kit refuses an empty one (lib/plan.mjs).
  */
-export const scriptFile = (id: string, kind: VideoKind, d: Draft) => ({ id, kind, hook_text: d.hook_text, scenes: d.scenes.map(s => ({ id: s.id, text: s.text, limits: s.limits, care: s.care })) });
+export const scriptFile = (id: string, kind: VideoKind, d: Draft) => ({
+  id, kind, ...(d.hook_text ? { hook_text: d.hook_text } : {}), scenes: d.scenes.map(s => ({ id: s.id, text: s.text, limits: s.limits, care: s.care })),
+});
 export type ScriptFile = ReturnType<typeof scriptFile>;
 
 // ---------- fact check ----------

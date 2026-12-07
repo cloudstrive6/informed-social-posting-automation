@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
-  ADVICE, base, beginRun, blocked, CANARY, catalogue, VOICE_PAID, disclaimer, draft, fileSha, insertScenes, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, parts, Piece, planShots, postText, REPO, root,
+  ADVICE, base, beginRun, blocked, CANARY, catalogue, mixerArgsProblem, VOICE_PAID, disclaimer, draft, fileSha, insertScenes, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, parts, Piece, planShots, postText, REPO, root,
   runJob, sentences, SOURCE, steps, timingFor, topic, world, type World,
 } from "./flat-make-fixtures.js";
 
@@ -390,6 +391,16 @@ await caught("script", "a \"did you know\" hook", d0, testShort, d => { d.scenes
 for (const s1 of ["Ever wondered why sweat feels like fat melting away.", "Guess where burned fat goes when you lose weight."]) {
   await caught("script", `a weak opener (probe H): "${s1.split(" ").slice(0, 2).join(" ")}"`, d0, testShort, d => { d.scenes[0].text = s1; }, /confident statement/);
 }
+await test("nit: \"guess\" is refused only as the opening word, and a \"not\" outside the hook's clause doesn't block it (probe 3 C, C2, C3)", () => {
+  const g = draft(); g.scenes[0].text = "Most people guess that burned fat turns into heat and energy.";
+  assert.ok(!words.shapeProblems(g, "short", LIMITS).some(x => /confident statement/.test(x)));
+  const c2 = piDraft(); c2.scenes[0].text = "Fat does not turn into heat, and you do not need to sweat."; c2.hook_text = "Fat does not turn into heat";
+  assert.ok(!words.shapeProblems(c2, "short", LIMITS).some(x => /hook_text/.test(x)));
+  const c = piDraft(); c.scenes[0].text = "Fat does not turn into heat, it leaves when you do not hold your breath."; c.hook_text = "Fat does not turn into heat";
+  assert.ok(!words.shapeProblems(c, "short", LIMITS).some(x => /hook_text/.test(x)));
+  c.hook_text = "turn into heat";
+  assert.ok(words.shapeProblems(c, "short", LIMITS).some(x => /can't drop or change a "not"/.test(x)), "a not in the hook's own clause still counts");
+});
 await test("script: a plain statement opener isn't mistaken for a weak one (probe H)", () => {
   const d = piDraft(); d.scenes[0].text = "Here is a fact about burned fat and your lungs."; d.hook_text = "Here is a fact";
   assert.ok(!words.shapeProblems(d, "short", LIMITS).some(x => /confident statement/.test(x)));
@@ -411,11 +422,25 @@ await test("M2: a voice rewrite may change hook_text only when scene 1 is reword
   const c = piDraft(); c.hook_text = "your body through your lungs";
   assert.ok(words.rewriteProblems(a, c, ["s4"]).includes("hook_text may only change when scene 1 is reworded for the voice"));
 });
-await test("S5: script.json carries hook_text for the kit", () => {
+await test("S5, N2: script.json carries hook_text for the kit, and leaves it out when there's none", () => {
   assert.deepEqual(Object.keys(words.scriptFile("S1-x", "short", piDraft())), ["id", "kind", "hook_text", "scenes"]);
   assert.equal(words.scriptFile("S1-x", "short", piDraft()).hook_text, "Burned fat mostly leaves your body");
-  assert.equal(words.scriptFile("S1-x", "short", draft()).hook_text, "");
+  assert.deepEqual(Object.keys(words.scriptFile("S1-x", "short", draft())), ["id", "kind", "scenes"], "a myth-bust script has no hook text");
 });
+/** The real kit's plan builder: on main once the kit merges, or in the kit's worktree next to this one. */
+const realKit = [join(REPO, "src/flat/kit/lib/plan.mjs"), join(REPO, "..", "wt-worlds", "src/flat/kit/lib/plan.mjs")].find(f => existsSync(f));
+await test("N2: the real kit accepts a myth-bust script.json, and refuses an empty hook_text", async () => {
+  if (!realKit) { console.log("note: the real kit isn't here yet, so its script check wasn't run"); return; }
+  const { buildPlan } = await import(pathToFileURL(realKit).href);
+  // the kit needs its own setting list filled in, so the test uses one of its backdrops
+  const d = draft(), t = timingFor(d), shots = { format: "9:16", backdrop: "mixed-cells", peak: { scene: "s4", at: 1 }, shots: d.scenes.map((c, i) => ({ id: `a${i + 1}`, scene: c.id, at: 0, part: "look", props: { world: "lab" } })) };
+  const hookProblems = (script: object) => (buildPlan(script, t, shots).problems as string[]).filter(x => /hook_text/.test(x));
+  assert.deepEqual(hookProblems(words.scriptFile("S1-where-fat-goes", "short", d)), [], "the producer's myth-bust script.json");
+  assert.notDeepEqual(hookProblems({ ...words.scriptFile("S1-where-fat-goes", "short", d), hook_text: "" }), [], "the kit still refuses an empty one, so this test can see the rule");
+  assert.deepEqual(hookProblems(words.scriptFile("S1-where-fat-goes", "short", piDraft())), []);
+});
+await allows("N2: a myth-bust piece passes the kit's script check (the fake kit refuses an empty hook_text, like the real one)", () => {}, (_w, p) => assert.equal("hook_text" in p.json<any>("script.json"), false));
+
 
 await rules("timing", () => timingFor(draft()), t => words.timingProblems(draft(), t, "short", limits), {
   "30 fps": t => { t.fps = 30; }, "half a frame": t => { t.duration += 1 / 120; }, "too long": t => { t.duration = 89; }, "too short": t => { t.duration = 5; }, "not a number": t => { t.duration = NaN; },
@@ -566,9 +591,16 @@ const SKIPS = [
   "the catalogue doesn't declare the world feature yet, so the re-hook's change of world wasn't checked",
 ];
 const undeclared = () => { const c = structuredClone(catalogue) as any; delete c.features; return c; };
+await test("S1: an unknown name in features (a typo) is an error, never dropped", () => {
+  for (const feats of [["camera", "foreshadow", "worlds"], ["cameras"], ["camera", "Foreshadow"]]) {
+    const c = structuredClone(catalogue) as any; c.features = feats;
+    assert.ok(tools.catalogueFeatures(c).problems.some(x => /a name the producer doesn't know/.test(x)), JSON.stringify(feats));
+    assert.ok(cut(shots0(), "short", c).problems.some(x => /doesn't know/.test(x)));
+  }
+});
 await test("S1: a catalogue that declares no features skips those checks with a recorded note, and never crashes", () => {
   const plain = { parts: { "fat-cell": { formats: ["9:16"], props: { label: { type: "text" } } }, lungs: { formats: ["9:16"], props: { label: { type: "text" } } } }, worlds: catalogue.worlds };
-  for (const raw of [plain, undeclared(), {}, null, { parts: [] }]) {
+  for (const raw of [plain, undeclared(), { ...undeclared(), features: [] }, {}, null, { parts: [] }]) {
     const r = cut(shots0(), "short", raw);
     assert.deepEqual([r.problems, r.skipped], [[], SKIPS], JSON.stringify(raw)?.slice(0, 80));
   }
@@ -618,6 +650,10 @@ await allows("a catalogue that declares no features yet: the shots still pass, a
 }, (_w, p) => {
   assert.ok(printed.some(x => /doesn't declare the camera feature yet/.test(x)), "the note was logged");
   assert.deepEqual(p.json("shots-skipped.json"), SKIPS, "and recorded in the piece");
+  assert.deepEqual(p.state.notes, SKIPS, "and in its state, so they reach the owner's alerts");
+  const alerts = report.findAlerts({ states: [{ ...p.state, mode: "real", status: "ready" }], none: [], items: [], finalize: [], lessons: [], now: NOW });
+  const mine = alerts.filter(a => a.cause.startsWith("notes-"));
+  assert.equal(mine.length, 1); assert.ok(SKIPS.every(n => mine[0].text.includes(n)) && !mine[0].daily, mine[0].text);
 });
 await allows("a catalogue with every feature declared records no skips", () => {}, (_w, p) => assert.deepEqual(p.json("shots-skipped.json"), []));
 await blocks("shots that repeat a camera move", w => { w.answer["flat-shots"] = o => { for (const x of o.shots) x.props_json = JSON.stringify({ ...JSON.parse(x.props_json), camera: "orbit" }); }; },
@@ -675,22 +711,56 @@ await test("peak: the kit's hook hit on s1's first word is accepted, and exactly
   assert.notDeepEqual(make.peakProblems([hook]), []);
   assert.notDeepEqual(make.peakProblems([hook, peak, peak]), []);
 });
-await allows("peak: the mixer finds two places too weak, and the third is used", w => { w.tool.peak = (_p, _a, n) => (n < 2 ? 1 : 0); }, (w, p) => {
+await allows("peak: the mixer refuses one place (exit 3), finds one too weak (exit 4), and the third is used", w => { w.tool.peak = (_p, _a, n) => [3, 4, 0][n]; }, (w, p) => {
   const r = p.json<any>("peak-check.json");
-  assert.deepEqual([r.checked, r.tried.map((x: any) => x.result)], [true, ["too weak", "too weak", "ok"]]);
+  assert.deepEqual([r.checked, r.tried.map((x: any) => `${x.result}:${x.exit}`)], [true, ["place refused:3", "too weak:4", "ok:0"]]);
   assert.deepEqual(p.json<any>("shots.json").peak, { scene: r.tried[2].scene, at: r.tried[2].at });
   assert.equal(w.counts.validate, 3, "each moved peak was checked by the kit first");
   assert.equal(p.json<any>("hits.json").filter((h: any) => h.kind === "peak")[0].t, p.json<any>("timing.json").scenes.find((c: any) => c.id === r.tried[2].scene).words[r.tried[2].at].start);
 });
 await allows("peak: a moved peak the kit refuses is skipped, and the next is tried", w => {
-  w.tool.peak = (_p, _a, n) => (n === 0 ? 1 : 0); w.tool.validate = (_p, _a, n) => (n === 1 ? 1 : undefined);
+  w.tool.peak = (_p, _a, n) => (n === 0 ? 4 : 0); w.tool.validate = (_p, _a, n) => (n === 1 ? 1 : undefined);
 }, (_w, p) => assert.deepEqual(p.json<any>("peak-check.json").tried.map((x: any) => x.result), ["too weak", "kit refused", "ok"]));
-await blocks("peak: no place is strong enough after 5 tries", w => { w.tool.peak = () => 1; }, /found no strong enough peak in 5 places/, (w, p) => {
+for (const [code, why] of [[2, "an input is missing or breaks the contract"], [5, "a music level fails away from the peak"], [1, "an unexpected error"]] as const) {
+  await blocks(`N1: peak check exit ${code} stops at once, without moving the peak`, w => {
+    w.tool.peak = q => { q.write("peak-report.json", { ok: false, problems: ["a level check fails at 30.1 s"] }); return code; };
+  }, new RegExp(`peak check stopped at once \\(exit ${code}: ${why}\\): a level check fails at 30\\.1 s`), (w, p) => {
+    assert.deepEqual([w.counts.peak, w.counts.render, p.json<any>("peak-check.json").tried.map((x: any) => x.result)], [1, undefined, ["stopped"]]);
+  });
+}
+await test("N1: the peak check is called with the mixer's real flags, the same inputs as the mix, and the fake refuses missing ones", async () => {
+  const w = world(), { p } = newPiece(w), args = tools.peakCheckArgs(p, settings.MOOD), mixArgs = tools.mixArgs(p, settings.MOOD);
+  const at = (a: string[], f: string) => a[a.indexOf(`--${f}`) + 1];
+  assert.equal(mixerArgsProblem(args, true), ""); assert.equal(mixerArgsProblem(mixArgs, false), "");
+  for (const f of ["narration", "timing", "script", "kind", "mood"]) assert.equal(at(args, f), at(mixArgs, f), `--${f} is the same as the mix's`);
+  // the old call, without --script, --kind and --mood, and other broken ones, are refused like argparse refuses them
+  for (const bad of [["python/flat_mix.py", "--peak-check", "--narration", "n", "--timing", "t", "--hits", "h", "--hits-file", "x"], ["python/flat_mix.py", "--peak-check", "--timing", "t", "--hits", "h"],
+    ["python/flat_mix.py", "--peak-check", "--narration", "n", "--timing", "t"], [...args, "--peak-time", "3"], args.map((x, i) => (args[i - 1] === "--mood" ? "happy" : x))]) assert.notEqual(mixerArgsProblem(bad, true), "", bad.join(" "));
+  // the real mixer, wherever it is: on main once the music merges, or in the music worktree next to this one
+  const real = [join(REPO, "python/flat_mix.py"), join(REPO, "..", "wt-music", "python/flat_mix.py")].find(f => existsSync(f) && readFileSync(f, "utf8").includes("--peak-check"));
+  if (!real) { console.log("note: the real mixer with --peak-check isn't here yet, so its flags weren't compared"); return; }
+  const src = readFileSync(real, "utf8"), main = src.slice(src.indexOf("def main():"), src.indexOf("a = ap.parse_args()"));
+  const loops = [...main.matchAll(/for name in \(([^)]*)\):\s*\n\s*ap\.add_argument\(f"--\{name\}"(, required=True)?/g)];
+  const flags = [...new Set([...loops.flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1])), ...[...main.matchAll(/ap\.add_argument\("--([a-z-]+)"/g)].map(m => m[1])])];
+  const required = loops.filter(m => m[2]).flatMap(m => [...m[1].matchAll(/"([a-z-]+)"/g)].map(x => x[1]));
+  const moods = [...(/^MOODS = \(([^)]*)\)/m.exec(src)?.[1] ?? "").matchAll(/"([a-z-]+)"/g)].map(m => m[1]);
+  assert.deepEqual([flags.sort(), required.sort(), moods], [[...tools.MIXER.flags].sort(), [...tools.MIXER.required].sort(), [...tools.MIXER.moods]], "tools.MIXER must match the real mixer");
+  for (const code of [0, 2, 3, 4, 5]) assert.match(src, new RegExp(`^  ${code}  `, "m"), `the mixer still documents exit ${code}`);
+  assert.deepEqual(tools.PEAK_EXITS.move, [3, 4]);
+});
+await test("N1: the producer's peak places keep clear of the end, like the mixer", () => {
+  const d = draft(), t = timingFor(d);
+  assert.ok(make.peakPlaceProblems({ scene: "s8", at: 0 }, d, t).some(x => /too near the end: the music needs 4\.44 s after it/.test(x)));
+  assert.ok(make.peakCandidates({ scene: "s4", at: 1 }, d, t, 30).every(x => timingFor(d).scenes.find(c => c.id === x.scene)!.words[x.at].start <= t.duration - settings.PEAK.end.short));
+  assert.ok(!make.peakCandidates({ scene: "s4", at: 1 }, d, t, 30).some(x => x.scene === "s8"));
+});
+await blocks("peak: no place is strong enough after 5 tries", w => { w.tool.peak = () => 4; }, /found no strong enough peak in 5 places/, (w, p) => {
   assert.deepEqual([w.counts.peak, w.counts.render], [5, undefined]);
   assert.equal(p.json<any>("peak-check.json").note, "no strong enough peak");
 });
 await allows("peak: until the mixer has --peak-check, the peak isn't checked, and the piece records it", w => { w.peakReady = false; }, (w, p) => {
   assert.equal(w.counts.peak, undefined);
+  assert.deepEqual(p.state.notes, ["the mixer has no --peak-check yet, so the peak wasn't checked against the music"], "in the piece's state, for the alerts");
   assert.deepEqual(p.json("peak-check.json"), { checked: false, note: "the mixer has no --peak-check yet, so the peak wasn't checked against the music", tried: [] });
   assert.ok(printed.some(x => /no --peak-check yet/.test(x)));
 });

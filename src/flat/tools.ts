@@ -103,14 +103,18 @@ export const commands = {
     return readTextReport(join(work, "text_report.json"), r.code, scenes);
   },
   /**
-   * The mixer's cheap pre-render check of one peak time (flat-music, 2026-12-08): exit 0 means the music can make a strong
-   * enough peak there, and anything else means the peak must move. It needs no keys.
+   * The mixer's cheap pre-render check of one peak time (flat-music, 2026-12-08), with the same inputs as the mix. Its exit
+   * code says what to do (PEAK_EXITS). The problems come from its report, which holds numbers and rule names, never words.
+   * It needs no keys.
    */
-  peakCheck: async (run: Exec, p: Piece, t: number): Promise<boolean> => {
+  peakCheck: async (run: Exec, p: Piece, t: number, mood: string): Promise<{ code: number; problems: string[] }> => {
     p.write("peak-hits.json", [{ t, kind: "peak", weight: 1 }]);
-    const r = await run(python(), ["python/flat_mix.py", "--peak-check", "--narration", p.path("narration.wav"), "--timing", p.path("timing.json"), "--hits", p.path("peak-hits.json")], { minutes: 10 });
+    rmSync(p.path("peak-report.json"), { force: true });
+    const r = await run(python(), peakCheckArgs(p, mood), { minutes: 10 });
     writeWhole(p.path("logs/peak-check.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
-    return r.code === 0;
+    let problems: string[] = [];
+    try { const rep = loadJson<{ problems?: unknown }>(p.path("peak-report.json")); problems = Array.isArray(rep.problems) ? rep.problems.filter((x): x is string => typeof x === "string").slice(0, 3) : []; } catch { /* no report */ }
+    return { code: r.code, problems };
   },
   /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
   validate: async (run: Exec, p: Piece, shots: string): Promise<string> => {
@@ -121,8 +125,7 @@ export const commands = {
   render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
     "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4"], { minutes: 200 }),
   /** The mixer also needs --script, for each scene's care value. */
-  mix: (run: Exec, p: Piece, mood: string) => command(run, p, "mix", python(), ["python/flat_mix.py", "--narration", p.path("narration.wav"), "--timing", p.path("timing.json"),
-    "--hits", p.path("hits.json"), "--script", p.path("script.json"), "--kind", p.state.kind, "--mood", mood, "--out", p.path("mix.wav"), "--report", p.path("mix.json")], { minutes: 40 }),
+  mix: (run: Exec, p: Piece, mood: string) => command(run, p, "mix", python(), mixArgs(p, mood), { minutes: 40 }),
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),
     "--out", p.path(p.video), "--report", p.path("finish.json")], { minutes: 30 }),
   /** Not in the contract yet: a cover drawn only from the kit's own art. */
@@ -147,6 +150,27 @@ export function reportProblems(p: Piece, name: string, file: string): string[] {
     ];
   } catch { return [`${name} is missing or damaged`]; }
 }
+
+// ---------- the mixer's command line (python/flat_mix.py on flat-music, 2026-12-08) ----------
+
+/**
+ * A copy of the mixer's own flags (main() in python/flat_mix.py). The self-test compares it with the real mixer's argparse
+ * whenever that file is there, so a change on either side fails a test instead of a video.
+ */
+export const MIXER = {
+  flags: ["peak-check", "narration", "timing", "hits", "out", "report", "script", "kind", "mood", "date", "peak-time"],
+  required: ["narration", "timing"],
+  moods: ["curious", "wonder", "reassuring", "careful"],
+} as const;
+/**
+ * The peak check's exit codes (the top of python/flat_mix.py): 0 the peak works; 3 its place breaks a rule and 4 the music
+ * can't lift on that word, so try another word; 2 an input is wrong and 5 a level fails away from the peak, so moving it
+ * won't help. Any other code stops too.
+ */
+export const PEAK_EXITS = { ok: 0, move: [3, 4] as number[], why: { 2: "an input is missing or breaks the contract", 3: "its place breaks a music rule", 4: "the music can't lift there", 5: "a music level fails away from the peak" } as Record<number, string> };
+const mixInputs = (p: Piece, mood: string) => ["--narration", p.path("narration.wav"), "--timing", p.path("timing.json"), "--script", p.path("script.json"), "--kind", p.state.kind, "--mood", mood];
+export const mixArgs = (p: Piece, mood: string) => ["python/flat_mix.py", ...mixInputs(p, mood), "--hits", p.path("hits.json"), "--out", p.path("mix.wav"), "--report", p.path("mix.json")];
+export const peakCheckArgs = (p: Piece, mood: string) => ["python/flat_mix.py", "--peak-check", ...mixInputs(p, mood), "--hits", p.path("peak-hits.json"), "--report", p.path("peak-report.json")];
 
 /** Until the mixer on main has --peak-check, the peak isn't checked against the music, and the piece records that. */
 export const peakCheckReady = (file = join(ROOT, "python", "flat_mix.py")) => existsSync(file) && readFileSync(file, "utf8").includes("--peak-check");
@@ -193,8 +217,13 @@ export function catalogueFeatures(raw: unknown): Features {
   const parts: [string, any][] = c.parts && typeof c.parts === "object" && !Array.isArray(c.parts) ? Object.entries(c.parts) : [];
   const names = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length && v.every(x => typeof x === "string" && x) && new Set(v).size === v.length ? v as string[] : undefined);
   if (c.features === undefined) return out;
+  // an empty list declares nothing yet, like no list
+  if (Array.isArray(c.features) && c.features.length === 0) return out;
   if (!names(c.features)) { problems.push("its features list is damaged"); return out; }
-  for (const f of c.features as string[]) if ((FEATURES as readonly string[]).includes(f)) out.on.add(f as Feature);
+  for (const f of c.features as string[]) {
+    if ((FEATURES as readonly string[]).includes(f)) out.on.add(f as Feature);
+    else problems.push(`its features list has a name the producer doesn't know: "${f}"`);
+  }
   /** a per-part prop that takes its values from a top-level list */
   const fromList = (feature: Feature, list: string[] | undefined, prop: string, into: Record<string, string[]>) => {
     if (!list) { problems.push(`${feature}: the top-level list is missing or damaged`); return; }
