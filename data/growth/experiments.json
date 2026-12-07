@@ -1,83 +1,92 @@
 [
   {
     "name": "Exp E: State-change thumbnail (What to Eat, plus Strength as a second test)",
-    "hypothesis": "Our two most-shown practical videos have a packaging problem, not a discovery problem. A state-change thumbnail of 4 words or fewer that keeps the question lifts CTR toward 3.8–4.7%.",
-    "change": "Only the thumbnail changed (What to Eat around 11-04, Strength on 11-10). No other edits until 11-24.",
-    "metric": "CTR on impressions after the swap vs CTR just before it (What to Eat about 1.9%, Strength about 0.6%), with views per day not falling. Success: 3.0% or more on both.",
-    "min_sample": "1,000 new impressions or 14 days per video, whichever came later (read on 11-24)",
+    "hypothesis": "Our two most-shown practical videos have a packaging problem. A state-change thumbnail of 4 words or fewer that keeps the question lifts CTR toward 3.8–4.7%.",
+    "change": "Only the thumbnail changed (What to Eat around 11-04, Strength on 11-10).",
+    "metric": "CTR after the swap vs before it. Success: 3.0% or more on both.",
+    "min_sample": "1,000 new impressions or 14 days per video (read 11-24)",
     "status": "lost",
-    "result": "Lost. The analyst's after-swap read (11-24) found that the new thumbnails didn't lift CTR. The exact after-swap CTRs aren't in this input. Lifetime minutes kept growing (What to Eat 1,266, Strength 1,277) from suggested videos. The thumbnails stay as they are, and packaging tests move to titles (Exp J)."
+    "result": "Lost (read 11-24). The new thumbnails didn't lift CTR. Lifetime minutes kept growing from suggested videos (What to Eat 1,287, Strength 1,312). Packaging tests moved to titles (Exp J)."
   },
   {
     "name": "Exp F: A benefit-framed subscribe line in Shorts",
-    "hypothesis": "One honest line that names the channel's promise will at least double how often Shorts viewers subscribe.",
+    "hypothesis": "One honest line that names the channel's promise doubles how often Shorts viewers subscribe.",
     "change": "The 08:00 and 13:00 Shorts ended with a subscribe line; the 20:00 Shorts were the control (11-03 to 11-17).",
     "metric": "Subscribers per 1,000 views at day 7, line vs control.",
-    "min_sample": "14 days (11-03 to 11-17)",
+    "min_sample": "14 days",
     "status": "lost",
-    "result": "Lost and closed. Subscribers went from 382 to 386 in 14 days, and every Short with data showed 0 subscribers. The line came out on 11-17. Since then subscribers have risen about 8 a week, almost all from long-form."
+    "result": "Lost and closed. Every Short with data showed 0 subscribers. Subscriber growth comes from long-form (about 1 per 220 long views vs 1 per 2,400 Short views)."
   },
   {
     "name": "Exp G: Studio related-video link on top Shorts, plus end screens",
-    "hypothesis": "The related-video link and end screens are the only clickable paths between our videos. Setting them on our best Shorts and on EloraTZP and Stopping will create Shorts and end-screen traffic to long videos.",
-    "change": "The owner sets, in Studio:\n- related-video links: Foundayo Thanksgiving (1,068 views) and Foundayo nausea (861) → Foundayo What to Expect (ssb7Zcs3KSY); pen and injection Shorts → Pen how-to; stomach and holiday-meal Shorts → Side Effects; hair Shorts → Hair Loss\n- end screens: EloraTZP → Side Effects and Stopping; Stopping → Keeping Results; old Foundayo → ssb7Zcs3KSY\nNothing else changes on these videos.",
+    "hypothesis": "The related-video link and end screens are the only clickable paths between our videos. Setting them creates Shorts and end-screen traffic to long videos.",
+    "change": "The owner sets them in Studio:\n- related-video links:\n  - the Foundayo Thanksgiving and Foundayo nausea Shorts → ssb7Zcs3KSY\n  - pen Shorts → Pen how-to\n  - stomach Shorts → Side Effects\n  - hair Shorts → Hair Loss\n- end screens:\n  - EloraTZP → Side Effects and Stopping\n  - Stopping → Keeping Results\n  - old Foundayo → ssb7Zcs3KSY",
     "metric": "Views and minutes from SHORTS and END_SCREEN on each target long video in the 7 days after the links are set, vs 0 before. Success: at least 1 long-video view per 100 new Short views across the set.",
     "min_sample": "8 linked Shorts, 7 days after the links are set",
     "status": "running",
-    "result": "Not started after 21 days; the owner still has to set the links. SHORTS and END_SCREEN views are still 0 on all of about 45 long videos, and description links bring 0–3 views per target. The test starts the day the links are set."
+    "result": "Blocked. It has waited about 28 days for the owner to set the links in Studio. SHORTS and END_SCREEN views are still 0 on about 45 long videos, and description links bring 0–3 views per target. The test starts the day the links are set."
   },
   {
     "name": "Exp H: Second payoff at 15–30 s in long-form scripts",
-    "hypothesis": "The biggest drop comes at 12–35 s. A second concrete payoff at 15–30 s, with an open loop of one sentence at most, lifts the 30-second hold and the midpoint hold.",
-    "change": "Every long video from 11-11 on uses this structure. Since 11-22 it also has no \"Short answer.\" opener and no standalone \"Picture this\" scene.",
-    "metric": "Day-7 median hold at 30 s and median relative hold at the midpoint, vs the baseline (about 77% and about 44). Success: 82% or more at 30 s and 48 or more at the midpoint.",
-    "min_sample": "6 long videos built this way, at day 7",
-    "status": "running",
-    "result": "Can't read the metric yet. The analyst reports no new day-7 curves since n=2 (Alcohol 94.5% at 30 s; First Month 66.7%). Proxy (average view %, not the test metric): median 42% across the 12 long videos built this way (11-11 to 11-23), vs 47% for the 7 long videos from 11-01 to 11-10. The proxy doesn't support a lift. Final read on 12-07; if the curves don't beat the baseline, close it as lost."
+    "hypothesis": "A second concrete payoff at 15–30 s, with an open loop of one sentence at most, lifts the 30-second hold and the midpoint hold.",
+    "change": "Every long video from 11-11 on used this structure. Since 11-22 there has also been no \"Short answer.\" opener and no standalone \"Picture this\" scene.",
+    "metric": "Day-7 median hold at 30 s (baseline about 77%, success ≥82%) and relative midpoint (baseline about 44, success ≥48).",
+    "min_sample": "6 long videos at day 7",
+    "status": "inconclusive",
+    "result": "Closed 12-07, inconclusive.\n- Only 3 day-7 curves exist: Alcohol 94.5%, Foundayo What to Expect 80% (mid 61.5), First Month 66.7%. Their median of 80% is below the 82% bar, and n=3 is below the 6 needed.\n- Proxy: median average view 42.8% across 15 long videos built this way (excluding the duplicate and the two possibly broken files), vs 47% for 11-01 to 11-10 (n=7). No lift.\n- The structure stays as the default because it targets the proven 12–35 s drop and shows no harm. Exp K now tests what the 15–30 s payoff should be."
   },
   {
     "name": "Exp I: Fast-turn long video on a fresh, searched drug name",
-    "hypothesis": "A long video published within 48 h of a fresh randomized result naming a drug people search for gets at least 3× the impressions and minutes of a same-age Lane A video (the EloraTZP and Foundayo pattern).",
+    "hypothesis": "A long video published within 48 h of a fresh randomized result naming a searched drug gets at least 3× the impressions and minutes of a same-age Lane A video.",
     "change": "A fresh randomized result for a searched drug name takes the next long slot within 48 h, titled on the result with the drug first.",
-    "metric": "Impressions, YT_SEARCH views and minutes at day 7 and day 14, vs the median of Lane A videos from 11-13 to 11-22 at the same age (about 100–140 impressions and about 40 minutes at days 4–8).",
-    "min_sample": "4 fast-turn long videos, or until 2026-12-14 (inconclusive if fewer than 4 qualifying results appear)",
-    "status": "running",
-    "result": "n=1. Foundayo Sleep Apnea (ATTAIN-OSA, published 11-27) had 16 impressions and 2 views at day 2, too fresh to judge; day 7 is on 12-04. No other qualifying result has appeared. Benchmarks: EloraTZP 6,269 min and 12,534 impressions; Petrelintide 347 min."
+    "metric": "Impressions, YT_SEARCH views and minutes at day 7 and day 14, vs Lane A at the same age (about 100–140 impressions and about 40 minutes).",
+    "min_sample": "4 fast-turn long videos, or until 2026-12-14",
+    "status": "inconclusive",
+    "result": "Closed 12-07, inconclusive.\n- n=1: Foundayo Sleep Apnea (ATTAIN-OSA, 11-27) has 41 impressions, 2 views and 0 min at day 9, and may be a broken file.\n- Production is paused, so no further qualifying video can ship by 12-14.\n- Fast-turn stays as the top long-form lane on the strength of EloraTZP: 7,315 min, 37% of all long-form minutes, 14,648 impressions. That is one breakout, so treat it as a high-value bet rather than a proven rule.\n- Next candidate: the CagriSema FDA decision (guided for Q4 2026)."
   },
   {
     "name": "Exp J: Title-only retitle of low-CTR long videos",
-    "hypothesis": "Older Lane A videos that were shown but rarely clicked have a title problem, now that thumbnails didn't help (Exp E). A title with the drug first, the searched brand in brackets and a question that keeps the gap will lift CTR.",
-    "change": "Only the title changes, on Constipation (655 impressions, 1.83% CTR), Plateau (1.61%), Bones (2.5%) and Hair Loss (128 impressions, 0.78%). Thumbnail, description and links stay the same. The publisher applies the titles on 12-01, or the owner does it in Studio if the API can't.",
+    "hypothesis": "Older Lane A videos that were shown but rarely clicked have a title problem. A title with the drug first, the searched brand in brackets and a question that keeps the gap lifts CTR.",
+    "change": "Only the title changes, on Constipation (1.83% CTR), Plateau (1.61%), Bones (2.5%) and Hair Loss (0.78%). Thumbnail, description and links stay the same. Applied 12-01 (to be confirmed).",
     "metric": "CTR on impressions after the change vs lifetime CTR before it, with views per day not falling. Success: 3.0% or more on at least 3 of the 4 videos.",
-    "min_sample": "500 new impressions per video or 21 days, whichever comes first (read by 2026-12-21)",
+    "min_sample": "500 new impressions per video or 21 days (read 2026-12-22)",
     "status": "running",
-    "result": "Starts 12-01."
+    "result": "Not readable yet, and the data still shows the old titles, so the owner must confirm the change went live. New impressions since baseline: Constipation +18 (2.37% vs 1.98%), Plateau +4, Bones +16 (3.04% vs 2.73%). None will reach 500, so all four are read at 21 days on 12-22."
+  },
+  {
+    "name": "Exp K: Practical payoff at 15–30 s in 'what to expect' and practical long videos",
+    "hypothesis": "Search viewers who typed 'what to expect' leave when the 15–30 s beat is a trial average. Foundayo What to Expect lost 15 points at 26 s on 'Eleven point one percent…'. A 15–30 s payoff that gives the first practical step or what the first week feels like, with the trial headline moved to chapter 2, lifts the 30-s and midpoint hold.",
+    "change": "Only the 15–30 s beat changes, in 'what to expect' and practical long videos made after production restarts. Sentence 1 and the rest of the structure stay the same.",
+    "metric": "Day-7 median hold at 30 s and relative midpoint vs baseline (about 77% and about 44). Success: ≥82% at 30 s and ≥48 at the midpoint.",
+    "min_sample": "6 qualifying long videos at day 7; read 2026-12-28 (inconclusive if fewer than 6 because of the production pause)",
+    "status": "running",
+    "result": "Starts with the first qualifying long video after the owner restarts production."
   },
   {
     "name": "short-length (owner): tight vs standard Shorts",
     "hypothesis": "Tighter Shorts (90–120 words, 40–55 s) earn more views and a higher average view percentage than standard ones (135–160 words, 65–80 s).",
-    "change": "Each Short's task set `tight` or `standard`, alternating by slot and day, from 11-12 to 11-26.",
+    "change": "Alternating tight and standard by slot and day, 11-12 to 11-26.",
     "metric": "Median views and average view percentage per arm at day 7.",
     "min_sample": "All Shorts from 11-12 to 11-26, each at day 7",
     "status": "lost",
-    "result": "Tight didn't win. Median views at day 7: standard 44 (n=19) vs tight 42 (n=16), within 5%, so a tie. Average view %: standard 49.2 vs 44.9. 15-second hold at day 7: 68.5% (n=16) vs 62.5% (n=11). Standard also leads at day 3 (59.4% vs 53.3%). Recorded in the playbook: Shorts default to 55–70 s and 135–160 words, never more than 160. The owner should remove the arm from config."
+    "result": "Tight didn't win.\n- Final arms: day-7 median views tight 45 (n=21) vs standard 43 (n=35), a tie.\n- Average view: standard 47.6% vs tight 45.9%.\n- 15-s hold at day 7: standard 66.2% (n=25) vs tight 53.3% (n=17).\n- The default is 55–70 s and 135–160 words, never more than 160. The owner should remove the arm from config."
   },
   {
     "name": "hook-archetype (owner): opening style for Shorts",
-    "hypothesis": "Some of the 5 opening styles (result-first, negation, number-first, myth-flip, recognition-question) beat the others on views and average view percentage.",
-    "change": "The task rotates `hook-archetype` across Shorts.",
-    "metric": "Median views and average view percentage per style at day 7.",
+    "hypothesis": "Some of the 5 opening styles beat the others on views and average view percentage.",
+    "change": "The task rotated hook-archetype across Shorts.",
+    "metric": "Median views and average view percentage per style at day 7, n≥8 each.",
     "min_sample": "n≥8 per style with day-7 data",
-    "status": "running",
-    "result": "Not readable yet: only recognition-question has n=8 at day 7; the others have 6–7. Signals at day 7:\n- number-first: 77 views and the best 15-second hold (92.1%; 70.6% at day 3).\n- result-first: the most views (87) but the weakest 15-second hold (43.8%).\n- negation: the best average view (58.2%), 46 views.\n- recognition-question: 43.5 views.\n- myth-flip: 41.5 views and 40.4% average view.\nTopic confounds these: both Foundayo hits (861, 1,068) are number-first. Re-read about 12-07, once every style has n≥8 at day 7."
+    "status": "inconclusive",
+    "result": "Closed 12-07. Every style has n=10–12 at day 7.\n- Median views at day 7: myth-flip 51, number-first 45.5, recognition-question 43.5, result-first 42, negation 35. That spread is within topic noise, and both Foundayo hits were number-first.\n- Average view: negation 58.4%, recognition-question 48.7%, result-first 48.1%, number-first 42.9%, myth-flip 39.2%.\n- 15-s hold at day 7: negation 84% (n=7), number-first 68.8%, recognition-question 64.2%, myth-flip and result-first 53.3%.\n- No winner on views. Negation holds best, as a signal only. Pick the hook that fits the topic. The owner should remove the arm from config."
   },
   {
     "name": "Search-demand long videos vs Lane A (owner)",
     "hypothesis": "Device how-to, what-to-expect, label-change and approved-drug head-to-head long videos bring more search views and minutes than Lane A videos of the same age.",
-    "change": "2–3 of each week's long videos are search-demand videos (Pen, First Month, Months 2–6, Mounjaro vs Zepbound, Weight Loss, Zepbound vs Wegovy, Sleep Apnea, SURPASS-2, Foundayo What to Expect, Vial vs Pen).",
+    "change": "2–3 search-demand long videos a week from 11-11.",
     "metric": "Minutes and search views at day 14, matched by age.",
     "min_sample": "n≥4 per arm at day 14",
-    "status": "running",
-    "result": "n=3 per arm, below the bar. Search-demand at day 14 or later: Pen 53 min / 22 search views, First Month 85 / 12, Months 2–6 79 / 10 (median 79 min, 12 search views). Lane A: Alcohol 110 / 15, How It Works 51 / 17, Keeping Results 117 / 22 (median 110 min, 17 search views). This signal favours Lane A. Nausea Foods (12-01), Mounjaro vs Zepbound (12-02), Weight Loss (12-03) and Zepbound vs Wegovy (12-05) reach day 14 this week; readout on 12-05."
+    "status": "lost",
+    "result": "Lost (read 12-07).\n- Search-demand at day 14+ (n=8: Pen, First Month, Months 2–6, Mounjaro vs Zepbound, Weight Loss, Zepbound vs Wegovy, Zepbound Sleep Apnea, SURPASS-2): median 47 min, 13 search views, about 150 impressions.\n- Lane A (n=4: Alcohol, How It Works, Keeping Results, Nausea Foods): median 118 min, 21 search views, about 305 impressions.\n- Caveat: Lane A videos are about 4 days older on average, which doesn't explain a 2.5× gap.\n- The exception is Foundayo What to Expect, a newly approved named drug: 118 min and 50 search views at day 13.\n- Playbook change: search-demand drops to 1–2 a week, 'what to expect' for newly approved drugs first, head-to-heads only for new results."
   }
 ]
