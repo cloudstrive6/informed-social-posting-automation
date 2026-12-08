@@ -135,7 +135,7 @@ export const parts = Object.entries(catalogue.parts).map(([name, x]) => ({ name,
 
 /**
  * A good shot plan: a shot for every sentence, cut every 5 words, so nothing stays over 1.7 s. Calm scenes get one shot.
- * A scene that brings new limits waits 7 words (1.96 s) for its first cut, because that shot needs 1.8 s (kit round 6).
+ * A scene that brings new limits waits 8 words (2.24 s) for its first cut, because that shot needs 2 s (kit round 7).
  * Each scene has its own part and world, so the re-hook changes both, and the camera move changes on every shot.
  */
 export function planShots(script: { scenes: { id: string; text: string; care: string; limits?: string[] }[] }) {
@@ -143,7 +143,7 @@ export function planShots(script: { scenes: { id: string; text: string; care: st
   for (const [n, s] of script.scenes.entries()) {
     const starts: number[] = [], fresh = n > 0 && !!s.limits?.length && JSON.stringify(s.limits) !== JSON.stringify(script.scenes[n - 1].limits ?? []);
     if (s.care !== "none") starts.push(0);
-    else { let at = 0; for (const [i, line] of sentences(s.text).entries()) { const k = line.split(" ").length; for (let j = 0; j < k; j += fresh && i === 0 && j === 0 ? 7 : 5) starts.push(at + j); at += k; } }
+    else { let at = 0; for (const [i, line] of sentences(s.text).entries()) { const k = line.split(" ").length; for (let j = 0; j < k; j += fresh && i === 0 && j === 0 ? 8 : 5) starts.push(at + j); at += k; } }
     for (const at of starts) out.push({ id: `a${out.length + 1}`, scene: s.id, at, part: n % 2 ? "lungs" : "fat-cell", props: { world: places[n % 3], camera: cams[out.length % 3] } });
   }
   return out;

@@ -564,14 +564,38 @@ await rules("shots", shots0, s => make.shotProblems(s, draft(), timingFor(draft(
   "a repeated id": s => { s.shots[1].id = "a1"; }, "an unsafe id": s => { s.shots[1].id = "a;id"; },
   "a shot that brings new limits for under 1.8 s": s => { const i = s.shots.indexOf(shotAt(s, "s2")); s.shots.splice(i + 1, 0, { ...s.shots[i], id: "z1", at: 3 }); },
 });
-await test("shots: new limits need 1.8 s, but a later shot with the same limits or a quick foreshadow shot doesn't (kit round 6)", () => {
-  const check = (s: any) => make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), s = shots0(), i = s.shots.indexOf(shotAt(s, "s2"));
-  assert.ok(draft().scenes[1].limits.length && !draft().scenes[0].limits.length, "the test script's s2 brings new limits");
+await test("shots: new limits need 2 s, or 2.4 s before other new limits; foreshadow shots are left out (kit round 7)", () => {
+  const check = (s: any, d = draft()) => make.shotProblems(s, d, timingFor(d), cat, "9:16"), s = shots0(), i = s.shots.indexOf(shotAt(s, "s2"));
+  assert.ok(draft().scenes[1].limits.length && !draft().scenes[0].limits.length && !draft().scenes[2].limits.length, "the test script's s2 brings new limits, and s3 none");
   assert.deepEqual(check(s), []);
-  const short = clone(s); short.shots.splice(i + 1, 0, { ...short.shots[i], id: "z1", at: 6 });
-  assert.match(check(short).join("\n"), /shot a\d+ brings new limits, so it needs at least 1.8 s on screen, not 1.68 s/);
-  short.shots[i].props.foreshadow = true; assert.deepEqual(check(short), [], "a foreshadow shot is left out, as the kit leaves it out");
-  assert.equal(s.shots[i + 1].scene, "s2", "s2's second shot is short, and it brings nothing new");
+  assert.deepEqual(make.NEW_LIMITS_SECONDS, { alone: 2.0, beforeMore: 2.4 });
+  const cut = (at: number) => { const x = clone(s); x.shots.splice(i + 1, 0, { ...x.shots[i], id: "z1", at }); return x; };
+  assert.match(check(cut(7)).join("\n"), /shot a\d+ brings new limits, so it needs at least 2 s on screen, not 1.96 s/);
+  const more = draft(); more.scenes[2].limits = ["Other limits come next."];
+  const sMore = { ...shots0(), shots: planShots(more) }, j = sMore.shots.indexOf(sMore.shots.find((x: any) => x.scene === "s2"));
+  assert.deepEqual(check(sMore, more), [], "2.5 s is enough before other limits");
+  assert.equal(sMore.shots[j + 1].scene, "s3");
+  const shorter = clone(more); shorter.scenes[1].text = "Most of its mass leaves as gas.";
+  assert.match(check({ ...shots0(), shots: planShots(shorter) }, shorter).join("\n"), /needs at least 2.4 s on screen, not 2.24 s/, "the next shot brings other limits, so 2.4 s");
+  const fore = cut(7); fore.shots[i].props.foreshadow = true; assert.deepEqual(check(fore), [], "a foreshadow shot is left out, as the kit leaves it out");
+  // the pace rule lets a shot that brings new limits stay its 2.4 s and one more change
+  assert.ok(!make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS).problems.some(x => x.includes(`shot ${s.shots[i].id} stays`)));
+});
+await test("shots: a subject is never in a world made of its own parts, as the kit's OWN_PARTS says (kit round 7)", async () => {
+  const kit = await import(pathToFileURL(join(REPO, "src/flat/kit/lib/plan.mjs")).href);
+  assert.deepEqual(make.OWN_PARTS, kit.OWN_PARTS, "the producer's copy matches the kit's");
+  const s = shots0(); s.shots[3].props = { ...s.shots[3].props, subject: "lungs", world: "air-sacs" };
+  assert.ok(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16").some(x => /'air-sacs' is made of smaller parts of the lungs/.test(x)));
+  s.shots[3].props.world = "space"; assert.ok(!make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16").some(x => /smaller parts/.test(x)));
+});
+const cut0 = (s: any) => make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS);
+await test("shots: each world must be one the catalogue offers for its part; round 7 took air-sacs from breathe-out and blood-route", () => {
+  const real = JSON.parse(readFileSync(join(REPO, "src/flat/kit/catalogue.json"), "utf8")), has = tools.catalogueFeatures(real);
+  for (const part of ["breathe-out", "blood-route"]) assert.ok(has.worlds[part]?.length && !has.worlds[part].includes("air-sacs"), part);
+  const s = shots0(), first = s.shots[2];
+  assert.ok(!cut0(s).problems.some(x => x.includes("must be one the catalogue offers")), "the test plan's worlds are offered");
+  first.props.world = "nowhere-land";
+  assert.ok(cut0(s).problems.includes(`shot ${first.id}: "world" must be one the catalogue offers for ${first.part}`));
 });
 await test("shots: any catalogue name works as a setting, and the kit decides whether a shot can cover two scenes", () => {
   for (const look of ["soft-cells", "park", "planets"]) assert.deepEqual(make.shotProblems({ ...shots0(), look }, draft(), timingFor(draft()), cat, "9:16"), []);

@@ -200,17 +200,29 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
   if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");
   else out.push(...peakPlaceProblems(s.peak, d, t));
   if (times.some((x, i) => !(x.end > x.start) || (i > 0 && !(x.start > times[i - 1].start)))) out.push("the shots aren't in time order, or one starts on a word that doesn't exist");
-  // the kit's rule (round 6, 2026-12-08): a shot that brings new limits lasts at least NEW_LIMITS_SECONDS, because they
-  // come in after the scene before has been said, and before this place shows. Quick foreshadow shots are left out.
+  // the kit's rule (round 7, 2026-12-08): a shot that brings new limits lasts at least NEW_LIMITS_SECONDS.alone, or
+  // .beforeMore when the next shot brings other limits again, because they come in after the scene before has been said,
+  // and before this place shows. Quick foreshadow shots are left out.
   const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
   for (const [i, x] of times.entries()) {
     if (i === 0 || s.shots[i].props?.foreshadow === true || limitsOf(x.scene) === "[]" || limitsOf(x.scene) === limitsOf(times[i - 1].scene)) continue;
-    if (x.end - x.start < NEW_LIMITS_SECONDS - 1e-6) out.push(`shot ${x.id} brings new limits, so it needs at least ${NEW_LIMITS_SECONDS} s on screen, not ${(x.end - x.start).toFixed(2)} s`);
+    const next = times[i + 1], need = next && limitsOf(next.scene) !== "[]" && limitsOf(next.scene) !== limitsOf(x.scene) ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone;
+    if (x.end - x.start < need - 1e-6) out.push(`shot ${x.id} brings new limits, so it needs at least ${need} s on screen, not ${(x.end - x.start).toFixed(2)} s`);
+  }
+  // a subject never sits in a world made of its own smaller parts (the kit's OWN_PARTS, round 7)
+  for (const x of s.shots) {
+    const subject = x.props?.subject, world = x.props?.world;
+    if (typeof subject === "string" && typeof world === "string" && OWN_PARTS[subject]?.includes(world)) out.push(`shot ${x.id}: '${world}' is made of smaller parts of the ${subject}, so the ${subject} can't be shown in it. Choose another world`);
   }
   return [...new Set(out)];
 }
-/** The shortest shot that brings new limits, in seconds (the kit's plan refuses anything shorter, round 6). */
-export const NEW_LIMITS_SECONDS = 1.8;
+/** The shortest shot that brings new limits, in seconds (kit round 7): alone, and when the next shot brings other limits. */
+export const NEW_LIMITS_SECONDS = { alone: 2.0, beforeMore: 2.4 } as const;
+/**
+ * A copy of the kit's OWN_PARTS (src/flat/kit/lib/plan.mjs, round 7): the worlds made of each subject's own smaller parts.
+ * The self-test compares it with the kit's, so a change on either side fails a test instead of a video.
+ */
+export const OWN_PARTS: Record<string, string[]> = { lungs: ["air-sacs"], liver: ["liver-tissue"], kidneys: ["kidney"], pancreas: ["pancreas-cells"], stomach: ["inside-stomach"], gut: ["inside-gut"], heart: ["inside-vessel"], brain: ["nerves"] };
 
 // ---------- pace, camera, foreshadowing and the re-hook (the course frameworks, 2026-12-07) ----------
 
@@ -241,11 +253,15 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
     }
   }
 
-  // a useful change at least every L[kind].change seconds
+  // a useful change at least every L[kind].change seconds. A shot that brings new limits must stay at least 2 or 2.4 s
+  // (kit round 7), and the limits coming in are its change, so it may stay that long plus one more change.
+  const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
   for (const [i, x] of times.entries()) {
     if (care(x.scene) !== "none") continue;
     const end = i === times.length - 1 ? Math.min(x.end, lastWord) : x.end;
-    if (end - x.start > L[kind].change + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(1)} s, and something must change at least every ${L[kind].change} s`);
+    const brings = i > 0 && limitsOf(x.scene) !== "[]" && limitsOf(x.scene) !== limitsOf(times[i - 1].scene);
+    const most = brings ? NEW_LIMITS_SECONDS.beforeMore + L[kind].change : L[kind].change;
+    if (end - x.start > most + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(1)} s, and something must change at least every ${L[kind].change} s`);
   }
 
   // the final checks look closely at every change, so a plan can't need more pictures than one call can take
@@ -282,6 +298,12 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
   }
   if (!has.on.has("foreshadow")) skipped.push("the catalogue doesn't declare the foreshadow feature yet, so the foreshadow parts weren't checked");
   else for (const x of marked) if (has.foreshadow[x.part] !== true) out.push(`shot ${x.id}: the catalogue doesn't allow ${x.part} to foreshadow`);
+
+  // every shot's world is one its part offers in the catalogue (round 7 took air-sacs from breathe-out and blood-route)
+  if (has.on.has("world")) for (const x of s.shots) {
+    const w = x.props?.world, allowed = has.worlds[x.part];
+    if (allowed && !(typeof w === "string" && allowed.includes(w))) out.push(`shot ${x.id}: "world" must be one the catalogue offers for ${x.part}`);
+  }
 
   // the re-hook is the biggest change: a new part in a new world
   for (const id of [d.rehook_scene, ...d.rehooks].filter(Boolean)) {
