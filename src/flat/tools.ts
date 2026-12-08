@@ -1,0 +1,256 @@
+/**
+ * Small adapters for the contract's commands and for ffmpeg. There's never a shell: every argument is passed on its own.
+ * A command's output can hold private text, so it's saved in the piece's private folder and never printed.
+ */
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { ROOT } from "../lib/config.js";
+import { log } from "../lib/log.js";
+import { cleanEnv } from "./agent.js";
+import { VOICE_STOPS } from "./settings.js";
+import { fileSha, hashOf, loadJson, Skip, writeWhole, type Piece } from "./state.js";
+import type { Catalogue, VoiceChange } from "./words.js";
+
+export interface Ran { code: number; out: Buffer; err: string }
+export interface ExecOptions { keys?: RegExp; env?: Record<string, string>; minutes?: number }
+/** Replaced in the tests. A program gets the plain variables plus the keys named here, and nothing else. */
+export type Exec = (cmd: string, args: string[], o?: ExecOptions) => Promise<Ran>;
+
+export const exec: Exec = (cmd, args, o = {}) => new Promise((resolve, reject) => {
+  const p = spawn(cmd, args, { cwd: ROOT, shell: false, env: { ...cleanEnv(process.env, o.keys), ...o.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  const out: Buffer[] = []; let err = "";
+  // first ask it to stop, so it can finish cleanly. After a minute, force it to stop.
+  let force: NodeJS.Timeout | undefined;
+  const timer = setTimeout(() => { p.kill("SIGTERM"); force = setTimeout(() => p.kill("SIGKILL"), 60_000); }, (o.minutes ?? 10) * 60_000);
+  p.stdout.on("data", d => out.push(d));
+  p.stderr.on("data", d => { err = (err + d).slice(-4_000_000); });
+  p.on("error", () => { clearTimeout(timer); reject(new Error(`${cmd.split(/[\\/]/).pop()} couldn't start`)); });
+  p.on("close", code => { clearTimeout(timer); clearTimeout(force); resolve({ code: code ?? 1, out: Buffer.concat(out), err }); });
+});
+
+export const python = () => process.env.PYTHON || "python";
+/**
+ * The voice has its own locked Python environment (python/flat_voice_lock.txt), set up by flat.yml. The paid voice never
+ * runs without it. The free word check and --hear may fall back to the plain Python.
+ */
+export const voiceReady = () => !!process.env.FLAT_VOICE_PYTHON;
+const voicePython = () => process.env.FLAT_VOICE_PYTHON || python();
+const NODE = process.execPath;
+
+/** Run one contract command. Any failure stops the piece; its output stays private. */
+async function command(run: Exec, p: Piece, name: string, cmd: string, args: string[], o: ExecOptions = {}) {
+  log.info(`${p.state.piece}: ${name}`);
+  const r = await run(cmd, args, o);
+  writeWhole(p.path(`logs/${name}.txt`), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+  if (r.code !== 0) throw new Skip(`${name} failed (exit ${r.code})`);
+}
+
+const KIT = "src/flat/kit";
+/**
+ * The recent videos' shots, for the kit's check that no background becomes fixed across videos. The kit requires it
+ * (validate.mjs and render.mjs --recent). The pull step saves it from the private store, as an empty list before the
+ * first video. Without it nothing is checked or rendered.
+ */
+export function recentFile(p: Piece): string {
+  if (!p.has("recent-in.json")) throw new Error("recent-in.json is missing, so the kit can't check backgrounds across videos");
+  return p.path("recent-in.json");
+}
+/**
+ * Only the paid voice run gets the Gemini key. The word check, the Whisper download and --hear get no keys. The voice's own
+ * Telegram alert can never fire by design: it never gets the Telegram keys. Its stops reach the owner through this
+ * pipeline's alerts instead.
+ */
+const VOICE_KEYS = /^GEMINI_TTS_API_KEY$/;
+
+/** The paid voice stopped. `code` is its exit code, so a stop that must never be retried can be recorded. */
+export class VoiceFailed extends Skip {
+  constructor(readonly code: number) { super(`voice failed (exit ${code}${VOICE_STOPS[code] ? `: ${VOICE_STOPS[code]}` : ""})`); }
+}
+
+async function paidVoice(run: Exec, p: Piece) {
+  if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON)");
+  log.info(`${p.state.piece}: voice`);
+  const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path("script.json"), "--work", p.path("voice/take"), "--out", p.path("narration.wav"),
+    "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 });
+  writeWhole(p.path("logs/voice.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+  if (r.code !== 0) throw new VoiceFailed(r.code);
+}
+
+/** What the finished voice run says it cost, from its own numbers (voice.json). undefined if it can't be read. */
+export function voiceCost(p: Piece): number | undefined {
+  try {
+    const c = loadJson<{ cost_usd?: unknown }>(p.path("voice/take/voice.json")).cost_usd;
+    return typeof c === "number" && Number.isFinite(c) && c >= 0 ? c : undefined;
+  } catch { return undefined; }
+}
+
+/** text_report.json must be exactly {ok, changes: [{scene, place, word, problem, rewrite}]}. Anything else stops the piece. */
+export function readTextReport(file: string, code: number, scenes: string[]): VoiceChange[] {
+  if (code !== 0 && code !== 2) throw new Skip(`the voice's word check failed (exit ${code})`);
+  let r: { ok?: unknown; changes?: VoiceChange[] };
+  try { r = loadJson(file); } catch { throw new Skip("the voice's word check gave no report"); }
+  const good = Array.isArray(r?.changes) && r.ok === (code === 0) && (r.changes.length === 0) === (code === 0)
+    && r.changes.every(c => scenes.includes(c?.scene) && Number.isInteger(c.place) && [c.word, c.problem, c.rewrite].every(x => typeof x === "string"));
+  if (!good) throw new Skip("the voice's word check gave a report that doesn't make sense");
+  return r.changes!;
+}
+
+export const commands = {
+  /**
+   * The paid step. Only call it after the one-time claim and the piece's cost check. The voice refuses to replace its
+   * output files, so old ones go first.
+   */
+  voice: (run: Exec, p: Piece) => {
+    for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true });
+    return paidVoice(run, p);
+  },   /** The voice's free word check. It gets no keys, so it can't start anything. [] means the voice can read every word. */
+  words: async (run: Exec, p: Piece, script: string, scenes: string[]): Promise<VoiceChange[]> => {
+    const work = p.path("voice/words");
+    rmSync(work, { recursive: true, force: true });
+    const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path(script), "--work", work, "--text-only"]);
+    return readTextReport(join(work, "text_report.json"), r.code, scenes);
+  },
+  /**
+   * The mixer's cheap pre-render check of one peak time (flat-music, 2026-12-08), with the same inputs as the mix. Its exit
+   * code says what to do (PEAK_EXITS). The problems come from its report, which holds numbers and rule names, never words.
+   * It needs no keys.
+   */
+  peakCheck: async (run: Exec, p: Piece, t: number, mood: string): Promise<{ code: number; problems: string[] }> => {
+    p.write("peak-hits.json", [{ t, kind: "peak", weight: 1 }]);
+    rmSync(p.path("peak-report.json"), { force: true });
+    const r = await run(python(), peakCheckArgs(p, mood), { minutes: 10 });
+    writeWhole(p.path("logs/peak-check.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+    let problems: string[] = [];
+    try { const rep = loadJson<{ problems?: unknown }>(p.path("peak-report.json")); problems = Array.isArray(rep.problems) ? rep.problems.filter((x): x is string => typeof x === "string").slice(0, 3) : []; } catch { /* no report */ }
+    return { code: r.code, problems };
+  },
+  /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
+  validate: async (run: Exec, p: Piece, shots: string): Promise<string> => {
+    const r = await run(NODE, [`${KIT}/validate.mjs`, p.path("script.json"), p.path("timing.json"), p.path(shots), "--recent", recentFile(p)]);
+    const said = `${r.out.toString("utf8")}\n${r.err}`.trim().slice(0, 6000);
+    return r.code === 0 ? "" : said || "the shots aren't valid";
+  },
+  render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
+    "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p)], { minutes: 200 }),
+  /** The mixer also needs --script, for each scene's care value. */
+  mix: (run: Exec, p: Piece, mood: string) => command(run, p, "mix", python(), mixArgs(p, mood), { minutes: 40 }),
+  finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),
+    "--out", p.path(p.video), "--report", p.path("finish.json")], { minutes: 30 }),
+  /** Not in the contract yet: a cover drawn only from the kit's own art. */
+  cover: (run: Exec, p: Piece) => command(run, p, "cover", NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
+    "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json")], { minutes: 10 }),
+  /** Not in the contract yet: the voice part's Whisper check, run on the finished sound. It needs no key. */
+  hear: (run: Exec, p: Piece) => command(run, p, "hear", voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"),
+    "--report", p.path("heard.json")], { minutes: 60 }),
+};
+
+/**
+ * Every report must say ok, list no problems, and give the SHA-256 of the file it checked. A report with an old or
+ * missing hash counts as a failed check.
+ */
+export interface Report { ok: boolean; problems: unknown[]; sha256: string; [k: string]: unknown }
+export function reportProblems(p: Piece, name: string, file: string): string[] {
+  try {
+    const r = p.json<Report>(name);
+    return [
+      ...(r.ok === true && Array.isArray(r.problems) && r.problems.length === 0 ? [] : [`${name} isn't clean`]),
+      ...(r.sha256 && r.sha256 === p.sha(file) ? [] : [`${name} is for another file`]),
+    ];
+  } catch { return [`${name} is missing or damaged`]; }
+}
+
+// ---------- the mixer's command line (python/flat_mix.py on flat-music, 2026-12-08) ----------
+
+/**
+ * A copy of the mixer's own flags (main() in python/flat_mix.py). The self-test compares it with the real mixer's argparse
+ * whenever that file is there, so a change on either side fails a test instead of a video.
+ */
+export const MIXER = {
+  flags: ["peak-check", "narration", "timing", "hits", "out", "report", "script", "kind", "mood", "date", "peak-time"],
+  required: ["narration", "timing"],
+  moods: ["curious", "wonder", "reassuring", "careful"],
+} as const;
+/**
+ * The peak check's exit codes (the top of python/flat_mix.py): 0 the peak works; 3 its place breaks a rule and 4 the music
+ * can't lift on that word, so try another word; 2 an input is wrong and 5 a level fails away from the peak, so moving it
+ * won't help. Any other code stops too.
+ */
+export const PEAK_EXITS = { ok: 0, move: [3, 4] as number[], why: { 2: "an input is missing or breaks the contract", 3: "its place breaks a music rule", 4: "the music can't lift there", 5: "a music level fails away from the peak" } as Record<number, string> };
+const mixInputs = (p: Piece, mood: string) => ["--narration", p.path("narration.wav"), "--timing", p.path("timing.json"), "--script", p.path("script.json"), "--kind", p.state.kind, "--mood", mood];
+export const mixArgs = (p: Piece, mood: string) => ["python/flat_mix.py", ...mixInputs(p, mood), "--hits", p.path("hits.json"), "--out", p.path("mix.wav"), "--report", p.path("mix.json")];
+export const peakCheckArgs = (p: Piece, mood: string) => ["python/flat_mix.py", "--peak-check", ...mixInputs(p, mood), "--hits", p.path("peak-hits.json"), "--report", p.path("peak-report.json")];
+
+/** Until the mixer on main has --peak-check, the peak isn't checked against the music, and the piece records that. */
+export const peakCheckReady = (file = join(ROOT, "python", "flat_mix.py")) => existsSync(file) && readFileSync(file, "utf8").includes("--peak-check");
+
+// ---------- what the kit and the voice support ----------
+
+const CATALOGUE = join(ROOT, KIT, "catalogue.json"), NAMES = join(ROOT, "python", "flat_voice_names.json");
+export interface Supported { catalogue: Catalogue; names: string[]; hash: string }
+
+/** Throws if either list is missing or has an unexpected layout. Without them, nothing may be planned or made. */
+export function supported(catalogueFile = CATALOGUE, namesFile = NAMES): Supported {
+  if (!existsSync(catalogueFile)) throw new Error("the kit's catalogue is missing");
+  if (!existsSync(namesFile)) throw new Error("the voice's list of names is missing");
+  // the kit's parts are a map from each part's name to its rules. Its other lists can change, so nothing here names them.
+  const raw = loadJson<{ parts?: Record<string, { formats: string[] }>; fixedLabels?: unknown }>(catalogueFile);
+  const names = loadJson<{ names?: string[] }>(namesFile).names;
+  const ok = (x: unknown): x is string[] => Array.isArray(x) && x.length > 0 && x.every(s => typeof s === "string" && s !== "");
+  const parts = Object.entries(raw.parts ?? {}).map(([name, x]) => ({ name, formats: x?.formats }));
+  if (Array.isArray(raw.parts) || !parts.length || !parts.every(x => ok(x.formats)) || (raw.fixedLabels !== undefined && !ok(raw.fixedLabels))) throw new Error("the kit's catalogue has an unexpected layout");
+  if (!ok(names)) throw new Error("the voice's list of names has an unexpected layout");
+  const declared = catalogueFeatures(raw);
+  if (declared.problems.length) throw new Error(`the kit's catalogue declares features it doesn't have: ${declared.problems.join("; ")}`);
+  return { catalogue: { parts, raw }, names, hash: hashOf([fileSha(catalogueFile), fileSha(namesFile)]) };
+}
+
+/**
+ * The features the planner's checks need, agreed with the kit (2026-12-07). The catalogue turns each on with a top-level
+ * `"features": ["camera", "foreshadow", "world"]`. Until a feature is declared its checks are skipped, and the skip is
+ * recorded. Once it's declared, a missing or damaged list is an error.
+ * - camera: a top-level `cameras` list of names, and a `camera` prop on every part, whose `values` (if any) come from it
+ * - foreshadow: a true or false `foreshadow` on every part
+ * - world: a top-level `worlds` list (names, or named entries), and a `world` prop on every part, whose `values` come from it
+ */
+export const FEATURES = ["camera", "foreshadow", "world"] as const;
+export type Feature = (typeof FEATURES)[number];
+export interface Features {
+  on: Set<Feature>; problems: string[];
+  /** each part's allowed camera moves and worlds */
+  cameras: Record<string, string[]>; worlds: Record<string, string[]>; foreshadow: Record<string, boolean>;
+}
+export function catalogueFeatures(raw: unknown): Features {
+  const c = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>, problems: string[] = [];
+  const out: Features = { on: new Set(), problems, cameras: {}, worlds: {}, foreshadow: {} };
+  const parts: [string, any][] = c.parts && typeof c.parts === "object" && !Array.isArray(c.parts) ? Object.entries(c.parts) : [];
+  const names = (v: unknown): string[] | undefined => (Array.isArray(v) && v.length && v.every(x => typeof x === "string" && x) && new Set(v).size === v.length ? v as string[] : undefined);
+  if (c.features === undefined) return out;
+  // an empty list declares nothing yet, like no list
+  if (Array.isArray(c.features) && c.features.length === 0) return out;
+  if (!names(c.features)) { problems.push("its features list is damaged"); return out; }
+  for (const f of c.features as string[]) {
+    if ((FEATURES as readonly string[]).includes(f)) out.on.add(f as Feature);
+    else problems.push(`its features list has a name the producer doesn't know: "${f}"`);
+  }
+  /** a per-part prop that takes its values from a top-level list */
+  const fromList = (feature: Feature, list: string[] | undefined, prop: string, into: Record<string, string[]>) => {
+    if (!list) { problems.push(`${feature}: the top-level list is missing or damaged`); return; }
+    for (const [name, part] of parts) {
+      const spec = part?.props?.[prop];
+      const values = spec && typeof spec === "object" && !Array.isArray(spec) ? (spec.values === undefined ? list : names(spec.values)) : undefined;
+      if (!values || values.some(v => !list.includes(v))) problems.push(`${feature}: part ${name} has no valid "${prop}" prop`);
+      else into[name] = values;
+    }
+  };
+  if (out.on.has("camera")) fromList("camera", names(c.cameras), "camera", out.cameras);
+  if (out.on.has("world")) {
+    const list = Array.isArray(c.worlds) ? names(c.worlds) : c.worlds && typeof c.worlds === "object" && Object.keys(c.worlds).length ? Object.keys(c.worlds) : undefined;
+    fromList("world", list, "world", out.worlds);
+  }
+  if (out.on.has("foreshadow")) for (const [name, part] of parts) {
+    if (typeof part?.foreshadow === "boolean") out.foreshadow[name] = part.foreshadow;
+    else problems.push(`foreshadow: part ${name} has no true or false "foreshadow"`);
+  }
+  return out;
+}

@@ -1,0 +1,794 @@
+{
+  "version": 2,
+  "rules": [
+    "Choose only the parts, worlds, props, subjects and backdrops listed here. Never write drawing code, colours, sizes or positions. 'fields' explains every field of shots.json, 'propTypes' explains the props, and 'example' is one complete, valid video. Its last short line stays on the advice shot. Copy the examples' layout, never their words.",
+    "Every shot needs a 'world': a place that fills the whole screen. Choose the place and action that show what the sentence says, as it's said. Think of one film moving through real places, never slides.",
+    "Choose each background for quality: how well it supports the line, its feeling, depth and clarity, and how it fits with the shots around it. Any listed world is allowed. Each one's 'good-for' says what it adds. No background is a default, so never fall back on the same few worlds, in this video or from one video to the next. If you're given the names used in recent videos, choose different worlds, parts and subjects when they're just as strong. Each of those names belongs to only one list, so its count is exact.",
+    "Medical: a world with 'needs' shows one part of the body, so the scene itself must name that part or its symptom. A subject also needs its own word in that scene. Check each world's 'could-suggest': if a viewer could read it that way here, choose another world. For worry or feelings, use 'consult', 'bedroom' or 'space'. For naming an illness, use a neutral world.",
+    "A world is only a setting. It never proves, shows or suggests a medical process, cause or result. Follow its 'never' note. If it could mislead, use 'drifting-cells', 'lab', 'path', 'desk' or 'consult'.",
+    "If a world has 'holds', its 'subject' must come from one of those groups. If 'must' is true, it needs a subject. Other worlds have no subject.",
+    "Start a new shot about every 2 to 4 s. Stay in one world for at most 3 shots in a row, then move on. The camera changes its angle for each shot, so a world can return later. Shorts of 8 shots or more need at least 4 worlds. Long videos need at least one world for every 15 s, up to 8.",
+    "Vary the parts. Use a part at most twice in a row ('look' at most three times), and one subject at most three times in a row.",
+    "Text on screen is short. Captions already show every word, so on-screen text must add something: a number, group, time or condition to remember, or the one key phrase. Otherwise leave it out and let the picture tell that part. At most half of the 'look' shots may have text. Warnings, urgent signs and the advice line are always complete.",
+    "Every text prop must be words copied in order from that scene's text or its limits. The kit changes larger spoken numbers to digits, starts with a capital letter and drops a comma or full stop at the end. It does nothing else.",
+    "Copy whole meanings. A phrase can't drop a 'not', 'don't', 'never', 'no' or 'without' just before it, and a value can't drop 'about', 'up to' or 'at least'.",
+    "Keep every condition with its phrase. If a sentence opens with 'if', 'unless', 'when', 'for' or similar, a phrase from it must start at the sentence's first word. If a condition comes next ('if', 'unless', 'when', 'while', 'until', 'before', 'after'), the phrase must include it, unless the scene's limits hold it. An action must never appear without its cause, sign or condition. If it won't fit, leave the text out.",
+    "Each warning and urgent scene needs exactly one shot: its own part, starting at word 0. In any scene whose care isn't 'none', only its own part can have words. If an instruction has a cause or condition, the writer should give its scene the right 'care'.",
+    "Each text prop appears as its words are spoken, so list phrases in spoken order and choose a phrase spoken during that shot. Text from a scene's limits appears at the start of the shot.",
+    "Each phrase needs enough time to be read before its shot ends: about 0.25 s per word, and at least 1 s, plus 0.9 s for the next scene change.",
+    "All of a scene's limits together must fit 4 lines in 9:16 (about 150 characters) or 3 lines in 16:9 (about 210). They stay up for the whole scene, so don't repeat them as a prop.",
+    "Each scene's 'care' comes from script.json. Never change it or work it out from the words. Each part lists the 'care' values it suits. Each run of warning scenes needs the 'warning' part, advice scenes need 'advice' and urgent scenes need 'urgent-help'. Never use those parts in a scene whose care is 'none'. Breathing scenes may use 'warning'.",
+    "Mark one peak at the top of shots.json, such as \"peak\": {\"scene\": \"s5\", \"at\": 3}. 'at' counts that scene's words from 0, like a shot's. Choose the clearest, most important word of a true line, with at least 4 letters and 0.2 s, and never a small linking word. Its scene and shot must both have care 'none'. It must start at least 0.4 s after its shot starts and 1.2 s before its shot ends, at least 2 s before any scene that needs care, and not right after one.",
+    "The peak must start at least 2.3 s into the video. It must also be at least 5.1 s before the end of a Short, or 6.8 s before the end of a long video. The music lines up with it, so a video under about 21 s is too short.",
+    "Each scene normally starts its own shot, at its first word. If a scene is too short for one, let the shot before it continue, but only if both have exactly the same limits and the same care. A short closing scene with care 'none' can also stay on the advice shot.",
+    "The first shot can't be 'medicine' or 'chapter'. Its place must be the most striking one that truly fits the first line.",
+    "Hook, in the first 3 s: the first shot is one large subject people recognise straight away, and it moves within 0.5 s. If the script has 'hook_text' (1 to 6 words from scene 1), the kit shows it as the first shot's title, in full from frame 0, so use 'open' or 'look' first and leave its title out, or give exactly the same words. Without 'hook_text' the first shot has no title or text at all. Scene 1's first word gets a hit for the music.",
+    "Foreshadow: after the first shot, scene 1 may have up to 3 quick shots of 0.6 to 1.2 s each. Mark each with \"foreshadow\": true. Only parts with 'foreshadow' can do it. Each shows only its world and subject, with no words. A later shot must use the same part, world and subject. Never foreshadow a result, amount or claim. If you foreshadow, the first shot may be as short as 1 s.",
+    "Times: each part's 'seconds' is its shortest and longest time on screen. In a Short (9:16), use 'shortSeconds' instead. Pace: in a Short, something useful changes at least every 2 s. In a long video, about every 3 s. The kit's camera does part of this, but drifting doesn't count. Each sentence's scene starts a new shot. Only a scene of 8 words or fewer may stay on the shot before, as can a short last line after the advice.",
+    "Camera: each shot may set 'camera' to one of its part's moves ('cameraGuide' explains each one). If you leave it out, the kit chooses. Never the same move twice in a row. No move on more than 30% of the shots (at least 2 are always allowed). Never more than 3 'wide' or 3 'close' shots in a row. The first shot can't use 'static-locked', 'rack-focus' or 'handheld-drift'. Breathing scenes and lungs use only 'truck', 'pedestal', 'tilt-reveal' or 'static-locked'. There are no slow push-ins or slow zooms.",
+    "Re-hook: you may set 'rehook' to the scene, between a quarter and four fifths of the way through, that starts a new question. Its first shot must start on its first word, in a different world from the shot before, with the other framing (wide after close, or close after wide).",
+    "Reward last: the last shot starts on the last line's first word, and holds one large, clear subject for the whole line. A short last line after the advice may stay on the advice shot. A Short's last frame leads back into its first.",
+    "Look: one look card for the whole video. Each world keeps the same colours every time it comes back, and the type and captions never change. Rotate worlds and the backdrop from video to video, so none becomes a fixed one.",
+    "The kit chooses the composition, colours, camera moves and scene changes. It also adds the captions, logo, limits and the Short's loop. Don't plan them.",
+    "Pictures act out the words: when a scene says a word from 'actionWords', one of its shots must use a part or subject whose 'acts' list has that word (a shoe walks; the stomach's waves empty it). A part with an 'acts' list is only used when its scene says one of those words."
+  ],
+  "fixedLabels": [
+    "The claim",
+    "The correction",
+    "0",
+    "Not to scale",
+    "Simplified illustration, not to scale",
+    "Shown side by side, not ranked",
+    "Simplified route, not to scale",
+    "Carbon dioxide is invisible"
+  ],
+  "features": ["camera", "foreshadow", "world"],
+  "fields": {
+    "format": {"required": true, "allowed": "a name from 'formats': \"9:16\" for a short script, or \"16:9\" for a long one", "use": "The video's shape. It must match the script's 'kind'.", "example": "9:16"},
+    "backdrop": {
+      "required": true,
+      "allowed": "a name from 'backdrops'",
+      "use": "Which cells pass close to the lens in some scene changes, and drift behind the 'drifting-cells', 'lab' and 'calendar-pages' worlds. It isn't any shot's background: each shot's own 'world' is. Choose it by the video's topic. If it has 'needs', the script must say one of those words. 'mixed-cells' suits every video.",
+      "example": "mixed-cells"
+    },
+    "rehook": {
+      "required": false,
+      "allowed": "a scene's id, or leave it out",
+      "use": "The scene that starts a new question, part way through. Its first shot must be a clearly bigger change: another world and the other framing.",
+      "example": "s3"
+    },
+    "peak": {
+      "required": true,
+      "allowed": "{\"scene\": a scene's id, \"at\": one of its words, counting from 0}",
+      "use": "The video's one high point, for its picture and music. The rules say where it can be.",
+      "example": {"scene": "s4", "at": 12}
+    },
+    "shots": {
+      "required": true,
+      "allowed": "a list of shots in time order, each with exactly the fields under 'each'",
+      "use": "The whole film, one camera shot after another, with no gaps.",
+      "each": {
+        "id": {"required": true, "allowed": "a short lower-case name, used only once", "use": "Names the shot in error messages, and for choosing the cover.", "example": "c"},
+        "scene": {"required": true, "allowed": "a scene's id from the script", "use": "The scene this shot starts in.", "example": "s2"},
+        "at": {"required": true, "allowed": "the number of one of that scene's words, counting from 0", "use": "The word the shot starts on. The scene's first shot starts at 0. To split a scene, start the next shot at the first word of a new idea.", "example": 6},
+        "part": {"required": true, "allowed": "a name from 'parts' that allows this format and the scene's 'care'", "use": "What happens in the shot. Match it to what the sentence says.", "example": "notes"},
+        "props": {"required": true, "allowed": "exactly that part's own props, including its 'world'", "use": "The part's choices and its words. Every prop is required unless it says 'optional'. 'camera' and 'foreshadow' are optional on every part that has them.", "example": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"], "camera": "dolly-in"}}
+      },
+      "example": [{"id": "a", "scene": "s1", "at": 0, "part": "open", "props": {"world": "consult", "subject": "clipboard", "title": "What should you bring", "highlight": "bring", "camera": "fast-push"}}, {"id": "b", "scene": "s2", "at": 0, "part": "look", "props": {"world": "calendar-pages"}}]
+    }
+  },
+  "propTypes": {
+    "world": "one of this part's 'values'. All of them are in 'worlds', and 'worldGuide' explains each one",
+    "subject": "a name from 'subjects', from this part's 'groups' if it lists any. The scene must say one of its 'needs' words, and none of its 'avoid' words. The world must be able to hold it (see 'holds') A subject marked 'recall' may instead be named in the scene before. A subject is never placed in a world made of its own smaller parts (the lungs in air-sacs): the parts would look larger than the organ.",
+    "text": "words copied in order from this scene, or from its limits, up to 'max' characters. 'must' means it needs one of those words. 'sentence' means a whole sentence. 'timingOnly' means it sets a time, and is never shown",
+    "value": "like text, but it must hold a number, with any 'about' or 'up to' in front of it",
+    "chartValue": "like value, but one exact number or one 'low to high' range, with its unit. A bar can't show 'up to', 'more than' or a fraction",
+    "highlight": "words copied from the prop named by 'of'. They turn yellow",
+    "enum": "one of 'values', spelled exactly the same",
+    "medicine": "the medicine's name, copied from this scene. The kit can only draw the medicines and forms on its fixed list",
+    "list": "from 'min' to 'max' items, in spoken order. 'item' explains each one",
+    "object": "a group of props with these names",
+    "camera": "one of this part's 'values', from 'cameras'. 'cameraGuide' explains each one. Optional: the kit chooses one if it's left out",
+    "flag": "true, or leave it out",
+    "acts": "the words a part or subject acts out on screen. See 'actionWords'"
+  },
+  "cameras": [
+    "dolly-in",
+    "fast-push",
+    "dolly-out",
+    "crane",
+    "tilt-reveal",
+    "pedestal",
+    "truck",
+    "whip-pan",
+    "orbit",
+    "rack-focus",
+    "handheld-drift",
+    "static-locked"
+  ],
+  "cameraGuide": {
+    "dolly-in": {"framing": "close", "does": "moves straight in towards the subject, and finishes within about 1 s"},
+    "fast-push": {"framing": "close", "does": "a quick, strong push in, done within half a second. Best on a hook or a big moment"},
+    "dolly-out": {"framing": "wide", "does": "pulls back from close to wide, so more of the place comes into view"},
+    "crane": {"framing": "wide", "does": "rises and pulls back a little, like a crane, for a sense of scale"},
+    "tilt-reveal": {"framing": "wide", "does": "starts above the subject and tilts down to reveal it"},
+    "pedestal": {"framing": "wide", "does": "rises straight up past the subject, without turning"},
+    "truck": {"framing": "wide", "does": "slides sideways past the subject. Near things pass faster, for depth"},
+    "whip-pan": {"framing": "wide", "does": "arrives with a fast sideways whip, then settles"},
+    "orbit": {"framing": "close", "does": "a quarter arc round the subject, with a slight roll"},
+    "rack-focus": {"framing": "close", "does": "a soft shape close to the lens slides away, so the eye moves to the subject"},
+    "handheld-drift": {"framing": "close", "does": "small, natural hand movement, close to the subject"},
+    "static-locked": {"framing": "close", "does": "a still camera. Only for medicine, and calm warning or urgent shots"}
+  },
+  "example": {
+    "script": {
+      "id": "example-visit-notes",
+      "kind": "short",
+      "hook_text": "What should you bring",
+      "scenes": [{"id": "s1", "text": "What should you bring to your next visit?", "care": "none"}, {"id": "s2", "text": "Start with a few simple notes. Write down what you noticed each week, and when it happened.", "care": "none"}, {"id": "s3", "text": "Then think about your questions. A quiet walk is a good time for that, and so is the end of the day.", "care": "none"}, {"id": "s4", "text": "Bring a list of your medicines as well. A plain list helps everyone see the whole picture.", "care": "none"}, {"id": "s5", "text": "Not personal advice, so ask your prescriber.", "care": "advice"}, {"id": "s6", "text": "Good notes make visits easier.", "care": "none"}]
+    },
+    "shots": {
+      "format": "9:16",
+      "backdrop": "mixed-cells",
+      "peak": {"scene": "s4", "at": 12},
+      "rehook": "s3",
+      "shots": [
+        {"id": "a", "scene": "s1", "at": 0, "part": "open", "props": {"world": "consult", "subject": "clipboard", "title": "What should you bring", "highlight": "bring", "camera": "fast-push"}},
+        {"id": "b", "scene": "s2", "at": 0, "part": "look", "props": {"world": "calendar-pages"}},
+        {"id": "c", "scene": "s2", "at": 6, "part": "notes", "props": {"world": "desk", "marks": "ticks", "items": ["what you noticed each week", "when it happened"], "camera": "dolly-in"}},
+        {"id": "d", "scene": "s3", "at": 0, "part": "look", "props": {"world": "path", "camera": "truck"}},
+        {"id": "e", "scene": "s3", "at": 5, "part": "look", "props": {"world": "space", "subject": "shoe", "text": "A quiet walk is a good time", "highlight": "good time"}},
+        {"id": "f", "scene": "s3", "at": 14, "part": "look", "props": {"world": "bedroom"}},
+        {"id": "g", "scene": "s4", "at": 0, "part": "source", "props": {"world": "desk", "object": "label", "source": "a list of your medicines"}},
+        {"id": "h", "scene": "s4", "at": 8, "part": "look", "props": {"world": "landmark", "text": "A plain list helps everyone", "highlight": "helps everyone"}},
+        {"id": "i", "scene": "s5", "at": 0, "part": "advice", "props": {"world": "consult", "subject": "talk", "text": "Not personal advice, so ask your prescriber."}}
+      ]
+    }
+  },
+  "care": {
+    "none": {"needs": null, "about": "an ordinary scene"},
+    "warning": {"needs": "warning", "about": "a warning: calm, with its cause in full"},
+    "advice": {"needs": "advice", "about": "the advice line"},
+    "urgent": {"needs": "urgent-help", "about": "a sign that needs urgent help"},
+    "breathing": {"needs": null, "about": "breathing: nothing zooms, pulses, swells or shrinks"}
+  },
+  "limits": {"maxCharsPerLimit": 160},
+  "formats": {"9:16": {"kind": "short"}, "16:9": {"kind": "long"}},
+  "worlds": [
+    "drifting-cells",
+    "inside-gut",
+    "inside-stomach",
+    "inside-vessel",
+    "cell-surface",
+    "fat",
+    "muscle-fibres",
+    "nerves",
+    "pancreas-cells",
+    "liver-tissue",
+    "kidney",
+    "air-sacs",
+    "organ-space",
+    "lab",
+    "calendar-pages",
+    "kitchen",
+    "desk",
+    "consult",
+    "help",
+    "bedroom",
+    "space",
+    "path",
+    "landmark",
+    "shelf"
+  ],
+  "worldGuide": {
+    "drifting-cells": {
+      "kind": "body",
+      "shows": "whole cells drifting close up, or a sheet of cells. No organ, and nothing is happening",
+      "good-for": "any health line that needs depth, colour and a close, living feel. A safe choice when no one organ fits",
+      "needs": [],
+      "could-suggest": "that something happens inside cells",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show a cell changing, or any cause or effect. For worry or feelings, use 'consult', 'bedroom' or 'space'."
+    },
+    "inside-gut": {
+      "kind": "body",
+      "shows": "inside the small bowel: a tunnel of folds and villi, or a valley between villi",
+      "good-for": "openings and big moments about the bowel. The tunnel has the strongest depth and pull of any world",
+      "needs": ["gut", "bowel", "intestine", "intestines", "diarrhea", "diarrhoea", "constipation", "constipated", "stools", "stool", "gastrointestinal"],
+      "could-suggest": "that something moves through it, or that its lining is affected",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Going through it doesn't show digestion, speed or a side effect."
+    },
+    "inside-stomach": {
+      "kind": "body",
+      "shows": "inside the stomach: a cavern of long folds, or a long view between its walls",
+      "good-for": "lines about the stomach, nausea or vomiting. It's warm, flowing and calm",
+      "needs": ["stomach", "nausea", "nauseous", "queasy", "queasiness", "vomit", "vomiting", "reflux", "heartburn", "gastric"],
+      "could-suggest": "that it's inflamed, or emptying slowly",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Only the 'wave' part may show it working, and only when the scene says so. Never use it for hunger, appetite or fullness."
+    },
+    "inside-vessel": {
+      "kind": "body",
+      "shows": "inside a blood vessel with red cells, seen along it or from the side",
+      "good-for": "energy and speed, in lines about blood or vessels",
+      "needs": ["blood", "vessel", "vessels", "artery", "arteries", "bloodstream", "circulation"],
+      "could-suggest": "pressure, flow, sugar or a blockage",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show blood pressure, speed, sugar, a blockage or how much of anything is there."
+    },
+    "cell-surface": {
+      "kind": "body",
+      "shows": "the outside of a cell, with receptors across its skin and the cell below",
+      "good-for": "showing a receptor, with a clear outside and inside",
+      "needs": ["cell", "cells", "receptor", "receptors"],
+      "could-suggest": "that something is reaching a receptor",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Only the 'signal' part may show something reaching a receptor."
+    },
+    "fat": {
+      "kind": "body",
+      "shows": "a landscape of fat cells with a fine blood vessel",
+      "good-for": "lines about fat tissue. It's bright, with strong rounded depth",
+      "needs": ["fat", "adipose"],
+      "could-suggest": "fat loss, or someone's body",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Never use it to show fat being lost, made smaller or compared, or as a picture of someone's body."
+    },
+    "muscle-fibres": {
+      "kind": "body",
+      "shows": "long striped muscle fibres, or packed fibres seen end on",
+      "good-for": "lines about muscle. Its long diagonals add energy",
+      "needs": ["muscle", "muscles"],
+      "could-suggest": "muscle loss, gain or strength",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show muscle being lost or gained, or strength."
+    },
+    "nerves": {
+      "kind": "body",
+      "shows": "nerve cells with long branches",
+      "good-for": "lines about nerves. It's dark and dramatic, with fine detail",
+      "needs": ["nerve", "nerves", "nervous", "neuron", "neurons"],
+      "could-suggest": "a feeling, a signal or damage",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Never use it for worry, mood, hunger, cravings or tiredness. It doesn't show a signal or harm."
+    },
+    "pancreas-cells": {
+      "kind": "body",
+      "shows": "clusters of pancreas cells, with one island of hormone cells",
+      "good-for": "lines about the pancreas itself. Its rich pattern frames one clear subject",
+      "needs": ["pancreas", "pancreatic", "pancreatitis", "insulin", "glucagon"],
+      "could-suggest": "insulin, inflammation or damage",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Never use it just because a line says diabetes or blood sugar. It doesn't show insulin being made or let out, or inflammation."
+    },
+    "liver-tissue": {
+      "kind": "body",
+      "shows": "the liver's six-sided units, with their veins and channels",
+      "good-for": "lines about the liver, with a bold, clear pattern",
+      "needs": ["liver", "steatohepatitis", "mash", "masld"],
+      "could-suggest": "fat, scarring or healing",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. It doesn't show fat, scarring or healing in the liver."
+    },
+    "kidney": {
+      "kind": "body",
+      "shows": "one of the kidney's filters, with winding tubes",
+      "good-for": "lines about the kidneys, with one large, striking subject",
+      "needs": ["kidney", "kidneys", "hemodialysis", "dialysis"],
+      "could-suggest": "that the kidneys are failing or being treated",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Never use it just because a line is about fluids or passing urine. It doesn't show filtering, fluid levels or harm."
+    },
+    "air-sacs": {
+      "kind": "body",
+      "shows": "the lungs' air sacs and their fine vessels. Their size never changes",
+      "good-for": "lines about the lungs, with strong depth and one clear subject",
+      "needs": ["lung", "lungs", "alveoli", "breath", "breathe", "breathing", "exhale"],
+      "could-suggest": "a lung disease, a breath or a pause in breathing",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Never use it for sleep apnea, which is in the upper airway. It doesn't show a breath, or oxygen moving."
+    },
+    "organ-space": {
+      "kind": "body",
+      "shows": "a bright, soft space inside the body that holds one whole organ. The organ is the 'subject', and it must fit this scene",
+      "good-for": "a strong first frame, and any line that names an organ: one large, bright, instantly recognisable subject",
+      "needs": [],
+      "could-suggest": "that this organ causes, or has, the problem",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. The organ stays the same size and shape. Never use it for a feeling, or when the line doesn't point to that organ.",
+      "holds": ["anatomy", "molecule"],
+      "must": true
+    },
+    "lab": {
+      "kind": "place",
+      "shows": "a study lab. Its glass wall looks out on giant, drifting cells. Numbers and charts are built here",
+      "good-for": "studies, results and comparisons. The lit glass wall gives numbers and charts depth and movement",
+      "needs": [],
+      "could-suggest": "that the evidence is stronger than it is",
+      "never": "Never use it to make evidence look stronger than the script says, or as a place where someone is tested or treated.",
+      "holds": ["object"],
+      "must": false
+    },
+    "calendar-pages": {
+      "kind": "place",
+      "shows": "large calendar pages, with no dates, in front of drifting cells",
+      "good-for": "weeks, months, waiting and change over time. Its turning pages add clear movement",
+      "needs": [],
+      "could-suggest": "a promise of when something will happen",
+      "never": "Never use it to count time, or to promise when something will happen.",
+      "holds": ["object"],
+      "must": false
+    },
+    "kitchen": {
+      "kind": "place",
+      "shows": "a kitchen with a window, shelves and a table for food and drink",
+      "good-for": "food, drink and daily routines. It's warm and familiar",
+      "needs": [],
+      "could-suggest": "a portion, or that a food treats something",
+      "never": "Never use it to show a portion, an amount or someone eating, or to suggest that a food treats something.",
+      "holds": ["food"],
+      "must": true
+    },
+    "desk": {
+      "kind": "place",
+      "shows": "a desk with a lamp and plain books, for a label, study, guide, notes or questions",
+      "good-for": "labels, studies, notes, questions and quiet thinking",
+      "needs": [],
+      "could-suggest": "that the evidence is stronger than it is",
+      "never": "Never use it to make evidence look stronger than the script says.",
+      "holds": ["object"],
+      "must": true
+    },
+    "consult": {
+      "kind": "place",
+      "shows": "a calm room with two empty chairs, a table and a wide window, for a talk with a prescriber. It's also the neutral place for a worry",
+      "good-for": "talking to a professional, decisions about medicine, reassurance and worry. It's calm and friendly",
+      "needs": [],
+      "could-suggest": "what the professional will decide",
+      "never": "Never use it to suggest what the professional will decide, or that a worry is an illness.",
+      "holds": ["object"],
+      "must": false
+    },
+    "help": {
+      "kind": "place",
+      "shows": "a quiet, clear evening room with one large phone, for urgent help",
+      "good-for": "urgent help only. It's clear, calm and uncluttered",
+      "needs": [],
+      "could-suggest": "that something less than urgent is an emergency",
+      "never": "Only for the 'urgent-help' part. Never for anything less than urgent.",
+      "holds": [],
+      "must": false
+    },
+    "bedroom": {
+      "kind": "place",
+      "shows": "a bedroom at night with an empty bed, a lamp and a city window",
+      "good-for": "night, sleep, private worries and quiet moments",
+      "needs": [],
+      "could-suggest": "that someone is ill or in distress",
+      "never": "Never use it to show someone asleep, ill or in distress.",
+      "holds": [],
+      "must": false
+    },
+    "path": {
+      "kind": "place",
+      "shows": "a dotted route between round gates in deep space. As a track, the camera travels along the route",
+      "good-for": "order, change over time and direction. Its moving dot gives the frame a calm, steady pull",
+      "needs": [],
+      "could-suggest": "a goal reached, a cure or a personal result",
+      "never": "Never use it to suggest a personal result, a goal reached or a cure.",
+      "holds": ["object"],
+      "must": false
+    },
+    "landmark": {
+      "kind": "place",
+      "shows": "a station of slate arches on a deck in deep space, where numbers are built in stone. The camera can fly through its arch",
+      "good-for": "big questions, key numbers, chapter starts and turning points. It has scale and a strong exit",
+      "needs": [],
+      "could-suggest": "a prize, or a win",
+      "never": "Never use it to make a result look like a prize or a win.",
+      "holds": ["object"],
+      "must": false
+    },
+    "shelf": {
+      "kind": "place",
+      "shows": "a plain shelf where one medicine stands. Only the camera moves",
+      "good-for": "naming a medicine plainly, with nothing moving",
+      "needs": [],
+      "could-suggest": "that this medicine is better, or is being used",
+      "never": "Only for the 'medicine' part.",
+      "holds": [],
+      "must": false
+    },
+    "space": {
+      "kind": "place",
+      "shows": "one calm dock in deep space (ink-teal, round off-white and mint specks), where one subject stands",
+      "good-for": "the look card's own setting: any object, food, organ or molecule as one large, clear subject, and walking, daily life and movement",
+      "needs": [],
+      "could-suggest": "nothing beyond its subject",
+      "never": "It's only a setting. Never use it to suggest that a medicine acts, travels or leaves here.",
+      "holds": ["object", "food", "anatomy", "molecule"],
+      "must": false
+    }
+  },
+  "subjects": {
+    "stomach": {"group": "anatomy", "shows": "the stomach, with its gullet and outlet", "needs": ["stomach", "nausea", "nauseous", "queasy", "queasiness", "vomit", "vomiting", "reflux", "heartburn", "gastric"]},
+    "gut": {
+      "group": "anatomy",
+      "shows": "the small and large bowel",
+      "needs": ["gut", "bowel", "intestine", "intestines", "diarrhea", "diarrhoea", "constipation", "constipated", "stools", "stool", "gastrointestinal"]
+    },
+    "brain": {"group": "anatomy", "shows": "the brain from the side", "needs": ["brain"]},
+    "pancreas": {"group": "anatomy", "shows": "the pancreas beside the first part of the small bowel", "needs": ["pancreas", "pancreatic", "pancreatitis", "insulin", "glucagon"]},
+    "liver": {"group": "anatomy", "shows": "the liver, with the gallbladder under it", "needs": ["liver", "gallbladder", "gallstones", "bile", "steatohepatitis", "mash", "masld"]},
+    "kidneys": {"group": "anatomy", "shows": "both kidneys with their vessels and tubes", "needs": ["kidney", "kidneys", "hemodialysis", "dialysis"]},
+    "lungs": {"group": "anatomy", "shows": "the lungs and airways, always still", "needs": ["lung", "lungs", "airway", "airways", "breath", "breathe", "breathing"]},
+    "heart": {"group": "anatomy", "shows": "the heart and its large vessels", "needs": ["heart", "cardiovascular", "stroke", "cardiac"]},
+    "cell": {"group": "anatomy", "shows": "one simplified cell", "needs": ["cell", "cells"]},
+    "carbon-dioxide": {"group": "molecule", "shows": "one carbon dioxide molecule", "needs": ["carbon"]},
+    "water-molecule": {"group": "molecule", "shows": "one water molecule, only for chemistry", "needs": ["molecule", "molecules", "atoms", "reaction"]},
+    "oxygen": {"group": "molecule", "shows": "one oxygen molecule", "needs": ["oxygen"]},
+    "water": {"group": "food", "shows": "a glass of water", "needs": ["water", "fluid", "fluids", "drink", "drinks", "sip", "sips", "sipping", "dehydration", "hydrated"]},
+    "hot-drink": {"group": "food", "shows": "a cup of coffee", "needs": ["coffee"]},
+    "toast": {"group": "food", "shows": "plain toast", "needs": ["toast", "bland", "bread"]},
+    "soup": {"group": "food", "shows": "a bowl of soup", "needs": ["soup", "broth"]},
+    "meal": {
+      "group": "food",
+      "shows": "a plate with greens, beans and grains",
+      "needs": ["meal", "meals", "eat", "eating", "food", "foods", "diet", "dinner", "lunch", "breakfast", "protein", "fibre", "fiber", "beans"]
+    },
+    "fruit": {"group": "food", "shows": "fruit", "needs": ["fruit", "fibre", "fiber"]},
+    "calendar": {"group": "object", "shows": "a calendar with no dates", "needs": ["week", "weeks", "month", "months", "day", "days", "year", "years", "time", "period", "early", "later", "weekly"]},
+    "clock": {
+      "group": "object",
+      "shows": "a clock. Never in a scene about weight, because its dial could look like a scale",
+      "avoid": ["weigh", "weighs", "weighed", "weighing", "weigh-in", "weigh-ins", "weight", "scale", "scales", "pounds", "kilograms"],
+      "needs": ["minute", "minutes", "hour", "hours", "wait", "time", "morning", "night", "before", "after"]
+    },
+    "cuff": {"group": "object", "shows": "a home blood pressure cuff with a blank display", "needs": ["pressure", "cuff"]},
+    "dumbbell": {"group": "object", "shows": "a dumbbell", "needs": ["strength", "training", "exercise", "muscle", "resistance", "lift"]},
+    "shoe": {"group": "object", "shows": "a walking shoe", "needs": ["walk", "walking", "activity", "active", "exercise", "move", "moving", "stairs"], "acts": ["walk", "walks", "walking", "walked"]},
+    "phone": {"group": "call", "shows": "a phone ready to call. Only 'urgent-help' uses it", "needs": []},
+    "label": {"group": "object", "shows": "a printed medicine leaflet or label", "needs": []},
+    "study": {"group": "object", "shows": "a study paper under a magnifying glass", "needs": []},
+    "clipboard": {"group": "object", "shows": "notes on a clipboard, with no ticks", "needs": []},
+    "talk": {"group": "object", "shows": "two speech bubbles", "needs": []},
+    "notebook": {"group": "object", "shows": "a notebook and pencil", "needs": []},
+    "book": {"group": "object", "shows": "an open book", "needs": []},
+    "bulb": {"group": "object", "shows": "a light bulb, for an idea or question", "needs": []},
+    "home": {"group": "object", "shows": "a house, for daily life", "needs": []},
+    "jug": {"group": "food", "shows": "a jug of water with no marks", "needs": ["water", "fluid", "fluids", "drink", "drinks", "sip", "sips", "sipping", "dehydration", "hydrated"]},
+    "small-cup": {"group": "food", "shows": "a small cup of water for small sips", "needs": ["sip", "sips", "sipping", "small"]},
+    "fat-store": {
+      "group": "object",
+      "shows": "a plain slate store of fuel with a hatch, a tank, a flat base and a round window onto one short chain of stored fuel. Never gold, and never a body",
+      "needs": ["fat", "fuel", "stored", "store"]
+    }
+  },
+  "backdrops": {
+    "mixed-cells": {"for": "any topic. Use it unless one of the others fits better", "needs": []},
+    "fat-cells": {"for": "a video about body fat", "needs": ["fat", "adipose"]},
+    "red-blood-cells": {"for": "a video about blood, blood vessels or the heart", "needs": ["blood", "bloodstream", "vessel", "vessels", "sugar", "glucose", "circulation", "heart", "cardiovascular", "stroke"]}
+  },
+  "parts": {
+    "open": {
+      "use": "The opening, or a big new question. The camera arrives in a full-screen place. Give 1 to 3 guesses only if the script says them. As the first shot, its title is the script's hook_text, or nothing.",
+      "never": "For guesses that aren't in the script, or to call a partly true guess wrong.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 5.5],
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "space"]}, "title": {"type": "text", "max": 48, "optional": true}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "guesses": {"type": "list", "min": 1, "max": 3, "optional": true, "item": {"type": "text", "max": 26}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 5.5],
+      "foreshadow": false,
+      "example": {"scene": "Where does food go first? The gut, the liver, or the stomach?", "props": {"world": "organ-space", "subject": "stomach", "title": "Where does food go first?", "highlight": "go first", "guesses": ["the gut", "the liver", "the stomach"]}}
+    },
+    "look": {
+      "use": "The safe choice for any claim: go closer to one thing in a place, with a short key phrase and an optional second one. Leave the text out when the captions and the picture already say enough. Each shot gets a new camera angle.",
+      "never": "With a place or object the words aren't about.",
+      "care": ["none", "advice", "breathing"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.8, 6],
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "space"]}, "text": {"type": "text", "max": 96, "optional": true}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "also": {"type": "text", "max": 56, "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "foreshadow": {"type": "flag", "optional": true}},
+      "shortSeconds": [1.2, 6],
+      "foreshadow": true,
+      "example": {"scene": "Good notes make every visit easier, so write down what you notice.", "props": {"world": "desk", "subject": "notebook", "text": "write down what you notice", "highlight": "write down"}}
+    },
+    "travel": {
+      "use": "The camera flies along the gut or a blood vessel while the scene talks about that place.",
+      "never": "To show food, a medicine or anything else travelling, or how fast something happens.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 5],
+      "props": {"world": {"type": "world", "values": ["inside-gut", "inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 5],
+      "foreshadow": false,
+      "example": {"scene": "The small bowel is several metres long, and folded up.", "props": {"world": "inside-gut", "text": "several metres long", "highlight": "several metres"}}
+    },
+    "follow": {
+      "use": "The camera follows one red blood cell among many.",
+      "never": "To suggest that the cell carries a medicine, or that there's more or less blood, pressure or speed.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.4, 5.5],
+      "sceneNeeds": ["blood", "bloodstream", "circulation"],
+      "props": {"world": {"type": "world", "values": ["inside-vessel"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 5.5],
+      "foreshadow": false,
+      "example": {"scene": "Red cells make up a large part of your blood.", "props": {"world": "inside-vessel", "text": "a large part of your blood"}}
+    },
+    "reveal": {
+      "use": "Two soft layers of tissue part, and the place comes into view on the phrase.",
+      "never": "To show an operation, an injury, a treatment or a change in the tissue.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.4, 5],
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 5],
+      "foreshadow": false,
+      "example": {"scene": "Muscle is made of long, thin fibres, packed side by side.", "props": {"world": "muscle-fibres", "text": "long, thin fibres", "highlight": "thin fibres"}}
+    },
+    "wave": {
+      "use": "The stomach's muscle waves slow down, because the scene says the stomach slows or empties more slowly. 'word' is the script's word for it, such as 'slows'.",
+      "never": "If the scene doesn't say the stomach slows down. It doesn't show how much, for how long or for whom.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3, 6.5],
+      "sceneNeeds": ["slow", "slows", "slowed", "slower", "slowly", "slowing"],
+      "props": {"world": {"type": "world", "values": ["inside-stomach"]}, "text": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "word": {"type": "text", "max": 30, "must": "slows?|slowed|slower|slowly|slowing", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2, 6.5],
+      "foreshadow": false,
+      "example": {"scene": "After a large meal, the stomach empties more slowly than after a small one.", "props": {"world": "inside-stomach", "text": "After a large meal", "word": "slowly"}},
+      "acts": ["slow", "slows", "slowed", "slower", "slowly", "slowing", "empties", "emptying"]
+    },
+    "signal": {
+      "use": "A hormone or medicine that the script says binds to, attaches to, activates or acts on a named receptor.",
+      "never": "For any claim that doesn't name the receptor and say this. It doesn't show a drug's structure, an amount or an effect.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4, 8],
+      "sceneNeeds": ["binds", "bind", "binding", "attaches", "attach", "activates", "activate", "activating", "acts", "fits"],
+      "props": {"world": {"type": "world", "values": ["cell-surface"]}, "signal": {"type": "text", "max": 34}, "receptor": {"type": "text", "max": 34, "must": "receptors?"}, "bind": {"type": "text", "max": 40, "must": "binds?|binding|attach(es)?|activat(es?|ing)|acts|fits", "timingOnly": true}, "result": {"type": "text", "max": 44, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.4, 8],
+      "foreshadow": false,
+      "example": {"scene": "A hormone from the gut binds to its receptor on the cell, and then the cell gets the message.", "props": {"world": "cell-surface", "signal": "A hormone from the gut", "receptor": "its receptor on the cell", "bind": "binds to", "result": "the cell gets the message"}}
+    },
+    "compare": {
+      "use": "Two things that the script treats as equal, or just different. They slide together on one surface, the same size, at the same height.",
+      "never": "For results, amounts, risks, or anything one side could win. Use a chart for numbers.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3, 6.5],
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "landmark", "space"]}, "left": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "right": {"type": "object", "props": {"subject": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 36}}}, "same": {"type": "text", "max": 44, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2, 6.5],
+      "foreshadow": false,
+      "example": {"scene": "A printed leaflet and a trial report are both worth reading slowly.", "props": {"world": "desk", "left": {"subject": "label", "label": "A printed leaflet"}, "right": {"subject": "study", "label": "a trial report"}, "same": "both worth reading slowly"}}
+    },
+    "items": {
+      "use": "2 or 3 foods, drinks or objects. All of them are there from the start, and each is picked out as it is said.",
+      "never": "To show a portion, an amount, or that one is better. Never for symptoms or warnings.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3, 8.5],
+      "props": {"world": {"type": "world", "values": ["kitchen", "desk", "lab", "space", "landmark"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 3, "item": {"type": "object", "props": {"object": {"type": "subject", "groups": ["object", "food"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2, 8.5],
+      "foreshadow": false,
+      "example": {"scene": "Some people pick plain toast, a little warm soup, or small sips of water.", "props": {"world": "kitchen", "items": [{"object": "toast", "label": "plain toast"}, {"object": "soup", "label": "a little warm soup"}, {"object": "water", "label": "small sips of water"}]}}
+    },
+    "notes": {
+      "use": "2 to 4 short lines in a notebook on the desk, marked as they are said. Use 'ticks' for actions and 'dots' for points. It's also the recap at the end of a long video.",
+      "never": "Ticks for symptoms, warnings, things to avoid or results, because a tick looks like approval. Use it at most once a minute.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.5, 11],
+      "props": {"world": {"type": "world", "values": ["desk"]}, "marks": {"type": "enum", "values": ["ticks", "dots"]}, "title": {"type": "text", "max": 36, "optional": true}, "items": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 52}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.4, 11],
+      "foreshadow": false,
+      "example": {"scene": "Bring your questions, a list of your medicines, and any notes you made to the visit.", "props": {"world": "desk", "marks": "ticks", "title": "Bring", "items": ["your questions", "a list of your medicines", "any notes you made"]}}
+    },
+    "timeline": {
+      "use": "2 to 4 times or stages, in the script's order. The camera goes past large calendar pages, lamps on a path, a ridge of gut lining or a vessel's wall, and a page, lamp or plain marker lights up for each. They're evenly spaced and marked 'Not to scale'.",
+      "never": "To suggest a size, speed or trend. In the gut or a vessel, it never shows food, a medicine or anything else moving through it.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.5, 10],
+      "props": {"world": {"type": "world", "values": ["calendar-pages", "path", "inside-gut", "inside-vessel"]}, "points": {"type": "list", "min": 2, "max": 4, "item": {"type": "text", "max": 44}}, "camera": {"type": "camera", "values": ["truck"], "optional": true}},
+      "shortSeconds": [2.4, 10],
+      "foreshadow": false,
+      "example": {"scene": "In the early weeks it feels new, by the third month it feels normal, and later on it becomes a quiet habit.", "props": {"world": "calendar-pages", "points": ["In the early weeks it feels new", "by the third month it feels normal", "later on it becomes a quiet habit"]}}
+    },
+    "trend": {
+      "use": "1 to 4 stages of one study result that the scene describes in words. Its line rises, falls or levels off to match each stage. In the lab it's a large chart with a magnifying glass sliding along it. On the path it's the ground itself, with a kite. The whole shape comes into view at the end. It's marked 'Not to scale'. 'plane' needs the script's own comparison with a plane.",
+      "never": "If the scene doesn't say the direction of every stage, for numbers (use 'chart'), for two groups, or for what will happen to the viewer. It shows only directions, never sizes or speeds.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 10.5],
+      "props": {"world": {"type": "world", "values": ["path", "lab"]}, "stages": {"type": "list", "min": 1, "max": 4, "item": {"type": "object", "props": {"text": {"type": "text", "max": 48}, "direction": {"type": "enum", "values": ["up", "up-gently", "flat", "down-gently", "down"]}}}}, "traveller": {"type": "enum", "values": ["own", "plane"], "optional": true}, "camera": {"type": "camera", "values": ["truck"], "optional": true}},
+      "shortSeconds": [2, 10.5],
+      "foreshadow": false,
+      "example": {"scene": "In this made-up study, the line rose steeply at first, and then it levelled off.", "props": {"world": "lab", "stages": [{"text": "the line rose steeply", "direction": "up"}, {"text": "it levelled off", "direction": "flat"}]}}
+    },
+    "number": {
+      "use": "One number or range, carved in stone, at the landmark, in the lab or among neutral cells. Light fills it as it is said. Add the group and period when the scene gives them.",
+      "never": "Without its measure, or when it only makes sense beside another number. Use a chart for that.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.6, 7.5],
+      "props": {"world": {"type": "world", "values": ["landmark", "lab", "drifting-cells", "space"]}, "value": {"type": "value", "max": 40}, "measure": {"type": "text", "max": 64}, "group": {"type": "text", "max": 64, "optional": true}, "period": {"type": "text", "max": 40, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.6, 7.5],
+      "foreshadow": false,
+      "example": {"scene": "In this example, about forty-two percent of people drank more water over twelve weeks at home.", "limits": ["Made-up example for testing only."], "props": {"world": "landmark", "value": "about forty-two percent", "measure": "of people drank more water", "period": "over twelve weeks"}}
+    },
+    "chart": {
+      "use": "2 to 4 numbers from this scene, with one unit and one measure, as large built bars. They start at 0, and a range shows its low and high ends.",
+      "never": "For numbers from different trials, groups, times or units, a curve or trend, or 'up to', 'at least' or 'more than'.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4, 12],
+      "props": {"world": {"type": "world", "values": ["landmark", "lab"]}, "title": {"type": "text", "max": 64}, "bars": {"type": "list", "min": 2, "max": 4, "item": {"type": "object", "props": {"label": {"type": "text", "max": 36}, "value": {"type": "chartValue", "max": 36}}}}, "group": {"type": "text", "max": 64, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.6, 12],
+      "foreshadow": false,
+      "example": {"scene": "In this example, it was about thirty to forty percent in group one, twenty percent in group two, and five percent in group three, all measured the same way.", "limits": ["Made-up example for testing only."], "props": {"world": "lab", "title": "all measured the same way", "bars": [{"label": "group one", "value": "about thirty to forty percent"}, {"label": "group two", "value": "twenty percent"}, {"label": "group three", "value": "five percent"}]}}
+    },
+    "correction": {
+      "use": "A claim people make, then its correction in the same shot. The correction is larger and brighter.",
+      "never": "If the correction starts more than 3 s after the claim ends, or the claim is partly true.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.5, 10],
+      "props": {"world": {"type": "world", "values": ["desk", "lab", "consult", "drifting-cells", "landmark", "path", "space", "bedroom"]}, "claim": {"type": "text", "max": 80}, "correction": {"type": "text", "max": 90}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [2.4, 10],
+      "foreshadow": false,
+      "example": {"scene": "People say one slow week means nothing is working. But one slow week says very little on its own, good or bad.", "props": {"world": "path", "claim": "one slow week means nothing is working", "correction": "one slow week says very little on its own"}}
+    },
+    "source": {
+      "use": "Who says it, or what a study measured. A marker pen moves along a large label or study on the desk.",
+      "never": "To make evidence look stronger than the script says.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 6.5],
+      "props": {"world": {"type": "world", "values": ["desk"]}, "object": {"type": "enum", "values": ["label", "study"]}, "source": {"type": "text", "max": 48}, "text": {"type": "text", "max": 72, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 6.5],
+      "foreshadow": false,
+      "example": {"scene": "The health service leaflet says to eat slowly and to chew well.", "props": {"world": "desk", "object": "label", "source": "The health service leaflet", "text": "eat slowly and to chew well"}}
+    },
+    "medicine": {
+      "use": "A medicine from the fixed list, named in this scene. It stands plain and completely still on a shelf, and only the camera moves.",
+      "never": "As the first shot (it can't move), for a medicine that isn't in the list, for how to take it, or to suggest one is better.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.4, 6.5],
+      "props": {"world": {"type": "world", "values": ["shelf"]}, "name": {"type": "medicine", "max": 40}, "form": {"type": "enum", "values": ["pen", "vial", "tablet"]}, "text": {"type": "text", "max": 64, "optional": true}, "also": {"type": "text", "max": 64, "optional": true}, "camera": {"type": "camera", "values": ["static-locked", "rack-focus", "truck", "pedestal"], "optional": true}},
+      "shortSeconds": [1.6, 6.5],
+      "foreshadow": false,
+      "example": {"scene": "Zepbound comes in a pen, and this picture only shows its general shape.", "props": {"world": "shelf", "name": "Zepbound", "form": "pen", "text": "only shows its general shape"}}
+    },
+    "ask": {
+      "use": "A question to ask, or a reason to talk to, the professional the script names.",
+      "never": "To suggest what they will decide.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [2.2, 6.5],
+      "props": {"world": {"type": "world", "values": ["consult"]}, "object": {"type": "enum", "values": ["talk", "clipboard"]}, "who": {"type": "text", "max": 40, "must": "prescribers?|doctors?|clinicians?|pharmacists?|providers?|dermatologist|team", "optional": true}, "question": {"type": "text", "max": 96}, "highlight": {"type": "highlight", "of": "question", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 6.5],
+      "foreshadow": false,
+      "example": {"scene": "Not sure? Ask your pharmacist how your other medicines fit with this plan.", "props": {"world": "consult", "object": "talk", "question": "Ask your pharmacist how your other medicines fit with this plan", "highlight": "your other medicines"}}
+    },
+    "warning": {
+      "use": "A calm warning, and its scene's only shot. 'cause' is the whole cause, 'effect' is what can happen and 'action' is what to do. The whole cause is on screen before the scene's first word and until its last one, even if the script says it last. Never put an effect or action in a different part, because its cause wouldn't be there.",
+      "never": "For an emergency sign (use 'urgent-help'), or with a shortened cause.",
+      "care": ["warning", "breathing"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [3.2, 16],
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "organ-space", "kitchen", "desk", "consult", "bedroom", "space"]}, "subject": {"type": "subject", "optional": true}, "cause": {"type": "text", "max": 110}, "effect": {"type": "text", "max": 80, "optional": true}, "action": {"type": "text", "max": 70, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus", "static-locked"], "optional": true}},
+      "shortSeconds": [3.2, 16],
+      "foreshadow": false,
+      "example": {"scene": "Standing up too fast after a long rest can make you feel dizzy, so please take your time.", "care": "warning", "props": {"world": "bedroom", "cause": "Standing up too fast after a long rest", "effect": "can make you feel dizzy", "action": "please take your time"}}
+    },
+    "urgent-help": {
+      "use": "A sign that needs urgent help, in a quiet, clear room with one large phone. It's its scene's only shot. 'sign' is the whole sign and 'action' is the script's exact action. The whole sign is on screen before the scene's first word and until its last one, even if the script says it last. The phone stays dark until then.",
+      "never": "With a shortened sign or action, or for anything less than urgent.",
+      "care": ["urgent"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4, 20],
+      "props": {"world": {"type": "world", "values": ["help"]}, "sign": {"type": "text", "max": 150}, "action": {"type": "text", "max": 110}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus", "static-locked"], "optional": true}},
+      "shortSeconds": [4, 20],
+      "foreshadow": false,
+      "example": {"scene": "Call your local emergency number right away if someone faints and does not wake up.", "care": "urgent", "props": {"world": "help", "sign": "if someone faints and does not wake up", "action": "Call your local emergency number right away"}}
+    },
+    "advice": {
+      "use": "The advice line, once in a video. It must be a whole sentence from its scene, fully bright for at least 3.5 s. Put it before the last useful line if you can, and let it run until the next shot. 'lungs' is only for the video's last shot, when the script talks about breathing: the lungs stay still and carbon dioxide leaves through the windpipe, recalling the main point as the video loops.",
+      "never": "For anything else. It lasts 4.1 to 6.5 s.",
+      "care": ["advice"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [4.1, 6.5],
+      "once": true,
+      "props": {"world": {"type": "world", "values": ["consult", "space"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard", "lungs"]}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus"], "optional": true}},
+      "shortSeconds": [4.1, 6.5],
+      "foreshadow": false,
+      "example": {"scene": "Not personal advice, so ask your prescriber. They know your plan.", "care": "advice", "props": {"world": "consult", "subject": "talk", "text": "Not personal advice, so ask your prescriber."}}
+    },
+    "chapter": {
+      "use": "The start of a chapter in a long video. The camera arrives in a new place with one large title.",
+      "never": "In Shorts, or two in a row.",
+      "care": ["none"],
+      "formats": ["16:9"],
+      "seconds": [1.8, 4.5],
+      "props": {"world": {"type": "world", "values": ["drifting-cells", "inside-gut", "inside-stomach", "inside-vessel", "cell-surface", "fat", "muscle-fibres", "nerves", "pancreas-cells", "liver-tissue", "kidney", "air-sacs", "organ-space", "lab", "calendar-pages", "kitchen", "desk", "consult", "bedroom", "path", "landmark", "space"]}, "title": {"type": "text", "max": 48}, "highlight": {"type": "highlight", "of": "title", "optional": true}, "subject": {"type": "subject", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "foreshadow": false,
+      "example": {"scene": "Now for part two, the habits that last.", "props": {"world": "landmark", "title": "the habits that last", "highlight": "that last"}}
+    },
+    "molecules": {
+      "use": "One or two molecules that the scene names: carbon dioxide, water or oxygen. Each appears on its own word, with a label tied to it. They are the same size, and there is never more than one of each kind, so nothing can be counted. 'most' adds a chip under the carbon dioxide with the script's own words for most of the mass, so one of each never reads as an even split.",
+      "never": "For amounts, mass, speed or how much of anything is made. Never two of the same kind.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space", "lab"]}, "text": {"type": "text", "max": 48, "optional": true}, "items": {"type": "list", "min": 1, "max": 2, "item": {"type": "object", "props": {"molecule": {"type": "subject", "groups": ["molecule"]}, "label": {"type": "text", "max": 40}}}}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}, "most": {"type": "text", "max": 48, "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "The atoms end up in carbon dioxide and in water.", "props": {"world": "space", "items": [{"molecule": "carbon-dioxide", "label": "carbon dioxide"}, {"molecule": "water-molecule", "label": "water"}]}}
+    },
+    "blood-route": {
+      "use": "Blood carries carbon to the lungs: a vessel with one gentle bend runs to a still pair of lungs, and one bicarbonate travels along it on 'word', the script's word for carrying. It's marked 'Simplified route, not to scale'.",
+      "never": "For a medicine, speed, pressure or an amount. It never shows gas bubbles in the blood.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["blood", "bloodstream"],
+      "props": {"world": {"type": "world", "values": ["space", "organ-space"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "carry|carries|carried|carrying", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Blood carries the carbon to your lungs.", "props": {"world": "space", "word": "carries"}},
+      "acts": ["carry", "carries", "carried", "carrying"]
+    },
+    "breathe-out": {
+      "use": "Breathing out: a still pair of lungs, and one carbon dioxide at a time rises up the windpipe and leaves at the top, calmly, from 'word', the script's word for breathing out (or from the shot's start without one). It's marked 'Carbon dioxide is invisible'.",
+      "never": "For a breathing pace, a breathing exercise, or anything faster shown as better. The lungs never swell or shrink.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["breathe", "breath", "breathed", "exhale", "exhaled"],
+      "props": {"world": {"type": "world", "values": ["space", "organ-space", "drifting-cells"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "breathe|breath|breathed|exhale|exhaled", "timingOnly": true, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "You breathe out the carbon dioxide from your lungs.", "props": {"world": "space", "word": "breathe"}},
+      "acts": ["breathe", "breathes", "breathed", "breathing", "breath", "exhale", "exhaled"]
+    },
+    "reaction": {
+      "use": "A short chain of fat and one oxygen meet in a ring that stands for many steps, and one carbon dioxide and one water come out after 'word', the script's word for the change (such as 'rearrange'). 'most' can label the carbon dioxide with the script's own words for most of the mass.",
+      "never": "For amounts, speed, or to trace single atoms. One of each kind is never a count.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["oxygen"],
+      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "rearrange|rearranges|react|reacts|burn|burns|burning", "timingOnly": true}, "most": {"type": "text", "max": 48, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Atoms from the fat and oxygen rearrange.", "props": {"world": "space", "word": "rearrange"}},
+      "acts": ["rearrange", "rearranges", "react", "reacts", "burn", "burns", "burning"]
+    },
+    "routes": {
+      "use": "Two dotted strands, each tied to its own label from the scene (such as 'with' and 'without the medicine'), meet as one route, and a dot travels each at the same speed. 'end' runs that one route into a subject the scene or the scene before names (such as the lungs, after a line about breathing out), so the shared route is plain to see. The scene's limits should say what isn't compared.",
+      "never": "To compare amounts or speeds, or to show one as better.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "props": {"world": {"type": "world", "values": ["space", "path"]}, "text": {"type": "text", "max": 48, "optional": true}, "a": {"type": "text", "max": 36}, "b": {"type": "text", "max": 36}, "end": {"type": "subject", "groups": ["anatomy"], "optional": true, "recall": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "The route is the same with or without the medicine.", "props": {"world": "space", "a": "with", "b": "without the medicine"}}
+    },
+    "some-marked": {
+      "use": "Carbon dioxide drifts across the frame and out of it. A few are ringed, and one label ties the script's own words (such as 'may once have been in stored fat') to a ringed one. 'other' can tie a second label (such as 'some from other fuels', from the scene's words or limits) to one that isn't ringed. The frame's edge always cuts the stream, so nothing can be counted.",
+      "never": "To show how much, or that all of it comes from one source.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["carbon"],
+      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs"]}, "text": {"type": "text", "max": 48, "optional": true}, "marked": {"type": "text", "max": 56}, "other": {"type": "text", "max": 40, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Some carbon in your next breath may once have been in stored fat.", "props": {"world": "space", "marked": "may once have been in stored fat"}}
+    },
+    "oxygen-in": {
+      "use": "Oxygen you breathe in meets stored fuel: a short chain of fat sits still, one oxygen waits beside it with a label tied to it ('label', the script's own words, such as 'oxygen you breathe in'), and more oxygen keeps arriving from the frame's edge. The edge always cuts the stream, so it can't be counted as an amount.",
+      "never": "For an amount of oxygen, a breathing pace, or anything faster shown as better.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.6, 8],
+      "sceneNeeds": ["oxygen"],
+      "props": {"world": {"type": "world", "values": ["space", "drifting-cells", "organ-space"]}, "text": {"type": "text", "max": 48, "optional": true}, "label": {"type": "text", "max": 40}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "shortSeconds": [1.2, 8],
+      "foreshadow": false,
+      "example": {"scene": "Burning it takes oxygen you breathe in.", "props": {"world": "space", "label": "oxygen you breathe in"}}
+    }
+  },
+  "actionWords": ["walk", "walks", "walking", "walked", "empties", "emptying"]
+}

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { runAgent } from "../lib/agent.js";
 import { config } from "../lib/config.js";
 import { ContentItem } from "../lib/items.js";
+import { refuseOldPipeline } from "../flat/settings.js";
 import { ensureDir, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { creditsThisRun } from "../lib/usage.js";
@@ -34,6 +35,7 @@ const LONG_WORDS: [number, number] = [1250, 2150];
 const scriptWords = (s: Script) => s.scenes.reduce((n, sc) => n + sc.narration.split(/\s+/).filter(Boolean).length, 0);
 
 export async function produceLong(date: string, pieceId: string): Promise<ContentItem> {
+  refuseOldPipeline("long");
   const { plan, piece, index } = loadPiece(date, pieceId);
   const item = newItem(date, piece, index);
   const dir = workDir(date, item.id);

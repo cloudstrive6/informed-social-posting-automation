@@ -2056,7 +2056,9 @@ class Offline(Quiet):
             for step in re.split(r"(?m)^      - name: ", y)[1:]:
                 if "GEMINI_TTS_API_KEY" in step:
                     self.assertNotRegex(step, r"--hear|--text-only|--whisper", flow.name)
-                    self.assertRegex(step, r"flat_voice\.py --smoke|flat_voice\.py --script", flow.name)
+                    # flat.yml's voice steps run the producer's "run voice", which starts flat_voice.py --script with this
+                    # key and nothing else (VOICE_KEYS in src/flat/tools.ts, tested in scripts/flat-make-selftest.ts)
+                    self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/flat/cli\.ts run voice$", flow.name)
 
     def test_the_narration_has_nothing_added(self):
         """N1. Fix A only: no room tone. The quiet before the speech stays almost silent."""

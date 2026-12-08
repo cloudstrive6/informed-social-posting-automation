@@ -1,0 +1,624 @@
+/**
+ * Makes one piece: script with its fact check, voice, shots, render, mix, post text, cover and the technical check.
+ * Every step writes files, and the next steps read only those. See state.ts for how a run continues safely.
+ */
+import { copyFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { log } from "../lib/log.js";
+import type { Agent, Task } from "./agent.js";
+import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
+import type { PostingCheck } from "./release.js";
+import {
+  draftSchema, factSchema, postSchema, shotsSchema,
+  type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shots,
+} from "./schema.js";
+import { ADVICE, FRAMEWORKS, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
+import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
+import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
+import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
+import { MOST_IMAGES } from "./agent.js";
+import {
+  bare, disclaimer, factProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, timingProblems,
+  type Catalogue, type Timing, type VoiceChange,
+} from "./words.js";
+
+export interface Deps extends RunDeps {
+  agent: Agent; exec: Exec; limits: Limits; posting: PostingCheck;
+  kit: () => Kit; supported: () => Supported;
+  /** Save the one-time claim for paying for this voice. False means it may already have been paid for. */
+  claimVoice: (p: Piece) => Promise<boolean>;
+  /** Whether the mixer has its pre-render --peak-check yet (tools.peakCheckReady). */
+  peakCheckReady: () => boolean;
+  /** The piece's voice cost records in the private store, kept across jobs, re-runs and lost runners. */
+  voiceRecords: { read: (s: Piece["state"]) => Promise<VoiceRecord[]>; add: (s: Piece["state"], r: VoiceRecord) => Promise<void> };
+  /** the private ledger rows from earlier videos */
+  ledger: () => object[];
+}
+export type FlatStep = Step<Deps>;
+
+/**
+ * Ask an agent, check its answer with fixed code, and give it the problems to fix, at most `fixes` times. Every answer is
+ * saved first, so a stopped run doesn't get extra tries.
+ */
+async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task,
+  check: (t: T) => string[] | Promise<string[]>): Promise<T> {
+  let last: T | undefined, problems: string[] = [];
+  for (let n = 0; n <= fixes; n++) {
+    const file = `${dir}/try-${n}.json`;
+    if (!p.has(file)) p.write(file, (await d.agent<T>(task(last, problems))).out);
+    last = p.json<T>(file);
+    problems = await check(last);
+    if (!problems.length) return last;
+  }
+  throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
+}
+
+const keyOf = (v: unknown) => hashOf(v).slice(0, 12);
+export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("lessons-in.json") ? p.json<Lesson[]>("lessons-in.json") : []).filter(l => l.for === who);
+
+// ---------- findings: every problem raised about the words ----------
+
+export const findingsOf = (p: Piece): Finding[] => (p.has("findings.json") ? p.json<Finding[]>("findings.json") : []);
+
+/** Findings are only ever added. `from` is unique, so adding them again after a stop changes nothing. */
+export function addFindings(p: Piece, from: string, found: Omit<Finding, "id" | "from">[]) {
+  const all = findingsOf(p);
+  found.forEach((f, i) => {
+    const key = `${from}#${i}`;
+    if (!all.some(x => x.from === key)) all.push({ id: `F${all.length + 1}`, from: key, line: f.line, severity: f.severity, problem: f.problem, fix: f.fix });
+  });
+  p.write("findings.json", all);
+}
+
+// ---------- script ----------
+
+export interface FactFile { out: FactResult; opened: string[]; searches: number }
+
+async function script(p: Piece, d: Deps) {
+  const { kind, topic, fix } = p.state, { names, catalogue } = d.supported(), L = d.limits;
+  const dir = `script/${keyOf([topic, fix.script ?? null])}`;
+  // the final checks' one fix is one rewrite and one full recheck, with no more tries
+  const rounds = fix.script ? 0 : L.scriptFixes;
+  const before = fix.script && p.has("draft.json") ? p.json<Draft>("draft.json") : undefined;
+  if (before && !p.has(`${dir}/before.json`)) p.write(`${dir}/before.json`, before);
+
+  let draft = p.has(`${dir}/before.json`) ? p.json<Draft>(`${dir}/before.json`) : undefined;
+  for (let round = 0; round <= rounds; round++) {
+    // later rounds add findings, so each round answers only the ones it was given
+    const known = `${dir}/known-${round}.json`;
+    if (!p.has(known)) p.write(known, findingsOf(p));
+    const earlier = p.json<Finding[]>(known), previous = draft;
+    const rules = (x: Draft) => [
+      ...scriptProblems(x, kind, names, L),
+      ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
+    ];
+    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[]) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
+      name: "flat-writer", schema: draftSchema, tries: 2,
+      input: {
+        job,
+        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, advice_line: ADVICE,
+        what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
+        findings: earlier, previous_script: last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
+      },
+    }), x => [...rules(x), ...extra(x)]);
+
+    const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
+      previous, [], `${dir}/draft-${round}`, () => []);
+
+    // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
+    let current = written;
+    for (let n = 0; ; n++) {
+      p.write("script-try.json", scriptFile(p.state.id, kind, current));
+      const changes = await commands.words(d.exec, p, "script-try.json", current.scenes.map(s => s.id));
+      if (!changes.length) break;
+      if (n >= L.voiceFixes) throw new Skip(`the voice still can't read: ${changes.slice(0, 8).map(c => `"${c.word}" (${c.problem})`).join(", ")}`);
+      const before = current;
+      current = await write("Reword only the scenes in `voice_changes`, so the voice can read them. Keep exactly the same medical meaning. Change nothing else.",
+        before, changes, `${dir}/voice-${round}-${n}`, x => rewriteProblems(before, x, changes.map(c => c.scene)));
+    }
+    draft = current;
+    const reworded = rewordingsOf(written, current);
+
+    const file = `${dir}/fact-${round}.json`;
+    if (!p.has(file)) {
+      const r = await d.agent<FactResult>({
+        name: "flat-fact-check", schema: factSchema,
+        input: {
+          kind, title: current.title, sentence: current.sentence, scenes: current.scenes,
+          framework: current.framework, beats: current.beats,
+          lines_to_check: [
+            ...current.scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))),
+            // the on-screen hook text is read on its own, so it's checked on its own too
+            ...(current.hook_text ? [{ scene: "hook", text: current.hook_text }] : []),
+          ],
+          advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
+        },
+      });
+      p.write(file, { out: r.out, opened: r.opened, searches: r.searches } satisfies FactFile);
+    }
+    const fact = p.json<FactFile>(file);
+    addFindings(p, file, fact.out.findings);
+    const problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
+    if (!problems.length) {
+      p.write("draft.json", current);
+      p.write("script.json", scriptFile(p.state.id, kind, current));
+      p.write("facts.json", fact);
+      return;
+    }
+    // what code found in the claims goes on the record too, so the next draft has to answer it
+    addFindings(p, `${file}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x)).slice(0, 20).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
+    if (fact.out.verdict === "HOLD") throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
+    if (round === rounds) throw new Skip(`the fact check didn't pass: ${problems.slice(0, 6).join("; ")}`);
+  }
+}
+
+// ---------- shots ----------
+
+/** When each shot is on screen, worked out from the script's words. */
+export function shotTimes(s: Shots, t: Timing): { id: string; scene: string; start: number; end: number }[] {
+  const starts = s.shots.map((x, i) => (i === 0 ? 0 : t.scenes.find(c => c.id === x.scene)?.words[x.at]?.start ?? NaN));
+  return s.shots.map((x, i) => ({ id: x.id, scene: x.scene, start: starts[i], end: starts[i + 1] ?? t.duration }));
+}
+
+/** Every name in the catalogue's lists, such as its parts and settings. The lists themselves can change. */
+const catalogueNames = (raw: unknown) => new Set(Object.values(raw as object).flatMap(x => (x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x) : [])));
+
+/** Catalogue names used in recent videos, with how many of them used each one. None of their words are kept. */
+export function recentChoices(recent: Shots[], raw: unknown): Record<string, number> {
+  const names = catalogueNames(raw), out: Record<string, number> = {};
+  for (const { format: _f, peak: _p, rehook: _r, shots: list, ...choices } of recent) {
+    for (const n of new Set([...stringsIn(Object.values(choices)), ...list.flatMap(x => [x.part, ...stringsIn(Object.values(x.props))])])) if (names.has(n)) out[n] = (out[n] ?? 0) + 1;
+  }
+  return out;
+}
+
+/** What a prop may say without using the scene's words: the catalogue's names, its choices for props, its fixed labels and camera moves. */
+function catalogueWords(raw: any): Set<string> {
+  const names = (v: unknown): string[] => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(Array.isArray(v) ? [] : [k]), ...names(x)]) : []);
+  return new Set([...names(raw), ...stringsIn(Object.values(raw.parts ?? {}).map((x: any) => x?.props)), ...stringsIn(raw.fixedLabels), ...stringsIn(raw.cameras)]);
+}
+const stringsIn = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(Array.isArray(v) ? [] : [k]), ...stringsIn(x)]) : []);
+
+/** The planner can only choose: every text it uses must be in the catalogue, or word for word from its own scene. */
+export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue, format: string): string[] {
+  const out: string[] = [], known = catalogueWords(catalogue.raw);
+  // other choices can only be catalogue names. The kit decides which fields there are, and what each may be.
+  const { format: _f, peak: _p, rehook: _r, shots: _s, ...choices } = s, names = catalogueNames(catalogue.raw);
+  if (Object.values(choices).some(v => typeof v !== "string" || !names.has(v))) out.push("choices_json has something that isn't a name from the catalogue");
+  if (new Set(s.shots.map(x => x.id)).size !== s.shots.length || s.shots.some(x => !/^[a-z][a-z0-9]{0,11}$/.test(x.id))) out.push("shot ids must be different, short and lower case");
+  for (const x of s.shots) {
+    const scene = d.scenes.find(c => c.id === x.scene), part = catalogue.parts.find(c => c.name === x.part);
+    if (!scene) { out.push(`shot ${x.id}: there's no such scene`); continue; }
+    if (!part?.formats.includes(format)) out.push(`shot ${x.id}: the catalogue doesn't have this part for ${format}`);
+    for (const text of stringsIn(x.props)) {
+      if (known.has(text)) continue;
+      if (plainProblems("", text).length || !text.trim() || ![scene.text, ...scene.limits].some(line => ` ${bare(line)} `.includes(` ${bare(text)} `))) out.push(`shot ${x.id}: "props" has text that isn't in the catalogue or this scene`);
+    }
+  }
+  const times = shotTimes(s, t);
+  // only that the word exists. The kit's validator decides whether it's a good place for the peak.
+  if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");
+  else out.push(...peakPlaceProblems(s.peak, d, t));
+  if (times.some((x, i) => !(x.end > x.start) || (i > 0 && !(x.start > times[i - 1].start)))) out.push("the shots aren't in time order, or one starts on a word that doesn't exist");
+  // the kit's rule (round 7, 2026-12-08): a shot that brings new limits lasts at least NEW_LIMITS_SECONDS.alone, or
+  // .beforeMore when the next shot brings other limits again, because they come in after the scene before has been said,
+  // and before this place shows. Quick foreshadow shots are left out.
+  const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
+  for (const [i, x] of times.entries()) {
+    if (i === 0 || s.shots[i].props?.foreshadow === true || limitsOf(x.scene) === "[]" || limitsOf(x.scene) === limitsOf(times[i - 1].scene)) continue;
+    const next = times[i + 1], need = next && limitsOf(next.scene) !== "[]" && limitsOf(next.scene) !== limitsOf(x.scene) ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone;
+    if (x.end - x.start < need - 1e-6) out.push(`shot ${x.id} brings new limits, so it needs at least ${need} s on screen, not ${(x.end - x.start).toFixed(2)} s`);
+  }
+  // a subject never sits in a world made of its own smaller parts (the kit's OWN_PARTS, round 7)
+  for (const x of s.shots) {
+    const subject = x.props?.subject, world = x.props?.world;
+    if (typeof subject === "string" && typeof world === "string" && OWN_PARTS[subject]?.includes(world)) out.push(`shot ${x.id}: '${world}' is made of smaller parts of the ${subject}, so the ${subject} can't be shown in it. Choose another world`);
+  }
+  return [...new Set(out)];
+}
+/** The shortest shot that brings new limits, in seconds (kit round 7): alone, and when the next shot brings other limits. */
+export const NEW_LIMITS_SECONDS = { alone: 2.0, beforeMore: 2.4 } as const;
+/**
+ * A copy of the kit's OWN_PARTS (src/flat/kit/lib/plan.mjs, round 7): the worlds made of each subject's own smaller parts.
+ * The self-test compares it with the kit's, so a change on either side fails a test instead of a video.
+ */
+export const OWN_PARTS: Record<string, string[]> = { lungs: ["air-sacs"], liver: ["liver-tissue"], kidneys: ["kidney"], pancreas: ["pancreas-cells"], stomach: ["inside-stomach"], gut: ["inside-gut"], heart: ["inside-vessel"], brain: ["nerves"] };
+
+// ---------- pace, camera, foreshadowing and the re-hook (the course frameworks, 2026-12-07) ----------
+
+/** Slow push-ins and slow zooms are banned, whatever the catalogue calls them. */
+export const SLOW_MOVE = /slow[-_ ]?(push|zoom|dolly|creep)|(push|zoom|dolly)[-_ ]?(in|out)?[-_ ]?slow|ken[-_ ]?burns|creep[-_ ]?in/i;
+
+export interface EditCheck { problems: string[]; skipped: string[] }
+
+/**
+ * What can be measured from shots.json and the draft: each sentence starts a shot, the pace, the pictures the checkers
+ * would need, the camera moves, the quick foreshadow shots in the first scene and the re-hook's change. Scenes whose care
+ * isn't "none" stay calm, so the kit's own rules decide their shots. The camera, foreshadow and world checks run once the
+ * catalogue declares those features (catalogueFeatures in tools.ts). Until then they're skipped, with a note.
+ */
+export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: VideoKind, L: Limits): EditCheck {
+  const out: string[] = [], skipped: string[] = [], has = catalogueFeatures(raw);
+  out.push(...has.problems.map(x => `the catalogue: ${x}`));
+  const times = shotTimes(s, t), care = (id: string) => d.scenes.find(c => c.id === id)?.care ?? "none";
+  const lastWord = t.scenes.at(-1)?.words.at(-1)?.end ?? t.duration;
+
+  // each sentence starts a new shot
+  for (const scene of d.scenes) {
+    if (scene.care !== "none") continue;
+    let at = 0;
+    for (const line of sentences(scene.text)) {
+      if (!s.shots.some(x => x.scene === scene.id && x.at === at)) out.push(`${scene.id}: the sentence starting at word ${at} needs its own new shot`);
+      at += line.split(/\s+/).filter(Boolean).length;
+    }
+  }
+
+  // a useful change at least every L[kind].change seconds. A shot that brings new limits must stay at least 2 or 2.4 s
+  // (kit round 7), and the limits coming in are its change, so it may stay that long plus one more change.
+  const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
+  for (const [i, x] of times.entries()) {
+    if (care(x.scene) !== "none") continue;
+    const end = i === times.length - 1 ? Math.min(x.end, lastWord) : x.end;
+    const brings = i > 0 && limitsOf(x.scene) !== "[]" && limitsOf(x.scene) !== limitsOf(times[i - 1].scene);
+    const most = brings ? NEW_LIMITS_SECONDS.beforeMore + L[kind].change : L[kind].change;
+    if (end - x.start > most + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(1)} s, and something must change at least every ${L[kind].change} s`);
+  }
+
+  // the final checks look closely at every change, so a plan can't need more pictures than one call can take
+  const cuts = times.slice(1).map(x => x.start).filter(Number.isFinite);
+  if (Number.isFinite(t.duration) && t.duration > 0) {
+    const per = picturesPerCall(kind, t.duration, cuts), most = Math.max(per.picture, per.trust);
+    if (most > MOST_IMAGES) out.push(`this plan changes shot so often that a final check would need ${most} pictures in one call, and the most is ${MOST_IMAGES}`);
+    try { medicalSpans(kind, t.duration, cuts); } catch (e) { out.push((e as Error).message); }
+  }
+
+  // every shot names its camera move from the catalogue, never the same twice in a row, and never a slow one
+  if (!has.on.has("camera")) skipped.push("the catalogue doesn't declare the camera feature yet, so the camera checks were skipped");
+  else s.shots.forEach((x, i) => {
+    const move = x.props?.camera;
+    if (typeof move !== "string" || !(has.cameras[x.part] ?? []).includes(move)) out.push(`shot ${x.id}: "camera" must be one of the catalogue's camera moves for ${x.part}`);
+    else if (SLOW_MOVE.test(move)) out.push(`shot ${x.id}: slow push-ins and slow zooms aren't allowed`);
+    if (i > 0 && typeof move === "string" && move === s.shots[i - 1].props?.camera) out.push(`shot ${x.id} repeats the camera move of the shot before`);
+  });
+
+  // foreshadow shots are the ones the planner marks with "foreshadow": true, as the kit reads them (coordinator, 2026-12-08).
+  // At most 3, inside scene 1 after its opening shot, showing only a world and subject that a later scene shows again.
+  // Other shots after the opener in scene 1 are normal shots.
+  const first = d.scenes[0]?.id, marked = s.shots.filter(x => x.props?.foreshadow === true);
+  for (const x of s.shots) if (x.props?.foreshadow !== undefined && typeof x.props.foreshadow !== "boolean") out.push(`shot ${x.id}: "foreshadow" must be true or false`);
+  if (marked.length > L.foreshadowShots) out.push(`there are ${marked.length} foreshadow shots, and the most is ${L.foreshadowShots}`);
+  for (const x of marked) {
+    if (x.scene !== first || x === s.shots[0]) out.push(`shot ${x.id}: a foreshadow shot goes inside the first scene, after its first shot`);
+    if (Object.keys(x.props).some(k => !["world", "subject", "camera", "foreshadow"].includes(k))) out.push(`shot ${x.id}: a foreshadow shot shows only its world and subject, with no words`);
+    const matches = s.shots.filter(y => y.scene !== first && y.part === x.part && y.props?.world === x.props.world && (x.props.subject === undefined || y.props?.subject === x.props.subject));
+    // and, like the kit (flat-worlds a4b26390), one of those later scenes has scene 1's limits, so no limit goes missing
+    const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
+    if (!matches.length) out.push(`shot ${x.id}: a foreshadow shot's part, world and subject must come back in a later scene`);
+    else if (!matches.some(y => limitsOf(y.scene) === limitsOf(first))) out.push(`shot ${x.id}: the later scene with this picture has other limits than scene 1, so a foreshadow would show it without them`);
+  }
+  if (!has.on.has("foreshadow")) skipped.push("the catalogue doesn't declare the foreshadow feature yet, so the foreshadow parts weren't checked");
+  else for (const x of marked) if (has.foreshadow[x.part] !== true) out.push(`shot ${x.id}: the catalogue doesn't allow ${x.part} to foreshadow`);
+
+  // every shot's world is one its part offers in the catalogue (round 7 took air-sacs from breathe-out and blood-route)
+  if (has.on.has("world")) for (const x of s.shots) {
+    const w = x.props?.world, allowed = has.worlds[x.part];
+    if (allowed && !(typeof w === "string" && allowed.includes(w))) out.push(`shot ${x.id}: "world" must be one the catalogue offers for ${x.part}`);
+  }
+
+  // the re-hook is the biggest change: a new part in a new world
+  for (const id of [d.rehook_scene, ...d.rehooks].filter(Boolean)) {
+    const i = s.shots.findIndex(x => x.scene === id && x.at === 0), x = s.shots[i], before = s.shots[i - 1];
+    if (!x || !before) { out.push(`${id}: the re-hook needs its own new shot at its first word`); continue; }
+    if (x.part === before.part) out.push(`shot ${x.id}: the re-hook must change to a different part from the shot before`);
+    if (!has.on.has("world")) skipped.push("the catalogue doesn't declare the world feature yet, so the re-hook's change of world wasn't checked");
+    else {
+      const a = x.props?.world, b = before.props?.world;
+      if (typeof a !== "string" || !(has.worlds[x.part] ?? []).includes(a) || a === b) out.push(`shot ${x.id}: the re-hook must move to a different world from the shot before`);
+    }
+  }
+  return { problems: [...new Set(out)], skipped: [...new Set(skipped)] };
+}
+
+// ---------- the music's peak ----------
+
+/** Where the peak may go: a clearly spoken word, after bar 1 of the music, and well before any careful scene. */
+export function peakPlaceProblems(peak: Shots["peak"], d: Draft, t: Timing): string[] {
+  const i = t.scenes.findIndex(c => c.id === peak.scene), w = t.scenes[i]?.words[peak.at], out: string[] = [];
+  if (!w) return ["the peak isn't on a spoken word"];
+  // a Short names its one re-hook scene, and a long video lists its re-hooks
+  const end = PEAK.end[d.rehook_scene ? "short" : "long"];
+  if (w.start > t.duration - end) out.push(`the peak is too near the end: the music needs ${end} s after it`);
+  if (d.scenes[i]?.care !== "none") out.push("the peak must be in a scene whose care is none");
+  if (w.start < PEAK.earliest) out.push(`the peak is at ${w.start.toFixed(2)} s, before the music's first bar at ${PEAK.earliest} s`);
+  if (w.end - w.start < PEAK.word || bare(w.w).length < 3) out.push("the peak must be on a clearly spoken word");
+  if (d.scenes.some((c, j) => c.care !== "none" && t.scenes[j] && t.scenes[j].start >= w.start && t.scenes[j].start - w.start < PEAK.beforeCare)) out.push(`the peak must be at least ${PEAK.beforeCare} s before any scene whose care isn't none`);
+  return out;
+}
+
+/**
+ * The places to try the peak, best first: the planner's choice, then the other clearly spoken words in its line, nearest
+ * first, then the longest clear word of each other line, nearest line first. Only places that follow the rules.
+ */
+export function peakCandidates(first: Shots["peak"], d: Draft, t: Timing, most: number = PEAK.tries): Shots["peak"][] {
+  const ok = (x: Shots["peak"]) => !peakPlaceProblems(x, d, t).length, home = t.scenes.findIndex(c => c.id === first.scene);
+  const words = (i: number) => (t.scenes[i]?.words ?? []).map((w, at) => ({ scene: t.scenes[i].id, at, w }));
+  const same = words(home).filter(x => x.at !== first.at).sort((a, b) => Math.abs(a.at - first.at) - Math.abs(b.at - first.at));
+  const others = t.scenes.map((_, i) => i).filter(i => i !== home).sort((a, b) => Math.abs(a - home) - Math.abs(b - home) || b - a)
+    .flatMap(i => words(i).filter(x => ok(x)).sort((a, b) => (b.w.end - b.w.start) - (a.w.end - a.w.start)).slice(0, 1));
+  return [first, ...same, ...others].map(({ scene, at }) => ({ scene, at })).filter(ok).slice(0, most);
+}
+
+export interface PeakRecord { checked: boolean; note: string; tried: { scene: string; at: number; result: "kit refused" | "place refused" | "too weak" | "stopped" | "ok"; exit?: number }[] }
+
+/** A check that couldn't run is recorded in the piece's state, so it reaches the owner's alerts, and logged. */
+export function notePiece(p: Piece, note: string) {
+  log.warn(`${p.state.piece}: ${note}`);
+  const notes = p.state.notes ?? [];
+  if (!notes.includes(note)) { p.state.notes = [...notes, note]; p.save(); }
+}
+
+/**
+ * Check the planned peak with the mixer before rendering, and move it to the next-best place when the music can't make a
+ * strong enough peak there. Every new place is checked by the kit's validator first. Stops after PEAK.tries places.
+ */
+async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Timing): Promise<Shots> {
+  if (!d.peakCheckReady()) {
+    const note = "the mixer has no --peak-check yet, so the peak wasn't checked against the music";
+    notePiece(p, note);
+    p.write("peak-check.json", { checked: false, note, tried: [] } satisfies PeakRecord);
+    return s;
+  }
+  const tried: PeakRecord["tried"] = [];
+  for (const peak of peakCandidates(s.peak, draft, timing)) {
+    const plan = { ...s, peak }, at = timing.scenes.find(c => c.id === peak.scene)!.words[peak.at].start;
+    if (peak.scene !== s.peak.scene || peak.at !== s.peak.at) {
+      p.write("shots-try.json", plan);
+      if (await commands.validate(d.exec, p, "shots-try.json")) { tried.push({ ...peak, result: "kit refused" }); continue; }
+    }
+    const r = await commands.peakCheck(d.exec, p, at, MOOD);
+    if (r.code === PEAK_EXITS.ok) { tried.push({ ...peak, result: "ok", exit: 0 }); p.write("peak-check.json", { checked: true, note: "", tried } satisfies PeakRecord); return plan; }
+    if (PEAK_EXITS.move.includes(r.code)) { tried.push({ ...peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
+    // an input problem, or a level that fails away from the peak: moving the peak won't help, so stop now
+    tried.push({ ...peak, result: "stopped", exit: r.code });
+    const why = `the music's peak check stopped at once (exit ${r.code}: ${PEAK_EXITS.why[r.code] ?? "an unexpected error"})${r.problems.length ? `: ${r.problems.join("; ")}` : ""}`;
+    p.write("peak-check.json", { checked: true, note: why, tried } satisfies PeakRecord);
+    throw new Skip(why);
+  }
+  p.write("peak-check.json", { checked: true, note: "no strong enough peak", tried } satisfies PeakRecord);
+  throw new Skip(`the music's peak check found no strong enough peak in ${tried.length} places (${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})`);
+}
+
+interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
+
+async function shots(p: Piece, d: Deps) {
+  const { kind, fix } = p.state, { catalogue, hash } = d.supported(), format = d.limits[kind].format;
+  const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), made = p.json<unknown>("script.json");
+  const object = (text: string): Record<string, unknown> => {
+    const v = JSON.parse(text);
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not an object");
+    return v;
+  };
+  // the fixed fields go last, so a choice can never replace one
+  // a Short's re-hook scene goes in shots.json as "rehook", which the kit reads (flat-worlds, 2026-12-08). Long videos
+  // have a list of re-hooks, and the kit takes only one, so they leave it out.
+  const rehook = kind === "short" && draft.rehook_scene ? { rehook: draft.rehook_scene } : {};
+  const read = (raw: RawShots): Shots => ({ ...object(raw.choices_json), format, peak: raw.peak, ...rehook, shots: raw.shots.map(({ props_json, ...x }) => ({ ...x, props: object(props_json) })) });
+  const dir = `shots/${keyOf([p.sha("script.json"), p.sha("timing.json"), hash, fix.shots ?? null])}`;
+  let skipped: string[] = [];
+  const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => ({
+    name: "flat-shots", schema: shotsSchema, tries: 2,
+    input: {
+      format, script: made, timing, catalogue: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "shots").map(l => l.rule),
+      plan: {
+        hook_text: draft.hook_text, rehook_scenes: [draft.rehook_scene, ...draft.rehooks].filter(Boolean), reward_scene: draft.scenes.at(-1)?.id ?? "",
+        beats: draft.beats, change_every_seconds: d.limits[kind].change, foreshadow_shots: d.limits.foreshadowShots,
+      },
+      choices_in_recent_videos: p.has("recent-in.json") ? recentChoices(p.json<Shots[]>("recent-in.json"), catalogue.raw) : {},
+      faults_to_fix: (fix.shots ?? []).map(({ line, problem, fix: how }) => ({ where: line, problem, fix: how })),
+      previous_shots: last ?? null, problems_to_fix: problems ?? [],
+    },
+  }), async x => {
+    let s: Shots;
+    try { s = read(x); } catch { return ["choices_json and every props_json must be a JSON object"]; }
+    const edit = editProblems(s, draft, timing, catalogue.raw, kind, d.limits);
+    skipped = edit.skipped;
+    const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems];
+    if (problems.length) return problems;
+    p.write("shots-try.json", s);
+    const said = await commands.validate(d.exec, p, "shots-try.json");
+    return said ? said.split("\n").filter(Boolean).slice(0, 40) : [];
+  });
+  // the piece records which checks the catalogue couldn't support yet, so a skip is never silent: its state (and so the
+  // owner's alerts) and shots-skipped.json both have them
+  for (const note of skipped) notePiece(p, note);
+  p.write("shots-skipped.json", skipped);
+  p.write("shots.json", await settlePeak(p, d, read(raw), draft, timing));
+}
+
+// ---------- post text ----------
+
+async function post(p: Piece, d: Deps) {
+  const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
+  const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null])}`;
+  const names = d.supported().names;
+  p.write("post.json", await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
+    name: "flat-post", schema: postSchema, tries: 2,
+    input: {
+      kind, title_idea: draft.title, script: draft.scenes.map(x => ({ scene: x.id, text: x.text, limits: x.limits })),
+      checked_claims: fact.out.claims.map(({ text, result, limits, wrong_readings }) => ({ text, result, limits, wrong_readings })),
+      answer_scene: draft.answer_scene, key_warning: draft.key_warning, disclaimer: disclaimer(), medicines: draft.medicines,
+      shots_for_the_cover: s.shots.map(x => ({ shot: x.id, scene: x.scene, part: x.part })),
+      problems_from_the_checks: fix.post ?? [], previous: last ?? (fix.post && p.has("post.json") ? p.json("post.json") : null), problems_to_fix: problems ?? [],
+    },
+  }), x => postProblems(x, { kind, draft, shots: s, names, disclaimer: disclaimer() })));
+}
+
+// ---------- render, mix and technical check ----------
+
+export interface OnScreen { kind: "caption" | "line" | "label" | "limit"; scene: string; text: string; start: number; end: number }
+
+/** Every spoken word must be on screen as a caption or a large line, near its own scene, and every limit must be there. */
+export function onScreenProblems(all: unknown, draft: Draft, t: Timing): string[] {
+  if (!Array.isArray(all) || !all.length || all.some(x => typeof x?.text !== "string" || !["caption", "line", "label", "limit"].includes(x.kind) || !(x.end > x.start))) return ["kit.json doesn't list the on-screen words"];
+  const out: string[] = [], list = all as OnScreen[];
+  for (const [i, s] of draft.scenes.entries()) {
+    const mine = list.filter(x => x.scene === s.id), said = mine.filter(x => x.kind === "caption" || x.kind === "line");
+    if (bare(said.map(x => x.text).join(" ")) !== bare(s.text)) out.push(`${s.id}: the captions don't match the script`);
+    if (said.some(x => x.start < t.scenes[i].start - 0.5 || x.start > t.scenes[i].end)) out.push(`${s.id}: a caption is at the wrong time`);
+    for (const limit of s.limits) if (!mine.some(x => x.kind === "limit" && bare(x.text) === bare(limit))) out.push(`${s.id}: a limit isn't on screen`);
+  }
+  return out;
+}
+
+/** Only scenes with a care value of "none" have hits, so music and effects stay calm there. */
+export function hitProblems(hits: unknown, draft: Draft, t: Timing): string[] {
+  if (!Array.isArray(hits) || hits.some(h => !(h?.t >= 0 && h.t <= t.duration))) return ["hits.json is damaged"];
+  return draft.scenes.flatMap((s, i) => (s.care !== "none" && hits.some(h => h.t >= t.scenes[i].start && h.t <= t.scenes[i].end) ? [`${s.id}: a ${s.care} scene has a hit`] : []));
+}
+
+/** The kit must give exactly one peak. Its validator checks where it is. */
+export const peakProblems = (hits: unknown): string[] =>
+  (Array.isArray(hits) && hits.filter(h => h?.kind === "peak").length === 1 ? [] : ["hits.json needs exactly one peak"]);
+
+export interface Technical {
+  result: "PASS" | "FAIL"; video: string; cover: string; problems: string[]; warnings: string[];
+  /** measured from the file, not listened to */
+  measured: Record<string, number>; on_screen: OnScreen[];
+}
+
+async function technical(p: Piece, d: Deps) {
+  const { kind } = p.state, draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json");
+  const video = p.sha(p.video), cover = p.sha(p.cover);
+  await commands.hear(d.exec, p);
+  const m = await measure(d.exec, p.path(p.video));
+  const kitReport = p.json<{ frames?: number; checked_frames?: number; onscreen?: unknown }>("kit.json");
+  const frames = Math.round(timing.duration * d.limits.fps);
+
+  // the scoring kit's own machine checks. Their errors block; their warnings go to the trust check.
+  const gates = await runGates(p, d);
+  p.write("gates.json", gates);
+  const problems = [
+    ...reportProblems(p, "kit.json", "silent.mp4"), ...reportProblems(p, "mix.json", "mix.wav"), ...reportProblems(p, "finish.json", p.video),
+    ...reportProblems(p, "cover.json", p.cover), ...reportProblems(p, "heard.json", p.video),
+    ...(kitReport.frames === frames && kitReport.checked_frames === frames ? [] : ["the kit didn't check every frame"]),
+    ...onScreenProblems(kitReport.onscreen, draft, timing), ...hitProblems(p.json("hits.json"), draft, timing), ...peakProblems(p.json("hits.json")),
+    ...fileProblems(m, kind, timing.duration, d.limits), ...(await coverProblems(d.exec, p.path(p.cover), kind)),
+    ...gates.errors,
+    ...(p.sha(p.video) === video && p.sha(p.cover) === cover && video && cover ? [] : ["a file changed during the technical check"]),
+  ];
+  p.write("technical.json", {
+    result: problems.length ? "FAIL" : "PASS", video, cover, problems, warnings: gates.warnings,
+    measured: { seconds: m.seconds, frames: m.frames, loudness_lufs: m.lufs, true_peak_dbtp: m.peak, loudness_range_lu: m.range },
+    on_screen: problems.length ? [] : (kitReport.onscreen as OnScreen[]),
+  } satisfies Technical);
+  // no writer or planner can fix a broken file, so there's no fix round for this
+  if (problems.length) throw new Skip(`failed: ${problems.slice(0, 6).join("; ")}`);
+}
+
+export interface Gates { file: string; sha256: string; errors: string[]; warnings: string[] }
+export async function runGates(p: Piece, d: Deps): Promise<Gates> {
+  const r = await d.exec(python(), ["-I", d.kit().file("gates_tool"), p.path(p.video), "--format", p.state.kind, "--json"], { minutes: 30 });
+  let g: Gates;
+  try { g = JSON.parse(r.out.toString("utf8")); } catch { throw new Error("the kit's machine check gave no report"); }
+  if (!Array.isArray(g.errors) || !Array.isArray(g.warnings) || g.sha256 !== p.sha(p.video) || (r.code === 0) !== (g.errors.length === 0)) throw new Error("the kit's machine check gave a bad report");
+  return g;
+}
+
+// ---------- the steps ----------
+
+const spokenWords = (p: Piece) => p.json<Draft>("draft.json").scenes.map(s => [s.id, s.text]);
+/** The name of the one-time claim for this piece's voice. New spoken words need a new claim, and nothing else does. */
+export const voiceClaim = (p: Piece) => `${p.state.mode}-${p.state.date}-${p.state.id}-${keyOf(spokenWords(p))}`;
+
+const shas = (p: Piece, ...names: string[]) => names.map(n => p.sha(n));
+
+export const makeSteps: FlatStep[] = [
+  {
+    name: "script", needs: "claude", minutes: p => (p.state.kind === "short" ? 60 : 120),
+    in: p => [p.state.topic, p.state.fix.script ?? null], out: () => ["draft.json", "script.json", "facts.json"], run: script,
+  },
+  {
+    name: "voice", needs: "voice", minutes: p => (p.state.kind === "short" ? 30 : 150),
+    // only the spoken words, so a new title, limit or care value never buys the same voice again
+    in: spokenWords, out: () => ["narration.wav", "timing.json"],
+    run: async (p, d) => {
+      // A stop for no good takes, the cost cap or Gemini is final: nothing starts the voice again by itself, whatever
+      // the words. Every run counts against the piece's own limit, at its full cap unless it finished with its real cost.
+      if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON), so the paid voice can't start");
+      const cost = VOICE_COST[p.state.kind], before = await d.voiceRecords.read(p.state);
+      const stop = before.find(r => r.result === "stopped");
+      if (stop) throw new Skip(`the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`);
+      const spent = voiceSpent(before);
+      if (spent + cost.job > cost.piece + 1e-9) throw new Skip(`this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${cost.piece.toFixed(2)} limit`);
+      // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
+      // never starts again by itself.
+      if (!(await d.claimVoice(p))) throw new Skip("this voice was already started once, and may have been paid for, so it isn't started again");
+      const claim = voiceClaim(p), record = (result: VoiceRecord["result"], exit: number, paid: number = cost.job) => d.voiceRecords.add(p.state, { claim, result, exit, cost_usd: paid, cap_usd: cost.job });
+      await record("started", 0);
+      try { await commands.voice(d.exec, p); } catch (e) {
+        if (e instanceof VoiceFailed) await record(VOICE_STOPS[e.code] ? "stopped" : "failed", e.code);
+        throw e;
+      }
+      // the real reported cost, never lowered, so an overspend shows. Without a report, the run counts at its cap.
+      const paid = voiceCost(p) ?? cost.job;
+      if (paid > cost.job) log.warn(`${p.state.piece}: the voice reported $${paid.toFixed(4)}, over its $${cost.job.toFixed(2)} cap`);
+      await record("done", 0, paid);
+    },
+  },
+  {
+    // free, and separate from the paid step, so it can run again when only the script's details change
+    name: "timing", needs: "claude", minutes: () => 1,
+    in: p => shas(p, "draft.json", "timing.json"), out: () => ["timing-check.json"],
+    run: async (p, d) => {
+      const problems = timingProblems(p.json("draft.json"), p.json("timing.json"), p.state.kind, d.limits);
+      if (problems.length) throw new Skip(problems.slice(0, 6).join("; "));
+      p.write("timing-check.json", { ok: true });
+    },
+  },
+  {
+    name: "shots", needs: "claude", minutes: p => (p.state.kind === "short" ? 20 : 50),
+    in: (p, d) => [shas(p, "script.json", "draft.json", "timing.json"), d.supported().hash, p.state.fix.shots ?? null], out: () => ["shots.json", "shots-skipped.json", "peak-check.json"], run: shots,
+  },
+  {
+    name: "post", needs: "claude", minutes: () => 15,
+    in: p => [shas(p, "draft.json", "facts.json", "shots.json"), p.state.fix.post ?? null], out: () => ["post.json"], run: post,
+  },
+  {
+    name: "render", needs: "local", minutes: p => (p.state.kind === "short" ? 30 : 200),
+    in: p => shas(p, "script.json", "timing.json", "shots.json"), out: () => ["silent.mp4", "hits.json", "kit.json"], run: (p, d) => commands.render(d.exec, p),
+  },
+  {
+    name: "mix", needs: "local", minutes: () => 40,
+    in: p => [shas(p, "script.json", "narration.wav", "timing.json", "hits.json"), MOOD], out: () => ["mix.wav", "mix.json"],
+    run: async (p, d) => {
+      const problems = [...hitProblems(p.json("hits.json"), p.json("draft.json"), p.json("timing.json")), ...peakProblems(p.json("hits.json"))];
+      if (problems.length) throw new Skip(problems[0]);
+      await commands.mix(d.exec, p, MOOD);
+    },
+  },
+  {
+    name: "finish", needs: "local", minutes: () => 15,
+    in: p => shas(p, "silent.mp4", "mix.wav"), out: p => [p.video, "finish.json"], run: (p, d) => commands.finish(d.exec, p),
+  },
+  {
+    name: "cover", needs: "local", minutes: () => 10,
+    in: (p, d) => [shas(p, "script.json", "timing.json", "shots.json"), d.limits[p.state.kind].format, p.json<PostText>("post.json").cover], out: p => [p.cover, "cover.json"],
+    run: async (p, d) => {
+      p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...p.json<PostText>("post.json").cover });
+      await commands.cover(d.exec, p);
+    },
+  },
+  {
+    name: "technical", needs: "local", minutes: p => (p.state.kind === "short" ? 20 : 60),
+    in: (p, d) => [shas(p, p.video, p.cover, "silent.mp4", "mix.wav", "draft.json", "timing.json", "hits.json", "kit.json", "mix.json", "finish.json", "cover.json"), d.kit().hash],
+    out: () => ["technical.json", "gates.json", "heard.json"], run: technical,
+  },
+];
+
+/** The lessons a piece uses are fixed when it starts, so new ones can't change it part-way. */
+export function freezeLessons(p: Piece, root: string) {
+  const all = join(root, "lessons.json");
+  if (p.has("lessons-in.json")) return;
+  if (existsSync(all)) { loadJson(all); copyFileSync(all, p.path("lessons-in.json")); } else p.write("lessons-in.json", []);
+}
+

@@ -11,6 +11,7 @@ import { pickShortReplacementSlot } from "../ops/shortReplacement.js";
 import { slotTime } from "../lib/time.js";
 import { assertPieceId, assignIds, mergeReplacements } from "./pieceIds.js";
 import { DayPlan, planSchema, Radar, TopicScreen, topicScreenSchema } from "../lib/schemas.js";
+import { oldPipelineMakes } from "../flat/settings.js";
 
 export interface CoveredTopic { date: string; kind: string; topic: string; angle: string; title?: string }
 export const coveredPath = join(DATA, "published", "topics.json");
@@ -23,11 +24,11 @@ export function carouselsFor(date: string): number {
   return days.includes(wd) ? config.cadence.carouselPerDay : 0;
 }
 
-/** How many of each kind to make for a date. Paused formats count as 0. */
+/** How many of each kind this pipeline makes for a date. Paused formats count as 0, and so do videos it doesn't make. */
 export function quotaFor(date: string) {
   return {
-    long: canProduce("long") ? config.cadence.longPerDay : 0,
-    short: canProduce("short") ? config.cadence.shortPerDay : 0,
+    long: oldPipelineMakes("long") ? config.cadence.longPerDay : 0,
+    short: oldPipelineMakes("short") ? config.cadence.shortPerDay : 0,
     carousel: canProduce("carousel") ? carouselsFor(date) : 0,
   };
 }
@@ -119,7 +120,7 @@ export function emitMatrix(plan: DayPlan) {
  * day's plan and items are left untouched.
  */
 export async function planReplacementLong(date: string): Promise<DayPlan> {
-  if (!canProduce("long")) throw new Error(`long videos are paused: ${config.paused?.reason}`);
+  if (!oldPipelineMakes("long")) throw new Error(`long videos are paused: ${config.paused?.reason}`);
   log.step(`Planning a replacement long video for ${date}`);
   const planFile = join(queueDir(date), "plan.json");
   const existing = readJson<DayPlan & { date: string; created_at: string }>(planFile, { date, created_at: new Date().toISOString(), pieces: [] } as any);
@@ -169,7 +170,7 @@ export async function planReplacementLong(date: string): Promise<DayPlan> {
  * Short slot and the normal experiment arms for that slot. Every topic already planned today is excluded.
  */
 export async function planReplacementShort(date: string): Promise<DayPlan> {
-  if (!canProduce("short")) throw new Error(`Shorts are paused: ${config.paused?.reason}`);
+  if (!oldPipelineMakes("short")) throw new Error(`Shorts are paused: ${config.paused?.reason}`);
   log.step(`Planning a replacement Short for ${date}`);
   const planFile = join(queueDir(date), "plan.json");
   const existing = readJson<DayPlan & { date: string; created_at: string }>(planFile, { date, created_at: new Date().toISOString(), pieces: [] } as any);
