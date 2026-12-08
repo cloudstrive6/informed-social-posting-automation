@@ -63,7 +63,7 @@ X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(
 } }; };
 
 /* ---------- breathing out: one carbon dioxide rises up the windpipe and leaves at the top, calmly, then the next one. The lungs never move */
-X["breathe-out"] = s => { const tw = s.props.word.t, gap = 1.9, from = Math.min(tw - 0.1, s.t0 + 0.25); return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Carbon dioxide is invisible", opts: () => ({ clear: true }), events: [ev(tw, "move", 0.7)], state: t => Math.max(0, Math.floor((t - from) / gap) + 1), build: V => {
+X["breathe-out"] = s => { const tw = s.props.word ? s.props.word.t : s.t0 + 0.35, gap = 1.9, from = Math.min(tw - 0.1, s.t0 + 0.25); return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Carbon dioxide is invisible", opts: () => ({ clear: true }), events: [ev(tw, "move", 0.7)], state: t => Math.max(0, Math.floor((t - from) / gap) + 1), build: V => {
   const L = lungsAt(V), path = [[L.x, L.y - L.r * 0.06], [L.x, L.y - L.r * 0.5], [L.x, L.y - L.r * 1.0], [L.x + L.r * 0.1, L.y - L.r * 1.5]];
   return [{ Z: 1.05, logs: true, draw: t => {
     const k = Math.floor((t - from) / gap); if (k < 0) return; const u = glide((t - from - k * gap) / 1.8), a = Math.min(clamp(u / 0.12), 1 - clamp((u - 0.78) / 0.2)), q = K.bez(path, u);
@@ -102,7 +102,30 @@ X.reaction = s => { const p = s.props, tw = p.word.t; return { texts: list(title
 } }; };
 
 /* ---------- the same route: two dotted strands, each with its own label, meet as one route. A dot travels each at the same speed */
-X.routes = s => { const p = s.props; return { texts: list(title(p.text)), solo: true, hold: true, opts: () => ({ clear: true }), events: [ev(Math.min(p.a.t, p.b.t), "reveal", 0.6), ev(Math.max(p.a.t, p.b.t), "label", 0.45)], build: V => {
+/* routes into a subject the scene before named (such as the lungs): two strands, each tied to its label, meet as one route that runs into the subject, drawn small enough to leave the route room. A dot then leaves through the top, the way the breath goes */
+const routesTo = (s, V) => {
+  const p = s.props, { hx, hy, hr } = V.lay, tall = !V.wide, fa = K.fit(p.a.text, tall ? 330 : 420, 2, [44, 38], 800), fb = K.fit(p.b.text, tall ? 330 : 420, 2, [44, 38], 800), [taw, tah] = K.tagSize(fa), [tbw, tbh] = K.tagSize(fb), th = Math.max(tah, tbh);
+  const T = hy + (V.R.y0 - hy) / 1.3, B = hy + (V.R.y1 - hy) / 1.3, L = hx + (V.R.x0 - hx) / 1.3 + 10, Rr = hx + ((V.wide ? V.R.x1 : Math.min(V.R.x1, K.W / 2 - 132)) - hx) / 1.3 - 10;   /* inside the frame even when the camera has pushed in */
+  let ends, join, lung, R;
+  if (tall) { R = Math.min(hr * 0.62, (B - T) * 0.21); lung = [hx, T + (B - T) * 0.28]; const yb = B - th - 40; join = [hx, Math.min(lung[1] + R * 1.45, yb - 80)]; ends = [[Math.max(L + taw / 2, hx - (Rr - L) * 0.3), yb], [Math.min(Rr - tbw / 2, hx + (Rr - L) * 0.3), yb]]; }
+  else { R = hr * 0.62; lung = [hx + hr * 0.75, hy - R * 0.1]; const left0 = hx + (V.R.x0 - hx) * 1.05, up = clamp(hy - T - tah - 44, hr * 0.25, hr * 0.6), dn = clamp(B - hy - tbh - 44, hr * 0.25, hr * 0.6); join = [hx - hr * 0.55, hy]; ends = [[left0, hy - up], [left0, hy + dn]]; }
+  const into = tall ? [lung[0], lung[1] + R * 0.35] : [lung[0] - R * 0.55, lung[1] + R * 0.1], out = [lung[0], lung[1] - R * 1.25];
+  const strand = (e, u) => { const c = tall ? [e[0], lerp(e[1], join[1], 0.65)] : [lerp(e[0], join[0], 0.55), e[1] + (join[1] - e[1]) * 0.15], v = 1 - u; return [v * v * e[0] + 2 * v * u * c[0] + u * u * join[0], v * v * e[1] + 2 * v * u * c[1] + u * u * join[1]]; };
+  return [{ Z: 1.06, logs: true, draw: t => {
+    if (!K.ctx.dry) {
+      for (const e of ends) for (let i = 1; i < 20; i++) { const [x, y] = strand(e, i / 20); K.circ(x, y, 9); K.fill(Q.mint); }
+      for (let i = 0; i <= 9; i++) { K.circ(lerp(join[0], into[0], i / 9), lerp(join[1], into[1], i / 9), 11); K.fill(Q.mint); }   // one shared route into the subject
+    }
+    K.subject(p.end, t, lung[0], lung[1], R, { steady: true, id: "end" });
+    if (!K.ctx.dry) { const u = ((t * 0.26) % 1 + 1) % 1; for (const e of ends) { const [x, y] = u < 0.5 ? strand(e, u / 0.5) : u < 0.75 ? [lerp(join[0], into[0], (u - 0.5) / 0.25), lerp(join[1], into[1], (u - 0.5) / 0.25)] : [lerp(into[0], out[0], (u - 0.75) / 0.25), lerp(into[1], out[1], (u - 0.75) / 0.25)]; K.circ(x, y, 15); K.fill(Q.off, Math.min(1, u * 8, (1 - u) * 6)); } }   // both dots take the same route at the same speed
+    [[ends[0], fa, p.a, "strandA", taw], [ends[1], fb, p.b, "strandB", tbw]].forEach(([e, f, q, id, tw], i) => {
+      const at = strand(e, 0.12); K.log({ k: "dock", id, a: K.alpha(), c: [...K.pt(...at), 14 * K.scaleNow()] }); const [, h] = K.tagSize(f);
+      if (tall) K.tag(`${id}t`, f, clamp(e[0], L + tw / 2, Rr - tw / 2), e[1] + 30 + h / 2, [e[0], e[1] + 12], pr(t, s.when(q, 0.9), 0.3), { target: id, bar: [C.blue, C.coral][i] });
+      else K.tag(`${id}t`, f, Math.max(L + tw / 2 + 10, at[0] + 16 - tw / 2), clamp(e[1] + (i ? 1 : -1) * (h / 2 + 24), T + h / 2 + 10, B - h / 2 - 10), [at[0], at[1] + (i ? 10 : -10)], pr(t, s.when(q, 0.9), 0.3), { target: id, bar: [C.blue, C.coral][i] });
+    });
+  } }];
+};
+X.routes = s => { const p = s.props; return { texts: list(title(p.text)), solo: true, hold: true, ...(p.end ? { steady: true } : {}), opts: () => ({ clear: true }), events: [ev(Math.min(p.a.t, p.b.t), "reveal", 0.6), ev(Math.max(p.a.t, p.b.t), "label", 0.45)], build: V => { if (p.end) return routesTo(s, V);
   const { hx, hy, hr } = V.lay, left0 = hx + (V.R.x0 - hx) * 1.05, join = [hx + hr * 0.25, hy], exit = [hx + hr * 1.5, hy], fa = K.fit(p.a.text, 420, 2, [46, 38], 800), fb = K.fit(p.b.text, 420, 2, [46, 38], 800), T = hy + (V.R.y0 - hy) / 1.45, B = hy + (V.R.y1 - hy) / 1.45;
   const up = clamp(hy - T - K.tagSize(fa)[1] - 44, hr * 0.25, hr * 0.6), dn = clamp(B - hy - K.tagSize(fb)[1] - 44, hr * 0.25, hr * 0.6), ends = [[left0, hy - up], [left0, hy + dn]];   /* each strand spreads only as far as its label leaves room beyond it */
   const strand = (e, u) => { const c = [lerp(e[0], join[0], 0.55), e[1] + (join[1] - e[1]) * 0.15]; const v = 1 - u; return [v * v * e[0] + 2 * v * u * c[0] + u * u * join[0], v * v * e[1] + 2 * v * u * c[1] + u * u * join[1]]; };
@@ -140,7 +163,7 @@ X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text))
 /* ---------- warnings: when the effect is said, a small ring of dots tilts and turns slowly beside the subject. Calm, never a fall.
  * The ring acts the effect out, so its words aren't printed again: the caption already says them */
 const warn = X.warning;
-X.warning = s => { const r = warn(s), e = s.props.effect; if (!e) return r; return { ...r, texts: r.texts.filter(b => b.id !== e.key), build: V => [{ Z: 1.05, draw: t => { if (K.ctx.dry) return; const a = 0.45 * pr(t, s.show, 0.5) + 0.55 * pr(t, e.t - 0.1, 0.5), { hx, hy, hr } = V.lay, x = hx + hr * 0.62, y = hy - hr * 0.62; if (a <= 0.004) return; A(a, () => K.at(x, y, 1, 0, () => { K.ctx.save(); K.ctx.scale(1, 0.45); K.ctx.rotate(0.35 * Math.sin(t * 0.5)); for (let i = 0; i < 7; i++) { const q = i / 7 * K.TAU + t * 0.6; K.circ(Math.cos(q) * 105, Math.sin(q) * 105, 16); K.fill(i % 2 ? Q.off : Q.mint); } K.ctx.restore(); })); } }] }; };
+X.warning = s => { const r = warn(s), e = s.props.effect; if (!e) return r; return { ...r, texts: r.texts.filter(b => b.id !== e.key), build: V => [{ Z: 1.05, draw: t => { if (K.ctx.dry) return; const a = pr(t, e.t - 0.1, 0.4), { hx, hy, hr } = V.lay, x = hx + hr * 0.62, y = hy - hr * 0.62; if (a <= 0.004) return; A(a, () => K.at(x, y, 1, 0, () => { const tilt = 0.35 * Math.sin(t * 0.5); for (let i = 0; i < 6; i++) { const q = i / 6 * K.TAU + t * 0.6, px = Math.cos(q) * 105, py = Math.sin(q) * 47; K.circ(px * Math.cos(tilt) - py * Math.sin(tilt), px * Math.sin(tilt) + py * Math.cos(tilt), 15); K.fill(i % 2 ? Q.off : Q.mint); } }));   /* round, solid dots on a tilted ring, only once the effect is said: never faint marks that read as words */ } }] }; };
 K.fatChain = chain;
 /** where a molecule of half-width w (in the place's units) sits in the frame, measured through the camera: -1 out of it, 0 inside, 1 cut by its edge */
 K.unpt = (sx, sy) => { const { a, b, c, d, e, f } = K.ctx.getTransform(), det = a * d - b * c, x = sx - e, y = sy - f; return [(d * x - c * y) / det, (a * y - b * x) / det]; };   // the place's point under a frame point

@@ -267,6 +267,7 @@ await draw("molecule", "straight water", [A], 'K.MOLS["water-molecule"].atoms[1]
 await draw("molecule", "a glowing molecule", [A], after('K.ctx.save(); K.ctx.shadowBlur = 20; K.molecule("oxygen", 500, 1250, 17); K.ctx.restore()'));
 await draw("text-shots", "a faint word of the next shot on top of this shot's words", [A], after('K.cur = 0; K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted0" }); K.cur = 1; K.A(0.01, () => K.text("Not to scale", 540, 1000, 40, "#ffffff", { id: "planted1" }))'));
 await draw("wipe-label", "a label that stays up through a scene change", [A, "items"], wrap("tag", "const pw = K.placeWords; K.placeWords = 1; try { return real(...a); } finally { K.placeWords = pw; }"));
+await draw("note-early", "a note while the first scene is still being said", [A, "items"], p => after(`if (t > ${p.scenes[0].start + 0.1} && t < ${p.scenes[0].end - 0.1}) { K.cur = ${p.shots.length - 1}; K.log({ k: "limits", id: "limitE", a: 1, x: 100, y: 1250, w: 400, h: 60 }); }`));
 await draw("one-note", "a second note box", [A, "items"], after('K.log({ k: "limits", id: "limitA", a: 1, x: 100, y: 1250, w: 400, h: 60 }); K.log({ k: "limits", id: "limitB", a: 1, x: 100, y: 1150, w: 400, h: 60 })'));
 await draw("headline", "a headline moved to the left", [A, "items"], wrap("drawBlock", "if (a[0].k === 'title') a[0] = { ...a[0], x: a[0].x - 200 }; return real(...a);"));
 await draw("transitions", "a sweeping change beside a warning", [A, "warning"], wrap("setup", "const r = real(...a); r.joins.forEach(j => { if (!j.hold) j.kind = 'slide'; }); return r;"));
@@ -368,6 +369,7 @@ choice("one move on too many shots", /may be on at most/, f => { f.shots.shots.f
 choice("four wide shots in a row", /4 wide shots in a row/, f => { ["truck", "crane", "pedestal", "dolly-out"].forEach((m, i) => { shot(f, i + 1).props.camera = m; }); }, () => build("long", { lines: [...lineFor("open", "look", "notes", "items", "compare", "source", "ask")] }));
 choice("a move this part can't use", /isn't a move this part can use/, f => { F(f, "g2").props.camera = "static-locked"; }, fast);
 choice("a zoom in a breathing scene", /isn't allowed here/, f => { P(f, 1).camera = "dolly-in"; }, () => build("short", { lines: [FILL[0], L("Sit somewhere quiet and let your shoulders drop.", "look", { world: "space" }, { care: "breathing" }), ...FILL.slice(1)] }));
+choice("lungs on the advice shot when the script never talks about breathing", /only for the video's last shot/, f => { f.shots.shots.find(s => s.part === "advice").props.subject = "lungs"; }, example);
 choice("a re-hook that isn't a scene", /rehook: it must be a scene id/, f => { f.shots.rehook = "g99"; }, fast);
 choice("a re-hook too early", /Choose a scene between 25% and 80%/, f => { f.shots.rehook = "g2"; }, fast);
 choice("a re-hook in the same world", /re-hook shot needs a different world/, f => { Object.assign(F(f, "d").props, { world: "desk", subject: "book", camera: "crane" }); }, example);

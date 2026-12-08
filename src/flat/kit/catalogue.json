@@ -79,7 +79,7 @@
   },
   "propTypes": {
     "world": "one of this part's 'values'. All of them are in 'worlds', and 'worldGuide' explains each one",
-    "subject": "a name from 'subjects', from this part's 'groups' if it lists any. The scene must say one of its 'needs' words, and none of its 'avoid' words. The world must be able to hold it (see 'holds')",
+    "subject": "a name from 'subjects', from this part's 'groups' if it lists any. The scene must say one of its 'needs' words, and none of its 'avoid' words. The world must be able to hold it (see 'holds') A subject marked 'recall' may instead be named in the scene before.",
     "text": "words copied in order from this scene, or from its limits, up to 'max' characters. 'must' means it needs one of those words. 'sentence' means a whole sentence. 'timingOnly' means it sets a time, and is never shown",
     "value": "like text, but it must hold a number, with any 'about' or 'up to' in front of it",
     "chartValue": "like value, but one exact number or one 'low to high' range, with its unit. A bar can't show 'up to', 'more than' or a fraction",
@@ -683,13 +683,13 @@
       "example": {"scene": "Call your local emergency number right away if someone faints and does not wake up.", "care": "urgent", "props": {"world": "help", "sign": "if someone faints and does not wake up", "action": "Call your local emergency number right away"}}
     },
     "advice": {
-      "use": "The advice line, once in a video. It must be a whole sentence from its scene, fully bright for at least 3.5 s. Put it before the last useful line if you can, and let it run until the next shot.",
+      "use": "The advice line, once in a video. It must be a whole sentence from its scene, fully bright for at least 3.5 s. Put it before the last useful line if you can, and let it run until the next shot. 'lungs' is only for the video's last shot, when the script talks about breathing: the lungs stay still and carbon dioxide leaves through the windpipe, recalling the main point as the video loops.",
       "never": "For anything else. It lasts 4.1 to 6.5 s.",
       "care": ["advice"],
       "formats": ["9:16", "16:9"],
       "seconds": [4.1, 6.5],
       "once": true,
-      "props": {"world": {"type": "world", "values": ["consult", "space"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard"]}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["consult", "space"]}, "text": {"type": "text", "max": 110, "sentence": true}, "subject": {"type": "enum", "values": ["talk", "clipboard", "lungs"]}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "truck", "pedestal", "crane", "tilt-reveal", "orbit", "rack-focus"], "optional": true}},
       "shortSeconds": [4.1, 6.5],
       "foreshadow": false,
       "example": {"scene": "Not personal advice, so ask your prescriber. They know your plan.", "care": "advice", "props": {"world": "consult", "subject": "talk", "text": "Not personal advice, so ask your prescriber."}}
@@ -729,13 +729,13 @@
       "acts": ["carry", "carries", "carried", "carrying"]
     },
     "breathe-out": {
-      "use": "Breathing out: a still pair of lungs, and one carbon dioxide at a time rises up the windpipe and leaves at the top, calmly, from 'word', the script's word for breathing out. It's marked 'Carbon dioxide is invisible'.",
+      "use": "Breathing out: a still pair of lungs, and one carbon dioxide at a time rises up the windpipe and leaves at the top, calmly, from 'word', the script's word for breathing out (or from the shot's start without one). It's marked 'Carbon dioxide is invisible'.",
       "never": "For a breathing pace, a breathing exercise, or anything faster shown as better. The lungs never swell or shrink.",
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [1.6, 8],
       "sceneNeeds": ["breathe", "breath", "breathed", "exhale", "exhaled"],
-      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs", "drifting-cells"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "breathe|breath|breathed|exhale|exhaled", "timingOnly": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs", "drifting-cells"]}, "text": {"type": "text", "max": 48, "optional": true}, "word": {"type": "text", "max": 30, "must": "breathe|breath|breathed|exhale|exhaled", "timingOnly": true, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
       "example": {"scene": "You breathe out the carbon dioxide from your lungs.", "props": {"world": "space", "word": "breathe"}},
@@ -755,12 +755,12 @@
       "acts": ["rearrange", "rearranges", "react", "reacts", "burn", "burns", "burning"]
     },
     "routes": {
-      "use": "Two dotted strands, each tied to its own label from the scene (such as 'with' and 'without the medicine'), meet as one route, and a dot travels each at the same speed. The scene's limits should say what isn't compared.",
+      "use": "Two dotted strands, each tied to its own label from the scene (such as 'with' and 'without the medicine'), meet as one route, and a dot travels each at the same speed. 'end' runs that one route into a subject the scene or the scene before names (such as the lungs, after a line about breathing out), so the shared route is plain to see. The scene's limits should say what isn't compared.",
       "never": "To compare amounts or speeds, or to show one as better.",
       "care": ["none"],
       "formats": ["9:16", "16:9"],
       "seconds": [1.6, 8],
-      "props": {"world": {"type": "world", "values": ["space", "path"]}, "text": {"type": "text", "max": 48, "optional": true}, "a": {"type": "text", "max": 36}, "b": {"type": "text", "max": 36}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["space", "path"]}, "text": {"type": "text", "max": 48, "optional": true}, "a": {"type": "text", "max": 36}, "b": {"type": "text", "max": 36}, "end": {"type": "subject", "groups": ["anatomy"], "optional": true, "recall": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
       "example": {"scene": "The route is the same with or without the medicine.", "props": {"world": "space", "a": "with", "b": "without the medicine"}}

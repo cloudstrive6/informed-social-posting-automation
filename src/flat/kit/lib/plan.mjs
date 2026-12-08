@@ -134,6 +134,7 @@ export function buildPlan(script, timing, shots) {
     if (i && m.s.part === "chapter" && metas[i - 1].s.part === "chapter") bad(`${m.where}: two chapters in a row`);
     if (i > 2 && [1, 2, 3].every(q => metas[i - q].world === m.world)) bad(`${m.where}: four shots in a row in one world`);
     if (def.sceneNeeds && !def.sceneNeeds.some(w => tokens(scenes[m.si].text).includes(w))) bad(`${m.where}: the scene doesn't say what ${m.s.part} would show`);
+    if (m.s.part === "advice" && m.s.props?.subject === "lungs" && (m !== metas.at(-1) || !scenes.some(x => CAT.subjects.lungs.needs.some(w => tokens(x.text).includes(w))))) bad(`${m.where}: the lungs are only for the video's last shot, when the script talks about breathing`);
   });
   /* pictures act out the words: a scene that says an action word needs a shot whose part or subject acts it out, and a part that acts something needs its own scene to say it */
   const acted = m => [...(CAT.parts[m.s.part].acts || []), ...((typeof m.s.props?.subject === "string" && CAT.subjects[m.s.props.subject]?.acts) || [])], sceneShots = i => { const own = metas.filter(m => m.si === i); return own.length ? own : metas.filter(m => m.si < i).slice(-1); };
@@ -214,7 +215,7 @@ export function buildPlan(script, timing, shots) {
       if (spec.type === "flag") { if (v !== true) { bad(`${at}: must be true, or left out`); return null; } return v; }
       if (spec.type === "enum" || spec.type === "subject") {
         if (spec.type === "enum" ? !spec.values.includes(v) : !own(CAT.subjects, v) || (spec.groups && !spec.groups.includes(CAT.subjects[v].group))) { bad(`${at}: not an allowed choice`); return null; }
-        if (own(CAT.subjects, v) && !inScene(si, CAT.subjects[v].needs)) bad(`${at}: this scene never mentions this subject`);
+        if (own(CAT.subjects, v) && !(m.s.part === "advice" && v === "lungs") && !inScene(si, CAT.subjects[v].needs) && !(spec.recall && si > 0 && inScene(si - 1, CAT.subjects[v].needs))) bad(spec.recall ? `${at}: neither this scene nor the one before mentions this subject` : `${at}: this scene never mentions this subject`);
         if (own(CAT.subjects, v) && CAT.subjects[v].avoid?.some(w => tokens(scene.text).includes(w))) bad(`${at}: this subject could mislead in this scene`);
         return v;
       }
