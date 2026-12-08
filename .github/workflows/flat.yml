@@ -22,6 +22,9 @@ on:
     # to two days ahead) that still has room. A post goes out at least 4 hours after its video is finalized (launch value).
     - cron: "17 6 * * *"
     - cron: "17 13 * * *"
+    # A spare run: GitHub sometimes drops a scheduled run (it skipped 13:17 UTC on 2026-12-08). Extra runs are safe:
+    # each one only continues stopped pieces and plans into days that still have room.
+    - cron: "7 17 * * *"
     - cron: "17 20 * * *"
   workflow_dispatch:
     inputs:
