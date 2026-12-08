@@ -119,7 +119,7 @@ export function buildPlan(script, timing, shots) {
     if (!def.formats.includes(shots.format)) bad(`${m.where}: ${m.s.part} isn't allowed in ${shots.format}`);
     const secs = !wide && def.shortSeconds ? def.shortSeconds : def.seconds, fore = m.s.props?.foreshadow === true, lo = fore ? 0.6 : i === 0 && metas[1]?.s.props?.foreshadow === true ? Math.min(1, secs[0]) : secs[0], hi = fore ? 1.2 : secs[1];
     if (len < lo - 1e-6 || len > hi + 1e-6) bad(`${m.where}: ${m.s.part} lasts ${len.toFixed(1)} s (allowed ${lo} to ${hi}${fore ? " for a foreshadow shot" : ""})`);
-    if (i > 0 && !fore && (scenes[m.si].limits || []).length && limitKey(m.si) !== limitKey(metas[i - 1].si) && len < 1.8 - 1e-6) bad(`${m.where}: this shot brings new limits, so it needs at least 1.8 s: they come after the scene before has been said, and before this place shows`);
+    { const next = metas[i + 1], need = next && (scenes[next.si].limits || []).length && limitKey(next.si) !== limitKey(m.si) ? 2.4 : 2.0; if (i > 0 && !fore && (scenes[m.si].limits || []).length && limitKey(m.si) !== limitKey(metas[i - 1].si) && len < need - 1e-6) bad(`${m.where}: this shot brings new limits, so it needs at least ${need} s: they come after the scene before has been said and before this place shows, and the next change waits for it`); }
     if (fore) {                                            // quick shots of what's coming, inside the first scene, with no words
       const said = Object.keys(m.s.props).filter(k => ["text", "list", "object", "value", "chartValue", "highlight", "medicine"].includes(def.props[k]?.type)), matches = metas.filter(x => x.si > 0 && x.s.part === m.s.part && x.s.props?.world === m.s.props.world && (m.s.props.subject === undefined || x.s.props?.subject === m.s.props.subject)), later = matches.length > 0, sameLimits = matches.some(x => limitKey(x.si) === limitKey(0));
       if (!def.foreshadow) bad(`${m.where}: ${m.s.part} can't foreshadow. Only these can: ${Object.keys(CAT.parts).filter(k => CAT.parts[k].foreshadow).join(", ")}`);
@@ -218,6 +218,7 @@ export function buildPlan(script, timing, shots) {
         if (spec.type === "enum" ? !spec.values.includes(v) : !own(CAT.subjects, v) || (spec.groups && !spec.groups.includes(CAT.subjects[v].group))) { bad(`${at}: not an allowed choice`); return null; }
         if (own(CAT.subjects, v) && !(m.s.part === "advice" && v === "lungs") && !inScene(si, CAT.subjects[v].needs) && !(spec.recall && si > 0 && inScene(si - 1, CAT.subjects[v].needs))) bad(spec.recall ? `${at}: neither this scene nor the one before mentions this subject` : `${at}: this scene never mentions this subject`);
         if (own(CAT.subjects, v) && CAT.subjects[v].avoid?.some(w => tokens(scene.text).includes(w))) bad(`${at}: this subject could mislead in this scene`);
+        if (OWN_PARTS[v]?.includes(parent.world)) bad(`${at}: '${parent.world}' is made of smaller parts of the ${v}, which would look larger than the ${v} itself. Choose another world`);
         return v;
       }
       if (spec.type === "medicine") {
@@ -320,6 +321,8 @@ export function habitProblems(plan, recent) {
   if (last(1).some(r => r.worlds.length === me.worlds.length && r.worlds.every(w => me.worlds.includes(w)))) out.push("recent: this video uses exactly the same worlds as the last one. Change at least one");
   return out;
 }
+/** a world made of an organ's own smaller parts: the organ never sits inside it, or the parts look larger than the organ */
+export const OWN_PARTS = { lungs: ["air-sacs"], liver: ["liver-tissue"], kidneys: ["kidney"], pancreas: ["pancreas-cells"], stomach: ["inside-stomach"], gut: ["inside-gut"], heart: ["inside-vessel"], brain: ["nerves"] };
 /** Every piece of text each shot may draw: its own phrases, its scene's limits and the fixed labels. */
 export function allowedText(plan) {
   const fixed = CAT.fixedLabels.map(squash), walk = o => (Array.isArray(o) ? o.flatMap(walk) : o && typeof o === "object" ? [...(typeof o.text === "string" ? [o.text] : []), ...Object.entries(o).filter(([k, v]) => k !== "text" || typeof v !== "string").flatMap(([, v]) => walk(v))] : []);
