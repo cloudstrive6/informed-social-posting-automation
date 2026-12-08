@@ -227,7 +227,7 @@ function heroLayer(v) {
 function place(v, t, move = {}, share = 1) {
   const c0 = camera(v, t), q = move.set, cam = q ? { ...q, go: c0.go } : { x: c0.x + (move.x || 0), y: c0.y + (move.y || 0), z: c0.z + (move.z || 0), r: c0.r, go: c0.go + (move.go || 0) }, part = K.part, cur = K.cur, s = v.shots.filter(z => z.t0 <= t + 1e-6).at(-1) || v.shots[0];
   K.part = share < 0.9999 ? share : undefined; K.cur = t < 0 ? "loop" : s.i;
-  K.log({ k: "world", id: `w${v.i}`, name: v.name, topic: v.scene.o?.topic || null, sig: v.sig, mix: v.mix, move: s.move || null, share, still: v.medicine, cam: [cam.x, cam.y, cam.z, cam.go] });
+  K.log({ k: "world", id: `w${v.i}`, name: v.name, topic: v.scene.o?.topic || null, cells: v.scene.cells ?? ["cell-surface", "fat"].includes(v.name), sig: v.sig, mix: v.mix, move: s.move || null, share, still: v.medicine, cam: [cam.x, cam.y, cam.z, cam.go] });
   K.ctx.save(); if (K.lens(cam, 1)) { const { hx, hy, hr } = v.lay; if (!v.shots.some(z => z.act.track)) K.log({ k: "focus", id: "focus", a: 1, ...K.box(hx - hr, hy - hr, 2 * hr, 2 * hr) }); } K.ctx.restore();
   for (const z of v.shots) if (z.act.state && z === s) K.log({ k: "state", id: "state", v: z.act.state(t) });
   K.placeTone = K.tone = v.scene.tone; K.world = K.lensNow = cam; const pw = K.placeWords; if (share >= 0.9999 && v.from && !v.from.loop) K.placeWords = Math.min(pw, pr(t, v.from.t1, 0.22));   /* words inside a new place arrive just after its change */
