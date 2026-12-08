@@ -1,0 +1,29 @@
+{
+  "about": "The only medicines the kit can draw, and only in a form its official label lists (section 3, Dosage Forms and Strengths). A medicine that isn't here is never drawn. Drawings are plain and unbranded: shape only, with no colour, mark, size or dose taken from a product. 'needs' lists words; the scene must say one of them before that form can be drawn. Check the labels again whenever a product changes.",
+  "checked": "2026-12-01",
+  "medicines": [
+    { "names": ["Zepbound"], "forms": {
+      "pen": { "needs": [], "source": "https://uspl.lilly.com/zepbound/zepbound.html", "label": "Revised 11/2026: single-dose pen; single-patient-use KwikPen" },
+      "vial": { "needs": ["vial", "vials"], "source": "https://uspl.lilly.com/zepbound/zepbound.html", "label": "Revised 11/2026: single-dose vial; multi-dose vial" } } },
+    { "names": ["Mounjaro"], "forms": {
+      "pen": { "needs": [], "source": "https://uspl.lilly.com/mounjaro/mounjaro.html", "label": "Revised 11/2026: single-dose pen; single-patient-use KwikPen" },
+      "vial": { "needs": ["vial", "vials"], "source": "https://uspl.lilly.com/mounjaro/mounjaro.html", "label": "Revised 11/2026: single-dose vial; multi-dose vial" } } },
+    { "names": ["tirzepatide"], "forms": {
+      "pen": { "needs": [], "source": "https://uspl.lilly.com/zepbound/zepbound.html", "label": "Zepbound and Mounjaro labels, revised 11/2026: pens" },
+      "vial": { "needs": ["vial", "vials"], "source": "https://uspl.lilly.com/zepbound/zepbound.html", "label": "Zepbound and Mounjaro labels, revised 11/2026: vials" } } },
+    { "names": ["Foundayo"], "forms": {
+      "tablet": { "needs": [], "source": "https://uspl.lilly.com/foundayo/foundayo.html", "label": "Revised 7/2026: tablets; the 0.8, 2.5 and 5.5 mg tablets are round" } } },
+    { "names": ["orforglipron"], "forms": {
+      "tablet": { "needs": ["Foundayo", "tablet", "tablets"], "source": "https://uspl.lilly.com/foundayo/foundayo.html", "label": "Foundayo label, revised 7/2026: tablets. The trials used capsules, so the scene must say Foundayo or tablet" } } },
+    { "names": ["Wegovy"], "forms": {
+      "pen": { "needs": ["injection", "injections", "pen", "pens", "injected"], "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b", "label": "Revised 6/2026: single-dose pens; single-patient-use pen" },
+      "tablet": { "needs": ["tablet", "tablets", "pill", "pills"], "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b", "label": "Revised 6/2026: tablets; the 1.5, 4 and 9 mg tablets are round" } } },
+    { "names": ["Ozempic"], "forms": {
+      "pen": { "needs": ["injection", "injections", "pen", "pens", "injected"], "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=adec4fd2-6858-4c99-91d4-531f5f2a2d79", "label": "Revised 5/2026: single-patient-use pens (it also lists prefilled syringes, which the kit never draws)" },
+      "tablet": { "needs": ["tablet", "tablets", "pill", "pills"], "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=27f15fac-7d98-4114-a2ec-92494a91da98", "label": "Revised 1/2026: Ozempic tablets are round" } } },
+    { "names": ["semaglutide"], "forms": {
+      "pen": { "needs": ["injection", "injections", "pen", "pens", "injected"], "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b", "label": "Wegovy label, revised 6/2026: pens" },
+      "tablet": { "needs": ["tablet", "tablets", "pill", "pills"], "source": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b", "label": "Wegovy label, revised 6/2026: tablets" } } }
+  ],
+  "left_out": "Rybelsus (its label says oval and the kit only draws a round tablet), Trulicity, Saxenda, Victoza, dulaglutide and liraglutide (their current labels weren't read in full), and every trial-only medicine, such as retatrutide."
+}
