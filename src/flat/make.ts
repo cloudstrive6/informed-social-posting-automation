@@ -18,7 +18,7 @@ import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import {
-  bare, disclaimer, factProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, timingProblems,
+  bare, disclaimer, factProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -41,17 +41,24 @@ export type FlatStep = Step<Deps>;
  * saved first, so a stopped run doesn't get extra tries.
  */
 async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task,
-  check: (t: T) => string[] | Promise<string[]>): Promise<T> {
+  check: (t: T) => string[] | Promise<string[]>, later?: (problem: string) => boolean, tidy: (t: T) => T = t => t): Promise<T> {
   let last: T | undefined, problems: string[] = [];
   for (let n = 0; n <= fixes; n++) {
     const file = `${dir}/try-${n}.json`;
-    if (!p.has(file)) p.write(file, (await d.agent<T>(task(last, problems))).out);
+    if (!p.has(file)) p.write(file, tidy((await d.agent<T>(task(last, problems))).out));
     last = p.json<T>(file);
     problems = await check(last);
     if (!problems.length) return last;
+    // problems a later step also handles are given back to fix while there are tries left, but never stop the last one
+    if (n === fixes && later && problems.every(later)) return last;
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
 }
+
+/** What the voice's free word check found, as problems the writer fixes in its own tries. */
+export const VOICE_WORD = "the voice can't say";
+export const voiceWordProblems = (changes: VoiceChange[]) =>
+  changes.map(c => `${c.scene}: ${VOICE_WORD} "${c.word}" (${c.problem}). ${c.rewrite} Any scene may change to keep within the limits.`);
 
 const keyOf = (v: unknown) => hashOf(v).slice(0, 12);
 export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("lessons-in.json") ? p.json<Lesson[]>("lessons-in.json") : []).filter(l => l.for === who);
@@ -83,6 +90,9 @@ async function script(p: Piece, d: Deps) {
   if (before && !p.has(`${dir}/before.json`)) p.write(`${dir}/before.json`, before);
 
   let draft = p.has(`${dir}/before.json`) ? p.json<Draft>(`${dir}/before.json`) : undefined;
+  // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
+  // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
+  const wordsFor = (x: Draft) => { p.write("script-try.json", scriptFile(p.state.id, kind, x)); return commands.words(d.exec, p, "script-try.json", x.scenes.map(s => s.id)); };
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
     const known = `${dir}/known-${round}.json`;
@@ -92,7 +102,7 @@ async function script(p: Piece, d: Deps) {
       ...scriptProblems(x, kind, names, L),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
     ];
-    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[]) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
+    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
       name: "flat-writer", schema: draftSchema, tries: 2,
       input: {
         job,
@@ -100,10 +110,10 @@ async function script(p: Piece, d: Deps) {
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
-    }), x => [...rules(x), ...extra(x)]);
+    }), async x => [...rules(x), ...(await extra(x))], later, straightAll);
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, () => []);
+      previous, [], `${dir}/draft-${round}`, async x => voiceWordProblems(await wordsFor(x)), x => x.includes(VOICE_WORD));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
