@@ -28,7 +28,7 @@ W.space = o => {
   const { lay } = o, rest = lay.hy + lay.hr * 0.93;
   const ring = o.empty && !o.clear ? [L(1.1, t => { if (K.ctx.dry) return; const r = lay.hr * 0.62, y = rest - r * 1.08; gate(lay.hx, y, r); const a = t * 0.5; K.circ(lay.hx + Math.cos(a) * r * 1.16, y + Math.sin(a) * r * 1.16, 12); K.fill(Q.off); }, { dim: 1 })] : [];   // with no subject, a round gate stands on the dock
   const far = S(4.2, (w, h) => { const R = rng(o.seed + 7); for (const [x, y, k] of [[-w * 0.85, -h * 0.55, 0.95], [w * 0.92, h * 0.05, 1.1], [-w * 0.75, h * 0.75, 0.85]]) { const c = o.topic === "fat-cells" ? P.fatCell(Math.floor(R() * 3)) : o.topic === "red-blood-cells" ? P.red(Math.floor(R() * 9)) : P.cell("space", [Q.slate2, Q.ink1, Q.mint, Q.slate], Math.floor(R() * 4)); P.stamp(c, x, y, k, R() * 6); } });   // 2 or 3 large, soft cells from the video's topic, cut by the edges: never a set to count
-  return { base: Q.ink0, rest, pal: PAL, layers: [...K.spaceBack(o), far, drifting(o, 22, 1.5, o.seed), dock(lay.hx, rest, Math.min(o.wide ? 1100 : 900, lay.hr * 2.7)), ...ring], door: { x: lay.hx, y: lay.hy, r: lay.hr * 0.5, rim: "cell", col: Q.mint }, tone: Q.ink1 };
+  return { base: Q.ink0, rest, pal: PAL, layers: [...K.spaceBack(o), ...(o.organ ? [] : [far]), drifting(o, 22, 1.5, o.seed), dock(lay.hx, rest, Math.min(o.wide ? 1100 : 900, lay.hr * 2.7)), ...ring], door: { x: lay.hx, y: lay.hy, r: lay.hr * 0.5, rim: "cell", col: Q.mint }, tone: Q.ink1 };
 };
 
 /* ---------- 20. the path: a dotted route between round gates. As a track, the route itself comes from the shot */

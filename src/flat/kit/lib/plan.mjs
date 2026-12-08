@@ -267,7 +267,7 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
   return { problems, plan: {
     id: script.id, seed, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
-    notes, hook: !!(slot && out[0].props[slot]), backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
+    notes, hook: !!(slot && out[0].props[slot]), backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), molecules: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "molecule"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
   } };
 }
 

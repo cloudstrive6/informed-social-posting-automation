@@ -163,7 +163,7 @@ const SIZE = { C: 1, O: 0.93, H: 0.62 };
 K.molecule = (type, x, y, r, ang = 0, o = {}) => K.unlocked(() => molecule(type, x, y, r, ang, o));   // atoms keep their own colours: gold is only for carbon
 const molecule = (type, x, y, r, ang, o) => {
   const M = K.MOLS[type], cs = Math.cos(ang), sn = Math.sin(ang), P = M.atoms.map(a => [x + (a[1] * cs - a[2] * sn) * r, y + (a[1] * sn + a[2] * cs) * r]);
-  G(o.a ?? 1, () => {
+  G((o.a ?? 1) * (K.molFade ?? 1), () => {   /* molFade: a shot that needs a scale note shows its molecules only while the note does */
     const s = sc();
     K.log({ k: "mol", type, set: o.set || null, r: r * s, a: K.alpha(), glow: ctx.shadowBlur || 0, atoms: M.atoms.map((a, i) => { const q = pt(...P[i]); return { el: a[0], x: q[0], y: q[1], r: SIZE[a[0]] * r * s }; }), bonds: M.bonds });
     for (const [i, j, n] of M.bonds) {
