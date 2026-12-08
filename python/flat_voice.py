@@ -163,10 +163,24 @@ def sound_marks(chunk, at, y):
     return bad, warn
 
 
+# Every word difference a check finds: the expected and heard words and their scene ids, never audio. Written to the job's
+# work folder as word_diffs.json, which the producer keeps in the piece's private record, so a stop names the exact words.
+WORD_DIFFS, WORD_FILE, CHUNK_SCENE = [], None, {}
+
+
+def note_differences(chunk, heard):
+    scenes = sorted({CHUNK_SCENE.get(n, "?") for n in chunk.get("chunks", [chunk.get("n")])})
+    WORD_DIFFS.append({"scenes": scenes, "differences": [{"expected": e, "heard": h} for e, h in text.differences(chunk["text"], heard)]})
+    if WORD_FILE:
+        WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
 def word_problems(chunk, heard):
     """The same strict check for every take, and for every chunk of the finished sound."""
     bad, match = text.compare(chunk["text"], heard)
     n = text.changes(chunk["text"], heard)
+    if n:
+        note_differences(chunk, heard)
     return bad + ([f"words differ in {n} places"] if n else []), match
 
 
@@ -532,6 +546,7 @@ def read_chunks(script, work):
 def voice_up(script, work, ears=None):
     """Everything from checked words to the finished narration. Returns (sound, word times, report)."""
     chunks, us = read_chunks(script, work)
+    CHUNK_SCENE.update({c["n"]: script["scenes"][c["scene"]]["id"] for c in chunks})
     refs, limit = load_config(script["kind"])
     limit = limit or script["kind"] == "smoke"
     say(f"{len(chunks)} chunks in {len(us)} takes, {sum(len(c['words']) for c in chunks)} words")
@@ -554,7 +569,10 @@ def voice_up(script, work, ears=None):
 def run(args):
     work, out, times = Path(args.work), Path(args.out or ""), Path(args.timing or "")
     work.mkdir(parents=True, exist_ok=True)
-    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json"):      # from an earlier run: never left behind
+    global WORD_FILE
+    WORD_DIFFS.clear()
+    WORD_FILE = None if args.text_only else work / "word_diffs.json"
+    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json", "word_diffs.json"):      # from an earlier run: never left behind
         (work / old).unlink(missing_ok=True)
     script = load_script(args.script)
     if args.text_only:
@@ -656,6 +674,10 @@ def main(argv=None):
     for a in ("--text-only", "--smoke", "--whisper"):
         ap.add_argument(a, action="store_true")
     args = ap.parse_args(argv)
+    global WORD_FILE
+    WORD_FILE = None                                                        # only a voice job (run) keeps a word record
+    WORD_DIFFS.clear()
+    CHUNK_SCENE.clear()
     end_on_signals()
     try:
         if (args.hear or args.text_only or args.whisper) and os.environ.get(gemini.KEY_NAME):

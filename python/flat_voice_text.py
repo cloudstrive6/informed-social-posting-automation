@@ -565,6 +565,20 @@ def changes(text, heard):
     return n
 
 
+def differences(text, heard):
+    """The places changes() counts, as (expected words, heard words). For the private word record only, never a log."""
+    a, b = [SAME.get(w, w) for w in norm(text)], fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))])
+    out = []
+    for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        short, split = sorted((a[i:j], b[k:m]), key=len)
+        risky = len(short) < len(split) and any(x in ("a", "un", "in", "im", "non", "dis", "not", "no", "under", "over") for x in split[:-1]) and "to" not in split
+        if "".join(a[i:j]) != "".join(b[k:m]) or risky:
+            out.append((" ".join(a[i:j]), " ".join(b[k:m])))
+    return out
+
+
 def compare(text, heard):
     """Compares the read text with what Whisper wrote. Returns (problem codes, letter match). Codes never hold words."""
     said = heard_text(heard)

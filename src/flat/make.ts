@@ -18,7 +18,7 @@ import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import {
-  bare, disclaimer, factProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, disclaimer, factProblems, LETTER_TERM, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -113,7 +113,7 @@ async function script(p: Piece, d: Deps) {
     }), async x => [...rules(x), ...(await extra(x))], later, straightAll);
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, async x => voiceWordProblems(await wordsFor(x)), x => x.includes(VOICE_WORD));
+      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
@@ -236,6 +236,12 @@ export const OWN_PARTS: Record<string, string[]> = { lungs: ["air-sacs"], liver:
 
 // ---------- pace, camera, foreshadowing and the re-hook (the course frameworks, 2026-12-07) ----------
 
+/**
+ * Cuts can only land on word starts, so a shot may run this much past its pace limit, in seconds (6 frames). The first
+ * real run (2026-12-09) skipped a Short over a shot of 2.010 s against 2.0 s.
+ */
+export const PACE_SLACK = 0.1;
+
 /** Slow push-ins and slow zooms are banned, whatever the catalogue calls them. */
 export const SLOW_MOVE = /slow[-_ ]?(push|zoom|dolly|creep)|(push|zoom|dolly)[-_ ]?(in|out)?[-_ ]?slow|ken[-_ ]?burns|creep[-_ ]?in/i;
 
@@ -271,7 +277,7 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
     const end = i === times.length - 1 ? Math.min(x.end, lastWord) : x.end;
     const brings = i > 0 && limitsOf(x.scene) !== "[]" && limitsOf(x.scene) !== limitsOf(times[i - 1].scene);
     const most = brings ? NEW_LIMITS_SECONDS.beforeMore + L[kind].change : L[kind].change;
-    if (end - x.start > most + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(1)} s, and something must change at least every ${L[kind].change} s`);
+    if (end - x.start > most + PACE_SLACK + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(2)} s, more than ${(most + PACE_SLACK).toFixed(2)} s: something must change at least every ${L[kind].change} s`);
   }
 
   // the final checks look closely at every change, so a plan can't need more pictures than one call can take

@@ -33,6 +33,19 @@ export function plainProblems(at: string, s: string): string[] {
 
 /** Curly quotes and apostrophes are only typography, so they become straight ones before any check. Dashes stay refused. */
 export const straight = (s: string) => s.replace(/[‘’‚‛′]/g, "'").replace(/[“”„‟″]/g, '"');
+/** Hashtags such as "#shorts" are never part of a topic's working text, so they're dropped before the checks. */
+export const noHashtags = (s: string) => s.replace(/\s*#[A-Za-z0-9_]+/g, "").trim();
+
+/**
+ * Single-letter terms ("L-cells", "B cells"): the voice may be able to say them, but takes are often heard wrong on them
+ * (the first real run's L-cells). Each one goes back to the writer, who can use plain words such as "gut cells".
+ */
+export const LETTER_TERM = "a single-letter term";
+export function letterTermProblems(d: { scenes: { id: string; text: string }[] }): string[] {
+  return d.scenes.flatMap(s => [...s.text.matchAll(/\b[A-Z]-[A-Za-z]+\b|\b[B-HJ-Z]\s+cells?\b/g)].map(m =>
+    `${s.id}: "${m[0]}" is ${LETTER_TERM}, which the voice is often heard wrong on. Use plain words instead, such as "gut cells". Any scene may change to keep within the limits.`));
+}
+
 /** The same for every text inside an agent's answer. */
 export function straightAll<T>(v: T): T {
   if (typeof v === "string") return straight(v) as T;

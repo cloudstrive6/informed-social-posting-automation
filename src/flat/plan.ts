@@ -14,7 +14,7 @@ import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./s
 import { flatQuota, LIMITS, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import type { State } from "./state.js";
 import type { Supported } from "./tools.js";
-import { straightAll, topicProblems } from "./words.js";
+import { noHashtags, straightAll, topicProblems } from "./words.js";
 
 /** A date and id that found no topic. Its slot stays empty. */
 export interface NoTopic { date: string; piece: string; reason: string }
@@ -116,7 +116,8 @@ async function topicRound(o: TopicInput, problemsToFix: string[]): Promise<{ top
     name: "flat-topic", schema: topicsSchema, tries: 2,
     input: { kind, format, pillars, names_the_voice_can_say: supported.names, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
   });
-  for (const t of straightAll(out.topics).slice(0, o.limits.topics)) {
+  const tidy = (t: Topic): Topic => ({ ...t, topic: noHashtags(t.topic), working_title: noHashtags(t.working_title), sentence: noHashtags(t.sentence), target_keyword: noHashtags(t.target_keyword) });
+  for (const t of straightAll(out.topics).map(tidy).slice(0, o.limits.topics)) {
     const problems = topicProblems(t, { format, catalogue: supported.catalogue, names: supported.names, covered: o.covered, pillars });
     if (problems.length) { reasons.push(`"${String(t.working_title).slice(0, 80)}": ${problems[0]}`); continue; }
     const r = await o.agent<TopicCheck>({

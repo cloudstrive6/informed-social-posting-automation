@@ -1476,7 +1476,11 @@ class Job(Quiet):
 
     def test_out_of_rounds(self):
         self.assertEqual(self.run_job(hears=["some other line here"] * 6), 3)
-        self.assertEqual((len(self.fake.sent), self.outputs()), (6, []))
+        self.assertEqual((len(self.fake.sent), self.outputs()), (6, ["word_diffs.json"]))      # only the private word record
+        record = json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(record), 6)
+        self.assertTrue(all(r["scenes"] and set(r) == {"scenes", "differences"} and r["differences"] for r in record), record)
+        self.assertTrue(any(d["heard"] for r in record for d in r["differences"]), record)
         self.assertIn("after 2 rounds", self.log.getvalue())
 
     def test_unusable_sound_fails_its_take(self):
@@ -1499,7 +1503,8 @@ class Job(Quiet):
         self.assertEqual(len(self.fake.sent), 3)                            # another good take was used, so nothing new was made
         self.assertEqual(self.run_job(chunks={0: [dropped] * 3}), 6)
         self.assertIn(f"put together {voice.REBUILDS} times", self.log.getvalue())
-        self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
+        self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x not in ("voice.json", "word_diffs.json")]), (3, []))
+        self.assertIn({"expected": "for", "heard": ""}, json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))[-1]["differences"])
 
     def test_finished_sound_faults(self):
         for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):
@@ -2059,6 +2064,26 @@ class Offline(Quiet):
                     # flat.yml's voice steps run the producer's "run voice", which starts flat_voice.py --script with this
                     # key and nothing else (VOICE_KEYS in src/flat/tools.ts, tested in scripts/flat-make-selftest.ts)
                     self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/flat/cli\.ts run voice$", flow.name)
+
+    def test_word_differences_are_recorded_privately(self):
+        """Second real run (2026-12-09): a stop for no good takes named no words. Each counted difference is now written to
+        the work folder's word_diffs.json (expected and heard words, scene ids), never to the log."""
+        said = text.speak("You take the pills with food every day.")
+        self.assertEqual(text.differences(said, "You take the pens with food every day."), [("pills", "pens")])
+        self.assertEqual(text.differences(said, said), [])
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        folder = Path(temp.name)
+        keep = (voice.WORD_FILE, list(voice.WORD_DIFFS), dict(voice.CHUNK_SCENE))
+        self.addCleanup(lambda: (setattr(voice, "WORD_FILE", keep[0]), voice.WORD_DIFFS.clear(), voice.WORD_DIFFS.extend(keep[1]),
+                                 voice.CHUNK_SCENE.clear(), voice.CHUNK_SCENE.update(keep[2])))
+        voice.WORD_DIFFS.clear()
+        voice.WORD_FILE, voice.CHUNK_SCENE[0] = folder / "word_diffs.json", "s4"
+        before = self.log.getvalue()
+        bad, _ = voice.word_problems({"n": 0, "text": said, "said": []}, "You take the pens with food every day.")
+        self.assertIn("words differ in 1 places", bad)
+        self.assertEqual(json.loads((folder / "word_diffs.json").read_text(encoding="utf-8")), [{"scenes": ["s4"], "differences": [{"expected": "pills", "heard": "pens"}]}])
+        self.assertEqual(self.log.getvalue(), before, "no words in the log")
 
     def test_the_narration_has_nothing_added(self):
         """N1. Fix A only: no room tone. The quiet before the speech stays almost silent."""
