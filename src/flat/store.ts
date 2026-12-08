@@ -1,0 +1,244 @@
+/**
+ * The private store: one folder in InforMed's private B2 bucket. It's the only place private files are kept between
+ * jobs, because GitHub's artifacts, caches, releases and logs are public.
+ *
+ * Nothing in it is ever changed. Every save has its own name, so two jobs can't overwrite each other's work:
+ * - blobs/<sha256>: a file, stored once under its own hash
+ * - pieces/<real|test>/<date>/<piece>/<time>-<run>.json: a saved piece. It's a list of files and their hashes, saved
+ *   after those files, so a save that was cut off doesn't count. The newest one is used.
+ * - claims/: one-time claims, saved before a voice is paid for
+ * - voice/: what each paid voice run cost, or that it stopped for good
+ * - ledger/<file hash>.json: one video's score, and lessons/, results/, reports/ and alerts/
+ * - kit/<sha256>/: the scoring kit. Its list of files must match the hash that flat.yml pins.
+ */
+import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { Upload } from "@aws-sdk/lib-storage";
+import { randomBytes } from "node:crypto";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import type { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { Mode } from "./settings.js";
+import type { Shots } from "./schema.js";
+import { fileSha, loadJson, Piece, sha256, stable, type State } from "./state.js";
+
+export interface Store {
+  /** undefined means it isn't there. Any other problem throws. */
+  get(key: string): Promise<Buffer | undefined>;
+  put(key: string, data: Buffer): Promise<void>;
+  list(prefix: string): Promise<string[]>;
+  download(key: string, file: string): Promise<boolean>;
+  upload(key: string, file: string): Promise<void>;
+}
+
+const SAFE_KEY = /^[a-z0-9][a-zA-Z0-9._-]*(\/[a-zA-Z0-9][a-zA-Z0-9._-]*)*\/?$/;
+export function assertKey(key: string) {
+  if (!SAFE_KEY.test(key) || key.includes("..")) throw new Error("unsafe storage key");
+}
+
+const missing = (e: unknown) => ["NoSuchKey", "NotFound"].includes((e as { name?: string }).name ?? "");
+
+/** The real store. `private/flat/` in the private bucket, apart from the archive and the posting tokens. */
+export function b2Store(env: NodeJS.ProcessEnv = process.env): Store {
+  const need = (k: string) => { if (!env[k]) throw new Error(`${k} is missing`); return env[k]!; };
+  const region = env.B2_REGION || "us-west-004", Bucket = env.B2_BUCKET || "informed-lab-media";
+  const s3 = new S3Client({
+    region, endpoint: env.B2_ENDPOINT || `https://s3.${region}.backblazeb2.com`, forcePathStyle: true,
+    credentials: { accessKeyId: need("B2_KEY_ID"), secretAccessKey: need("B2_APPLICATION_KEY") },
+  });
+  const full = (key: string) => { assertKey(key); return `private/flat/${key}`; };
+  return {
+    async get(key) {
+      try { return Buffer.from(await (await s3.send(new GetObjectCommand({ Bucket, Key: full(key) }))).Body!.transformToByteArray()); }
+      catch (e) { if (missing(e)) return undefined; throw e; }
+    },
+    async put(key, data) { await s3.send(new PutObjectCommand({ Bucket, Key: full(key), Body: data })); },
+    async list(prefix) {
+      const out: string[] = [], start = full(prefix);
+      for (let token: string | undefined; ;) {
+        const r = await s3.send(new ListObjectsV2Command({ Bucket, Prefix: start, ContinuationToken: token }));
+        out.push(...(r.Contents ?? []).map(c => c.Key!.slice("private/flat/".length)));
+        if (!r.IsTruncated) return out.sort();
+        token = r.NextContinuationToken;
+        if (!token) throw new Error("the private store's list was cut off");
+      }
+    },
+    async download(key, file) {
+      try {
+        const r = await s3.send(new GetObjectCommand({ Bucket, Key: full(key) }));
+        mkdirSync(dirname(file), { recursive: true });
+        await pipeline(r.Body as Readable, createWriteStream(file));
+        return true;
+      } catch (e) { if (missing(e)) return false; throw e; }
+    },
+    async upload(key, file) {
+      await new Upload({ client: s3, queueSize: 4, partSize: 16 * 1024 * 1024, params: { Bucket, Key: full(key), Body: createReadStream(file) } }).done();
+    },
+  };
+}
+
+// ---------- saved pieces ----------
+
+const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+const base = (mode: Mode, date: string, piece: string) => `pieces/${mode}/${date}/${piece}`;
+
+const files = (dir: string, at = dir): string[] => readdirSync(at, { withFileTypes: true }).flatMap(f =>
+  (f.isDirectory() ? files(dir, join(at, f.name)) : f.isFile() && !f.name.endsWith(".part") ? [relative(dir, join(at, f.name)).replaceAll("\\", "/")] : []));
+
+/** Not saved, because they can be made again: checker pictures, the voice's work folder and the kit's raw frames (very large). */
+const keep = (f: string) => !/^(look|voice)\/|\.work-[0-9a-f]+\//.test(f);
+
+/** Save a piece. The list is saved last, so a save only counts when every file in it is there. */
+export async function savePiece(store: Store, p: Piece, run: string, now = Date.now()): Promise<void> {
+  const s = p.state, list: Record<string, string> = {};
+  for (const f of files(p.dir).filter(keep)) {
+    if (!SAFE_FILE.test(f)) throw new Error("a piece has a file with an unsafe name");
+    const sha = fileSha(p.path(f));
+    if (!(await store.list(`blobs/${sha}`)).includes(`blobs/${sha}`)) await store.upload(`blobs/${sha}`, p.path(f));
+    list[f] = sha;
+  }
+  if (!/^[A-Za-z0-9-]{1,40}$/.test(run)) throw new Error("bad run name");
+  await store.put(`${base(s.mode, s.date, s.piece)}/${String(now).padStart(15, "0")}-${run}.json`, Buffer.from(stable({ files: list })));
+}
+
+/** Bring back the newest saved piece, checking every file's hash. False means it was never saved. */
+export async function restorePiece(store: Store, root: string, mode: Mode, date: string, piece: string): Promise<boolean> {
+  const old = Piece.folders(root, date, piece);
+  const newest = (await store.list(`${base(mode, date, piece)}/`)).at(-1);
+  if (!newest) return false;
+  const saved = JSON.parse((await store.get(newest))!.toString("utf8")) as { files: Record<string, string> };
+  const tmp = join(root, date, `${piece}.part`);
+  rmSync(tmp, { recursive: true, force: true });
+  for (const [f, sha] of Object.entries(saved.files)) {
+    if (!SAFE_FILE.test(f) || f.includes("..") || !/^[0-9a-f]{64}$/.test(sha)) throw new Error("a saved piece has an unsafe entry");
+    if (!(await store.download(`blobs/${sha}`, join(tmp, f))) || fileSha(join(tmp, f)) !== sha) throw new Error("a saved file is missing or damaged");
+  }
+  const state = loadJson<State>(join(tmp, "state.json"));
+  if (state.piece !== piece || state.date !== date) throw new Error("the saved piece is for another id or date");
+  const dir = Piece.folder(root, date, state.id);
+  for (const f of old) rmSync(f, { recursive: true, force: true });
+  renameSync(tmp, dir);
+  if (Piece.open(root, date, piece).state.mode !== mode) throw new Error("the saved piece is for another mode");
+  return true;
+}
+
+/** The newest state of every piece saved for these dates. */
+export const savedStates = async (store: Store, mode: Mode, dates: string[]): Promise<State[]> => (await savedPieces(store, mode, dates)).map(x => x.state);
+
+/** The shots of the newest finished real videos, oldest first and newest last (the kit compares a new video with the end of this list). They were saved with each piece. */
+export async function recentShots(store: Store, dates: string[], most = 5): Promise<Shots[]> {
+  const done = (await savedPieces(store, "real", dates)).filter(x => (x.state.status === "ready" || x.state.status === "queued") && x.files["shots.json"]);
+  const newest = done.sort((a, b) => `${b.state.date} ${b.state.piece}`.localeCompare(`${a.state.date} ${a.state.piece}`)).slice(0, most).reverse(), out: Shots[] = [];
+  for (const { files: list } of newest) {
+    const data = await store.get(`blobs/${list["shots.json"]}`);
+    if (!data || sha256(data) !== list["shots.json"]) throw new Error("a saved file is missing or damaged");
+    out.push(JSON.parse(data.toString("utf8")));
+  }
+  return out;
+}
+
+async function savedPieces(store: Store, mode: Mode, dates: string[]): Promise<{ state: State; files: Record<string, string> }[]> {
+  const out: { state: State; files: Record<string, string> }[] = [];
+  for (const date of dates) {
+    const newest = new Map((await store.list(`pieces/${mode}/${date}/`)).map(k => [k.split("/")[3], k]));
+    for (const key of newest.values()) {
+      const saved = JSON.parse((await store.get(key))!.toString("utf8")) as { files: Record<string, string> };
+      const data = await store.get(`blobs/${saved.files["state.json"]}`);
+      if (!data || sha256(data) !== saved.files["state.json"]) throw new Error("a saved state is missing or damaged");
+      out.push({ state: JSON.parse(data.toString("utf8")), files: saved.files });
+    }
+  }
+  return out;
+}
+
+// ---------- the private scoring kit ----------
+
+/** What each kit file is for. The kit's own list gives the paths, so none of them are in this repo. */
+export const KIT_ROLES = ["score_tool", "gates_tool", "rubric", "ethics", "channel", "picture_guide", "override_words"] as const;
+export type KitRole = (typeof KIT_ROLES)[number];
+export interface Kit { dir: string; hash: string; file: (role: KitRole) => string }
+
+/** Download the kit. Its list must match the pinned hash, and every file must match the list. */
+export async function fetchKit(store: Store, dir: string, pinned: string | undefined): Promise<void> {
+  if (!pinned || !/^[0-9a-f]{64}$/.test(pinned)) throw new Error("the scoring kit's pinned hash is missing");
+  const data = await store.get(`kit/${pinned}/manifest.json`);
+  if (!data || sha256(data) !== pinned) throw new Error("the scoring kit's list is missing or doesn't match the pinned hash");
+  const list = JSON.parse(data.toString("utf8")) as { files: Record<string, string> };
+  for (const [f, sha] of Object.entries(list.files)) {
+    if (!SAFE_FILE.test(f) || f.includes("..")) throw new Error("the scoring kit has an unsafe entry");
+    if (!(await store.download(`kit/${pinned}/files/${f}`, join(dir, f))) || fileSha(join(dir, f)) !== sha) throw new Error("a scoring kit file is missing or damaged");
+  }
+  mkdirSync(dir, { recursive: true });
+  await store.download(`kit/${pinned}/manifest.json`, join(dir, "manifest.json"));
+}
+
+/** Open the downloaded kit, checking every hash again. */
+export function openKit(dir: string, pinned: string | undefined): Kit {
+  const manifest = join(dir, "manifest.json");
+  if (!pinned || !existsSync(manifest) || fileSha(manifest) !== pinned) throw new Error("the scoring kit is missing or isn't the pinned one");
+  const { files: list, roles } = loadJson<{ files: Record<string, string>; roles: Record<KitRole, string> }>(manifest);
+  for (const [f, sha] of Object.entries(list)) if (fileSha(join(dir, f)) !== sha) throw new Error("a scoring kit file has changed");
+  for (const r of KIT_ROLES) if (!list[roles?.[r]]) throw new Error("the scoring kit is missing a part");
+  return { dir, hash: pinned, file: r => join(dir, roles[r]) };
+}
+
+// ---------- the voice's cost records ----------
+
+/**
+ * One record for each thing a paid voice run did, under voice/<mode>-<date>-<piece>/. "started" is saved before it's
+ * paid for, then "done" with its real cost, or "failed" or "stopped". Records are never changed or removed.
+ */
+export interface VoiceRecord { claim: string; result: "started" | "done" | "failed" | "stopped"; exit: number; cost_usd: number; cap_usd: number }
+export const voiceFolder = (s: Pick<State, "mode" | "date" | "piece">) => `voice/${s.mode}-${s.date}-${s.piece}/`;
+/** What a piece may have spent on its voice: each run at its full cap, or at what it reported if that's more. */
+export function voiceSpent(records: VoiceRecord[]): number {
+  const runs = new Map<string, VoiceRecord[]>();
+  for (const r of records) runs.set(r.claim, [...(runs.get(r.claim) ?? []), r]);
+  return [...runs.values()].reduce((n, list) => n + Math.max(...list.map(r => Math.max(r.cap_usd, r.cost_usd))), 0);
+}
+export const voiceRecords = (store: Store) => ({
+  read: (s: Pick<State, "mode" | "date" | "piece">) => readAll<VoiceRecord>(store, voiceFolder(s)),
+  add: async (s: Pick<State, "mode" | "date" | "piece">, r: VoiceRecord) => { await putOnce(store, `${voiceFolder(s)}${r.claim}-${r.result}.json`, r); },
+});
+
+// ---------- small private records ----------
+
+export async function putOnce(store: Store, key: string, value: unknown): Promise<boolean> {
+  if ((await store.list(key)).includes(key)) return false;
+  await store.put(key, Buffer.from(stable(value)));
+  return true;
+}
+/**
+ * A one-time claim, saved before anything is paid for. Each run saves its own claim first and then lists them all, so
+ * if two start together, neither goes on. A claim is never removed. If it can't be saved or read, this throws.
+ */
+export async function claimOnce(store: Store, name: string, run: string): Promise<boolean> {
+  const folder = `claims/${name}/`, mine = `${folder}${run}-${randomBytes(6).toString("hex")}.json`;
+  if ((await store.list(folder)).length) return false;
+  await store.put(mine, Buffer.from("{}"));
+  const all = await store.list(folder);
+  return all.length === 1 && all[0] === mine;
+}
+export async function readAll<T>(store: Store, prefix: string): Promise<T[]> {
+  const out: T[] = [];
+  for (const key of await store.list(prefix)) {
+    const data = await store.get(key);
+    if (!data) throw new Error("a private record is missing");
+    out.push(JSON.parse(data.toString("utf8")) as T);
+  }
+  return out;
+}
+
+/** A store in a local folder, for the tests. */
+export function folderStore(root: string): Store {
+  const at = (key: string) => { assertKey(key); return join(root, key); };
+  const copy = async (from: string, to: string) => { mkdirSync(dirname(to), { recursive: true }); await pipeline(createReadStream(from), createWriteStream(to)); };
+  const self: Store = {
+    async get(key) { const f = at(key); return existsSync(f) && statSync(f).isFile() ? Buffer.concat(await createReadStream(f).toArray()) : undefined; },
+    async put(key, data) { const f = at(key); mkdirSync(dirname(f), { recursive: true }); await new Promise<void>((ok, no) => createWriteStream(f).on("error", no).end(data, () => ok())); },
+    async list(prefix) { assertKey(prefix); return existsSync(root) ? files(root).filter(f => f.startsWith(prefix)).sort() : []; },
+    async download(key, file) { if (!existsSync(at(key))) return false; await copy(at(key), file); return true; },
+    async upload(key, file) { await copy(file, at(key)); },
+  };
+  return self;
+}

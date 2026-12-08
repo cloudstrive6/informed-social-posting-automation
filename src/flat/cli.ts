@@ -1,0 +1,225 @@
+/**
+ * Commands for .github/workflows/flat.yml. Each one runs in its own workflow step, with only the keys it needs:
+ *
+ *   plan-pull, plan-push, pull, save   the private store
+ *   plan, run claude                   the Claude login, and nothing else
+ *   run voice                          Modal, and the private store for the voice's cost guard (no agent runs here)
+ *   run local                          no keys
+ *   finish                             the private store, GitHub and Telegram (real runs only)
+ *   get                                the private store: copies a saved piece to FLAT_DIR so a person can look at it
+ *
+ * This job's log is public, so it only ever prints ids, step names and statuses. Values come from environment variables
+ * (PIECE_ID, CONTENT_DATE and others) and are checked before use.
+ */
+import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { config, DATA, ROOT } from "../lib/config.js";
+import { readJson } from "../lib/fsx.js";
+import { loadItems, type ContentItem } from "../lib/items.js";
+import { log } from "../lib/log.js";
+import { addDays, localDate } from "../lib/time.js";
+import type { Radar } from "../lib/schemas.js";
+import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
+import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
+import { countedAgent, makeAgent } from "./agent.js";
+import { checkSteps } from "./checks.js";
+import { freezeLessons, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
+import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
+import { finalizePiece, notConnected, type FinalizeDeps, type FlatItem } from "./release.js";
+import { findAlerts, sendAlerts } from "./report.js";
+import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
+import { LIMITS, type Mode, type VideoKind } from "./settings.js";
+import { beginRun, fileSha, loadJson, Piece, runSteps, saveJson, type State } from "./state.js";
+import { b2Store, claimOnce, fetchKit, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
+import { exec, supported, peakCheckReady } from "./tools.js";
+
+/** Every step, in order. */
+export const steps: FlatStep[] = [...makeSteps, ...checkSteps, ...scoreSteps];
+
+const env = process.env;
+
+/** The link to the posting check. See src/flat/release.ts for how to connect it. */
+export const posting = notConnected;
+
+/** Only "real" can ever be released. Anything else is a test. */
+export const modeOf = (v: string | undefined): Mode => (v === "real" ? "real" : "test");
+
+/** The private folder. It must be outside the repo, so nothing in it can be committed, cached or uploaded. */
+export function privateDir(v = env.FLAT_DIR): string {
+  if (!v || !isAbsolute(v)) throw new Error("FLAT_DIR must be a full path outside the repo");
+  const dir = resolve(v), inside = relative(ROOT, dir);
+  if (!inside || (!inside.startsWith("..") && !isAbsolute(inside))) throw new Error("FLAT_DIR must be a full path outside the repo");
+  return dir;
+}
+
+const pieces = () => join(privateDir(), "pieces");
+const run = () => `${env.GITHUB_RUN_ID ?? "0"}-${env.GITHUB_RUN_ATTEMPT ?? "1"}`;
+
+function pieceRef(): Ref {
+  assertPieceId(env.PIECE_ID); assertContentDate(env.CONTENT_DATE);
+  return { date: env.CONTENT_DATE, piece: env.PIECE_ID };
+}
+function openPiece(): Piece {
+  const { date, piece } = pieceRef(), p = Piece.open(pieces(), date, piece);
+  if (p.state.mode !== modeOf(env.FLAT_MODE)) throw new Error("this piece is for another kind of run");
+  return p;
+}
+
+function deps(p?: Piece): Deps {
+  const agent = makeAgent();
+  return {
+    // FLAT_DEADLINE is the job's stop time in seconds. If it's missing, no step can start.
+    now: () => Date.now(), deadline: Number(env.FLAT_DEADLINE ?? 0) * 1000, limits: LIMITS, exec, posting, supported: () => supported(),
+    agent: p ? countedAgent(agent, p, LIMITS.calls[p.state.kind]) : agent,
+    kit: () => openKit(join(privateDir(), "kit"), env.FLAT_KIT_SHA256),
+    ledger: () => loadJson<object[]>(join(privateDir(), "ledger.json")),
+    claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
+    peakCheckReady: () => peakCheckReady(),
+    voiceRecords: { read: s => voiceRecords(b2Store()).read(s), add: (s, r) => voiceRecords(b2Store()).add(s, r) },
+  };
+}
+
+/** Dates a piece could still be unfinished for, from two weeks ago to a few days ahead. */
+const dates = () => Array.from({ length: 19 }, (_, i) => addDays(localDate(config.audience.timezone), i - 14));
+
+const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/")).filter(n => dates().includes(n.date));
+
+interface PlanFile { states: State[]; none: NoTopic[]; made: Ref[]; failed: NoTopic[]; pieces: Ref[] }
+const planFile = () => join(privateDir(), "plan.json");
+
+const commands: Record<string, () => Promise<void>> = {
+  "plan-pull": async () => {
+    const store = b2Store();
+    saveJson(planFile(), { states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [] } satisfies PlanFile);
+  },
+
+  plan: async () => {
+    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.FLAT_MODE), now = Date.now(), items = loadItems();
+    const testKind: VideoKind | undefined = mode === "test" ? (env.TEST_KIND === "long" ? "long" : "short") : undefined;
+    // until the posting check is connected, real runs make nothing: it couldn't be released, and would waste Claude usage
+    const off = mode === "real" && !posting.connected;
+    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind });
+    if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
+    f.pieces = [...work.resume];
+    if (work.fresh.length) {
+      const d = deps(), kit = d.supported();
+      const radar = readJson<Radar>(join(DATA, "radar", "latest.json"), { summary: "", candidates: [] }).candidates.filter(c => c.safety === "ok");
+      const covered = coveredTopics(readJson<CoveredTopic[]>(coveredPath, []), items, f.states, now);
+      for (const x of work.fresh) {
+        const { topic, reasons } = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS });
+        if (!topic) { f.failed.push({ date: x.date, piece: x.piece, reason: reasons.join("; ").slice(0, 500) }); continue; }
+        covered.push(`${topic.topic} ${topic.working_title}`);
+        Piece.create(pieces(), { ...x, mode, topic });
+        f.made.push({ date: x.date, piece: x.piece }); f.pieces.push({ date: x.date, piece: x.piece });
+      }
+    }
+    saveJson(planFile(), f);
+    log.info(`${work.resume.length} to continue, ${f.made.length} new, ${f.failed.length} without a topic`);
+  },
+
+  "plan-push": async () => {
+    const store = b2Store(), f = loadJson<PlanFile>(planFile());
+    for (const r of f.made) await savePiece(store, Piece.open(pieces(), r.date, r.piece), run());
+    if (modeOf(env.FLAT_MODE) === "real") for (const n of f.failed) await putOnce(store, `none/${n.date}-${n.piece}.json`, n);
+    emitPieces(f.pieces);
+  },
+
+  pull: async () => {
+    const store = b2Store(), { date, piece } = pieceRef(), mode = modeOf(env.FLAT_MODE);
+    if (!(await restorePiece(store, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
+    const p = openPiece();
+    beginRun(p);
+    const lessons = await readAll<Parameters<typeof activeLessons>[0][number]>(store, "lessons/");
+    saveJson(join(privateDir(), "lessons.json"), activeLessons(lessons, await readAll(store, "results/")));
+    freezeLessons(p, privateDir());
+    // the kit always checks that no background becomes fixed across videos, so the history must be read: an empty list
+    // only means there are no finished videos yet. A problem reading it stops this run, and the next run tries again.
+    if (!p.has("recent-in.json")) p.write("recent-in.json", await recentShots(store, dates()));
+    saveJson(join(privateDir(), "ledger.json"), await readLedger(store));
+    await fetchKit(store, join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
+    await savePiece(store, p, run()); // so this run counts, even if its runner is lost
+  },
+
+  run: async () => {
+    const needs = process.argv[3];
+    if (needs !== "claude" && needs !== "voice" && needs !== "local") throw new Error("run needs claude, voice or local");
+    const p = openPiece();
+    await runSteps(p, steps, deps(p), needs);
+    log.info(`${p.state.piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""} (${p.state.calls} Claude calls so far)`);
+  },
+
+  save: async () => {
+    const store = b2Store(), p = openPiece();
+    await savePiece(store, p, run());
+    await saveRecords(store, p, Date.now());
+  },
+
+  get: async () => {
+    const { date, piece } = pieceRef();
+    if (!(await restorePiece(b2Store(), pieces(), modeOf(env.FLAT_MODE), date, piece))) throw new Error("this piece was never saved");
+  },
+
+  /** Real runs only: finalize every ready piece, one at a time, and then send the alerts. */
+  finish: async () => {
+    if (modeOf(env.FLAT_MODE) !== "real") throw new Error("this is a test run, so nothing may be released");
+    const store = b2Store(), d = deps(), problems: { piece: string; problem: string }[] = [], lessons: { piece: string; file: LessonFile }[] = [];
+    const queued: ContentItem[] = [], items = () => [...loadItems(), ...queued];
+    const { archiveItem } = await import("../publish/b2.js");
+    const { uploadToRelease } = await import("../publish/storage.js");
+    const { notify } = await import("../notify/telegram.js");
+    const f: FinalizeDeps = { items, assetSha, upload: uploadToRelease, archive: archiveItem };
+    for (const s of (await savedStates(store, "real", dates())).filter(x => x.status === "ready")) {
+      const name = `${s.date}-${s.piece}`;
+      try {
+        await restorePiece(store, pieces(), "real", s.date, s.piece);
+        const p = Piece.open(pieces(), s.date, s.piece);
+        const remember = { ...d.posting, queue: async (item: FlatItem, covered: object) => { const r = await d.posting.queue(item, covered); queued.push(item); return r; } };
+        const problem = await finalizePiece(p, { ...d, posting: remember }, f, env.FLAT_MODE);
+        if (problem) problems.push({ piece: name, problem });
+        if (p.has("lessons-out.json")) lessons.push({ piece: name, file: p.json("lessons-out.json") });
+        await savePiece(store, p, run());
+      } catch (e) { problems.push({ piece: name, problem: (e as Error).message.slice(0, 600) }); }
+      log.info(`${name}: ${problems.some(x => x.piece === name) ? "not finished" : "finished"}`);
+    }
+    const alerts = findAlerts({ states: await savedStates(store, "real", dates()), none: await noneFor(store), items: items(), finalize: problems, lessons, now: Date.now() });
+    log.info(`${await sendAlerts(store, alerts, notify, Date.now())} alerts sent`);
+  },
+};
+
+/** The job list for GitHub. Code made every id and date, and both are checked again here. */
+export function emitPieces(list: Ref[], out = env.GITHUB_OUTPUT) {
+  for (const r of list) { assertPieceId(r.piece); assertContentDate(r.date); if (r.piece[0] === "C") throw new Error("carousels aren't made here"); }
+  const line = `pieces=${JSON.stringify(list.map(({ date, piece }) => ({ date, piece })))}\n`;
+  if (out) appendFileSync(out, line); else log.info(line.trim());
+}
+
+/** SHA-256 of a file on the public release, downloaded again each time. undefined means it isn't there. */
+async function assetSha(tag: string, name: string): Promise<string | undefined> {
+  const { run: gh } = await import("../media/exec.js");
+  const repo = env.GITHUB_REPOSITORY;
+  if (!repo) throw new Error("GITHUB_REPOSITORY is missing");
+  let list: string;
+  try { list = await gh("gh", ["release", "view", tag, "--repo", repo, "--json", "assets", "--jq", ".assets[].name"], { quiet: true }); }
+  catch (e) { if (/release not found/i.test((e as Error).message)) return undefined; throw e; } // any other error stops finalize
+  if (!list.split("\n").map(x => x.trim()).includes(name)) return undefined;
+  const dir = join(privateDir(), "assets");
+  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+  await gh("gh", ["release", "download", tag, "--repo", repo, "--pattern", name, "--dir", dir], { quiet: true });
+  const sha = fileSha(join(dir, name));
+  rmSync(dir, { recursive: true, force: true });
+  if (!sha) throw new Error("the uploaded file couldn't be read back");
+  return sha;
+}
+
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const name = process.argv[2] ?? "";
+  const cmd = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  if (!cmd) { log.error("unknown command"); process.exit(1); }
+  cmd().catch(e => {
+    // an error can hold private text, so only its kind is printed. The details are in the piece's private folder.
+    log.error(`${name} failed (${(e as Error).name})`);
+    try { saveJson(join(privateDir(), `error-${name}.json`), { message: (e as Error).message, stack: (e as Error).stack }); } catch { /* nowhere private to save it */ }
+    process.exitCode = 1;
+  });
+}

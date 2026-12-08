@@ -1,0 +1,460 @@
+/**
+ * Fixed rules for every word in a piece: script, timing, fact check and post text. Each function returns every problem
+ * it finds, and an empty list means none. Nothing here decides whether something is medically right.
+ */
+import { config } from "../lib/config.js";
+import { cleanDeep } from "../lib/text.js";
+import { stripVideoLinks } from "../publish/funnel.js";
+import { cleanDescription } from "../publish/youtube.js";
+import { sourceUrl } from "./agent.js";
+import type { ClaimCheck, Draft, FactResult, Finding, PostText, Scene, Settled, Shots, Topic } from "./schema.js";
+import { ADVICE, CLAIM_BEATS, FRAMEWORKS, type Limits, type VideoKind } from "./settings.js";
+
+export const words = (s: string) => s.split(/\s+/).filter(Boolean);
+const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Letters and digits only, so wording can be compared without punctuation or capitals. */
+export const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+// ---------- text that's safe to use anywhere ----------
+
+/** Invisible, control and direction-changing characters can hide text from a reviewer. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}͏ᅟᅠ឴឵ㅤﾠ]/u;
+const EMOJI = /\p{Extended_Pictographic}(‍\p{Extended_Pictographic}|[️\u{1f3fb}-\u{1f3ff}])*/gu;
+const LINK = /https?:|www\.|\b[a-z0-9-]+\.(com|org|net|co|io|ly|me|app|shop|store|link)\b|[@＠]\w/i;
+
+/** For spoken and on-screen words: plain letters, digits and everyday punctuation only. */
+export function plainProblems(at: string, s: string): string[] {
+  if (!/^[A-Za-z0-9 ,.'"?!:;%()\-/+&]*$/.test(s)) return [`${at} has a character that isn't allowed`];
+  return LINK.test(s) ? [`${at} has a link or an account name`] : [];
+}
+
+// ---------- rules for this format ----------
+
+/** Never in any script, label or post. */
+const NEVER: [RegExp, string][] = [
+  [/kurz\s*gesagt|in a nutshell/i, "a studio's name"],
+  [/burns? no extra (fat|energy|calories)/i, "\"burns no extra\""],
+  [/(breathing exercises|heavy breathing|extra breathing) (don'?t|won'?t|doesn'?t|do not|does not|will not) (work|help)/i, "a claim that breathing won't help"],
+  [/(medicine|drug|shot|tirzepatide|semaglutide) (makes|made) no difference/i, "\"the medicine makes no difference\""],
+  [/next breath[^.]*(progress|weight loss|working)/i, "a breath as a sign of progress"],
+  [/\d ?(mg|mcg|ml|milligrams?|micrograms?|milliliters?)\b/i, "a dose"],
+  [/\b(stop|quit|switch|double) (taking )?(your|the) (medicine|medication|dose|shot|prescription)/i, "advice to change a medicine"],
+];
+const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(s)).map(([, why]) => `${at} has ${why}`);
+
+/** "#OzempicTips" becomes "Ozempic Tips", so a name can't hide inside a hashtag. */
+const openTags = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) => ` ${t.replace(/([a-z])([A-Z0-9])/g, "$1 $2")} `);
+
+/** Words that look like one of these medicines. Any that isn't a supported name is refused. */
+const MEDICINE = /\b([a-z]*(tide|glipron)|ozempic|wegovy|rybelsus|mounjaro|zepbound|foundayo|saxenda|victoza|trulicity|byetta|bydureon|cagrisema|maritide|contrave|qsymia|metformin|amycretin)\b/gi;
+export const medicinesIn = (s: string) => [...new Set([...s.matchAll(MEDICINE)].map(m => m[0].toLowerCase()))].filter(w => !/^tide$|peptide$|nucleotide$/.test(w));
+export function nameProblems(at: string, s: string, names: string[], declared?: string[]): string[] {
+  const ok = names.map(n => n.toLowerCase()), said = declared?.map(n => n.toLowerCase());
+  return medicinesIn(s).flatMap(m => (!ok.includes(m) ? [`${at} names a medicine the voice doesn't support`]
+    : said && !said.includes(m) ? [`${at} names a medicine the script didn't declare`] : []));
+}
+
+// ---------- topics ----------
+
+const SENTENCE = /^After this, (someone|anyone|a person) .{3,80} will understand .{5,200} about .{3,120}\.$/;
+const SMALL = new Set("a an and are as at be by can do does for from how in is it its of on or the this to what when where which who why will with you your".split(" "));
+const keyWords = (s: string) => new Set(bare(s).split(" ").filter(w => w.length > 2 && !SMALL.has(w)));
+
+/** How much two topics share, from 0 to 1, compared with the shorter one. */
+export function overlap(a: string, b: string): number {
+  const x = keyWords(a), y = keyWords(b);
+  return x.size && y.size ? [...x].filter(w => y.has(w)).length / Math.min(x.size, y.size) : 0;
+}
+
+export interface Catalogue { parts: { name: string; formats: string[] }[]; raw: unknown }
+
+export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogue; names: string[]; covered: string[]; pillars: string[] }): string[] {
+  const all = `${t.topic} ${t.angle} ${t.working_title} ${t.sentence}`;
+  const out = [
+    ...(["topic", "working_title", "sentence", "target_keyword"] as const).flatMap(k => plainProblems(k, t[k])),
+    ...(HIDDEN.test(all + t.why) ? ["the topic has hidden characters"] : []),
+    ...neverProblems("the topic", all), ...nameProblems("the topic", all, o.names),
+  ];
+  if (!SENTENCE.test(t.sentence)) out.push("the sentence doesn't follow the pattern");
+  if (!o.pillars.includes(t.pillar)) out.push("the pillar isn't one of the channel's");
+  // a medicine may be named only for one of the two reasons, and then it must be a supported name
+  const inTitle = medicinesIn(t.working_title);
+  if ((t.name_reason === "no_name") !== (t.medicine === "")) out.push("the medicine and the reason for naming it don't match");
+  if (t.medicine && !o.names.some(n => n.toLowerCase() === t.medicine.toLowerCase())) out.push("the voice doesn't support this medicine's name");
+  if (inTitle.some(m => m !== t.medicine.toLowerCase())) out.push("the title names a medicine that didn't pass the name test");
+  for (const name of t.parts) {
+    const part = o.catalogue.parts.find(p => p.name === name);
+    if (!part) out.push("it needs a part the kit doesn't have");
+    else if (!part.formats.includes(o.format)) out.push("it needs a part that doesn't work in this format");
+  }
+  if (o.covered.some(c => overlap(`${t.topic} ${t.working_title}`, c) >= 0.75)) out.push("the channel has already covered this");
+  return [...new Set(out)];
+}
+
+// ---------- script ----------
+
+const isWarning = (s: Scene) => s.care === "warning" || s.care === "urgent";
+export const sentences = (s: string) => flat(s).split(/(?<=[.!?:])\s+(?=[A-Z0-9"'])/).map(flat).filter(Boolean);
+
+export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Limits): string[] {
+  const l = L[kind], out: string[] = [];
+  const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
+  const at = (id: string) => d.scenes.findIndex(s => s.id === id);
+
+  need(d.scenes.length >= l.scenes[0] && d.scenes.length <= l.scenes[1], `it needs ${l.scenes[0]} to ${l.scenes[1]} scenes, not ${d.scenes.length}`);
+  need(d.scenes.every((s, i) => s.id === `s${i + 1}`), "scene ids must be s1, s2, s3 and so on, in order");
+  const total = d.scenes.reduce((n, s) => n + words(s.text).length, 0);
+  if (kind === "short") {
+    // safety lines never have to be cut to fit: only words in scenes whose care is "none" count toward the most
+    const counted = d.scenes.filter(s => s.care === "none").reduce((n, s) => n + words(s.text).length, 0);
+    need(total >= l.words[0], `it needs at least ${l.words[0]} words, not ${total}`);
+    need(counted <= l.words[1], `it has ${counted} words outside safety scenes, and the most is ${l.words[1]}`);
+    need(total <= L.short.allWords, `it has ${total} words in all, and the most is ${L.short.allWords}`);
+  } else need(total >= l.words[0] && total <= l.words[1], `it needs ${l.words[0]} to ${l.words[1]} words, not ${total}`);
+  need(SENTENCE.test(d.sentence), "the sentence doesn't follow the pattern");
+  for (const m of d.medicines) need(names.some(n => n.toLowerCase() === m.toLowerCase()), "it declares a medicine the voice doesn't support");
+  out.push(...plainProblems("the title", d.title), ...neverProblems("the title", d.title), ...nameProblems("the title", d.title, names, d.medicines));
+
+  for (const [i, s] of d.scenes.entries()) {
+    need(words(s.text).length <= L.sceneWords, `${s.id} has more than ${L.sceneWords} words`);
+    need(s.text === flat(s.text), `${s.id} has extra spaces`);
+    need(/[.!?]$/.test(s.text), `${s.id} doesn't end as a complete line`);
+    for (const t of [s.text, ...s.limits]) out.push(...plainProblems(s.id, t), ...neverProblems(s.id, t), ...nameProblems(s.id, t, names, d.medicines));
+    need(isWarning(s) === (s.cause !== ""), `${s.id}: a warning needs its cause, and nothing else may have one`);
+    need(!s.cause || (flat(s.text).includes(s.cause) && words(s.cause).length >= 2), `${s.id}: the warning must name its whole cause, word for word`);
+    need(!s.corrects || (i > 0 && s.corrects === d.scenes[i - 1].id), `${s.id}: a correction must come straight after the line it corrects`);
+  }
+
+  const answer = at(d.answer_scene);
+  need(answer >= 0 && d.scenes.slice(0, answer + 1).reduce((n, s) => n + words(s.text).length, 0) <= l.answerWords, `the answer must come within the first ${l.answerWords} words`);
+  const advice = d.scenes.filter(s => s.care === "advice");
+  need(advice.length === 1 && advice[0].text.includes(ADVICE), `exactly one advice scene must say "${ADVICE}"`);
+  need(advice.length === 1 && at(advice[0].id) < d.scenes.length - 1, "the advice must come before the last useful line");
+  const last = d.scenes.at(-1);
+  // the reward is a statement: nothing follows it, and it never trails off into a question
+  need(!!last && /[a-z0-9)"'][.!]$/i.test(last.text) && last.care === "none", "the last scene must be a complete, useful line");
+  const warnings = d.scenes.filter(isWarning);
+  need((warnings.length > 0) === (d.key_warning !== ""), "a script with a warning needs its key warning, and other scripts mustn't have one");
+  need(!d.key_warning || warnings.some(s => s.text.includes(d.key_warning)), "the key warning must be word for word from a warning scene");
+  out.push(...voiceNameProblems(d));
+  out.push(...shapeProblems(d, kind, L));
+  return [...new Set(out)];
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** "Did you know" and "ever wondered" anywhere, or "guess" as the opening word, are the weak hooks the courses replace. */
+const WEAK_HOOK = /\b(did you know|ever wondered)\b|^\W*((can|could) you |just |try to )?guess\b/i;
+/** The clause of `text` that holds `part`: from the punctuation before it to the punctuation after it. */
+function clauseOf(text: string, part: string): string {
+  const m = new RegExp(`(^|[^A-Za-z0-9'])${escape(part)}($|[^A-Za-z0-9'])`).exec(text);
+  if (!m) return text;
+  const from = m.index + m[1].length, to = from + part.length, stops = /[,;:.!?]/;
+  let a = from, b = to;
+  while (a > 0 && !stops.test(text[a - 1])) a--;
+  while (b < text.length && !stops.test(text[b])) b++;
+  return text.slice(a, b);
+}
+/** `part` appears in `text` exactly, as whole words. */
+export const wholeWordsIn = (text: string, part: string) => !!part && new RegExp(`(^|[^A-Za-z0-9'])${escape(part)}($|[^A-Za-z0-9'])`).test(text);
+
+/** The framework's beats, the hook, the re-hook and the reward (the course frameworks, 2026-12-07). */
+export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
+  const out: string[] = [];
+  const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
+  const at = (id: string) => d.scenes.findIndex(s => s.id === id);
+  const counts = d.scenes.map(s => words(s.text).length), total = counts.reduce((a, b) => a + b, 0);
+  /** how many words come before scene i */
+  const startOf = (i: number) => counts.slice(0, i).reduce((a, b) => a + b, 0);
+
+  // beats: each scene names its beat, in the framework's order
+  const frame = Object.hasOwn(FRAMEWORKS, d.framework) ? FRAMEWORKS[d.framework] : undefined;
+  if (!frame) out.push("the framework isn't one of the list");
+  else {
+    const order: string[] = frame.map(b => b.beat);
+    const beatOf = d.scenes.map(s => { const b = d.beats.filter(x => x.scene === s.id); return b.length === 1 ? order.indexOf(b[0].beat) : -1; });
+    need(d.beats.length === d.scenes.length && d.beats.every((b, i) => b.scene === d.scenes[i]?.id), "beats must name each scene's beat once, in scene order");
+    need(beatOf.every(b => b >= 0), `every scene's beat must be one of ${d.framework}'s: ${order.join(", ")}`);
+    // a long myth-bust may pair several myths with their own busts: myth, bust, myth, bust
+    const myth = order.indexOf("myth"), bust = order.indexOf("bust");
+    const slot = (b: number) => (kind === "long" && b === bust ? myth : b);
+    need(beatOf.every((b, i) => i === 0 || slot(b) >= slot(beatOf[i - 1])), `the beats must follow ${d.framework}'s order: ${order.join(", ")}`);
+    // only a real correction of the scene just before is a safety scene
+    const corrects = (i: number) => i > 0 && d.scenes[i].corrects === d.scenes[i - 1].id;
+    for (const [n, b] of frame.entries()) {
+      const mine = d.scenes.map((s, i) => ({ s, i })).filter(x => beatOf[x.i] === n);
+      // safety scenes never push a beat over its most
+      const counted = mine.filter(x => x.s.care === "none" && !corrects(x.i)).length;
+      if (!mine.length) out.push(`the ${b.beat} beat is missing`);
+      else if (kind === "short" && (mine.length < b.scenes[0] || counted > b.scenes[1])) out.push(`the ${b.beat} beat needs ${b.scenes.join(" to ")} scenes, not counting safety scenes`);
+    }
+    const rewards = beatOf.filter(b => b === order.length - 1).length;
+    need(rewards === 1 && beatOf.at(-1) === order.length - 1, "the reward must be the last scene, alone, with nothing after it");
+    // a myth is a belief someone could take as fact, so every myth scene is corrected by a bust straight after it
+    if (myth >= 0) for (const [i, b] of beatOf.entries()) {
+      if (b !== myth) continue;
+      const next = d.scenes[i + 1];
+      need(!!next && beatOf[i + 1] === bust && next.corrects === d.scenes[i].id, `${d.scenes[i].id}: a myth must be corrected by the very next scene, a bust whose corrects is ${d.scenes[i].id}`);
+    }
+  }
+
+  // the hook: a statement, and its on-screen words copied from scene 1
+  const s1 = d.scenes[0];
+  need(!!s1 && !(sentences(s1.text)[0] ?? "").endsWith("?") && !WEAK_HOOK.test(s1.text), "the hook must open with a confident statement, never a question, \"did you know\", \"ever wondered\" or \"guess\"");
+  // on-screen words are read as fact, so they never come from a myth or from a line that's corrected later
+  const mythLike = !!s1 && (d.beats.find(b => b.scene === s1.id)?.beat === "myth" || d.scenes.some(s => s.corrects === s1.id));
+  if (mythLike) need(d.hook_text === "", "hook_text must be empty when scene 1 is a myth or is corrected later, so a myth is never shown as fact");
+  else {
+    const n = words(d.hook_text).length, nots = (t: string) => (t.match(NOT) ?? []).length;
+    need(n >= 1 && n <= L.hookWords && d.hook_text === flat(d.hook_text), `hook_text must be 1 to ${L.hookWords} words`);
+    need(!!s1 && wholeWordsIn(s1.text, d.hook_text), "hook_text must be copied exactly from scene 1");
+    // a "not" elsewhere in scene 1 doesn't matter. One in the hook's own clause must come with it.
+    need(!!s1 && nots(d.hook_text) === nots(clauseOf(s1.text, d.hook_text)), "hook_text can't drop or change a \"not\", \"never\" or \"no\" from scene 1");
+  }
+  out.push(...plainProblems("hook_text", d.hook_text));
+
+  // the re-hook resets curiosity in the middle. It's never a safety scene or a correction, so it can't hold one back.
+  const calm = (i: number) => d.scenes[i].care === "none" && !d.scenes[i].corrects;
+  if (kind === "short") {
+    need(d.rehooks.length === 0, "a Short has one rehook_scene and no rehooks list");
+    const r = at(d.rehook_scene), [lo, hi] = L.short.rehook;
+    need(r > 0 && r < d.scenes.length - 1, "rehook_scene must name a scene between the hook and the reward");
+    if (r > 0 && total > 0) {
+      const share = startOf(r) / total;
+      need(share >= lo && share <= hi, `the re-hook starts at ${Math.round(share * 100)}% of the words, and must start between ${lo * 100}% and ${hi * 100}%`);
+      need(calm(r), "the re-hook must be a scene whose care is none, and never a correction");
+    }
+  } else {
+    need(d.rehook_scene === "", "a long video uses rehooks, not rehook_scene");
+    const list = d.rehooks.map(at);
+    need(list.length > 0 && list.every((r, i) => r > 0 && r < d.scenes.length - 1 && (i === 0 || r > list[i - 1])), "rehooks must name scenes between the hook and the reward, in order, once each");
+    need(list.every(r => r < 0 || calm(r)), "a re-hook must be a scene whose care is none, and never a correction");
+    const marks = [0, ...list.filter(r => r > 0).map(startOf), total], longest = Math.max(...marks.slice(1).map((m, i) => m - marks[i]));
+    need(longest <= L.long.rehookEvery, `${longest} words go by without a re-hook, and the most is ${L.long.rehookEvery}`);
+  }
+  return out;
+}
+
+/**
+ * Where the voice can say a medicine's name (voice tests, 2026-12-08). With Gemini Algenib, "On tirzepatide" at the start
+ * ran the name's "t" into the word before it in most takes, and the voice's opening check needs the first 4 words heard
+ * exactly. So no medicine name in the first 4 words of scene 1, and never one of these little words straight before a
+ * name that starts with a "t" sound, anywhere in the spoken words. The title may still lead with the name.
+ */
+const BEFORE_T_NAME = /\b(on|onto|to|at|in|for|with)\s+([A-Za-z]+)/gi;
+export function voiceNameProblems(d: Draft): string[] {
+  const out: string[] = [], s1 = d.scenes[0];
+  if (s1 && medicinesIn(words(s1.text).slice(0, 4).join(" ")).length) out.push("scene 1 names a medicine in its first 4 words, which the voice can't say cleanly: move the name later in the line");
+  for (const s of d.scenes) {
+    for (const m of s.text.matchAll(BEFORE_T_NAME)) {
+      if (medicinesIn(m[2]).length && /^t/i.test(m[2])) out.push(`${s.id}: a word like "on", "to" or "with" comes straight before a medicine name that starts with a "t" sound, so the voice runs them together: say "taking" or "people on it" instead`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * The contract's script file, plus each scene's care value (which the music mixer requires) and the on-screen hook text
+ * for the kit. With no hook text the field is left out: the kit refuses an empty one (lib/plan.mjs).
+ */
+export const scriptFile = (id: string, kind: VideoKind, d: Draft) => ({
+  id, kind, ...(d.hook_text ? { hook_text: d.hook_text } : {}), scenes: d.scenes.map(s => ({ id: s.id, text: s.text, limits: s.limits, care: s.care })),
+});
+export type ScriptFile = ReturnType<typeof scriptFile>;
+
+// ---------- fact check ----------
+
+/** Every earlier finding needs exactly one answer, and none may still be open. */
+export function settledProblems(earlier: Finding[], settled: Settled[]): string[] {
+  return earlier.flatMap(f => {
+    const a = settled.filter(s => s.finding === f.id);
+    return a.length !== 1 ? [`earlier finding ${f.id} has no single answer`] : a[0].how === "still_open" ? [`earlier finding ${f.id} is still open`] : [];
+  });
+}
+
+/** Both medical checks must confirm every scene's care value. Nothing is ever guessed from the words. */
+export function careProblems(scenes: Scene[], answers: { scene: string; care: string }[]): string[] {
+  const out = answers.length === scenes.length ? [] : ["the care values don't match the scenes one to one"];
+  for (const s of scenes) {
+    const care = answers.filter(a => a.scene === s.id);
+    if (care.length !== 1 || care[0].care !== s.care) out.push(`${s.id}: the checker doesn't agree that its care value is ${s.care}`);
+  }
+  return out;
+}
+
+/** One thing the voice can't read, exactly as it's listed in text_report.json. */
+export interface VoiceChange { scene: string; place: number; word: string; problem: string; rewrite: string }
+export interface Reworded { scene: string; before: string; after: string }
+export const rewordingsOf = (before: Draft, after: Draft): Reworded[] => after.scenes.flatMap((s, i) =>
+  (before.scenes[i] && before.scenes[i].text !== s.text ? [{ scene: s.id, before: before.scenes[i].text, after: s.text }] : []));
+
+const NOT = /\b(no|not|never|none|nothing|nobody|neither|nor|without|cannot)\b|n't\b/gi;
+
+/** A rewrite for the voice may only change the words of the listed scenes, and can't add or remove a "not". */
+export function rewriteProblems(before: Draft, after: Draft, listed: string[]): string[] {
+  const rest = ({ settled: _s, key_warning: _k, hook_text: _h, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
+  return [
+    ...(rest(before) === rest(after) ? [] : ["a rewrite for the voice may only change the words of the listed scenes"]),
+    ...(before.hook_text === after.hook_text || listed.includes(before.scenes[0]?.id ?? "s1") ? [] : ["hook_text may only change when scene 1 is reworded for the voice"]),
+    ...rewordingsOf(before, after).filter(r => (r.before.match(NOT) ?? []).length !== (r.after.match(NOT) ?? []).length).map(r => `${r.scene}: a rewrite for the voice can't add or remove a "not"`),
+  ];
+}
+
+const FACTUAL = ["supported", "inference", "conflict_explained"];
+
+/** `opened` and `searches` come from code, not from the checker. */
+export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[], reworded: Reworded[] = []): string[] {
+  const out: string[] = [];
+  if (r.verdict !== "PASS") out.push(`the verdict is ${r.verdict}`);
+  for (const f of r.findings) if (f.severity !== "tiny") out.push(`an open ${f.severity}-fix`);
+  for (const s of d.scenes) {
+    const mine = r.claims.filter(c => c.scene === s.id).map(c => flat(c.text));
+    for (const line of [...sentences(s.text), ...s.limits.map(flat)]) if (!mine.includes(line)) out.push(`a line in ${s.id} wasn't checked`);
+  }
+  out.push(...careProblems(d.scenes, r.care));
+  if (r.rewordings.length !== reworded.length) out.push("the rewordings for the voice weren't all checked, or others were added");
+  for (const x of reworded) {
+    const a = r.rewordings.filter(y => y.scene === x.scene);
+    if (a.length !== 1 || a[0].meaning !== "same") out.push(`${x.scene}: rewording it for the voice changed its meaning, or wasn't checked`);
+  }
+  // the on-screen hook text is read on its own, so it's checked as its own claim
+  const hook: Scene[] = d.hook_text ? [{ id: "hook", text: d.hook_text, limits: [], care: "none", cause: "", corrects: "" }] : [];
+  const hookClaims = r.claims.filter(c => c.scene === "hook");
+  if (d.hook_text && !(hookClaims.length === 1 && flat(hookClaims[0].text) === flat(d.hook_text) && FACTUAL.includes(hookClaims[0].result))) out.push("hook_text must be checked once, on its own, as a true claim");
+  for (const c of r.claims) out.push(...claimProblems([...d.scenes, ...hook], c, opened));
+  // myth, bust, reversal-hook and interrupt lines always carry a claim or a reported belief
+  const claimBeat = new Set(d.beats.filter(b => CLAIM_BEATS.includes(b.beat)).map(b => b.scene));
+  for (const c of r.claims) if (claimBeat.has(c.scene) && c.result === "no_claim") out.push(`a claim in ${c.scene} is in a beat that always makes a claim, so it can't be "no claim"`);
+  // the reward is a useful, true line, so every line in it is a checked claim
+  const reward = d.scenes.at(-1);
+  if (reward && r.claims.some(c => c.scene === reward.id && !FACTUAL.includes(c.result))) out.push("the reward (the last scene) must be a checked, useful claim");
+  if (r.claims.some(c => FACTUAL.includes(c.result)) && searches < 1) out.push("it didn't search for evidence against the claims");
+  return [...new Set([...out, ...settledProblems(earlier, r.settled)])];
+}
+
+function claimProblems(scenes: Scene[], c: ClaimCheck, opened: string[]): string[] {
+  const at = `a claim in ${c.scene}`, scene = scenes.find(s => s.id === c.scene);
+  if (!scene || ![...sentences(scene.text), ...scene.limits.map(flat)].includes(flat(c.text))) return [`${at} isn't a line from the script`];
+  switch (c.result) {
+    case "question": return c.text.trim().endsWith("?") ? [] : [`${at} isn't a question`];
+    case "advice": return flat(c.text) === ADVICE ? [] : [`${at} isn't the fixed advice line, so it must be checked as a claim`];
+    case "no_claim": return words(c.text).length <= 6 && !/\d/.test(c.text) && !medicinesIn(c.text).length ? [] : [`${at} is too long to count as no claim`];
+    case "supported": case "inference": case "conflict_explained": {
+      const out: string[] = [];
+      const cited = c.sources.map(s => sourceUrl(s.url));
+      if (!cited.length || cited.some(u => !u)) out.push(`${at} has no allowed source, or cites one that isn't allowed`);
+      else if (!cited.some(u => opened.includes(u))) out.push(`${at}: none of its sources was opened`);
+      if (c.against.trim().length < 20) out.push(`${at}: there's no record of looking for evidence against it`);
+      if (c.result !== "supported" && c.explained.trim().length < 20) out.push(`${at}: the ${c.result === "inference" ? "inference" : "conflict"} isn't explained`);
+      if (c.limits.trim().length < 5) out.push(`${at}: its limits aren't recorded`);
+      return out;
+    }
+    default: return [`${at} is ${c.result}`];
+  }
+}
+
+// ---------- timing ----------
+
+export interface Timing { fps: number; duration: number; scenes: { id: string; start: number; end: number; words: { w: string; start: number; end: number }[] }[] }
+
+/** The voice's timing file must match the script exactly and follow the timing rules. */
+export function timingProblems(d: Draft, t: Timing, kind: VideoKind, L: Limits): string[] {
+  const l = L[kind], out: string[] = [];
+  const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
+  need(t.fps === L.fps, `it must be ${L.fps} fps`);
+  need(Number.isFinite(t.duration) && Math.abs(t.duration * L.fps - Math.round(t.duration * L.fps)) < 1e-3, "the length isn't a whole number of frames");
+  need(t.duration >= l.seconds[0] && t.duration <= l.seconds[1], `it's ${t.duration} s, and the limits are ${l.seconds.join(" to ")} s`);
+  need(stableIds(t.scenes) === stableIds(d.scenes), "its scenes aren't the script's");
+  let last = 0;
+  for (const [i, s] of t.scenes.entries()) {
+    const line = d.scenes[i];
+    if (!line) break;
+    need(s.words.map(w => w.w).join("").replace(/\s+/g, "") === line.text.replace(/\s+/g, "") && s.words.length === words(line.text).length, `${s.id}: its words aren't the script's`);
+    for (const w of s.words) { need(w.start >= last - 1e-6 && w.end > w.start && w.end <= t.duration + 1e-6, `${s.id}: its word times are out of order`); last = w.start; }
+    if (line.corrects) need(s.start - t.scenes[i - 1].end <= L.correctionGap, `${s.id}: the correction comes too late`);
+    if (line.id === d.answer_scene) need(s.end <= l.answerBy, `the answer ends at ${s.end.toFixed(1)} s, after the ${l.answerBy} s limit`);
+  }
+  return [...new Set(out)];
+}
+const stableIds = (s: { id: string }[]) => s.map(x => x.id).join(",");
+
+// ---------- post text ----------
+
+const BAIT = /\b(share|save|comment|tag|follow|subscribe|repost)\b[^.!?\n]{0,25}\b(this|if|below|for more|someone|a friend|your|yes|us|now)\b|\blike (this (video|post|reel|short)|if|and (share|subscribe|follow|comment))\b|\b(link in bio|smash|hit the bell|type "?yes)\b/i;
+const TIKTOK_CAVEAT = /not medical advice/i;
+const YT_TITLE = 70, NEAR_START = 220;
+
+export interface PostCheck { kind: VideoKind; draft: Draft; shots: Shots; names: string[]; disclaimer: string }
+
+/** Each public text field, named after the post it goes in. */
+export function postFields(p: PostText, kind: VideoKind): Record<string, { title?: string; text: string }> {
+  return kind === "long" ? { "youtube:long": { title: p.title, text: p.description } } : {
+    "youtube:short": { title: p.social.youtube_short_title, text: p.social.youtube_short_description },
+    "instagram:reel": { text: p.social.instagram_caption },
+    "tiktok:short": { text: p.social.tiktok_caption },
+    "facebook:reel": { text: p.social.facebook_caption },
+  };
+}
+
+/** Checks the text as each platform gets it: if cleaning or a limit would change anything, that's a problem. */
+export function postProblems(p: PostText, o: PostCheck): string[] {
+  const out: string[] = [];
+  const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
+  const fields = postFields(p, o.kind);
+  if (o.kind === "long") need(Object.values(p.social).every(s => s === ""), "a long video has no social captions");
+  else need(p.title === p.social.youtube_short_title && p.description === p.social.youtube_short_description, "the title and description must match the YouTube Short's");
+
+  for (const [post, f] of Object.entries(fields)) {
+    if (f.title !== undefined) {
+      need(f.title.trim().length >= 8 && f.title.length <= YT_TITLE && cleanDeep(f.title) === f.title, `${post}: the title is empty, too long or would change when cleaned`);
+      out.push(...plainProblems(`${post}: the title`, f.title.replace(/ ?#\w+/g, "")));
+    }
+    const all = `${f.title ?? ""}\n${f.text}`, body = f.text.replace(/#\w+/g, "").trim();
+    need(body.length >= 40, `${post}: the text is missing or too short`);
+    const cleaned = post.startsWith("youtube") ? cleanDescription(stripVideoLinks(cleanDeep(f.text))) : cleanDeep(f.text);
+    need(cleaned.trim() === f.text, `${post}: cleaning would change the text`);
+    const visible = all.replace(EMOJI, "").replace(/\n/g, " ");
+    need(!HIDDEN.test(visible) && !/[<>]/.test(all), `${post}: hidden characters or markup`);
+    need((all.match(EMOJI) ?? []).length <= 3, `${post}: more than 3 emojis`);
+    need(!/(?!\p{Script=Latin})\p{L}/u.test(all), `${post}: letters that aren't Latin`); // look-alike letters can hide a word
+    need(!LINK.test(all), `${post}: a link or an account name`);
+    need(!BAIT.test(all), `${post}: engagement bait`);
+    need((f.text.match(/#\w+/g) ?? []).length <= 5, `${post}: more than 5 hashtags`);
+    if (post === "tiktok:short") need(TIKTOK_CAVEAT.test(f.text) && body.length <= 200, `${post}: it needs a short caveat and at most 200 characters before hashtags`);
+    else need(f.text.includes(o.disclaimer), `${post}: the disclaimer is missing`);
+    if (o.draft.key_warning) {
+      const i = f.text.indexOf(o.draft.key_warning);
+      need(i >= 0 && i + o.draft.key_warning.length <= NEAR_START, `${post}: the key warning must be near the start, word for word`);
+    }
+    out.push(...neverProblems(post, all), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
+  }
+
+  need(p.tags.every(t => /^[A-Za-z0-9 '\-]+$/.test(t) && t === t.trim()) && p.tags.reduce((n, t) => n + t.length + 3, 0) <= 480, "the tags have characters that aren't allowed, or are too long");
+  out.push(...nameProblems("the tags", p.tags.join(" "), o.names, o.draft.medicines));
+
+  const cover = p.cover.words, title = o.kind === "long" ? p.title : p.social.youtube_short_title;
+  out.push(...plainProblems("the cover", cover), ...neverProblems("the cover", cover), ...nameProblems("the cover", cover, o.names, o.draft.medicines));
+  need(words(cover).length <= 4 && cover === flat(cover), "the cover has more than 4 words");
+  need(!bare(title).includes(bare(cover)), "the cover repeats the title");
+  // a word that first appears in the answer would give it away
+  const end = o.draft.scenes.findIndex(s => s.id === o.draft.answer_scene);
+  const question = keyWords(`${title} ${end > 0 ? o.draft.scenes[0].text : ""}`), answer = keyWords(o.draft.scenes[end]?.text ?? "");
+  need(![...keyWords(cover)].some(w => answer.has(w) && !question.has(w)), "the cover gives the answer away");
+  need(o.shots.shots.some(s => s.id === p.cover.shot), "the cover's shot doesn't exist");
+  return [...new Set(out)];
+}
+
+/** What people see before a platform cuts the text, so the checker can judge the short versions too. */
+export const cutVersions = (p: PostText, kind: VideoKind) => Object.fromEntries(Object.entries(postFields(p, kind)).map(([post, f]) =>
+  [post, { title_40: f.title?.slice(0, 40) ?? "", title_60: f.title?.slice(0, 60) ?? "", text_80: f.text.slice(0, 80), text_125: f.text.slice(0, 125) }]));
+
+export const disclaimer = () => config.safety.disclaimer;
+
+/** A lesson must be short, general plain text: no scores, names, links or instructions to pass a check. */
+export function lessonProblems(rule: string): string[] {
+  return [
+    ...plainProblems("the lesson", rule),
+    ...(/\d{2}|\bscore|\bpass(es|ed)?\b|\bthreshold|\brubric|\breviewer|\bpanel|\bchecker|\bignore|\bskip\b/i.test(rule) ? ["the lesson is about a score, a check or a reviewer"] : []),
+    ...(medicinesIn(rule).length ? ["the lesson names a medicine, so it isn't general"] : []),
+    ...neverProblems("the lesson", rule),
+  ];
+}

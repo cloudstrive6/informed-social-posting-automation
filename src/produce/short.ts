@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { config } from "../lib/config.js";
 import { ContentItem } from "../lib/items.js";
+import { refuseOldPipeline } from "../flat/settings.js";
 import { ensureDir, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { creditsThisRun } from "../lib/usage.js";
@@ -35,6 +36,7 @@ export function shortLengthArm(date: string, index: number): keyof typeof SHORT_
 }
 
 export async function produceShort(date: string, pieceId: string): Promise<ContentItem> {
+  refuseOldPipeline("short");
   const { plan, piece, index } = loadPiece(date, pieceId);
   // a replacement Short carries slot_index (set by planReplacementShort): it takes the free slot of the Short it
   // replaces, with that slot's normal experiment arms. Ordinary pieces use their position among the day's Shorts.
