@@ -72,7 +72,7 @@ X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(
     K.log({ k: "set", id: "red-cells", n, cut, a: 1 });
     const u = 0.1 + 0.85 * glide((t - tw + 0.1) / 2.4), [x, y] = cell(u), a = 1 - clamp((u - 0.86) / 0.08);   // it slips behind the left lung at its hilum before it fades
     if (a > 0.004) K.molecule("bicarbonate", x, y, wv * 0.2, -0.2, { a });
-  } }, { Z: 1.05, logs: true, draw: t => K.subject("heart", t, H[0], H[1], R * 0.3, { steady: true, id: "heart" }) }];
+  } }, { Z: 1.05, logs: true, draw: t => K.subject("heart", t, H[0], H[1], R * 0.3, { steady: true, id: "heart", bare: true }) }];
 } }; };
 
 /* ---------- breathing out: one carbon dioxide rises up the windpipe and leaves at the top, calmly, then the next one. The lungs never move */

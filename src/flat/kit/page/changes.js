@@ -74,10 +74,10 @@ const shape = (kind, x, y, r, k = 1) => (kind === "arch" ? () => { const q = r *
 function rim(kind, x, y, r, col) {
   const c = K.ctx, ring = (k, w, color) => { c.lineWidth = r * w; c.strokeStyle = color; shape(kind, x, y, r, k)(); c.stroke(); }, dark = mix(col, "#0a0a22", 0.6), light = mix(col, "#ffffff", 0.5);
   if (kind === "arch") { ring(1.12, 0.34, dark); ring(1.1, 0.26, col); ring(1.02, 0.05, light); } else if (kind === "lens") { c.save(); c.translate(x, y); c.rotate(0.8); fill(P.rr(r * 1.08, -r * 0.13, r * 0.9, r * 0.26, r * 0.12), "#14293a"); c.restore(); ring(1.06, 0.19, "#14293a"); ring(1.06, 0.1, C.mint); }
-  else if (kind === "cell" || kind === "tissue") { ring(1.08, 0.13, "#14293a"); ring(1.08, 0.06, mix(C.mint, "#14293a", 0.35)); }   // a plain ring: no wall, cells or nuclei, so nothing reads as sitting inside a blood vessel
+  else if (kind === "cell" || kind === "tissue") { ring(1.13, 0.3, "#14293a"); ring(1.12, 0.21, mix(C.mint, "#14293a", 0.45)); ring(1.05, 0.03, mix(C.mint, "#14293a", 0.2)); }   // a plain ring: no wall, cells or nuclei, so nothing reads as sitting inside a blood vessel
   else if (kind === "vessel") { ring(1.2, 0.42, "#5c1a2e"); ring(1.18, 0.36, "#d8635a"); ring(1.3, 0.05, "#f4ab96"); ring(1.03, 0.07, "#f4ab96"); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; fill(oval(x + Math.cos(a) * r * 1.18, y + Math.sin(a) * r * 1.15, r * 0.045, r * 0.1, a), "#8f2f3c", 0.7); } }
   else if (kind === "drop") { ring(1.03, 0.09, "#1a7fae"); ring(1.02, 0.06, "#8fe0ee"); A(0.7, () => K.line([[x - r * 0.86, y - r * 0.2], [x - r * 0.76, y - r * 0.66, x - r * 0.24, y - r * 0.88]], r * 0.05, "#ffffff")); }
-  else { ring(1.08, 0.13, "#14293a"); ring(1.08, 0.06, mix(C.mint, "#14293a", 0.35)); }   /* a soft mint, so a ring sweeping past never flashes in one frame */
+  else { ring(1.13, 0.3, "#14293a"); ring(1.12, 0.21, mix(C.mint, "#14293a", 0.45)); ring(1.05, 0.03, mix(C.mint, "#14293a", 0.2)); }   /* a broad, soft band: a fast ring never crosses a patch in one frame */
 }
 /** draws outer, with inner seen through an opening at x, y with radius r */
 function opening(kind, x, y, r, col, outer, inner, moveOut, moveIn) {
