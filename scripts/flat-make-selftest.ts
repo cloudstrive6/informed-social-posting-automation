@@ -1274,7 +1274,7 @@ await test("anatomy: frames from the middle of every shot, late in long shots, a
 });
 await test("anatomy: its prompt names every rubric item the coordinator listed", () => {
   const text = readFileSync(join(REPO, "agents/flat-anatomy.md"), "utf8");
-  for (const must of ["hilum", "windpipe", "CH2", "O2", "O=C=O", "H-O-H", "fat cell", "nucleus", "scale", "spoken"]) assert.ok(text.includes(must), must);
+  for (const must of ["hilum", "windpipe", "CH2", "O2", "O=C=O", "H-O-H", "fat cell", "nucleus", "scale", "spoken", "not to scale", "decoration"]) assert.ok(text.includes(must), must);
   for (const line of schema.ANATOMY_LINES) assert.ok(text.includes(`\`${line}\``), line);
 });
 const real = (o: any, t: any) => o.clips.find((c: any) => c.faults.length === 0);
