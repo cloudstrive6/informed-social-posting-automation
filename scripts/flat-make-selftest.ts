@@ -1074,13 +1074,38 @@ await test("the voice's word report: only its exact layout is accepted", () => {
 });
 await blocks("words the voice can't read, before any fact check", w => {
   w.tool.words = textReport(() => [change]);
-}, /still can't read: "carries"/, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [3, undefined, undefined], "two rewrites at most, then it stops"));
+}, /still can't read: "carries"/, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [5, undefined, undefined], "three draft tries and two rewrites at most, then it stops"));
+// the first real run (2026-12-08): the writer used "MASH", which the voice can't say, and the narrow rewrite for the voice
+// couldn't fit the long form into the word limit without touching other scenes. The draft's own tries now hear it first.
+await allows("a MASH-style draft: the voice's word check runs inside the writer's own tries, with every scene free to change", w => {
+  const mash = { scene: "s2", place: 0, word: "MASH", problem: "abbreviation", rewrite: "Write it out in full, or use plain words." };
+  w.tool.words = textReport(n => (n === 0 ? [mash] : []));
+}, w => {
+  const writes = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any);
+  assert.equal(writes.length, 2, "one more draft try, and no narrow rewrite");
+  assert.equal(writes[1].job, "Write the script.", "a full draft, not the rewrite that may change only some scenes");
+  assert.deepEqual(writes[1].voice_changes, []);
+  assert.ok(writes[1].problems_to_fix.some((x: string) => /^s2: the voice can't say "MASH" \(abbreviation\)\..*Any scene may change/.test(x)), JSON.stringify(writes[1].problems_to_fix));
+});
+await test("a writer's curly quotes and apostrophes become straight before the checks; dashes stay refused", () => {
+  assert.equal(words.straight("Your body’s “fuel”"), "Your body's \"fuel\"");
+  assert.deepEqual(words.straightAll({ a: ["it’s"], b: { c: "‘x’" }, n: 3 }), { a: ["it's"], b: { c: "'x'" }, n: 3 });
+  assert.equal(words.straight("fat — burned"), "fat — burned");
+  assert.deepEqual(words.plainProblems("the title", "fat — burned"), ["the title has a character that isn't allowed (U+2014)"]);
+});
+await allows("a curly apostrophe from the writer is made straight, so it costs no extra try", w => {
+  w.answer["flat-writer"] = first((o: any) => { o.scenes[3].text = "You see, your body’s blood carries the carbon there."; });
+  w.tool.words = textReport(() => []);
+}, w => {
+  assert.equal(w.counts["flat-writer"], 1);
+});
 const reword = (o: any, t: any) => { if (t.input.voice_changes.length) o.scenes[3].text = "Your blood moves the carbon there."; };
 await allows("a rewording for the voice, with the exact list and a full new fact check", w => {
-  w.tool.words = textReport(n => (n === 0 ? [change] : []));
+  // the draft's own three tries keep the word (its last try is kept for the voice's rewrite), then the rewrite fixes it
+  w.tool.words = textReport(n => (n < 4 ? [change] : []));
   w.answer["flat-writer"] = reword;
 }, w => {
-  const t = w.tasks.filter(x => x.name === "flat-writer")[1].input as any;
+  const t = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any).find(x => x.voice_changes.length)!;
   assert.deepEqual([t.voice_changes, /same medical meaning/.test(t.job)], [[change], true]);
   const f = w.tasks.find(x => x.name === "flat-fact-check")!.input as any;
   assert.deepEqual(f.reworded_for_the_voice, [{ scene: "s4", before: "You see, your blood carries the carbon there.", after: "Your blood moves the carbon there." }]);
@@ -1997,7 +2022,24 @@ for (const [name, change] of Object.entries(badTopics)) await test(`topics: none
   w.answer["flat-topic"] = () => ({ topics: Array.from({ length: 4 }, () => clone(topic)) });
   w.answer["flat-topic-check"] = change;
   assert.equal((await pickTopic(w)).topic, undefined);
-  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [1, 4]);
+  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [2, 8], "four at most a call, and one more call with the reasons");
+});
+// the first real run (2026-12-08): every suggested title had a character the rules refuse, and the slot stayed empty
+await test("topics: curly quotes are made straight, and refused titles go back to one more call, which is used", async () => {
+  const w = world(), tasks: any[] = [];
+  w.answer["flat-topic"] = (o: any, t: any, n: number) => {
+    tasks.push(t.input);
+    const title = n === 0 ? "Where Does Stored Fat Go — Really?" : "Where Does Your Body’s Stored Fat Go?";
+    return { topics: Array.from({ length: 4 }, () => ({ ...clone(topic), working_title: title })) };
+  };
+  const r = await pickTopic(w);
+  assert.equal(r.topic?.working_title, "Where Does Your Body's Stored Fat Go?");
+  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [2, 1]);
+  assert.deepEqual(tasks[0].problems_to_fix, []);
+  assert.ok(tasks[1].problems_to_fix.some((x: string) => x.includes("Really?\": working_title has a character that isn't allowed (U+2014)")), JSON.stringify(tasks[1].problems_to_fix));
+  assert.equal(plan.TOPIC_ROUNDS, 2);
+  const prompt = readFileSync(join(REPO, "agents/flat-topic.md"), "utf8");
+  assert.ok(prompt.includes("problems_to_fix") && prompt.includes("straight quotes"), "the planner is told the exact rule and gets the problems back");
 });
 await test("topics: covered topics come from the list, the queue and pieces being made", () => {
   const list = plan.coveredTopics([{ date: "2026-11-20", kind: "short", topic: "A", angle: "", title: "T" }, { date: "2026-01-01", kind: "short", topic: "Old", angle: "" }], [item("S1", "2026-12-01", "", { plan: { topic: "B" }, package: {} })], [state("S1", "skipped")], NOW);

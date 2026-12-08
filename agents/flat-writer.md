@@ -65,7 +65,8 @@ The last scene is the `reward` beat, alone: one complete, useful, true line that
 - `key_warning`: if there's a warning, copy the shortest complete warning sentence word for word. Every post puts it near the start. Otherwise, use "".
 
 ## Words
-- Use short, everyday words that sound natural when spoken. Use only letters, numbers and simple punctuation, with no symbols, links, hashtags or stage directions.
+- Use short, everyday words that sound natural when spoken. Use only letters A to Z, digits, spaces and only these marks: , . ' " ? ! : ; % ( ) - / + &, with no other symbols, links, hashtags or stage directions. Use straight quotes and apostrophes, and never a dash longer than a hyphen.
+- Never use an abbreviation or acronym in the spoken words, such as MASH or BMI, unless the voice can say it. Say it in short plain words instead, such as "an inflamed fatty liver". The voice checks every word, and anything it can't say comes back in `problems_to_fix`. Then any scene may change, as long as every limit still holds.
 - Speak to the viewer as "you", like a friend explaining something. Avoid contrast turns built on "not ... but", and lines that hold back a reveal until after a colon.
 - Only say what the pictures in the catalogue can show truthfully.
 - Only name medicines in `names_the_voice_can_say`, and list each one in `medicines`.

@@ -24,8 +24,21 @@ const LINK = /https?:|www\.|\b[a-z0-9-]+\.(com|org|net|co|io|ly|me|app|shop|stor
 
 /** For spoken and on-screen words: plain letters, digits and everyday punctuation only. */
 export function plainProblems(at: string, s: string): string[] {
-  if (!/^[A-Za-z0-9 ,.'"?!:;%()\-/+&]*$/.test(s)) return [`${at} has a character that isn't allowed`];
+  if (!/^[A-Za-z0-9 ,.'"?!:;%()\-/+&]*$/.test(s)) {
+    const odd = [...new Set(s.replace(/[A-Za-z0-9 ,.'"?!:;%()\-/+&]/g, ""))].slice(0, 5).map(c => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`);
+    return [`${at} has a character that isn't allowed (${odd.join(", ")})`];
+  }
   return LINK.test(s) ? [`${at} has a link or an account name`] : [];
+}
+
+/** Curly quotes and apostrophes are only typography, so they become straight ones before any check. Dashes stay refused. */
+export const straight = (s: string) => s.replace(/[‘’‚‛′]/g, "'").replace(/[“”„‟″]/g, '"');
+/** The same for every text inside an agent's answer. */
+export function straightAll<T>(v: T): T {
+  if (typeof v === "string") return straight(v) as T;
+  if (Array.isArray(v)) return v.map(straightAll) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, straightAll(x)])) as T;
+  return v;
 }
 
 // ---------- rules for this format ----------

@@ -14,7 +14,7 @@ import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./s
 import { flatQuota, LIMITS, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import type { State } from "./state.js";
 import type { Supported } from "./tools.js";
-import { topicProblems } from "./words.js";
+import { straightAll, topicProblems } from "./words.js";
 
 /** A date and id that found no topic. Its slot stays empty. */
 export interface NoTopic { date: string; piece: string; reason: string }
@@ -92,24 +92,40 @@ export function coveredTopics(list: CoveredTopic[], items: ContentItem[], states
 
 export interface TopicInput { kind: VideoKind; agent: Agent; supported: Supported; radar: unknown[]; covered: string[]; limits: Limits }
 
-/** One call suggests up to four topics. They're tried in order, and the first that passes the rules and the check is used. */
+/** Calls for topics before a slot is left empty: the second gets the first one's problems to fix. */
+export const TOPIC_ROUNDS = 2;
+
+/**
+ * One call suggests up to four topics. They're tried in order, and the first that passes the rules and the check is used.
+ * If none does, one more call gets the reasons and suggests new topics. Curly quotes become straight ones first.
+ */
 export async function pickTopic(o: TopicInput): Promise<{ topic?: Topic; reasons: string[] }> {
+  const all: string[] = [];
+  for (let round = 0; round < TOPIC_ROUNDS; round++) {
+    const r = await topicRound(o, round ? [...new Set(all)].slice(0, 12) : []);
+    all.push(...r.reasons);
+    if (r.topic) return { topic: r.topic, reasons: all };
+  }
+  return { reasons: all };
+}
+
+async function topicRound(o: TopicInput, problemsToFix: string[]): Promise<{ topic?: Topic; reasons: string[] }> {
   const { kind, supported } = o, format = o.limits[kind].format, reasons: string[] = [];
   const pillars = (config.youtube?.playlists ?? []).map(x => x.pillar);
   const { out } = await o.agent<{ topics: Topic[] }>({
     name: "flat-topic", schema: topicsSchema, tries: 2,
-    input: { kind, format, pillars, names_the_voice_can_say: supported.names, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250) },
+    input: { kind, format, pillars, names_the_voice_can_say: supported.names, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
   });
-  for (const t of out.topics.slice(0, o.limits.topics)) {
+  for (const t of straightAll(out.topics).slice(0, o.limits.topics)) {
     const problems = topicProblems(t, { format, catalogue: supported.catalogue, names: supported.names, covered: o.covered, pillars });
-    if (problems.length) { reasons.push(problems[0]); continue; }
+    if (problems.length) { reasons.push(`"${String(t.working_title).slice(0, 80)}": ${problems[0]}`); continue; }
     const r = await o.agent<TopicCheck>({
       name: "flat-topic-check", schema: topicCheckSchema,
       input: { kind, topic: t, what_the_pictures_can_show: supported.catalogue.raw, already_covered: o.covered.slice(-120) },
     });
     const c = r.out, cited = c.sources.map(s => sourceUrl(s.url));
-    if (c.verdict !== "approve" || !c.sentence_ok || !c.name_ok || !c.new_for_channel || !c.can_be_shown || !c.safe) reasons.push("the topic check said no");
-    else if (!cited.length || cited.some(u => !u) || !cited.some(u => r.opened.includes(u))) reasons.push("the topic check didn't open an allowed source");
+    if (c.verdict !== "approve" || !c.sentence_ok || !c.name_ok || !c.new_for_channel || !c.can_be_shown || !c.safe) reasons.push(`"${String(t.working_title).slice(0, 80)}": the topic check said no${typeof c.why === "string" ? `: ${c.why.slice(0, 200)}` : ""}`);
+    else if (!cited.length || cited.some(u => !u) || !cited.some(u => r.opened.includes(u))) reasons.push(`"${String(t.working_title).slice(0, 80)}": the topic check didn't open an allowed source`);
     else return { topic: t, reasons };
   }
   return { reasons };

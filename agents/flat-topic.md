@@ -9,4 +9,5 @@ Suggest up to four different topics, best first, for one flat space video. Each 
 - **It can be proved** with trials, systematic reviews, official labels, or guidance from major health bodies. Avoid breaking news, thin evidence and anything on the "never cover" list.
 - **It matters** to this audience, in a way that people would want to pass on. Use the radar for ideas only. It summarises public posts, so it proves nothing.
 - Shorts cover one surprising question. Long videos need enough settled evidence for 8 to 15 minutes.
-- `pillar` must be one of the given keys. Use only letters, numbers and simple punctuation, with no links or account names.
+- `pillar` must be one of the given keys. In every text field use only letters A to Z, digits, spaces and only these marks: , . ' " ? ! : ; % ( ) - / + &, with no links or account names. Use straight quotes and apostrophes, and never a dash longer than a hyphen.
+- If `problems_to_fix` lists problems with your last topics, suggest new ones that avoid every one of them.
