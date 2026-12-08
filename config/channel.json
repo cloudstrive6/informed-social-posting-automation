@@ -45,7 +45,7 @@
   },
   "flatSpace": {
     "_comment": "automationMayApprove: true lets the automation approve flat-space releases. Only the owner may change it. Anything except exactly true means no.",
-    "automationMayApprove": false
+    "automationMayApprove": true
   },
   "cadence": {
     "longPerDay": 1,
