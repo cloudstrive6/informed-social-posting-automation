@@ -58,7 +58,7 @@ K.drawBlock = (b, t, out) => {
 K.sampleBlocks = (list, t) => { if (K.onText && !K.ctx.dry) for (const [b, out] of list) if (b.from !== undefined && t > b.from + 0.3 && out > 0.99 && (b.until === undefined || t < b.until)) K.onText(b); };
 
 /** a tag tied to an object: the tag and its thread fade as one. anchor: [x, y] on the object. All in the current space */
-K.tag = (id, f, x, y, anchor, a, o = {}) => { const pw = K.placeWords; K.placeWords = 1; try { return K.unlocked(() => tagNow(id, f, x, y, anchor, a * pw, o)); } finally { K.placeWords = pw; } };   // the tag and its thread fade as one   // a tag keeps the look card's own colours
+K.tag = (id, f, x, y, anchor, a, o = {}) => { const pw = K.placeWords; K.placeWords = 1; try { return K.unlocked(() => tagNow(id, f, x, y, anchor, a * pw * (K.molFade ?? 1), o)); }   /* a molecule's label leaves with it */ finally { K.placeWords = pw; } };   // the tag and its thread fade as one   // a tag keeps the look card's own colours
 const tagNow = (id, f, x, y, anchor, a, o) => {
   if (a <= 0.004) return; const fs = f.size, w = f.w + fs * 1.7, h = fs * (0.7 + 1.16 * f.rows.length), side = Math.abs(anchor[0] - x) > w / 2 + 10 ? Math.sign(anchor[0] - x) : 0, from = side ? [x + side * w / 2, y] : [x, y + Math.sign(anchor[1] - y) * h / 2];
   A(a, () => {
