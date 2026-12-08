@@ -61,9 +61,9 @@ const chipAt = (f, x, y, a) => K.chip(f, x, y, a);
 const lungsAt = V => { if (V.name === "organ-space") return { x: V.lay.hx, y: V.lay.hy, r: V.lay.hr }; const r = V.lay.hr * 0.97; return { x: V.lay.hx, y: V.rest - r * 0.86 * 0.98, r }; };
 /* ---------- blood carries the carbon to the lungs: a vessel with one gentle bend, red cells that never leave it, and one bicarbonate that travels on the word */
 X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Simplified route, not to scale", scaleNote: true, opts: () => ({ clear: true }), events: [ev(tw, "move", 0.7)], state: t => (t > tw + 0.2 ? 1 : 0) + (t > tw + 2.1 ? 1 : 0), build: V => {
-  const L = lungsAt(V), R = L.r, H = [L.x + R * 0.06, L.y + R * 0.74], F = [L.x, L.y + R * 0.2], hl = [L.x - R * 0.45, L.y + R * 0.06], hr = [L.x + R * 0.45, L.y + R * 0.06], wv = R * 0.11;
+  const L = lungsAt(V), R = L.r, H = [L.x + R * 0.1, L.y + R * 0.46], F = [L.x + R * 0.05, L.y + R * 0.3], hl = [L.x - R * 0.42, L.y + R * 0.06], hr = [L.x + R * 0.42, L.y + R * 0.06], wv = R * 0.11;   /* the heart sits between the lungs' lower lobes, in front; from its top two vessels run out sideways into each lung's hilum. Nothing runs straight down below the windpipe */
   /* the heart sits low between the lungs, in front; its trunk rises behind them and splits into each lung at its hilum, inner side, halfway up. Blood carries the carbon along it into the left lung */
-  const seg = (a, b, k = 12) => Array.from({ length: k + 1 }, (_, i) => [lerp(a[0], b[0], i / k), lerp(a[1], b[1], i / k)]), trunk = seg([H[0], H[1] - R * 0.12], F), left = seg(F, hl), right = seg(F, hr), path = [...trunk, ...left.slice(1)];
+  const seg = (a, b, k = 12) => Array.from({ length: k + 1 }, (_, i) => [lerp(a[0], b[0], i / k), lerp(a[1], b[1], i / k)]), trunk = seg([H[0], H[1] - R * 0.05], F, 4), left = seg(F, hl), right = seg(F, hr), path = [...trunk, ...left.slice(1)];
   const cell = u => { const f = clamp(u) * (path.length - 1), k = Math.min(path.length - 2, Math.floor(f)), e = f - k; return [lerp(path[k][0], path[k + 1][0], e), lerp(path[k][1], path[k + 1][1], e)]; }, vessel = pts => { K.line(pts, wv * 1.18, Q.coralD); K.line(pts, wv, Q.coral); };
   return [{ Z: 1.15, logs: true, draw: t => {   /* farther back than the lungs (Z 1.1): the trunk and its branches pass behind them */
     const c = K.ctx;
@@ -72,7 +72,7 @@ X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(
     K.log({ k: "set", id: "red-cells", n, cut, a: 1 });
     const u = 0.1 + 0.85 * glide((t - tw + 0.1) / 2.4), [x, y] = cell(u), a = 1 - clamp((u - 0.86) / 0.08);   // it slips behind the left lung at its hilum before it fades
     if (a > 0.004) K.molecule("bicarbonate", x, y, wv * 0.2, -0.2, { a });
-  } }, { Z: 1.05, logs: true, draw: t => K.subject("heart", t, H[0], H[1], R * 0.26, { steady: true, id: "heart" }) }];
+  } }, { Z: 1.05, logs: true, draw: t => K.subject("heart", t, H[0], H[1], R * 0.3, { steady: true, id: "heart" }) }];
 } }; };
 
 /* ---------- breathing out: one carbon dioxide rises up the windpipe and leaves at the top, calmly, then the next one. The lungs never move */
@@ -162,7 +162,7 @@ X["some-marked"] = s => { const p = s.props; return { texts: list(title(p.text))
     let cut = 0, seen = 0;
     for (let i = 0; i < n; i++) { const [x, y] = at(i, t), e = K.edgeCut(x, y, r * 3.2); if (e < 0) continue; seen++; cut += e;
       K.molecule("carbon-dioxide", x, y, r, 0.3 * Math.sin(t * 0.6 + i), { set: "stream" });
-      if (MARK.includes(i) && !K.ctx.dry) { K.circ(x, y, r * 3.3); K.ctx.lineWidth = 5; K.ctx.strokeStyle = Q.mint; K.ctx.stroke(); } }
+      if (MARK.includes(i) && !K.ctx.dry) K.A(K.molFade ?? 1, () => { K.circ(x, y, r * 3.3); K.ctx.lineWidth = 5; K.ctx.strokeStyle = Q.mint; K.ctx.stroke(); });   /* a ring leaves with its molecule: never a ring round nothing */ }
     for (const [ex, ey, ph] of [[0, hy - hr * 0.3, 0], [K.W, hy + hr * 0.4, 2]]) { const [x, y] = K.unpt(ex + 10 * Math.sin(t * 0.5 + ph), K.pt(0, ey + 30 * Math.sin(t * 0.4 + ph))[1]), e = K.edgeCut(x, y, r * 3.2); K.molecule("carbon-dioxide", x, y, r, 0.2 + 0.2 * Math.sin(t * 0.5 + ph), { set: "stream" }); if (e >= 0) { seen++; cut += e; } }   /* two sit on the frame's own edge wherever the camera is, so it always cuts some; measured */
     K.log({ k: "set", id: "co2-stream", n: seen, cut, a: 1 });
     const pick = (list, want, when, all) => { const o = list.map(i => [i, at(i, when)]).sort((a, b) => Math.hypot(a[1][0] - want[0], a[1][1] - want[1]) - Math.hypot(b[1][0] - want[0], b[1][1] - want[1])); return all ? o.map(([i]) => i) : o[0]; };
