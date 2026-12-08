@@ -5,9 +5,8 @@
  * Fixed code chooses the change. The planner never does. */
 (() => {
 const { P, C, TAU, clamp, lerp, sm, rng, A, circ } = K, { mix, range, lump, blob, curve, fill, form, oval, block } = P;
-const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar-pages", "path", "landmark", "space"]), OPEN = new Set(["path", "landmark", "space"]), PAPER = new Set(["desk", "lab", "calendar-pages"]);
+const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar-pages", "path", "landmark", "space"]);
 K.BODY = { has: n => !TOPIC.has(n) };
-const INSIDE = { gut: ["inside-gut"], stomach: ["inside-stomach"], brain: ["nerves"], pancreas: ["pancreas-cells"], liver: ["liver-tissue"], kidneys: ["kidney"], lungs: ["air-sacs"], heart: ["inside-vessel"], cell: ["cell-surface", "drifting-cells"] };
 K.CHANGES = {
   rise: { pass: 1, slide: true, up: true, says: "the camera tilts down the route: the next place rises into view below the old one, with a flat band between them" },
   out: { door: "out", carry: true, out: true, says: "the camera pulls back out of the next shot's own subject: the old place shrinks into it" },
@@ -33,22 +32,6 @@ K.CHANGES = {
   trunk: { pass: 1, calm: true, says: "a tree close to the lens passes by" },
   water: { pass: 1, up: true, says: "water rises past the lens" },
   whip: { pass: 1, quick: true, says: "a fast whip pan between the quick shots of the opening" },
-};
-/** Which changes fit this pair of visits. hold: the limits change, so the frame must be covered for a moment, and only passers can do that */
-K.fitting = (a, b, { hold, calm, medicine, watery }) => {
-  const A1 = a.name, B1 = b.name, ba = !TOPIC.has(A1), bb = !TOPIC.has(B1), blood = [A1, B1].includes("inside-vessel") || [a.hero, b.hero].includes("heart"), paper = PAPER.has(A1) || PAPER.has(B1);
-  if (hold) return { list: [...(blood ? ["red-cells", "bend"] : []), "cells", ...(ba || bb ? ["fold"] : []), ...(watery ? ["water"] : []), ...(paper ? ["page"] : []), ...(ba && bb ? ["nerve"] : [])].filter(n => !medicine || n === "page" || n === "cells"), strong: null };
-  if (medicine) return { list: ["cell-carries", "skin", ...(paper ? ["page", "glass-carries"] : ["glass-carries"])], strong: null };
-  if (calm) return { list: ["cell-carries", "tissue-opens", "skin", ...(OPEN.has(A1) || OPEN.has(B1) ? ["trunk"] : []), ...(paper ? ["page", "glass-carries"] : []), ...(watery ? ["drop-carries"] : [])], strong: null };
-  const out = [];
-  if (ba && a.scene.door && (A1 === "organ-space" ? (INSIDE[a.hero] || []).includes(B1) : bb && ["drifting-cells", "cell-surface", "inside-gut", "inside-vessel"].includes(A1))) out.push("into-part");
-  if (bb && b.scene.door && (B1 === "organ-space" ? (INSIDE[b.hero] || []).includes(A1) : false)) out.push("out-of-part");
-  if ((A1 === "desk" && a.hero === "study") || a.scene.door?.rim === "lens") out.push("through-lens");
-  if (a.scene.door?.rim === "arch") out.push("through-arch");
-  const strong = out.length ? out.slice() : null;          // going into this very organ, cell or lens is always the best story
-  out.push("cell-carries", "cells", "skin"); if (ba || bb) out.push("tissue-opens"); if (blood || (ba && bb)) out.push("along-vessel", "bend"); if (blood) out.push("red-cells"); if (ba && bb) out.push("fold"); if (A1 === "nerves" || B1 === "nerves" || a.hero === "brain" || b.hero === "brain") out.push("nerve"); if (paper) out.push("glass-carries", "page"); if (watery) out.push("water", "drop-carries"); if (OPEN.has(A1) || OPEN.has(B1)) out.push("trunk");
-  if (!ba !== !bb && !paper) out.push("bend", "fold"); if (!ba && !bb && !paper) out.push("along-vessel");
-  return { list: [...new Set(out)], strong };
 };
 
 /* ---------- things that sweep past. Each is painted once, along x. The middle (|x| < 0.86 h) is solid */
@@ -97,7 +80,7 @@ const steady = x => { x = clamp(x); const a = 0.32, v = 1 / (1 - a); return x < 
 const held = u => 0.47 * sm(u / 0.38) + 0.06 * clamp(u) + 0.47 * sm((u - 0.62) / 0.38);
 
 function pass(j, u, drawA, drawB, q) {
-  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = q.slide ? 0 : F * (j.quick ? 0.2 : j.hold ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = q.slide ? 240 : h + (j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
+  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = q.slide ? 0 : F * (j.quick && !j.full ? 0.2 : j.hold || j.full ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = q.slide ? 240 : h + (j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
   const span = (x0, x1) => { x0 = clamp(x0, 0, F); x1 = clamp(x1, 0, F); return [Math.min(x0, x1), Math.abs(x1 - x0)]; }, [a0, aw] = span(sA, j.dir > 0 ? F : 0), [b0, bw] = span(sB, j.dir > 0 ? 0 : F);
   const part = (s, w, draw, dx) => { if (w < 1) return; c.save(); c.beginPath(); if (up) c.rect(0, s, W, w); else c.rect(s, 0, w, H); if (!c.dry) c.clip(); draw(up ? { y: -dx } : { x: -dx }, w / F); c.restore(); };
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep

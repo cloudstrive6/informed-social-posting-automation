@@ -119,6 +119,7 @@ export function buildPlan(script, timing, shots) {
     if (!def.formats.includes(shots.format)) bad(`${m.where}: ${m.s.part} isn't allowed in ${shots.format}`);
     const secs = !wide && def.shortSeconds ? def.shortSeconds : def.seconds, fore = m.s.props?.foreshadow === true, lo = fore ? 0.6 : i === 0 && metas[1]?.s.props?.foreshadow === true ? Math.min(1, secs[0]) : secs[0], hi = fore ? 1.2 : secs[1];
     if (len < lo - 1e-6 || len > hi + 1e-6) bad(`${m.where}: ${m.s.part} lasts ${len.toFixed(1)} s (allowed ${lo} to ${hi}${fore ? " for a foreshadow shot" : ""})`);
+    if (i > 0 && !fore && (scenes[m.si].limits || []).length && limitKey(m.si) !== limitKey(metas[i - 1].si) && len < 1.8 - 1e-6) bad(`${m.where}: this shot brings new limits, so it needs at least 1.8 s: they come after the scene before has been said, and before this place shows`);
     if (fore) {                                            // quick shots of what's coming, inside the first scene, with no words
       const said = Object.keys(m.s.props).filter(k => ["text", "list", "object", "value", "chartValue", "highlight", "medicine"].includes(def.props[k]?.type)), matches = metas.filter(x => x.si > 0 && x.s.part === m.s.part && x.s.props?.world === m.s.props.world && (m.s.props.subject === undefined || x.s.props?.subject === m.s.props.subject)), later = matches.length > 0, sameLimits = matches.some(x => limitKey(x.si) === limitKey(0));
       if (!def.foreshadow) bad(`${m.where}: ${m.s.part} can't foreshadow. Only these can: ${Object.keys(CAT.parts).filter(k => CAT.parts[k].foreshadow).join(", ")}`);
@@ -134,7 +135,7 @@ export function buildPlan(script, timing, shots) {
     if (i && m.s.part === "chapter" && metas[i - 1].s.part === "chapter") bad(`${m.where}: two chapters in a row`);
     if (i > 2 && [1, 2, 3].every(q => metas[i - q].world === m.world)) bad(`${m.where}: four shots in a row in one world`);
     if (def.sceneNeeds && !def.sceneNeeds.some(w => tokens(scenes[m.si].text).includes(w))) bad(`${m.where}: the scene doesn't say what ${m.s.part} would show`);
-    if (m.s.part === "advice" && m.s.props?.subject === "lungs" && (m !== metas.at(-1) || !scenes.some(x => CAT.subjects.lungs.needs.some(w => tokens(x.text).includes(w))))) bad(`${m.where}: the lungs are only for the video's last shot, when the script talks about breathing`);
+    if (m.s.part === "advice" && m.s.props?.subject === "lungs" && (m !== metas.at(-1) || !scenes.some(x => ["breathe", "breathes", "breathed", "breathing", "breath", "exhale", "exhaled", "exhales"].some(w => tokens(x.text).includes(w))))) bad(`${m.where}: the lungs are only for the video's last shot, when the script talks about breathing out`);
   });
   /* pictures act out the words: a scene that says an action word needs a shot whose part or subject acts it out, and a part that acts something needs its own scene to say it */
   const acted = m => [...(CAT.parts[m.s.part].acts || []), ...((typeof m.s.props?.subject === "string" && CAT.subjects[m.s.props.subject]?.acts) || [])], sceneShots = i => { const own = metas.filter(m => m.si === i); return own.length ? own : metas.filter(m => m.si < i).slice(-1); };
@@ -208,7 +209,7 @@ export function buildPlan(script, timing, shots) {
       if (spec.type === "world") {
         if (!spec.values.includes(v) || !CAT.worlds.includes(v)) { bad(`${at}: not a world this part can use`); return null; }
         if (!inScene(si, CAT.worldGuide[v].needs)) bad(`${at}: '${v}' shows one part of the body, but this scene doesn't name it (${CAT.worldGuide[v].needs.slice(0, 4).join(", ")}...). Use a neutral world, such as drifting-cells, lab, desk, path or consult`);
-        const holds = CAT.worldGuide[v].holds, sub = parent.subject; if (def.props.subject?.type === "subject") { if (sub === undefined ? CAT.worldGuide[v].must : !holds?.includes(CAT.subjects[own(CAT.subjects, sub) ? sub : ""]?.group)) bad(`${at}: ${sub === undefined ? "this world needs a subject" : "this world can't hold that subject"}`); }
+        const holds = CAT.worldGuide[v].holds, sub = parent.subject; if (def.props.subject?.type === "subject" || (def.props.subject?.type === "enum" && own(CAT.subjects, sub))) {   /* an enum subject that is a real subject (the advice shot's lungs) must fit its world too */ if (sub === undefined ? CAT.worldGuide[v].must : !holds?.includes(CAT.subjects[own(CAT.subjects, sub) ? sub : ""]?.group)) bad(`${at}: ${sub === undefined ? "this world needs a subject" : "this world can't hold that subject"}`); }
         return v;
       }
       if (spec.type === "camera") { if (!spec.values.includes(v)) { bad(`${at}: '${String(v).slice(0, 20)}' isn't a move this part can use. Choose one of: ${spec.values.join(", ")}`); return null; } return v; }
@@ -265,7 +266,7 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
   return { problems, plan: {
     id: script.id, seed, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
-    notes, hook: !!(slot && out[0].props[slot]), backdrop: shots.backdrop, fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
+    notes, hook: !!(slot && out[0].props[slot]), backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
   } };
 }
 
@@ -309,10 +310,10 @@ export function readRecent(recent) {
   }
   return out;
 }
-/** recent never includes the video being made (the producer passes only earlier pieces), so nothing is left out by id */
+/** recent: earlier videos. An entry with this video's own id is left out, so a re-render never compares a video with itself */
 export function habitProblems(plan, recent) {
   const R = readRecent(recent); if (R.damaged) return ["recent: the list of earlier videos is damaged"];
-  const me = habit(plan), past = R.list, out = [], last = n => past.slice(-n);
+  const me = habit(plan), past = R.list.filter(r => r.id === undefined || r.id !== plan.id), out = [], last = n => past.slice(-n);
   if (last(2).length === 2 && last(2).every(r => r.first === me.first)) out.push(`recent: the last 2 videos also opened in '${me.first}'. Open in a different world`);
   if (last(2).length === 2 && last(2).every(r => r.main === me.main)) out.push(`recent: '${me.main}' was also the main world of the last 2 videos. Use it less`);
   if (last(2).length === 2 && last(2).every(r => r.backdrop === me.backdrop) && plan.fits.length > 1) out.push(`recent: the last 2 videos also used the '${me.backdrop}' backdrop. Use ${plan.fits.filter(k => k !== me.backdrop).join(" or ")}`);
