@@ -189,10 +189,11 @@ function camera(v, t) {
   return { x: hx - (hx + dx) / k, y: hy - (hy + dy) / k, z: 1 - 1 / k, r, go: go + far * (v.scene.tunnel ? 0.8 : 0.5) };
 }
 /* rack focus: a soft, out-of-focus shape close to the lens slides away, so the eye moves from it to the subject */
-function focusPull(v, t) {
+function focusPull(v, t, words = []) {
   const s = v.shots.find(q => q.move === "rack-focus" && t >= q.t0 - 1 && t < q.t1); if (!s || K.ctx.dry || v.scene.o?.organ || v.scene.o?.organNear) return;   /* no big shapes near the lens beside an organ */ const start = s === v.shots[0] && v.from ? v.from.t1 - 0.2 : s.t0, u = sm((t - start) / 1.1), come = clamp((t - start + 0.6) / 0.4); if (u >= 1 || come <= 0) return;   // it fades in just before, never in one frame
   const c = K.ctx, W = K.W, H = K.H, img = (v.bokeh ||= P.still(W * 0.5, H * 0.5, () => { const R = K.rng(v.i + 7); for (let i = 0; i < 9; i++) { const x = (R() - 0.5) * W * 0.9, y = (R() - 0.5) * H * 0.9, r = 120 + 220 * R(); K.circ(x, y, r * 0.8); K.fill(v.scene.tone, 0.5); } }, { blur: 3, res: 0.25, grain: 0 }));   /* flat, dim shapes close to the lens: no soft light falloff */
-  c.save(); c.globalAlpha *= (1 - u) * come; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
+  c.save(); if (words.length) { const m = c.getTransform(); c.setTransform(1, 0, 0, 1, 0, 0); c.beginPath(); c.rect(0, 0, c.canvas.width, c.canvas.height); for (const b of words) c.rect(b.x - 14, b.y - 14, b.w + 28, b.h + 28); c.clip("evenodd"); c.setTransform(m); }   /* the shapes pass round the place's own words, never over them */
+  c.globalAlpha *= (1 - u) * come; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
 }
 
 /* ---------- the main object in a place. It answers each event with a small lift. Medicine never moves at all */
@@ -226,7 +227,7 @@ function place(v, t, move = {}, share = 1) {
   K.ctx.save(); if (K.lens(cam, 1)) { const { hx, hy, hr } = v.lay; if (!v.shots.some(z => z.act.track)) K.log({ k: "focus", id: "focus", a: 1, ...K.box(hx - hr, hy - hr, 2 * hr, 2 * hr) }); } K.ctx.restore();
   for (const z of v.shots) if (z.act.state && z === s) K.log({ k: "state", id: "state", v: z.act.state(t) });
   K.placeTone = K.tone = v.scene.tone; K.world = K.lensNow = cam; const pw = K.placeWords; if (share >= 0.9999 && v.from && !v.from.loop) K.placeWords = Math.min(pw, pr(t, v.from.t1, 0.22));   /* words inside a new place arrive just after its change */
-  try { K.drawScene(v.scene, t, cam, v.extra); } finally { K.placeWords = pw; } focusPull(v, t); K.part = part; K.cur = cur;
+  const boxes = K.drawnBoxes; K.drawnBoxes = []; try { K.drawScene(v.scene, t, cam, v.extra); } finally { K.placeWords = pw; } focusPull(v, t, K.drawnBoxes); K.drawnBoxes = boxes; K.part = part; K.cur = cur;
 }
 /* only the very corners are a little darker, like a lens. The scene fills the rest of the frame, right to the bottom */
 function lensShade() {

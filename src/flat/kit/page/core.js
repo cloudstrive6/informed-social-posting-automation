@@ -136,7 +136,7 @@ const textNow = (str, x, y, size, color, o) => {
   if (K.still) PAINTS.push(str); else K.inked(str, K.alpha() * (color === null ? 0 : 1));
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   if (o.shadow) { ctx.shadowColor = "rgba(0,12,22,.7)"; ctx.shadowBlur = size * 0.22 * sc(); ctx.shadowOffsetY = size * 0.06 * sc(); }
-  ctx.drawImage(q.c, cx - q.c.width * k / 2, y - q.c.height * k / 2, q.c.width * k, q.c.height * k); ctx.restore(); if (K.onDrawn && !o.quiet) K.onDrawn(str, b); return tw;
+  ctx.drawImage(q.c, cx - q.c.width * k / 2, y - q.c.height * k / 2, q.c.width * k, q.c.height * k); ctx.restore(); if (!o.quiet) { K.drawnBoxes?.push(b); if (K.onDrawn) K.onDrawn(str, b); } return tw;
 };
 /* break text into at most `lines` balanced rows at the largest size that fits; ok is false when even the smallest size doesn't */
 K.fit = (str, maxW, lines, sizes, w = 700) => {
