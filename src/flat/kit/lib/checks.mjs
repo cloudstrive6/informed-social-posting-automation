@@ -34,7 +34,7 @@ export const CHECKS = {
   "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
-  "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "in-frame": "the subject is never cut off by the frame",
+  "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "wrong-place": "an organ never sits among cells of another tissue (such as fat cells), which would put it in the wrong place", "in-frame": "the subject is never cut off by the frame",
   "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, never the same way twice in a row; changes beside breathing, warnings or medicine stay gentle, the opening's quick shots whip, and a crowd of cells covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line, larger than any other picture after the hook", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
@@ -58,10 +58,10 @@ export class DrawChecks {
     const { visits, joins } = this.info, count = new Map();
     visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
-    const free = joins.filter(j => !j.hold && !j.quick), share = new Map(); for (const j of free) share.set(j.kind, (share.get(j.kind) || 0) + 1);
-    const GENTLE = ["cell-carries", "tissue-opens", "drop-carries", "glass-carries", "skin", "page"], fits = j => (j.hold ? ["cells"] : j.quick ? ["whip"] : j.calm || j.medicine ? GENTLE : ["carry", "out", "slide", "rise", "push"]);
-    joins.forEach((j, n) => { if (!fits(j).includes(j.kind)) this.bad("transitions", j.quick ? `a ${j.kind} change between the opening's quick shots: they whip` : j.calm || j.medicine ? `a ${j.kind} change beside breathing, a warning or a medicine: those changes stay gentle (${GENTLE.join(", ")})` : `a ${j.kind} change: every change is carried by one object (into the old subject, out of the new one, or panning or tilting along), or covers a change of limits with cells`, Math.round(j.t0 * 60));
-      if (n && !j.hold && !joins[n - 1].hold && !(j.quick && joins[n - 1].quick) && joins[n - 1].kind === j.kind) this.bad("transitions", `the same ${j.kind} change twice in a row: vary it`, Math.round(j.t0 * 60)); });
+    const free = joins.filter(j => !j.hold), share = new Map(); for (const j of free) share.set(j.kind, (share.get(j.kind) || 0) + 1);
+    const GENTLE = ["cell-carries", "tissue-opens", "glass-carries", "drop-carries"], RING = ["carry", "out", ...GENTLE, "into-part", "out-of-part", "through-lens", "through-arch"], fits = j => (j.hold ? ["cells"] : j.calm || j.medicine ? [...GENTLE, "cells"] : RING);
+    joins.forEach((j, n) => { if (!fits(j).includes(j.kind)) this.bad("transitions", j.calm || j.medicine ? `a ${j.kind} change beside breathing, a warning or a medicine: those changes stay gentle (${GENTLE.join(", ")})` : `a ${j.kind} change: every change is a ring or iris carried by one object (into the old subject, out of the new one, or a cell, ring of tissue or lens gliding in), never a panel or seam inside the frame; cells cover a change of limits`, Math.round(j.t0 * 60));
+      if (n && !j.hold && !joins[n - 1].hold && joins[n - 1].kind === j.kind) this.bad("transitions", `the same ${j.kind} change twice in a row: vary it`, Math.round(j.t0 * 60)); });
     if (free.length >= 5) for (const [k, c] of share) if (c > Math.ceil(0.4 * free.length)) this.bad("transitions", `the ${k} change is ${c} of ${free.length} changes: no kind may be more than about 40%`, 0);   // one transition grammar
   }
   frame(i, rec) {
@@ -211,9 +211,10 @@ export class DrawChecks {
       });
       const s = typeof r.sh === "number" && this.info.shots[r.sh]; if (s && r.part === undefined && t > s.full + 0.1 && t < s.hide && !text.some(x => (x.role === "foot" ? x.sh === r.sh : x.role === "limit") && x.a > 0.97 && squash(x.s).includes(squash("Not to scale")))) bad("trend", "'Not to scale' isn't showing");
     }
+    { const organs = new Set(plan.organs || []), o = objs.find(q => organs.has(q.kind) && q.a > DIM); if (o && !joining && worlds.some(w => w.topic === "fat-cells" && w.share > 0.04)) bad("wrong-place", `the ${o.kind} among fat cells, as if fat sat there`); }   // medical: a picture never puts an organ where it isn't
     /* breathing scenes and lungs: the camera only slides, and nothing changes size */
-    const hero = objs.find(o => o.id === "hero"), quiet = main && !joining && typeof main.sh === "number" && (plan.shots[main.sh].care === "breathing" || hero?.kind === "lungs");
-    if (quiet) { const q = [main.cam[2], hero ? hero.pose[2] : 0]; if (this.steady?.id === main.id) { if (q.some((v, k) => Math.abs(v - this.steady.q[k]) > 0.004)) bad("no-rhythm", "something changes size like a breath"); } else this.steady = { id: main.id, q }; } else if (!joining) this.steady = null;
+    const hero = objs.find(o => o.id === "hero"), lungs = objs.find(o => o.kind === "lungs" && o.a > DIM), quiet = main && !joining && typeof main.sh === "number" && (plan.shots[main.sh].care === "breathing" || !!lungs);   // lungs anywhere in the picture, as the hero or inside a part
+    if (quiet) { const q = [main.cam[2], (lungs || hero) ? (lungs || hero).pose[2] : 0]; if (this.steady?.id === main.id) { if (q.some((v, k) => Math.abs(v - this.steady.q[k]) > 0.004)) bad("no-rhythm", "something changes size like a breath"); } else this.steady = { id: main.id, q }; } else if (!joining) this.steady = null;
 
     /* the main subject: the largest thing a settled shot is about */
     const size = b => Math.max(Math.min(b.x + b.w, W) - Math.max(b.x, 0), Math.min(b.y + b.h, H) - Math.max(b.y, 0)) / Math.min(W, H), values = text.filter(r => r.role === "value" && r.a > 0.5), heroes = settled.filter(o => o.id === "hero"), items = settled.filter(o => o.id !== "hero");
