@@ -74,6 +74,10 @@ async function paidVoice(run: Exec, p: Piece) {
   const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path("script.json"), "--work", p.path("voice/take"), "--out", p.path("narration.wav"),
     "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 });
   writeWhole(p.path("logs/voice.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+  // the voice notes each take's word differences (expected and heard words, scene ids, no audio). They stay in the piece's
+  // private record, so a stop names the exact words.
+  const diffs = join(p.path("voice/take"), "word_diffs.json");
+  if (existsSync(diffs)) writeWhole(p.path("logs/voice-words.json"), readFileSync(diffs));
   if (r.code !== 0) throw new VoiceFailed(r.code);
 }
 

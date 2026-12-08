@@ -638,8 +638,22 @@ await test("edit: a good plan passes at the real limits, with nothing skipped, a
   assert.deepEqual(editLong(l), [], "a long video may hold a shot for 3 s");
 });
 await caught("edit", "a sentence without its own shot", shots0, editShort, s => drop(s, "s2"), /s2: the sentence starting at word 0 needs its own new shot/);
-await caught("edit", "a Short shot gap over 2.0 s", shots0, editShort, s => drop(s, "s1", 5), /shot a1 stays 3\.0 s, and something must change at least every 2 s/);
-await caught("edit", "a long shot over 3 s", longShots, editLong, s => { drop(s, "s1", 5); drop(s, "s1", 10); }, /shot a1 stays 3\.8 s, and something must change at least every 3 s/);
+await caught("edit", "a Short shot gap over 2.0 s", shots0, editShort, s => drop(s, "s1", 5), /shot a1 stays 2\.97 s, more than 2\.10 s: something must change at least every 2 s/);
+// the second real run (2026-12-09): shot i1 ran 2.010 s against 2.0 s, cut where the next sentence starts, and the message
+// rounded it to "2.0 s", so the planner couldn't see the problem. Cuts land on word starts, so PACE_SLACK allows 0.1 s.
+await test("pace: a shot a few milliseconds past 2 s passes, one well past fails, and the message shows the real numbers", () => {
+  assert.equal(make.PACE_SLACK, 0.1);
+  const longer = (by: number) => {
+    const d = draft(), t = timingFor(d), s = shots0(), i = s.shots.findIndex((x: any, k: number) => k > 0 && s.shots[k + 1]?.scene === x.scene);
+    const x = s.shots[i], next = s.shots[i + 1], start = t.scenes.find(c => c.id === x.scene)!.words[x.at].start;
+    const w = t.scenes.find(c => c.id === next.scene)!.words[next.at]; w.start = +(start + by).toFixed(3); w.end = w.start + 0.2;
+    return { id: x.id, problems: make.editProblems(s, d, t, catalogue, "short", LIMITS).problems };
+  };
+  const ok = longer(2.01), bad = longer(2.2);
+  assert.ok(!ok.problems.some(p => p.startsWith(`shot ${ok.id} stays`)), ok.problems.join(" | "));
+  assert.ok(bad.problems.includes(`shot ${bad.id} stays 2.20 s, more than 2.10 s: something must change at least every 2 s`), bad.problems.join(" | "));
+});
+await caught("edit", "a long shot over 3 s", longShots, editLong, s => { drop(s, "s1", 5); drop(s, "s1", 10); }, /shot a1 stays 3\.8\d s, more than 3\.10 s: something must change at least every 3 s/);
 await caught("edit", "two consecutive shots with the same camera move", shots0, editShort, s => { s.shots[1].props.camera = s.shots[0].props.camera; }, /shot a2 repeats the camera move of the shot before/);
 await caught("edit", "a slow-zoom camera", shots0, editShort, s => { s.shots[2].props.camera = "slow-zoom"; }, /slow push-ins and slow zooms aren't allowed/);
 await caught("edit", "a camera move that isn't in the catalogue", shots0, editShort, s => { s.shots[2].props.camera = "crash-zoom"; }, /must be one of the catalogue's camera moves/);
@@ -1086,6 +1100,37 @@ await allows("a MASH-style draft: the voice's word check runs inside the writer'
   assert.equal(writes[1].job, "Write the script.", "a full draft, not the rewrite that may change only some scenes");
   assert.deepEqual(writes[1].voice_changes, []);
   assert.ok(writes[1].problems_to_fix.some((x: string) => /^s2: the voice can't say "MASH" \(abbreviation\)\..*Any scene may change/.test(x)), JSON.stringify(writes[1].problems_to_fix));
+});
+// the second real run (2026-12-09): S1's takes were heard wrong on "L-cells", and its voice stopped for no good takes
+await allows("a single-letter term like L-cells goes back to the writer in its own tries", w => {
+  w.answer["flat-writer"] = first((o: any) => { o.scenes[3].text = "You see, your L-cells carry the carbon there."; });
+  w.tool.words = textReport(() => []);
+}, w => {
+  const writes = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any);
+  assert.equal(writes.length, 2);
+  assert.ok(writes[1].problems_to_fix.some((x: string) => x.startsWith('s4: "L-cells" is a single-letter term')), JSON.stringify(writes[1].problems_to_fix));
+});
+await allows("a single-letter term that stays after the writer's tries doesn't stop the piece", w => {
+  w.answer["flat-writer"] = (o: any) => { o.scenes[3].text = "You see, your B cells carry the carbon there."; };
+  w.tool.words = textReport(() => []);
+}, w => assert.equal(w.counts["flat-writer"], 3));
+await test("single-letter terms: L-cells and B cells are found; a, I and other capitals aren't", () => {
+  const found = (text: string) => words.letterTermProblems({ scenes: [{ id: "s1", text }] }).length;
+  assert.deepEqual([found("They're L-cells."), found("B cells and T-cells."), found("A cell. I think so. GLP-1 helps. Vitamin D too.")], [1, 2, 0]);
+});
+await test("topics: a hashtag such as #shorts is dropped from the topic's texts before the checks", async () => {
+  const w = world();
+  w.answer["flat-topic"] = () => ({ topics: [{ ...clone(topic), working_title: `${topic.working_title} #shorts`, topic: `${topic.topic} #GLP1` }] });
+  const r = await plan.pickTopic({ kind: "short", agent: w.deps.agent, supported: w.deps.supported(), radar: [], covered: [], limits });
+  assert.deepEqual([r.topic?.working_title, r.topic?.topic, w.counts["flat-topic"]], [topic.working_title, topic.topic, 1]);
+});
+await blocks("a voice stop keeps each failed take's word differences in the piece's private record", w => {
+  w.tool.voice = (_p: any, args: string[]) => {
+    writeFileSync(join(args[args.indexOf("--work") + 1], "word_diffs.json"), JSON.stringify([{ scenes: ["s4"], differences: [{ expected: "l", heard: "el" }] }]));
+    return 3;
+  };
+}, /no good takes/, (_w, p) => {
+  assert.deepEqual(p.json<any>("logs/voice-words.json"), [{ scenes: ["s4"], differences: [{ expected: "l", heard: "el" }] }]);
 });
 await test("a writer's curly quotes and apostrophes become straight before the checks; dashes stay refused", () => {
   assert.equal(words.straight("Your body’s “fuel”"), "Your body's \"fuel\"");
