@@ -4,7 +4,26 @@
   "published": "2026-11-29",
   "duration_sec": 67,
   "tries": {
-    "d3": 3
+    "d3": 3,
+    "d7": 1
   },
-  "milestones": {}
+  "milestones": {
+    "d3": {
+      "captured_at": "2026-12-08T00:43:26.768Z",
+      "window": [
+        "2026-11-29",
+        "2026-12-02"
+      ],
+      "curve_pct": [],
+      "relative_pct": [],
+      "hold_pct": {
+        "s5": null,
+        "s15": null,
+        "s30": null,
+        "s60": null
+      },
+      "biggest_drop": null,
+      "empty": true
+    }
+  }
 }
