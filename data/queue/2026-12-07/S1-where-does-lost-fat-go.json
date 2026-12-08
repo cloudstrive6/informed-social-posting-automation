@@ -82,8 +82,8 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-12-08T01:00:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "sending",
+      "attempts": 1
     }
   ],
   "release": {
