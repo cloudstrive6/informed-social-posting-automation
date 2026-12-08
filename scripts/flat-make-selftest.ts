@@ -562,15 +562,25 @@ await rules("shots", shots0, s => make.shotProblems(s, draft(), timingFor(draft(
   "no peak": s => { delete s.peak; }, "a peak on a word that doesn't exist": s => { s.peak.at = 50; }, "a peak between words": s => { s.peak.at = 1.5; }, "a peak in a scene that doesn't exist": s => { s.peak.scene = "s99"; },
   "a scene that doesn't exist": s => { s.shots[0].scene = "s99"; }, "a word that doesn't exist": s => { s.shots[1].at = 50; }, "out of order": s => { s.shots.reverse(); },
   "a repeated id": s => { s.shots[1].id = "a1"; }, "an unsafe id": s => { s.shots[1].id = "a;id"; },
+  "a shot that brings new limits for under 1.8 s": s => { const i = s.shots.indexOf(shotAt(s, "s2")); s.shots.splice(i + 1, 0, { ...s.shots[i], id: "z1", at: 3 }); },
+});
+await test("shots: new limits need 1.8 s, but a later shot with the same limits or a quick foreshadow shot doesn't (kit round 6)", () => {
+  const check = (s: any) => make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), s = shots0(), i = s.shots.indexOf(shotAt(s, "s2"));
+  assert.ok(draft().scenes[1].limits.length && !draft().scenes[0].limits.length, "the test script's s2 brings new limits");
+  assert.deepEqual(check(s), []);
+  const short = clone(s); short.shots.splice(i + 1, 0, { ...short.shots[i], id: "z1", at: 6 });
+  assert.match(check(short).join("\n"), /shot a\d+ brings new limits, so it needs at least 1.8 s on screen, not 1.68 s/);
+  short.shots[i].props.foreshadow = true; assert.deepEqual(check(short), [], "a foreshadow shot is left out, as the kit leaves it out");
+  assert.equal(s.shots[i + 1].scene, "s2", "s2's second shot is short, and it brings nothing new");
 });
 await test("shots: any catalogue name works as a setting, and the kit decides whether a shot can cover two scenes", () => {
   for (const look of ["soft-cells", "park", "planets"]) assert.deepEqual(make.shotProblems({ ...shots0(), look }, draft(), timingFor(draft()), cat, "9:16"), []);
   const { look: _l, ...none } = shots0();
   assert.deepEqual(make.shotProblems({ ...none, whatever_the_kit_calls_it: "park" } as any, draft(), timingFor(draft()), cat, "9:16"), []);
-  const s = shots0(); s.shots.splice(s.shots.indexOf(shotAt(s, "s2")), 1);
+  const s = shots0(); s.shots.splice(s.shots.indexOf(shotAt(s, "s3")), 1);
   assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), []);
   // since 2026-12-07 every sentence starts its own shot, so the edit check refuses it
-  assert.match(make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS).problems.join("\n"), /s2: the sentence starting at word 0 needs its own new shot/);
+  assert.match(make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS).problems.join("\n"), /s3: the sentence starting at word 0 needs its own new shot/);
   // only the names agreed with the kit (features, cameras, worlds and the camera, world and foreshadow fields) are used
   for (const f of ["make.ts", "tools.ts", "schema.ts"]) assert.ok(!/backdrop|soft-cells|fat-cells|park|planets/.test(readFileSync(join(REPO, "src/flat", f), "utf8")), `${f} uses one of the kit's own names`);
 });

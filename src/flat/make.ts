@@ -200,8 +200,17 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
   if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");
   else out.push(...peakPlaceProblems(s.peak, d, t));
   if (times.some((x, i) => !(x.end > x.start) || (i > 0 && !(x.start > times[i - 1].start)))) out.push("the shots aren't in time order, or one starts on a word that doesn't exist");
+  // the kit's rule (round 6, 2026-12-08): a shot that brings new limits lasts at least NEW_LIMITS_SECONDS, because they
+  // come in after the scene before has been said, and before this place shows. Quick foreshadow shots are left out.
+  const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
+  for (const [i, x] of times.entries()) {
+    if (i === 0 || s.shots[i].props?.foreshadow === true || limitsOf(x.scene) === "[]" || limitsOf(x.scene) === limitsOf(times[i - 1].scene)) continue;
+    if (x.end - x.start < NEW_LIMITS_SECONDS - 1e-6) out.push(`shot ${x.id} brings new limits, so it needs at least ${NEW_LIMITS_SECONDS} s on screen, not ${(x.end - x.start).toFixed(2)} s`);
+  }
   return [...new Set(out)];
 }
+/** The shortest shot that brings new limits, in seconds (the kit's plan refuses anything shorter, round 6). */
+export const NEW_LIMITS_SECONDS = 1.8;
 
 // ---------- pace, camera, foreshadowing and the re-hook (the course frameworks, 2026-12-07) ----------
 
