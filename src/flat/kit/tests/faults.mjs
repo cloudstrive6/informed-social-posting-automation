@@ -284,6 +284,8 @@ if (runs("note-early: changes that wait")) { const f = build("short", { lines: [
   await kinds("plain and calm scenes alternate, and no gentle change takes over", f); if (runs("transitions: plain")) { const p = plan(f).plan, info = p && (await dryRun(p, { workers: 2 })).info, free = info ? info.joins.filter(j => !j.hold) : []; result(free.length === 5 && free.every(j => j.calm), "transitions: that script really has five calm changes", JSON.stringify(free.map(j => [j.kind, j.calm]))); } }
 await draw("transitions", "the same change four times in a row", [A, "items", B, "notes", FILL[3]], wrap("setup", "const r = real(...a); r.joins.forEach(j => { if (!j.hold) j.kind = 'carry'; }); return r;"));
 await draw("in-frame", "a molecule cut by the frame's edge", [A], after('K.molecule("oxygen", 6, 1000, 30)'));
+await draw("molecule", "a fat chain with one hydrogen per carbon", [A, "reaction"], wrap("log", 'if (a[0].k === "chain") a[0] = { ...a[0], h: a[0].h.map(() => 1) }; return real(...a);'));
+await draw("molecule", "oxygen bonded onto the fat chain", [A, "oxygen-in"], wrap("fatChain", "real(...a); K.molecule(\"oxygen\", a[0] + a[2] * 5.6, a[1], a[2]);"));
 await draw("countable", "two molecules", [A], after('K.molecule("oxygen", 300, 1250, 17); K.molecule("oxygen", 700, 1250, 17)'));
 for (const part of ["oxygen-in", "some-marked"]) await draw("countable", `${part}: a stream seen from far back, where the edge cuts none`, [A, part], wrap("pt", "const q = real(...a); return [K.W / 2 + (q[0] - K.W / 2) * 0.3, K.H / 2 + (q[1] - K.H / 2) * 0.3];"));
 await draw("countable", "a whole set of cells", [A], after('K.log({ k: "set", id: "cells", n: 5, cut: 0, a: 1 })'));
