@@ -298,10 +298,20 @@ export function habit(plan) { const w = placeShares(plan).worlds; return { id: p
 /** the same, from an earlier video's shots.json (the producer keeps those) */
 const fromShots = r => { const w = {}; for (const s of r.shots) { const x = s?.props?.world; if (typeof x === "string") w[x] = (w[x] || 0) + 1; } const names = Object.keys(w); return names.length ? { id: r.id, first: r.shots[0]?.props?.world, main: Object.entries(w).sort((a, b) => b[1] - a[1])[0][0], worlds: names, backdrop: r.backdrop } : { bad: true }; };
 /** recent: earlier videos' habits, newest last. No background may become a fixed one from video to video */
+export function readRecent(recent) {
+  const out = { list: [], skipped: 0, damaged: !Array.isArray(recent) };
+  for (const r of Array.isArray(recent) ? recent : []) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) out.damaged = true;
+    else if (Array.isArray(r.shots)) { if (r.shots.some(s => !s || typeof s !== "object")) out.damaged = true; else { const h = fromShots(r); if (h.bad) out.skipped++; else out.list.push(h); } }   // an older shots.json with no worlds on its shots is skipped, not counted
+    else if (typeof r.first === "string" && typeof r.main === "string" && Array.isArray(r.worlds)) out.list.push(r);
+    else out.damaged = true;
+  }
+  return out;
+}
+/** recent never includes the video being made (the producer passes only earlier pieces), so nothing is left out by id */
 export function habitProblems(plan, recent) {
-  if (Array.isArray(recent)) recent = recent.map(r => (Array.isArray(r?.shots) ? fromShots(r) : r));
-  if (!Array.isArray(recent) || recent.some(r => typeof r?.first !== "string" || typeof r.main !== "string" || !Array.isArray(r.worlds))) return ["recent: the list of earlier videos is damaged"];
-  const me = habit(plan), past = recent.filter(r => r.id !== plan.id), out = [], last = n => past.slice(-n);
+  const R = readRecent(recent); if (R.damaged) return ["recent: the list of earlier videos is damaged"];
+  const me = habit(plan), past = R.list, out = [], last = n => past.slice(-n);
   if (last(2).length === 2 && last(2).every(r => r.first === me.first)) out.push(`recent: the last 2 videos also opened in '${me.first}'. Open in a different world`);
   if (last(2).length === 2 && last(2).every(r => r.main === me.main)) out.push(`recent: '${me.main}' was also the main world of the last 2 videos. Use it less`);
   if (last(2).length === 2 && last(2).every(r => r.backdrop === me.backdrop) && plan.fits.length > 1) out.push(`recent: the last 2 videos also used the '${me.backdrop}' backdrop. Use ${plan.fits.filter(k => k !== me.backdrop).join(" or ")}`);

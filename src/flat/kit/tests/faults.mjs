@@ -7,7 +7,7 @@ import { dryRun } from "../lib/dry.mjs";
 import { FILM_LIMITS } from "../lib/film.mjs";
 import { BAR, careZones, checkHits, makeHits, peakPlace } from "../lib/music.mjs";
 import { PIXEL_CHECKS } from "../lib/pixels.mjs";
-import { CAT, buildPlan, habit, habitProblems, sameWay } from "../lib/plan.mjs";
+import { CAT, buildPlan, habit, habitProblems, readRecent, sameWay } from "../lib/plan.mjs";
 import { chartValue, losesCondition, numberWords, toDigits } from "../lib/text.mjs";
 import { fileFaults } from "./faults-files.mjs";
 import { FILL, GALLERIES, LINES, build, lineFor } from "./gallery.mjs";
@@ -22,6 +22,9 @@ const L = (text, part, props, more = {}) => ({ text, shots: [["", part, props]],
 /* ---------- clean videos pass, including the catalogue's own example */
 const example = () => ({ script: clone(CAT.example.script), timing: fakeTiming(CAT.example.script, 0.82), shots: clone(CAT.example.shots) });
 if (!only || only === "clean") for (const [n, make] of Object.entries({ ...GALLERIES, "catalogue's example": example })) { const p = plan(make()); let bad = p.problems; if (p.plan) bad = (await dryRun(p.plan, { workers: 4 })).problems.map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(1)} s`); result(!bad.length, `clean: ${n} passes`, bad.slice(0, 5).join("; ")); }
+
+/* ---------- a video with no hook opens with 'open' and no title (a myth-bust Short), and renders */
+if (runs("open")) { const f = example(); delete f.script.hook_text; f.shots.shots[0] = { ...f.shots.shots[0], part: "open", props: { world: "consult", subject: "clipboard", camera: "fast-push" } }; const p = plan(f); let bad = p.problems; if (p.plan) { try { bad = (await dryRun(p.plan, { workers: 4 })).problems.map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(1)} s`); } catch (e) { bad = [`it crashed: ${e.message}`]; } } else if (!bad.length) bad = ["no plan"]; result(!bad.length, "open: a video with no hook title opens with 'open' and renders", bad.slice(0, 5).join("; ")); }
 
 /* ---------- the catalogue explains everything the planner needs, and each example passes the validator */
 function catalogueProblems(cat) {
@@ -118,7 +121,8 @@ if (runs("habit")) {
   const p = plan(example()).plan, me = habit(p), other = { id: "other", first: "kitchen", main: "kitchen", worlds: ["kitchen", "desk"] }, says = (list, re) => habitProblems(p, list).some(x => re.test(x));
   result(!habitProblems(p, []).length && !habitProblems(p, [other, other, other]).length && !habitProblems(p, [{ ...other, first: me.first }]).length, "habit: a different video passes");
   result(says([{ ...other, first: me.first }, { ...other, id: "o2", first: me.first }], /also opened in/), "habit: the third video in a row that opens in one place"); result(says([{ ...other, main: me.main }, { ...other, id: "o2", main: me.main }], /main world/), "habit: the third video in a row with one main place");
-  result(says([{ ...me, id: "o1" }], /exactly the same worlds/), "habit: the same places as the last video"); result(says([{ id: 1 }], /damaged/) && says("x", /damaged/), "habit: a damaged list");
+  result(says([{ ...me, id: "o1" }], /exactly the same worlds/), "habit: the same places as the last video"); result(says([{ id: 1 }], /damaged/) && says("x", /damaged/) && says([{ shots: [null] }], /damaged/), "habit: a damaged list");
+  const old = { format: "9:16", shots: [{ props: {} }, { props: { camera: "truck" } }] }; result(!habitProblems(p, [old, old, other]).length && readRecent([old, other, old]).skipped === 2 && readRecent([old]).list.length === 0, "habit: an older shots.json with no worlds is skipped and counted, not damaged");
 }
 
 /* conditions and instructions. These use only grammar and word order, never medical meaning */
@@ -265,9 +269,11 @@ await draw("text-shots", "a faint word of the next shot on top of this shot's wo
 await draw("wipe-label", "a label that stays up through a scene change", [A, "items"], wrap("tag", "const pw = K.placeWords; K.placeWords = 1; try { return real(...a); } finally { K.placeWords = pw; }"));
 await draw("one-note", "a second note box", [A, "items"], after('K.log({ k: "limits", id: "limitA", a: 1, x: 100, y: 1250, w: 400, h: 60 }); K.log({ k: "limits", id: "limitB", a: 1, x: 100, y: 1150, w: 400, h: 60 })'));
 await draw("headline", "a headline moved to the left", [A, "items"], wrap("drawBlock", "if (a[0].k === 'title') a[0] = { ...a[0], x: a[0].x - 200 }; return real(...a);"));
+await draw("transitions", "a sweeping change beside a warning", [A, "warning"], wrap("setup", "const r = real(...a); r.joins.forEach(j => { if (!j.hold) j.kind = 'slide'; }); return r;"));
 await draw("transitions", "the same change four times in a row", [A, "items", B, "notes", FILL[3]], wrap("setup", "const r = real(...a); r.joins.forEach(j => { if (!j.hold) j.kind = 'carry'; }); return r;"));
 await draw("in-frame", "a molecule cut by the frame's edge", [A], after('K.molecule("oxygen", 6, 1000, 30)'));
 await draw("countable", "two molecules", [A], after('K.molecule("oxygen", 300, 1250, 17); K.molecule("oxygen", 700, 1250, 17)'));
+for (const part of ["oxygen-in", "some-marked"]) await draw("countable", `${part}: a stream seen from far back, where the edge cuts none`, [A, part], wrap("pt", "const q = real(...a); return [K.W / 2 + (q[0] - K.W / 2) * 0.3, K.H / 2 + (q[1] - K.H / 2) * 0.3];"));
 await draw("countable", "a whole set of cells", [A], after('K.log({ k: "set", id: "cells", n: 5, cut: 0, a: 1 })'));
 await draw("joined", "a label's thread that misses its object", [A, "signal"], wrap("log", 'if (a[0].k === "pointer") a[0].to = [a[0].to[0] + 160, a[0].to[1]]; return real(...a);'));
 await draw("text-source", "invented words", [A], after(label(500, 1250, 40, "{}", "Guaranteed results")));
