@@ -37,11 +37,11 @@ K.setup = p => {
   shots = p.shots.map((s, i) => {
     const q = { ...s, i, key: s.limits.join("|"), rows: noteRows(s.limits, wide), move: s.camera, fore: !!s.fore, calm: s.care !== "none", steady: s.care === "breathing", show: s.t0, hide: s.t1 };
     q.reads = x => reads(x.text); q.when = (x, early = 0.9, end = q.hide) => { if (x.t < q.t0 + 0.7) return q.i ? q.show : Math.max(0.35, x.t - LEAD); const t = x.t - LEAD; return Math.max(q.show, t - early, Math.min(t, end - reads(x.text))); };
-    q.note = q.rows.length ? noteBox(q.rows, wide) : null; q.act = K.ACTS[s.part](q); q.hero = q.act.hero || null; q.steady ||= q.hero === "lungs" || !!q.act.steady;   // a part that holds the lungs itself (routes into them) is steady too
+    q.note = q.rows.length ? noteBox(q.rows, wide) : null; q.act = K.ACTS[s.part](q); if ((p.molecules || []).includes(q.act.hero) && !/scale|simplif/i.test(s.limits.join(" "))) q.act = { ...q.act, foot: [...[].concat(q.act.foot || []), "Simplified illustration, not to scale"], scaleNote: true };   /* a molecule as the subject is drawn far larger than life too */ q.hero = q.act.hero || null; q.steady ||= q.hero === "lungs" || !!q.act.steady;   // a part that holds the lungs itself (routes into them) is steady too
     return q;
   });
   /* one note box at a time: a shot's small fixed label (such as 'Not to scale') joins its limits' box. Shots in a row with the same limits, or with no limits but labels of their own, share one box with all their labels, so it never flickers. Only the limits decide when the frame is covered */
-  { let run = []; const done = () => { const feet = [...new Set(run.map(s => s.act.foot).filter(Boolean))], all = [...run[0].limits, ...feet]; for (const s of run) { s.rows = noteRows(all, wide); s.note = s.rows.length ? noteBox(s.rows, wide) : null; s.rkey = all.join("|"); } run = []; };
+  { let run = []; const done = () => { const feet0 = [...new Set(run.flatMap(s => [].concat(s.act.foot || [])))], GENERIC = "Simplified illustration, not to scale", feet = feet0.filter(f => f !== GENERIC || !feet0.some(g => g !== GENERIC && /scale|simplif/i.test(g))), all = [...run[0].limits, ...feet]; for (const s of run) { s.rows = noteRows(all, wide); s.note = s.rows.length ? noteBox(s.rows, wide) : null; s.rkey = all.join("|"); } run = []; };
     shots.forEach((s, i) => { const b = shots[i - 1]; if (run.length && !(b.key === s.key && (s.key || (b.act.foot && s.act.foot)))) done(); run.push(s); }); done(); }
 
   /* visits: shots that can share one place */
@@ -64,9 +64,9 @@ K.setup = p => {
     /* a cause leaves with its scene's last word, and only then does the next place come in. When another cause follows, the frame is covered while they swap */
     if (tight) { const out = lastCaption(sa.scene), on = firstCaption(sb.scene), mid = (out + on) / 2; j.fade = clamp((on - out) / 2, 0.06, 0.18); j.t0 = mid - len / 2; j.t1 = mid + len / 2; j.mid = mid; } else if (!loop && sa.act.causeFirst) { j.t0 = Math.max(j.t0, lastCaption(sa.scene) + 0.12); j.t1 = j.t0 + len; }
     if (loop && hold) { const out = lastCaption(sa.scene) + 0.06; if (out < j.t0) { j.t0 = out; j.t1 = out + len; } }   // the rest of the video then shows the first place, with its limits
-    if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key && sa.rows.length) { j.oldNote = j.t0 - 0.3; j.newNote = j.t0 - 0.16; j.fout = 0.13; j.fin = 0.13; j.labels = true; }   /* a box of labels gives way to new limits quickly, just before the change; its place's words leave first */
-      else if (sb.key) j.newNote = j.t0 - 0.19; else if (sa.key) { j.oldNote = j.t1 + 0.02; if (sb.rows.length) j.newNote = j.t1 + 0.18; } else { if (sa.rows.length) j.oldNote = j.t0 - 0.02; if (sb.rows.length) j.newNote = j.t1 - 0.12; }   /* a box of labels comes with its own place, as the change ends */ }   /* a box of labels only (no limits) may change while the places do */   // the old limits leave with the last sliver of their place, never over the next one
-    if (!loop && !tight && j.swap && sb.key && j.newNote !== undefined && sa.scene !== sb.scene) { const late = Math.min(Math.max(lastWordBefore(sb.scene) + 0.04, lastCaptionBefore(sb.scene)) - j.newNote, Math.max(0, b.t1 - 0.9 - j.t1)); if (late > 0) { j.t0 += late; j.t1 += late; j.newNote += late; if (j.oldNote !== undefined) j.oldNote += late; j.shift = late; } }   // new limits never come while any earlier scene is still being said (a short scene may have no shot of its own): the change waits for the last word and caption before them, but never into the next change (plan.mjs keeps such shots long enough)
+    if (j.swap) { if (hold) { j.oldNote = j.t0 + len / 2 - 0.17; j.newNote = j.oldNote + 0.15; } else if (sb.key && sa.rows.length) { j.oldNote = j.t0 - 0.25; j.newNote = j.t0 - 0.11; j.fout = 0.13; j.fin = 0.13; j.labels = true; }   /* a box of labels gives way to new limits quickly, just before the change; its place's words leave first */
+      else if (sb.key) j.newNote = j.t0 - 0.19; else if (sa.key) { j.oldNote = j.t1 + 0.02; if (sb.rows.length) j.newNote = j.t1 + 0.18; } else { if (sa.rows.length) j.oldNote = j.t0 - 0.02; if (sb.rows.length) j.newNote = sb.act.scaleNote ? j.t0 + (sa.rows.length ? 0.14 : 0.02) : j.t1 - 0.12; }   /* a scale note comes with its close-up's first frame */   /* a box of labels comes with its own place, as the change ends */ }   /* a box of labels only (no limits) may change while the places do */   // the old limits leave with the last sliver of their place, never over the next one
+    if (!loop && !tight && j.swap && (sb.key || sb.act.scaleNote) && j.newNote !== undefined && sa.scene !== sb.scene) { const late = Math.min(Math.max(lastWordBefore(sb.scene) + 0.04, lastCaptionBefore(sb.scene)) - j.newNote, Math.max(0, b.t1 - 0.9 - j.t1)); if (late > 0) { j.t0 += late; j.t1 += late; j.newNote += late; if (j.oldNote !== undefined) j.oldNote += late; j.shift = late; } }   // new limits never come while any earlier scene is still being said (a short scene may have no shot of its own): the change waits for the last word and caption before them, but never into the next change (plan.mjs keeps such shots long enough)
     return j;
   };
   visits.forEach((v, i) => { if (i) joins.push(join(visits[i - 1], v, v.t0, false)); }); if (p.loop) joins.push(join(visits.at(-1), visits[0], p.T, true));
@@ -77,7 +77,7 @@ K.setup = p => {
     v.shots.forEach((s, n) => {
       const first = n === 0, last = n === v.shots.length - 1;
       s.show = first ? (v.from ? v.from.t1 - 0.06 : -9) : s.t0 - 0.02; s.full = first ? (v.from ? v.from.t1 : 0) : s.t0 + 0.28;
-      s.hide = last ? (v.to ? (s.part === "advice" ? v.to.t0 + (v.to.loop ? 0.36 : 0.2) : v.to.t0 - (v.to.labels ? 0.3 : v.to.spoken ? 0.2 : 0.02)) : p.T + 9) : s.t1 - 0.22; if (s.act.causeFirst && last && v.to) s.hide = Math.max(s.hide, lastCaption(s.scene)); s.fade = last && v.to?.tight ? v.to.fade : 0.18; s.gone = s.hide + s.fade; if (first && v.from?.tight) { s.show = v.from.mid; s.quick = v.from.fade; }
+      s.hide = last ? (v.to ? (s.part === "advice" ? v.to.t0 + (v.to.loop ? 0.36 : 0.2) : v.to.t0 - (v.to.labels ? 0.55 : v.to.spoken ? 0.2 : 0.02)) : p.T + 9) : s.t1 - 0.22; if (s.act.causeFirst && last && v.to) s.hide = Math.max(s.hide, lastCaption(s.scene)); s.fade = last && v.to?.tight ? v.to.fade : 0.18; s.gone = s.hide + s.fade; if (first && v.from?.tight) { s.show = v.from.mid; s.quick = v.from.fade; }
     });
     if (v.shots.some(s => s.fore)) { const h = shots[0]; h.hide = Math.max(h.hide, v.t1 - 0.6); h.gone = h.hide + h.fade; }   // the hook title stays up through the quick shots
     const before = visits[i - 1]?.shots.at(-1); if (before?.act.causeFirst && !v.from.tight) v.shots[0].show = Math.max(v.shots[0].show, before.gone + 0.02);
@@ -95,9 +95,10 @@ K.setup = p => {
     if (!v.i) v.hookH = Math.max(0, ...q.sets.map(x => x.st.h));
     for (const k of [pick.sig, `${v.name}|${pick.w}`, q.kind]) bump(used, k); bump(seen, v.name); prev = q.kind;
     v.shots.forEach((s, n) => { s.blocks = q.sets[n].blocks; if (SPOKEN.has(s.part)) for (const b of s.blocks) b.tight = true; });
-    v.scene = K.makeScene(v.name, { seed: seedOf(v.i) % 9973, view: v.view, mix: v.mix, lay: v.lay, since: v.t0, topic: v.shots.some(s => (p.organs || []).includes(s.hero) || (p.organs || []).includes(p.shots[s.i].props?.end)) ? null : p.backdrop, track: v.shots.some(s => s.act.track), empty: !v.hero && !GROUND.has(v.shots[0].part), ...Object.assign({}, ...v.shots.map(s => (s.act.opts ? s.act.opts(s) : {}))) });
+    const organOf = x => x.shots.some(q => (p.organs || []).includes(q.hero) || (p.organs || []).includes(p.shots[q.i].props?.end));   /* a visit whose subject is an organ */
+    v.scene = K.makeScene(v.name, { seed: seedOf(v.i) % 9973, view: v.view, mix: v.mix, lay: v.lay, since: v.t0, topic: v.shots.some(s => (p.organs || []).includes(s.hero) || (p.organs || []).includes(p.shots[s.i].props?.end) || ["reaction", "oxygen-in"].includes(s.part)) ? null : p.backdrop,   /* burning happens in working cells, not where fat is stored: never among fat cells */ organ: organOf(v), organNear: [visits[v.i - 1] || (p.loop && visits.at(-1)), visits[v.i + 1] || (p.loop && visits[0])].some(x => x && x !== v && organOf(x)), track: v.shots.some(s => s.act.track), empty: !v.hero && !GROUND.has(v.shots[0].part), ...Object.assign({}, ...v.shots.map(s => (s.act.opts ? s.act.opts(s) : {}))) });
     v.rest = v.scene.rest ?? v.R.y1; for (const s of v.shots) if (s.act.panels) v.scene.layers.push(...s.act.panels(v));
-    v.extra = v.shots.flatMap(s => (s.act.build ? s.act.build(v, s) : [])); if (v.hero) v.extra.push(heroLayer(v));
+    v.extra = v.shots.flatMap(s => (s.act.build ? s.act.build(v, s).map(l => (s.act.scaleNote && l.draw ? { ...l, draw: (t, ...r) => { const was = K.molFade; K.molFade = Math.min(pr(t, (s.visit.from?.newNote ?? s.full - 0.4) + 0.16, 0.12), 1 - pr(t, s.hide + (s.fade ?? 0.18), 0.12)); try { return l.draw(t, ...r); } finally { K.molFade = was; } } } : l)) : []));   /* molecules leave with their shot's words, before their scale note does */ if (v.hero) v.extra.push(heroLayer(v));
   }
   shots.forEach(timeWords); visits.forEach(moveCamera);
 
@@ -188,10 +189,11 @@ function camera(v, t) {
   return { x: hx - (hx + dx) / k, y: hy - (hy + dy) / k, z: 1 - 1 / k, r, go: go + far * (v.scene.tunnel ? 0.8 : 0.5) };
 }
 /* rack focus: a soft, out-of-focus shape close to the lens slides away, so the eye moves from it to the subject */
-function focusPull(v, t) {
-  const s = v.shots.find(q => q.move === "rack-focus" && t >= q.t0 - 1 && t < q.t1); if (!s || K.ctx.dry) return; const start = s === v.shots[0] && v.from ? v.from.t1 - 0.2 : s.t0, u = sm((t - start) / 1.1), come = clamp((t - start + 0.6) / 0.4); if (u >= 1 || come <= 0) return;   // it fades in just before, never in one frame
-  const c = K.ctx, W = K.W, H = K.H, img = (v.bokeh ||= P.still(W * 0.5, H * 0.5, () => { const R = K.rng(v.i + 7); for (let i = 0; i < 9; i++) { const x = (R() - 0.5) * W * 0.9, y = (R() - 0.5) * H * 0.9, r = 120 + 220 * R(); K.ctx.fillStyle = P.rad(x, y, 0, r, [[0, P.rgba(v.scene.tone, 0.85)], [0.7, P.rgba(v.scene.tone, 0.5)], [1, P.rgba(v.scene.tone, 0)]]); K.ctx.fillRect(x - r, y - r, 2 * r, 2 * r); } }, { blur: 30, res: 0.25, grain: 0 }));
-  c.save(); c.globalAlpha *= (1 - u) * come; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
+function focusPull(v, t, words = []) {
+  const s = v.shots.find(q => q.move === "rack-focus" && t >= q.t0 - 1 && t < q.t1); if (!s || K.ctx.dry || v.scene.o?.organ || v.scene.o?.organNear) return;   /* no big shapes near the lens beside an organ */ const start = s === v.shots[0] && v.from ? v.from.t1 - 0.2 : s.t0, u = sm((t - start) / 1.1), come = clamp((t - start + 0.6) / 0.4); if (u >= 1 || come <= 0) return;   // it fades in just before, never in one frame
+  const c = K.ctx, W = K.W, H = K.H, img = (v.bokeh ||= P.still(W * 0.5, H * 0.5, () => { const R = K.rng(v.i + 7); for (let i = 0; i < 9; i++) { const x = (R() - 0.5) * W * 0.9, y = (R() - 0.5) * H * 0.9, r = 120 + 220 * R(); K.circ(x, y, r * 0.8); K.fill(v.scene.tone, 0.5); } }, { blur: 3, res: 0.25, grain: 0 }));   /* flat, dim shapes close to the lens: no soft light falloff */
+  c.save(); if (words.length) { const m = c.getTransform(); c.setTransform(1, 0, 0, 1, 0, 0); c.beginPath(); c.rect(0, 0, c.canvas.width, c.canvas.height); for (const b of words) c.rect(b.x - 14, b.y - 14, b.w + 28, b.h + 28); c.clip("evenodd"); c.setTransform(m); }   /* the shapes pass round the place's own words, never over them */
+  c.globalAlpha *= (1 - u) * come; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
 }
 
 /* ---------- the main object in a place. It answers each event with a small lift. Medicine never moves at all */
@@ -225,7 +227,7 @@ function place(v, t, move = {}, share = 1) {
   K.ctx.save(); if (K.lens(cam, 1)) { const { hx, hy, hr } = v.lay; if (!v.shots.some(z => z.act.track)) K.log({ k: "focus", id: "focus", a: 1, ...K.box(hx - hr, hy - hr, 2 * hr, 2 * hr) }); } K.ctx.restore();
   for (const z of v.shots) if (z.act.state && z === s) K.log({ k: "state", id: "state", v: z.act.state(t) });
   K.placeTone = K.tone = v.scene.tone; K.world = K.lensNow = cam; const pw = K.placeWords; if (share >= 0.9999 && v.from && !v.from.loop) K.placeWords = Math.min(pw, pr(t, v.from.t1, 0.22));   /* words inside a new place arrive just after its change */
-  try { K.drawScene(v.scene, t, cam, v.extra); } finally { K.placeWords = pw; } focusPull(v, t); K.part = part; K.cur = cur;
+  const boxes = K.drawnBoxes; K.drawnBoxes = []; try { K.drawScene(v.scene, t, cam, v.extra); } finally { K.placeWords = pw; } focusPull(v, t, K.drawnBoxes); K.drawnBoxes = boxes; K.part = part; K.cur = cur;
 }
 /* only the very corners are a little darker, like a lens. The scene fills the rest of the frame, right to the bottom */
 function lensShade() {
@@ -318,7 +320,7 @@ K.cover = (p, shotId, text) => {
   const b = K.block({ k: "title", text, lines: wide ? 4 : 3, sizes: wide ? [250, 176] : [250, 146] }, wide ? 1000 : 930, wide), top = wide ? (H - b.h) / 2 + 30 : 372;
   const R = wide ? { x0: 190, x1: 900, y0: -440, y1: 420 } : { x0: -480, x1: 480, y0: top + b.h + 70 - H / 2, y1: 640 }, hr = Math.min(wide ? 400 : 440, (R.x1 - R.x0) / 2.1, (R.y1 - R.y0) / 2.12);
   const cv = { ...v, hero, R, lay: { hx: (R.x0 + R.x1) / 2, hy: (R.y0 + R.y1) / 2, hr }, shots: [{ ...s, act: {}, events: [], t0: -1e6 }], beats: [], frames: [], start: [1, 0, 0, 0], t0: 5, calm: true, extra: [] };
-  cv.scene = K.makeScene(v.name, { seed: v.scene.o.seed, view: v.view, mix: v.mix, lay: cv.lay, topic: (p.organs || []).includes(hero) ? null : p.backdrop, since: -20, empty: !hero });   /* an organ never stands among the backdrop's cells, on the cover either */ cv.rest = cv.scene.rest ?? R.y1; if (hero) cv.extra.push(heroLayer(cv));
+  cv.scene = K.makeScene(v.name, { seed: v.scene.o.seed, view: v.view, mix: v.mix, lay: cv.lay, topic: (p.organs || []).includes(hero) ? null : p.backdrop, organ: (p.organs || []).includes(hero), since: -20, empty: !hero });   /* an organ never stands among the backdrop's cells, on the cover either */ cv.rest = cv.scene.rest ?? R.y1; if (hero) cv.extra.push(heroLayer(cv));
   const c = K.ctx, x = wide ? 110 : W / 2, lx = wide ? 110 : (W - 300) / 2, ly = wide ? 70 : 268, seen = []; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; K.cur = s.i; K.part = undefined; place(cv, 5); lensShade();
   Object.assign(b, { id: "cover", x, align: wide ? "left" : "center", y: top + b.h / 2, from: -9, hi: text.split(" ").at(-1) }); K.tone = cv.scene.tone; logoShade(lx, ly, 300); K.shadeBlock(b, 99, 1);
   if (!c.dry) { const ink = a => P.rgba(P.mix(K.tone, "#040a1c", 0.4), a), end = wide ? x + b.w + 260 : b.y + b.h / 2 + 230; c.fillStyle = P.lin(0, 0, wide ? end : 0, wide ? 0 : end, [[0, ink(0.9)], [0.62, ink(0.72)], [1, ink(0)]]); c.fillRect(0, 0, wide ? end : W, wide ? H : end); }
@@ -341,11 +343,11 @@ K.openDry = async p => { await K.load(); K.useCanvas(K.newDry()); return K.setup
 K.records = (from, to) => { const out = []; for (let i = from; i < to; i++) { K.rec = []; K.renderAt(i / 60); out.push(K.rec); } K.rec = null; return out; };
 /* paint one frame and send its raw pixels to the renderer. Some frames also report the colour really behind their words and captions */
 K.send = async (i, url, look) => {
-  const seen = [], c = K.ctx;
-  K.onText = look ? b => b.rows.forEach((r, i) => { const w = K.textW(r, b.size, b.weight); sample(c, b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84, (back, busy) => seen.push({ color: b.paint || C.off, size: b.size, back, busy, s: r })); }) : null;   // each row by itself
-  K.onCaption = look ? (x, y, w, h) => sample(c, x, y, w, h, (back, busy) => seen.push({ color: "#ffffff", size: 44, back, busy, s: "caption" })) : null;
-  K.onPlain = look ? (b, color, size) => { if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
-  K.onLimits = look ? q => { const d = c.getImageData(Math.floor(q.x - q.w / 2 + 16), Math.floor(q.y - q.h / 2 + 4), Math.floor(q.w - 32), Math.floor(q.h - 8)).data, W1 = Math.floor(q.w - 32), rows = Math.round((q.h - 14) / q.lh); for (let r = 0; r < rows; r++) { let top = 0; const y0 = Math.floor(r * (d.length / 4 / W1) / rows), y1 = Math.floor((r + 1) * (d.length / 4 / W1) / rows); for (let y = y0; y < y1; y += 2) for (let x = 0; x < W1; x += 2) { const p = (y * W1 + x) * 4; top = Math.max(top, 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]); } seen.push({ limit: top }); } } : null;   // the brightest part of each line
+  const seen = [], c = K.ctx, boxes = [];   // boxes: every piece of text, so the glow check can leave the words' own shadows out
+  K.onText = look ? b => b.rows.forEach((r, i) => { const w = K.textW(r, b.size, b.weight); boxes.push([b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84]); sample(c, b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84, (back, busy) => seen.push({ color: b.paint || C.off, size: b.size, back, busy, s: r })); }) : null;   // each row by itself
+  K.onCaption = look ? (x, y, w, h) => (boxes.push([x, y, w, h]), sample(c, x, y, w, h, (back, busy) => seen.push({ color: "#ffffff", size: 44, back, busy, s: "caption" }))) : null;
+  K.onPlain = look ? (b, color, size) => { boxes.push([b.x, b.y, b.w, b.h]); if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
+  K.onLimits = look ? q => { boxes.push([q.x - q.w / 2, q.y - q.h / 2, q.w, q.h]); const d = c.getImageData(Math.floor(q.x - q.w / 2 + 16), Math.floor(q.y - q.h / 2 + 4), Math.floor(q.w - 32), Math.floor(q.h - 8)).data, W1 = Math.floor(q.w - 32), rows = Math.round((q.h - 14) / q.lh); for (let r = 0; r < rows; r++) { let top = 0; const y0 = Math.floor(r * (d.length / 4 / W1) / rows), y1 = Math.floor((r + 1) * (d.length / 4 / W1) / rows); for (let y = y0; y < y1; y += 2) for (let x = 0; x < W1; x += 2) { const p = (y * W1 + x) * 4; top = Math.max(top, 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]); } seen.push({ limit: top }); } } : null;   // the brightest part of each line
   /* words drawn inside a place: were any covered or dimmed by something drawn later? */
   const taken = [], grab = b => { const x = Math.max(0, Math.floor(b.x)), y = Math.max(0, Math.floor(b.y)), d = c.getImageData(x, y, Math.max(1, Math.min(K.W - x, Math.ceil(b.w))), Math.max(1, Math.min(K.H - y, Math.ceil(b.h)))).data, out = []; for (let p = 0; p < d.length; p += 4 * 13) out.push(d[p], d[p + 1], d[p + 2]); return out; };
   K.onDrawn = look ? (s, b) => { if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x + b.w > 0 && b.y + b.h > 0) taken.push([s, b, grab(b)]); } : null;
@@ -354,6 +356,6 @@ K.send = async (i, url, look) => {
    const words = [...new Set([...K.ink, ...K.strays])]; K.ink = null; K.onText = K.onCaption = K.onPlain = K.onLimits = null; const d = K.ctx.getImageData(0, 0, K.W, K.H).data;
   const r = await fetch(`${url}&i=${i}`, { method: "POST", body: new Blob([d]) });   // a Blob is sent about 7 times faster than the bare bytes
   if (!r.ok) throw new Error("frame " + i + " was not saved");
-  return { seen, words };
+  return { seen, words, boxes };
 };
 })();

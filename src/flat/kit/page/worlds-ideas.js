@@ -10,6 +10,9 @@ const { mix, range, curve, fill, form, oval, block } = P;
 const SPAN = 2600;
 /** the deep-space backdrop: one ink gradient and three layers of round specks, which the camera's parallax keeps moving */
 const specks = (Z, n, size, a, seed) => S(Z, (w, h) => { const R = rng(seed); for (let i = 0; i < n; i++) { const x = (R() - 0.5) * SPAN, y = (R() * 2 - 1) * h, r = size * (0.6 + 0.7 * R()); for (const m of [-1, 0, 1]) { K.circ(x + m * SPAN, y, r); K.fill(R() < 0.7 ? Q.off : Q.mint, a * (0.5 + 0.5 * R())); } } }, { tile: SPAN, dim: 1 });
+K.specks = specks;
+/** an organ's own place: a field of small, dim cells far behind it, about a tenth of its size, so the frame has detail but nothing looks the organ's size or touches it */
+K.farCells = (o, cols) => { const R = rng(o.seed + 31), list = range(o.wide ? 80 : 64, i => ({ x: (R() * 2 - 1) * o.hw * 1.5, y: (R() * 2 - 1) * o.hh * 1.25, k: (o.wide ? 0.17 : 0.15) * (0.7 + 0.6 * R()), s: i % 4, p: R() * 9 })); return L(6, t => { if (K.ctx.dry) return; A(0.85, () => { for (const q of list) P.stamp(P.cell("far", cols, q.s), q.x + 80 * Math.sin(t * 0.32 + q.p), q.y + 60 * Math.cos(t * 0.27 + q.p), q.k, q.p + 0.3 * Math.sin(t * 0.2 + q.p)); }); }); };
 K.spaceBack = o => [
   S(1e4, (w, h) => { K.ctx.fillStyle = P.lin(0, -h, 0, h, [[0, Q.ink0], [0.55, Q.ink1], [1, Q.ink2]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); }, { dim: 1 }),
   specks(8, o.wide ? 120 : 90, 1.6, 0.55, o.seed + 1), specks(4.5, o.wide ? 70 : 54, 2.4, 0.7, o.seed + 2), specks(2.4, o.wide ? 36 : 28, 3.3, 0.85, o.seed + 3),
@@ -28,7 +31,7 @@ W.space = o => {
   const { lay } = o, rest = lay.hy + lay.hr * 0.93;
   const ring = o.empty && !o.clear ? [L(1.1, t => { if (K.ctx.dry) return; const r = lay.hr * 0.62, y = rest - r * 1.08; gate(lay.hx, y, r); const a = t * 0.5; K.circ(lay.hx + Math.cos(a) * r * 1.16, y + Math.sin(a) * r * 1.16, 12); K.fill(Q.off); }, { dim: 1 })] : [];   // with no subject, a round gate stands on the dock
   const far = S(4.2, (w, h) => { const R = rng(o.seed + 7); for (const [x, y, k] of [[-w * 0.85, -h * 0.55, 0.95], [w * 0.92, h * 0.05, 1.1], [-w * 0.75, h * 0.75, 0.85]]) { const c = o.topic === "fat-cells" ? P.fatCell(Math.floor(R() * 3)) : o.topic === "red-blood-cells" ? P.red(Math.floor(R() * 9)) : P.cell("space", [Q.slate2, Q.ink1, Q.mint, Q.slate], Math.floor(R() * 4)); P.stamp(c, x, y, k, R() * 6); } });   // 2 or 3 large, soft cells from the video's topic, cut by the edges: never a set to count
-  return { base: Q.ink0, rest, pal: PAL, layers: [...K.spaceBack(o), far, drifting(o, 22, 1.5, o.seed), dock(lay.hx, rest, Math.min(o.wide ? 1100 : 900, lay.hr * 2.7)), ...ring], door: { x: lay.hx, y: lay.hy, r: lay.hr * 0.5, rim: "cell", col: Q.mint }, tone: Q.ink1 };
+  return { base: Q.ink0, rest, pal: PAL, layers: [...K.spaceBack(o), ...(o.organ || o.organNear ? [K.farCells(o, [Q.slate2, Q.ink1, Q.mint, Q.slate])] : [far])   /* next to an organ too: a change never lays big cells over it */, drifting(o, 22, 1.5, o.seed), dock(lay.hx, rest, Math.min(o.wide ? 1100 : 900, lay.hr * 2.7)), ...ring], door: { x: lay.hx, y: lay.hy, r: lay.hr * 0.5, rim: "cell", col: Q.mint }, tone: Q.ink1 };
 };
 
 /* ---------- 20. the path: a dotted route between round gates. As a track, the route itself comes from the shot */

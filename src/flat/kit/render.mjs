@@ -23,7 +23,7 @@ const t0 = Date.now(), secs = () => +((Date.now() - t0) / 1000).toFixed(1), repo
 const atomic = (f, data) => { fs.writeFileSync(f + ".part", data); fs.renameSync(f + ".part", f); };
 const finish = code => { report.seconds = secs(); fs.mkdirSync(path.dirname(path.resolve(opt.report)), { recursive: true }); atomic(opt.report, JSON.stringify(report, null, 1)); process.exit(code); };
 const fail = (msg, list = []) => { console.error("FAILED " + msg); for (const p of list.slice(0, 30)) console.error("PROBLEM " + p); report.failed = msg; report.problems = list; finish(1); };
-let kit = null, encoder = null;
+let kit = null, encoder = null; const textBoxes = new Map();   // each glow-checked frame's text, which the glow check leaves out
 
 try {
   for (const f of [opt.out, opt.hits]) { fs.mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); fs.rmSync(f, { force: true }); }   // an old result never looks like a new one
@@ -64,7 +64,7 @@ try {
             if (!post.delete(`${b}/${i}`)) throw new Error("a frame wasn't saved");
             const missing = unlisted(onscreen, c.words, i); if (missing) throw Object.assign(new Error("words that aren't in the list"), { list: [`onscreen: frame ${i} draws ${missing} words or phrases that aren't in the list`] });   // every painted frame is checked, not only the dry run
             const wrong = wordProblems(c.seen, contrast); if (wrong.length) throw Object.assign(new Error("words that can't be read"), { list: wrong.map(q => `${q.id}: ${q.msg} at ${(i / 60).toFixed(2)} s`) });   // before the frame is kept, so a resumed render can't skip this
-            fs.renameSync(newFrame(b, i), frameFile(b, i)); const x = worstContrast(c.seen, contrast); if (x.ratio / x.need < low.ratio / low.need) low = { ...x, frame: i }; const w2 = wordTrouble(c.seen); if (w2.busy > words.busy) Object.assign(words, { busy: w2.busy, busyAt: i }); if (w2.limit < words.limit) Object.assign(words, { limit: w2.limit, limitAt: i });
+            fs.renameSync(newFrame(b, i), frameFile(b, i)); if (i % 12 === 0) textBoxes.set(i, c.boxes || []); const x = worstContrast(c.seen, contrast); if (x.ratio / x.need < low.ratio / low.need) low = { ...x, frame: i }; const w2 = wordTrouble(c.seen); if (w2.busy > words.busy) Object.assign(words, { busy: w2.busy, busyAt: i }); if (w2.limit < words.limit) Object.assign(words, { limit: w2.limit, limitAt: i });
             break;
           } catch (e) { if (e.list) throw e; retries++; await pages[w]?.context().close().catch(() => {}); pages[w] = null; if (n >= TRIES) throw new Error(`frame ${i} failed ${TRIES} times: ${brief(e)}`); }
         }
@@ -76,7 +76,7 @@ try {
     const scan = new PopScan(grid, i => info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 - 0.02)), flat = [], hashes = [], tmp = seg(b, "part.mp4"); encoder = startEncoder(tmp, plan.W, plan.H); let bytes = 0, head = null;
     for (let i = start; i < to; i++) {
       const buf = await fs.promises.readFile(frameFile(b, i)); if (buf.length !== size) throw new Error("a saved frame is the wrong size"); bytes += buf.length;
-      hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i >= from && i % 12 === 0 && !info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 + 0.05)) for (const q of flatProblems(buf, plan.W, plan.H)) flat.push({ ...q, first: i, frames: 1 }); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
+      hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i >= from && i % 12 === 0 && !info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 + 0.05)) for (const q of flatProblems(buf, plan.W, plan.H, textBoxes.get(i))) flat.push({ ...q, first: i, frames: 1 }); textBoxes.delete(i); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
     }
     await encoder.end(); encoder = null; if (scan.problems.length) throw Object.assign(new Error("a pop"), { list: scan.problems.map(say) }); if (flat.length) throw Object.assign(new Error("not flat"), { list: flat.map(say) });
     const bad = await checkVideo(tmp, { W: plan.W, H: plan.H, N: to - from, segment: true }); lastFrame = Date.now();

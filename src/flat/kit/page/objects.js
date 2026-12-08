@@ -155,7 +155,7 @@ K.subject = (name, t, x, y, R, o = {}) => {
   K.G(o.a ?? 1, () => {
     K.ctx.save(); K.ctx.translate(x, y + dy); K.ctx.rotate(rot); K.ctx.scale(s * kx, s * ky);
     K.log({ k: "obj", id: o.id || name, kind: name, role: o.role || "subject", a: K.alpha(), medicine: !!a.medicine, micro: !!a.micro, pair: o.pair || null, group: o.group || null, scene: o.scene ?? null, pose: [...K.pt(0, 0), s * K.scaleNow() / s, rot], fixed: a.medicine ? [x, y, R, o.rot || 0].map(v => +v.toFixed(3)) : undefined, hull: a.hull.map(([hx, hy, hr]) => [...K.pt(hx, hy), hr * K.scaleNow()]) });
-    a.draw(t); K.ctx.restore();
+    a.draw(t, o); K.ctx.restore();
   }, [x, y, R * 1.25, R * 1.25]);
 };
 })();

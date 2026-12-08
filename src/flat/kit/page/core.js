@@ -136,7 +136,7 @@ const textNow = (str, x, y, size, color, o) => {
   if (K.still) PAINTS.push(str); else K.inked(str, K.alpha() * (color === null ? 0 : 1));
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   if (o.shadow) { ctx.shadowColor = "rgba(0,12,22,.7)"; ctx.shadowBlur = size * 0.22 * sc(); ctx.shadowOffsetY = size * 0.06 * sc(); }
-  ctx.drawImage(q.c, cx - q.c.width * k / 2, y - q.c.height * k / 2, q.c.width * k, q.c.height * k); ctx.restore(); if (K.onDrawn && !o.quiet) K.onDrawn(str, b); return tw;
+  ctx.drawImage(q.c, cx - q.c.width * k / 2, y - q.c.height * k / 2, q.c.width * k, q.c.height * k); ctx.restore(); if (!o.quiet) { K.drawnBoxes?.push(b); if (K.onDrawn) K.onDrawn(str, b); } return tw;
 };
 /* break text into at most `lines` balanced rows at the largest size that fits; ok is false when even the smallest size doesn't */
 K.fit = (str, maxW, lines, sizes, w = 700) => {
@@ -163,7 +163,7 @@ const SIZE = { C: 1, O: 0.93, H: 0.62 };
 K.molecule = (type, x, y, r, ang = 0, o = {}) => K.unlocked(() => molecule(type, x, y, r, ang, o));   // atoms keep their own colours: gold is only for carbon
 const molecule = (type, x, y, r, ang, o) => {
   const M = K.MOLS[type], cs = Math.cos(ang), sn = Math.sin(ang), P = M.atoms.map(a => [x + (a[1] * cs - a[2] * sn) * r, y + (a[1] * sn + a[2] * cs) * r]);
-  G(o.a ?? 1, () => {
+  G((o.a ?? 1) * (K.molFade ?? 1), () => {   /* molFade: a shot that needs a scale note shows its molecules only while the note does */
     const s = sc();
     K.log({ k: "mol", type, set: o.set || null, r: r * s, a: K.alpha(), glow: ctx.shadowBlur || 0, atoms: M.atoms.map((a, i) => { const q = pt(...P[i]); return { el: a[0], x: q[0], y: q[1], r: SIZE[a[0]] * r * s }; }), bonds: M.bonds });
     for (const [i, j, n] of M.bonds) {

@@ -46,7 +46,7 @@ export async function fileFaults({ result, runs, caught, plan, one, lineFor }) {
       return b; };
     const ids = b => flatProblems(b, W, H).map(p => p.id); caught.add("pixel-glow"); caught.add("pixel-texture");
     result(!ids(frame(0, 0)).length, "flat: flat shapes and round specks pass", ids(frame(0, 0)).join());
-    result(ids(frame(1, 0)).join() === "pixel-glow", "pixel-glow: a soft halo of light", ids(frame(1, 0)).join()); result(ids(frame(0, 1)).join() === "pixel-texture", "pixel-texture: fine grain", ids(frame(0, 1)).join());
+    result(ids(frame(1, 0)).join() === "pixel-glow", "pixel-glow: a soft halo of light", ids(frame(1, 0)).join()); { const words = flatProblems(frame(1, 0), W, H, [[360, 560, 360, 260]]).map(p => p.id), aside = flatProblems(frame(1, 0), W, H, [[700, 1300, 300, 80]]).map(p => p.id); result(!words.length && aside.join() === "pixel-glow", "pixel-glow: words' own shadows are left out, but the same halo elsewhere in the picture still counts", JSON.stringify([words, aside])); } result(ids(frame(0, 1)).join() === "pixel-texture", "pixel-texture: fine grain", ids(frame(0, 1)).join());
   }
   /* ---------- one palette: two made-up places, the same family, then one in another */
   if (runs("film-palette", "palette")) {

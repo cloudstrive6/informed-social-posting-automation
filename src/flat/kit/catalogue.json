@@ -273,7 +273,7 @@
       "kind": "body",
       "shows": "the lungs' air sacs and their fine vessels. Their size never changes",
       "good-for": "lines about the lungs, with strong depth and one clear subject",
-      "needs": ["lung", "lungs", "alveoli"],
+      "needs": ["lung", "lungs", "alveoli", "breath", "breathe", "breathing", "exhale"],
       "could-suggest": "a lung disease, a breath or a pause in breathing",
       "never": "It's only a setting. Never use it to suggest that a medicine acts, travels, builds up or leaves here. Never use it for sleep apnea, which is in the upper airway. It doesn't show a breath, or oxygen moving."
     },
@@ -772,7 +772,7 @@
       "formats": ["9:16", "16:9"],
       "seconds": [1.6, 8],
       "sceneNeeds": ["carbon"],
-      "props": {"world": {"type": "world", "values": ["space", "organ-space"]}, "text": {"type": "text", "max": 48, "optional": true}, "marked": {"type": "text", "max": 56}, "other": {"type": "text", "max": 40, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
+      "props": {"world": {"type": "world", "values": ["space", "organ-space", "air-sacs"]}, "text": {"type": "text", "max": 48, "optional": true}, "marked": {"type": "text", "max": 56}, "other": {"type": "text", "max": 40, "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "fast-push", "dolly-out", "crane", "tilt-reveal", "pedestal", "truck", "whip-pan", "orbit", "rack-focus", "handheld-drift"], "optional": true}},
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
       "example": {"scene": "Some carbon in your next breath may once have been in stored fat.", "props": {"world": "space", "marked": "may once have been in stored fat"}}
