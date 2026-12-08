@@ -1456,7 +1456,8 @@ await test("nit: without the locked Python environment the paid voice never star
 });
 await test("voice: the repo's watchdog only ever re-runs daily.yml, never the flat workflow", () => {
   const text = readFileSync(join(REPO, "src/ops/watchdog.ts"), "utf8");
-  assert.ok(!/flat\.yml|flat-space|"flat"/.test(text), "the watchdog names the flat workflow");
+  // main's watchdog says "flat-space" in comments and skips flat-space items; it must never name or run the flat workflow
+  assert.ok(!/flat\.yml|"flat"|Flat space videos/.test(text), "the watchdog names the flat workflow");
   const lists = [...text.matchAll(/"run", "list"[^\]]*\]/g)].map(m => m[0]);
   assert.ok(lists.length > 0 && lists.every(l => l.includes('"--workflow", "daily.yml"')), "every run the watchdog looks at is daily.yml's");
   for (const m of text.matchAll(/"workflow", "run", "([^"]+)"/g)) assert.ok(["daily.yml", "ops.yml"].includes(m[1]), m[1]);
