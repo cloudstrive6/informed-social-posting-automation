@@ -1,6 +1,7 @@
 /**
- * Chooses what to make. Each run makes pieces for the posting date two days ahead, and first continues any piece that
- * stopped part-way. A piece that was skipped, or found no topic, still counts for its date, so nothing retries forever.
+ * Chooses what to make. Each run first continues any piece that stopped part-way, and then makes pieces for the earliest
+ * posting date, from today to LIMITS.planDays ahead, that still has room. A piece that was skipped, or found no topic,
+ * still counts for its date, so nothing retries forever.
  */
 import { config } from "../lib/config.js";
 import type { ContentItem } from "../lib/items.js";
@@ -10,7 +11,7 @@ import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, LIMITS, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import type { State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { topicProblems } from "./words.js";
@@ -19,21 +20,29 @@ import { topicProblems } from "./words.js";
 export interface NoTopic { date: string; piece: string; reason: string }
 export interface Ref { date: string; piece: string }
 
+/** The posting date a test piece is made for: two days ahead, as a real piece made in good time. */
 export const targetDate = (now: number) => addDays(localDate(config.audience.timezone, new Date(now)), 2);
+/** The dates a real run may plan for, in order: today to `days` ahead, in New York. */
+export const planDates = (now: number, days: number = LIMITS.planDays) =>
+  Array.from({ length: days + 1 }, (_, i) => addDays(localDate(config.audience.timezone, new Date(now)), i));
 
 const unfinished = (s: State) => s.status === "making" || s.status === "paused";
 const letter = { short: "S", long: "L" } as const;
 
 export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind }[] }
 
-/** What this run should do, worked out by code. `testKind` is set only in a test run. */
-export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind }): Work {
-  const date = targetDate(o.now), states = o.states.filter(s => s.mode === o.mode);
+/**
+ * What this run should do, worked out by code. `testKind` is set only in a test run. `dates` are the posting dates a real
+ * run may plan for (planDates); each kind gets pieces for the first of them that still has room.
+ */
+export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[] }): Work {
+  const states = o.states.filter(s => s.mode === o.mode);
   // a real piece isn't continued while its kind is switched off, or the owner has paused the format
   const resume = states.filter(s => unfinished(s) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
-  const used = new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
+  const usedOn = (date: string) => new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
 
   if (o.mode === "test") {
+    const date = targetDate(o.now), used = usedOn(date);
     if (resume.length || !o.testKind) return { resume, fresh: [] };
     // test ids count down from 99, so they're never a real piece's id
     let n = 99;
@@ -42,21 +51,30 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
     return { resume, fresh: [{ date, piece: `${letter[o.testKind]}${n}`, kind: o.testKind }] };
   }
 
-  const queued = new Set(o.items.filter(i => i.date === date).map(i => String(i.id).split("-")[0]));
-  const fresh: Work["fresh"] = [];
-  for (const kind of ["short", "long"] as const) {
+  // every long video started in the last 7 days counts for the week, even if it was skipped, because it may have cost money
+  const started = states.filter(s => s.kind === "long");
+  const taken = [...started.map(s => s.date), ...longDays(o.items.filter(i => !started.some(s => s.id === i.id && s.date === i.date)))];
+  /** the new pieces this kind needs on this date */
+  const needed = (kind: VideoKind, date: string): Work["fresh"] => {
+    const used = usedOn(date), queued = new Set(o.items.filter(i => i.date === date).map(i => String(i.id).split("-")[0]));
     const planned = [...used].filter(id => id[0] === letter[kind]).length;
     // an earlier piece that was late may already have a slot on this date
     const others = o.items.filter(i => i.kind === kind && i.status === "ready" && !(i.date === date && used.has(String(i.id).split("-")[0]))
       && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status) && slotDay(x.slot) === date)).length;
-    // every long video started in the last 7 days counts for the week, even if it was skipped, because it may have cost money
-    const started = states.filter(s => s.kind === "long");
-    const taken = [...started.map(s => s.date), ...longDays(o.items.filter(i => !started.some(s => s.id === i.id && s.date === i.date)))];
-    if (kind === "long" && !weekHasRoom(taken, date)) continue;
+    if (kind === "long" && !weekHasRoom(taken, date)) return [];
+    const out: Work["fresh"] = [];
     for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {
       const piece = `${letter[kind]}${n}`;
       assertPieceId(piece);
-      if (!used.has(piece) && !queued.has(piece)) { fresh.push({ date, piece, kind }); need--; }
+      if (!used.has(piece) && !queued.has(piece)) { out.push({ date, piece, kind }); need--; }
+    }
+    return out;
+  };
+  const fresh: Work["fresh"] = [];
+  for (const kind of ["short", "long"] as const) {
+    for (const date of o.dates ?? planDates(o.now)) {
+      const add = needed(kind, date);
+      if (add.length) { fresh.push(...add); break; }
     }
   }
   return { resume, fresh };

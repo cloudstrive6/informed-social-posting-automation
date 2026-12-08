@@ -29,6 +29,8 @@ const media = await import("../src/flat/media.js");
 const faults = await import("../src/flat/faults.js");
 const tools = await import("../src/flat/tools.js");
 const cli = await import("../src/flat/cli.js");
+const posting = await import("../src/flat/posting.js");
+const pub = await import("../src/publish/release.js");
 const { nextStep, Pause } = await import("../src/flat/state.js");
 const { quotaFor } = await import("../src/plan/planDay.js");
 const { produceShort } = await import("../src/produce/short.js");
@@ -43,9 +45,12 @@ for (const k of ["log", "warn", "error"] as const) {
   console[k] = (...a: unknown[]) => { printed.push(a.map(String).join(" ")); if (String(a[0]).startsWith("TEST ")) real(...a); };
 }
 const only = process.argv.find(a => a.startsWith("--only="))?.slice(7);
-const videos = copyOf((config as any).videos), paused = copyOf(config.paused);
+// the tests were written for one Short a day and no long videos, so that's their baseline, whatever channel.json says
+const launchVideos = copyOf((config as any).videos), videos = { ...copyOf(launchVideos), shortPerDay: 1, longPerWeek: 0 }, paused = copyOf(config.paused);
+const approval = copyOf(config.flatSpace);
 function copyOf<T>(x: T): T { return structuredClone(x); }
-function resetConfig() { (config as any).videos = copyOf(videos); config.paused = copyOf(paused); }
+function resetConfig() { (config as any).videos = copyOf(videos); config.paused = copyOf(paused); config.flatSpace = copyOf(approval); }
+resetConfig();
 async function test(name: string, fn: () => unknown) {
   if (only && !new RegExp(only).test(name)) return;
   try { await fn(); passed++; }
@@ -271,7 +276,7 @@ await test("planets, moons and space words don't block a script, post, topic or 
 });
 await allows("a planet word through the whole pipeline", w => { w.answer["flat-writer"] = o => { o.scenes[3].text = "Like a moon, your blood carries it along."; }; });
 await test("script: the real limits fit the plan", () => {
-  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap], [[18, 50], [470, 910], 34, 2, 2, 48, 3]);
+  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 2, 2, 4, 3, 2]);
   assert.deepEqual([LIMITS.short.words, LIMITS.short.allWords, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
     [[70, 95], 120, [6, 14], 24, 7.0, 2.0, [0.35, 0.65], [1150, 2200], 3.0, 170, 6, 3]);
   // the good test script fits the real limits too, as a Short and as a long video's shape
@@ -1628,7 +1633,8 @@ await test("finalize: uploads, archives and queues the exact files once, in that
   assert.deepEqual(z.archived.sort(), [`${id}-cover.jpg`, `${id}.mp4`, "final", "item.json"].sort(), "only public files are archived");
   const q = w.queued[0];
   assert.deepEqual([q.status, q.format, q.approved_by, q.release.video, q.release.checks.copy.video, q.release.score.override, q.release.approved.by, q.release.item], ["ready", "flat-space", "automation", sha, sha, "2026-12-01", "automation", `2026-12-03/${id}`]);
-  assert.deepEqual([...new Set(q.posts.map((x: any) => x.slot))], [at("2026-12-03", 0)]);
+  // with the launch's 4-hour lead, a piece for 2026-12-03 finished on 2026-12-01 takes the first slot the posting check allows for it
+  assert.deepEqual([...new Set(q.posts.map((x: any) => x.slot))], [at("2026-12-01", 2)]);
   for (const c of [...Object.values(CANARY), root, base, "look/", "narration"]) assert.ok(!JSON.stringify(q).includes(c), c);
   assert.deepEqual(Object.keys(q.release).sort(), ["approved", "checks", "cover", "item", "posts", "score", "video"]);
   assert.equal(p.state.status, "queued");
@@ -1661,10 +1667,15 @@ await test("finalize: a test piece or a test job can never release anything", as
   for (const job of ["test", "REAL", "", undefined]) { const { w, p } = copyReady(), z = finalizeWorld(); await assert.rejects(release.finalizePiece(p, w.deps, z.f, job), /test run/); assert.deepEqual([z.log, w.sent], [[], []]); }
   assert.deepEqual(["real", "test", "REAL", "", undefined].map(cli.modeOf), ["real", "test", "test", "test", "test"]);
 });
-await test("finalize: the real posting check isn't connected yet, so it always blocks", async () => {
+await test("finalize: the placeholder posting check always blocks, and the real one only counts while automation may approve", async () => {
   const { w, p } = copyReady(), z = finalizeWorld();
   assert.equal(release.notConnected.connected, false);
-  assert.equal(cli.posting, release.notConnected);
+  for (const [setting, on] of [[true, true], [false, false], ["true", false], [undefined, false]] as const) {
+    config.flatSpace = { automationMayApprove: setting as any };
+    assert.equal(cli.posting.connected, on, String(setting));
+    assert.equal({ ...cli.posting }.connected, on, "a copy keeps the value it had");
+  }
+  config.flatSpace = copyOf(approval);
   await assert.rejects(release.finalizePiece(p, { ...w.deps, posting: release.notConnected }, z.f, "real"), /isn't connected/);
   assert.throws(() => release.buildRelease(p, { ...w.deps, posting: { ...w.deps.posting, connected: false } }, {} as any, NOW), /isn't connected/);
   assert.equal(release.notConnected.problems({} as any, {} as any).length, 1);
@@ -1776,7 +1787,8 @@ await blocks("no scoring kit", w => { w.deps.kit = () => store.openKit(openedKit
 await blocks("no catalogue", w => { w.deps.supported = () => { throw new Error("the kit's catalogue is missing"); }; }, /catalogue is missing/);
 
 const state = (piece: string, status: string, more: object = {}): any => ({ date: "2026-12-03", piece, kind: piece[0] === "S" ? "short" : "long", mode: "real", status, topic, id: `${piece}-x`, ...more });
-const work = (o: object = {}) => plan.planWork({ mode: "real", now: NOW, states: [], none: [], items: [], ...o } as any);
+// these tests plan for one date, two days ahead. The launch's window (today to two days ahead) is tested below
+const work = (o: object = {}) => plan.planWork({ mode: "real", now: NOW, states: [], none: [], items: [], dates: [plan.targetDate(NOW)], ...o } as any);
 await test("planning: an empty buffer gets the daily amount, two days ahead, and a full one gets nothing", () => {
   assert.equal(plan.targetDate(NOW), "2026-12-03");
   assert.deepEqual(work(), { resume: [], fresh: [{ date: "2026-12-03", piece: "S1", kind: "short" }] });
@@ -1809,6 +1821,77 @@ await test("schedule: at most three long videos in any 7 days, for both planning
   setVideos({ ...videos, longPerWeek: 1 });
   assert.deepEqual([longs({ states: [L("2026-11-27")] }), longs({ states: [L("2026-11-26")] })], [0, 1]);
   resetConfig();
+});
+await test("planning: an empty schedule starts today, and each run fills the next date up to two days ahead", () => {
+  setVideos({ ...videos, shortPerDay: 3, longPerWeek: 3 });
+  const all = (o: object = {}) => plan.planWork({ mode: "real", now: NOW, states: [], none: [], items: [], ...o } as any).fresh;
+  const day = (date: string, kinds = ["S1", "S2", "S3", "L1"]) => kinds.map(k => state(k, "queued", { date, id: `${k}-${date}` }));
+  assert.deepEqual(plan.planDates(NOW), ["2026-12-01", "2026-12-02", "2026-12-03"]);
+  assert.deepEqual(all().map(x => `${x.date} ${x.piece}`), ["2026-12-01 S1", "2026-12-01 S2", "2026-12-01 S3", "2026-12-01 L1"], "the launch makes today's");
+  assert.deepEqual(all({ states: day("2026-12-01") }).map(x => `${x.date} ${x.piece}`), ["2026-12-02 S1", "2026-12-02 S2", "2026-12-02 S3", "2026-12-02 L1"]);
+  assert.deepEqual(all({ states: [...day("2026-12-01"), ...day("2026-12-02"), ...day("2026-12-03")] }), [], "two days ahead is as far as it goes");
+  assert.deepEqual(all({ states: day("2026-12-01", ["S1", "S2", "S3"]) }).map(x => `${x.date} ${x.piece}`), ["2026-12-02 S1", "2026-12-02 S2", "2026-12-02 S3", "2026-12-01 L1"], "each kind fills its own earliest date");
+  assert.deepEqual(all({ states: [state("S1", "skipped", { date: "2026-12-01" })], none: [{ date: "2026-12-01", piece: "S2", reason: "x" }] }).map(x => `${x.date} ${x.piece}`), ["2026-12-01 S3", "2026-12-01 L1"], "a skipped piece or a slot with no topic still counts");
+  const longs = ["2026-11-28", "2026-11-29", "2026-11-30"].map(d => state("L1", "queued", { date: d, id: `L1-${d}` }));
+  assert.equal(all({ states: longs }).filter(x => x.kind === "long").length, 0, "three long videos in the last 7 days leave no room in the window");
+  assert.deepEqual(all({ states: longs.slice(1) }).filter(x => x.kind === "long").map(x => x.date), ["2026-12-01"]);
+  resetConfig();
+});
+await test("slots: launch lead time, and never a slot the posting check would refuse for the piece's date", () => {
+  setVideos({ ...videos, shortPerDay: 3, longPerWeek: 3 });
+  const at8 = Date.parse("2026-12-08T08:00:00Z"), slot = (kind: "short" | "long", now: number, date?: string) => release.pickSlot(kind, [], now, LIMITS.leadHours, date)?.[0].slot;
+  assert.equal(slot("short", at8, "2026-12-08"), "2026-12-08T13:00:00.000Z", "a Short finalized at 08:00 UTC takes the 13:00 UTC slot (08:00 in New York)");
+  assert.equal(slot("long", at8, "2026-12-08"), "2026-12-08T19:00:00.000Z", "a long video finalized at 08:00 UTC takes the 19:00 UTC slot");
+  assert.equal(slot("short", at8 + 61 * 60_000, "2026-12-08"), "2026-12-08T18:00:00.000Z", "after 09:00 UTC it's too close, so the next slot");
+  assert.equal(slot("long", Date.parse("2026-12-08T15:01:00Z"), "2026-12-08"), "2026-12-09T19:00:00.000Z");
+  // a piece for 2026-12-03, finished on 2026-12-01: the 08:00 and 13:00 New York slots are over a day early, so the posting check would refuse them
+  const early = release.pickSlot("short", [], NOW, LIMITS.leadHours, "2026-12-03")!, first = release.pickSlot("short", [], NOW, LIMITS.leadHours)!;
+  assert.deepEqual([first[0].slot, early[0].slot], [at("2026-12-01", 0), at("2026-12-01", 2)]);
+  const asItem = (posts: any[]) => ({ date: "2026-12-03", posts }) as any;
+  assert.deepEqual([pub.slotProblems(asItem(early)).length, pub.slotProblems(asItem(first)).length], [0, 1]);
+  resetConfig();
+});
+await test("launch: channel.json makes three Shorts a day and up to three long videos a week, one a day", () => {
+  const file = JSON.parse(readFileSync(join(REPO, "config/channel.json"), "utf8"));
+  assert.deepEqual([file.videos.format, file.videos.shortPerDay, file.videos.longPerWeek], ["flat-space", 3, 3]);
+  setVideos(copyOf(launchVideos));
+  assert.deepEqual([settings.flatQuota("short"), settings.flatQuota("long")], [3, 1]);
+  assert.deepEqual([config.schedule.short, config.schedule.long], [["08:00", "13:00", "20:00"], ["14:00"]], "the launch's slots are 13:00 UTC for a Short and 19:00 UTC for a long video in December");
+  resetConfig();
+});
+await test("posting: the real link previews exactly what the posting check hashes, and its problems include the slot", () => {
+  const { p } = copyReady(), item: any = release.buildItem(p), cover = "c".repeat(64);
+  const real = posting.connectedPosting(async () => { throw new Error("no pushes in tests"); }, async () => undefined);
+  const prev = real.preview(item, cover);
+  assert.deepEqual(Object.keys(prev).sort(), ["facebook:reel", "instagram:reel", "tiktok:short", "youtube:short"]);
+  assert.deepEqual(Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, v.hash])), pub.postHashes({ ...item, release: { cover } }));
+  assert.equal(item.release, undefined, "the preview doesn't change the item");
+  const changed = { ...item, package: { ...item.package, social: { ...item.package.social, facebook_caption: item.package.social.facebook_caption + "!" } } };
+  assert.notEqual(real.preview(changed, cover)["facebook:reel"].hash, prev["facebook:reel"].hash);
+  assert.ok(real.problems(item, { video: "v", cover }).some(x => /release/.test(x)), "no release record, no post");
+  const moved = { ...item, posts: item.posts.map((x: any, i: number) => ({ ...x, slot: i ? "2026-12-03T18:00:00.000Z" : x.slot })) };
+  assert.ok(real.problems(moved, { video: "v", cover }).some(x => /same slot/.test(x)), "the slot check is part of it");
+});
+await test("posting: a queue save writes the item and its topic once, and never replaces a different item", async () => {
+  const { p } = copyReady(), item: any = { ...release.buildItem(p), release: { video: "a".repeat(64) } }, covered = { date: item.date, topic: "t" };
+  const path = `data/queue/${item.date}/${item.id}.json`;
+  let main: Record<string, string> = {};
+  const push = async (_m: string, change: (read: (f: string) => string | undefined) => Record<string, string>) => { Object.assign(main, change(f => main[f])); };
+  const real = posting.connectedPosting(push as any, async () => undefined);
+  assert.equal(await real.queue(item, covered), "queued");
+  assert.deepEqual(Object.keys(main).sort(), [posting.TOPICS, path].sort());
+  assert.deepEqual([JSON.parse(main[path]).release.video, JSON.parse(main[posting.TOPICS])], ["a".repeat(64), [covered]]);
+  const once = { ...main };
+  assert.equal(await real.queue(item, covered), "already", "the same item and video");
+  assert.deepEqual(main, once, "nothing is written again");
+  await assert.rejects(real.queue({ ...item, release: { video: "b".repeat(64) } }, covered), /already at/);
+  main = { [posting.TOPICS]: JSON.stringify(Array.from({ length: 400 }, (_, i) => ({ n: i }))) };
+  await real.queue(item, covered);
+  const topics = JSON.parse(main[posting.TOPICS]);
+  assert.deepEqual([topics.length, topics.at(-1), topics[0]], [400, covered, { n: 1 }], "the topic list keeps its last 400");
+  main = { [posting.TOPICS]: "not json" };
+  await assert.rejects(real.queue(item, covered), /can't be read/);
+  assert.equal(main[path], undefined);
 });
 await test("planning: a test run makes one test piece and never touches real ones", () => {
   const t = (o: object = {}) => work({ mode: "test", testKind: "long", ...o });

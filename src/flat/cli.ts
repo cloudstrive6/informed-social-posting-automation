@@ -26,7 +26,8 @@ import { countedAgent, makeAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
-import { finalizePiece, notConnected, type FinalizeDeps, type FlatItem } from "./release.js";
+import { connectedPosting } from "./posting.js";
+import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
@@ -39,8 +40,11 @@ export const steps: FlatStep[] = [...makeSteps, ...checkSteps, ...scoreSteps];
 
 const env = process.env;
 
-/** The link to the posting check. See src/flat/release.ts for how to connect it. */
-export const posting = notConnected;
+/**
+ * The link to the posting check (src/flat/posting.ts), connected for the launch (2026-12-08). It counts as connected
+ * only while the owner's switch config.flatSpace.automationMayApprove is true; otherwise real runs make nothing.
+ */
+export const posting = connectedPosting();
 
 /** Only "real" can ever be released. Anything else is a test. */
 export const modeOf = (v: string | undefined): Mode => (v === "real" ? "real" : "test");

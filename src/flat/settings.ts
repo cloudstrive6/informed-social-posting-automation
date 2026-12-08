@@ -68,8 +68,19 @@ export const LIMITS = {
   starts: 4, steps: 60,
   /** topics tried for one slot */
   topics: 4,
-  /** hours between making a piece ready and its slot */
-  leadHours: 48,
+  /**
+   * The fewest hours between a piece being finalized and its slot (launch value, 2026-12-08; it was 48). The publisher
+   * uploads YouTube as soon as the piece is queued and schedules it, and the other platforms post at the slot, so 4 hours
+   * covers the upload, YouTube's processing and a publisher run that's late or retried. With it, a piece finalized by
+   * 09:00 UTC can take the 13:00 UTC Short slot (08:00 in New York), and one finalized by 15:00 UTC the 19:00 UTC long one.
+   */
+  leadHours: 4,
+  /**
+   * How many days ahead the planner fills. Each run plans the earliest posting date, from today to this many days ahead,
+   * that still has room, one date for each kind. A new or empty schedule starts today, and the buffer then builds up to
+   * this many days.
+   */
+  planDays: 2,
 };
 export type Limits = typeof LIMITS;
 

@@ -18,8 +18,8 @@ name: Flat space videos
 
 on:
   schedule:
-    # 01:17 in New York (02:17 in summer). Posts go out at least 48 hours after a video is ready. The later runs only
-    # continue stopped videos, or start the day's plan if GitHub skipped the first run.
+    # 01:17 in New York (02:17 in summer). Each run continues stopped videos, then plans the earliest posting date (today
+    # to two days ahead) that still has room. A post goes out at least 4 hours after its video is finalized (launch value).
     - cron: "17 6 * * *"
     - cron: "17 13 * * *"
     - cron: "17 20 * * *"

@@ -90,17 +90,19 @@ const bookedOn = (items: ContentItem[], kind: VideoKind, date: string) =>
 /**
  * The first free schedule slot at least `leadHours` away that fits the daily and weekly amounts, and the spacing on every platform.
  * A skipped piece's slot stays empty unless a finished piece can still use it. undefined means there's no free slot, or
- * that a booked slot's time can't be read, so the spacing can't be checked.
+ * that a booked slot's time can't be read, so the spacing can't be checked. With `date` (the piece's posting date), a
+ * slot more than a day before it is passed over, because the posting check refuses it (slotProblems).
  */
-export function pickSlot(kind: VideoKind, items: ContentItem[], now: number, leadHours: number): PostTarget[] | undefined {
+export function pickSlot(kind: VideoKind, items: ContentItem[], now: number, leadHours: number, date?: string): PostTarget[] | undefined {
   const today = localDate(config.audience.timezone, new Date(now)), gap = config.spacing[kind] * 3600_000;
   if (!(gap > 0) || !flatQuota(kind)) return undefined;
-  for (let day = 0; day < 10; day++) {
-    const date = addDays(today, day);
-    if (bookedOn(items, kind, date) >= flatQuota(kind) || (kind === "long" && !weekHasRoom(longDays(items), date))) continue;
+  const earliest = date === undefined ? -Infinity : Date.parse(`${date}T00:00:00Z`) - 86400_000;
+  for (let n = 0; n < 10; n++) {
+    const day = addDays(today, n);
+    if (bookedOn(items, kind, day) >= flatQuota(kind) || (kind === "long" && !weekHasRoom(longDays(items), day))) continue;
     for (let i = 0; i < config.schedule[kind].length; i++) {
-      const posts = targetsFor(kind, i, date), t = Date.parse(posts[0]?.slot ?? "");
-      if (!(t >= now + leadHours * 3600_000)) continue;
+      const posts = targetsFor(kind, i, day), t = Date.parse(posts[0]?.slot ?? "");
+      if (!(t >= now + leadHours * 3600_000) || !(t >= earliest)) continue;
       const clash = items.some(x => x.kind === kind && live(x).some(y => posts.some(z => z.platform === y.platform) && !(Math.abs(Date.parse(y.slot) - t) >= gap)));
       if (!clash) return posts;
     }
@@ -157,8 +159,8 @@ export async function finalizePiece(p: Piece, d: Deps, f: FinalizeDeps, jobMode:
     p.save();
     return undefined;
   }
-  const posts = pickSlot(s.kind, items, now, d.limits.leadHours);
-  if (!posts) return "there's no free slot that fits the schedule, the spacing and the two-day buffer";
+  const posts = pickSlot(s.kind, items, now, d.limits.leadHours, s.date);
+  if (!posts) return `there's no free slot that fits the schedule, the spacing and the ${d.limits.leadHours}-hour lead`;
 
   let item = buildItem(p, posts);
   item.created_at = new Date(now).toISOString();
