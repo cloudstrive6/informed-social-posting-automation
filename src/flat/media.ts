@@ -231,9 +231,9 @@ export async function closeLook(run: Exec, o: LookOptions, withFull: boolean): P
   return look;
 }
 
-/** One frame as a JPEG, for example TikTok's cover. */
-export const still = (run: Exec, video: string, t: number, file: string) =>
-  ff(run, ["-ss", t.toFixed(3), "-i", video, "-an", "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "3", "-map_metadata", "-1", "-y", file]);
+/** One frame as a JPEG, for example TikTok's cover. `full` keeps the video's own size, for checking small details. */
+export const still = (run: Exec, video: string, t: number, file: string, full = false) =>
+  ff(run, ["-ss", t.toFixed(3), "-i", video, "-an", "-frames:v", "1", ...(full ? [] : ["-vf", "scale=540:-2"]), "-q:v", full ? "4" : "3", "-map_metadata", "-1", "-y", file]);
 
 /** Part of one frame as grey values from 0 to 255, for comparing two pictures. */
 export async function greyRegion(run: Exec, video: string, t: number, r: { x: number; y: number; w: number; h: number }): Promise<Buffer> {

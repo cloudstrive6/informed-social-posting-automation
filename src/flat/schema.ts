@@ -211,6 +211,18 @@ export const pictureSchema = obj({
   loop: obj({ result: oneOf("clean", "fault", "not_shown"), why: text(3, 800) }),
 });
 
+/**
+ * The frame accuracy rubric (coordinator, 2026-12-08): what a medical illustrator checks in every sampled frame. Each line
+ * is answered once per call. A must-fix holds the piece; should-fix items are only recorded.
+ */
+export const ANATOMY_LINES = ["organ_shape_place_count", "vessels_and_entry", "airway", "scale", "cell_types", "molecules", "body_location", "matches_words"] as const;
+export interface AnatomyIssue { at: number; frame: string; line: (typeof ANATOMY_LINES)[number]; severity: Severity; problem: string; fix: string; target: Exclude<FixTarget, "post"> }
+export interface AnatomyResult { checklist: { line: string; result: "pass" | "fail"; answer: string }[]; issues: AnatomyIssue[] }
+export const anatomySchema = obj({
+  checklist: list(obj({ line: oneOf(...ANATOMY_LINES), result: passFail, answer: text(10, 1500) }), ANATOMY_LINES.length, ANATOMY_LINES.length),
+  issues: list(obj({ at: num(0, 2000), frame: text(1, 12), line: oneOf(...ANATOMY_LINES), severity, problem: text(5, 1500), fix: text(3, 1500), target: oneOf("script", "shots", "none") }), 0, 40),
+});
+
 export interface CopyResult {
   posts: { post: string; facts: string; trust: string; cuts: string; settings: string; evidence: string }[];
   cover: { result: string; evidence: string }; issues: Issue[];

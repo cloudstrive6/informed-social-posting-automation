@@ -7,13 +7,14 @@
  */
 import { randomInt } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Picture, Reply, Task } from "./agent.js";
 import { clipName, foundAll, makeControl, type Planted } from "./faults.js";
 import { addFindings, findingsOf, shotTimes, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
 import { closeLook, glance, LOOK, loopStrip, medicalSpans, realClips, still } from "./media.js";
 import { buildItem } from "./release.js";
 import {
-  copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema,
+  ANATOMY_LINES, anatomySchema, type AnatomyResult, copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema,
   type Answer, type CopyResult, type Draft, type Fault, type FixTarget, type Issue, type MedicalResult, type PictureResult, type PostText, type Shots, type TrustResult,
 } from "./schema.js";
 import { hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
@@ -31,8 +32,8 @@ export function subject(p: Piece, d: Deps): Subject {
   return { video, cover, posts, connected: d.posting.connected };
 }
 
-export type CheckName = "medical" | "picture" | "trust" | "copy";
-export const CHECKS: CheckName[] = ["medical", "picture", "copy", "trust"];
+export type CheckName = "medical" | "picture" | "anatomy" | "trust" | "copy";
+export const CHECKS: CheckName[] = ["medical", "picture", "anatomy", "copy", "trust"];
 export interface CheckFile {
   check: CheckName; subject: Subject;
   /** NO_RESULT: it failed to run, or missed a planted fault. That's never a pass. */
@@ -222,6 +223,83 @@ const picture = (p: Piece, d: Deps) => runCheck(p, d, "picture", async s => {
   return { ...verdict(noResult, problems), issues, looked };
 });
 
+// ---------- anatomy: the frame accuracy gate (coordinator, 2026-12-08) ----------
+
+/** The most frames in one anatomy call. A long video is split into several calls. */
+export const ANATOMY_FRAMES = 40;
+/** Parts that draw organs, vessels or airways themselves, whatever their subject. */
+const ORGAN_PARTS = ["breathe-out", "blood-route", "oxygen-in", "routes", "reveal", "travel", "follow", "wave", "signal"];
+export interface Sample { t: number; shot: string; why: "middle" | "late" | "change" }
+
+/**
+ * The frames the anatomy check sees: the middle of every shot, 80% of the way into any shot over 3 s (things that only
+ * show mid-move), and the middle of every change into or out of an organ shot (the kit's changes are centred on the cut,
+ * so that's the cut's time). Times are rounded to the frame, and no time is taken twice.
+ */
+export function anatomySamples(times: { id: string; start: number; end: number }[], shots: Shots["shots"], raw: any, duration: number): Sample[] {
+  const organs = new Set(Object.entries(raw?.subjects ?? {}).filter(([k, s]: [string, any]) => s?.group === "anatomy" && k !== "cell").map(([k]) => k));
+  const body = new Set(Object.entries(raw?.worldGuide ?? {}).filter(([, w]: [string, any]) => w?.kind === "body").map(([k]) => k));
+  const organShot = (i: number) => { const x = shots[i]; return !!x && (ORGAN_PARTS.includes(x.part) || organs.has(String(x.props?.subject)) || body.has(String(x.props?.world))); };
+  const out: Sample[] = [], seen = new Set<number>();
+  const add = (t: number, shot: string, why: Sample["why"]) => { const f = Math.min(Math.round(t * 60), Math.round(duration * 60) - 1); if (f >= 0 && !seen.has(f)) { seen.add(f); out.push({ t: f / 60, shot, why }); } };
+  times.forEach((x, i) => {
+    if (i > 0 && (organShot(i) || organShot(i - 1))) add(x.start, `${times[i - 1].id}>${x.id}`, "change");
+    add((x.start + x.end) / 2, x.id, "middle");
+    if (x.end - x.start > 3) add(x.start + 0.8 * (x.end - x.start), x.id, "late");
+  });
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/** What the checker is told about one frame: its time, its shot, what the shot asked the kit to draw, and the words. */
+export const anatomyLabel = (name: string, x: Sample, shot: Shots["shots"][number] | undefined, said: string, shown: string[]) =>
+  `frame ${name}: ${x.t.toFixed(2)} s, ${x.why === "change" ? `the change from shot ${x.shot.replace(">", " to shot ")}` : `shot ${x.shot}${x.why === "late" ? ", late in the shot" : ""}`}. `
+  + `Drawn: ${shot ? `${shot.part} in ${shot.props?.world ?? "?"}${shot.props?.subject ? `, subject ${shot.props.subject}` : ""}` : "?"}. Spoken: "${said}". On screen: ${JSON.stringify(shown)}`;
+
+/** The rules for one anatomy call: every line answered once, and every failed line has an issue. Must-fixes block. */
+export function anatomyProblems(r: AnatomyResult, frames: string[]): { noResult: string[]; problems: string[] } {
+  const noResult: string[] = [], problems: string[] = [];
+  times(noResult, "the anatomy checklist", r.checklist.map(x => x.line), ANATOMY_LINES);
+  for (const c of r.checklist) if (c.result === "fail" && !r.issues.some(i => i.line === c.line && i.severity !== "tiny")) noResult.push(`${c.line} failed with no issue`);
+  for (const i of r.issues) if (!frames.includes(i.frame)) noResult.push(`an issue names a frame it wasn't shown (${i.frame.slice(0, 12)})`);
+  for (const i of r.issues.filter(x => x.severity === "must")) problems.push(`must-fix at ${i.at.toFixed(1)} s (${i.line}): ${i.problem}`.slice(0, 400));
+  return { noResult, problems };
+}
+
+const anatomy = (p: Piece, d: Deps) => runCheck(p, d, "anatomy", async s => {
+  const { kind } = p.state, timing = p.json<Timing>("timing.json"), shots = p.json<Shots>("shots.json"), dir = roundDir(p, "anatomy", s);
+  const samples = anatomySamples(shotTimes(shots, timing), shots.shots, d.supported().catalogue.raw, timing.duration);
+  if (!samples.length) throw new Error("there are no frames to check");
+  const said = (t: number) => {
+    const scene = timing.scenes.find(c => t >= c.start - 0.3 && t <= c.end + 0.3);
+    return scene ? p.json<Draft>("draft.json").scenes.find(c => c.id === scene.id)?.text ?? "" : "";
+  };
+  const shown = (t: number) => p.json<Technical>("technical.json").on_screen.filter(x => x.kind !== "caption" && t >= x.start && t <= x.end).map(x => x.text);
+  const noResult: string[] = [], problems: string[] = [], issues: Issue[] = [], looked = { frames: 0, pictures: 0, of: total(p, d) };
+  for (let call = 0; call * ANATOMY_FRAMES < samples.length; call++) {
+    const mine = samples.slice(call * ANATOMY_FRAMES, (call + 1) * ANATOMY_FRAMES);
+    const part = await tryPart(noResult, () => once(p, `${dir}/call-${call}.json`, async () => {
+      const folder = p.path(`look/${dir}/${call}`);
+      mkdirSync(folder, { recursive: true });
+      const images: Picture[] = call === 0 ? (await covers(p, d)).map((c, i) => ({ ...c, label: `frame c${i + 1}: ${c.label}` })) : [];
+      const frames = images.map((_, i) => `c${i + 1}`);
+      for (const [n, x] of mine.entries()) {
+        const name = `f${call * ANATOMY_FRAMES + n + 1}`, file = join(folder, `${name}.jpg`), shot = shots.shots.find(y => y.id === x.shot.split(">").at(-1));
+        await still(d.exec, p.path(p.video), x.t, file, true);
+        images.push({ file, label: anatomyLabel(name, x, shot, said(x.t), shown(x.t)) });
+        frames.push(name);
+      }
+      const reply = await d.agent<AnatomyResult>({ name: "flat-anatomy", schema: anatomySchema, images, input: { kind, video_seconds: timing.duration, rubric_lines: ANATOMY_LINES, frames } });
+      return { r: reply.out, frames, pictures: images.length };
+    }));
+    if (!part) continue;
+    const r = anatomyProblems(part.r, part.frames);
+    noResult.push(...r.noResult); problems.push(...r.problems);
+    issues.push(...part.r.issues.map(i => ({ line: `frame at ${i.at.toFixed(1)} s, ${i.line}`, severity: i.severity, problem: i.problem, fix: i.fix, target: i.target })));
+    looked.frames += part.frames.length; looked.pictures += part.pictures;
+  }
+  return { ...verdict(noResult, problems), issues, looked };
+});
+
 // ---------- post text and cover ----------
 
 interface Rubric { trust_gate: string[]; criteria: { id: string; name: string; anchors: Record<string, string> }[] }
@@ -339,7 +417,7 @@ export function planFix(files: CheckFile[]): { fix: Partial<Record<FixTarget, Is
   for (const c of files.filter(x => x.result !== "PASS")) {
     // it may run again only if nothing that did run found a problem. Otherwise, that problem must be fixed first.
     if (c.result === "NO_RESULT" && !c.failed) { rerun.push(c.check); continue; }
-    const must = c.issues.filter(i => (c.check === "picture" ? i.severity === "must" : blocking(i)));
+    const must = c.issues.filter(i => (c.check === "picture" || c.check === "anatomy" ? i.severity === "must" : blocking(i)));
     if (!must.length) return { fix, rerun, why: `the ${c.check} check failed and gave no fix: ${c.problems.slice(0, 3).join("; ")}` };
     for (const i of must) {
       if (i.target === "none") return { fix, rerun, why: `the ${c.check} check found a problem that can't be fixed: ${i.problem}` };
@@ -388,6 +466,7 @@ const basis = (name: CheckName) => (p: Piece, d: Deps) => [scope(name, subject(p
 export const checkSteps: FlatStep[] = [
   { name: "medical", needs: "claude", minutes: p => (p.state.kind === "short" ? 20 : 60), in: basis("medical"), out: () => [fileFor("medical")], run: medical },
   { name: "picture", needs: "claude", minutes: p => (p.state.kind === "short" ? 30 : 90), in: basis("picture"), out: () => [fileFor("picture")], run: picture },
+  { name: "anatomy", needs: "claude", minutes: p => (p.state.kind === "short" ? 30 : 90), in: basis("anatomy"), out: () => [fileFor("anatomy")], run: anatomy },
   { name: "copy", needs: "claude", minutes: () => 10, in: basis("copy"), out: () => [fileFor("copy")], run: copy },
   {
     name: "trust", needs: "claude", minutes: () => 20, out: () => [fileFor("trust")], run: trust,

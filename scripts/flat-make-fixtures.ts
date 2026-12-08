@@ -242,6 +242,7 @@ export function world(o: { real?: boolean } = {}): World {
         })),
         loop: { result: i.loop.startsWith("shown") ? "clean" : "not_shown", why: "Compared both ends." },
       };
+      case "flat-anatomy": return { checklist: schema.ANATOMY_LINES.map(line => ({ line, result: "pass", answer: "Checked every frame for this." })), issues: [] };
       case "flat-copy": return {
         posts: Object.keys(i.posts_as_sent).map(post => ({ post, facts: "pass", trust: "pass", cuts: "pass", settings: "pass", evidence: "Read the exact text." })),
         cover: { result: "pass", evidence: "Looked at both images." }, issues: [],

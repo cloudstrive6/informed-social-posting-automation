@@ -20,9 +20,9 @@ import { Pause, type Piece } from "./state.js";
 /** Agents that open sources. They never get private material: lessons, the scoring kit or its reports. */
 const WEB = ["flat-topic-check", "flat-fact-check", "flat-medical"] as const;
 /** Agents that get the private kit or lessons. They never get the web. */
-const PRIVATE = ["flat-topic", "flat-writer", "flat-shots", "flat-post", "flat-picture", "flat-copy", "flat-trust", "flat-predict", "flat-panel", "flat-review", "flat-visual", "flat-lessons", "flat-lessons-check"] as const;
+const PRIVATE = ["flat-topic", "flat-writer", "flat-shots", "flat-post", "flat-picture", "flat-anatomy", "flat-copy", "flat-trust", "flat-predict", "flat-panel", "flat-review", "flat-visual", "flat-lessons", "flat-lessons-check"] as const;
 /** Blind agents get no brand, niche or goal text, only what they judge. */
-const BLIND: string[] = ["flat-picture", "flat-panel", "flat-review", "flat-visual"];
+const BLIND: string[] = ["flat-picture", "flat-anatomy", "flat-panel", "flat-review", "flat-visual"];
 /** Work that never decides whether a video can post. A smaller model saves Claude usage. */
 const LIGHT: string[] = ["flat-predict", "flat-panel", "flat-visual", "flat-lessons"];
 export type FlatAgent = (typeof WEB)[number] | (typeof PRIVATE)[number];

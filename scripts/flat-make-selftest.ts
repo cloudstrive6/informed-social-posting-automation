@@ -90,7 +90,7 @@ const must = (target: string, problem = "This would mislead someone.") => ({ lin
 /** New shots that still follow every rule: each camera move becomes the next one in the list. */
 const newMoves = (o: any) => { const next: Record<string, string> = { "whip-pan": "tilt-up", "tilt-up": "orbit", orbit: "whip-pan" }; for (const x of o.shots) { const p = JSON.parse(x.props_json); p.camera = next[p.camera]; x.props_json = JSON.stringify(p); } };
 /** Only on this agent's first call. */
-const first = (fn: (out: any) => void) => (out: any, _t: unknown, n: number) => { if (n === 0) fn(out); };
+const first = (fn: (out: any, t?: any) => void) => (out: any, t: unknown, n: number) => { if (n === 0) fn(out, t); };
 
 // ---------- 1. settings, planner and the original pipeline ----------
 
@@ -1236,6 +1236,47 @@ await badCheck("flat-trust", "a broken trust rule", o => { o.gate[1].result = "f
 for (const line of schema.TRUST_LINES) await badCheck("flat-trust", `${line} failed`, o => { o.lines.find((x: any) => x.line === line).result = "fail"; }, new RegExp(`${line} didn't pass`));
 await badCheck("flat-trust", "a fixed line left out", o => { o.lines[0].line = o.lines[1].line; }, /exactly one answer/);
 
+// ---------- the frame accuracy gate (anatomy, cells and chemistry, 2026-12-08) ----------
+const anatomyMust = (o: any, t: any) => { o.issues = [{ at: 9.5, frame: t.input.frames.at(-1), line: "airway", severity: "must", problem: "An airway runs below the lungs into a fork.", fix: "Show the windpipe above the lungs.", target: "shots" }]; o.checklist.find((c: any) => c.line === "airway").result = "fail"; };
+await allows("anatomy: a clean review releases it, and every sampled frame and the cover were shown", w => { void w; }, (w, p) => {
+  const c = p.json<any>("check-anatomy.json");
+  assert.deepEqual([c.result, c.problems, w.counts["flat-anatomy"] >= 1], ["PASS", [], true]);
+  const t = w.tasks.find(x => x.name === "flat-anatomy")!;
+  assert.ok(t.images!.length <= checks.ANATOMY_FRAMES + 2 && t.images![0].label.startsWith("frame c1: the cover"), "the cover first, then the frames");
+  assert.match(t.images!.at(-1)!.label, /^frame f\d+: [\d.]+ s, .*Drawn: .* Spoken: ".*"\. On screen: \[/);
+});
+await blocks("anatomy: a must-fix holds it, after the one fix round re-plans the shots", w => { w.answer["flat-anatomy"] = anatomyMust; w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); }; }, /after the one fix.*anatomy: must-fix at 9.5 s \(airway\)/, (w, p) => {
+  assert.deepEqual([p.state.fixRound, w.counts.render, w.counts["flat-anatomy"], w.queued.length], [1, 2, 2, 0], "re-planned, re-rendered, checked again, never queued");
+  assert.ok(w.tasks.filter(x => x.name === "flat-shots").length >= 2 && JSON.stringify(w.tasks.filter(x => x.name === "flat-shots").at(-1)!.input).includes("An airway runs below the lungs"), "the planner got the must-fix");
+});
+await allows("anatomy: a must-fix once, then clean after new shots", w => { w.answer["flat-anatomy"] = first(anatomyMust); w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); }; }, (w, p) => {
+  assert.deepEqual([p.state.fixRound, w.counts.render, w.counts["flat-anatomy"]], [1, 2, 2]);
+});
+await allows("anatomy: should-fix and tiny items are recorded and never hold it", w => { w.answer["flat-anatomy"] = (o, t) => { anatomyMust(o, t); o.issues[0].severity = "should"; o.issues.push({ ...o.issues[0], severity: "tiny" }); }; }, (_w, p) => {
+  const c = p.json<any>("check-anatomy.json");
+  assert.deepEqual([c.result, p.state.fixRound, c.issues.map((i: any) => i.severity)], ["PASS", 0, ["should", "tiny"]]);
+});
+await blocks("anatomy: no answer holds it (fails closed)", w => { w.answer["flat-anatomy"] = () => { throw new Error("down"); }; }, /anatomy: it couldn't run/);
+await blocks("anatomy: a checklist line left out holds it", w => { w.answer["flat-anatomy"] = o => { o.checklist.pop(); }; }, /anatomy: it couldn't run: flat-anatomy: answer.checklist/);
+await blocks("anatomy: a failed line with no issue holds it", w => { w.answer["flat-anatomy"] = o => { o.checklist[0].result = "fail"; }; }, /organ_shape_place_count failed with no issue/);
+await blocks("anatomy: an issue about a frame it wasn't shown holds it", w => { w.answer["flat-anatomy"] = (o, t) => { anatomyMust(o, t); o.issues[0].severity = "should"; o.issues[0].frame = "f999"; }; }, /names a frame it wasn't shown/);
+await blocks("anatomy: an answer that breaks the schema holds it", w => { w.answer["flat-anatomy"] = o => { o.issues = [{ at: "soon" }]; }; }, /anatomy: it couldn't run/);
+await test("anatomy: frames from the middle of every shot, late in long shots, and every change around an organ, at most 40 a call", () => {
+  const raw = { subjects: { lungs: { group: "anatomy" }, cell: { group: "anatomy" }, shoe: { group: "object" } }, worldGuide: { "inside-gut": { kind: "body" }, desk: { kind: "place" } } };
+  const times = [{ id: "a", start: 0, end: 2 }, { id: "b", start: 2, end: 6 }, { id: "c", start: 6, end: 8 }, { id: "d", start: 8, end: 10 }];
+  const shots: any = [{ id: "a", part: "look", props: { world: "desk", subject: "shoe" } }, { id: "b", part: "look", props: { world: "desk", subject: "lungs" } }, { id: "c", part: "look", props: { world: "desk" } }, { id: "d", part: "look", props: { world: "desk", subject: "cell" } }];
+  const s = checks.anatomySamples(times, shots, raw, 10);
+  assert.deepEqual(s.map(x => `${x.t.toFixed(2)} ${x.shot} ${x.why}`), ["1.00 a middle", "2.00 a>b change", "4.00 b middle", "5.20 b late", "6.00 b>c change", "7.00 c middle", "9.00 d middle"]);
+  shots[3].props.world = "inside-gut"; assert.ok(checks.anatomySamples(times, shots, raw, 10).some(x => x.shot === "c>d"), "a body world counts as an organ shot");
+  const many = Array.from({ length: 60 }, (_, i) => ({ id: `s${i}`, start: i * 2, end: i * 2 + 2 })), manyShots: any = many.map(x => ({ id: x.id, part: "breathe-out", props: { world: "space" } }));
+  assert.equal(checks.anatomySamples(many, manyShots, raw, 120).length, 119, "a long video gets more than one call's worth, split by the check");
+  assert.equal(checks.ANATOMY_FRAMES, 40);
+});
+await test("anatomy: its prompt names every rubric item the coordinator listed", () => {
+  const text = readFileSync(join(REPO, "agents/flat-anatomy.md"), "utf8");
+  for (const must of ["hilum", "windpipe", "CH2", "O2", "O=C=O", "H-O-H", "fat cell", "nucleus", "scale", "spoken"]) assert.ok(text.includes(must), must);
+  for (const line of schema.ANATOMY_LINES) assert.ok(text.includes(`\`${line}\``), line);
+});
 const real = (o: any, t: any) => o.clips.find((c: any) => c.faults.length === 0);
 await blocks("picture: a planted fault missed twice", w => { w.answer["flat-picture"] = o => { for (const c of o.clips) c.faults = c.faults.slice(0, 1); }; }, /didn't find both planted faults/, w => assert.equal(w.counts["flat-picture"], 4, "two full runs, never a third"));
 await blocks("picture: no planted-fault report", w => { w.answer["flat-picture"] = o => { for (const c of o.clips) c.faults = []; }; }, /didn't find both planted faults/);
@@ -1366,7 +1407,7 @@ await test("lessons: each one is judged by its own area, and dropped after faili
 /** Copy the folder the moment a step first does something, as if the runner was lost. Then continue the copy. */
 const EXTERNAL: Record<string, string> = { // timing and the gate only run code
   script: "flat-writer", voice: "voice", shots: "flat-shots", post: "flat-post", render: "render", mix: "mix", finish: "finish", cover: "cover", technical: "hear",
-  medical: "flat-medical", picture: "flat-picture", copy: "flat-copy", trust: "flat-trust", score: "flat-predict", followup: "flat-trust#1", lessons: "flat-lessons",
+  medical: "flat-medical", picture: "flat-picture", anatomy: "flat-anatomy", copy: "flat-copy", trust: "flat-trust", score: "flat-predict", followup: "flat-trust#1", lessons: "flat-lessons",
 };
 for (const step of steps.map(s => s.name)) {
   await test(`continues after a lost runner during ${step}`, async () => {
