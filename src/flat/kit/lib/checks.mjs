@@ -1,6 +1,6 @@
 // Drawing checks: they read what every frame really draws (places, objects, words and lines, with positions and opacity).
 // Each check has an id, and tests/faults.mjs plants a fault for every id. Messages never print the script's words.
-import { CAT, MEDS, allowedText, sameWay } from "./plan.mjs";
+import { CAT, MEDS, OWN_PARTS, allowedText, sameWay } from "./plan.mjs";
 import { OnScreen } from "./onscreen.mjs";
 import { clean, squash } from "./text.mjs";
 
@@ -12,7 +12,7 @@ const base = id => String(id).split("#")[0], own = (o, k) => Object.prototype.ha
 const bounds = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
 const hullBox = o => bounds(o.hull.map(([x, y, r]) => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })));
 const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;
-const PASSERS = new Set(["slide", "rise", "push", "red-cells", "cells", "fold", "bend", "nerve", "skin", "page", "trunk", "water", "whip", "opening"]);
+const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "trunk", "water", "opening"]);
 const DIM = 0.02;                                          // anything fainter than this can't be seen
 // Written out again here on purpose, so a mistake in the drawing code can't hide: atoms, bonds [elements, order] and the angle
 const CHEM = {
@@ -34,12 +34,18 @@ export const CHECKS = {
   "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
-  "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "wrong-place": "an organ never sits among cells of another tissue (such as fat cells), which would put it in the wrong place", "in-frame": "the subject is never cut off by the frame",
-  "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, never the same way twice in a row; changes beside breathing, warnings or medicine stay gentle, the opening's quick shots whip, and a crowd of cells covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line, larger than any other picture after the hook", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
+  "equal-pair": "compared things have the same size, height and opacity", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "wrong-place": "an organ never sits among cells of another tissue (such as fat cells), or inside a world of its own smaller parts (the lungs in air sacs), which would put it in the wrong place or at the wrong scale", "in-frame": "the subject is never cut off by the frame",
+  "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, as a ring or iris, never a panel or seam inside the frame, never the same way twice in a row and no kind above about 40%; changes beside breathing, warnings, advice or medicine stay gentle, and a crowd of cells covering the whole frame covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line, larger than any other picture after the hook", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
 const ACTS_ON = { number: ["value", -0.2, 0.5], signal: ["bind", -0.1, 0.8], wave: ["word", -0.1, 1] };
 
+/** an organ among fat cells, or inside a world of its own smaller parts: why that's wrong, or null. objs: drawn objects; worlds: places (and a change's crowd) with their topic and share */
+export function wrongPlace(objs, worlds, organs = []) {
+  const o = objs.find(q => organs.includes(q.kind) && q.a > DIM); if (!o) return null;
+  if (worlds.some(w => w.topic === "fat-cells" && w.share > 0.04)) return `the ${o.kind} among fat cells, as if fat sat there`;
+  const w = worlds.find(q => OWN_PARTS[o.kind]?.includes(q.name) && q.share > 0.04); return w ? `the ${o.kind} inside its own ${w.name}: its smaller parts are drawn larger than it` : null;
+}
 export class DrawChecks {
   constructor(plan, info) {
     this.plan = plan; this.info = info; this.found = new Map(); this.wide = plan.W > plan.H; this.allowed = allowedText(plan).map(a => [...new Set(a)]); this.screen = new OnScreen(plan); this.seen = 0;
@@ -211,7 +217,7 @@ export class DrawChecks {
       });
       const s = typeof r.sh === "number" && this.info.shots[r.sh]; if (s && r.part === undefined && t > s.full + 0.1 && t < s.hide && !text.some(x => (x.role === "foot" ? x.sh === r.sh : x.role === "limit") && x.a > 0.97 && squash(x.s).includes(squash("Not to scale")))) bad("trend", "'Not to scale' isn't showing");
     }
-    { const organs = new Set(plan.organs || []), o = objs.find(q => organs.has(q.kind) && q.a > DIM); if (o && !joining && worlds.some(w => w.topic === "fat-cells" && w.share > 0.04)) bad("wrong-place", `the ${o.kind} among fat cells, as if fat sat there`); }   // medical: a picture never puts an organ where it isn't
+    { const why = wrongPlace(objs, [...(joining ? [] : worlds), ...(pass ? [{ topic: pass.topic, share: 1, name: null }] : [])], plan.organs);   /* during a change only its crowd counts: the old place leaving isn't where the organ is */ if (why) bad("wrong-place", why); }   // medical: a picture never puts an organ where it isn't, in a place or in a change's crowd of cells
     /* breathing scenes and lungs: the camera only slides, and nothing changes size */
     const hero = objs.find(o => o.id === "hero"), lungs = objs.find(o => o.kind === "lungs" && o.a > DIM), quiet = main && !joining && typeof main.sh === "number" && (plan.shots[main.sh].care === "breathing" || !!lungs);   // lungs anywhere in the picture, as the hero or inside a part
     if (quiet) { const q = [main.cam[2], (lungs || hero) ? (lungs || hero).pose[2] : 0]; if (this.steady?.id === main.id) { if (q.some((v, k) => Math.abs(v - this.steady.q[k]) > 0.004)) bad("no-rhythm", "something changes size like a breath"); } else this.steady = { id: main.id, q }; } else if (!joining) this.steady = null;

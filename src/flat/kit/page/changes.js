@@ -8,10 +8,7 @@ const { P, C, TAU, clamp, lerp, sm, rng, A, circ } = K, { mix, range, lump, blob
 const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar-pages", "path", "landmark", "space"]);
 K.BODY = { has: n => !TOPIC.has(n) };
 K.CHANGES = {
-  rise: { pass: 1, slide: true, up: true, says: "the camera tilts down the route: the next place rises into view below the old one, with a flat band between them" },
   out: { door: "out", carry: true, out: true, says: "the camera pulls back out of the next shot's own subject: the old place shrinks into it" },
-  push: { push: true, says: "the camera pushes through the outgoing subject, which grows and clears as the next place settles in behind it" },
-  slide: { pass: 1, slide: true, says: "the camera pans along: the next place slides in beside the old one, with a thin seam between them" },
   carry: { door: "into", carry: true, says: "the outgoing shot's own main subject carries the change: the camera goes into it, and the next place is already inside it" },
   "into-part": { door: "into", says: "the camera goes into an organ or cell, and the next place is inside it" },
   "out-of-part": { door: "out", says: "the camera pulls back out of an organ or cell" },
@@ -26,12 +23,9 @@ K.CHANGES = {
   cells: { pass: 1, says: "large cells, chosen by the backdrop, sweep past" },
   fold: { pass: 1, says: "a fold of tissue crosses the lens" },
   bend: { pass: 1, says: "the camera follows a vessel round a bend" },
-  skin: { pass: 1, calm: true, says: "a cell's thin skin passes the lens" },
   nerve: { pass: 1, says: "a nerve fibre crosses the lens" },
-  page: { pass: 1, calm: true, says: "a page of a study, label or calendar turns across the frame" },
   trunk: { pass: 1, calm: true, says: "a tree close to the lens passes by" },
   water: { pass: 1, up: true, says: "water rises past the lens" },
-  whip: { pass: 1, quick: true, says: "a fast whip pan between the quick shots of the opening" },
 };
 
 /* ---------- things that sweep past. Each is painted once, along x. The middle (|x| < 0.86 h) is solid */
@@ -47,26 +41,11 @@ const PAINT = {
   fold: (h, v, c, seed) => { const dark = "#14081f"; form(strip(h, v, 0.98, seed), c[0], mix(c[0], dark, 0.6), 40, [-h, -v, 2 * h, 2 * v], { n: 2600 }); for (let k = -5; k <= 5; k++) { const p = range(9, i => [k * h * 0.165 + 40 * Math.sin(i * 1.3 + seed + k * 0.6), lerp(-v, v, i / 8)]); curve(p, h * 0.1, mix(c[0], dark, 0.32)); curve(p.map(([x, y]) => [x - 14, y]), h * 0.06, mix(c[0], "#ffffff", 0.12)); curve(p.map(([x, y]) => [x - 24, y]), h * 0.012, mix(c[0], "#ffffff", 0.45)); } },
   bend: (h, v, c, seed) => { form(strip(h, v, 0.98, seed, 120), "#c8504a", "#5c1a2e", 46, [-h, -v, 2 * h, 2 * v], { n: 2600 }); const at = (k, j) => { const y = lerp(-v, v, j / 8); return [k * h + 120 * (1 - (y / v) ** 2) - 60, y]; }; for (const [k, w, col] of [[-0.86, 60, "#f0a08a"], [-0.6, 26, "#8f2f3c"], [0.6, 26, "#8f2f3c"], [0.86, 60, "#f0a08a"]]) curve(range(9, j => at(k, j)), w, col); const R = rng(seed); for (let i = 0; i < 46; i++) { const y = (R() * 2 - 1) * v; P.stamp(P.red(i), (R() * 1.06 - 0.53) * h + 120 * (1 - (y / v) ** 2) - 60, y, (62 + 40 * R()) / 290, R() * 3); } },
   nerve: (h, v, c, seed) => { form(strip(h, v, 0.96, seed, 60), "#4a63c9", "#16205c", 40, [-h, -v, 2 * h, 2 * v], { n: 2600 }); for (const k of [-0.62, 0, 0.62]) { curve(range(9, i => [k * h + 26 * Math.sin(i * 1.1 + seed + k), lerp(-v, v, i / 8)]), h * 0.16, "#8a4532"); curve(range(9, i => [k * h + 26 * Math.sin(i * 1.1 + seed + k) - 8, lerp(-v, v, i / 8)]), h * 0.11, "#f2955e"); for (let y = -v * 1.1, i = 0; y < v * 1.2; y += 330, i++) block(k * h - h * 0.19 + 20 * Math.sin(i + seed), y, h * 0.38, 250, h * 0.16, "#dbeaff", "#6f8fd0", 26, { n: 700 }); } },
-  skin: (h, v, c, seed) => { const i2 = y => Math.round(y / 92) % 2 === 0;                              // two rows of lipids: a cell's skin, seen close up
-    const [col, tail] = [["#2fa8a8", "#f0c56c"], ["#7f74e0", "#f2a0b5"], ["#e0708f", "#ffd9a0"]][seed % 3], light = mix(col, "#ffffff", 0.4), dark = mix(col, "#081028", 0.65), xOf = (k, y) => k * h + 70 * (1 - (y / v) ** 2) - 35 + 20 * Math.sin(y / 300 + seed); form(strip(h, v, 0.93, seed, 70), mix(col, dark, 0.45), dark, 30, [-h, -v, 2 * h, 2 * v], { n: 1800 });
-    for (let y = -v * 1.05, i = 0; y < v * 1.05; y += 62, i++) for (const s of [-1, 1]) for (const d of [-12, 12]) { const p = [[xOf(s * 0.64, y), y + d], [xOf(s * 0.46, y), y + d * 2 + 12 * Math.sin(i * 1.7 + s)], [xOf(s * 0.26, y), y + d - 12 * Math.sin(i * 1.3 + s)], [xOf(s * 0.1, y), y + d * 1.6]]; curve(p, 9, mix(tail, dark, 0.35)); curve(p, 5, tail); }
-    for (let y = -v * 1.05; y < v * 1.05; y += 92) for (const s of [-1, 1]) { const x = xOf(s * 0.76, y), r = Math.min(58, h * 0.17); K.circ(x + 4, y + 8, r + 6); fill(() => K.circ(x + 4, y + 8, r + 6), dark); K.ball(x, y, r, i2(y) ? light : mix(light, col, 0.45), mix(col, dark, 0.4)); }
-  },
-  slide: (h, v) => { const g = K.ctx.createLinearGradient(0, 0, 110, 0); g.addColorStop(0, "rgba(6,16,28,0.42)"); g.addColorStop(1, "rgba(6,16,28,0)"); K.ctx.fillStyle = g; K.ctx.fillRect(0, -v * 1.1, 110, v * 2.2); K.rr(-2, -v * 1.1, 4, v * 2.2, 0); K.fill(K.PALETTE.slate2); },   // the next place slides over the old one with a soft shadow and a thin edge: no band, no bar
-  page: (h, v) => {
-    const e = s => range(13, i => { const y = lerp(-v, v, i / 12); return [s * h * 0.9 + h * 0.16 * (1 - (y / v) ** 2) - h * 0.08, y]; }), sheet = () => { K.ctx.beginPath(); P.through(e(-1)); P.through(e(1).reverse(), false, false); K.ctx.closePath(); };   // bent, like a page being turned
-    K.ctx.save(); K.ctx.translate(-24, 0); fill(sheet, "#000814", 0.45); K.ctx.restore(); fill(sheet, "#e9e4d8"); form(sheet, "#f2ece0", "#a9b4b8", 40, [-h, -v, 2 * h, 2 * v], { n: 2600, a: 0.16 });
-    for (let y = -v * 1.1, i = 0; y < v * 1.2; y += 92, i++) { if (i % 7 === 0) fill(P.rr(-h * 0.74, y, h * 0.8, 46, 20), i % 2 ? C.coral : "#3fa39c"); else fill(P.rr(-h * 0.74, y, h * [1.46, 1.3, 1.4, 1.0][i % 4], 24, 12), "#b7c4c8"); }
-  },
   trunk: (h, v, c, seed) => {
     form(strip(h, v, 0.98, seed), "#8a5a52", "#3b2238", 60, [-h, -v, 2 * h, 2 * v], { n: 2600, st: "#2c1830" }); const R = rng(seed);
     for (let k = -8; k <= 8; k++) { const p = range(9, i => [k * h * 0.112 + 26 * Math.sin(i * 1.3 + k) + 14 * Math.sin(i * 2.7 + k * 2), lerp(-v, v, i / 8)]); curve(p, 14 + 18 * R(), "#5c3846"); curve(p.map(([a, b]) => [a - 16, b]), 6, "#b98272"); }
     for (let i = 0; i < 4; i++) { const x = (R() * 1.3 - 0.65) * h, y = lerp(-0.8, 0.8, i / 3) * v; for (const [k, col] of [[1, "#4a2c3c"], [0.72, "#7d5050"], [0.42, "#4a2c3c"]]) fill(oval(x, y, 84 * k, 130 * k, 0.1), col); }
     for (let i = 0; i < 26; i++) { const s = K.LEAF("trunk", "#5fae6b", "#1d5f55"), side = i % 2 ? 1 : -1; K.ctx.save(); K.ctx.translate(side * h * (0.8 + 0.12 * R()), (R() * 2.1 - 1.05) * v); K.ctx.rotate(side * (1.2 + R())); K.ctx.scale(1.1, 1); P.put(s); K.ctx.restore(); }
-  },
-  whip: (h, v, c) => {                                     // speed streaks in both places' colours
-    for (let i = 0; i < 60; i++) { const x = -1.5 * h + 3 * h * i / 60, d = Math.abs(x + 1.5 * h / 60) / h, a = d <= 0.82 ? 1 : Math.max(0, 1 - (d - 0.82) / 0.68); K.ctx.fillStyle = P.rgba(mix(c[0], c[1], K.sm(i / 59)), a); K.ctx.fillRect(x, -v, 3 * h / 60 + 1, 2 * v); }   // solid across the gap between the places, then a long soft edge
-    const R = K.rng(9); for (let i = 0; i < 70; i++) { const y = (R() * 2 - 1) * v, w = h * (0.5 + R()), x = (R() - 0.5) * h; K.ctx.fillStyle = P.rgba(i % 3 ? "#ffffff" : c[i % 2], 0.18 + 0.3 * R()); K.ctx.fillRect(x - w / 2, y, w, 4 + 14 * R()); }
   },
   water: (h, v, c, seed) => {
     const R = rng(seed), e = (s, k) => range(13, i => [s * h * 0.98 + 34 * Math.sin(i * 1.5 + k), lerp(-v, v, i / 12)]);
@@ -80,13 +59,13 @@ const steady = x => { x = clamp(x); const a = 0.32, v = 1 / (1 - a); return x < 
 const held = u => 0.47 * sm(u / 0.38) + 0.06 * clamp(u) + 0.47 * sm((u - 0.62) / 0.38);
 
 function pass(j, u, drawA, drawB, q) {
-  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = q.slide ? 0 : F * (j.quick && !j.full ? 0.2 : j.hold || j.full ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = q.slide ? 240 : h + (j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
+  const c = K.ctx, up = q.up, W = K.W, H = K.H, F = up ? H : W, X = up ? W : H, h = F * (j.quick && !j.full ? 0.2 : j.hold || j.full ? (up ? 0.86 : 1.02) : up ? 0.36 : W > H ? 0.3 : 0.46), wide = h + (j.quick ? 2 * h : 350), reach = F / 2 + wide + 12, e = (j.hold ? held : steady)(u), pos = j.dir * lerp(-reach, reach, e) + F / 2, sA = pos + j.dir * h * 0.8, sB = pos - j.dir * h * 0.8;
   const span = (x0, x1) => { x0 = clamp(x0, 0, F); x1 = clamp(x1, 0, F); return [Math.min(x0, x1), Math.abs(x1 - x0)]; }, [a0, aw] = span(sA, j.dir > 0 ? F : 0), [b0, bw] = span(sB, j.dir > 0 ? 0 : F);
   const part = (s, w, draw, dx) => { if (w < 1) return; c.save(); c.beginPath(); if (up) c.rect(0, s, W, w); else c.rect(s, 0, w, H); if (!c.dry) c.clip(); draw(up ? { y: -dx } : { x: -dx }, w / F); c.restore(); };
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep
-  K.log({ k: "pass", id: "pass", kind: j.kind, a: 1, cover: Math.max(0, 1 - (aw + bw) / F) });
+  K.log({ k: "pass", id: "pass", kind: j.kind, a: 1, topic: j.topic, cover: Math.max(0, 1 - (aw + bw) / F) });
   if (c.dry) return;
-  if (!j.art) j.art = P.still(wide, X * 0.56, () => PAINT[q.slide ? "slide" : j.kind](h, X * 0.56, j.cols, j.seed, j.topic), { blur: 2.5, res: 0.8 });
+  if (!j.art) j.art = P.still(wide, X * 0.56, () => PAINT[j.kind](h, X * 0.56, j.cols, j.seed, j.topic), { blur: 2.5, res: 0.8 });
   c.save(); if (up) { c.translate(W / 2, pos); c.rotate(-Math.PI / 2); } else { c.translate(pos, H / 2); if (j.dir < 0) c.scale(-1, 1); } P.put(j.art); c.restore();
 }
 
@@ -136,10 +115,6 @@ const changeNow = (j, u, drawA0, drawB0, camA, camB) => {
   const drawA = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.2); try { drawA0(m, sh); } finally { K.placeWords = keep; } }, drawB = (m, sh) => { K.placeWords = 0; try { drawB0(m, sh); } finally { K.placeWords = keep; } };
   if (q.pass) return pass(j, u, drawA, drawB, q);
   if (q.glide) return glide(j, u, drawA, drawB, q.glide);
-  if (q.push) {                                            // the old place grows and clears over the new one: they always fill the frame together
-    const e = sm(u), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.18); try { drawA(m, sh); } finally { K.placeWords = 1; } };
-    drawB({ z: -0.22 * (1 - e) }, e); K.G(1 - e, () => out({ z: 0.5 * e }, 1 - e)); K.log({ k: "pass", id: "pass", kind: "push", a: 1, cover: 0 }); return;
-  }
   if (q.out) { const d = carrier(j.b); return door({ door: d }, camB, 1 - u, drawB, drawA, d.rim); }
   if (q.carry) { const d = carrier(j.a), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.18); try { drawA(m, sh); } finally { K.placeWords = 1; } }; return door({ door: d }, camA, u, out, drawB, d.rim); }   // words inside the old place leave before the camera dives, so they never swell
   const kind = j.kind === "through-lens" ? "lens" : (q.door === "into" ? j.a : j.b).scene.door.rim;

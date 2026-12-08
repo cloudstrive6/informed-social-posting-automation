@@ -3,7 +3,7 @@
 // Covers are 1080x1920 (9:16, which also works cropped to 3:4) or 1280x720 (16:9). Exits 0 only when there are no problems.
 import fs from "node:fs"; import path from "node:path"; import { pathToFileURL } from "node:url";
 import { openKit } from "./lib/browser.mjs";
-import { contrast } from "./lib/checks.mjs";
+import { contrast, wrongPlace } from "./lib/checks.mjs";
 import { dryRun } from "./lib/dry.mjs";
 import { brief, sha256 } from "./lib/media.mjs";
 import { CAT, buildPlan } from "./lib/plan.mjs";
@@ -43,6 +43,7 @@ export function checkCover(got, records, plan, shot, text) {
   if (got.size * 0.72 * PHONE / W < (wide ? 11 : LEAST)) bad.push(`words: their capitals are only ${(got.size * 0.72 * PHONE / W).toFixed(0)} px tall at ${PHONE} px wide`);
   if (b.x < pad || b.x + b.w > W - pad || b.y < crop.t + 30 || b.y + b.h > crop.b - 30) bad.push("words: they're too close to an edge, or outside the 3:4 crop");
   if (!got.back || contrast("#f2f1f0", got.back) < 4.5 || contrast("#ffd83d", got.back) < 3) bad.push("words: they don't stand out from what's behind them");
+  { const why = wrongPlace(records.filter(r => r.k === "obj"), records.filter(r => r.k === "world"), plan.organs); if (why) bad.push(`picture: ${why}`); }
   const logo = records.find(r => r.k === "logo"); if (!logo || logo.y < crop.t + 16 || logo.y + logo.h > crop.b - 16) bad.push("the logo is missing, or outside the 3:4 crop");
   if (logo && b.x < logo.x + logo.w && logo.x < b.x + b.w && b.y < logo.y + logo.h + 10 && logo.y < b.y + b.h) bad.push("the words and the logo overlap");
   const world = records.find(r => r.k === "world"); if (!world || world.name !== shot.world || world.share < 0.999) bad.push("the cover isn't this shot's own full-screen place");

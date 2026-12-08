@@ -50,9 +50,9 @@ const chipAt = (f, x, y, a) => K.chip(f, x, y, a);
 const lungsAt = V => { if (V.name === "organ-space") return { x: V.lay.hx, y: V.lay.hy, r: V.lay.hr }; const r = V.lay.hr * 0.97; return { x: V.lay.hx, y: V.rest - r * 0.86 * 0.98, r }; };
 /* ---------- blood carries the carbon to the lungs: a vessel with one gentle bend, red cells that never leave it, and one bicarbonate that travels on the word */
 X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Simplified route, not to scale", opts: () => ({ clear: true }), events: [ev(tw, "move", 0.7)], state: t => (t > tw + 0.2 ? 1 : 0) + (t > tw + 2.1 ? 1 : 0), build: V => {
-  const L = lungsAt(V), x0 = -K.W / 2 - 160, y0 = L.y + L.r * 1.05, p = [[x0, y0], [L.x - L.r * 1.6, y0 + L.r * 0.18], [L.x - L.r * 0.1, L.y + L.r * 1.3], [L.x, L.y + L.r * 0.55]], wv = L.r * 0.32;
+  const L = lungsAt(V), x0 = -K.W / 2 - 160, y0 = L.y + L.r * 1.05, p = [[x0, y0], [L.x - L.r * 0.7, y0 + L.r * 0.35], [L.x + L.r * 0.03, L.y + L.r * 0.75], [L.x - L.r * 0.09, L.y + L.r * 0.1]], wv = L.r * 0.17;   /* in from out of view, up the middle and into the left lung at its hilum, on its inner side halfway up: never a blind end at a lung's tip */
   const pts = Array.from({ length: 33 }, (_, i) => K.bez(p, i / 32)), cell = (u, k) => K.bez(p, u);
-  return [{ Z: 1.15, logs: true, draw: t => {
+  return [{ Z: 1.05, logs: true, draw: t => {   /* behind the lungs, so the vessel goes into the lung */
     const c = K.ctx;
     if (!c.dry) { K.line(pts, wv * 1.18, Q.coralD); K.line(pts, wv, Q.coral); A(0.3, () => K.line(pts.map(([a, b]) => [a - wv * 0.1, b - wv * 0.14]), wv * 0.16, Q.off)); }
     let n = 0, cut = 0; for (let i = 0; i < 16; i++) { const u = ((i / 16 + t * 0.06) % 1 + 1) % 1, [x, y] = cell(u), side = (i % 3 - 1) * wv * 0.22, q = K.pt(x, y + side), hidden = u > 0.86 || q[0] < 12; n++; if (hidden) cut++; if (!c.dry) { K.oval(x, y + side, wv * 0.22, wv * 0.14, i); K.fill("#8f2b29", Math.min(1, u * 8, (1 - u) * 7)); } }
