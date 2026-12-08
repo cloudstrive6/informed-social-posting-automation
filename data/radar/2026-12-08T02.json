@@ -1,0 +1,589 @@
+{
+  "at": "2026-12-08T02:06:03.407Z",
+  "summary": "The biggest story this week came out on 12-07: TRIUMPH-5, a Phase 3 trial that put retatrutide head to head against tirzepatide. It ran 80 weeks in 863 adults with a BMI of 35 or more, about half of them with type 2 diabetes. Weight loss averaged 25.7% on retatrutide vs 20.3% on tirzepatide. More people stopped for side effects on retatrutide (7.9% vs 3.9%), and dysesthesia (abnormal skin sensations) was more common (9.1% vs 2.6%). Lilly plans to file with the FDA by Q1 2027. I checked these numbers on HCPLive; the Lilly press release blocked my fetch. It's a new randomized head-to-head on a drug people search by name, so it qualifies for a fast-turn long video within 48 hours. Mainstream coverage is already everywhere, so the angle has to be what it means for someone on tirzepatide now. Retatrutide isn't approved, so the video can never point anyone to a source for it.\n\nSecond is the FDA approval on 12-03 of a 25 mg Ozempic pill for type 2 diabetes, based on the PIONEER PLUS trial; Novo plans to launch it in January 2027. It fits the \"what to expect for a newly approved named drug\" slot from the US label, with no dosing.\n\nThe CagriSema FDA decision is still pending. Novo has guided to Q4 2026, so it should come by 12-31. Have the label-only script ready.\n\nOther launches with dates: the Wegovy pill goes on sale in Denmark on 12-21 and reaches Ireland in January. Generic semaglutide (Sevmia) is rolling out in Canada next week.\n\nOn felt experiences, two news pieces on 12-07 (News-Medical and NewsNation) describe GLP-1 users finding that what they crave and enjoy has changed, perfume included. That's a fresh hook for food-noise and \"is this normal?\" content.\n\nNew papers this week (12-01 to 12-05) include a bone density meta-analysis, a fracture-risk study and a study of 2.4 million patients linking GLP-1 use to tendon injury. The tendon and fracture papers are observational, so they work only as long-form, muscle-focused content, never as Shorts.\n\nCelebrity news (Mindy Kaling, four years on a GLP-1) is everywhere and only useful as a hook for long-term evidence.\n\nThe proven pen, body and symptom evergreens stay in rotation for Shorts. Christmas eating content waits until 12-14 under the holiday rule.\n\nRejected: a peptide promoted as a \"natural Ozempic alternative\" from early lab research (BRP3), anything that sends people to retatrutide sources, and topics built on pricing or telehealth.\n\nSources: [HCPLive TRIUMPH-5](https://www.hcplive.com/view/triumph-5-retatrutide-tops-tirzepatide-on-weight-loss-in-obesity), [Lilly release](https://investor.lilly.com/news-releases/news-release-details/lillys-retatrutide-first-therapy-deliver-superior-weight-loss-vs), [Novo 25 mg Ozempic pill](https://www.globenewswire.com/news-release/2026/12/02/3414405/0/en/novo-s-ozempic-pill-the-only-oral-glp-1-peptide-for-adults-with-type-2-diabetes-now-fda-approved-in-a-higher-25-mg-dose.html), [AJMC](https://www.ajmc.com/view/fda-approves-25-mg-dose-of-oral-semaglutide-for-type-2-diabetes), [Healthline CagriSema status](https://www.healthline.com/health/drugs/cagrisema-for-weight-loss), [Health Canada Sevmia](https://www.canada.ca/en/health-canada/news/2026/06/canada-approves-first-generic-semaglutide-for-weight-loss.html), [UTMB tendon](https://www.utmbhealth.com/health-blog/article/utmb-news/2026/03/09/tendon-rupture-risk-linked-with-glp-1-use-in-patients-with-obesity).",
+  "candidates": [
+    {
+      "topic": "Tirzepatide vs retatrutide: the TRIUMPH-5 Phase 3 head-to-head (863 adults with BMI 35 or more, 80 weeks; average weight loss 25.7% vs 20.3%; stopped for side effects 7.9% vs 3.9%)",
+      "angle": "'On Zepbound or Mounjaro? What the retatrutide head-to-head means for you': tirzepatide comes first in the title. The opening explains that tirzepatide still produced about 20% average weight loss in this tougher group (BMI 35 or more). The trade-off is more nausea, diarrhea and vomiting and more dysesthesia (9.1% vs 2.6%), plus the fact that retatrutide isn't approved (the FDA filing is planned by Q1 2027). Close with the questions to bring to your prescriber. Never mention any way to get retatrutide now.",
+      "keywords": [
+        "retatrutide vs tirzepatide",
+        "retatrutide vs zepbound",
+        "triumph-5 results",
+        "retatrutide side effects",
+        "is retatrutide approved",
+        "mounjaro vs retatrutide"
+      ],
+      "stage": "rising",
+      "momentum": 93,
+      "predicted_peak": "1–5 days (news peak 12-07 to 12-09; search stays high through FDA filing news)",
+      "why_now": "Topline results came out 12-07, and Reuters, CNBC, NBC, WSJ, STAT, Bloomberg and WIRED all covered it the same day. It's the first new randomized head-to-head against tirzepatide, which is our core searched drug, so it qualifies for a 48-hour fast-turn. The format that worked for EloraTZP (37% of all our long-form minutes) is a named-drug video turned around fast.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "HCPLive",
+          "signal": "863 adults with BMI 35 or more, about half with T2D. 25.7% vs 20.3% at 80 weeks; nausea 34.2% vs 31.8%; dysesthesia 9.1% vs 2.6%; stopped for side effects 7.9% vs 3.9%; FDA filing planned by Q1 2027",
+          "url": "https://www.hcplive.com/view/triumph-5-retatrutide-tops-tirzepatide-on-weight-loss-in-obesity"
+        },
+        {
+          "source": "Eli Lilly press release",
+          "signal": "Primary source: the first therapy shown superior to Zepbound in a Phase 3 head-to-head",
+          "url": "https://investor.lilly.com/news-releases/news-release-details/lillys-retatrutide-first-therapy-deliver-superior-weight-loss-vs"
+        },
+        {
+          "source": "Pharmacy Times",
+          "signal": "Covered by clinician trade press",
+          "url": "https://www.pharmacytimes.com/view/retatrutide-tops-tirzepatide-on-weight-loss-in-triumph-5"
+        },
+        {
+          "source": "Google News (qz.com)",
+          "signal": "Mainstream outlets are framing the extra dropouts, which supports a balanced angle",
+          "url": "https://news.google.com/rss/articles/CBMilgFBVV95cUxOU1o1TUdieTMxcF9nLWZJWEFSTTdhS0FLQ3FYS2FuUTNzaHBWZUUwR0VaTF9McVFKMDBuZzR2Skl0Z2daS3RxYXNESWZkNFpKNlB0U2VaYXBvTHV0VkZRclJkaHBiS0d2Tzh6ZHBiZXNTb21tR2o0Z0lxT2JQdl8tRDQyZ1haclBPYnZJU3ZCYUtiS0xxVWc?oc=5"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "Ozempic pill 25 mg (oral semaglutide) FDA-approved for type 2 diabetes on 12-03: what to expect when it launches in January 2027",
+      "angle": "A 'what to expect' video for the newly approved Ozempic pill, built from the US label only. Cover who it's for (adults with T2D), the take-it-on-an-empty-stomach-with-a-little-water rule, what the first weeks may feel like (GI effects), and how it differs from the injection and from Foundayo. Per Exp K, the first practical step comes before the PIONEER PLUS headline. No dose-switching advice.",
+      "keywords": [
+        "ozempic pill",
+        "ozempic pill 25 mg",
+        "oral ozempic",
+        "rybelsus vs ozempic pill",
+        "ozempic pill side effects",
+        "ozempic pill what to expect"
+      ],
+      "stage": "emerging",
+      "momentum": 82,
+      "predicted_peak": "1–4 weeks (launch in January 2027)",
+      "why_now": "The FDA approved it on 12-03. So far there's only trade-press pickup (Medscape, AJMC, India Today) and few creator videos. 'What to expect' for a newly approved named drug is the playbook's first choice (Foundayo What to Expect: 8.6% CTR, 73 of its 81 views from search).",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "Novo Nordisk / GlobeNewswire",
+          "signal": "FDA approval of the 25 mg Ozempic pill; January 2027 launch",
+          "url": "https://www.globenewswire.com/news-release/2026/12/02/3414405/0/en/novo-s-ozempic-pill-the-only-oral-glp-1-peptide-for-adults-with-type-2-diabetes-now-fda-approved-in-a-higher-25-mg-dose.html"
+        },
+        {
+          "source": "AJMC",
+          "signal": "Based on the 68-week PIONEER PLUS trial (25 mg vs 14 mg, 1,606 adults with T2D)",
+          "url": "https://www.ajmc.com/view/fda-approves-25-mg-dose-of-oral-semaglutide-for-type-2-diabetes"
+        },
+        {
+          "source": "Medscape",
+          "signal": "Clinician coverage of the approval",
+          "url": "https://www.medscape.com/viewarticle/fda-approves-higher-dose-oral-semaglutide-t2d-and-2026a1001ar8"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "Foundayo (orforglipron) side effects and what helps: second practical long video from the US label (Medication Guide 'Issued: 07/2026'; 10.3% vs 2.7% stopped for side effects)",
+      "angle": "'Foundayo side effects: what's normal in the first weeks?' Cover nausea, constipation and diarrhea, when they tend to ease, eating habits that may help, and which symptoms mean calling your prescriber. It links to and from ssb7Zcs3KSY.",
+      "keywords": [
+        "foundayo side effects",
+        "foundayo pill review",
+        "orforglipron side effects",
+        "foundayo nausea",
+        "foundayo what to expect"
+      ],
+      "stage": "rising",
+      "momentum": 84,
+      "predicted_peak": "Ongoing over 2–6 weeks (Foundayo search is rising)",
+      "why_now": "Our own data: the two Foundayo videos gained about 227 minutes in 2 days, mostly from 'foundayo' searches, and we have only one up-to-date long video on it. The retatrutide news is also pushing Lilly-drug searches up.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "InforMed analytics (performance playbook 12-08)",
+          "signal": "Old Foundayo video +143 min and Foundayo What to Expect +84 min since 12-06; 73 of 81 views from search",
+          "url": "https://www.youtube.com/watch?v=ssb7Zcs3KSY"
+        },
+        {
+          "source": "Google News (Lilly CEO, Fierce Biotech)",
+          "signal": "Lilly's obesity portfolio, Foundayo included, is back in the news",
+          "url": "https://news.google.com/rss/articles/CBMiogFBVV95cUxQZjRQeFc0SklVSzhzdTB3VWNZcGFScHdtR2tUOW5wYlZZLXNITG1TcHZCU1BwNTBUTVNlYmhNYTgzcEZ4TkM2T0VXZTM0QnRmWHdrWjZJOW5nS3RwRzNKdWxySTNPa1d3R0NwRXl2eDFUT0tRVkZkVmU0SE0zTjJLdGhnRlRrOFdxSWh2bHJLd01UQTA0MENGV0F3WVk4aEY4NGc?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "CagriSema FDA decision watch (Novo guided Q4 2026, so expected by 12-31): prep a label-only 'What to Expect When You Start' script",
+      "angle": "Do nothing until the FDA posts an approval or Novo announces one. Then make a fast-turn 'CagriSema: what to expect when you start' from the US label only (REDEFINE 1: 20.4% vs 3.0% placebo at 68 weeks, scoped to the label's population), linking to Side Effects.",
+      "keywords": [
+        "cagrisema",
+        "cagrisema fda approval",
+        "cagrisema side effects",
+        "cagrisema vs zepbound",
+        "cagrisema what to expect"
+      ],
+      "stage": "emerging",
+      "momentum": 72,
+      "predicted_peak": "Within 48 h of the decision (expected by 12-31)",
+      "why_now": "Novo reconfirmed a Q4 2026 decision, so the window closes in about 3 weeks. Head-to-head news is pushing next-generation drug searches up. The playbook makes this the first fast-turn priority.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Healthline",
+          "signal": "No FDA decision yet; filed 12-18-2025, with a Q4 2026 decision reconfirmed in October",
+          "url": "https://www.healthline.com/health/drugs/cagrisema-for-weight-loss"
+        },
+        {
+          "source": "PolySignal",
+          "signal": "Market tracking the 'approved before 31 Dec 2026' question",
+          "url": "https://polysignal.uk/q/med-cagrisema.html"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "Tirzepatide nausea: why it happens and when it usually eases, with TRIUMPH-5's tirzepatide arm (nausea 31.8% over 80 weeks) as fresh context",
+      "angle": "A calm 'Is this normal?' Short. Sentence 1 names tirzepatide. Sentence 2 gives the payoff: per the label, nausea is most common while the dose is being increased and tends to ease over time. Then two habits that may help (smaller meals, stopping at the first sign of fullness). The source goes on the card. Target long video: Side Effects.",
+      "keywords": [
+        "tirzepatide nausea",
+        "mounjaro nausea",
+        "zepbound nausea how long",
+        "mounjaro nausea remedies"
+      ],
+      "stage": "evergreen",
+      "momentum": 80,
+      "predicted_peak": "Steady; spikes with the head-to-head news this week",
+      "why_now": "The TRIUMPH-5 coverage puts GI side effects in the headlines (34.2% vs 31.8%). This is a proven felt-symptom format that has held steady at 78–80 across 4 snapshots.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "HCPLive TRIUMPH-5",
+          "signal": "Tirzepatide-arm nausea 31.8%, diarrhea 26.9%, vomiting 13.7% over 80 weeks",
+          "url": "https://www.hcplive.com/view/triumph-5-retatrutide-tops-tirzepatide-on-weight-loss-in-obesity"
+        },
+        {
+          "source": "InforMed radar",
+          "signal": "Seen in 4 snapshots at momentum 78–80",
+          "url": "https://www.hcplive.com/view/triumph-5-retatrutide-tops-tirzepatide-on-weight-loss-in-obesity"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short"
+      ]
+    },
+    {
+      "topic": "Tirzepatide and changing cravings: 'I don't want the foods I loved', plus odd new tastes and smells (GLP-1 users describe shifts in what they crave and enjoy, including perfume)",
+      "angle": "'Tirzepatide changed what I crave. Is that normal?' Explain how GLP-1 acts on the brain's reward and 'wanting' signals (Physiol Behav review, 12-05), keep the anecdotes as anecdotes, and frame it as part of how food noise quiets. A Lane A follow-up that sits next to Food Noise.",
+      "keywords": [
+        "mounjaro food noise",
+        "tirzepatide cravings",
+        "glp-1 taste changes",
+        "ozempic taste changes",
+        "mounjaro food aversion"
+      ],
+      "stage": "emerging",
+      "momentum": 74,
+      "predicted_peak": "3–10 days",
+      "why_now": "News-Medical and NewsNation covered user-reported changes in cravings (including perfume) on 12-07. A new review on cue-induced 'wanting' gives the science, and creators haven't picked it up yet. It fits the 'felt moment' Shorts rule and the Food Noise video (631 min).",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "News-Medical",
+          "signal": "GLP-1 users describe unexpected changes in what they crave and enjoy",
+          "url": "https://news.google.com/rss/articles/CBMitwFBVV95cUxPYmNTSFM3RlM4dHktNm1rdzc1ejJObzlKRDh6VmZFeFBIa0hzS2thbmc5ZllqRTJhNENMTVhqbXduNXk3X1RXaWxwYldQVk1GQ0VBUFBJSFRZOUY4SXlhVzhLV2lRY3VXUm1MZ2haem8wTFFBTmJkSTlvdVh2M0gyZUVqSzI4SUt2T2dlczAxYldONVNrV1N0V3oyRF95VU1HeWpXQ0d5bEoxNkhicjBsdEJQYUthbDg?oc=5"
+        },
+        {
+          "source": "NewsNation",
+          "signal": "GLP-1 users report an obsession with perfume",
+          "url": "https://news.google.com/rss/articles/CBMihgFBVV95cUxPMlFFazZjYUpsSkt1aWpGMk43aGNPZnRKd2xfdWFsdVhGRDNxVGFqWExjNGZkaWlFdjNoRmY2Vy1PeU1NcG03S0xmN0t2RzVkOHV6RnBlcWttczJNZ0s0X012UnpPQnpLREVJZ2FybnI4ZU5SSnZLRllSMzQ2WC1wM3MtU2pLQdIBiwFBVV95cUxQekhWbF9ueTdpWVR1b3BheFdQN0RiOVVFMnl2dW5JUWVJNEprQno3c1FLTGYzMTJTcDdLOVlSUHdWS1ZqLTEzM0lTeDVBMlZvOHlLbW9fcjlETEh0R2U1STdVMVN2S1FmbnBQbk40R1VKbkowcWVwRVE5TG00cUNTVDEtTmtyLUM1TDI0?oc=5"
+        },
+        {
+          "source": "PubMed (Physiol Behav)",
+          "signal": "Review: GLP-1 receptor agonist effects on cue-induced 'wanting'",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43143317/"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "long"
+      ]
+    },
+    {
+      "topic": "Mounjaro and Zepbound pen moments: a drop of blood, a red spot, a small lump, a bruise. Is this normal? (Instructions for Use; label injection-site reactions 6–8% by dose vs about 2%)",
+      "angle": "A calm 'Is this normal?' Short with the payoff in sentence 2, citing the Instructions for Use and label. Rotate the moment: lump, then bruise, then itch. Never mention amounts. Target long video: the Pen how-to.",
+      "keywords": [
+        "mounjaro injection site reaction",
+        "zepbound injection site bruise",
+        "mounjaro pen blood",
+        "tirzepatide injection site lump",
+        "where to inject mounjaro"
+      ],
+      "stage": "evergreen",
+      "momentum": 80,
+      "predicted_peak": "Steady",
+      "why_now": "Our most proven Shorts format: pen blood 187 views on YouTube and 3,305 on TikTok; injection site 225. Device how-tos are a search-demand format in this niche.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Zepbound PI (Revised: 11/2026)",
+          "signal": "Label injection-site reaction rates and Instructions for Use",
+          "url": "https://uspl.lilly.com/zepbound/zepbound.html"
+        },
+        {
+          "source": "InforMed analytics",
+          "signal": "Pen and body Shorts proven at n≈30",
+          "url": "https://uspl.lilly.com/zepbound/zepbound.html"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "long"
+      ]
+    },
+    {
+      "topic": "Tirzepatide hair loss: is shedding normal, why it's more often reported in women (label 5.4% vs 0.9%), and does it grow back?",
+      "angle": "Negation-hook Short ('Tirzepatide isn't attacking your hair follicles…'), with the payoff in sentence 2: shedding after fast weight loss is usually temporary. Then two helpers (protein, talk to your clinician). Target long video: Hair Loss. Leave the Hair Loss title alone until 12-22 (Exp J).",
+      "keywords": [
+        "tirzepatide hair loss",
+        "mounjaro hair loss",
+        "zepbound hair loss",
+        "does hair grow back after mounjaro"
+      ],
+      "stage": "evergreen",
+      "momentum": 80,
+      "predicted_peak": "Steady",
+      "why_now": "Hair Short was our best non-Foundayo Short (1,040 views), and this topic has held at 80 across many snapshots. A new paper on nutritional deficiencies with GLP-1 use (Eur J Intern Med, 12-05) adds fresh context.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "PubMed (Eur J Intern Med)",
+          "signal": "Cumulative GLP-1 receptor agonist exposure and nutritional deficiencies (12-05)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43143442/"
+        },
+        {
+          "source": "Zepbound PI",
+          "signal": "Hair loss 5.4% vs 0.9%",
+          "url": "https://uspl.lilly.com/zepbound/zepbound.html"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short"
+      ]
+    },
+    {
+      "topic": "Foundayo vs the Wegovy pill: how the two approved GLP-1 pills differ, as the Wegovy pill launches in Denmark (12-21) and Ireland (January)",
+      "angle": "'Foundayo pill vs Wegovy pill: what's actually different?' Compare from the labels only: food and water rules, how you take each, and each trial's result against its own placebo. Say plainly that they haven't been compared head to head. Under the playbook, this can't be a head-to-head video (no new randomized result), so make it practical. Long video, weighted to the UK and Ireland.",
+      "keywords": [
+        "foundayo vs wegovy pill",
+        "wegovy pill",
+        "wegovy pill ireland",
+        "wegovy tablet uk",
+        "oral wegovy vs foundayo"
+      ],
+      "stage": "rising",
+      "momentum": 76,
+      "predicted_peak": "1–3 weeks (around the launches on 12-21 and in January)",
+      "why_now": "Reuters, Bloomberg and the Irish Examiner reported on 12-07 that the Wegovy pill goes on sale in Denmark on 12-21 and reaches Ireland in January. Foundayo search is rising on our channel.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Reuters",
+          "signal": "Wegovy pill launches in Denmark",
+          "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxPSVpJWVdJajcyeXg4Y09fV2YtQUxmZEU3Q1NWVlNaRzhWUnAtbUhpWngzNHpzN3drNG1ER1YwTEpOQ1pkcGlOWEQ1RnpEam9WT0g0eXl3YkpwV0wxbGxHeUlfazJQRmJ5UnN5SHpHUTFMTEw1bWxjMEFkdkVlSkV4YXFSemFtcmNKZC1fdlE1U0Q5NW0tTFVfY1A3Q2pQanBvUHl5RVk0RFA?oc=5"
+        },
+        {
+          "source": "Irish Examiner",
+          "signal": "Wegovy tablet launches in Ireland next month",
+          "url": "https://news.google.com/rss/articles/CBMiY0FVX3lxTE5sc1lFejVocE45T0xSNXlLa0xlaUk3N29KczFpa2pMcUQ3aVBTeVhOYXduU2o5Y1FNNExycXlybFNsZEl4SzAybS1NeTl1SkI4bGpNQmFPeTNRMjZKbGZWdXh4cw?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "Generic semaglutide in Canada (Apotex Sevmia, a generic version of Wegovy) rolling out next week: is a generic the same medicine?",
+      "angle": "'Generic Wegovy in Canada: is it the same as semaglutide brand-name?' Explain what Health Canada approval of a generic means, what the label covers, and why it's different from compounded or gray-market products. Talk to your prescriber. Don't cover prices or pharmacy logistics.",
+      "keywords": [
+        "generic wegovy canada",
+        "sevmia",
+        "generic semaglutide canada",
+        "is generic semaglutide the same"
+      ],
+      "stage": "emerging",
+      "momentum": 68,
+      "predicted_peak": "1–2 weeks",
+      "why_now": "Global News reported on 12-07 that generic Wegovy (Sevmia) reaches Canadian pharmacies next week, and Apotex issued a press release. Canada is a high-ad-rate market, and the angle 'generic and regulated is not the same as compounded' is educational.",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "Global News",
+          "signal": "Generic Wegovy rolls out in Canada next week",
+          "url": "https://news.google.com/rss/articles/CBMiakFVX3lxTE9JdnpZVDVtMnF4WDNLMGRIeEl2YmRJaklBaGtBZFdjZEVMNy1pMnI1aDNMRi13UzJPOG13NHBqWml4Wl9BbUVrdFljdXNlT2puT1lPVWtSVE5WQW1odURFck9FdjZhTkRpOWc?oc=5"
+        },
+        {
+          "source": "Health Canada",
+          "signal": "First generic semaglutide for weight loss approved 06-29-2026",
+          "url": "https://www.canada.ca/en/health-canada/news/2026/06/canada-approves-first-generic-semaglutide-for-weight-loss.html"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "GLP-1 vision-loss (NAION) warning: what the FDA class-wide label change and Health Canada's warning mean, and which eye symptom needs same-day care",
+      "angle": "A label-change explainer: how rare it is, who should mention eye history to their prescriber, and sudden painless vision loss = same-day care. Calm, not scary. Covers tirzepatide and semaglutide.",
+      "keywords": [
+        "ozempic vision loss",
+        "mounjaro eye side effects",
+        "naion glp-1",
+        "wegovy blindness risk",
+        "zepbound vision warning"
+      ],
+      "stage": "peaking",
+      "momentum": 72,
+      "predicted_peak": "Ongoing (international coverage 12-07)",
+      "why_now": "The Indian Express covered it on 12-07, and a new GIP-axis ocular review was published 12-04. Label changes are a searched format in this niche.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "Indian Express",
+          "signal": "Coverage of the blindness-risk scrutiny on 12-07",
+          "url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxONkhLbWlsdHdxSVN4WWxrYktKVF82RmlxX3pRRlZjOHdXNURJa2JSWFdISC1GLTFhVGhxUEY1VG5udEt0eUdsZFBIOXhRSE15R05idU13R05VM2x4THQ1dENDQjhieWlRUkZKeUY1X3lTenNGWm5TYnZvZ1lVV0JFVmZIS0RxRUVOUU0zU2FRMWg3dy1OVzBQT1I4LWU3Z2JNeDlBVE5zb9IBpwFBVV95cUxONkhLbWlsdHdxSVN4WWxrYktKVF82RmlxX3pRRlZjOHdXNURJa2JSWFdISC1GLTFhVGhxUEY1VG5udEt0eUdsZFBIOXhRSE15R05idU13R05VM2x4THQ1dENDQjhieWlRUkZKeUY1X3lTenNGWm5TYnZvZ1lVV0JFVmZIS0RxRUVOUU0zU2FRMWg3dy1OVzBQT1I4LWU3Z2JNeDlBVE5zbw?oc=5"
+        },
+        {
+          "source": "PubMed (Exp Eye Res)",
+          "signal": "Scoping review of the eye's GIP/GIPR pathway and eye outcomes with dual incretin drugs",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43139089/"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "Muscle, tendons and bones on tirzepatide: new data on tendon injury (study of 2.4 million patients), bone density meta-analysis and fracture risk, and why strength training matters",
+      "angle": "A Lane A long video beside Strength: 'Mounjaro and your joints: how to protect muscle, tendons and bone.' The tendon and fracture studies are associations ('linked to', not 'causes'). The bone density meta-analysis covers adults without diabetes. The answer is protein, gradual progressive strength training and talking to your clinician. Not for Shorts (observational). Leave the Bones title alone until 12-22.",
+      "keywords": [
+        "mounjaro muscle loss",
+        "glp-1 tendon injury",
+        "ozempic bone density",
+        "tirzepatide strength training",
+        "glp-1 joint pain"
+      ],
+      "stage": "emerging",
+      "momentum": 62,
+      "predicted_peak": "1–3 weeks (as press picks up the JBJS paper)",
+      "why_now": "Three bone and tendon papers came out in one week (JBJS 12-01, Osteoporos Int 12-05, DOM 12-02) with little consumer coverage yet. It sits next to Strength (1,313 min).",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "PubMed (J Bone Joint Surg Am)",
+          "signal": "GLP-1 use associated with higher odds of tendon injury; propensity-matched, more than 2.4 million patients",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43118249/"
+        },
+        {
+          "source": "PubMed (Osteoporos Int)",
+          "signal": "Meta-analysis of bone density and bone turnover in adults without diabetes",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43142419/"
+        },
+        {
+          "source": "PubMed (Diabetes Obes Metab)",
+          "signal": "Study of fragility fracture risk after starting a GLP-1 drug",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43127806/"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "Staying on a GLP-1 for years: Mindy Kaling's 4-year disclosure as a hook for what long-term evidence shows (SURMOUNT-4 regain after stopping; maintenance)",
+      "angle": "Don't talk about her body. Use the news as a hook for 'Is tirzepatide meant to be long-term?': SURMOUNT-4 (+14.0% average regain on placebo, still 9.9% below baseline) and the new 'de-escalating GLP-1 therapy' debate (DOM, 12-02). Sits next to Stopping. Talk to your prescriber, no stopping advice.",
+      "keywords": [
+        "how long can you take mounjaro",
+        "glp-1 long term",
+        "stopping mounjaro weight regain",
+        "mindy kaling glp-1"
+      ],
+      "stage": "peaking",
+      "momentum": 70,
+      "predicted_peak": "1–3 days for the celebrity spike; the long-term angle stays evergreen",
+      "why_now": "More than 12 outlets covered it on 12-07 (TODAY, People, ABC, USA Today). The Stopping video is our second breakout, so adjacency is valuable.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "People.com",
+          "signal": "Has been taking GLP-1s for 4 years",
+          "url": "https://news.google.com/rss/articles/CBMimgFBVV95cUxNUjJzamF4eDVDa29BTVlfQmhOcVlYR0NvanlTdHJTRVVMd3hJUnh1TlA3ZVM0UDF5WXBmSGRGLWVaTF9IQ3BRTE1SVUFSdDRZREdPUVVhck5zLUMyVGtZSFM1bkFKTWpJaWx0bUVVSjFMQjZNT2J6ZThKY215b1ZmeTNJMmh1UEJwQng0RmdkZTRCOVhxc3huUFFB?oc=5"
+        },
+        {
+          "source": "PubMed (Diabetes Obes Metab)",
+          "signal": "De-escalating GLP-1-based therapies: maintaining weight or preserving clinical benefit?",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43121230/"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "Fibre on tirzepatide: backed up on Mounjaro? Gentle fibre and fluids",
+      "angle": "A felt-moment Short: 'Backed up on tirzepatide? It's common.' Sentence 2 gives the payoff (constipation is a listed common side effect). Then two helpers: fluids plus fibre added gradually. Target long video: Side Effects. Leave the Constipation title alone until 12-22.",
+      "keywords": [
+        "mounjaro constipation",
+        "tirzepatide constipation",
+        "fiber on glp-1",
+        "zepbound constipation relief"
+      ],
+      "stage": "evergreen",
+      "momentum": 66,
+      "predicted_peak": "Steady",
+      "why_now": "Everyday Health ran a fibre-on-GLP-1 guide on 12-07, so mainstream interest is fresh, and this is a felt symptom.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Everyday Health",
+          "signal": "Fibre on a GLP-1: best foods and expert tips",
+          "url": "https://news.google.com/rss/articles/CBMigwFBVV95cUxOZzFtYXlMRnMyNEpWblJtXzk3OWtGd1RnUjBHbUNsS0VfQmZFLVZvbnZoRHdwSmxpQ3o2bThTeVdSTmRhNGlJQk1VM0RmTzhTRE1lckNLbFFxdk1sRXZTR1RWY1ZiYmFiZjBnUGhIZDhUWjlIYnNzYmx4LVZsZ3A2cjBBMA?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short"
+      ]
+    },
+    {
+      "topic": "Shaky or sweaty on Mounjaro? Low blood sugar on tirzepatide: who's more at risk (with insulin or a sulfonylurea) and the signs to know",
+      "angle": "A calm 'Is this normal?' Short. Sentence 2: on tirzepatide alone the risk is low, and the label says it may be higher with insulin or a sulfonylurea. Then the signs and the 'tell your prescriber' line.",
+      "keywords": [
+        "mounjaro low blood sugar",
+        "tirzepatide hypoglycemia",
+        "shaky on mounjaro",
+        "zepbound dizzy"
+      ],
+      "stage": "evergreen",
+      "momentum": 64,
+      "predicted_peak": "Steady",
+      "why_now": "Steady across 7 snapshots, and the 'shaky or sweaty' TikTok carousel reached 879, our best photo post.",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "Mounjaro PI (Revised: 8/2026)",
+          "signal": "Hypoglycemia risk with insulin or a sulfonylurea",
+          "url": "https://uspl.lilly.com/mounjaro/mounjaro.html"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "carousel"
+      ]
+    },
+    {
+      "topic": "Christmas dinner on tirzepatide: full after a few bites, rich food and heartburn, the morning-after stomach (hold until 12-14)",
+      "angle": "A felt-moment Short plus a practical long video, released only after the no-holiday-framing rule ends on 12-14. Explain why rich, fatty meals can feel worse with slower stomach emptying, and offer small-plate strategies. No extreme-diet messaging.",
+      "keywords": [
+        "mounjaro christmas dinner",
+        "tirzepatide rich food",
+        "ozempic holiday eating",
+        "mounjaro heartburn"
+      ],
+      "stage": "emerging",
+      "momentum": 70,
+      "predicted_peak": "12-18 to 12-26",
+      "why_now": "Seasonal cycle, UK and Australia weighted. The Thanksgiving pill Short reached 1,078 views, so eating-moment hooks work.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "InforMed analytics",
+          "signal": "Thanksgiving pill Short 1,078 views",
+          "url": "https://www.youtube.com/@InforMedLab"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "long"
+      ]
+    },
+    {
+      "topic": "Semaglutide and mental health: new meta-analysis in adults with T2D or obesity (Endocr Pract, 12-03) plus a depression quality-of-life trial analysis",
+      "angle": "Reassurance explainer, scoped carefully: what the pooled trials show about mood, and why you should report any mood change to your prescriber. A secondary pillar, so semaglutide long videos stay under the 2-a-week cap.",
+      "keywords": [
+        "ozempic depression",
+        "semaglutide mental health",
+        "wegovy mood changes",
+        "glp-1 anxiety"
+      ],
+      "stage": "emerging",
+      "momentum": 50,
+      "predicted_peak": "2–4 weeks",
+      "why_now": "Two new papers and a psychiatric-safety systematic review (11-24) in the same fortnight.",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "PubMed (Endocr Pract)",
+          "signal": "Meta-analysis of semaglutide and mental health",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43132340/"
+        },
+        {
+          "source": "PubMed (Ther Adv Psychopharmacol)",
+          "signal": "Systematic review of psychiatric safety",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43140754/"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long"
+      ]
+    },
+    {
+      "topic": "REJECT: 'natural peptides curb appetite without Ozempic's side effects' (BRP3, early lab research) framed as an alternative; any 'how to get retatrutide now' or gray-market reta content; Ro/WW telehealth profit stories as topics; Lilly 'monthly brenipatide' (early pipeline, unapproved)",
+      "angle": "Do not produce. If it comes up in comments, say that early lab findings don't replace approved medicines and that retatrutide isn't approved.",
+      "keywords": [
+        "natural ozempic alternative",
+        "buy retatrutide",
+        "brp3 peptide"
+      ],
+      "stage": "peaking",
+      "momentum": 5,
+      "predicted_peak": "n/a",
+      "why_now": "Misinformation bait, and the retatrutide headlines will drive gray-market searches.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "Neuroscience News",
+          "signal": "'Natural peptides … without Ozempic's side effects' headline from early research",
+          "url": "https://news.google.com/rss/articles/CBMieEFVX3lxTE9GNFpjRDB1NW9qVTh5dHgxMkZSMkVJQW95Y09oZVE2WEpOaE4waGkxU2YxMi05SEg1OTVqUi1EUkdubHVKUTY4dEhWSF9lZkJwN0x0YjdBREM3X1hJbHlNMlJDU2FJUXQ5dDQ1c2QxLXFPSjlSZHJjVw?oc=5"
+        },
+        {
+          "source": "STAT",
+          "signal": "Brenipatide is an early-stage pipeline drug",
+          "url": "https://www.statnews.com/2026/12/07/eli-lilly-brenipatide-monthly-obesity-drug-advancing-late-stage-trials/?utm_campaign=rss"
+        }
+      ],
+      "safety": "reject",
+      "formats": [
+        "short"
+      ]
+    }
+  ]
+}
