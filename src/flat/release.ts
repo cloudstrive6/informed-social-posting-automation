@@ -1,8 +1,8 @@
 /**
- * The link to the posting check (src/publish/release.ts on the flat-space branch), and finalize.
+ * The link to the posting check (src/publish/release.ts), and finalize.
  *
- * Until that branch is merged, `notConnected` is used and nothing can be released: it always blocks. When it's merged,
- * replace it with an object that calls the real functions. Each method says which ones.
+ * `notConnected` always blocks, and is kept for tests. The real link is src/flat/posting.ts (connected 2026-12-08),
+ * which calls the functions each method names.
  *
  * Finalize uploads, archives and queues the exact checked file once. It never uses the old finalizer, the
  * Editor-in-Chief or any other agent.

@@ -278,7 +278,11 @@ await allows("a planet word through the whole pipeline", w => { w.answer["flat-w
 await test("script: the real limits fit the plan", () => {
   assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 2, 2, 4, 3, 2]);
   assert.deepEqual([LIMITS.short.words, LIMITS.short.allWords, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
-    [[70, 95], 120, [6, 14], 24, 7.0, 2.0, [0.35, 0.65], [1150, 2200], 3.0, 170, 6, 3]);
+    [[70, 95], 120, [6, 14], 24, 7.0, 2.0, [0.35, 0.65], [1750, 2200], 3.0, 170, 6, 3]);
+  // a long script that meets the word limit also lasts long enough for the timing step, at the approved takes' pace
+  const refs = JSON.parse(readFileSync(join(REPO, "python/flat_voice_config.json"), "utf8")).references.map((r: any) => r.wpm);
+  assert.ok((60 * LIMITS.long.words[0]) / Math.max(...refs) >= LIMITS.long.seconds[0], "the fewest words, at the fastest approved pace, last long enough");
+  assert.ok((60 * LIMITS.long.words[1]) / 185 + 130 * 0.6 <= LIMITS.long.seconds[1], "the most words, at the voice's slowest pace with a pause after every scene, aren't too long");
   // the good test script fits the real limits too, as a Short and as a long video's shape
   assert.deepEqual(words.scriptProblems(draft(), "short", names, LIMITS), []);
   assert.deepEqual(words.shapeProblems(draft("long"), "long", LIMITS), []);
