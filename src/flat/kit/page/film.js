@@ -197,9 +197,13 @@ function focusPull(v, t, words = []) {
 }
 
 /* ---------- the main object in a place. It answers each event with a small lift. Medicine never moves at all */
+/* where a place's main subject stands, and its size: {x, y, r}. Parts that draw onto the subject (routes into the lungs) use this too, so they always meet it */
+K.heroAt = v => {
+  const art = K.ART[v.hero], inside = v.name === "organ-space", r0 = v.lay.hr * (v === visits.at(-1) ? (inside ? 1 : 0.97) : (inside ? 1 : STANDS[v.name] || 0.97)), reach = Math.max(...art.hull.map(h => Math.hypot(h[0], h[1]) + h[2])) / 100, r = v === visits.at(-1) || v.i === 0 ? r0 : Math.min(r0, 0.25 * Math.min(K.W, K.H) / reach), low = Math.max(...art.hull.map(h => h[1] + h[2])) / 100, talk = v.hero === "talk";
+  return { x: v.lay.hx, y: inside ? v.lay.hy : (talk && v.name === "consult" ? v.rest - r * 1.16 : v.rest - r * Math.min(1, low) * 0.98), r };
+};
 function heroLayer(v) {
-  const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const inside = v.name === "organ-space", r0 = v.lay.hr * (v === visits.at(-1) ? (inside ? 1 : 0.97) : (inside ? 1 : STANDS[v.name] || 0.97)), reach = Math.max(...art.hull.map(h => Math.hypot(h[0], h[1]) + h[2])) / 100, r = v === visits.at(-1) || v.i === 0 ? r0 : Math.min(r0, 0.25 * Math.min(K.W, K.H) / reach), low = Math.max(...art.hull.map(h => h[1] + h[2])) / 100, x = v.lay.hx, talk = v.hero === "talk";
-  const y = inside ? v.lay.hy : (talk && v.name === "consult" ? v.rest - r * 1.16 : v.rest - r * Math.min(1, low) * 0.98), fixed = art.medicine || v.steady;
+  const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const { x, y, r } = K.heroAt(v), inside = v.name === "organ-space", talk = v.hero === "talk", fixed = art.medicine || v.steady;
   const mid = (Math.max(...art.hull.map(h => h[1] + h[2])) + Math.min(...art.hull.map(h => h[1] - h[2]))) / 2; v.heroC = [x, y + r * mid / 100, r * Math.max(...art.hull.map(h => Math.hypot(h[0], h[1] - mid) + h[2])) / 100 + 30];   // its middle and reach, for the camera
   return { Z: 1.1, logs: true, draw: t => {
     let up = 0, tip = 0, grow = 0, side = 0; if (v.i === 0) { const e = 1 - sm((t + 0.1) / 1.4); side = 46 * e; tip += 0.07 * e; }   /* the hook's subject itself glides in from frame 0, and the loop's last frame meets it */

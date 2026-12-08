@@ -9,8 +9,8 @@ const title = p => p && { k: "title", text: p.text, t: p.t, id: p.key };
 const list = (...l) => l.filter(Boolean);
 const glide = x => { x = clamp(x); const a = 0.25, v = 1 / (1 - a); return x < a ? v * x * x / (2 * a) : x > 1 - a ? 1 - v * (1 - x) * (1 - x) / (2 * a) : v * (x - a / 2); };   // soft start and stop, even speed between
 
-/* ---------- bicarbonate, the form most carbon travels in: one carbon, three oxygens (one double bond) and one hydrogen, in brackets with a minus sign */
-K.MOLS.bicarbonate = { atoms: [["C", 0, 0], ["O", 0, -2.05], ["O", -1.78, 1.03], ["O", 1.78, 1.03], ["H", -3.1, 2.1]], bonds: [[0, 1, 2], [0, 2, 1], [0, 3, 1], [2, 4, 1]], brackets: [3.9, 3.3] };
+/* ---------- bicarbonate, the form most carbon travels in: one carbon, three oxygens (one double bond) and one hydrogen (its ion brackets left out at this size) */
+K.MOLS.bicarbonate = { atoms: [["C", 0, 0], ["O", 0, -2.05], ["O", -1.78, 1.03], ["O", 1.78, 1.03], ["H", -3.1, 2.1]], bonds: [[0, 1, 2], [0, 2, 1], [0, 3, 1], [2, 4, 1]] };   /* no ion brackets: at this size they read as stray marks beside it */
 
 /* ---------- a fatty acid, fat's own building block: CH3-(CH2)6-COOH, a zigzag of eight carbons. Its two hydrogens on every inner carbon, three on the end and the acid group (C=O and O-H) are drawn as they are.
  * x, y: its middle. b: the gap between carbons. Returns every atom, [x, y, r, element], for the checks */
@@ -58,7 +58,7 @@ X.molecules = s => { const it = s.props.items, n = it.length; return { texts: li
 
 const chipAt = (f, x, y, a) => K.chip(f, x, y, a);
 /* where the lungs stand in a place, as the hero layer draws them */
-const lungsAt = V => { if (V.name === "organ-space") return { x: V.lay.hx, y: V.lay.hy, r: V.lay.hr }; const r = V.lay.hr * 0.97; return { x: V.lay.hx, y: V.rest - r * 0.86 * 0.98, r }; };
+const lungsAt = V => K.heroAt(V);   /* exactly where the lungs are drawn (a capped size included), so vessels and routes meet them at the hilum and windpipe, never at an outer edge */
 /* ---------- blood carries the carbon to the lungs: a vessel with one gentle bend, red cells that never leave it, and one bicarbonate that travels on the word */
 X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(s.props.text)), hero: "lungs", solo: true, steady: true, foot: "Simplified route, not to scale", scaleNote: true, opts: () => ({ clear: true }), events: [ev(tw, "move", 0.7)], state: t => (t > tw + 0.2 ? 1 : 0) + (t > tw + 2.1 ? 1 : 0), build: V => {
   const L = lungsAt(V), R = L.r, H = [L.x + R * 0.1, L.y + R * 0.46], F = [L.x + R * 0.05, L.y + R * 0.3], hl = [L.x - R * 0.42, L.y + R * 0.06], hr = [L.x + R * 0.42, L.y + R * 0.06], wv = R * 0.11;   /* the heart sits between the lungs' lower lobes, in front; from its top two vessels run out sideways into each lung's hilum. Nothing runs straight down below the windpipe */
@@ -69,7 +69,7 @@ X["blood-route"] = s => { const tw = s.props.word.t; return { texts: list(title(
     const c = K.ctx;
     if (!c.dry) { vessel(trunk); vessel(left); vessel(right); }
     let n = 0, cut = 0; for (let i = 0; i < 14; i++) { const u = ((i / 14 + t * 0.07) % 1 + 1) % 1, [x, y] = cell(u), hidden = u > 0.62 || u < 0.08;   /* behind a lung, or still in the heart */ n++; if (hidden) cut++; if (!c.dry) { const ca = Math.min(1, u * 8, (1 - u) * 7); K.circ(x, y, wv * 0.24); K.fill("#c8443e", ca); K.circ(x, y, wv * 0.1); K.fill("#e8877c", ca); } }   /* red cells: round discs with paler middles */
-    K.log({ k: "set", id: "red-cells", n, cut, a: 1 });
+    K.log({ k: "set", id: "red-cells", n, cut, a: 1 }); K.log({ k: "route-end", id: "vessel-ends", ends: [hl, hr].map(p => { const b = K.box(p[0], p[1], 0, 0); return [b.x, b.y]; }), a: 1 });   /* where the vessels meet the lungs, for the check */
     const u = 0.1 + 0.85 * glide((t - tw + 0.1) / 2.4), [x, y] = cell(u), a = 1 - clamp((u - 0.86) / 0.08);   // it slips behind the left lung at its hilum before it fades
     if (a > 0.004) K.molecule("bicarbonate", x, y, wv * 0.2, -0.2, { a });
   } }, { Z: 1.05, logs: true, draw: t => K.subject("heart", t, H[0], H[1], R * 0.3, { steady: true, id: "heart", bare: true }) }];
