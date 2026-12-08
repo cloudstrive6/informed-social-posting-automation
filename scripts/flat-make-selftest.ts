@@ -1934,6 +1934,9 @@ await test("job list: only ids and dates made by code reach GitHub", () => {
   assert.equal(readFileSync(out, "utf8"), "");
   cli.emitPieces([{ date: "2026-12-03", piece: "S1", topic: "evil" } as any], out);
   assert.equal(readFileSync(out, "utf8"), 'pieces=[{"date":"2026-12-03","piece":"S1"}]\n');
+  writeFileSync(out, "");
+  cli.emitPieces([{ date: "2026-12-03", piece: "S1" }, { date: "2026-12-02", piece: "S2" }, { date: "2026-12-03", piece: "L1" }], out);
+  assert.equal(readFileSync(out, "utf8"), 'pieces=[{"date":"2026-12-03","piece":"L1"},{"date":"2026-12-03","piece":"S1"},{"date":"2026-12-02","piece":"S2"}]\n', "long videos start first, and the rest keep their order");
   for (const dir of [undefined, "", "out", root, join(root, "data"), join(root, "out", "x")]) assert.throws(() => cli.privateDir(dir as any), /outside the repo/, String(dir));
   assert.equal(cli.privateDir(join(base, "private")), join(base, "private"));
 });

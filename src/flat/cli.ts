@@ -191,10 +191,14 @@ const commands: Record<string, () => Promise<void>> = {
   },
 };
 
-/** The job list for GitHub. Code made every id and date, and both are checked again here. */
+/**
+ * The job list for GitHub. Code made every id and date, and both are checked again here. Long videos go first: they take
+ * the longest, and the release waits for every job, so starting them first ends the run sooner.
+ */
 export function emitPieces(list: Ref[], out = env.GITHUB_OUTPUT) {
   for (const r of list) { assertPieceId(r.piece); assertContentDate(r.date); if (r.piece[0] === "C") throw new Error("carousels aren't made here"); }
-  const line = `pieces=${JSON.stringify(list.map(({ date, piece }) => ({ date, piece })))}\n`;
+  const order = [...list.filter(r => r.piece[0] === "L"), ...list.filter(r => r.piece[0] !== "L")];
+  const line = `pieces=${JSON.stringify(order.map(({ date, piece }) => ({ date, piece })))}\n`;
   if (out) appendFileSync(out, line); else log.info(line.trim());
 }
 
