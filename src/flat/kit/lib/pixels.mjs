@@ -112,7 +112,7 @@ export function wordProblems(seen, contrast) {
  *  glow:    soft halos and light falloff. On a quarter-size picture, a run of 10 or more pixels (40 px) that keeps rising or falling gently,
  *           by 0.6 to 6 levels a pixel and at least 14 in all, with no hard edge in it, rising from about the line's usual brightness to well above it.
  *           The page's own gentle ink gradient is far below this, and the dark shade behind words falls the other way. */
-export function flatness(buf, W, H) {
+export function flatness(buf, W, H, skip = []) {
   const lum = p => 0.2126 * buf[p] + 0.7152 * buf[p + 1] + 0.0722 * buf[p + 2];
   let specks = 0, seen = 0;
   for (let y = 2; y < H - 2; y += 3) for (let x = 2; x < W - 2; x++) {
@@ -134,13 +134,14 @@ export function flatness(buf, W, H) {
   };
   for (let y = 0; y < h; y++) scan(y, w, k => y * w + k);
   for (let x = 0; x < w; x++) scan(x, h, k => k * w + x);
+  for (const [x, y, bw, bh] of skip) { const pad = Math.max(12, bh * 0.6), x0 = Math.max(0, Math.floor((x - pad) / 4)), x1 = Math.min(w - 1, Math.ceil((x + bw + pad) / 4)), y0 = Math.max(0, Math.floor((y - pad) / 4)), y1 = Math.min(h - 1, Math.ceil((y + bh + pad) / 4)); for (let yy = y0; yy <= y1; yy++) soft.fill(0, yy * w + x0, yy * w + x1 + 1); }   // words and their own shadows are the approved caption and title style, not light in the picture
   let glow = 0; for (const v of soft) glow += v;
   return { texture: specks / seen, glow: glow / (w * h) };
 }
 export const GLOW_MOST = 0.03, TEXTURE_MOST = 0.005;       // clean flat frames measure up to 0.023 and 0.0002; a small soft glow 0.035, light grain 0.07
 /** one frame's flat-look problems */
-export function flatProblems(buf, W, H) {
-  const q = flatness(buf, W, H), out = [];
+export function flatProblems(buf, W, H, skip = []) {
+  const q = flatness(buf, W, H, skip), out = [];
   if (q.glow > GLOW_MOST) out.push({ id: "pixel-glow", msg: `soft light halos cover ${(100 * q.glow).toFixed(1)}% of the frame, but they must stay under ${100 * GLOW_MOST}%` });
   if (q.texture > TEXTURE_MOST) out.push({ id: "pixel-texture", msg: `fine grain or stipple covers ${(100 * q.texture).toFixed(2)}% of the frame, but it must stay under ${100 * TEXTURE_MOST}%` });
   return out;

@@ -190,7 +190,7 @@ function camera(v, t) {
 /* rack focus: a soft, out-of-focus shape close to the lens slides away, so the eye moves from it to the subject */
 function focusPull(v, t) {
   const s = v.shots.find(q => q.move === "rack-focus" && t >= q.t0 - 1 && t < q.t1); if (!s || K.ctx.dry) return; const start = s === v.shots[0] && v.from ? v.from.t1 - 0.2 : s.t0, u = sm((t - start) / 1.1), come = clamp((t - start + 0.6) / 0.4); if (u >= 1 || come <= 0) return;   // it fades in just before, never in one frame
-  const c = K.ctx, W = K.W, H = K.H, img = (v.bokeh ||= P.still(W * 0.5, H * 0.5, () => { const R = K.rng(v.i + 7); for (let i = 0; i < 9; i++) { const x = (R() - 0.5) * W * 0.9, y = (R() - 0.5) * H * 0.9, r = 120 + 220 * R(); K.ctx.fillStyle = P.rad(x, y, 0, r, [[0, P.rgba(v.scene.tone, 0.85)], [0.7, P.rgba(v.scene.tone, 0.5)], [1, P.rgba(v.scene.tone, 0)]]); K.ctx.fillRect(x - r, y - r, 2 * r, 2 * r); } }, { blur: 30, res: 0.25, grain: 0 }));
+  const c = K.ctx, W = K.W, H = K.H, img = (v.bokeh ||= P.still(W * 0.5, H * 0.5, () => { const R = K.rng(v.i + 7); for (let i = 0; i < 9; i++) { const x = (R() - 0.5) * W * 0.9, y = (R() - 0.5) * H * 0.9, r = 120 + 220 * R(); K.circ(x, y, r * 0.8); K.fill(v.scene.tone, 0.5); } }, { blur: 3, res: 0.25, grain: 0 }));   /* flat, dim shapes close to the lens: no soft light falloff */
   c.save(); c.globalAlpha *= (1 - u) * come; c.translate(W / 2 - u * W * 0.6, H / 2 + u * 80); c.scale(1 + u * 0.4, 1 + u * 0.4); P.put(img); c.restore();
 }
 
@@ -341,11 +341,11 @@ K.openDry = async p => { await K.load(); K.useCanvas(K.newDry()); return K.setup
 K.records = (from, to) => { const out = []; for (let i = from; i < to; i++) { K.rec = []; K.renderAt(i / 60); out.push(K.rec); } K.rec = null; return out; };
 /* paint one frame and send its raw pixels to the renderer. Some frames also report the colour really behind their words and captions */
 K.send = async (i, url, look) => {
-  const seen = [], c = K.ctx;
-  K.onText = look ? b => b.rows.forEach((r, i) => { const w = K.textW(r, b.size, b.weight); sample(c, b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84, (back, busy) => seen.push({ color: b.paint || C.off, size: b.size, back, busy, s: r })); }) : null;   // each row by itself
-  K.onCaption = look ? (x, y, w, h) => sample(c, x, y, w, h, (back, busy) => seen.push({ color: "#ffffff", size: 44, back, busy, s: "caption" })) : null;
-  K.onPlain = look ? (b, color, size) => { if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
-  K.onLimits = look ? q => { const d = c.getImageData(Math.floor(q.x - q.w / 2 + 16), Math.floor(q.y - q.h / 2 + 4), Math.floor(q.w - 32), Math.floor(q.h - 8)).data, W1 = Math.floor(q.w - 32), rows = Math.round((q.h - 14) / q.lh); for (let r = 0; r < rows; r++) { let top = 0; const y0 = Math.floor(r * (d.length / 4 / W1) / rows), y1 = Math.floor((r + 1) * (d.length / 4 / W1) / rows); for (let y = y0; y < y1; y += 2) for (let x = 0; x < W1; x += 2) { const p = (y * W1 + x) * 4; top = Math.max(top, 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]); } seen.push({ limit: top }); } } : null;   // the brightest part of each line
+  const seen = [], c = K.ctx, boxes = [];   // boxes: every piece of text, so the glow check can leave the words' own shadows out
+  K.onText = look ? b => b.rows.forEach((r, i) => { const w = K.textW(r, b.size, b.weight); boxes.push([b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84]); sample(c, b.align === "left" ? b.x : b.x - w / 2, b.y + (i - (b.rows.length - 1) / 2) * b.size * 1.12 - b.size * 0.42, w, b.size * 0.84, (back, busy) => seen.push({ color: b.paint || C.off, size: b.size, back, busy, s: r })); }) : null;   // each row by itself
+  K.onCaption = look ? (x, y, w, h) => (boxes.push([x, y, w, h]), sample(c, x, y, w, h, (back, busy) => seen.push({ color: "#ffffff", size: 44, back, busy, s: "caption" }))) : null;
+  K.onPlain = look ? (b, color, size) => { boxes.push([b.x, b.y, b.w, b.h]); if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x > 0 && b.y > 0) sample(c, b.x, b.y, b.w, b.h, (back, busy) => seen.push({ color, size, back, busy })); } : null;
+  K.onLimits = look ? q => { boxes.push([q.x - q.w / 2, q.y - q.h / 2, q.w, q.h]); const d = c.getImageData(Math.floor(q.x - q.w / 2 + 16), Math.floor(q.y - q.h / 2 + 4), Math.floor(q.w - 32), Math.floor(q.h - 8)).data, W1 = Math.floor(q.w - 32), rows = Math.round((q.h - 14) / q.lh); for (let r = 0; r < rows; r++) { let top = 0; const y0 = Math.floor(r * (d.length / 4 / W1) / rows), y1 = Math.floor((r + 1) * (d.length / 4 / W1) / rows); for (let y = y0; y < y1; y += 2) for (let x = 0; x < W1; x += 2) { const p = (y * W1 + x) * 4; top = Math.max(top, 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]); } seen.push({ limit: top }); } } : null;   // the brightest part of each line
   /* words drawn inside a place: were any covered or dimmed by something drawn later? */
   const taken = [], grab = b => { const x = Math.max(0, Math.floor(b.x)), y = Math.max(0, Math.floor(b.y)), d = c.getImageData(x, y, Math.max(1, Math.min(K.W - x, Math.ceil(b.w))), Math.max(1, Math.min(K.H - y, Math.ceil(b.h)))).data, out = []; for (let p = 0; p < d.length; p += 4 * 13) out.push(d[p], d[p + 1], d[p + 2]); return out; };
   K.onDrawn = look ? (s, b) => { if (K.ctx === c && !K.joining && K.part === undefined && K.alpha() > 0.99 && b.x + b.w > 0 && b.y + b.h > 0) taken.push([s, b, grab(b)]); } : null;
@@ -354,6 +354,6 @@ K.send = async (i, url, look) => {
    const words = [...new Set([...K.ink, ...K.strays])]; K.ink = null; K.onText = K.onCaption = K.onPlain = K.onLimits = null; const d = K.ctx.getImageData(0, 0, K.W, K.H).data;
   const r = await fetch(`${url}&i=${i}`, { method: "POST", body: new Blob([d]) });   // a Blob is sent about 7 times faster than the bare bytes
   if (!r.ok) throw new Error("frame " + i + " was not saved");
-  return { seen, words };
+  return { seen, words, boxes };
 };
 })();

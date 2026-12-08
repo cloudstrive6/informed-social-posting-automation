@@ -9,7 +9,7 @@ const sky = (o, cols, light, a = 0.22) => S(8, (w, h) => { K.ctx.fillStyle = P.l
 const corners = (o, cols, seed, Z = 0.62) => S(Z, (w, h) => {
   const R = rng(seed), k = Math.max(w, h);
   for (const [x, y, s] of [[-w * 0.96, h * 0.66, 0.26], [w * 0.98, h * 0.5, 0.24], [-w * 0.94, -h * 0.94, 0.24], [w * 0.86, -h, 0.22]]) K.shaded(lump(x, y, k * s * (0.8 + 0.3 * R()), k * s * (0.7 + 0.3 * R()), 0.1, R() * 9, 10, R()), cols[0], cols[1], 26, 26, 0.6, 0.1);
-}, { blur: 12, res: 0.5 });
+}, { blur: 3, res: 0.5 });
 /** spots spread over the frame in loose rows, kept clear of the main subject when asked */
 const spread = (w, h, step, seed, keep = () => true) => { const R = rng(seed), out = []; for (let y = -Math.ceil(h / step); y <= h / step; y++) for (let x = -Math.ceil(w / step); x <= w / step; x++) { const X = (x + (y & 1) * 0.5) * step + (R() - 0.5) * step * 0.3, Y = y * step * 0.86 + (R() - 0.5) * step * 0.3; if (keep(X, Y)) out.push([X, Y, R()]); } return out; };
 const clear = (o, k) => (x, y) => Math.hypot(x - o.lay.hx, y - o.lay.hy) > o.lay.hr * k;
@@ -31,7 +31,7 @@ W.nerves = o => {
   return { base: c.sky[0], layers: [
     sky(o, [c.sky[0], c.sky[1], c.sky[0]], c.light), S(6, (w, h) => { for (const [x, y, q] of spread(w, h, 300, o.seed)) { A(0.35, () => { for (let i = 0; i < 5; i++) curve([[x, y], [x + 70 * Math.cos(i * 1.3 + q * 6), y + 70 * Math.sin(i * 1.3 + q * 6)], [x + 160 * Math.cos(i * 1.3 + q * 7), y + 160 * Math.sin(i * 1.3 + q * 7)]], 9, c.far); fill(oval(x, y, 24, 22), c.far); }); } }, { blur: 4 }),
     set(far, "far", farC, false, 0.05), floaters(o, 30, [c.light, c.soma[2], "#ffd83d"], 1.8, o.seed), set(mid, "mid", c, true, 0.05),
-    S(0.62, () => { for (const q of front) P.stamp(neuron("front", q.s, c, false), q.x, q.y, q.k, q.r); }, { blur: 12, res: 0.5 }),
+    S(0.62, () => { for (const q of front) P.stamp(neuron("front", q.s, c, false), q.x, q.y, q.k, q.r); }, { blur: 3, res: 0.5 }),
   ], door: { x: lay.hx, y: lay.hy, r: 100, rim: "cell", col: c.soma[0] }, tone: c.sky[0] };
 };
 

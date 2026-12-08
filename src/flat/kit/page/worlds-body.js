@@ -17,7 +17,7 @@ const ridge = (pts, w0, w1, base, dark, light) => { fill(taper(pts, w0, w1), dar
 const near = (o, cols, seed, Z = 0.62) => S(Z, (w, h) => {
   const R = rng(seed), k = Math.max(w, h);
   for (const [x, y, s] of [[-w * 0.94, h * 0.62, 0.3], [w * 0.96, h * 0.4, 0.26], [-w * 0.9, -h * 0.92, 0.26], [w * 0.8, -h * 0.98, 0.24], [0.1 * w, h * 1.02, 0.2]]) { const f = lump(x, y, k * s * (0.8 + 0.3 * R()), k * s * (0.7 + 0.3 * R()), 0.1, R() * 9, 10, R()); K.shaded(f, cols[0], cols[1], 26, 26, 0.6, 0.1); }
-}, { blur: 12, res: 0.5 });
+}, { blur: 3, res: 0.5 });
 const haze = (x, y, r, col, a, Z = 7) => S(Z, () => glow(x, y, r, col, a), { res: 0.25, grain: 0 });
 const floaters = (o, n, cols, Z, seed, size) => { const f = P.motes(n, o.hw * 1.3, o.hh * 1.2, cols, seed, size); return L(Z, t => f(t)); };
 
@@ -164,7 +164,7 @@ W["cell-surface"] = o => {
       for (const [list, hi] of [[feet, 0], [heads, 1]]) for (const [x, y, i, r] of list) { if (gone(x)) continue; const yy = y + 4 * Math.sin(t * 1.4 + i * 0.5 + (hi ? 0 : 2)); X.fillStyle = c.head[1]; X.beginPath(); X.arc(x, yy, r, 0, TAU); X.fill(); X.fillStyle = c.head[0]; X.beginPath(); X.arc(x - 3, yy - 4, r * 0.8, 0, TAU); X.fill(); }
     }),
     L(0.98, t => { if (!K.ctx.dry) for (const [i, q] of others.entries()) { K.ctx.save(); K.ctx.translate(q.x, arc(q.x) + 4 * Math.sin(t + i)); K.ctx.rotate((q.x - lay.hx) / 2600); receptor(q.k); K.ctx.restore(); } }),
-    S(0.6, (w, h) => { for (const [x, y, r] of [[-w * 0.95, h * 0.95, 300], [w * 0.97, -h * 0.5, 190]]) soft(x, y, r, mix(c.in[1], c.sky[1], 0.4)); }, { blur: 14, res: 0.5 }),
+    S(0.6, (w, h) => { for (const [x, y, r] of [[-w * 0.95, h * 0.95, 300], [w * 0.97, -h * 0.5, 190]]) soft(x, y, r, mix(c.in[1], c.sky[1], 0.4)); }, { blur: 3, res: 0.5 }),
   ], door: { x: lay.hx, y: Math.min(hh - 260, base + 330), r: lay.hr * 0.34, rim: "cell", col: c.head[0] }, tone: c.sky[0] };
 };
 
@@ -179,7 +179,7 @@ W.fat = o => {
     S(4.2, field(top - 10, 62, o.seed + 1, 0.5, 5)), S(2.3, field(top + 150, 118, o.seed + 2, 0.24, 4)),
     floaters(o, 22, [c.light, "#ffffff"], 1.6, o.seed, [3, 8]),
     S(1.25, (w, h) => { field(top + 400, 205, o.seed + 3, 0, 4)(w, h); const v = [[-w, top + 640], [-w * 0.5, top + 560], [-w * 0.1, top + 690], [w * 0.4, top + 590], [w, top + 700]]; pipe(v, 46, "#e0635c", "#8f2f38", 0.35); pipe([[-w * 0.1, top + 690], [w * 0.05, top + 800], [0, top + 1000]], 30, "#e0635c", "#8f2f38", 0.3); }),
-    S(0.62, (w, h) => { cell(-w * 0.86, h * 0.86, 330, 3); cell(w * 0.95, h * 0.72, 260, 8); }, { blur: 13, res: 0.5 }),
+    S(0.62, (w, h) => { cell(-w * 0.86, h * 0.86, 330, 3); cell(w * 0.95, h * 0.72, 260, 8); }, { blur: 3, res: 0.5 }),
   ], door: { x: lay.hx, y: lay.hy + lay.hr * 0.2, r: lay.hr * 0.36, rim: "cell", col: c.cell[0] }, tone: c.sky[0] };
 };
 
