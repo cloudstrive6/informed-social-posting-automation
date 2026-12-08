@@ -1,6 +1,7 @@
 name: Flat space videos
 # Makes flat space Shorts and long videos from topic to finished file, in one job each (at most two at a time). Only
-# scheduled runs can release anything. A manual run is always a test: it never finalizes, uploads to a release, queues
+# scheduled runs, and a repository_dispatch of type flat-real (which needs a token that can write to the repo), can
+# release anything. A manual run from the Actions tab is always a test: it never finalizes, uploads to a release, queues
 # or posts, and its finished file only goes to the private store.
 #
 # This repo is public, so private files stay in RUNNER_TEMP, outside the checkout, and are deleted at the end. There are
@@ -26,6 +27,10 @@ on:
     # each one only continues stopped pieces and plans into days that still have room.
     - cron: "7 17 * * *"
     - cron: "17 20 * * *"
+  # A real run without the timer, for when GitHub drops scheduled runs (it never started this workflow's first ones on
+  # 2026-12-08). Same checks and limits as a scheduled run.
+  repository_dispatch:
+    types: [flat-real]
   workflow_dispatch:
     inputs:
       kind:
@@ -38,11 +43,11 @@ permissions: {}
 
 # tests and real runs use separate saves. Two real runs never overlap.
 concurrency:
-  group: flat-${{ github.event_name == 'schedule' && 'real' || 'test' }}
+  group: flat-${{ (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'flat-real')) && 'real' || 'test' }}
   cancel-in-progress: false
 
 env:
-  FLAT_MODE: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' && 'real' || 'test' }}
+  FLAT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'flat-real')) && github.ref == 'refs/heads/main' && 'real' || 'test' }}
 
 jobs:
   plan:
@@ -207,7 +212,7 @@ jobs:
   # nothing was made, so the owner hears about a lost runner or a low buffer. It has no Claude login or Gemini key.
   finish:
     needs: [plan, make]
-    if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: always() && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'flat-real')) && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:

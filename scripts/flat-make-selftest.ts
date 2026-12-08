@@ -2086,11 +2086,12 @@ await test("workflow: least permissions, time limits and cleanup, and a manual r
   const text = readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8");
   const [top, planJob, makeJob, finishJob] = [text.split("\njobs:")[0], text.split("\n  plan:\n")[1].split("\n  make:\n")[0], text.split("\n  make:\n")[1].split("\n  finish:\n")[0], text.split("\n  finish:\n")[1]];
   assert.match(top, /^permissions: \{\}$/m);
-  assert.match(top, /FLAT_MODE: \$\{\{ github\.event_name == 'schedule' && github\.ref == 'refs\/heads\/main' && 'real' \|\| 'test' \}\}/);
+  assert.match(top, /FLAT_MODE: \$\{\{ \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'repository_dispatch' && github\.event\.action == 'flat-real'\)\) && github\.ref == 'refs\/heads\/main' && 'real' \|\| 'test' \}\}/);
+  assert.match(top, /repository_dispatch:\n {4}types: \[flat-real\]\n/);
   assert.match(top, /cancel-in-progress: false/);
   for (const j of [planJob, makeJob]) { assert.match(j, /permissions:\n {6}contents: read\n/); assert.ok(!/contents: write/.test(j) && j.includes("persist-credentials: false")); }
   assert.match(finishJob, /permissions:\n {6}contents: write\n/);
-  assert.match(finishJob, /if: always\(\) && github\.event_name == 'schedule' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(finishJob, /if: always\(\) && \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'repository_dispatch' && github\.event\.action == 'flat-real'\)\) && github\.ref == 'refs\/heads\/main'/);
   assert.match(makeJob, /max-parallel: 2/); assert.match(makeJob, /timeout-minutes: 355/); assert.match(makeJob, /330 \* 60/);
   for (const j of [planJob, makeJob, finishJob]) { assert.match(j, /timeout-minutes: \d+/); assert.match(j, /if: always\(\)\n {8}run: rm -rf "\$RUNNER_TEMP\/flat"/); }
   assert.ok(text.indexOf("cli.ts finish") > text.indexOf("\n  finish:"), "only the last job finalizes");
