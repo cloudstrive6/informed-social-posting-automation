@@ -4,7 +4,7 @@
  * still counts for its date, so nothing retries forever.
  */
 import { config } from "../lib/config.js";
-import type { ContentItem } from "../lib/items.js";
+import { targetsFor, type ContentItem } from "../lib/items.js";
 import { addDays, localDate } from "../lib/time.js";
 import { assertPieceId } from "../plan/pieceIds.js";
 import type { CoveredTopic } from "../plan/planDay.js";
@@ -27,6 +27,13 @@ export const planDates = (now: number, days: number = LIMITS.planDays) =>
   Array.from({ length: days + 1 }, (_, i) => addDays(localDate(config.audience.timezone, new Date(now)), i));
 
 const unfinished = (s: State) => s.status === "making" || s.status === "paused";
+
+/**
+ * A failed slot's one replacement: S11 replaces S1, and L11 replaces L1. Real run 4 (2026-12-09) planned nothing, because
+ * every slot from 2026-12-08 to 2026-12-10 had a piece that failed in runs 1 to 3, though some posting times were hours away.
+ */
+export const REPLACES = 10;
+export const replacementId = (piece: string) => `${piece[0]}${Number(piece.slice(1)) + REPLACES}`;
 const letter = { short: "S", long: "L" } as const;
 
 export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind }[] }
@@ -57,12 +64,20 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
   /** the new pieces this kind needs on this date */
   const needed = (kind: VideoKind, date: string): Work["fresh"] => {
     const used = usedOn(date), queued = new Set(o.items.filter(i => i.date === date).map(i => String(i.id).split("-")[0]));
-    const planned = [...used].filter(id => id[0] === letter[kind]).length;
+    // a replacement fills the slot its failed piece already counts for
+    const planned = [...used].filter(id => id[0] === letter[kind] && Number(id.slice(1)) <= REPLACES).length;
     // an earlier piece that was late may already have a slot on this date
     const others = o.items.filter(i => i.kind === kind && i.status === "ready" && !(i.date === date && used.has(String(i.id).split("-")[0]))
       && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status) && slotDay(x.slot) === date)).length;
     if (kind === "long" && !weekHasRoom(taken, date)) return [];
     const out: Work["fresh"] = [];
+    // a slot whose piece failed (skipped, or no topic) gets ONE replacement with a fresh topic, while its posting time
+    // still leaves the lead and a safe make time. The failed piece's record stays as it is.
+    for (const id of [...used].filter(id => id[0] === letter[kind] && Number(id.slice(1)) <= REPLACES).sort()) {
+      const failed = states.some(s => s.date === date && s.piece === id && s.status === "skipped") || o.none.some(n => n.date === date && n.piece === id);
+      const again = replacementId(id), at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
+      if (failed && !used.has(again) && !queued.has(again) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) out.push({ date, piece: again, kind });
+    }
     for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {
       const piece = `${letter[kind]}${n}`;
       assertPieceId(piece);

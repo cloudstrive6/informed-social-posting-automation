@@ -80,6 +80,11 @@ export const LIMITS = {
    */
   leadHours: 4,
   /**
+   * A safe time to make one piece, in hours: a Short's make job may run for 355 minutes (flat.yml). A failed slot gets
+   * its one replacement only while its posting time is at least leadHours plus this far away (planWork).
+   */
+  makeHours: { short: 6, long: 16 } as Record<"short" | "long", number>,
+  /**
    * How many days ahead the planner fills. Each run plans the earliest posting date, from today to this many days ahead,
    * that still has room, one date for each kind. A new or empty schedule starts today, and the buffer then builds up to
    * this many days.
