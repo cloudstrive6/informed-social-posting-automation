@@ -45,6 +45,7 @@ WHISPER, WHISPER_REV = "dropbox-dash/faster-whisper-large-v3-turbo", "0a363e9161
 # A Short gets up to 12 takes, 3 a round (voice team, 2026-12-10, after real run 6 had 1 good take in 18); the run's cost cap
 # still holds, because every request is checked at its worst case first (gemini.Budget). The smoke test keeps 2 rounds.
 TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 4, "long": 2, "smoke": 2}
+END_DB, FADE = -40.0, 0.03                         # a take's final 20 ms against its peak; the fade on each chosen take's end, in seconds
 SPEED = (185, 235)                                # words a minute while speaking, as written in the script
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
 QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
@@ -248,7 +249,7 @@ def word_problems(chunk, heard, names_heard=False):
 def ends_problems(said, heard):
     """The first and last OPENING script words must be the first and last words heard, exactly. So nothing extra was said
     before or after the script (such as instructions read aloud), and the opening isn't garbled."""
-    got = "".join(text.fix_name_words(text.norm(text.heard_text(heard))))
+    got = "".join(text.canon(text.fix_name_words(text.norm(text.heard_text(heard)))))
     first, last = (text.letters(" ".join(part)) for part in (said[:OPENING], said[-OPENING:]))
     bad = []
     if not got.startswith(first):
@@ -262,6 +263,13 @@ def clipped(y):
     """(starts clipped, its first 2 ms, its first 10 ms): levels against the take's loud speech."""
     first2, first10 = sound.start_level(y), sound.edges(y)[3]
     return first2 > -CLIP_2MS or (first2 > -CLIP_BOTH and first10 > -CLIP_10MS), first2, first10
+
+
+def cut_off(y, tail):
+    """A take still loud in its last 30 ms (`tail`, from sound.edges) is cut off, unless it stops during its last sound's soft
+    decay: its final 20 ms under END_DB of its peak (voice team, 2026-12-11: run 7's three flags were complete words, at -40
+    to -52 dB). Its last words must still be heard exactly (ends_problems), and finishing fades every chosen take's last 30 ms."""
+    return tail > -30 and sound.final_level(y) > END_DB
 
 
 def check_take(unit, y, ears, refs):
@@ -278,7 +286,7 @@ def check_take(unit, y, ears, refs):
     for where, w in (("first", words[:1]), ("last", words[-1:])):      # Whisper may fold extra sound into the word next to it
         if w and w[0][2] - w[0][1] > LONG_WORD * max(1, len(text.norm(text.heard_text(w[0][0])))):
             bad.append(f"the {where} heard word lasts {w[0][2] - w[0][1]:.1f} s")
-    if tail > -30:
+    if cut_off(y, tail):
         bad.append(f"cut off at the end ({tail:.0f} dB)")
     cut, first2, first10 = clipped(y)               # a clip starts at full level; Gemini's own starts rise from near silence
     if cut:
@@ -474,7 +482,7 @@ def as_used(y, on, off):
 def build(us, path, res, sounds, refs):
     """Joins the chosen takes, sets the pace only if it's outside the approved takes' range, and finishes with Fix A.
     Returns (sound, raw speech, pace change)."""
-    segs = [as_used(sounds[f], res[f]["on"], res[f]["off"]) for f in path]
+    segs = [sound.fade_out(as_used(sounds[f], res[f]["on"], res[f]["off"]), FADE) for f in path]
     words = sum(u["count"] for u in us)
     wpm = 60 * words / (sum(map(len, segs)) / sound.SR)
     lo, hi = min(r["wpm"] for r in refs), max(r["wpm"] for r in refs)

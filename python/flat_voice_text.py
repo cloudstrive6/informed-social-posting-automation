@@ -506,8 +506,41 @@ def norm(t):
     return re.sub(r"[^a-z\s]", "", t.replace("-", " ").replace("'", "")).split()
 
 
+NUMBERISH = set(ONES) | set(TENS[2:]) | {"hundred", "thousand", "million", "billion"}
+
+
+def canon(ws):
+    """Numbers by value (voice team, 2026-12-11): "N and a half", "N point five" and "N.5" are one form, as are "a half",
+    "half a", "zero point five" and "0.5", and "per cent" and "percent". Real run 7 failed all 6 takes of a Short because
+    both Whisper engines wrote "one and a half percent" as "1.5%". Words, never sound: the same reading on both sides."""
+    out, i = [], 0
+    while i < len(ws):
+        w, nxt = ws[i], ws[i + 1] if i + 1 < len(ws) else None
+        if w == "per" and nxt == "cent":
+            out.append("percent")
+            i += 2
+        elif w == "point" and nxt == "five" and (i + 2 >= len(ws) or ws[i + 2] not in ONES):
+            if out and out[-1] == "zero":
+                out[-1:] = ["a", "half"]
+            elif out and out[-1] in NUMBERISH:
+                out += ["and", "a", "half"]
+            else:
+                out += ["a", "half"]
+            i += 2
+        elif w == "half" and nxt == "a":
+            out += ["a", "half"]
+            i += 2
+        elif w == "one" and nxt == "half" and not (out and out[-1] == "and"):
+            out += ["a", "half"]
+            i += 2
+        else:
+            out.append(w)
+            i += 1
+    return out
+
+
 def letters(t):
-    return "".join(norm(t))
+    return "".join(canon(norm(t)))
 
 
 def fix_name_words(ws):
@@ -554,7 +587,7 @@ def places(text, heard):
     """Each place that differs, word by word, as (its first word's number in the text, expected words, heard words). Only
     different spaces (healthcare, health care), an approved name's known spellings and the fixed British spellings are
     allowed. A space that can reverse the meaning (a typical, atypical) counts."""
-    a, b = [SAME.get(w, w) for w in norm(text)], fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))])
+    a, b = canon([SAME.get(w, w) for w in norm(text)]), canon(fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))]))
     out = []
     for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op == "equal":
@@ -623,9 +656,9 @@ def tolerated(text, heard, protect=0):
 def compare(text, heard):
     """Compares the read text with what Whisper wrote. Returns (problem codes, letter match). Codes never hold words."""
     said = heard_text(heard)
-    ws, gs = norm(text), norm(said)
+    ws, gs = canon(norm(text)), canon(norm(said))
     fixed = fix_name_words(gs)
-    want, got = letters(text), "".join(fixed)
+    want, got = "".join(ws), "".join(fixed)
     ratio = difflib.SequenceMatcher(None, got, want, autojunk=False).ratio()
     bad = [f"words {ratio:.3f}"] if ratio < 0.97 else []
     bad += [f"medicine name {name_count(ws, k)}/{name_count(fixed, k)}" for k in NAMES if name_count(ws, k) != name_count(fixed, k)]

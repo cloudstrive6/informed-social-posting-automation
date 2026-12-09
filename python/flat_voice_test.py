@@ -554,6 +554,22 @@ class Words(Quiet):
     def test_spaces_inside_whisper_numbers(self):
         self.assertEqual(text.compare(text.speak("about 15-21% of 1,800 people"), "About 15 -21 % of 1 ,800 people.")[0], [])
 
+    def test_numbers_by_value(self):
+        """Voice team, 2026-12-11. "N and a half", "N point five" and "N.5" are the same number, in the word check and in the
+        number check; so are "a half", "half a", "one half", "N percent", "N per cent" and "N%"."""
+        line = "Their average then levelled off, and at four years was down about ten percent, versus one and a half percent on placebo."
+        heard = "Their average then leveled off, and at four years was down about 10%, versus 1.5% on placebo."      # run 7, S11 s6
+        self.assertEqual((text.compare(line, heard)[0], text.changes(line, heard)), ([], 0))
+        self.assertEqual(voice.word_problems({"n": 0, "text": line, "said": text.norm(line)}, heard)[0], [])
+        for said, got in (("two and a half kilograms", "2.5 kg"), ("two point five kilograms", "two and a half kilograms"),
+                          ("a half cup", "half a cup"), ("one half cup", "a half cup"), ("zero point five milligram", "half a milligram"),
+                          ("ten percent", "10 per cent"), ("ten percent", "10%"), ("zero point five percent", "0.5%"),
+                          ("twenty one and a half", "21.5")):
+            self.assertEqual((text.compare(said, got)[0], text.changes(said, got)), ([], 0), (said, got))
+        for said, got in (("one point five percent", "1.57%"), ("one and a half percent", "2.5%"), ("ten percent", "ten"),
+                          ("two point five six", "two and a half six"), ("one and a half", "one")):
+            self.assertNotEqual(text.compare(said, got)[0], [], (said, got))     # another value, or a missing word, still fails
+
     def test_odd_whisper_text_never_crashes(self):
         for h in ("", "1950s", "1/2", "8:30", "$1.50", "007", "99999999", "caf\u00e9 5\u00b5g", "...", "- -", "21th"):
             text.compare("a day", h)
@@ -1240,10 +1256,16 @@ class Request(Quiet):
         self.fake.answers = [http_error(429), http_error(500), http_error(503)]
         self.v.take("We sleep.", 100)
         self.assertEqual((len(self.fake.requests), self.fake.waits), (4, [5, 20, 60]))
+        # voice team, 2026-12-11: a run stops after MOST_ERRORS 429s and 5xxs in all, across its takes, not per take
         self.fake.answers = [http_error(503)] * 4
         self.fake.waits.clear()
         self.assertIn("busy or failing every time", stops(self, 5, self.v.take, "We sleep.", 100))
-        self.assertEqual((len(self.fake.requests), self.fake.waits), (8, [5, 20, 60]))      # never a fifth try
+        self.assertEqual((len(self.fake.requests), self.fake.waits, self.v.errors), (7, [60, 60], 6))      # 3 before, 3 now
+        fresh = gemini.Voice(KEY, gemini.Budget("short"), send=self.fake.send, sleep=self.fake.waits.append)
+        self.fake.answers, n = [http_error(503)] * 9, len(self.fake.requests)
+        self.fake.waits.clear()
+        stops(self, 5, fresh.take, "We sleep.", 100)
+        self.assertEqual((len(self.fake.requests) - n, self.fake.waits, fresh.budget.spent), (6, [5, 20, 60, 60, 60], 0.0))
         for e in (http_error(400), http_error(401), http_error(403), http_error(404), OSError("x"), TimeoutError()):
             n = len(self.fake.requests)
             self.fake.answers = [e]
@@ -1295,6 +1317,16 @@ class Request(Quiet):
         self.fake.answers = [reply(wav24(buzz(1)), {"total_input_tokens": 40, "total_output_tokens": 100})]
         self.assertEqual(self.v.take("We sleep.", 100)[1], 100)            # exactly the limit is allowed
 
+    def test_an_http_error_is_free_unless_it_reports_usage(self):
+        """Voice team, 2026-12-11: Google's billing FAQ says HTTP 4xx and 5xx errors are not billed. One that reports usage
+        still counts it."""
+        before = self.budget.spent
+        self.fake.answers = [http_error(429), http_error(503, json.dumps({"error": {"status": "UNAVAILABLE"}, "usage": {"total_input_tokens": 40, "total_output_tokens": 10}}).encode()), reply(wav24(buzz(1)), {"total_input_tokens": 40, "total_output_tokens": 100})]
+        self.v.take("We sleep.", 100)
+        self.assertAlmostEqual(self.budget.spent - before, gemini.cost({"total_input_tokens": 40, "total_output_tokens": 10}) + gemini.cost({"total_input_tokens": 40, "total_output_tokens": 100}))
+        self.fake.answers = [http_error(400, json.dumps({"error": {"status": "INVALID_ARGUMENT"}}).encode())]
+        self.assertIn("INVALID_ARGUMENT", stops(self, 5, self.v.take, "We sleep.", 100))
+
     def test_a_broken_reply_counts_as_spent(self):
         """N2. An IncompleteRead (or any other http.client error) may still have been charged."""
         for e in (http.client.IncompleteRead(b"half"), http.client.RemoteDisconnected("gone"), http.client.BadStatusLine("x")):
@@ -1343,7 +1375,7 @@ class Request(Quiet):
         self.fake.answers = [http_error(503), reply(wav24(buzz(1)), usage=False), reply(wav24(buzz(1)), {"total_input_tokens": 10, "total_output_tokens": 50})]
         self.v.take("We sleep.", 100)
         self.v.take("We sleep.", 100)
-        self.assertAlmostEqual(self.budget.spent, 3 * worst - worst + (10 + 18 * 50) / 1e6)      # the failure and the missing usage count in full
+        self.assertAlmostEqual(self.budget.spent, worst + (10 + 18 * 50) / 1e6)      # the HTTP error is free; the missing usage counts in full
         self.assertEqual(self.budget.requests, 3)
         self.fake.answers = [OSError("lost"), {"outputs": []}]
         before = self.budget.spent
@@ -1354,11 +1386,12 @@ class Request(Quiet):
     def test_retries_stop_at_the_cap_too(self):
         b = gemini.Budget("smoke")
         v = gemini.Voice(KEY, b)
-        self.fake.answers = [http_error(503)] * 4
+        self.fake.answers = [http_error(503)] * 9
         b.spent = gemini.CAPS["smoke"] - 0.01                               # only a little of the cap is left
-        self.assertIn("cap of $0.05", stops(self, 4, v.take, "We sleep.", 200))
-        self.assertLessEqual(b.spent, gemini.CAPS["smoke"])
-        self.assertEqual(len(self.fake.requests), int(0.01 // gemini.worst_case("We sleep.", 200)))
+        self.assertIn("busy or failing every time", stops(self, 5, v.take, "We sleep.", 200))      # errors are free, so they end it
+        self.assertEqual((b.spent, len(self.fake.requests)), (gemini.CAPS["smoke"] - 0.01, gemini.MOST_ERRORS))
+        b.spent = gemini.CAPS["smoke"] - gemini.worst_case("We sleep.", 200) / 2
+        self.assertIn("cap of $0.05", stops(self, 4, gemini.Voice(KEY, b).take, "We sleep.", 200))      # a request is still checked at its worst case first
 
 
 class Output(Quiet):
@@ -2197,6 +2230,30 @@ class Offline(Quiet):
         self.assertIsNone(text.tolerated("Your blood sugar increased.", "Your blood sugar increases."))  # a turning word stays exact
         self.assertIsNone(text.tolerated("Eaten food helps a lot.", "Eating food help a lot."))      # two, anywhere
 
+    def test_a_soft_end_is_not_cut_off(self):
+        """Voice team, 2026-12-11, from run 7's saved takes: three complete takes were flagged "cut off" (last 30 ms at -29,
+        -29 and -26 dB) while their final 20 ms were -44.7, -52.3 and -40.3 dB under the peak. Those pass now; a take still loud
+        at its very end fails, and only a quiet last 30 ms skips the check."""
+        def take(final_db):
+            return np.concatenate([np.ones(10), np.full(int(.5 * SR), .1), np.full(int(.02 * SR), 10 ** (final_db / 20))])
+        for tail, final in ((-29.0, -44.7), (-29.2, -52.3), (-25.9, -40.3)):
+            self.assertAlmostEqual(sound.final_level(take(final)), final, 3)
+            self.assertFalse(voice.cut_off(take(final), tail), (tail, final))
+        self.assertTrue(voice.cut_off(take(-39.0), -25.9))
+        self.assertTrue(voice.cut_off(take(-20.0), -12.0))
+        self.assertFalse(voice.cut_off(take(-20.0), -31.0))
+        self.assertEqual((voice.END_DB, voice.FADE), (-40.0, 0.03))
+
+    def test_every_chosen_take_fades_out(self):
+        """Voice team, 2026-12-11: finishing fades the last 30 ms of every chosen take, on top of its own 20 ms edge."""
+        y = np.full(SR, .5)
+        out, raw, _ = voice.build([unit("We take a day for your plan.")], ["x"], {"x": {"on": 0.0, "off": 1.0}}, {"x": y}, REFS)
+        end = len(raw) - int(.2 * SR)                                       # the take, then 0.2 s of quiet
+        self.assertAlmostEqual(raw[end - int(.025 * SR)], .5 * (1 - 240 / 1439), 3)       # inside the 30 ms, outside the 20 ms
+        self.assertAlmostEqual(raw[end - int(.04 * SR)], .5, 6)            # untouched before it
+        self.assertEqual(raw[end - 1], 0.0)
+        self.assertEqual(float(y[-1]), .5)                                  # the take itself is never changed
+
     def test_the_narration_has_nothing_added(self):
         """N1. Fix A only: no room tone. The quiet before the speech stays almost silent."""
         self.assertNotIn("default_rng", inspect.getsource(voice.build))
@@ -2249,6 +2306,9 @@ class NamesPack(Quiet):
         self.assertEqual(text.check_spellings(), [])
         self.assertEqual(voice.respellings()["semaglutide"], "sem-uh-GLOO-tide")
         self.assertEqual(text.changes("Ask about Wegovy now.", "Ask about Wagovi now."), 0)
+        self.assertEqual(text.changes("Ask about Wegovy now.", "Ask about Wigovi now."), 0)          # voice team, 2026-12-11, run 7
+        for heard in ("Wigobi", "Wagobe", "McGovie"):                       # until the owner listens
+            self.assertIn("medicine name 1/0", text.compare("Ask about Wegovy now.", f"Ask about {heard} now.")[0], heard)
         self.assertEqual(text.changes("Ask about glucagon now.", "Ask about glucagon now."), 0)
 
 

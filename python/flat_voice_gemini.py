@@ -38,6 +38,9 @@ INPUT_USD, AUDIO_USD = 1.00 / 1e6, 18.00 / 1e6
 INPUT_LIMIT, OUTPUT_LIMIT, TOKENS_PER_SECOND = 8192, 16384, 25
 CAPS = {"short": 0.25, "long": 1.50, "smoke": 0.05}        # the most one job may cost, counting every take and retry
 WAITS = (5, 20, 60)                                       # seconds before each new try after a 429 or a 5xx
+# A run stops after this many 429s and 5xxs in all (voice team, 2026-12-11: real run 7 lost two runs early when errors were
+# counted at their worst case; they cost nothing now, and this bounds the waiting instead)
+MOST_ERRORS = 6
 DEADLINE, SOCKET_WAIT = 600, 300                          # seconds for one whole request, and for each wait inside it
 
 
@@ -68,7 +71,8 @@ def cost(usage):
 
 class Budget:
     """One job's cap. Every request is checked first, at its worst case, and counted after: its real cost, or its worst
-    case if the reply didn't say. A failed request counts at its worst case too, because it may still have been charged."""
+    case if the reply didn't say. An HTTP error with no audio counts at $0 (Google does not bill 4xx and 5xx errors), or
+    at the usage it reports; a broken or lost reply counts at its worst case, because it may still have been charged."""
 
     def __init__(self, kind):
         self.cap, self.spent, self.requests = CAPS[kind], 0.0, 0
@@ -161,30 +165,34 @@ class Voice:
     """Makes takes. Nothing it raises ever holds the key, the reply's text or the script's words."""
 
     def __init__(self, key, budget, send=None, sleep=None):
-        self.key, self.budget = key, budget
+        self.key, self.budget, self.errors = key, budget, 0
         self.send, self.sleep = send or (lambda r: _send(r)), sleep or (lambda s: time.sleep(s))
 
     def scrub(self, s):
         return str(s).replace(self.key, "<key>") if self.key else str(s)
 
     def take(self, text, max_tokens=None):
-        """(one take's WAV bytes, the reply's output tokens or None). Tries again after a 429 or a 5xx, a few times. Any other
+        """(one take's WAV bytes, the reply's output tokens or None). Tries again after a 429 or a 5xx, with a wait that grows,
+        until the run has had MOST_ERRORS of them. Any other
         failure stops the piece. A reply that cost more than the worst case it was approved at, or that has more output
         tokens than it was allowed, stops the job: the cap can no longer be trusted."""
         worst = worst_case(text, max_tokens)
         data = json.dumps(body(text, max_tokens)).encode()
-        for wait in (*WAITS, None):
+        while True:
             self.budget.check(worst)
             request = urllib.request.Request(URL, data=data, method="POST", headers={"x-goog-api-key": self.key, "Content-Type": "application/json"})
             try:
                 reply = self.send(request)
             except urllib.error.HTTPError as e:
-                self.budget.add(worst)
+                # An HTTP error is not billed (Google's billing FAQ, "Am I charged for failed, blocked, or canceled
+                # requests?": "HTTP 4xx or 5xx error ... Not billed"), so it counts at $0, unless it reports usage.
+                self.budget.add(cost(self.error_usage(e)) or 0.0)
                 code = e.code
                 if code == 429 or code >= 500:
-                    if wait is None:
+                    self.errors += 1
+                    if self.errors >= MOST_ERRORS:
                         raise Stop(5, "Gemini was busy or failing every time") from None
-                    self.sleep(wait)
+                    self.sleep(WAITS[min(self.errors - 1, len(WAITS) - 1)])
                     continue
                 raise Stop(5, f"Gemini refused the request (HTTP {code}{self.status(e)})") from None
             except (OSError, TimeoutError, ValueError, http.client.HTTPException) as e:      # IncompleteRead too: it may have been charged
@@ -205,11 +213,26 @@ class Voice:
                 raise Stop(5, "Gemini's reply had no usable sound")
             return wav, (usage or {}).get("total_output_tokens")
 
+    @staticmethod
+    def error_body(e):
+        """An error reply's JSON, read once and kept on the error, or None."""
+        if not hasattr(e, "flat_body"):
+            try:
+                e.flat_body = json.loads(e.read().decode("utf-8", "replace"))
+            except (ValueError, AttributeError, OSError):
+                e.flat_body = None
+        return e.flat_body
+
+    def error_usage(self, e):
+        """The usage an error reply reports, if any, so a failed request that was billed still counts."""
+        body = self.error_body(e)
+        return tokens(body.get("usage")) if isinstance(body, dict) else None
+
     def status(self, e):
         """Only an error's fixed status name, such as INVALID_ARGUMENT. Never its message, which could repeat the request."""
-        try:
-            found = json.loads(e.read().decode("utf-8", "replace")).get("error", {}).get("status", "")
-        except (ValueError, AttributeError, OSError):
+        body = self.error_body(e)
+        found = body.get("error", {}).get("status", "") if isinstance(body, dict) and isinstance(body.get("error"), dict) else ""
+        if not isinstance(found, str):
             return ""
         found = self.scrub(found)
         return f", {found}" if re.fullmatch(r"[A-Z_]{3,40}", found) else ""
