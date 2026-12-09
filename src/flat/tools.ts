@@ -3,7 +3,8 @@
  * A command's output can hold private text, so it's saved in the piece's private folder and never printed.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
@@ -98,6 +99,27 @@ export function readTextReport(file: string, code: number, scenes: string[]): Vo
     && r.changes.every(c => scenes.includes(c?.scene) && Number.isInteger(c.place) && [c.word, c.problem, c.rewrite].every(x => typeof x === "string"));
   if (!good) throw new Skip("the voice's word check gave a report that doesn't make sense");
   return r.changes!;
+}
+
+/** The voice's word for a name it hasn't been approved to say (python/flat_voice_text.py REWRITE). */
+export const NOT_APPROVED = "medicine name not approved";
+
+/**
+ * Names in a topic's title that the voice hasn't been approved to say, from its free word check (no keys).
+ * A new name needs the owner's ear, so such a topic is refused before any script is written. In the batch test
+ * (2026-12-10), a glucagon topic used a whole script's work before the voice refused the word.
+ */
+export async function unapprovedNames(run: Exec, texts: string[]): Promise<string[]> {
+  const dir = mkdtempSync(join(tmpdir(), "flat-topic-words-"));
+  try {
+    const ids = texts.map((_, i) => `s${i + 1}`), script = join(dir, "script.json"), work = join(dir, "work");
+    writeWhole(script, JSON.stringify({ id: "S1-topic", kind: "short", scenes: texts.map((t, i) => ({ id: ids[i], text: /[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`, limits: [], care: "none" })) }));
+    const r = await run(voicePython(), ["python/flat_voice.py", "--script", script, "--work", work, "--text-only"]);
+    const found = readTextReport(join(work, "text_report.json"), r.code, ids).filter(c => c.problem === NOT_APPROVED);
+    return [...new Set(found.map(c => c.word.toLowerCase().replace(/['’]s$/, "")))];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export const commands = {

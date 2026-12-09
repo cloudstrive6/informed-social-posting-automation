@@ -18,7 +18,7 @@ import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import {
-  bare, disclaimer, factProblems, LETTER_TERM, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, disclaimer, factProblems, formProblems, isRecordGap, LETTER_TERM, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -113,7 +113,7 @@ async function script(p: Piece, d: Deps) {
     }), async x => [...rules(x), ...(await extra(x))], later, straightAll);
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM));
+      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
@@ -130,33 +130,44 @@ async function script(p: Piece, d: Deps) {
     const reworded = rewordingsOf(written, current);
 
     const file = `${dir}/fact-${round}.json`;
+    const input = {
+      kind, title: current.title, sentence: current.sentence, scenes: current.scenes,
+      framework: current.framework, beats: current.beats,
+      lines_to_check: [
+        ...current.scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))),
+        // the on-screen hook text is read on its own, so it's checked on its own too
+        ...(current.hook_text ? [{ scene: "hook", text: current.hook_text }] : []),
+      ],
+      advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
+    };
     if (!p.has(file)) {
-      const r = await d.agent<FactResult>({
-        name: "flat-fact-check", schema: factSchema,
-        input: {
-          kind, title: current.title, sentence: current.sentence, scenes: current.scenes,
-          framework: current.framework, beats: current.beats,
-          lines_to_check: [
-            ...current.scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))),
-            // the on-screen hook text is read on its own, so it's checked on its own too
-            ...(current.hook_text ? [{ scene: "hook", text: current.hook_text }] : []),
-          ],
-          advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
-        },
-      });
+      const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input });
       p.write(file, { out: r.out, opened: r.opened, searches: r.searches } satisfies FactFile);
     }
-    const fact = p.json<FactFile>(file);
-    addFindings(p, file, fact.out.findings);
-    const problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
+    let fact = p.json<FactFile>(file), checked = file;
+    let problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
+    // gaps in the checker's own record go back to the checker, once. The writer can't fill them (third real run, 2026-12-10).
+    const gaps = problems.filter(isRecordGap);
+    if (gaps.length && fact.out.verdict !== "HOLD") {
+      checked = `${dir}/fact-${round}-record.json`;
+      if (!p.has(checked)) {
+        const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
+        // pages opened in the first check still count: code saw them open, in the same check of the same script
+        p.write(checked, { out: r.out, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches } satisfies FactFile);
+      }
+      fact = p.json<FactFile>(checked);
+      problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
+    }
+    addFindings(p, checked, fact.out.findings);
     if (!problems.length) {
       p.write("draft.json", current);
       p.write("script.json", scriptFile(p.state.id, kind, current));
       p.write("facts.json", fact);
       return;
     }
-    // what code found in the claims goes on the record too, so the next draft has to answer it
-    addFindings(p, `${file}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x)).slice(0, 20).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
+    // what code found in the claims goes on the record too, so the next draft has to answer it. Gaps in the checker's own
+    // record don't: the writer can't fill them.
+    addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isRecordGap(x)).slice(0, 20).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
     if (fact.out.verdict === "HOLD") throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
     if (round === rounds) throw new Skip(`the fact check didn't pass: ${problems.slice(0, 6).join("; ")}`);
   }

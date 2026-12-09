@@ -163,24 +163,50 @@ def sound_marks(chunk, at, y):
     return bad, warn
 
 
-# Every word difference a check finds: the expected and heard words and their scene ids, never audio. Written to the job's
-# work folder as word_diffs.json, which the producer keeps in the piece's private record, so a stop names the exact words.
-WORD_DIFFS, WORD_FILE, CHUNK_SCENE = [], None, {}
+# Every word difference a check finds: the expected and heard words and the scene each one is in, never audio. Written to
+# the job's work folder as word_diffs.json, which the producer keeps in the piece's private record, so a stop names the
+# exact words. A tolerated difference is recorded too, under "tolerated".
+WORD_DIFFS, WORD_FILE, CHUNK_SCENE, CHUNK_WORDS, HOOK = [], None, {}, {}, {"words": 0}
 
 
-def note_differences(chunk, heard):
-    scenes = sorted({CHUNK_SCENE.get(n, "?") for n in chunk.get("chunks", [chunk.get("n")])})
-    WORD_DIFFS.append({"scenes": scenes, "differences": [{"expected": e, "heard": h} for e, h in text.differences(chunk["text"], heard)]})
+def know_chunks(script, chunks):
+    """Which scene each chunk is from, how many words it has, and how many words the hook's first sentence has."""
+    CHUNK_SCENE.update({c["n"]: script["scenes"][c["scene"]]["id"] for c in chunks})
+    CHUNK_WORDS.update({c["n"]: len(text.norm(c["text"])) for c in chunks})
+    first = next((k for k, r in enumerate(chunks[0]["said"]) if re.search(r"[.?!][\"')]*$", r)), len(chunks[0]["said"]) - 1) if chunks else -1
+    HOOK["words"] = len(text.norm(" ".join(chunks[0]["said"][:first + 1]))) if chunks else 0
+
+
+def numbers(chunk):
+    return chunk.get("chunks", [chunk.get("n")])
+
+
+def scene_at(chunk, i):
+    """The scene id of the chunk's i-th word."""
+    for n in numbers(chunk):
+        if i < CHUNK_WORDS.get(n, 0):
+            return CHUNK_SCENE.get(n, "?")
+        i -= CHUNK_WORDS.get(n, 0)
+    return CHUNK_SCENE.get(numbers(chunk)[-1], "?")
+
+
+def note_words(chunk, heard, tolerated=None):
+    found = [{"scene": scene_at(chunk, i), "expected": " ".join(e), "heard": " ".join(h)} for i, e, h in text.places(chunk["text"], heard)]
+    WORD_DIFFS.append({"scenes": sorted({CHUNK_SCENE.get(n, "?") for n in numbers(chunk)}), **({"tolerated": found} if tolerated else {"differences": found})})
     if WORD_FILE:
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
 
 
 def word_problems(chunk, heard):
-    """The same strict check for every take, and for every chunk of the finished sound."""
+    """The same strict check for every take, and for every chunk of the finished sound. One word heard with another common
+    ending is tolerated when everything else matches exactly (text.tolerated(); voice team, 2026-12-10)."""
     bad, match = text.compare(chunk["text"], heard)
     n = text.changes(chunk["text"], heard)
+    if n == 1 and text.tolerated(chunk["text"], heard, HOOK["words"] if numbers(chunk)[0] == 0 else 0):
+        note_words(chunk, heard, tolerated=True)
+        return [b for b in bad if not b.startswith("words ")], match      # the one tolerated word is the only difference
     if n:
-        note_differences(chunk, heard)
+        note_words(chunk, heard)
     return bad + ([f"words differ in {n} places"] if n else []), match
 
 
@@ -546,7 +572,7 @@ def read_chunks(script, work):
 def voice_up(script, work, ears=None):
     """Everything from checked words to the finished narration. Returns (sound, word times, report)."""
     chunks, us = read_chunks(script, work)
-    CHUNK_SCENE.update({c["n"]: script["scenes"][c["scene"]]["id"] for c in chunks})
+    know_chunks(script, chunks)
     refs, limit = load_config(script["kind"])
     limit = limit or script["kind"] == "smoke"
     say(f"{len(chunks)} chunks in {len(us)} takes, {sum(len(c['words']) for c in chunks)} words")
@@ -607,6 +633,7 @@ def hear_video(video, script, ears):
         chunks = text.chunks([s["text"] for s in script["scenes"]])
     except text.TextProblem:
         return ["the script has words the voice can't read"], 0
+    know_chunks(script, chunks)
     y = sound.from_video(video)
     heard, words = ears.hear(sound.to16(y))
     bad = [f"whole video: {p}" for p in text.compare(" ".join(c["text"] for c in chunks), heard)[0]]
@@ -678,6 +705,8 @@ def main(argv=None):
     WORD_FILE = None                                                        # only a voice job (run) keeps a word record
     WORD_DIFFS.clear()
     CHUNK_SCENE.clear()
+    CHUNK_WORDS.clear()
+    HOOK["words"] = 0
     end_on_signals()
     try:
         if (args.hear or args.text_only or args.whisper) and os.environ.get(gemini.KEY_NAME):

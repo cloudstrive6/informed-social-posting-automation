@@ -550,23 +550,10 @@ def heard_text(heard):
     return speak(re.sub(r"(?<=\d)\s+(?=%|-\d|,\d{3}\b)", "", heard), strict=False)
 
 
-def changes(text, heard):
-    """How many places differ, word by word. Only different spaces (healthcare, health care), an approved name's known
-    spellings and the fixed British spellings are allowed. A space that can reverse the meaning (a typical, atypical) counts."""
-    a, b = [SAME.get(w, w) for w in norm(text)], fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))])
-    n = 0
-    for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        if op == "equal":
-            continue
-        want, got = "".join(a[i:j]), "".join(b[k:m])
-        short, split = sorted((a[i:j], b[k:m]), key=len)
-        risky = len(short) < len(split) and any(x in ("a", "un", "in", "im", "non", "dis", "not", "no", "under", "over") for x in split[:-1]) and "to" not in split
-        n += want != got or risky
-    return n
-
-
-def differences(text, heard):
-    """The places changes() counts, as (expected words, heard words). For the private word record only, never a log."""
+def places(text, heard):
+    """Each place that differs, word by word, as (its first word's number in the text, expected words, heard words). Only
+    different spaces (healthcare, health care), an approved name's known spellings and the fixed British spellings are
+    allowed. A space that can reverse the meaning (a typical, atypical) counts."""
     a, b = [SAME.get(w, w) for w in norm(text)], fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))])
     out = []
     for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
@@ -575,8 +562,56 @@ def differences(text, heard):
         short, split = sorted((a[i:j], b[k:m]), key=len)
         risky = len(short) < len(split) and any(x in ("a", "un", "in", "im", "non", "dis", "not", "no", "under", "over") for x in split[:-1]) and "to" not in split
         if "".join(a[i:j]) != "".join(b[k:m]) or risky:
-            out.append((" ".join(a[i:j]), " ".join(b[k:m])))
+            out.append((i, a[i:j], b[k:m]))
     return out
+
+
+def changes(text, heard):
+    """How many places differ, word by word (see places())."""
+    return len(places(text, heard))
+
+
+def differences(text, heard):
+    """The places changes() counts, as (expected words, heard words). For the private word record only, never a log."""
+    return [(" ".join(e), " ".join(h)) for _, e, h in places(text, heard)]
+
+
+# Endings a tolerated difference may differ by (voice team, 2026-12-10).
+ENDINGS = ("ing", "es", "ed", "en", "er", "s", "d")
+
+
+def stems(w):
+    """The word, and the word without each common English ending that leaves at least 3 letters."""
+    return {w} | {w[:-len(e)] for e in ENDINGS if w.endswith(e) and len(w) - len(e) >= 3}
+
+
+@lru_cache(maxsize=1)
+def term_words():
+    return {w for t in curated() for w in norm(t)}
+
+
+def exact_word(w):
+    """A word that must always be heard exactly: a medicine or approved name, a number or unit, a negation, a turning word
+    or a word of a medical term."""
+    return (w in EXACT or w in NEG or w in NAMES or (w.endswith("s") and w[:-1] in NAMES) or medicine(w) or w in term_words()
+            or (w.endswith("nt") and w[:-2] in ("could", "would", "must", "need", "might", "had", "ai", "dare")))
+
+
+def tolerated(text, heard, protect=0):
+    """The one difference a take may have (voice team, 2026-12-10): a single word heard with another common ending, such as
+    "eaten" heard as "eating", when every other word matches exactly. Never a name, number, unit, negation, turning word
+    or medical term, never a word in the first `protect` words (the hook's first sentence), and never two in one take.
+    Returns (expected word, heard word), or None if the take's differences can't be tolerated."""
+    p = places(text, heard)
+    if len(p) != 1:
+        return None
+    i, e, h = p[0]
+    if len(e) != 1 or len(h) != 1 or i < protect:
+        return None
+    w, g = e[0], h[0]
+    if exact_word(w) or exact_word(g) or not (stems(w) & stems(g)):
+        return None
+    return w, g
 
 
 def compare(text, heard):

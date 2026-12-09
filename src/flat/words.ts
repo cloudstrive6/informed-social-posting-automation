@@ -46,6 +46,22 @@ export function letterTermProblems(d: { scenes: { id: string; text: string }[] }
     `${s.id}: "${m[0]}" is ${LETTER_TERM}, which the voice is often heard wrong on. Use plain words instead, such as "gut cells". Any scene may change to keep within the limits.`));
 }
 
+/**
+ * A sentence that starts with a word like "Eaten" ("Eaten sugar brings out...") is often heard as another form of the word
+ * ("Eating"): the third real run (2026-12-10) stopped on it in every take. Each one goes back to the writer.
+ */
+export const RISKY_FORM = "a word form the voice is often heard wrong on";
+const FINE_START = new Set("even often seven eleven ten then when women children kitchen garden golden oxygen screen green between listen".split(" "));
+export function formProblems(d: { scenes: { id: string; text: string }[] }): string[] {
+  return d.scenes.flatMap(s => sentences(s.text).flatMap(line => {
+    const w = /^[A-Za-z]+/.exec(line)?.[0] ?? "";
+    return w.length > 4 && /en$/i.test(w) && !FINE_START.has(w.toLowerCase())
+      ? [`${s.id}: a sentence starts with "${w}", ${RISKY_FORM} (such as "Eaten" heard as "Eating"). Start it another way, such as "Sugar you eat". Any scene may change to keep within the limits.`]
+      : [];
+  }));
+}
+
+
 /** The same for every text inside an agent's answer. */
 export function straightAll<T>(v: T): T {
   if (typeof v === "string") return straight(v) as T;
@@ -83,6 +99,22 @@ export function nameProblems(at: string, s: string, names: string[], declared?: 
 // ---------- topics ----------
 
 const SENTENCE = /^After this, (someone|anyone|a person) .{3,80} will understand .{5,200} about .{3,120}\.$/;
+/**
+ * What's wrong with a "One checked fact" sentence, exactly, so the writer can fix it in one try. The third real run
+ * (2026-12-10) skipped a Short after the writer was told only that it "doesn't follow the pattern".
+ */
+export function sentenceProblems(s: string): string[] {
+  if (SENTENCE.test(s)) return [];
+  const why = "the sentence doesn't follow the pattern \"After this, someone ... will understand ... about ....\"";
+  const m = /^After this, (?:someone|anyone|a person) (.+?) will understand (.+) about (.+)\.$/.exec(s);
+  if (!/^After this, (someone|anyone|a person) /.test(s)) return [`${why}: it must start with "After this, someone", "After this, anyone" or "After this, a person"`];
+  if (!s.includes(" will understand ")) return [`${why}: it must say "will understand"`];
+  if (!m) return [`${why}: after the fact, it must say "about" and the person's real question, and end with a full stop`];
+  const [, who, fact, question] = m;
+  const sizes: [string, string, number, number][] = [["who it's for", who, 3, 80], ["the fact, between \"will understand\" and \"about\"", fact, 5, 200], ["the real question, after \"about\"", question, 3, 120]];
+  const out = sizes.filter(([, t, lo, hi]) => t.length < lo || t.length > hi).map(([name, t, lo, hi]) => `${why}: ${name} has ${t.length} characters, and it must have ${lo} to ${hi}. Keep details such as who was studied in the scenes`);
+  return out.length ? out : [why];
+}
 const SMALL = new Set("a an and are as at be by can do does for from how in is it its of on or the this to what when where which who why will with you your".split(" "));
 const keyWords = (s: string) => new Set(bare(s).split(" ").filter(w => w.length > 2 && !SMALL.has(w)));
 
@@ -101,7 +133,7 @@ export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogu
     ...(HIDDEN.test(all + t.why) ? ["the topic has hidden characters"] : []),
     ...neverProblems("the topic", all), ...nameProblems("the topic", all, o.names),
   ];
-  if (!SENTENCE.test(t.sentence)) out.push("the sentence doesn't follow the pattern");
+  out.push(...sentenceProblems(t.sentence));
   if (!o.pillars.includes(t.pillar)) out.push("the pillar isn't one of the channel's");
   // a medicine may be named only for one of the two reasons, and then it must be a supported name
   const inTitle = medicinesIn(t.working_title);
@@ -137,7 +169,7 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
     need(counted <= l.words[1], `it has ${counted} words outside safety scenes, and the most is ${l.words[1]}`);
     need(total <= L.short.allWords, `it has ${total} words in all, and the most is ${L.short.allWords}`);
   } else need(total >= l.words[0] && total <= l.words[1], `it needs ${l.words[0]} to ${l.words[1]} words, not ${total}`);
-  need(SENTENCE.test(d.sentence), "the sentence doesn't follow the pattern");
+  out.push(...sentenceProblems(d.sentence));
   for (const m of d.medicines) need(names.some(n => n.toLowerCase() === m.toLowerCase()), "it declares a medicine the voice doesn't support");
   out.push(...plainProblems("the title", d.title), ...neverProblems("the title", d.title), ...nameProblems("the title", d.title, names, d.medicines));
 
@@ -293,7 +325,9 @@ export type ScriptFile = ReturnType<typeof scriptFile>;
 export function settledProblems(earlier: Finding[], settled: Settled[]): string[] {
   return earlier.flatMap(f => {
     const a = settled.filter(s => s.finding === f.id);
-    return a.length !== 1 ? [`earlier finding ${f.id} has no single answer`] : a[0].how === "still_open" ? [`earlier finding ${f.id} is still open`] : [];
+    // a tiny finding never blocks a check, so it can't block one later either (batch test, 2026-12-10: a tiny note on the
+    // internal sentence stopped a Short that had passed)
+    return a.length !== 1 ? [`earlier finding ${f.id} has no single answer`] : a[0].how === "still_open" && f.severity !== "tiny" ? [`earlier finding ${f.id} is still open`] : [];
   });
 }
 
@@ -328,6 +362,16 @@ export function rewriteProblems(before: Draft, after: Draft, listed: string[]): 
 const FACTUAL = ["supported", "inference", "conflict_explained"];
 
 /** `opened` and `searches` come from code, not from the checker. */
+/**
+ * Gaps in the fact checker's own record, such as a claim with no limits. The writer can't fill them, so they go back to the
+ * checker once, never to the writer: in the third real run (2026-12-10) they used up the writer's rounds on all 3 Shorts.
+ */
+const RECORD_GAPS = [/ wasn't checked$/, /^the care values don't match the scenes one to one$/, /^the rewordings for the voice weren't all checked/,
+  /isn't a line from the script$/, /isn't a question$/, /isn't the fixed advice line/, /is too long to count as no claim$/, /: none of its sources was opened$/,
+  /has no allowed source, or cites one that isn't allowed$/, /: there's no record of looking for evidence against it$/, /isn't explained$/,
+  /: its limits aren't recorded$/, /can't be "no claim"$/, /^it didn't search for evidence against the claims$/, /^earlier finding F\d+ has no single answer$/];
+export const isRecordGap = (problem: string) => RECORD_GAPS.some(r => r.test(problem));
+
 export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[], reworded: Reworded[] = []): string[] {
   const out: string[] = [];
   if (r.verdict !== "PASS") out.push(`the verdict is ${r.verdict}`);

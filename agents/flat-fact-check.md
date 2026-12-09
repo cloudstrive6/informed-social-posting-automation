@@ -26,6 +26,10 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 - `advice`: only the fixed advice line. `no_claim`: only a few linking words with no fact, such as "Here's how."
 - Put what the evidence can't show in `limits`, such as who was studied, for how long and how strong it was.
 
+## Your record
+- Every `supported`, `inference` or `conflict_explained` claim needs its own `limits` and its own `against`, even when they are the same as another line's. Then say so in a few words, such as "Same group as the line before: adults 50 or older in the trial." Never leave either one empty.
+- If `fix_your_record` is given, your last check (`your_last_check`) left gaps in your own record, such as an empty `limits`. Return the whole check again with those gaps filled. Don't change a result, the verdict or a finding unless filling a gap shows it was wrong.
+
 ## Care
 In `care`, give your own answer for every scene, exactly once, even if you agree with the script. If the script's value is wrong, also add a must-fix. Use `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else.
 
