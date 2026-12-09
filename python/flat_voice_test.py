@@ -397,7 +397,7 @@ class Words(Quiet):
         self.assertEqual((d["voice"], d["recipe"], d["approved_on"], d["words"]),
                          ("Algenib", "gemini-3.8-flash-tts / Algenib / Vocal smile, Rapid fire, American", "2026-12-07", "All A"))
         self.assertEqual([r["name"] for r in d["names"]], ["tirzepatide", "Zepbound", "Mounjaro", "Foundayo", "semaglutide", "Wegovy", "Ozempic",
-                                                           "orforglipron", "Rybelsus", "retatrutide"])
+                                                           "orforglipron", "Rybelsus", "retatrutide", "glucagon"])      # glucagon: the owner, blind, 2026-12-10
         self.assertEqual(text.APPROVED, [r["name"] for r in d["names"]])
         good = json.dumps(d)
         broken = [None, "", "[]", "{}", good.replace('"Algenib"', '"Guide C"'), good.replace('"Mounjaro"', '"Saxenda"'),
@@ -440,7 +440,7 @@ class Words(Quiet):
             spironolactone nitroglycerin amitriptyline lorazepam ativan alprazolam diazepam dilantin phenytoin carbamazepine valproate haloperidol
             clozapine methylphenidate amphetamine ephedrine pseudoephedrine guaifenesin loperamide tums ranitidine senna berberine fenfluramine
             ephedra colchicine allopurinol methotrexate cyclosporine raloxifene tamoxifen mifepristone thiazide thiazides dramamine
-            insulin cocaine caffeine nicotine estrogen testosterone progesterone cortisone melatonin steroids glucagon oxytocin sildenafil prednisone
+            insulin cocaine caffeine nicotine estrogen testosterone progesterone cortisone melatonin steroids oxytocin sildenafil prednisone
             quinidine calcitonin thalidomide vincristine minoxidil retinol creatine turmeric ginkgo kratom psyllium glucosamine cannabis
             corticosteroids benzodiazepines newmab newtinib newstatin newgliptin newpril newsartan newprazole newcillin newcycline newvir
             hydroxysemaglutide semaglutides tirzepatides heparinized""".split()
@@ -487,9 +487,9 @@ class Words(Quiet):
         script = {"kind": "short", "scenes": [{"id": "s1", "text": "Now Foundayo helps in 72 weeks."}, {"id": "s2", "text": "We  take   a day\nfor your plan."}]}
         us = voice.units(script, text.chunks([s["text"] for s in script["scenes"]]))
         self.assertEqual([u["send"] for u in us], ["Now Foundayo helps in 72 weeks. We take a day for your plan."])
-        self.assertEqual(voice.respellings(), {"tirzepatide": "tur-ZEP-uh-tide"})      # only tirzepatide
+        self.assertEqual(voice.respellings(), {"tirzepatide": "tur-ZEP-uh-tide", "semaglutide": "sem-uh-GLOO-tide"})      # semaglutide since 2026-12-10
         for name in text.APPROVED:
-            said = "tur-ZEP-uh-tide" if name == "tirzepatide" else name
+            said = {"tirzepatide": "tur-ZEP-uh-tide", "semaglutide": "sem-uh-GLOO-tide"}.get(name, name)
             self.assertEqual(unit(f"We take {name} now.")["send"], f"We take {said} now.")
             self.assertEqual(text.chunks([f"{name} helps."])[0]["words"], [name, "helps."])      # captions keep the real name too
         for line, sent in (("Tirzepatide helps.", "Tur-ZEP-uh-tide helps."), ("TIRZEPATIDE helps.", "TUR-ZEP-UH-TIDE helps."),
@@ -1392,6 +1392,10 @@ class Job(Quiet):
         for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
             os.environ.pop(k, None)
         config(self)
+        # these tests were written for 2 rounds of 3 takes; test_a_short_gets_up_to_twelve_takes covers the real 4 rounds
+        rounds = dict(voice.ROUNDS)
+        self.addCleanup(lambda: (voice.ROUNDS.clear(), voice.ROUNDS.update(rounds)))
+        voice.ROUNDS["short"] = 2
 
     def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None):
         """`hears` is what Whisper hears for each take in turn (None: the take's own words). `chunks` and `whole` are what it
@@ -1417,8 +1421,9 @@ class Job(Quiet):
                 signals.signal(n, h)
 
     def outputs(self):
-        """The job's files, apart from its private word record (word_diffs.json, which every paid take now adds to)."""
-        return sorted(p.name for p in self.dir.rglob("*") if p.is_file() and p.name not in ("script.json", "word_diffs.json"))
+        """The job's files, apart from its private word record (word_diffs.json) and every take's WAV (takes/), which the
+        producer keeps privately."""
+        return sorted(p.name for p in self.dir.rglob("*") if p.is_file() and p.name not in ("script.json", "word_diffs.json") and p.parent.name != "takes")
 
     def record(self):
         return json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))
@@ -1500,6 +1505,31 @@ class Job(Quiet):
         said = [c["text"] for c in text.chunks(self.SCENES)]
         self.assertEqual(self.run_job(whole=[[" ".join(said).replace("seventy two", "seventy")]]), 6)
         self.assertEqual(self.outputs(), [])
+
+    def test_a_timing_stop_saves_what_the_check_saw(self):
+        """Voice team, 2026-12-10 (real run 6's S11 stopped on "a scene doesn't start and end with its sound" with nothing
+        saved): when the finished narration's timing check fails, each scene's times and sound edges go in the record."""
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        real = timing.check
+        self.addCleanup(setattr, timing, "check", real)
+        timing.check = lambda *a: ["a scene doesn't start and end with its sound"]
+        self.assertEqual(self.run_job(), 6)
+        rows = [r for r in self.record() if "timing_check" in r]
+        self.assertEqual(len(rows), 1, self.record())
+        self.assertEqual(rows[0]["timing_check"], ["a scene doesn't start and end with its sound"])
+        self.assertEqual([r["scene"] for r in rows[0]["scenes"]], ["s0", "s1"])
+        self.assertTrue(all(set(r) == {"scene", "start", "end", "quiet_before", "quiet_after", "sound_at_start", "sound_at_end", "ok", "chunks"} for r in rows[0]["scenes"]))
+        self.assertEqual([r["chunks"] for r in rows[0]["scenes"]], [[0], [1]])
+        self.assertTrue(all(r["ok"] for r in rows[0]["scenes"]), "the fake take itself is fine: here only the planted check failed")
+
+    def test_a_short_gets_up_to_twelve_takes(self):
+        """Voice team, 2026-12-10 (real run 6 had 1 good take in 18): 4 rounds of 3 takes, still under the run's cap."""
+        voice.ROUNDS["short"] = 4
+        self.assertEqual(voice.TAKES["short"] * voice.ROUNDS["short"], 12)
+        self.assertEqual(self.run_job(hears=["some other line here"] * 12), 3)
+        self.assertEqual(len(self.fake.sent), 12)
+        self.assertIn("after 4 rounds", self.log.getvalue())
+        self.assertEqual(sorted(p.name for p in (self.dir / "work" / "takes").iterdir()), sorted(f"t00_r{r}_{k}.wav" for r in range(1, 5) for k in range(3)))
 
     def test_a_name_heard_differently_in_the_finished_sound_passes(self):
         """The take heard Foundayo right; the finished sound's chunk heard again writes it differently (voice team, 2026-12-09)."""
@@ -2185,9 +2215,13 @@ class Offline(Quiet):
 
 class NamesPack(Quiet):
     def test_the_name_listen_pack(self):
-        """Voice team, 2026-12-09: Wegovy and semaglutide, plain and respelled, and glucagon, for the owner's blind listen.
-        Its worst case is checked against its 10-cent cap before anything is sent; it keeps only WAVs and heard.json."""
+        """Voice team, 2026-12-09 and 2026-12-10: every approved name, alone and in a typical sentence, as written and with its
+        voice-only respelling where it has one, for the owner's blind listen. Its worst case is checked against its cap
+        before anything is sent; it keeps only WAVs and heard.json."""
         import flat_voice_names_pack as pack
+        self.assertEqual({name for name, *_ in pack.PACK}, set(text.APPROVED))
+        self.assertIn(("semaglutide", "This one is called sem-uh-GLOO-tide.", "alone-respelled", 2), pack.PACK)
+        self.assertIn(("glucagon", "Some people ask their doctor about glucagon this week.", "sentence", 2), pack.PACK)
         fake = FakeGemini(honour=True).install(self)
         budget = gemini.Budget("smoke")
         budget.cap = pack.NAMES_CAP
@@ -2199,13 +2233,23 @@ class NamesPack(Quiet):
             def hear(self, y16):
                 return " This one is called something.", []
         rows = pack.make_pack(folder, gemini.Voice(KEY, budget), Ear())
-        self.assertEqual(len(rows), 15)
-        self.assertEqual([fake.sent.count(f"This one is called {s}.") for s in ("Wegovy", "weh-GOH-vee", "semaglutide", "sem-uh-GLOO-tide", "glucagon")], [3, 3, 3, 3, 3])
+        self.assertEqual(len(rows), sum(n for *_, n in pack.PACK))
+        self.assertEqual(sorted(fake.sent), sorted(line for _, line, _, n in pack.PACK for _ in range(n)))
         self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted([r["file"] for r in rows] + ["heard.json"]))
+        self.assertTrue(all(re.fullmatch(r"[a-z]+-(alone|sentence)(-respelled)?-[12].wav", r["file"]) for r in rows))
         self.assertEqual(json.loads((folder / "heard.json").read_text(encoding="utf-8")), rows)
-        self.assertTrue(all(set(r) == {"file", "name", "kind", "sent", "tokens", "seconds", "heard"} and r["heard"] for r in rows), rows)
         self.assertTrue(pack.worst_total() <= pack.NAMES_CAP and budget.spent <= pack.NAMES_CAP)
         self.assertNotIn(KEY, self.log.getvalue())
+
+    def test_the_owners_picks_from_the_names_pack(self):
+        """2026-12-10, the owner's blind listen: Wegovy's spellings of approved takes count, glucagon is approved, and
+        semaglutide is respelled in the text sent to the voice only."""
+        self.assertTrue({"wagovi", "wigovie", "wegovie"} <= set(text.HEARD["wegovy"]))
+        self.assertIn("glucagon", text.APPROVED)
+        self.assertEqual(text.check_spellings(), [])
+        self.assertEqual(voice.respellings()["semaglutide"], "sem-uh-GLOO-tide")
+        self.assertEqual(text.changes("Ask about Wegovy now.", "Ask about Wagovi now."), 0)
+        self.assertEqual(text.changes("Ask about glucagon now.", "Ask about glucagon now."), 0)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,8 @@
 
     python python/flat_voice_names_pack.py --work <folder>
 
-Takes of the approved recipe saying "This one is called <name>.", plain and with a voice-only respelling, and what the
+Takes of the approved recipe saying every approved name alone ("This one is called <name>.") and in a typical sentence,
+as written and with its voice-only respelling where it has one, and what the
 pinned Whisper heard in each. The WAVs and heard.json go to the work folder only; .github/workflows/flat-names-pack.yml
 uploads them to the private store. Nothing is approved here: the owner listens, blind, and decides.
 
@@ -18,25 +19,39 @@ import flat_voice_gemini as gemini
 import flat_voice_sound as sound
 from flat_voice_gemini import Stop
 
-NAMES_CAP = 0.10
+NAMES_CAP = 0.20
 LINE = "This one is called {}."
-# (the name, what the voice is sent, the kind of take, how many takes)
-PACK = [("Wegovy", "Wegovy", "plain", 3), ("Wegovy", "weh-GOH-vee", "respelled", 3),
-        ("semaglutide", "semaglutide", "plain", 3), ("semaglutide", "sem-uh-GLOO-tide", "respelled", 3),
-        ("glucagon", "glucagon", "plain", 3)]
+SENTENCE = "Some people ask their doctor about {} this week."
+
+
+def default_pack():
+    """Every approved name (flat_voice_algenib_names.json), alone and in a typical sentence, 2 takes each, and the same
+    again with its voice-only respelling where it has one (flat_voice_config.json). [(name, what the voice is sent, kind,
+    takes)]. Voice team, 2026-12-10: the first pack missed the names real run 6 failed on."""
+    import flat_voice
+    import flat_voice_text as text
+    respell, out = flat_voice.respellings(), []
+    for name in text.APPROVED:
+        for kind, line in (("alone", LINE), ("sentence", SENTENCE)):
+            out.append((name, line.format(name), kind, 2))
+            if name.lower() in respell:
+                out.append((name, line.format(respell[name.lower()]), f"{kind}-respelled", 2))
+    return out
+
+
+PACK = default_pack()
 
 
 def worst_total(pack=PACK):
     """The most the whole pack can cost, before anything is sent."""
-    return sum(gemini.worst_case(LINE.format(sent), gemini.output_limit(len(LINE.format(sent).split()))) * n for _, sent, _, n in pack)
+    return sum(gemini.worst_case(line, gemini.output_limit(len(line.split()))) * n for _, line, _, n in pack)
 
 
 def make_pack(work, voice, ears, pack=PACK):
     """Makes every take, saves its WAV and what Whisper heard. Returns heard.json's rows."""
     work.mkdir(parents=True, exist_ok=True)
     rows = []
-    for name, sent, kind, n in pack:
-        line = LINE.format(sent)
+    for name, line, kind, n in pack:
         for k in range(n):
             wav, used = voice.take(line, gemini.output_limit(len(line.split())))
             file = f"{name.lower()}-{kind}-{k + 1}.wav"

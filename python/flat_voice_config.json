@@ -33,7 +33,8 @@
  ],
  "smoke_note": "The smoke line's own numbers, measured on 2026-12-07 on the approved takes K and L, cut to the smoke line's sentences (their opening, and 'Here's how. Body fat is stored fuel.'). An opening is pitched higher than a whole script: K's is 152 Hz against 133 Hz, so the whole-script numbers would fail good smoke takes. Since 2026-12-08 the smoke line is the one the owner chose the respelled voice on: 'Where does lost fat go when you take tirzepatide? ...', so the name isn't in its first words. K and L never say that sentence, so it can't be measured on them, and these numbers are kept as measured: the same words, read by the same voice.",
  "voice_respell": {
-  "tirzepatide": "tur-ZEP-uh-tide"
+  "tirzepatide": "tur-ZEP-uh-tide",
+  "semaglutide": "sem-uh-GLOO-tide"
  },
- "voice_respell_note": "Only the text sent to the voice is respelled; the script, every check, timing.json and the captions keep the real name, and Whisper's words are checked against it. Chosen by the owner by ear on 2026-12-08: \"C, hook fits\" (take C: the approved style, with the name written tur-ZEP-uh-tide in the text sent to Gemini only; the name was heard right in 4 of 6 takes, against 0 of 6 written as is, at the same pace). Only tirzepatide; the other names stay as written."
+ "voice_respell_note": "Only the text sent to the voice is respelled; the script, every check, timing.json and the captions keep the real name, and Whisper's words are checked against it. Chosen by the owner by ear on 2026-12-08: \"C, hook fits\" (take C: the approved style, with the name written tur-ZEP-uh-tide in the text sent to Gemini only; the name was heard right in 4 of 6 takes, against 0 of 6 written as is, at the same pace). Since 2026-12-10 also semaglutide as sem-uh-GLOO-tide (the owner, blind, approved 2 of 3 respelled takes against 1 of 3 written as is). The other names stay as written."
 }

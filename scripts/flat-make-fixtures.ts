@@ -27,7 +27,7 @@ process.on("exit", () => { process.chdir(tmpdir()); try { rmSync(base, { recursi
 const { LIMITS, ADVICE } = await import("../src/flat/settings.js");
 const { Piece, runSteps, beginRun, fileSha, hashOf, sha256, stable } = await import("../src/flat/state.js");
 const { cleanEnv } = await import("../src/flat/agent.js");
-const { openKit, voiceFolder } = await import("../src/flat/store.js");
+const { folderStore, keepTakes, openKit, voiceFolder } = await import("../src/flat/store.js");
 const { MIXER } = await import("../src/flat/tools.js");
 const { steps } = await import("../src/flat/cli.js");
 const { voiceClaim, peakPlaceProblems } = await import("../src/flat/make.js");
@@ -187,6 +187,8 @@ export interface World {
   claims: Set<string>;
   /** the voice's cost records, as the private store keeps them. Share them between worlds like the claims. */
   voiceRecords: { folder: string; record: any }[];
+  /** where the voice step keeps its takes (store.keepTakes) */
+  takeStore: import("../src/flat/store.js").Store;
   /** whether the fake mixer has --peak-check (the real one gets it on flat-music) */
   peakReady: boolean;
   sent: string[]; queued: any[]; piece?: PieceT;
@@ -208,9 +210,10 @@ export function plantedIn(filter: string): Planted[] {
 }
 
 export function world(o: { real?: boolean } = {}): World {
+  const takeStore = folderStore(join(base, "take-stores", String(Math.random()).slice(2)));
   const planted = new Map<string, Planted[]>(), controls = new Map<string, Planted[]>();
   const w: World = {
-    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, claims: new Set(), voiceRecords: [], peakReady: true, sent: [], queued: [], real: !!o.real,
+    answer: {}, tool: {}, scoreErrors: [], gateErrors: [], measured: undefined, tasks: [], counts: {}, envs: {}, claims: new Set(), voiceRecords: [], peakReady: true, sent: [], queued: [], real: !!o.real, takeStore,
     deps: undefined as never,
   };
   const count = (k: string) => { const n = w.counts[k] ?? 0; w.counts[k] = n + 1; return n; };
@@ -348,6 +351,9 @@ export function world(o: { real?: boolean } = {}): World {
         put(arg(args, "--out"), `narration ${sha256(readFileSync(arg(args, "--script")))}`); put(arg(args, "--timing"), JSON.stringify(timingFor(JSON.parse(readFileSync(arg(args, "--script"), "utf8")))));
         // the real voice's own numbers, with what the run cost
         put(join(arg(args, "--work"), "voice.json"), JSON.stringify({ requests: 3, cost_usd: VOICE_PAID, cap_usd: 0.25 }));
+        // like the real voice: every paid take's WAV, and the word record
+        for (const t of ["t00_r1_0", "t00_r1_1", "t00_r1_2"]) put(join(arg(args, "--work"), "takes", `${t}.wav`), `take ${t}`);
+        put(join(arg(args, "--work"), "word_diffs.json"), "[]");
         break;
       case "words": put(join(arg(args, "--work"), "text_report.json"), '{"ok": true, "changes": []}'); break;
       case "peak": {
@@ -442,6 +448,7 @@ export function world(o: { real?: boolean } = {}): World {
     kit: () => openKit(openedKit, kitHash), ledger: () => [],
     claimVoice: async p => { const c = voiceClaim(p); if (w.claims.has(c)) return false; w.claims.add(c); return true; },
     peakCheckReady: () => w.peakReady,
+    keepTakes: p => keepTakes(w.takeStore, p, NOW),
     voiceRecords: {
       read: async s => w.voiceRecords.filter(x => x.folder === voiceFolder(s)).map(x => structuredClone(x.record)),
       add: async (s, record) => { if (!w.voiceRecords.some(x => x.folder === voiceFolder(s) && x.record.claim === record.claim && x.record.result === record.result)) w.voiceRecords.push({ folder: voiceFolder(s), record: structuredClone(record) }); },

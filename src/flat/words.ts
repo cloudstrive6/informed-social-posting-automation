@@ -8,7 +8,7 @@ import { stripVideoLinks } from "../publish/funnel.js";
 import { cleanDescription } from "../publish/youtube.js";
 import { sourceUrl } from "./agent.js";
 import type { ClaimCheck, Draft, FactResult, Finding, PostText, Scene, Settled, Shots, Topic } from "./schema.js";
-import { ADVICE, CLAIM_BEATS, FRAMEWORKS, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, CLAIM_BEATS, FRAMEWORKS, SPOKEN_NAMES, type Limits, type VideoKind } from "./settings.js";
 
 export const words = (s: string) => s.split(/\s+/).filter(Boolean);
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -44,6 +44,30 @@ export const LETTER_TERM = "a single-letter term";
 export function letterTermProblems(d: { scenes: { id: string; text: string }[] }): string[] {
   return d.scenes.flatMap(s => [...s.text.matchAll(/\b[A-Z]-[A-Za-z]+\b|\b[B-HJ-Z]\s+cells?\b/g)].map(m =>
     `${s.id}: "${m[0]}" is ${LETTER_TERM}, which the voice is often heard wrong on. Use plain words instead, such as "gut cells". Any scene may change to keep within the limits.`));
+}
+
+/**
+ * Spoken lines name at most one medicine, and only one heard reliably in speech (SPOKEN_NAMES; voice team, 2026-12-10).
+ * Real run 6 failed on orforglipron in 6 of 6 takes and on tirzepatide in 5 of 6. Each problem goes back to the writer.
+ */
+export const HARD_NAME = "isn't reliable in speech yet";
+export function spokenNameProblems(d: { scenes: { id: string; text: string }[] }, reliable: string[]): string[] {
+  const ok = reliable.map(n => n.toLowerCase()), named = new Set<string>(), out: string[] = [];
+  for (const s of d.scenes) for (const m of medicinesIn(s.text)) {
+    named.add(m);
+    if (!ok.includes(m)) out.push(`${s.id}: "${m}" ${HARD_NAME}, so takes are often heard wrong on it. In the spoken lines, refer to it generically, such as "a new daily pill" or "the newer weekly shot". The title and on-screen text may still name it. Any scene may change to keep within the limits.`);
+  }
+  if (named.size > 1) out.push(`the spoken lines name ${named.size} medicines, and they may name at most one`);
+  return out;
+}
+
+/**
+ * The topic's one checked fact is what the narration must say, so it can't need a medicine name the voice isn't reliable
+ * on (SPOKEN_NAMES; voice team, 2026-12-10). The title may still name the medicine.
+ */
+export function factNameProblems(sentence: string, reliable: string[]): string[] {
+  const fact = /will understand (.+) about /.exec(sentence)?.[1] ?? "", ok = reliable.map(n => n.toLowerCase());
+  return medicinesIn(fact).filter(m => !ok.includes(m)).map(m => `the one checked fact names "${m}", which ${HARD_NAME}: say the fact without the name, such as "the newer weekly shot" (the title may still name it)`);
 }
 
 /**
@@ -153,6 +177,7 @@ export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogu
     ...neverProblems("the topic", all), ...nameProblems("the topic", all, o.names),
   ];
   out.push(...sentenceProblems(t.sentence));
+  out.push(...factNameProblems(t.sentence, SPOKEN_NAMES));
   if (!o.pillars.includes(t.pillar)) out.push("the pillar isn't one of the channel's");
   // a medicine may be named only for one of the two reasons, and then it must be a supported name
   const inTitle = medicinesIn(t.working_title);

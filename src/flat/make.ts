@@ -12,13 +12,13 @@ import {
   draftSchema, factSchema, postSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shots,
 } from "./schema.js";
-import { ADVICE, FRAMEWORKS, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, FRAMEWORKS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
 import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import {
-  bare, disclaimer, factProblems, formProblems, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, disclaimer, factProblems, formProblems, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -33,6 +33,8 @@ export interface Deps extends RunDeps {
   voiceRecords: { read: (s: Piece["state"]) => Promise<VoiceRecord[]>; add: (s: Piece["state"], r: VoiceRecord) => Promise<void> };
   /** the private ledger rows from earlier videos */
   ledger: () => object[];
+  /** keeps every paid take's WAV and the word record privately for 14 days (store.keepTakes); a failure here never stops the piece */
+  keepTakes?: (p: Piece) => Promise<number>;
 }
 export type FlatStep = Step<Deps>;
 
@@ -106,14 +108,14 @@ async function script(p: Piece, d: Deps) {
       name: "flat-writer", schema: draftSchema, tries: 2,
       input: {
         job,
-        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, advice_line: ADVICE,
+        kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, names_reliable_in_speech: SPOKEN_NAMES, advice_line: ADVICE,
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
     }), async x => [...rules(x), ...(await extra(x))], later, straightAll);
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...medicineRepeatProblems(x, names)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
+      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
@@ -595,6 +597,9 @@ export const makeSteps: FlatStep[] = [
       try { await commands.voice(d.exec, p); } catch (e) {
         if (e instanceof VoiceFailed) await record(VOICE_STOPS[e.code] ? "stopped" : "failed", e.code);
         throw e;
+      } finally {
+        // every take, good or bad, for the owner's ear (voice team, 2026-12-10). Never stops the piece.
+        try { if (d.keepTakes) log.info(`${p.state.piece}: kept ${await d.keepTakes(p)} takes privately`); } catch { log.warn(`${p.state.piece}: the takes couldn't be kept`); }
       }
       // the real reported cost, never lowered, so an overspend shows. Without a report, the run counts at its cap.
       const paid = voiceCost(p) ?? cost.job;

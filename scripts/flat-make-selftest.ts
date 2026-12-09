@@ -76,14 +76,14 @@ async function blocks(name: string, change: (w: World) => void, why: RegExp, mor
     more(w, p);
   });
 }
-async function allows(name: string, change: (w: World) => void, more: (w: World, p: PieceT) => void = () => {}) {
+async function allows(name: string, change: (w: World) => void, more: (w: World, p: PieceT) => void | Promise<void> = () => {}) {
   await test(`allows: ${name}`, async () => {
     const w = world();
     newPiece(w);
     change(w);
     const p = await runJob(w);
     assert.equal(p.state.status, "ready", String(p.state.reason));
-    more(w, p);
+    await more(w, p);
   });
 }
 const must = (target: string, problem = "This would mislead someone.") => ({ line: "a line", severity: "must", problem, fix: "Change it.", target });
@@ -395,7 +395,8 @@ for (const prep of ["on", "with", "to", "for", "in", "at", "onto"]) {
 }
 await test("voice names: the writer prompt names the medicine in sentence 1 after its first 4 words, with no little word before a \"t\" name", () => {
   const w = readFileSync(join(REPO, "agents/flat-writer.md"), "utf8");
-  assert.ok(w.includes("If the topic passed the name test, name the medicine in scene 1's first sentence, after its first 4 words."));
+  assert.ok(w.includes("If you name the medicine in the spoken lines, do it in scene 1's first sentence, after its first 4 words."));
+  assert.ok(w.includes("The spoken lines name at most one medicine, and only one in `names_reliable_in_speech`, at most once."), "only reliable names are spoken (2026-12-10)");
   assert.ok(w.includes("Never put a medicine name in the first 4 words of scene 1"));
   assert.ok(w.includes("Never put \"on\", \"onto\", \"to\", \"at\", \"in\", \"for\" or \"with\" straight before a medicine name that starts with a \"t\" sound"));
   for (const example of w.match(/"[^"]*tirzepatide[^"]*"/gi) ?? []) assert.ok(!/(on|onto|to|at|in|for|with) tirzepatide/i.test(example), `the prompt's own example breaks the rule: ${example}`);
@@ -1148,6 +1149,38 @@ await allows("a medicine named twice goes back to the writer in its own tries", 
   const writes = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any);
   assert.ok(writes[1].problems_to_fix.some((x: string) => x.startsWith('s4: "tirzepatide" is said more than once')), JSON.stringify(writes[1].problems_to_fix));
 });
+// voice team, 2026-12-10 (real run 6): spoken lines name at most one medicine, and only one reliable in speech
+await test("spoken names: only SPOKEN_NAMES may be said, at most one medicine, and the reason is fed back", () => {
+  assert.deepEqual(settings.SPOKEN_NAMES, ["Wegovy"]);
+  const found = (texts: string[], ok = settings.SPOKEN_NAMES) => words.spokenNameProblems({ scenes: texts.map((text, i) => ({ id: `s${i + 1}`, text })) }, ok);
+  assert.deepEqual(found(["Wegovy helps some people.", "It works over weeks."]), []);
+  assert.match(found(["Tirzepatide helps.", "It works."])[0], /^s1: "tirzepatide" isn't reliable in speech yet, so takes are often heard wrong on it\. In the spoken lines, refer to it generically, such as "a new daily pill" or "the newer weekly shot"\./);
+  assert.deepEqual(found(["Wegovy and Ozempic both help."], ["Wegovy", "Ozempic"]), ["the spoken lines name 2 medicines, and they may name at most one"]);
+  assert.deepEqual(found(["The newer weekly shot helps.", "A new daily pill works too."]), []);
+});
+await test("spoken names: a topic whose checked fact needs a hard name is refused, and one that names it only for who it's for passes", () => {
+  const base = "After this, someone taking or considering tirzepatide will understand that the newer weekly shot slows the stomach about why they feel full.";
+  assert.deepEqual(words.factNameProblems(base, settings.SPOKEN_NAMES), []);
+  assert.match(words.factNameProblems(base.replace("the newer weekly shot", "tirzepatide"), settings.SPOKEN_NAMES)[0], /^the one checked fact names "tirzepatide", which isn't reliable in speech yet: say the fact without the name/);
+  assert.deepEqual(words.factNameProblems(base.replace("the newer weekly shot", "Wegovy"), settings.SPOKEN_NAMES), []);
+});
+await blocks("a writer that keeps saying a hard medicine name", w => {
+  w.answer["flat-writer"] = (o: any) => { o.medicines = ["tirzepatide"]; o.scenes[2].text = "But how does that carbon leave, on tirzepatide?"; };
+}, /after 2 fixes: .*"tirzepatide" isn't reliable in speech yet/, w => {
+  const writes = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any);
+  assert.deepEqual([writes.length, writes[0].names_reliable_in_speech], [3, ["Wegovy"]]);
+  assert.ok(writes[1].problems_to_fix.some((x: string) => x.includes(`"tirzepatide" isn't reliable in speech yet`)));
+});
+// voice team, 2026-12-10: every paid take is kept privately for 14 days, with the word record beside it
+await allows("every paid take and the word record are kept privately, and takes older than 14 days are removed", w => {
+  void w.takeStore.put("listen/takes/2026-11-01/S1/t00_r1_0.wav", Buffer.from("old"));
+  void w.takeStore.put("listen/takes/2026-11-30/S1/t00_r1_0.wav", Buffer.from("recent"));
+}, async (w, p) => {
+  const keys = await w.takeStore.list("listen/takes/"), at = `listen/takes/${p.state.date}/${p.state.piece}`;
+  assert.deepEqual(keys.filter(k => k.startsWith(at)), [`${at}/t00_r1_0.wav`, `${at}/t00_r1_1.wav`, `${at}/t00_r1_2.wav`, `${at}/word_diffs.json`]);
+  assert.ok(!keys.includes("listen/takes/2026-11-01/S1/t00_r1_0.wav") && keys.includes("listen/takes/2026-11-30/S1/t00_r1_0.wav"), keys.join(" "));
+});
+await allows("a voice step whose takes can't be kept still finishes", w => { w.deps.keepTakes = async () => { throw new Error("store down"); }; });
 await test("single-letter terms: L-cells and B cells are found; a, I and other capitals aren't", () => {
   const found = (text: string) => words.letterTermProblems({ scenes: [{ id: "s1", text }] }).length;
   assert.deepEqual([found("They're L-cells."), found("B cells and T-cells."), found("A cell. I think so. GLP-1 helps. Vitamin D too.")], [1, 2, 0]);
