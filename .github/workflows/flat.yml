@@ -25,10 +25,11 @@ on:
     - cron: "17 13 * * *"
     # A spare run: GitHub sometimes drops a scheduled run (it skipped 13:17 UTC on 2026-12-08). Extra runs are safe:
     # each one only continues stopped pieces and plans into days that still have room.
-    - cron: "7 17 * * *"
+    - cron: "17 17 * * *"
     - cron: "17 20 * * *"
   # A real run without the timer, for when GitHub drops scheduled runs (it never started this workflow's first ones on
-  # 2026-12-08). Same checks and limits as a scheduled run.
+  # 2026-12-08). Same checks and limits as a scheduled run. flat-start.yml sends it at 06:17, 13:17, 17:17 and 20:17
+  # UTC, called by an outside timer (cron-job.org).
   repository_dispatch:
     types: [flat-real]
   workflow_dispatch:

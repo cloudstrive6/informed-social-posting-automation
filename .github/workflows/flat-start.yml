@@ -1,0 +1,28 @@
+name: Flat space start
+# Starts a real "Flat space videos" run. An outside timer (cron-job.org) calls this workflow at 06:17, 13:17, 17:17 and
+# 20:17 UTC, because GitHub's own schedule for flat.yml fired hours late or not at all (2026-12-08). The outside timer
+# holds a token that can only start workflows on this repo; it can't read secrets or change code. This workflow then
+# sends the flat-real repository_dispatch with the repo's own short-lived token. flat.yml's "real" concurrency group means
+# two real runs never overlap, so an extra start is harmless.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: flat-start
+  cancel-in-progress: false
+
+jobs:
+  start:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # needed to send a repository_dispatch
+    steps:
+      - name: Start a real flat space run
+        run: gh api "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=flat-real
+        env:
+          GH_TOKEN: ${{ github.token }}
