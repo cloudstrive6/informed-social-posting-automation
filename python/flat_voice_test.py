@@ -2307,7 +2307,11 @@ class NamesPack(Quiet):
         self.assertEqual(voice.respellings()["semaglutide"], "sem-uh-GLOO-tide")
         self.assertEqual(text.changes("Ask about Wegovy now.", "Ask about Wagovi now."), 0)
         self.assertEqual(text.changes("Ask about Wegovy now.", "Ask about Wigovi now."), 0)          # voice team, 2026-12-11, run 7
-        for heard in ("Wigobi", "Wagobe", "McGovie"):                       # until the owner listens
+        for heard in ("Wigobi", "Wagobe", "McGovie"):       # 2026-12-11, the owner's listen to run 7: "All three right"
+            self.assertEqual(text.changes("Ask about Wegovy now.", f"Ask about {heard} now."), 0, heard)
+            self.assertEqual(text.compare("Ask about Wegovy now.", f"Ask about {heard} now.")[0], [], heard)
+            self.assertIn(heard.lower(), text.HEARD["wegovy"])
+        for heard in ("Wigobia", "Wagobi", "McGovern"):                     # each spelling is a whole word, and nothing near it counts
             self.assertIn("medicine name 1/0", text.compare("Ask about Wegovy now.", f"Ask about {heard} now.")[0], heard)
         self.assertEqual(text.changes("Ask about glucagon now.", "Ask about glucagon now."), 0)
 

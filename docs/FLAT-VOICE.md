@@ -16,3 +16,11 @@ rejected by ear. So a take can say a medicine name wrongly and still pass every 
 
 Future work: a phoneme-level check of each medicine name, for example a wav2vec2 phoneme model scored against a target
 IPA for the name, so a wrong pronunciation fails even when Whisper's spelling is right.
+
+## For Wegovy, Whisper's spelling isn't a reliable signal (2026-12-11)
+
+The owner approved by ear all 9 Wegovy takes he heard across two listens (6 in the names pack, 3 from real run 7), while
+Whisper wrote 8 different spellings for them: wegovi, wagovi, wigovie, wegovie, wigovi, wigobi, wagobe and mcgovie. Each one
+was added to the approved heard spellings only after he listened, word by word, under the existing rules (none contains
+another medicine's name or a dictionary word). A new spelling of a good take still fails the word check until he listens.
+Adding spellings one listen at a time only catches up; the phoneme check above is the real fix.
