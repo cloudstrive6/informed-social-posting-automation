@@ -571,6 +571,12 @@ def changes(text, heard):
     return len(places(text, heard))
 
 
+def is_name(words):
+    """Whether these expected words (one place from places()) are exactly one approved name, or its possessive or plural."""
+    w = "".join(words)
+    return len(words) == 1 and (w in NAMES or (w.endswith("s") and w[:-1] in NAMES))
+
+
 def differences(text, heard):
     """The places changes() counts, as (expected words, heard words). For the private word record only, never a log."""
     return [(" ".join(e), " ".join(h)) for _, e, h in places(text, heard)]

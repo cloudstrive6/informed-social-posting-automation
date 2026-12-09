@@ -190,23 +190,42 @@ def scene_at(chunk, i):
     return CHUNK_SCENE.get(numbers(chunk)[-1], "?")
 
 
-def note_words(chunk, heard, tolerated=None):
-    found = [{"scene": scene_at(chunk, i), "expected": " ".join(e), "heard": " ".join(h)} for i, e, h in text.places(chunk["text"], heard)]
-    WORD_DIFFS.append({"scenes": sorted({CHUNK_SCENE.get(n, "?") for n in numbers(chunk)}), **({"tolerated": found} if tolerated else {"differences": found})})
+def note_words(chunk, heard, key="differences", only=None):
+    """Records the places that differ (or only `only`, from text.places) under `key`: differences, tolerated, or names_reheard."""
+    found = [{"scene": scene_at(chunk, i), "expected": " ".join(e), "heard": " ".join(h)} for i, e, h in (text.places(chunk["text"], heard) if only is None else only)]
+    WORD_DIFFS.append({"scenes": sorted({CHUNK_SCENE.get(n, "?") for n in numbers(chunk)}), key: found})
     if WORD_FILE:
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
 
 
-def word_problems(chunk, heard):
+def note_take(name, used, most, r):
+    """Each take's output tokens against its max_output_tokens, its pace and its problem codes (never words): the record
+    shows whether a cut-off ending came from the limit (voice team, 2026-12-09)."""
+    WORD_DIFFS.append({"take": name, "tokens": used, "max_tokens": most, "wpm": round(r.get("wpm", 0)), "ok": bool(r["ok"]), "problems": list(r["problems"])})
+    if WORD_FILE:
+        WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
+def word_problems(chunk, heard, names_heard=False):
     """The same strict check for every take, and for every chunk of the finished sound. One word heard with another common
-    ending is tolerated when everything else matches exactly (text.tolerated(); voice team, 2026-12-10)."""
+    ending is tolerated when everything else matches exactly (text.tolerated(); voice team, 2026-12-10).
+    `names_heard`: this is the same audio heard again, and its whole take already heard every approved name right, so an
+    approved name heard differently this time doesn't count. Every other word and number stays strict (voice team,
+    2026-12-09, after real run 5's S13 failed a passed take on a re-heard name)."""
     bad, match = text.compare(chunk["text"], heard)
-    n = text.changes(chunk["text"], heard)
-    if n == 1 and text.tolerated(chunk["text"], heard, HOOK["words"] if numbers(chunk)[0] == 0 else 0):
-        note_words(chunk, heard, tolerated=True)
+    places = text.places(chunk["text"], heard)
+    if names_heard:
+        names = [x for x in places if text.is_name(x[1])]
+        places = [x for x in places if not text.is_name(x[1])]
+        if names:
+            note_words(chunk, heard, "names_reheard", names)
+            bad = [b for b in bad if not b.startswith("medicine name") and not (b.startswith("words ") and not places)]
+    n = len(places)
+    if n == 1 and len(places) == text.changes(chunk["text"], heard) and text.tolerated(chunk["text"], heard, HOOK["words"] if numbers(chunk)[0] == 0 else 0):
+        note_words(chunk, heard, "tolerated")
         return [b for b in bad if not b.startswith("words ")], match      # the one tolerated word is the only difference
     if n:
-        note_words(chunk, heard)
+        note_words(chunk, heard, "differences", places)
     return bad + ([f"words differ in {n} places"] if n else []), match
 
 
@@ -400,6 +419,7 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     res[name] = {"unit": n, "ok": False, "problems": ["the sound can't be used"], "warnings": []}
                 else:
                     res[name] = check_take(us[n], y, ears, refs)
+                note_take(name, used, most, res[name])
                 if res[name]["ok"]:
                     sounds[name] = y.astype("float32")
                 say(name, "passes" if res[name]["ok"] else "fails: " + "; ".join(res[name]["problems"]),
@@ -479,13 +499,13 @@ def snap_cuts(cuts, y, near=0.4):
     return out + [cuts[-1]]
 
 
-def chunk_problems(chunks, y, words, ears):
+def chunk_problems(chunks, y, words, ears, names_heard=False):
     """Each chunk of the finished sound on its own, with a take's strict word check. The sound is cut at the longest pause
     between chunks, and the parts cover all of it. Returns ({chunk number: problems}, cuts)."""
     cuts = snap_cuts(timing.chunk_cuts(chunks, words, len(y) / sound.SR), y)
     bad = {}
     for c, a, b in zip(chunks, cuts, cuts[1:]):
-        problems = word_problems(c, ears.hear(sound.to16(y[int(a * sound.SR):int(b * sound.SR)]))[0])[0] if b - a >= 0.2 else ["not found"]
+        problems = word_problems(c, ears.hear(sound.to16(y[int(a * sound.SR):int(b * sound.SR)]))[0], names_heard)[0] if b - a >= 0.2 else ["not found"]
         if problems:
             bad[c["n"]] = problems
     return bad, cuts
@@ -496,7 +516,7 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
     y = (np.round(y * 2 ** 23) / 2 ** 23)           # as it will be in the 24-bit file
     heard, words = ears.hear(sound.to16(y))
     try:
-        bad_chunks, cuts = chunk_problems(chunks, y, words, ears)
+        bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True)      # every chosen take heard its names right
     except timing.TimingProblem as e:
         raise Stop(6, f"the finished narration failed: {e}") from None
     if bad_chunks:
@@ -638,7 +658,7 @@ def hear_video(video, script, ears):
     heard, words = ears.hear(sound.to16(y))
     bad = [f"whole video: {p}" for p in text.compare(" ".join(c["text"] for c in chunks), heard)[0]]
     try:
-        found, _ = chunk_problems(chunks, y, words, ears)
+        found, _ = chunk_problems(chunks, y, words, ears, names_heard=not any(p.startswith("whole video: medicine name") for p in bad))
     except timing.TimingProblem as e:
         return bad + [str(e)], len(chunks)
     return bad + [f"chunk {n}: {p}" for n, why in found.items() for p in why], len(chunks)

@@ -1133,6 +1133,21 @@ await allows("a single-letter term that stays after the writer's tries doesn't s
   w.answer["flat-writer"] = (o: any) => { o.scenes[3].text = "You see, your B cells carry the carbon there."; };
   w.tool.words = textReport(() => []);
 }, w => assert.equal(w.counts["flat-writer"], 3));
+// voice team, 2026-12-09 (real run 5): each medicine name at most once in the spoken lines, then "it" or "the medicine"
+await test("medicine names: a second mention in the spoken lines is found, in any form; titles and other names aren't", () => {
+  const found = (texts: string[]) => words.medicineRepeatProblems({ scenes: texts.map((text, i) => ({ id: `s${i + 1}`, text })) }, ["tirzepatide", "Zepbound"]);
+  assert.deepEqual(found(["Tirzepatide helps.", "It works, and tirzepatide's effect lasts.", "TIRZEPATIDE again."]).map(x => x.split(":")[0]), ["s2", "s3"]);
+  assert.match(found(["Tirzepatide helps.", "Tirzepatide again."])[0], /^s2: "tirzepatide" is said more than once in the spoken lines \(first in s1\)\. Say each medicine name at most once, then "it" or "the medicine"\./);
+  assert.deepEqual(found(["Tirzepatide is the medicine in Zepbound.", "It helps."]), [], "two different names, once each");
+  assert.deepEqual(found(["Tirzepatides? No.", "Not tirzepatidex."]), [], "only whole names");
+});
+await allows("a medicine named twice goes back to the writer in its own tries", w => {
+  w.answer["flat-writer"] = first((o: any) => { o.medicines = ["tirzepatide"]; o.scenes[2].text = "But how does tirzepatide matter here?"; o.scenes[3].text = "You see, tirzepatide changes nothing there."; });
+  w.tool.words = textReport(() => []);
+}, w => {
+  const writes = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any);
+  assert.ok(writes[1].problems_to_fix.some((x: string) => x.startsWith('s4: "tirzepatide" is said more than once')), JSON.stringify(writes[1].problems_to_fix));
+});
 await test("single-letter terms: L-cells and B cells are found; a, I and other capitals aren't", () => {
   const found = (text: string) => words.letterTermProblems({ scenes: [{ id: "s1", text }] }).length;
   assert.deepEqual([found("They're L-cells."), found("B cells and T-cells."), found("A cell. I think so. GLP-1 helps. Vitamin D too.")], [1, 2, 0]);
