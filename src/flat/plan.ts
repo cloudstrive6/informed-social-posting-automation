@@ -11,7 +11,7 @@ import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, LIMITS, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, LIMITS, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import type { State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
@@ -133,7 +133,7 @@ async function topicRound(o: TopicInput, problemsToFix: string[], waiting: strin
   const pillars = (config.youtube?.playlists ?? []).map(x => x.pillar);
   const { out } = await o.agent<{ topics: Topic[] }>({
     name: "flat-topic", schema: topicsSchema, tries: 2,
-    input: { kind, format, pillars, names_the_voice_can_say: supported.names, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
+    input: { kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
   });
   const tidy = (t: Topic): Topic => ({ ...t, topic: noHashtags(t.topic), working_title: noHashtags(t.working_title), sentence: noHashtags(t.sentence), target_keyword: noHashtags(t.target_keyword) });
   for (const t of straightAll(out.topics).map(tidy).slice(0, o.limits.topics)) {

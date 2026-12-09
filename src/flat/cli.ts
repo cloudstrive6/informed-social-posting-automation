@@ -32,7 +32,7 @@ import { findAlerts, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Piece, runSteps, saveJson, type State } from "./state.js";
-import { b2Store, claimOnce, fetchKit, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
+import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -81,6 +81,7 @@ function deps(p?: Piece): Deps {
     claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
     peakCheckReady: () => peakCheckReady(),
     voiceRecords: { read: s => voiceRecords(b2Store()).read(s), add: (s, r) => voiceRecords(b2Store()).add(s, r) },
+    keepTakes: p => keepTakes(b2Store(), p),
   };
 }
 

@@ -42,7 +42,9 @@ from flat_voice_gemini import Stop
 CONFIG = Path(__file__).resolve().with_name("flat_voice_config.json")
 # The same files and revision as before. The model moved from mobiuslabsgmbh to dropbox-dash; its files are unchanged.
 WHISPER, WHISPER_REV = "dropbox-dash/faster-whisper-large-v3-turbo", "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
-TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 2, "long": 2, "smoke": 2}      # the smoke test runs like a Short
+# A Short gets up to 12 takes, 3 a round (voice team, 2026-12-10, after real run 6 had 1 good take in 18); the run's cost cap
+# still holds, because every request is checked at its worst case first (gemini.Budget). The smoke test keeps 2 rounds.
+TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 4, "long": 2, "smoke": 2}
 SPEED = (185, 235)                                # words a minute while speaking, as written in the script
 PITCH_MAX, OPENING = 3.0, 4                       # semitones from the nearest approved take; script words heard exactly at each end
 QUIET_START, QUIET_END = 0.5, 0.6                 # the most sound (seconds) before the first heard word and after the last one
@@ -167,6 +169,9 @@ def sound_marks(chunk, at, y):
 # the job's work folder as word_diffs.json, which the producer keeps in the piece's private record, so a stop names the
 # exact words. A tolerated difference is recorded too, under "tolerated".
 WORD_DIFFS, WORD_FILE, CHUNK_SCENE, CHUNK_WORDS, HOOK = [], None, {}, {}, {"words": 0}
+# Every paid take's WAV, as Gemini sent it, in the job's work folder (voice team, 2026-12-10). The producer keeps them in the
+# private store for 14 days so the owner can hear what failed; the log never holds them.
+TAKES_DIR = {"path": None}
 
 
 def know_chunks(script, chunks):
@@ -194,6 +199,17 @@ def note_words(chunk, heard, key="differences", only=None):
     """Records the places that differ (or only `only`, from text.places) under `key`: differences, tolerated, or names_reheard."""
     found = [{"scene": scene_at(chunk, i), "expected": " ".join(e), "heard": " ".join(h)} for i, e, h in (text.places(chunk["text"], heard) if only is None else only)]
     WORD_DIFFS.append({"scenes": sorted({CHUNK_SCENE.get(n, "?") for n in numbers(chunk)}), key: found})
+    if WORD_FILE:
+        WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
+def note_timing(problems, scenes):
+    """The finished narration's timing check failed: its problems, and each scene's times and sound edges (timing.scene_sound),
+    with the chunks it holds. Numbers only."""
+    chunks = {}
+    for n, sid in CHUNK_SCENE.items():
+        chunks.setdefault(sid, []).append(n)
+    WORD_DIFFS.append({"timing_check": list(problems), "scenes": [{**r, "chunks": sorted(chunks.get(r["scene"], []))} for r in scenes]})
     if WORD_FILE:
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
 
@@ -409,6 +425,9 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
             for k in range(TAKES[kind]):
                 name, most = f"t{n:02d}_r{rnd}_{k}", gemini.output_limit(us[n]["count"]) if limit else None
                 wav, used = voice.take(us[n]["send"], most)
+                if TAKES_DIR["path"]:
+                    TAKES_DIR["path"].mkdir(parents=True, exist_ok=True)
+                    (TAKES_DIR["path"] / f"{name}.wav").write_bytes(wav)
                 try:
                     y = sound.read_wav(wav)
                 except ValueError:
@@ -535,7 +554,10 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
     times = None
     try:
         times = word_times(script, chunks, cuts, y, words)
-        bad += timing.check(script, times, len(y), y)
+        checked = timing.check(script, times, len(y), y)
+        bad += checked
+        if checked:                                 # what the check saw, so a stop here can be judged (2026-12-10)
+            note_timing(checked, timing.scene_sound(times, y) if "a scene doesn't start and end with its sound" in checked else [])
     except timing.TimingProblem as e:
         bad.append(str(e))
     n = sum(len(c["words"]) for c in chunks)
@@ -618,6 +640,10 @@ def run(args):
     global WORD_FILE
     WORD_DIFFS.clear()
     WORD_FILE = None if args.text_only else work / "word_diffs.json"
+    TAKES_DIR["path"] = None if args.text_only else work / "takes"
+    if TAKES_DIR["path"]:
+        for old in TAKES_DIR["path"].glob("*.wav"):          # an earlier run's takes are never mixed in
+            old.unlink()
     for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json", "word_diffs.json"):      # from an earlier run: never left behind
         (work / old).unlink(missing_ok=True)
     script = load_script(args.script)
@@ -725,6 +751,7 @@ def main(argv=None):
     WORD_FILE = None                                                        # only a voice job (run) keeps a word record
     WORD_DIFFS.clear()
     CHUNK_SCENE.clear()
+    TAKES_DIR["path"] = None
     CHUNK_WORDS.clear()
     HOOK["words"] = 0
     end_on_signals()

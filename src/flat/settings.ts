@@ -91,6 +91,21 @@ export const LIMITS = {
    */
   planDays: 2,
 };
+/**
+ * Medicine names that may be spoken (voice team, 2026-12-10): only names heard right in at least 80% of the recorded takes
+ * that said them. Spoken lines name at most one medicine, and only from this list; others are referred to generically
+ * ("a new daily pill", "the newer weekly shot"), while titles, on-screen text and captions may still name them.
+ * The evidence on 2026-12-10, real runs 5 and 6, the names listen pack (run 48228376158) and the owner's blind picks from it:
+ *   Wegovy: all 6 pack takes right by ear, and with Whisper's spellings of them now approved, run 5's 6 script takes heard
+ *     as "wagovi" or "wigovie" count as right too (11 of 12 with a spelling on the list);
+ *   semaglutide: the owner approved 3 of 6 pack takes, and Whisper writes "semaglutide" for bad takes too, so a take can't
+ *     be proved right by text (docs/FLAT-VOICE.md); tirzepatide 1 of 6 in a script (5 heard as "trisepatide");
+ *   retatrutide 4 of 6; orforglipron 0 of 6; glucagon 3 of 3 alone but none in a script yet; Ozempic, Mounjaro, Zepbound,
+ *   Rybelsus and Foundayo: no recorded takes yet.
+ * A name is added here only when its takes reach 80%.
+ */
+export const SPOKEN_NAMES: string[] = ["Wegovy"];
+
 export type Limits = typeof LIMITS;
 
 /**

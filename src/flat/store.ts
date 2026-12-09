@@ -11,7 +11,7 @@
  * - ledger/<file hash>.json: one video's score, and lessons/, results/, reports/ and alerts/
  * - kit/<sha256>/: the scoring kit. Its list of files must match the hash that flat.yml pins.
  */
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
@@ -29,6 +29,7 @@ export interface Store {
   list(prefix: string): Promise<string[]>;
   download(key: string, file: string): Promise<boolean>;
   upload(key: string, file: string): Promise<void>;
+  remove(key: string): Promise<void>;
 }
 
 const SAFE_KEY = /^[a-z0-9][a-zA-Z0-9._-]*(\/[a-zA-Z0-9][a-zA-Z0-9._-]*)*\/?$/;
@@ -74,7 +75,31 @@ export function b2Store(env: NodeJS.ProcessEnv = process.env): Store {
     async upload(key, file) {
       await new Upload({ client: s3, queueSize: 4, partSize: 16 * 1024 * 1024, params: { Bucket, Key: full(key), Body: createReadStream(file) } }).done();
     },
+    async remove(key) { await s3.send(new DeleteObjectCommand({ Bucket, Key: full(key) })); },
   };
+}
+
+// ---------- every paid take, kept for the owner's ear ----------
+
+/** How long each take's WAV is kept in the private store (voice team, 2026-12-10). */
+export const TAKES_DAYS = 14;
+
+/**
+ * Every paid take's WAV, as the voice wrote it, and the word record beside them, under listen/takes/<date>/<piece>/, so
+ * the owner can judge what failed (real run 6: "trisepatide", and endings cut off at -20 to -30 dB). Takes from content
+ * dates more than TAKES_DAYS ago are removed. Nothing goes in the log. Returns how many takes were kept.
+ */
+export async function keepTakes(store: Store, p: Piece, now = Date.now()): Promise<number> {
+  const dir = p.path("voice/take"), prefix = `listen/takes/${p.state.date}/${p.state.piece}`, takes = join(dir, "takes");
+  const wavs = existsSync(takes) ? readdirSync(takes).filter(f => /^t\d\d_r\d+_\d+\.wav$/.test(f)).sort() : [];
+  for (const f of wavs) await store.upload(`${prefix}/${f}`, join(takes, f));
+  if (existsSync(join(dir, "word_diffs.json"))) await store.upload(`${prefix}/word_diffs.json`, join(dir, "word_diffs.json"));
+  const cutoff = new Date(now - TAKES_DAYS * 86400_000).toISOString().slice(0, 10);
+  for (const key of await store.list("listen/takes/")) {
+    const day = key.split("/")[2] ?? "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day) && day < cutoff) await store.remove(key);
+  }
+  return wavs.length;
 }
 
 // ---------- saved pieces ----------
@@ -239,6 +264,7 @@ export function folderStore(root: string): Store {
     async list(prefix) { assertKey(prefix); return existsSync(root) ? files(root).filter(f => f.startsWith(prefix)).sort() : []; },
     async download(key, file) { if (!existsSync(at(key))) return false; await copy(at(key), file); return true; },
     async upload(key, file) { await copy(file, at(key)); },
+    async remove(key) { rmSync(at(key), { force: true }); },
   };
   return self;
 }

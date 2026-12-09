@@ -1,7 +1,7 @@
 name: Flat voice name listen pack
-# Manual only (voice team, 2026-12-09). Takes of the approved recipe saying "This one is called <name>.", plain and with a
-# voice-only respelling, for the owner to judge blind: Wegovy and semaglutide (3 plain, 3 respelled each) and glucagon
-# (3 plain). At most 10 US cents, checked before anything is sent. The pinned Whisper writes down what it heard in each
+# Manual only (voice team, 2026-12-09; every approved name since 2026-12-10). Takes of the approved recipe saying every
+# approved name alone ("This one is called <name>.") and in a typical sentence, 2 of each, as written and with its
+# voice-only respelling where it has one, for the owner to judge blind. At most 20 US cents, checked before anything is sent. The pinned Whisper writes down what it heard in each
 # take. The WAVs and heard.json go to the private store only, and the log shows only their keys and the money spent.
 # Each step gets only its own keys: the takes get the Gemini key, the upload gets the private store's keys.
 

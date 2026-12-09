@@ -60,7 +60,7 @@ SAME = dict(x.split("=") for x in """counselling=counseling fibre=fiber fibres=f
     haemoglobin=hemoglobin oesophagus=esophagus oedema=edema favour=favor grey=gray ok=okay""".split())
 OK_WORDS = {"dana"}                  # outside the word list, but the prototype's takes said it correctly
 # The medicine names this pipeline knows. Each one stops the job unless it's approved for the voice in use.
-KNOWN = {"tirzepatide", "semaglutide", "ozempic", "wegovy", "mounjaro", "zepbound", "foundayo", "orforglipron", "rybelsus", "retatrutide"}
+KNOWN = {"tirzepatide", "semaglutide", "ozempic", "wegovy", "mounjaro", "zepbound", "foundayo", "orforglipron", "rybelsus", "retatrutide", "glucagon"}
 NAMES_FILE = Path(__file__).resolve().with_name("flat_voice_algenib_names.json")
 
 

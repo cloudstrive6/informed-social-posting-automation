@@ -277,6 +277,44 @@ def chunk_times(chunk, heard, y, start, stop):
     return out, rough
 
 
+def speech_mask(y):
+    """Which 5 ms steps of the sound are speech, as word times see it: a breath's soft tail, a breath in a pause and a click
+    in a pause are quiet."""
+    db = sound.level(sound.band(y, 100, 7000))
+    top = sound.loudest(y)
+    loud = (db > top - SPEECH) & ~soft_frames(y, top)
+    pauses, breaths = join_breaths(sound.silences(y), y, top)
+    for a, b in pauses:
+        if any(a <= s and e <= b for s, e in breaths):
+            loud[round(a / sound.HOP):round(b / sound.HOP)] = False
+    short, quiet = round(CLICK / sound.HOP), round(GAP / sound.HOP)
+    rs = runs(loud)
+    for (_, z0), (a, b), (z1, _) in zip(rs, rs[1:], rs[2:]):
+        if b - a <= short and a - z0 >= quiet and z1 - b >= quiet:
+            loud[a:b] = False
+    return loud
+
+
+def scene_sound(timing, y, loud=None):
+    """For each scene: its times and the four things the check needs (voice team, 2026-12-10: real run 6 stopped on "a
+    scene doesn't start and end with its sound" with nothing saved to show which). quiet_before and quiet_after: 10 to
+    100 ms outside the scene is quiet, or the neighbour touches it; sound_at_start: speech in its first 200 ms;
+    sound_at_end: speech in its last 100 ms."""
+    loud = speech_mask(y) if loud is None else loud
+    scenes, out = timing["scenes"], []
+    for i, t in enumerate(scenes):
+        a, b = round(t["start"] / sound.HOP), round(t["end"] / sound.HOP)
+        joined_before = bool(i and t["start"] - scenes[i - 1]["end"] < TOUCH)
+        joined_after = bool(i < len(scenes) - 1 and scenes[i + 1]["start"] - t["end"] < TOUCH)
+        row = {"scene": t["id"], "start": t["start"], "end": t["end"],
+               "quiet_before": joined_before or not loud[max(0, a - 20):max(0, a - 2)].any(),
+               "quiet_after": joined_after or not loud[b + 2:b + 20].any(),
+               "sound_at_start": bool(loud[a:a + 40].any()), "sound_at_end": bool(loud[max(0, b - 20):b + 1].any())}
+        row["ok"] = all(row[k] for k in ("quiet_before", "quiet_after", "sound_at_start", "sound_at_end"))
+        out.append(row)
+    return out
+
+
 def check(script, timing, samples, y=None):
     """Proves timing.json against the script, the WAV's length and (when given) its sound. Returns a list of problems."""
     bad, last = [], 0.0
@@ -297,27 +335,9 @@ def check(script, timing, samples, y=None):
                 bad.append("word times out of order, overlapping or outside the sound")
             last = w["end"]
     if y is not None and not bad:
-        db = sound.level(sound.band(y, 100, 7000))
-        top = sound.loudest(y)
-        loud = (db > top - SPEECH) & ~soft_frames(y, top)      # a breath's soft tail is quiet, as in word times
-        pauses, breaths = join_breaths(sound.silences(y), y, top)
-        for a, b in pauses:                         # a pause with a breath in it is quiet, as in word times
-            if any(a <= s and e <= b for s, e in breaths):
-                loud[round(a / sound.HOP):round(b / sound.HOP)] = False
-        short, quiet = round(CLICK / sound.HOP), round(GAP / sound.HOP)
-        rs = runs(loud)
-        for (_, z0), (a, b), (z1, _) in zip(rs, rs[1:], rs[2:]):     # a click in a pause is quiet, as in word times
-            if b - a <= short and a - z0 >= quiet and z1 - b >= quiet:
-                loud[a:b] = False
-        scenes = timing["scenes"]
-        for i, t in enumerate(scenes):
-            a, b = round(t["start"] / sound.HOP), round(t["end"] / sound.HOP)
-            # A Short is one take, so two scenes can follow each other with no pause. Only where they touch (less than
-            # TOUCH apart) is no quiet needed between them. Everywhere else, a scene must start and end in quiet.
-            joined_before = i and t["start"] - scenes[i - 1]["end"] < TOUCH
-            joined_after = i < len(scenes) - 1 and scenes[i + 1]["start"] - t["end"] < TOUCH
-            quiet_outside = (joined_before or not loud[max(0, a - 20):max(0, a - 2)].any()) and (joined_after or not loud[b + 2:b + 20].any())
-            # 200 ms at the start: a soft first sound, like the F of "Forcing" in an approved take, can stay quiet that long
-            if not (quiet_outside and loud[a:a + 40].any() and loud[max(0, b - 20):b + 1].any()):
-                bad.append("a scene doesn't start and end with its sound")
+        # A Short is one take, so two scenes can follow each other with no pause. Only where they touch (less than TOUCH
+        # apart) is no quiet needed between them. Everywhere else, a scene must start and end in quiet, and 200 ms at the
+        # start lets a soft first sound, like the F of "Forcing" in an approved take, stay quiet that long.
+        if not all(r["ok"] for r in scene_sound(timing, y)):
+            bad.append("a scene doesn't start and end with its sound")
     return sorted(set(bad))
