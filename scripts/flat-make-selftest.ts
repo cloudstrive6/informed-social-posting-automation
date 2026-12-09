@@ -1124,6 +1124,36 @@ await test("topics: a hashtag such as #shorts is dropped from the topic's texts 
   const r = await plan.pickTopic({ kind: "short", agent: w.deps.agent, supported: w.deps.supported(), radar: [], covered: [], limits });
   assert.deepEqual([r.topic?.working_title, r.topic?.topic, w.counts["flat-topic"]], [topic.working_title, topic.topic, 1]);
 });
+// the batch test (2026-12-10): a glucagon topic used a whole script's work before the voice refused the name
+await test("topics: one that needs a name the voice isn't approved for is refused before any check, and the name waits for the owner", async () => {
+  const w = world();
+  const glucagon = { ...clone(topic), working_title: "Why Some Medicines Switch On Glucagon Too", sentence: topic.sentence.replace("will understand", "will understand how glucagon works and") };
+  w.answer["flat-topic"] = (_o, _t, n) => ({ topics: n === 0 ? [glucagon] : [clone(topic)] });
+  const asked: string[][] = [];
+  const r = await plan.pickTopic({ kind: "short", agent: w.deps.agent, supported: w.deps.supported(), radar: [], covered: [], limits,
+    names: async texts => { asked.push(texts); return texts.some(t => /glucagon/i.test(t)) ? ["glucagon"] : []; } });
+  assert.equal(r.topic?.working_title, topic.working_title);
+  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"], r.waiting], [2, 1, ["glucagon"]], "no topic check for the refused topic");
+  assert.deepEqual(asked[0], [glucagon.working_title], "the title names the subject; a name in the sentence can be said in plain words");
+  const second = w.tasks.filter(x => x.name === "flat-topic")[1].input as any;
+  assert.ok(second.problems_to_fix.some((x: string) => x.includes('the voice isn\'t approved yet for "glucagon"')), JSON.stringify(second.problems_to_fix));
+});
+await test("unapproved names: the voice's free word check on a topic's title and sentence, with names only", async () => {
+  let args: string[] = [];
+  const run = async (_cmd: string, a: string[]) => {
+    args = a;
+    const work = a[a.indexOf("--work") + 1];
+    mkdirSync(work, { recursive: true });
+    writeFileSync(join(work, "text_report.json"), JSON.stringify({ ok: false, changes: [
+      { scene: "s1", place: 4, word: "Glucagon's", problem: "medicine name not approved", rewrite: "x" },
+      { scene: "s2", place: 2, word: "glucagon", problem: "medicine name not approved", rewrite: "x" },
+      { scene: "s2", place: 7, word: "MASH", problem: "abbreviation", rewrite: "x" },
+    ] }));
+    return { code: 2, out: Buffer.from(""), err: "" };
+  };
+  assert.deepEqual(await tools.unapprovedNames(run, ["Why Glucagon's Back", "After this, someone will understand glucagon about MASH"]), ["glucagon"]);
+  assert.ok(args.includes("--text-only") && !existsSync(args[args.indexOf("--script") + 1]), "a free check, and its files are gone");
+});
 await blocks("a voice stop keeps each failed take's word differences in the piece's private record", w => {
   w.tool.voice = (_p: any, args: string[]) => {
     writeFileSync(join(args[args.indexOf("--work") + 1], "word_diffs.json"), JSON.stringify([{ scenes: ["s4"], differences: [{ expected: "l", heard: "el" }] }]));
@@ -1131,6 +1161,57 @@ await blocks("a voice stop keeps each failed take's word differences in the piec
   };
 }, /no good takes/, (_w, p) => {
   assert.deepEqual(p.json<any>("logs/voice-words.json"), [{ scenes: ["s4"], differences: [{ expected: "l", heard: "el" }] }]);
+});
+await test("an earlier tiny finding that is still open doesn't block; an earlier must or should finding does", () => {
+  const settled = [{ finding: "F1", how: "still_open", why: "x" }];
+  const one = (severity: "tiny" | "should" | "must") => words.settledProblems([{ id: "F1", from: "x#0", line: "x", severity, problem: "x", fix: "x" }], settled as any);
+  assert.deepEqual([one("tiny"), one("should"), one("must")], [[], ["earlier finding F1 is still open"], ["earlier finding F1 is still open"]]);
+});
+// the third real run (2026-12-10): the fact checker left `limits` empty on some claims, and code handed those gaps to the
+// writer, who can't fill them. Every Short used up its rounds on them.
+const emptyLimits = (o: any) => { for (const c of o.claims.filter((c: any) => c.result === "supported")) c.limits = ""; };
+await allows("a gap in the fact checker's own record goes back to the checker once, not to the writer", w => {
+  w.answer["flat-fact-check"] = (o, _t, n) => { if (n === 0) emptyLimits(o); };
+}, (w, p) => {
+  const checks = w.tasks.filter(x => x.name === "flat-fact-check").map(x => x.input as any);
+  assert.deepEqual([w.counts["flat-writer"], checks.length], [1, 2]);
+  assert.ok(checks[1].fix_your_record.some((x: string) => /its limits aren't recorded$/.test(x)), JSON.stringify(checks[1].fix_your_record));
+  assert.ok(checks[1].your_last_check.claims.length > 0);
+  assert.ok(!make.findingsOf(p).some(f => /limits aren't recorded/.test(f.problem)), "nothing for the writer");
+});
+await blocks("a record gap the checker never fills stops the piece, and the writer is never asked to fill it", w => {
+  w.answer["flat-fact-check"] = emptyLimits;
+}, /fact check didn't pass: .*its limits aren't recorded/, (w, p) => {
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"]], [3, 6], "each round's check gets one more try for its record");
+  assert.ok(!make.findingsOf(p).some(f => /limits aren't recorded/.test(f.problem)));
+  assert.ok(w.tasks.filter(x => x.name === "flat-writer").every(x => !JSON.stringify(x.input).includes("limits aren't recorded")));
+});
+await test("record gaps: the checker's own bookkeeping, never the script's content", () => {
+  const gaps = ["a claim in s4: its limits aren't recorded", "a claim in s6: there's no record of looking for evidence against it", "a line in s2 wasn't checked",
+    "a claim in s3: the inference isn't explained", "a claim in s10 isn't the fixed advice line, so it must be checked as a claim", "it didn't search for evidence against the claims"];
+  const content = ["the verdict is REVISE", "an open must-fix", "s2: the checker doesn't agree that its care value is none", "the reward (the last scene) must be a checked, useful claim", "a claim in s3 is unsupported"];
+  assert.deepEqual([gaps.filter(words.isRecordGap).length, content.filter(words.isRecordGap).length], [gaps.length, 0]);
+});
+// the third real run: the writer was told only that its sentence "doesn't follow the pattern", and lengthened it twice
+await test("the sentence check says exactly what's wrong", () => {
+  const ok = "After this, someone taking tirzepatide will understand that fewer people had a heart failure event about whether it helps the heart.";
+  assert.deepEqual(words.sentenceProblems(ok), []);
+  assert.match(words.sentenceProblems(ok.replace(" about whether it helps the heart.", "."))[0], /after the fact, it must say "about"/);
+  assert.match(words.sentenceProblems(ok.replace("that fewer people", `that ${"many ".repeat(45)}fewer people`))[0], /the fact, between "will understand" and "about" has 2\d\d characters, and it must have 5 to 200/);
+  assert.match(words.sentenceProblems(ok.replace("After this, someone", "Now someone"))[0], /must start with "After this, someone"/);
+  assert.ok(words.sentenceProblems("Now.").every(x => x.startsWith("the sentence doesn't follow the pattern")));
+});
+await allows("a sentence that starts with a word like \"Eaten\" goes back to the writer", w => {
+  w.answer["flat-writer"] = first((o: any) => { o.scenes[3].text = "Eaten food carries the carbon there."; });
+  w.tool.words = textReport(() => []);
+}, w => {
+  const writes = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any);
+  assert.equal(writes.length, 2);
+  assert.ok(writes[1].problems_to_fix.some((x: string) => x.startsWith('s4: a sentence starts with "Eaten"')), JSON.stringify(writes[1].problems_to_fix));
+});
+await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Often\", \"Seven\" and the middle of a sentence aren't", () => {
+  const found = (text: string) => words.formProblems({ scenes: [{ id: "s1", text }] }).length;
+  assert.deepEqual([found("Eaten sugar helps. Taken daily, it works."), found("Even so. Often it helps. Seven people. Sugar you have eaten helps.")], [2, 0]);
 });
 await test("a writer's curly quotes and apostrophes become straight before the checks; dashes stay refused", () => {
   assert.equal(words.straight("Your body’s “fuel”"), "Your body's \"fuel\"");
@@ -2151,7 +2232,10 @@ await test("workflow: each step gets only its own keys, with no agent text in an
   assert.ok(env.includes("--no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt") && env.includes("python -m venv") && env.includes("FLAT_VOICE_PYTHON=") && env.includes("PYTHON=$RUNNER_TEMP/flat-python/bin/python"));
   // S4: nothing unpinned is installed in this job: every Python package comes from the hashed lock, in its own environment
   assert.ok(!/requirements\.txt|torch|pip install (?!-q --no-deps --require-hashes)/.test(text.replace(/"\$RUNNER_TEMP\/flat-python\/bin\/pip" install -q --no-deps --require-hashes/g, "")), "an unpinned install");
-  assert.equal([...text.matchAll(/pip" install/g)].length, 1);
+  // the make job, and the plan job for the topic stage's name check (2026-12-10): both only from the hashed lock
+  assert.equal([...text.matchAll(/pip" install/g)].length, 2);
+  assert.equal(parts.filter(s => s.includes("flat_voice_lock.txt")).length, 2);
+  assert.ok(text.indexOf("flat_voice_lock.txt") < text.indexOf("cli.ts plan\n"), "the plan job has the word check before it chooses topics");
   assert.match(text, /python-version: "3\.12"/);
   assert.ok(whisper.includes('"$FLAT_VOICE_PYTHON" python/flat_voice.py --whisper') && !whisper.includes("secrets."));
   assert.ok(text.indexOf("--whisper") < text.indexOf("cli.ts run voice") && text.indexOf("flat_voice_lock.txt") < text.indexOf("--whisper"));

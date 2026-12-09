@@ -1479,7 +1479,7 @@ class Job(Quiet):
         self.assertEqual((len(self.fake.sent), self.outputs()), (6, ["word_diffs.json"]))      # only the private word record
         record = json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))
         self.assertEqual(len(record), 6)
-        self.assertTrue(all(r["scenes"] and set(r) == {"scenes", "differences"} and r["differences"] for r in record), record)
+        self.assertTrue(all(r["scenes"] and set(r) == {"scenes", "differences"} and r["differences"] and all(d["scene"] == "s0" for d in r["differences"]) for r in record), record)
         self.assertTrue(any(d["heard"] for r in record for d in r["differences"]), record)
         self.assertIn("after 2 rounds", self.log.getvalue())
 
@@ -1504,7 +1504,7 @@ class Job(Quiet):
         self.assertEqual(self.run_job(chunks={0: [dropped] * 3}), 6)
         self.assertIn(f"put together {voice.REBUILDS} times", self.log.getvalue())
         self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x not in ("voice.json", "word_diffs.json")]), (3, []))
-        self.assertIn({"expected": "for", "heard": ""}, json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))[-1]["differences"])
+        self.assertIn({"scene": "s0", "expected": "for", "heard": ""}, json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))[-1]["differences"])
 
     def test_finished_sound_faults(self):
         for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):
@@ -2065,25 +2065,69 @@ class Offline(Quiet):
                     # key and nothing else (VOICE_KEYS in src/flat/tools.ts, tested in scripts/flat-make-selftest.ts)
                     self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/flat/cli\.ts run voice$", flow.name)
 
-    def test_word_differences_are_recorded_privately(self):
-        """Second real run (2026-12-09): a stop for no good takes named no words. Each counted difference is now written to
-        the work folder's word_diffs.json (expected and heard words, scene ids), never to the log."""
-        said = text.speak("You take the pills with food every day.")
-        self.assertEqual(text.differences(said, "You take the pens with food every day."), [("pills", "pens")])
-        self.assertEqual(text.differences(said, said), [])
+    def private_record(self, scenes):
+        """A word record in a temporary folder, for chunks [(chunk number, scene id, text)], put back as it was afterwards."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        folder = Path(temp.name)
-        keep = (voice.WORD_FILE, list(voice.WORD_DIFFS), dict(voice.CHUNK_SCENE))
-        self.addCleanup(lambda: (setattr(voice, "WORD_FILE", keep[0]), voice.WORD_DIFFS.clear(), voice.WORD_DIFFS.extend(keep[1]),
-                                 voice.CHUNK_SCENE.clear(), voice.CHUNK_SCENE.update(keep[2])))
-        voice.WORD_DIFFS.clear()
-        voice.WORD_FILE, voice.CHUNK_SCENE[0] = folder / "word_diffs.json", "s4"
+        keep = (voice.WORD_FILE, list(voice.WORD_DIFFS), dict(voice.CHUNK_SCENE), dict(voice.CHUNK_WORDS), dict(voice.HOOK))
+        def back():
+            voice.WORD_FILE = keep[0]
+            for now, was in zip((voice.WORD_DIFFS, voice.CHUNK_SCENE, voice.CHUNK_WORDS, voice.HOOK), keep[1:]):
+                now.clear()
+                now.update(was) if isinstance(now, dict) else now.extend(was)
+        self.addCleanup(back)
+        voice.WORD_DIFFS.clear(), voice.CHUNK_SCENE.clear(), voice.CHUNK_WORDS.clear()
+        voice.HOOK["words"] = 0
+        voice.WORD_FILE = Path(temp.name) / "word_diffs.json"
+        for n, scene, said in scenes:
+            voice.CHUNK_SCENE[n], voice.CHUNK_WORDS[n] = scene, len(text.norm(said))
+        return lambda: json.loads(voice.WORD_FILE.read_text(encoding="utf-8"))
+
+    def test_word_differences_are_recorded_privately(self):
+        """Second real run (2026-12-09): a stop for no good takes named no words. Each counted difference is now written to
+        the work folder's word_diffs.json (expected and heard words and the scene each is in), never to the log. Since the
+        third run (2026-12-10) a take of the whole script names the one scene, not every scene in the take."""
+        first, second = text.speak("You take the pills with food every day."), text.speak("Ask your prescriber.")
+        self.assertEqual(text.differences(first, "You take the pens with food every day."), [("pills", "pens")])
+        self.assertEqual(text.differences(first, first), [])
+        record = self.private_record([(0, "s3", first), (1, "s4", second)])
         before = self.log.getvalue()
-        bad, _ = voice.word_problems({"n": 0, "text": said, "said": []}, "You take the pens with food every day.")
+        bad, _ = voice.word_problems({"n": 0, "chunks": [0, 1], "text": f"{first} {second}", "said": []}, f"{first} Ask your doctor.")
         self.assertIn("words differ in 1 places", bad)
-        self.assertEqual(json.loads((folder / "word_diffs.json").read_text(encoding="utf-8")), [{"scenes": ["s4"], "differences": [{"expected": "pills", "heard": "pens"}]}])
+        self.assertEqual(record(), [{"scenes": ["s3", "s4"], "differences": [{"scene": "s4", "expected": "prescriber", "heard": "doctor"}]}])
         self.assertEqual(self.log.getvalue(), before, "no words in the log")
+
+    def test_one_word_with_another_ending_is_tolerated(self):
+        """Voice team, 2026-12-10, after the third real run stopped on "eaten" heard as "eating" in every take: one word heard
+        with another common ending passes, and is recorded as tolerated, when every other word matches exactly."""
+        hook, line = text.speak("You take the pills with food."), text.speak("Eating food after a dose helps.")
+        heard = "You take the pills with food. Eaten food after a dose helps."
+        record = self.private_record([(0, "s1", hook), (1, "s2", line)])
+        voice.HOOK["words"] = len(text.norm(hook))
+        bad, _ = voice.word_problems({"n": 0, "chunks": [0, 1], "text": f"{hook} {line}", "said": []}, heard)
+        self.assertEqual(bad, [])
+        self.assertEqual(record(), [{"scenes": ["s1", "s2"], "tolerated": [{"scene": "s2", "expected": "eating", "heard": "eaten"}]}])
+        self.assertEqual(text.tolerated("Scientists developed new medicines.", "Scientists develop new medicines."), ("developed", "develop"))
+
+    def test_a_tolerated_ending_has_hard_limits(self):
+        """Never two in one take, never a whole-word swap, and never a name, a negation, a number or the hook."""
+        hook, line = text.speak("You take the pills with food."), text.speak("Eating food after a dose helps.")
+        self.private_record([(0, "s1", hook), (1, "s2", line)])
+        voice.HOOK["words"] = len(text.norm(hook))
+        unit = {"n": 0, "chunks": [0, 1], "text": f"{hook} {line}", "said": []}
+        bad, _ = voice.word_problems(unit, "You takes the pills with food. Eaten food after a dose helps.")
+        self.assertIn("words differ in 2 places", bad)                                              # two such differences
+        bad, _ = voice.word_problems(unit, "You takes the pills with food. Eating food after a dose helps.")
+        self.assertIn("words differ in 1 places", bad)                                              # in the hook's first sentence
+        self.assertEqual(text.tolerated(hook, "You takes the pills with food.", protect=0), ("take", "takes"))
+        self.assertIsNone(text.tolerated(hook, "You takes the pills with food.", protect=len(text.norm(hook))))
+        self.assertIsNone(text.tolerated("You take the pills.", "You take the pens."))              # a whole-word swap
+        self.assertIsNone(text.tolerated("Ask about Wegovy today.", "Ask about Wegovys today."))     # a medicine name
+        self.assertIsNone(text.tolerated("Ask about Foundayo today.", "Ask about Foundayos today."))  # an approved name
+        self.assertIsNone(text.tolerated("Do not eat late.", "Do no eat late."))                    # a negation
+        self.assertIsNone(text.tolerated("Take two pills.", "Take twos pills."))                    # a number
+        self.assertIsNone(text.tolerated("Your blood sugar increased.", "Your blood sugar increases."))  # a turning word stays exact
+        self.assertIsNone(text.tolerated("Eaten food helps a lot.", "Eating food help a lot."))      # two, anywhere
 
     def test_the_narration_has_nothing_added(self):
         """N1. Fix A only: no room tone. The quiet before the speech stays almost silent."""

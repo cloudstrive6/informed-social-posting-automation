@@ -33,7 +33,7 @@ import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } f
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Piece, runSteps, saveJson, type State } from "./state.js";
 import { b2Store, claimOnce, fetchKit, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
-import { exec, supported, peakCheckReady } from "./tools.js";
+import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
 export const steps: FlatStep[] = [...makeSteps, ...checkSteps, ...scoreSteps];
@@ -89,13 +89,15 @@ const dates = () => Array.from({ length: 19 }, (_, i) => addDays(localDate(confi
 
 const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/")).filter(n => dates().includes(n.date));
 
-interface PlanFile { states: State[]; none: NoTopic[]; made: Ref[]; failed: NoTopic[]; pieces: Ref[] }
+/** A name a topic needed that the voice isn't approved for yet. The owner listens to these in a batch. */
+interface WaitingName { name: string; date: string; piece: string }
+interface PlanFile { states: State[]; none: NoTopic[]; made: Ref[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[] }
 const planFile = () => join(privateDir(), "plan.json");
 
 const commands: Record<string, () => Promise<void>> = {
   "plan-pull": async () => {
     const store = b2Store();
-    saveJson(planFile(), { states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [] } satisfies PlanFile);
+    saveJson(planFile(), { states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
   },
 
   plan: async () => {
@@ -111,7 +113,8 @@ const commands: Record<string, () => Promise<void>> = {
       const radar = readJson<Radar>(join(DATA, "radar", "latest.json"), { summary: "", candidates: [] }).candidates.filter(c => c.safety === "ok");
       const covered = coveredTopics(readJson<CoveredTopic[]>(coveredPath, []), items, f.states, now);
       for (const x of work.fresh) {
-        const { topic, reasons } = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS });
+        const { topic, reasons, waiting } = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) });
+        f.waiting = [...(f.waiting ?? []), ...waiting.map(name => ({ name, date: x.date, piece: x.piece }))];
         if (!topic) { f.failed.push({ date: x.date, piece: x.piece, reason: reasons.join("; ").slice(0, 500) }); continue; }
         covered.push(`${topic.topic} ${topic.working_title}`);
         Piece.create(pieces(), { ...x, mode, topic });
@@ -126,6 +129,8 @@ const commands: Record<string, () => Promise<void>> = {
     const store = b2Store(), f = loadJson<PlanFile>(planFile());
     for (const r of f.made) await savePiece(store, Piece.open(pieces(), r.date, r.piece), run());
     if (modeOf(env.FLAT_MODE) === "real") for (const n of f.failed) await putOnce(store, `none/${n.date}-${n.piece}.json`, n);
+    // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
+    for (const w of f.waiting ?? []) if (/^[a-z][a-z0-9-]{1,40}$/.test(w.name)) await putOnce(store, `names-waiting/${w.name}.json`, { ...w, mode: modeOf(env.FLAT_MODE) });
     emitPieces(f.pieces);
   },
 

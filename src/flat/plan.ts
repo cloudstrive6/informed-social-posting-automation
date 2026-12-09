@@ -90,7 +90,11 @@ export function coveredTopics(list: CoveredTopic[], items: ContentItem[], states
   ].map(s => s.trim()))];
 }
 
-export interface TopicInput { kind: VideoKind; agent: Agent; supported: Supported; radar: unknown[]; covered: string[]; limits: Limits }
+export interface TopicInput {
+  kind: VideoKind; agent: Agent; supported: Supported; radar: unknown[]; covered: string[]; limits: Limits;
+  /** Names in these texts that the voice hasn't been approved to say (tools.unapprovedNames). */
+  names?: (texts: string[]) => Promise<string[]>;
+}
 
 /** Calls for topics before a slot is left empty: the second gets the first one's problems to fix. */
 export const TOPIC_ROUNDS = 2;
@@ -99,17 +103,17 @@ export const TOPIC_ROUNDS = 2;
  * One call suggests up to four topics. They're tried in order, and the first that passes the rules and the check is used.
  * If none does, one more call gets the reasons and suggests new topics. Curly quotes become straight ones first.
  */
-export async function pickTopic(o: TopicInput): Promise<{ topic?: Topic; reasons: string[] }> {
-  const all: string[] = [];
+export async function pickTopic(o: TopicInput): Promise<{ topic?: Topic; reasons: string[]; waiting: string[] }> {
+  const all: string[] = [], waiting: string[] = [];
   for (let round = 0; round < TOPIC_ROUNDS; round++) {
-    const r = await topicRound(o, round ? [...new Set(all)].slice(0, 12) : []);
+    const r = await topicRound(o, round ? [...new Set(all)].slice(0, 12) : [], waiting);
     all.push(...r.reasons);
-    if (r.topic) return { topic: r.topic, reasons: all };
+    if (r.topic) return { topic: r.topic, reasons: all, waiting: [...new Set(waiting)] };
   }
-  return { reasons: all };
+  return { reasons: all, waiting: [...new Set(waiting)] };
 }
 
-async function topicRound(o: TopicInput, problemsToFix: string[]): Promise<{ topic?: Topic; reasons: string[] }> {
+async function topicRound(o: TopicInput, problemsToFix: string[], waiting: string[]): Promise<{ topic?: Topic; reasons: string[] }> {
   const { kind, supported } = o, format = o.limits[kind].format, reasons: string[] = [];
   const pillars = (config.youtube?.playlists ?? []).map(x => x.pillar);
   const { out } = await o.agent<{ topics: Topic[] }>({
@@ -120,6 +124,15 @@ async function topicRound(o: TopicInput, problemsToFix: string[]): Promise<{ top
   for (const t of straightAll(out.topics).map(tidy).slice(0, o.limits.topics)) {
     const problems = topicProblems(t, { format, catalogue: supported.catalogue, names: supported.names, covered: o.covered, pillars });
     if (problems.length) { reasons.push(`"${String(t.working_title).slice(0, 80)}": ${problems[0]}`); continue; }
+    // a name the voice hasn't been approved for needs the owner's ear first, so the topic waits; the name is noted for him.
+    // Only the title, which names the subject: a name in the sentence can be said in plain words, such as "a hormone that
+    // lowers blood sugar" for insulin (batch test, 2026-12-10).
+    const names = o.names ? await o.names([t.working_title]) : [];
+    if (names.length) {
+      waiting.push(...names);
+      reasons.push(`"${String(t.working_title).slice(0, 80)}": the voice isn't approved yet for ${names.map(n => `"${n}"`).join(", ")}, so choose a topic that doesn't need ${names.length > 1 ? "these names" : "that name"}`);
+      continue;
+    }
     const r = await o.agent<TopicCheck>({
       name: "flat-topic-check", schema: topicCheckSchema,
       input: { kind, topic: t, what_the_pictures_can_show: supported.catalogue.raw, already_covered: o.covered.slice(-120) },
