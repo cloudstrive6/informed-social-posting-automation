@@ -254,6 +254,12 @@ export const OWN_PARTS: Record<string, string[]> = { lungs: ["air-sacs"], liver:
  * real run (2026-12-09) skipped a Short over a shot of 2.010 s against 2.0 s.
  */
 export const PACE_SLACK = 0.1;
+/**
+ * The pause after a scene's last word counts toward its last shot's pace for at most this long, in seconds: a cut can't land
+ * inside a pause, so a short last sentence followed by a long pause could never be fixed (2026-12-11: a Short's voice passed,
+ * then its shots were refused for a 2.50 s shot that held 1.7 s of words and 0.8 s of pause).
+ */
+export const PACE_PAUSE = 0.4;
 
 /** Slow push-ins and slow zooms are banned, whatever the catalogue calls them. */
 export const SLOW_MOVE = /slow[-_ ]?(push|zoom|dolly|creep)|(push|zoom|dolly)[-_ ]?(in|out)?[-_ ]?slow|ken[-_ ]?burns|creep[-_ ]?in/i;
@@ -285,22 +291,41 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
   // where a shot that stays too long can be cut: the word starts that leave both parts inside the limits (real run 5,
   // 2026-12-09: the planner kept a 2.19 s shot for 3 tries, because its time ran through the pause after its scene)
   const said = t.scenes.flatMap(c => c.words.map((w, at) => ({ scene: c.id, at, w: w.w, start: w.start })));
-  const cutsFor = (x: { scene: string; start: number }, end: number, least: number, first: number, rest: number) => {
-    const fits = said.filter(w => w.start - x.start >= least - 1e-6 && w.start - x.start <= first + 1e-6 && w.start > x.start + 1e-6 && !s.shots.some(y => y.scene === w.scene && y.at === w.at));
+  // the shortest each part may stay, from the catalogue (Shorts use shortSeconds): a cut that leaves a part shorter than
+  // that is refused by the kit (2026-12-11: the planner followed the hint, the kit refused "open lasts 1.0 s", and the
+  // planner went back to the plan before)
+  const shortest = (part: string) => {
+    const p = (raw as { parts?: Record<string, { seconds?: number[]; shortSeconds?: number[] }> }).parts?.[part];
+    return (kind === "short" ? p?.shortSeconds ?? p?.seconds : p?.seconds)?.[0] ?? 0;
+  };
+  // where a sentence starts: every one has its own shot, so a shot can't start or end anywhere else between two of them
+  const starts = new Set(d.scenes.flatMap(c => { let at = 0; return sentences(c.text).map(line => { const k = `${c.id}:${at}`; at += line.split(/\s+/).filter(Boolean).length; return k; }); }));
+  const shotAt = (id: string) => s.shots.find(y => y.id === id);
+  const cutsFor = (x: { id: string; scene: string; start: number }, end: number, least: number, first: number, rest: number) => {
+    const part = s.shots.find(y => y.id === x.id)?.part ?? "", keep = Math.max(least, shortest(part));
+    const fits = said.filter(w => w.start - x.start >= keep - 1e-6 && w.start - x.start <= first + 1e-6 && end - w.start >= shortest(part) - 1e-6
+      && w.start > x.start + 1e-6 && !s.shots.some(y => y.scene === w.scene && y.at === w.at));
     const both = fits.filter(w => end - w.start <= rest + 1e-6), pick = (both.length ? both : fits).slice(0, 4);
     const place = `Its time runs from ${(x.start).toFixed(2)} s to ${end.toFixed(2)} s, pauses included.`;
-    return pick.length ? `${place} Start a new shot at one of these words: ${pick.map(w => `${w.scene} word ${w.at} "${w.w}" (${w.start.toFixed(2)} s)`).join(", ")}`
-      : `${place} No word starts where a cut would fit, so plan the shots around it differently`;
+    return pick.length === 0 ? "" : `${place} Start a new shot at one of these words: ${pick.map(w => `${w.scene} word ${w.at} "${w.w}" (${w.start.toFixed(2)} s)`).join(", ")}`;
   };
   // a useful change at least every L[kind].change seconds. A shot that brings new limits must stay at least 2 or 2.4 s
   // (kit round 7), and the limits coming in are its change, so it may stay that long plus one more change.
   const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
   for (const [i, x] of times.entries()) {
     if (care(x.scene) !== "none") continue;
-    const end = i === times.length - 1 ? Math.min(x.end, lastWord) : x.end;
+    const sceneEnd = t.scenes.find(c => c.id === x.scene)?.end ?? x.end;
+    const end = i === times.length - 1 ? Math.min(x.end, lastWord) : times[i + 1].scene !== x.scene ? Math.min(x.end, sceneEnd + PACE_PAUSE) : x.end;
     const brings = i > 0 && limitsOf(x.scene) !== "[]" && limitsOf(x.scene) !== limitsOf(times[i - 1].scene);
     const most = brings ? NEW_LIMITS_SECONDS.beforeMore + L[kind].change : L[kind].change;
-    if (end - x.start > most + PACE_SLACK + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(2)} s, more than ${(most + PACE_SLACK).toFixed(2)} s: something must change at least every ${L[kind].change} s. ${cutsFor(x, end, brings ? NEW_LIMITS_SECONDS.alone : 0, most + PACE_SLACK, L[kind].change + PACE_SLACK)}`);
+    if (end - x.start > most + PACE_SLACK + 1e-6) {
+      const hint = cutsFor(x, end, brings ? NEW_LIMITS_SECONDS.alone : 0, most + PACE_SLACK, L[kind].change + PACE_SLACK), own = shotAt(x.id), next = times[i + 1] && shotAt(times[i + 1].id);
+      // a whole sentence too short to split (no cut leaves both parts their shortest length) and too long for the pace can't
+      // be planned any other way: its shot stands (2026-12-11, a 2.18 s sentence against 2.10 s, with parts of at least 1.2 s)
+      const whole = own && starts.has(`${own.scene}:${own.at}`) && (!next || starts.has(`${next.scene}:${next.at}`));
+      if (!hint && whole) continue;
+      out.push(`shot ${x.id} stays ${(end - x.start).toFixed(2)} s, more than ${(most + PACE_SLACK).toFixed(2)} s: something must change at least every ${L[kind].change} s. ${hint || `Its time runs from ${x.start.toFixed(2)} s to ${end.toFixed(2)} s, pauses included. No word starts where a cut would leave both parts long enough, so move where this shot starts or ends`}`);
+    }
   }
 
   // the final checks look closely at every change, so a plan can't need more pictures than one call can take

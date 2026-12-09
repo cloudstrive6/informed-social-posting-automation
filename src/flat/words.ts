@@ -8,7 +8,7 @@ import { stripVideoLinks } from "../publish/funnel.js";
 import { cleanDescription } from "../publish/youtube.js";
 import { sourceUrl } from "./agent.js";
 import type { ClaimCheck, Draft, FactResult, Finding, PostText, Scene, Settled, Shots, Topic } from "./schema.js";
-import { ADVICE, CLAIM_BEATS, FRAMEWORKS, SPOKEN_NAMES, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, ANSWER_GRACE, CLAIM_BEATS, FRAMEWORKS, SPOKEN_NAMES, type Limits, type VideoKind } from "./settings.js";
 
 export const words = (s: string) => s.split(/\s+/).filter(Boolean);
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -485,7 +485,7 @@ export function timingProblems(d: Draft, t: Timing, kind: VideoKind, L: Limits):
     need(s.words.map(w => w.w).join("").replace(/\s+/g, "") === line.text.replace(/\s+/g, "") && s.words.length === words(line.text).length, `${s.id}: its words aren't the script's`);
     for (const w of s.words) { need(w.start >= last - 1e-6 && w.end > w.start && w.end <= t.duration + 1e-6, `${s.id}: its word times are out of order`); last = w.start; }
     if (line.corrects) need(s.start - t.scenes[i - 1].end <= L.correctionGap, `${s.id}: the correction comes too late`);
-    if (line.id === d.answer_scene) need(s.end <= l.answerBy, `the answer ends at ${s.end.toFixed(1)} s, after the ${l.answerBy} s limit`);
+    if (line.id === d.answer_scene) need(s.end <= l.answerBy + ANSWER_GRACE + 1e-9, `the answer ends at ${s.end.toFixed(1)} s, after the ${l.answerBy} s limit (and its ${ANSWER_GRACE} s grace)`);
   }
   return [...new Set(out)];
 }
