@@ -2191,7 +2191,7 @@ await test("flat kick: a missed planned time gets one repository_dispatch after 
   assert.match(readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8"), /repository_dispatch:\n\s+types: \[flat-real\]/);
 });
 // real run 4 (2026-12-09) planned nothing: every slot from 2026-12-08 to 2026-12-10 had a piece that failed in runs 1 to 3
-await test("planning: a failed slot gets ONE replacement while its posting time leaves the lead and a safe make time", async () => {
+await test("planning: a failed slot gets up to TWO replacements while its posting time leaves the lead and a safe make time", async () => {
   setVideos({ ...videos, shortPerDay: 3, longPerWeek: 0 });
   const run4 = Date.parse("2026-12-09T02:30:00Z"), on = (date: string, piece: string, status = "skipped") => state(piece, status, { date, id: `${piece}-${date}` });
   const states = [on("2026-12-08", "S1"), on("2026-12-09", "S1"), on("2026-12-09", "S2"), on("2026-12-10", "S1"), on("2026-12-10", "S2"), on("2026-12-10", "S3")];
@@ -2201,7 +2201,17 @@ await test("planning: a failed slot gets ONE replacement while its posting time 
   assert.deepEqual(states, kept, "the failed pieces' records stay as they are");
   assert.deepEqual(plan4({}, Date.parse("2026-12-09T03:30:00Z")).fresh.map(x => x.piece), ["S12", "S13"], "9.5 hours before 13:00 UTC is too late for S1's slot");
   const replaced = [...states, on("2026-12-09", "S11"), on("2026-12-09", "S12", "making"), on("2026-12-09", "S13", "queued")];
-  assert.deepEqual(plan4({ states: replaced }).fresh.map(x => `${x.date} ${x.piece}`), ["2026-12-10 S11", "2026-12-10 S12", "2026-12-10 S13"], "at most one replacement a slot, even when it fails too");
+  // 2026-12-09, before run 8: every slot in the window had used its one replacement, so a run would plan nothing until 12-12
+  assert.deepEqual(plan4({ states: replaced }).fresh.map(x => `${x.date} ${x.piece}`), ["2026-12-09 S21"], "a failed replacement gets a second one; a replacement still being made or queued doesn't");
+  const thrice = [...replaced, on("2026-12-09", "S21")];
+  assert.deepEqual(plan4({ states: thrice }).fresh.map(x => `${x.date} ${x.piece}`), ["2026-12-10 S11", "2026-12-10 S12", "2026-12-10 S13"], "at most 3 attempts a slot (S1, S11, S21)");
+  assert.deepEqual(plan4({ states: [...states, on("2026-12-09", "S11")], none: [...none, { date: "2026-12-09", piece: "S12", reason: "x" }] }).fresh.map(x => x.piece), ["S21", "S22", "S13"], "a missing topic counts as a failure too");
+  assert.deepEqual(plan4({ states: [...thrice, on("2026-12-09", "S31")] }).fresh.map(x => x.date), ["2026-12-10", "2026-12-10", "2026-12-10"], "never a 4th attempt");
+  assert.deepEqual([plan.REPLACEMENTS, plan.NEW_PER_RUN, plan.attemptsAt("S1"), plan.attemptsAt("L2")], [2, 3, ["S1", "S11", "S21"], ["L2", "L12", "L22"]]);
+  // still at most 3 new Shorts a run, replacements included: the quota is at most 3 a day, and a run fills one date
+  const allFailed = [...states, ...["S11", "S12", "S13"].map(x => on("2026-12-09", x))];
+  assert.deepEqual(plan4({ states: allFailed }).fresh.map(x => x.piece), ["S21", "S22", "S23"]);
+  assert.deepEqual(plan4({ states: replaced.map(x => x.piece === "S11" ? { ...x, status: "queued" } : x) }).fresh.map(x => `${x.date} ${x.piece}`), ["2026-12-10 S11", "2026-12-10 S12", "2026-12-10 S13"]);
   assert.deepEqual(plan4({ states: [on("2026-12-09", "S1", "paused")], none: [] }).resume, [{ date: "2026-12-09", piece: "S1" }]);
   assert.ok(!plan4({ states: [on("2026-12-09", "S1", "paused")], none: [] }).fresh.some(x => x.piece === "S11"), "a paused piece continues, and isn't replaced");
   assert.equal(plan.replacementId("S3"), "S13"); assert.equal(plan.replacementId("L1"), "L11");
