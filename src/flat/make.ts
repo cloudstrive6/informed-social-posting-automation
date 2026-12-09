@@ -202,6 +202,12 @@ function catalogueWords(raw: any): Set<string> {
 }
 const stringsIn = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [...(Array.isArray(v) ? [] : [k]), ...stringsIn(x)]) : []);
 
+/** The shortest a part may last, in seconds, from the catalogue (Shorts use shortSeconds), or 0 when it doesn't say. */
+export function partLeast(raw: unknown, part: string, kind: VideoKind): number {
+  const p = (raw as { parts?: Record<string, { seconds?: number[]; shortSeconds?: number[] }> } | null)?.parts?.[part];
+  return (kind === "short" ? p?.shortSeconds ?? p?.seconds : p?.seconds)?.[0] ?? 0;
+}
+
 /** The planner can only choose: every text it uses must be in the catalogue, or word for word from its own scene. */
 export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue, format: string): string[] {
   const out: string[] = [], known = catalogueWords(catalogue.raw);
@@ -219,6 +225,13 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
     }
   }
   const times = shotTimes(s, t);
+  // the kit's shortest length for each part (plan.mjs): a shot that ends sooner is refused there, so it's caught here too,
+  // where code can repair it (2026-12-09, real run 8: S23's advice shot lasted 2.8 s against its 4.1 s)
+  times.forEach((x, i) => {
+    const shot = s.shots[i], least = partLeast(catalogue.raw, shot.part, format === "16:9" ? "long" : "short");
+    if (shot.props?.foreshadow === true || (i === 0 && s.shots[1]?.props?.foreshadow === true) || !(x.end - x.start < least - 1e-6)) return;
+    out.push(`shot ${x.id}: ${shot.part} lasts ${(x.end - x.start).toFixed(1)} s, less than its shortest ${least} s`);
+  });
   // only that the word exists. The kit's validator decides whether it's a good place for the peak.
   if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");
   else out.push(...peakPlaceProblems(s.peak, d, t));
@@ -261,6 +274,49 @@ export const PACE_SLACK = 0.1;
  */
 export const PACE_PAUSE = 0.4;
 
+/**
+ * Before a shot plan's pace or sentence-start refusal goes back to the planner, code tries to fix it itself, one word at a
+ * time: a shot that stays too long ends a word earlier (the next shot starts a word earlier) or starts a word later, and a
+ * sentence without its own shot gets the shot that starts one word before or after it moved onto its first word. A move
+ * is kept only when the plan then has fewer problems in all. And the shot after one that ends before the kit's minimum for
+ * it (bringing new limits, or its part's shortest length) may be dropped, when that leaves fewer problems. `problems` is every
+ * check before the kit's own (shotProblems and editProblems). Deterministic, and no Claude call (2026-12-09: real run 8's
+ * S23 was skipped at shots after 3 tries; its second try's only problem was a shot that brings new limits cut to 1.60 s).
+ */
+export function repairPace(s: Shots, t: Timing, problems: (x: Shots) => string[]): { shots: Shots; moved: string[] } {
+  let cur = s;
+  const moved: string[] = [];
+  const sizes = new Map(t.scenes.map(c => [c.id, c.words.length]));
+  const move = (x: Shots, i: number, at: number): Shots => ({ ...x, shots: x.shots.map((y, k) => (k === i ? { ...y, at } : y)) });
+  for (let round = 0; round < s.shots.length; round++) {
+    const now = problems(cur), free = (scene: string, at: number) => at >= 0 && at < (sizes.get(scene) ?? 0) && !cur.shots.some(y => y.scene === scene && y.at === at);
+    const options: { what: string; plan: Shots }[] = [];
+    for (const p of now) {
+      const slow = /^shot (\S+) stays /.exec(p)?.[1], start = /^(\S+): the sentence starting at word (\d+) needs its own new shot/.exec(p);
+      if (slow) {
+        const i = cur.shots.findIndex(x => x.id === slow), own = cur.shots[i], next = cur.shots[i + 1];
+        if (next && next.at > 0 && free(next.scene, next.at - 1)) options.push({ what: next.id, plan: move(cur, i + 1, next.at - 1) });
+        if (i > 0 && free(own.scene, own.at + 1)) options.push({ what: own.id, plan: move(cur, i, own.at + 1) });
+      }
+      if (start) {
+        const [, scene, word] = start, at = Number(word);
+        cur.shots.forEach((y, i) => { if (y.scene === scene && Math.abs(y.at - at) === 1 && free(scene, at)) options.push({ what: y.id, plan: move(cur, i, at) }); });
+      }
+      const short = /^shot (\S+)(?: brings new limits, so it needs at least |: \S+ lasts [\d.]+ s, less than its shortest )/.exec(p)?.[1];
+      if (short) {
+        const i = cur.shots.findIndex(x => x.id === short), next = cur.shots[i + 1];
+        if (next) options.push({ what: `-${next.id}`, plan: { ...cur, shots: cur.shots.filter((_, k) => k !== i + 1) } });
+      }
+    }
+    let best: { what: string; plan: Shots } | undefined, fewest = now.length;
+    for (const o of options) { const n = problems(o.plan).length; if (n < fewest) { fewest = n; best = o; } }
+    if (!best) break;
+    moved.push(best.what);
+    cur = best.plan;
+  }
+  return { shots: cur, moved };
+}
+
 /** Slow push-ins and slow zooms are banned, whatever the catalogue calls them. */
 export const SLOW_MOVE = /slow[-_ ]?(push|zoom|dolly|creep)|(push|zoom|dolly)[-_ ]?(in|out)?[-_ ]?slow|ken[-_ ]?burns|creep[-_ ]?in/i;
 
@@ -278,12 +334,20 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
   const times = shotTimes(s, t), care = (id: string) => d.scenes.find(c => c.id === id)?.care ?? "none";
   const lastWord = t.scenes.at(-1)?.words.at(-1)?.end ?? t.duration;
 
-  // each sentence starts a new shot
+  // each sentence starts a new shot, unless that would cut the shot before below the kit's minimum for it (a shot that brings
+  // new limits, or its part's shortest length): the kit's rule wins, and the kit itself decides whether the scene may stay
+  // on the shot before (2026-12-09, real run 8: S23's "What about low blood sugar?" lasts 1.6 s and opens a scene with new
+  // limits; its last scene starts 2.8 s into an advice shot that must last 4.1 s)
+  const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
+  const brings = (i: number) => i > 0 && s.shots[i]?.props?.foreshadow !== true && limitsOf(times[i].scene) !== "[]" && limitsOf(times[i].scene) !== limitsOf(times[i - 1].scene);
   for (const scene of d.scenes) {
     if (scene.care !== "none") continue;
     let at = 0;
     for (const line of sentences(scene.text)) {
-      if (!s.shots.some(x => x.scene === scene.id && x.at === at)) out.push(`${scene.id}: the sentence starting at word ${at} needs its own new shot`);
+      const word = t.scenes.find(c => c.id === scene.id)?.words[at], i = word ? times.findLastIndex(x => x.start <= word.start + 1e-6) : -1;
+      const next = times[i + 1], need = next && limitsOf(next.scene) !== "[]" && limitsOf(next.scene) !== limitsOf(times[i]?.scene ?? "") ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone;
+      const yields = i >= 0 && word!.start - times[i].start < Math.max(brings(i) ? need : 0, partLeast(raw, s.shots[i].part, kind)) - 1e-6;
+      if (!yields && !s.shots.some(x => x.scene === scene.id && x.at === at)) out.push(`${scene.id}: the sentence starting at word ${at} needs its own new shot`);
       at += line.split(/\s+/).filter(Boolean).length;
     }
   }
@@ -311,7 +375,6 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
   };
   // a useful change at least every L[kind].change seconds. A shot that brings new limits must stay at least 2 or 2.4 s
   // (kit round 7), and the limits coming in are its change, so it may stay that long plus one more change.
-  const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
   for (const [i, x] of times.entries()) {
     if (care(x.scene) !== "none") continue;
     const sceneEnd = t.scenes.find(c => c.id === x.scene)?.end ?? x.end;
@@ -467,6 +530,8 @@ async function shots(p: Piece, d: Deps) {
   // have a list of re-hooks, and the kit takes only one, so they leave it out.
   const rehook = kind === "short" && draft.rehook_scene ? { rehook: draft.rehook_scene } : {};
   const read = (raw: RawShots): Shots => ({ ...object(raw.choices_json), format, peak: raw.peak, ...rehook, shots: raw.shots.map(({ props_json, ...x }) => ({ ...x, props: object(props_json) })) });
+  // a pace or sentence-start problem code can fix by moving one shot start one word is fixed before any refusal (repairPace)
+  const fixed = (raw: RawShots) => repairPace(read(raw), timing, s => [...shotProblems(s, draft, timing, catalogue, format), ...editProblems(s, draft, timing, catalogue.raw, kind, d.limits).problems]);
   const dir = `shots/${keyOf([p.sha("script.json"), p.sha("timing.json"), hash, fix.shots ?? null])}`;
   let skipped: string[] = [];
   const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => ({
@@ -483,7 +548,7 @@ async function shots(p: Piece, d: Deps) {
     },
   }), async x => {
     let s: Shots;
-    try { s = read(x); } catch { return ["choices_json and every props_json must be a JSON object"]; }
+    try { s = fixed(x).shots; } catch { return ["choices_json and every props_json must be a JSON object"]; }
     const edit = editProblems(s, draft, timing, catalogue.raw, kind, d.limits);
     skipped = edit.skipped;
     const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems];
@@ -496,7 +561,9 @@ async function shots(p: Piece, d: Deps) {
   // owner's alerts) and shots-skipped.json both have them
   for (const note of skipped) notePiece(p, note);
   p.write("shots-skipped.json", skipped);
-  p.write("shots.json", await settlePeak(p, d, read(raw), draft, timing));
+  const final = fixed(raw);
+  p.write("shots-pace.json", { repaired: final.moved });
+  p.write("shots.json", await settlePeak(p, d, final.shots, draft, timing));
 }
 
 // ---------- post text ----------

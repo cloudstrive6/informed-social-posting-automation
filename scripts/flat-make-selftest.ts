@@ -664,6 +664,37 @@ await test("answer: 21 words land by 7 s at the real voice's pace, and the check
   assert.deepEqual([at(7.55), at(7.6)], [[], []]);
   assert.deepEqual(at(7.7), ["the answer ends at 7.7 s, after the 7 s limit (and its 0.6 s grace)"]);
 });
+// 2026-12-09, real run 8: S23's voice passed, then its shots were skipped after 3 tries. Our sentence rule asked for shots
+// the kit refuses (a 1.6 s sentence opening a scene with new limits; a last scene 2.8 s into an advice shot of at least
+// 4.1 s), and a 2.35 s shot needed one word moved. Code repairs these now, before any refusal goes back to the planner.
+const allShotProblems = (x: any, d = draft(), t = timingFor(d), raw: any = catalogue) => [...make.shotProblems(x, d, t, { parts, raw } as any, "9:16"), ...make.editProblems(x, d, t, raw, "short", LIMITS).problems];
+await test("shots repair: a sentence start one word off is moved onto it, and a good plan is left as it is", () => {
+  const s = shots0(), k = s.shots.indexOf(shotAt(s, "s3")), off = { ...s, shots: s.shots.map((x: any, i: number) => (i === k ? { ...x, at: 1 } : x)) };
+  assert.ok(allShotProblems(off).includes("s3: the sentence starting at word 0 needs its own new shot"));
+  const r = make.repairPace(off, timingFor(draft()), x => allShotProblems(x));
+  assert.deepEqual([r.moved, allShotProblems(r.shots), r.shots.shots[k].at], [[s.shots[k].id], [], 0]);
+  assert.deepEqual(make.repairPace(s, timingFor(draft()), x => allShotProblems(x)), { shots: s, moved: [] });
+});
+await test("shots repair: a sentence yields to the kit's minimum for the shot before (its part's shortest length), and the shot after is dropped", () => {
+  const d = draft(), t = timingFor(d), s = shots0(), raw = clone(catalogue) as any, adv = shotAt(s, "s7"), next = shotAt(s, "s8");
+  adv.part = "molecule";                                                  // a part no other shot uses
+  raw.parts[adv.part].shortSeconds = [3, 8];
+  assert.equal(make.partLeast(raw, adv.part, "short"), 3);
+  assert.ok(allShotProblems(s, d, t, raw).some(p => new RegExp(`^shot ${adv.id}: ${adv.part} lasts [0-9.]+ s, less than its shortest 3 s$`).test(p)), allShotProblems(s, d, t, raw).join(" | "));
+  const dropped = { ...s, shots: s.shots.filter((x: any) => x !== next) };
+  assert.deepEqual(allShotProblems(dropped, d, t, raw), [], "s8 may stay on the advice shot, which must last 3 s");
+  assert.ok(allShotProblems(dropped).includes("s8: the sentence starting at word 0 needs its own new shot"), "without that minimum, s8 still needs its own shot");
+  const r = make.repairPace(s, t, x => allShotProblems(x, d, t, raw));
+  assert.deepEqual([r.moved, allShotProblems(r.shots, d, t, raw)], [[`-${next.id}`], []]);
+});
+await test("shots repair: a sentence yields to a shot that brings new limits and needs 2 s, and the shot after is dropped", () => {
+  const d = clone(draft()), t0 = timingFor(d);
+  d.scenes[1].text = "Most mass leaves. It goes as carbon dioxide.";
+  const t = timingFor(d), s = { ...shots0(), shots: planShots(d) }, second = shotAt(s, "s2", 3);
+  assert.ok(second && t0 && allShotProblems(s, d, t).some(p => p.startsWith(`shot ${shotAt(s, "s2").id} brings new limits, so it needs at least 2 s`)), allShotProblems(s, d, t).join(" | "));
+  const r = make.repairPace(s, t, x => allShotProblems(x, d, t));
+  assert.deepEqual([r.moved, allShotProblems(r.shots, d, t)], [[`-${second.id}`], []]);
+});
 await test("pace: the pause after a scene's last words counts for at most 0.4 s", () => {
   const d = draft(), s = shots0(), t0 = timingFor(d), times = make.shotTimes(s, t0);
   // the last shot of a scene with words for at most 1.7 s, followed by another scene
