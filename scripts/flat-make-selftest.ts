@@ -278,7 +278,7 @@ await allows("a planet word through the whole pipeline", w => { w.answer["flat-w
 await test("script: the real limits fit the plan", () => {
   assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 2, 2, 4, 3, 2]);
   assert.deepEqual([LIMITS.short.words, LIMITS.short.allWords, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
-    [[70, 95], 120, [6, 14], 24, 7.0, 2.0, [0.35, 0.65], [1750, 2200], 3.0, 170, 6, 3]);
+    [[70, 95], 120, [6, 14], 21, 7.0, 2.0, [0.35, 0.65], [1750, 2200], 3.0, 170, 6, 3]);
   // a long script that meets the word limit also lasts long enough for the timing step, at the approved takes' pace
   const refs = JSON.parse(readFileSync(join(REPO, "python/flat_voice_config.json"), "utf8")).references.map((r: any) => r.wpm);
   assert.ok((60 * LIMITS.long.words[0]) / Math.max(...refs) >= LIMITS.long.seconds[0], "the fewest words, at the fastest approved pace, last long enough");
@@ -492,7 +492,7 @@ await allows("N2: a myth-bust piece passes the kit's script check (the fake kit 
 await rules("timing", () => timingFor(draft()), t => words.timingProblems(draft(), t, "short", limits), {
   "30 fps": t => { t.fps = 30; }, "half a frame": t => { t.duration += 1 / 120; }, "too long": t => { t.duration = 89; }, "too short": t => { t.duration = 5; }, "not a number": t => { t.duration = NaN; },
   "a changed word": t => { t.scenes[0].words[0].w = "If"; }, "a missing word": t => { t.scenes[0].words.pop(); }, "two words joined": t => { const w = t.scenes[0].words; w[0].w += w[1].w; w.splice(1, 1); },
-  "a missing scene": t => { t.scenes.pop(); }, "words out of order": t => { t.scenes[1].words[1].start = 0; }, "a late answer": t => { t.scenes[1].end = 7.1; }, "a late correction": t => { t.scenes[5].start = t.scenes[4].end + 3.1; },
+  "a missing scene": t => { t.scenes.pop(); }, "words out of order": t => { t.scenes[1].words[1].start = 0; }, "a late answer": t => { t.scenes[1].end = 7.7; }, "a late correction": t => { t.scenes[5].start = t.scenes[4].end + 3.1; },
   "a word after the end": t => { t.scenes[7].words.at(-1)!.end = t.duration + 1; },
 });
 
@@ -654,6 +654,33 @@ await test("pace: a shot a few milliseconds past 2 s passes, one well past fails
   assert.ok(!ok.problems.some(p => p.startsWith(`shot ${ok.id} stays`)), ok.problems.join(" | "));
   assert.ok(bad.problems.some(p => p.startsWith(`shot ${bad.id} stays 2.20 s, more than 2.10 s: something must change at least every 2 s. `)), bad.problems.join(" | "));
 });
+// 2026-12-11 (GitHub's delayed run): 3 voices passed, then 2 Shorts were skipped at timing for an answer at 7.55 and 7.44 s
+// against 7 s, and 1 at shots for pace that no cut could fix
+await test("answer: 21 words land by 7 s at the real voice's pace, and the check after the voice allows 0.6 s over", () => {
+  assert.equal(settings.ANSWER_GRACE, 0.6);
+  assert.ok(LIMITS.short.answerWords * 60 / 200 + 0.2 <= LIMITS.short.answerBy, "21 words at 200 wpm, after a 0.2 s lead, end by 7 s");
+  const d = draft(), t = timingFor(d), i = d.scenes.findIndex(s => s.id === d.answer_scene);
+  const at = (end: number) => { const u = clone(t), s = u.scenes[i], by = end - s.end; for (const c of u.scenes.slice(i)) { c.start += by; c.end += by; for (const w of c.words) { w.start += by; w.end += by; } } u.duration = Math.ceil((u.duration + by) * 60) / 60; return words.timingProblems(d, u, "short", LIMITS).filter(x => x.startsWith("the answer")); };
+  assert.deepEqual([at(7.55), at(7.6)], [[], []]);
+  assert.deepEqual(at(7.7), ["the answer ends at 7.7 s, after the 7 s limit (and its 0.6 s grace)"]);
+});
+await test("pace: the pause after a scene's last words counts for at most 0.4 s", () => {
+  const d = draft(), s = shots0(), t0 = timingFor(d), times = make.shotTimes(s, t0);
+  // the last shot of a scene with words for at most 1.7 s, followed by another scene
+  const i = times.findIndex((x, n) => n > 0 && times[n + 1] && times[n + 1].scene !== x.scene && d.scenes.find(c => c.id === x.scene)!.care === "none"
+    && t0.scenes.find(c => c.id === x.scene)!.end - x.start <= 1.7 && d.scenes.find(c => c.id === x.scene)!.limits.length === 0);
+  assert.ok(i > 0, "the fixture has such a shot");
+  const x = times[i], said = t0.scenes.find(c => c.id === x.scene)!.end - x.start;
+  const paused = (pause: number) => {
+    const t = clone(t0), at = t.scenes.findIndex(c => c.id === x.scene), by = t.scenes[at].end + pause - t.scenes[at + 1].start;
+    for (const c of t.scenes.slice(at + 1)) { c.start += by; c.end += by; for (const w of c.words) { w.start += by; w.end += by; } }
+    t.duration = Math.ceil((t.duration + by) * 60) / 60;
+    return make.editProblems(s, d, t, catalogue, "short", LIMITS).problems.filter(p => p.startsWith(`shot ${x.id} stays`));
+  };
+  const long = 2.5 - said;                                           // with all of this pause counted, the shot would be 2.5 s
+  assert.deepEqual(paused(long), [], "only 0.4 s of the pause counts");
+  assert.ok(said + 0.4 <= 2.1 && said + long > 2.1);
+});
 // real run 5 (2026-12-09): a scene's only shot ran on through the pause after it, 2.19 s in all, and the planner kept it
 // for all 3 tries. The refusal now says where its time runs to and which words a new shot can start at.
 await test("pace: a refusal names the words where a new shot can start, and cutting there passes", () => {
@@ -671,7 +698,7 @@ await test("pace: a refusal names the words where a new shot can start, and cutt
   s.shots.splice(k + 1, 0, { ...clone(x), id: "cut1", scene: m[1], at: Number(m[2]), props: { ...x.props, camera: "tilt-up" } });
   assert.ok(!make.editProblems(s, d, t, catalogue, "short", LIMITS).problems.some(p => p.startsWith(`shot ${x.id} stays`) || p.startsWith("shot cut1 stays")), "cutting there passes");
   const one = (o: number) => { const u = clone(t); for (const w of u.scenes.flatMap(c => c.words)) if (w.start > from + 1e-9 && w.start < to + gap - 1e-9) w.start = from + o; return u; };
-  assert.match(make.editProblems(shots0(), d, one(2.25), catalogue, "short", LIMITS).problems.find(p => p.startsWith(`shot ${x.id} stays`)) ?? "", /No word starts where a cut would fit/);
+  assert.match(make.editProblems(shots0(), d, one(2.25), catalogue, "short", LIMITS).problems.find(p => p.startsWith(`shot ${x.id} stays`)) ?? "", /No word starts where a cut would leave both parts long enough/);
 });
 await caught("edit", "a long shot over 3 s", longShots, editLong, s => { drop(s, "s1", 5); drop(s, "s1", 10); }, /shot a1 stays 3\.8\d s, more than 3\.10 s: something must change at least every 3 s/);
 await caught("edit", "two consecutive shots with the same camera move", shots0, editShort, s => { s.shots[1].props.camera = s.shots[0].props.camera; }, /shot a2 repeats the camera move of the shot before/);

@@ -55,7 +55,7 @@ export const LIMITS = {
    * pauses included, so 1,150 words is about 5.5 minutes, under the 470 s that the timing step needs after the voice is
    * paid for. 1,750 words is about 8.0 to 8.7 minutes at that pace, and 2,200 stays under 910 s even at the voice's slowest.
    */
-  short: { words: [70, 95], allWords: 120, seconds: [18, 50], scenes: [6, 14], answerWords: 24, answerBy: 7.0, change: 2.0, rehook: [0.35, 0.65], width: 1080, height: 1920, format: "9:16" },
+  short: { words: [70, 95], allWords: 120, seconds: [18, 50], scenes: [6, 14], answerWords: 21, answerBy: 7.0, change: 2.0, rehook: [0.35, 0.65], width: 1080, height: 1920, format: "9:16" },
   long: { words: [1750, 2200], seconds: [470, 910], scenes: [40, 130], answerWords: 75, answerBy: 30, change: 3.0, rehookEvery: 170, width: 1920, height: 1080, format: "16:9" },
   sceneWords: 34,
   /** the most words in `hook_text`, and the most quick foreshadow shots in the first scene */
@@ -105,6 +105,13 @@ export const LIMITS = {
  * A name is added here only when its takes reach 80%.
  */
 export const SPOKEN_NAMES: string[] = ["Wegovy"];
+
+/**
+ * The real voice says about 3.2 words a second, pauses included (2026-12-11: 24 words ended at 7.55 s, 23 at 7.44 s and
+ * 18 at 5.54 s), so a Short's answer gets 21 words to land by 7 s, and the timing check after the paid voice allows this
+ * much over, in seconds, so a voice that passed isn't thrown away for a fraction of a second.
+ */
+export const ANSWER_GRACE = 0.6;
 
 export type Limits = typeof LIMITS;
 
