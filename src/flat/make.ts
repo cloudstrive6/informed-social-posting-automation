@@ -280,6 +280,16 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
     }
   }
 
+  // where a shot that stays too long can be cut: the word starts that leave both parts inside the limits (real run 5,
+  // 2026-12-09: the planner kept a 2.19 s shot for 3 tries, because its time ran through the pause after its scene)
+  const said = t.scenes.flatMap(c => c.words.map((w, at) => ({ scene: c.id, at, w: w.w, start: w.start })));
+  const cutsFor = (x: { scene: string; start: number }, end: number, least: number, first: number, rest: number) => {
+    const fits = said.filter(w => w.start - x.start >= least - 1e-6 && w.start - x.start <= first + 1e-6 && w.start > x.start + 1e-6 && !s.shots.some(y => y.scene === w.scene && y.at === w.at));
+    const both = fits.filter(w => end - w.start <= rest + 1e-6), pick = (both.length ? both : fits).slice(0, 4);
+    const place = `Its time runs from ${(x.start).toFixed(2)} s to ${end.toFixed(2)} s, pauses included.`;
+    return pick.length ? `${place} Start a new shot at one of these words: ${pick.map(w => `${w.scene} word ${w.at} "${w.w}" (${w.start.toFixed(2)} s)`).join(", ")}`
+      : `${place} No word starts where a cut would fit, so plan the shots around it differently`;
+  };
   // a useful change at least every L[kind].change seconds. A shot that brings new limits must stay at least 2 or 2.4 s
   // (kit round 7), and the limits coming in are its change, so it may stay that long plus one more change.
   const limitsOf = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)?.limits ?? []);
@@ -288,7 +298,7 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
     const end = i === times.length - 1 ? Math.min(x.end, lastWord) : x.end;
     const brings = i > 0 && limitsOf(x.scene) !== "[]" && limitsOf(x.scene) !== limitsOf(times[i - 1].scene);
     const most = brings ? NEW_LIMITS_SECONDS.beforeMore + L[kind].change : L[kind].change;
-    if (end - x.start > most + PACE_SLACK + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(2)} s, more than ${(most + PACE_SLACK).toFixed(2)} s: something must change at least every ${L[kind].change} s`);
+    if (end - x.start > most + PACE_SLACK + 1e-6) out.push(`shot ${x.id} stays ${(end - x.start).toFixed(2)} s, more than ${(most + PACE_SLACK).toFixed(2)} s: something must change at least every ${L[kind].change} s. ${cutsFor(x, end, brings ? NEW_LIMITS_SECONDS.alone : 0, most + PACE_SLACK, L[kind].change + PACE_SLACK)}`);
   }
 
   // the final checks look closely at every change, so a plan can't need more pictures than one call can take
