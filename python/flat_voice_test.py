@@ -1987,7 +1987,7 @@ class Free(Quiet):
         return bad + [f"host {h}" for h in set(re.findall(r"https?://([A-Za-z0-9.-]+)", body)) - self.HOSTS]
 
     def test_the_voice_uses_nothing_else(self):
-        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
+        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_names_pack.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
         self.assertEqual([p.name for p in self.FLOWS], ["flat-voice-smoke.yml"])
         self.assertFalse((REPO / "modal_apps").exists())
         for p in self.CODE:
@@ -2085,7 +2085,7 @@ class Offline(Quiet):
                     self.assertNotRegex(step, r"--hear|--text-only|--whisper", flow.name)
                     # flat.yml's voice steps run the producer's "run voice", which starts flat_voice.py --script with this
                     # key and nothing else (VOICE_KEYS in src/flat/tools.ts, tested in scripts/flat-make-selftest.ts)
-                    self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/flat/cli\.ts run voice$", flow.name)
+                    self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/flat/cli\.ts run voice$|flat_voice_names_pack\.py --work", flow.name)
 
     def private_record(self, scenes):
         """A word record in a temporary folder, for chunks [(chunk number, scene id, text)], put back as it was afterwards."""
@@ -2181,6 +2181,31 @@ class Offline(Quiet):
                    lambda: socket.socket().connect(("127.0.0.1", 9))):
             with self.assertRaises(NetworkUsed):
                 go()
+
+
+class NamesPack(Quiet):
+    def test_the_name_listen_pack(self):
+        """Voice team, 2026-12-09: Wegovy and semaglutide, plain and respelled, and glucagon, for the owner's blind listen.
+        Its worst case is checked against its 10-cent cap before anything is sent; it keeps only WAVs and heard.json."""
+        import flat_voice_names_pack as pack
+        fake = FakeGemini(honour=True).install(self)
+        budget = gemini.Budget("smoke")
+        budget.cap = pack.NAMES_CAP
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        folder = Path(temp.name)
+
+        class Ear:
+            def hear(self, y16):
+                return " This one is called something.", []
+        rows = pack.make_pack(folder, gemini.Voice(KEY, budget), Ear())
+        self.assertEqual(len(rows), 15)
+        self.assertEqual([fake.sent.count(f"This one is called {s}.") for s in ("Wegovy", "weh-GOH-vee", "semaglutide", "sem-uh-GLOO-tide", "glucagon")], [3, 3, 3, 3, 3])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted([r["file"] for r in rows] + ["heard.json"]))
+        self.assertEqual(json.loads((folder / "heard.json").read_text(encoding="utf-8")), rows)
+        self.assertTrue(all(set(r) == {"file", "name", "kind", "sent", "tokens", "seconds", "heard"} and r["heard"] for r in rows), rows)
+        self.assertTrue(pack.worst_total() <= pack.NAMES_CAP and budget.spent <= pack.NAMES_CAP)
+        self.assertNotIn(KEY, self.log.getvalue())
 
 
 if __name__ == "__main__":
