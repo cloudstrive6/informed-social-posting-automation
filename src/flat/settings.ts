@@ -81,7 +81,7 @@ export const LIMITS = {
   leadHours: 4,
   /**
    * A safe time to make one piece, in hours: a Short's make job may run for 355 minutes (flat.yml). A failed slot gets
-   * its one replacement only while its posting time is at least leadHours plus this far away (planWork).
+   * a replacement (at most plan.REPLACEMENTS) only while its posting time is at least leadHours plus this far away (planWork).
    */
   makeHours: { short: 6, long: 16 } as Record<"short" | "long", number>,
   /**

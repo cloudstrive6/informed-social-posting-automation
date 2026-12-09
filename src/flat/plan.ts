@@ -29,11 +29,18 @@ export const planDates = (now: number, days: number = LIMITS.planDays) =>
 const unfinished = (s: State) => s.status === "making" || s.status === "paused";
 
 /**
- * A failed slot's one replacement: S11 replaces S1, and L11 replaces L1. Real run 4 (2026-12-09) planned nothing, because
- * every slot from 2026-12-08 to 2026-12-10 had a piece that failed in runs 1 to 3, though some posting times were hours away.
+ * A failed slot's replacements: S11 replaces S1, then S21 replaces S11 (L11 and L21 for L1). Real run 4 (2026-12-09) planned
+ * nothing, because every slot from 2026-12-08 to 2026-12-10 had a piece that failed in runs 1 to 3, though some posting
+ * times were hours away. Before run 8 (2026-12-09) every slot in the window had used its one replacement, so a slot now
+ * gets up to REPLACEMENTS of them: 3 attempts in all.
  */
 export const REPLACES = 10;
+export const REPLACEMENTS = 2;
+/** the most new pieces of one kind one run may start, replacements included (3 Shorts; a long video's own count is 1) */
+export const NEW_PER_RUN = 3;
 export const replacementId = (piece: string) => `${piece[0]}${Number(piece.slice(1)) + REPLACES}`;
+/** the attempts at one slot, in order: S1, S11, S21 */
+export const attemptsAt = (piece: string) => Array.from({ length: REPLACEMENTS + 1 }, (_, k) => `${piece[0]}${Number(piece.slice(1)) + k * REPLACES}`);
 const letter = { short: "S", long: "L" } as const;
 
 export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind }[] }
@@ -71,12 +78,13 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
       && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status) && slotDay(x.slot) === date)).length;
     if (kind === "long" && !weekHasRoom(taken, date)) return [];
     const out: Work["fresh"] = [];
-    // a slot whose piece failed (skipped, or no topic) gets ONE replacement with a fresh topic, while its posting time
-    // still leaves the lead and a safe make time. The failed piece's record stays as it is.
+    // a slot whose latest attempt failed (skipped, or no topic) gets a replacement with a fresh topic, up to REPLACEMENTS,
+    // while its posting time still leaves the lead and a safe make time. The failed pieces' records stay as they are.
+    const failed = (id: string) => states.some(s => s.date === date && s.piece === id && s.status === "skipped") || o.none.some(n => n.date === date && n.piece === id);
     for (const id of [...used].filter(id => id[0] === letter[kind] && Number(id.slice(1)) <= REPLACES).sort()) {
-      const failed = states.some(s => s.date === date && s.piece === id && s.status === "skipped") || o.none.some(n => n.date === date && n.piece === id);
-      const again = replacementId(id), at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
-      if (failed && !used.has(again) && !queued.has(again) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) out.push({ date, piece: again, kind });
+      const tries = attemptsAt(id), next = tries.findIndex(x => !used.has(x) && !queued.has(x));
+      const at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
+      if (next > 0 && failed(tries[next - 1]) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) out.push({ date, piece: tries[next], kind });
     }
     for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {
       const piece = `${letter[kind]}${n}`;
@@ -89,7 +97,7 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
   for (const kind of ["short", "long"] as const) {
     for (const date of o.dates ?? planDates(o.now)) {
       const add = needed(kind, date);
-      if (add.length) { fresh.push(...add); break; }
+      if (add.length) { fresh.push(...add.slice(0, NEW_PER_RUN)); break; }
     }
   }
   return { resume, fresh };
