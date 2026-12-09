@@ -651,7 +651,26 @@ await test("pace: a shot a few milliseconds past 2 s passes, one well past fails
   };
   const ok = longer(2.01), bad = longer(2.2);
   assert.ok(!ok.problems.some(p => p.startsWith(`shot ${ok.id} stays`)), ok.problems.join(" | "));
-  assert.ok(bad.problems.includes(`shot ${bad.id} stays 2.20 s, more than 2.10 s: something must change at least every 2 s`), bad.problems.join(" | "));
+  assert.ok(bad.problems.some(p => p.startsWith(`shot ${bad.id} stays 2.20 s, more than 2.10 s: something must change at least every 2 s. `)), bad.problems.join(" | "));
+});
+// real run 5 (2026-12-09): a scene's only shot ran on through the pause after it, 2.19 s in all, and the planner kept it
+// for all 3 tries. The refusal now says where its time runs to and which words a new shot can start at.
+await test("pace: a refusal names the words where a new shot can start, and cutting there passes", () => {
+  const d = draft(), t = timingFor(d), s = shots0(), lim = (id: string) => JSON.stringify(d.scenes.find(c => c.id === id)!.limits);
+  const k = s.shots.findIndex((y: any, i: number) => i > 0 && s.shots[i + 1] && d.scenes.find(c => c.id === y.scene)!.care === "none" && (lim(y.scene) === "[]" || lim(y.scene) === lim(s.shots[i - 1].scene))
+    && t.scenes.find(c => c.id === y.scene)!.words.length > y.at + 2);
+  const x = s.shots[k], next = s.shots[k + 1], words = t.scenes.flatMap(c => c.words);
+  const from = t.scenes.find(c => c.id === x.scene)!.words[x.at].start, to = t.scenes.find(c => c.id === next.scene)!.words[next.at].start, gap = 2.3 - (to - from);
+  for (const w of words) if (w.start >= to - 1e-9) { w.start += gap; w.end += gap; }
+  for (const c of t.scenes) { c.start = c.words[0].start; c.end = c.words.at(-1)!.end; }
+  t.duration += gap;
+  const [bad] = make.editProblems(s, d, t, catalogue, "short", LIMITS).problems.filter(p => p.startsWith(`shot ${x.id} stays`));
+  assert.ok((bad ?? "").startsWith(`shot ${x.id} stays 2.30 s, more than 2.10 s: something must change at least every 2 s. Its time runs from ${from.toFixed(2)} s to ${(to + gap).toFixed(2)} s, pauses included. Start a new shot at one of these words: `), bad);
+  const m = / (s\d+) word (\d+) "/.exec(bad)!;
+  s.shots.splice(k + 1, 0, { ...clone(x), id: "cut1", scene: m[1], at: Number(m[2]), props: { ...x.props, camera: "tilt-up" } });
+  assert.ok(!make.editProblems(s, d, t, catalogue, "short", LIMITS).problems.some(p => p.startsWith(`shot ${x.id} stays`) || p.startsWith("shot cut1 stays")), "cutting there passes");
+  const one = (o: number) => { const u = clone(t); for (const w of u.scenes.flatMap(c => c.words)) if (w.start > from + 1e-9 && w.start < to + gap - 1e-9) w.start = from + o; return u; };
+  assert.match(make.editProblems(shots0(), d, one(2.25), catalogue, "short", LIMITS).problems.find(p => p.startsWith(`shot ${x.id} stays`)) ?? "", /No word starts where a cut would fit/);
 });
 await caught("edit", "a long shot over 3 s", longShots, editLong, s => { drop(s, "s1", 5); drop(s, "s1", 10); }, /shot a1 stays 3\.8\d s, more than 3\.10 s: something must change at least every 3 s/);
 await caught("edit", "two consecutive shots with the same camera move", shots0, editShort, s => { s.shots[1].props.camera = s.shots[0].props.camera; }, /shot a2 repeats the camera move of the shot before/);
