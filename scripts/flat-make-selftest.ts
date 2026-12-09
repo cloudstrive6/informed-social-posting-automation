@@ -2022,15 +2022,16 @@ const work = (o: object = {}) => plan.planWork({ mode: "real", now: NOW, states:
 await test("planning: an empty buffer gets the daily amount, two days ahead, and a full one gets nothing", () => {
   assert.equal(plan.targetDate(NOW), "2026-12-03");
   assert.deepEqual(work(), { resume: [], fresh: [{ date: "2026-12-03", piece: "S1", kind: "short" }] });
-  for (const status of ["queued", "ready", "skipped"]) assert.deepEqual(work({ states: [state("S1", status)] }), { resume: [], fresh: [] }, status);
+  for (const status of ["queued", "ready"]) assert.deepEqual(work({ states: [state("S1", status)] }), { resume: [], fresh: [] }, status);
+  assert.deepEqual(work({ states: [state("S1", "skipped")] }).fresh, [{ date: "2026-12-03", piece: "S11", kind: "short" }], "a failed slot two days ahead gets its one replacement");
   for (const status of ["making", "paused"]) assert.deepEqual(work({ states: [state("S1", status)] }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [] }, status);
-  assert.deepEqual(work({ none: [{ date: "2026-12-03", piece: "S1", reason: "x" }] }).fresh, [], "a slot that found no topic stays empty");
+  assert.deepEqual(work({ none: [{ date: "2026-12-03", piece: "S1", reason: "x" }] }).fresh.map(x => x.piece), ["S11"], "so does a slot that found no topic");
   assert.deepEqual(work({ items: [item("S7", "2026-12-02", at("2026-12-03", 1))] }).fresh, [], "a late piece already has that day");
   assert.equal(work({ items: [item("S7", "2026-12-02", at("2026-12-03", 1), { status: "held" })] }).fresh.length, 1);
   assert.deepEqual(work({ states: [state("S1", "paused", { date: "2026-12-02" })] }), { resume: [{ date: "2026-12-02", piece: "S1" }], fresh: [{ date: "2026-12-03", piece: "S1", kind: "short" }] });
   assert.equal(work({ items: [item("S1", "2026-12-03", at("2026-12-05", 1))] }).fresh[0].piece, "S2", "a queued id is never used again");
   setVideos({ ...videos, shortPerDay: 3, longPerWeek: 3 });
-  assert.deepEqual(work({ states: [state("S1", "skipped")] }).fresh.map(x => x.piece), ["S2", "S3", "L1"]);
+  assert.deepEqual(work({ states: [state("S1", "skipped")] }).fresh.map(x => x.piece), ["S11", "S2", "S3", "L1"]);
   setVideos({ ...videos, format: "flat-vector" }); assert.deepEqual(work({ states: [state("S1", "paused")] }), { resume: [], fresh: [] }, "a paused format makes nothing and continues nothing");
   setVideos(clone(videos));
 });
@@ -2061,10 +2062,30 @@ await test("planning: an empty schedule starts today, and each run fills the nex
   assert.deepEqual(all({ states: day("2026-12-01") }).map(x => `${x.date} ${x.piece}`), ["2026-12-02 S1", "2026-12-02 S2", "2026-12-02 S3", "2026-12-02 L1"]);
   assert.deepEqual(all({ states: [...day("2026-12-01"), ...day("2026-12-02"), ...day("2026-12-03")] }), [], "two days ahead is as far as it goes");
   assert.deepEqual(all({ states: day("2026-12-01", ["S1", "S2", "S3"]) }).map(x => `${x.date} ${x.piece}`), ["2026-12-02 S1", "2026-12-02 S2", "2026-12-02 S3", "2026-12-01 L1"], "each kind fills its own earliest date");
-  assert.deepEqual(all({ states: [state("S1", "skipped", { date: "2026-12-01" })], none: [{ date: "2026-12-01", piece: "S2", reason: "x" }] }).map(x => `${x.date} ${x.piece}`), ["2026-12-01 S3", "2026-12-01 L1"], "a skipped piece or a slot with no topic still counts");
+  assert.deepEqual(all({ states: [state("S1", "skipped", { date: "2026-12-01" })], none: [{ date: "2026-12-01", piece: "S2", reason: "x" }] }).map(x => `${x.date} ${x.piece}`), ["2026-12-01 S12", "2026-12-01 S3", "2026-12-01 L1"],
+    "a failed slot still counts; only the one far enough away (18:00 UTC, 11 hours) gets a replacement, not the 13:00 UTC one (6 hours)");
   const longs = ["2026-11-28", "2026-11-29", "2026-11-30"].map(d => state("L1", "queued", { date: d, id: `L1-${d}` }));
   assert.equal(all({ states: longs }).filter(x => x.kind === "long").length, 0, "three long videos in the last 7 days leave no room in the window");
   assert.deepEqual(all({ states: longs.slice(1) }).filter(x => x.kind === "long").map(x => x.date), ["2026-12-01"]);
+  resetConfig();
+});
+// real run 4 (2026-12-09) planned nothing: every slot from 2026-12-08 to 2026-12-10 had a piece that failed in runs 1 to 3
+await test("planning: a failed slot gets ONE replacement while its posting time leaves the lead and a safe make time", async () => {
+  setVideos({ ...videos, shortPerDay: 3, longPerWeek: 0 });
+  const run4 = Date.parse("2026-12-09T02:30:00Z"), on = (date: string, piece: string, status = "skipped") => state(piece, status, { date, id: `${piece}-${date}` });
+  const states = [on("2026-12-08", "S1"), on("2026-12-09", "S1"), on("2026-12-09", "S2"), on("2026-12-10", "S1"), on("2026-12-10", "S2"), on("2026-12-10", "S3")];
+  const none = [{ date: "2026-12-08", piece: "S2", reason: "x" }, { date: "2026-12-08", piece: "S3", reason: "x" }, { date: "2026-12-09", piece: "S3", reason: "x" }];
+  const kept = clone(states), plan4 = (o: object = {}, now = run4) => plan.planWork({ mode: "real", now, states, none, items: [], ...o } as any);
+  assert.deepEqual(plan4().fresh.map(x => `${x.date} ${x.piece}`), ["2026-12-09 S11", "2026-12-09 S12", "2026-12-09 S13"], "12-08 has passed; 12-09's 13:00, 18:00 and 01:00 UTC slots are all 10 hours or more away");
+  assert.deepEqual(states, kept, "the failed pieces' records stay as they are");
+  assert.deepEqual(plan4({}, Date.parse("2026-12-09T03:30:00Z")).fresh.map(x => x.piece), ["S12", "S13"], "9.5 hours before 13:00 UTC is too late for S1's slot");
+  const replaced = [...states, on("2026-12-09", "S11"), on("2026-12-09", "S12", "making"), on("2026-12-09", "S13", "queued")];
+  assert.deepEqual(plan4({ states: replaced }).fresh.map(x => `${x.date} ${x.piece}`), ["2026-12-10 S11", "2026-12-10 S12", "2026-12-10 S13"], "at most one replacement a slot, even when it fails too");
+  assert.deepEqual(plan4({ states: [on("2026-12-09", "S1", "paused")], none: [] }).resume, [{ date: "2026-12-09", piece: "S1" }]);
+  assert.ok(!plan4({ states: [on("2026-12-09", "S1", "paused")], none: [] }).fresh.some(x => x.piece === "S11"), "a paused piece continues, and isn't replaced");
+  assert.equal(plan.replacementId("S3"), "S13"); assert.equal(plan.replacementId("L1"), "L11");
+  const ids = await import("../src/plan/pieceIds.js");
+  for (const id of ["S11", "S13", "L11"]) assert.ok(ids.PIECE_ID.test(id), id);
   resetConfig();
 });
 await test("slots: launch lead time, and never a slot the posting check would refuse for the piece's date", () => {
