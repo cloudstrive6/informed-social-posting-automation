@@ -47,6 +47,25 @@ export function letterTermProblems(d: { scenes: { id: string; text: string }[] }
 }
 
 /**
+ * Each medicine name at most once in the spoken lines, then "it" or "the medicine" (voice team, 2026-12-09): in real run 5
+ * a Short said Wegovy 3 times and semaglutide 3 times, and every mention was another chance for a take to be heard wrong.
+ * Each repeat goes back to the writer.
+ */
+export const MEDICINE_AGAIN = "said more than once";
+export function medicineRepeatProblems(d: { scenes: { id: string; text: string }[] }, names: string[]): string[] {
+  const out: string[] = [], first = new Map<string, string>();
+  for (const s of d.scenes) for (const name of names) {
+    const re = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:['\u2019]s)?\\b`, "gi");
+    for (const _ of s.text.matchAll(re)) {
+      const key = name.toLowerCase(), at = first.get(key);
+      if (at) out.push(`${s.id}: "${name}" is ${MEDICINE_AGAIN} in the spoken lines (first in ${at}). Say each medicine name at most once, then "it" or "the medicine". Any scene may change to keep within the limits.`);
+      else first.set(key, s.id);
+    }
+  }
+  return out;
+}
+
+/**
  * A sentence that starts with a word like "Eaten" ("Eaten sugar brings out...") is often heard as another form of the word
  * ("Eating"): the third real run (2026-12-10) stopped on it in every take. Each one goes back to the writer.
  */

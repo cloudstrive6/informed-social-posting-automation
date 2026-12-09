@@ -1417,7 +1417,11 @@ class Job(Quiet):
                 signals.signal(n, h)
 
     def outputs(self):
-        return sorted(p.name for p in self.dir.rglob("*") if p.is_file() and p.name != "script.json")
+        """The job's files, apart from its private word record (word_diffs.json, which every paid take now adds to)."""
+        return sorted(p.name for p in self.dir.rglob("*") if p.is_file() and p.name not in ("script.json", "word_diffs.json"))
+
+    def record(self):
+        return json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))
 
     def test_good_job(self):
         self.assertEqual(self.run_job(), 0, self.log.getvalue())
@@ -1476,11 +1480,14 @@ class Job(Quiet):
 
     def test_out_of_rounds(self):
         self.assertEqual(self.run_job(hears=["some other line here"] * 6), 3)
-        self.assertEqual((len(self.fake.sent), self.outputs()), (6, ["word_diffs.json"]))      # only the private word record
-        record = json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))
+        self.assertEqual((len(self.fake.sent), self.outputs()), (6, []))                  # only the private word record
+        record = [r for r in self.record() if "take" not in r]
         self.assertEqual(len(record), 6)
         self.assertTrue(all(r["scenes"] and set(r) == {"scenes", "differences"} and r["differences"] and all(d["scene"] == "s0" for d in r["differences"]) for r in record), record)
         self.assertTrue(any(d["heard"] for r in record for d in r["differences"]), record)
+        takes = [r for r in self.record() if "take" in r]
+        self.assertEqual([t["take"] for t in takes], [f"t00_r{r}_{k}" for r in (1, 2) for k in range(3)])
+        self.assertTrue(all(set(t) == {"take", "tokens", "max_tokens", "wpm", "ok", "problems"} and not t["ok"] and t["problems"] for t in takes), takes)
         self.assertIn("after 2 rounds", self.log.getvalue())
 
     def test_unusable_sound_fails_its_take(self):
@@ -1494,6 +1501,15 @@ class Job(Quiet):
         self.assertEqual(self.run_job(whole=[[" ".join(said).replace("seventy two", "seventy")]]), 6)
         self.assertEqual(self.outputs(), [])
 
+    def test_a_name_heard_differently_in_the_finished_sound_passes(self):
+        """The take heard Foundayo right; the finished sound's chunk heard again writes it differently (voice team, 2026-12-09)."""
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        self.assertEqual(self.run_job(chunks={1: [said[1].replace("Foundayo", "Foundeo")]}), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 3, "round 1 only: nothing new was made")
+        self.assertIn({"scene": "s1", "expected": "foundayo", "heard": "foundeo"}, [d for r in self.record() for d in r.get("names_reheard", [])])
+        takes = [r for r in self.record() if "take" in r]
+        self.assertTrue(takes and all(t["max_tokens"] and t["tokens"] is not None and t["tokens"] <= t["max_tokens"] for t in takes), takes)
+
     def test_a_wrong_chunk_in_the_finished_sound_never_gets_through(self):
         """Each chunk of the finished sound is checked like a take. A wrong one drops its take, and another good take is used."""
         said = [c["text"] for c in text.chunks(self.SCENES)]
@@ -1503,8 +1519,8 @@ class Job(Quiet):
         self.assertEqual(len(self.fake.sent), 3)                            # another good take was used, so nothing new was made
         self.assertEqual(self.run_job(chunks={0: [dropped] * 3}), 6)
         self.assertIn(f"put together {voice.REBUILDS} times", self.log.getvalue())
-        self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x not in ("voice.json", "word_diffs.json")]), (3, []))
-        self.assertIn({"scene": "s0", "expected": "for", "heard": ""}, json.loads((self.dir / "work" / "word_diffs.json").read_text(encoding="utf-8"))[-1]["differences"])
+        self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
+        self.assertIn({"scene": "s0", "expected": "for", "heard": ""}, [r for r in self.record() if "differences" in r][-1]["differences"])
 
     def test_finished_sound_faults(self):
         for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):
@@ -1790,8 +1806,14 @@ class Job(Quiet):
             report = json.loads((self.dir / "heard.json").read_text())
             self.assertFalse(report["ok"])
             self.assertTrue(any(p.startswith("chunk 0: ") for p in report["problems"]) and not any("chunk 1" in p for p in report["problems"]))
-        for wrong in (said[1].replace("Foundayo", "Foundeo"), said[1].replace("seventy two", "seventy"), said[1].replace("weeks", "days")):
+        for wrong in (said[1].replace("seventy two", "seventy"), said[1].replace("weeks", "days")):
             self.assertEqual(self.hear(video, said, [said[0], wrong]), 6)
+        # voice team, 2026-12-09: an approved name heard right in the whole video, and differently when one part is heard
+        # again, doesn't fail it; heard wrong in the whole video, it still does
+        named = said[1].replace("Foundayo", "Foundeo")
+        self.assertEqual(self.hear(video, said, [said[0], named]), 0, self.log.getvalue())
+        self.assertEqual(self.hear(video, said, [said[0], named], whole=" ".join([said[0], named])), 6)
+        self.assertEqual(self.hear(video, said, [said[0], named.replace("weeks", "days")]), 6, "every other word stays strict")
         self.assertEqual(self.hear(video, [said[0], "blorple blorple"]), 6)
         self.assertIn("a whole chunk couldn't be found", (self.dir / "heard.json").read_text())
         self.assertEqual(self.hear(video, said, whole=[said[0], said[1].replace("Foundayo", "Foundeo")]), 6)
@@ -2108,6 +2130,22 @@ class Offline(Quiet):
         self.assertEqual(bad, [])
         self.assertEqual(record(), [{"scenes": ["s1", "s2"], "tolerated": [{"scene": "s2", "expected": "eating", "heard": "eaten"}]}])
         self.assertEqual(text.tolerated("Scientists developed new medicines.", "Scientists develop new medicines."), ("developed", "develop"))
+
+    def test_a_name_heard_again_differently_is_not_a_fault(self):
+        """Voice team, 2026-12-09 (real run 5): a take whose whole check heard every approved name right failed when one
+        chunk of the same audio was heard again and Whisper wrote the name differently. With names_heard, an approved name
+        doesn't count in that second hearing, and it's recorded under "names_reheard"; every other word stays strict."""
+        line = text.speak("Now Foundayo helps in 72 weeks.")
+        record = self.private_record([(0, "s1", line)])
+        bad, _ = voice.word_problems({"n": 0, "text": line, "said": []}, "Now Foundeo helps in seventy two weeks.")
+        self.assertTrue(any(b.startswith("medicine name") for b in bad) and "words differ in 1 places" in bad, bad)
+        bad, _ = voice.word_problems({"n": 0, "text": line, "said": []}, "Now Foundeo helps in seventy two weeks.", names_heard=True)
+        self.assertEqual(bad, [])
+        self.assertEqual(record()[-1], {"scenes": ["s1"], "names_reheard": [{"scene": "s1", "expected": "foundayo", "heard": "foundeo"}]})
+        bad, _ = voice.word_problems({"n": 0, "text": line, "said": []}, "Now Foundeo helps in seventy weeks.", names_heard=True)
+        self.assertTrue(any(b.startswith("number or unit") for b in bad) and "words differ in 1 places" in bad, bad)
+        bad, _ = voice.word_problems({"n": 0, "text": line, "said": []}, "Now Foundeo helped in seventy two weeks.", names_heard=True)
+        self.assertIn("words differ in 1 places", bad, "a name next to another difference stays strict, and nothing is tolerated")
 
     def test_a_tolerated_ending_has_hard_limits(self):
         """Never two in one take, never a whole-word swap, and never a name, a negation, a number or the hook."""
