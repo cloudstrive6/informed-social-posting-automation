@@ -84,6 +84,20 @@ def start_level(y, seconds=0.002):
     return float(10 * np.log10(np.mean(band(y, 100, 7000)[:max(1, int(seconds * SR))] ** 2) + 1e-12) - loudest(y))
 
 
+def final_level(y, seconds=0.02):
+    """The RMS level of the last `seconds` against the sound's peak, in dB."""
+    tail, peak = y[-max(1, int(seconds * SR)):], float(np.abs(y).max()) if len(y) else 0.0
+    return 20 * math.log10(max(1e-9, float(np.sqrt(np.mean(np.square(tail))))) / peak) if peak > 0 else -120.0
+
+
+def fade_out(y, seconds):
+    """A copy with a straight fade over its last `seconds`, ending at silence."""
+    n, out = min(len(y), int(seconds * SR)), np.array(y, copy=True)
+    if n:
+        out[-n:] *= np.linspace(1.0, 0.0, n, dtype=out.dtype)
+    return out
+
+
 def edges(y, drop=40, top=None):
     """(first sound, last sound, level of the last 30 ms, level of the first 10 ms); levels are against the loud speech,
     which is `top` when given (a whole narration's), or else this sound's own. Sound is anything less than `drop` dB under it."""
