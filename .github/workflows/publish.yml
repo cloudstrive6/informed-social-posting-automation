@@ -104,9 +104,13 @@ jobs:
           # even if this run is killed by the job timeout (on 2026-12-08 a slow cycle ran past it and the chain broke).
           gh workflow run publish.yml --ref main || echo "could not queue the successor; the cron watchdog restarts the loop"
           END=$((SECONDS + 19800)) # ~5.5 h, then hand over to a fresh run
+          CYCLE=0
           while [ $SECONDS -lt $END ]; do
             git pull -q --rebase -X theirs origin main || git rebase --abort || true   # new items, decisions, vetoes
             npx tsx src/cli.ts publish || echo "publish cycle failed; retrying next minute"
+            # every 5 minutes: start a real flat run if GitHub's timer missed one (src/flat/kick.ts; 2026-12-09)
+            if [ $((CYCLE % 5)) -eq 0 ]; then npx tsx src/flat/kick.ts || echo "flat kick failed; it tries again in 5 minutes"; fi
+            CYCLE=$((CYCLE + 1))
             bash scripts/commit-data.sh "bot - publish" || true
             sleep 60
           done

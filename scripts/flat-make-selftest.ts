@@ -2069,6 +2069,33 @@ await test("planning: an empty schedule starts today, and each run fills the nex
   assert.deepEqual(all({ states: longs.slice(1) }).filter(x => x.kind === "long").map(x => x.date), ["2026-12-01"]);
   resetConfig();
 });
+// the flat kick (2026-12-09): GitHub's timer for flat.yml missed or delayed runs, so the Publisher loop starts one
+await test("flat kick: a missed planned time gets one repository_dispatch after 10 minutes, and never a second", async () => {
+  const kick = await import("../src/flat/kick.js");
+  const times = kick.plannedTimes(readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8"));
+  assert.deepEqual(times, [[6, 17], [13, 17], [17, 17], [20, 17]], "the times flat-start.yml is called at too");
+  const at = (s: string) => Date.parse(`2026-12-09T${s}:00Z`), slot = "2026-12-09T13:17:00.000Z";
+  const run = (event: string, status: string, created: string, started?: string) => ({ event, status, created_at: `2026-12-09T${created}:00Z`, run_started_at: started ? `2026-12-09T${started}:00Z` : null });
+  const decide = (now: string, runs: any[] = [], kicks: any[] = []) => kick.kickDecision({ now: at(now), times, runs, kicks });
+  assert.deepEqual(decide("13:40"), { slot, kick: true, why: "no real run has started since the planned time" });
+  assert.equal(decide("13:26").kick, false, "the first 10 minutes are GitHub's own");
+  assert.equal(decide("13:27").kick, true);
+  assert.equal(decide("13:40", [run("schedule", "in_progress", "13:30", "13:31")]).kick, false, "a scheduled run started after the planned time");
+  assert.equal(decide("13:40", [run("repository_dispatch", "completed", "13:20", "13:21")]).kick, false, "so did a dispatched one");
+  assert.equal(decide("13:40", [run("schedule", "completed", "06:20", "06:21")]).kick, true, "a run before the planned time doesn't count");
+  assert.equal(decide("13:40", [run("schedule", "queued", "13:18")]).kick, true, "a scheduled run that never started doesn't count");
+  assert.equal(decide("13:40", [run("schedule", "pending", "13:18", "13:18")]).kick, true, "GitHub gives a pending run a start time too (seen 2026-12-09), so its status decides");
+  assert.equal(decide("13:40", [run("workflow_dispatch", "in_progress", "13:30", "13:31")]).kick, true, "a manual run is only a test");
+  assert.deepEqual(decide("13:40", [], [{ slot, at: "2026-12-09T13:27:00.000Z", by_run: "1" }]).why, "already kicked for this time");
+  assert.deepEqual(decide("13:40", [run("repository_dispatch", "queued", "13:27")]).why, "a dispatched run is already waiting");
+  assert.deepEqual(decide("17:30", [], [{ slot, at: "2026-12-09T13:27:00.000Z", by_run: "1" }]), { slot: "2026-12-09T17:17:00.000Z", kick: true, why: "no real run has started since the planned time" }, "each planned time gets its own kick");
+  assert.equal(kick.kickDecision({ now: Date.parse("2026-12-10T00:10:00Z"), times, runs: [], kicks: [] }).slot, "2026-12-09T20:17:00.000Z", "after midnight, the evening's time");
+  // the Publisher loop runs it every 5 minutes with its own token, which already has the two permissions it needs
+  const publish = readFileSync(join(REPO, ".github/workflows/publish.yml"), "utf8");
+  assert.match(publish, /if \[ \$\(\(CYCLE % 5\)\) -eq 0 \]; then npx tsx src\/flat\/kick\.ts \|\| echo/);
+  assert.match(publish, /contents: write/); assert.match(publish, /actions: write/); assert.match(publish, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8"), /repository_dispatch:\n\s+types: \[flat-real\]/);
+});
 // real run 4 (2026-12-09) planned nothing: every slot from 2026-12-08 to 2026-12-10 had a piece that failed in runs 1 to 3
 await test("planning: a failed slot gets ONE replacement while its posting time leaves the lead and a safe make time", async () => {
   setVideos({ ...videos, shortPerDay: 3, longPerWeek: 0 });
