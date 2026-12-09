@@ -2293,6 +2293,17 @@ await test("alerts: at most once a day for each cause, and once in all for a ski
 
 // ---------- 11. workflow, keys and leaks ----------
 
+await test("name listen pack: manual, on main only, the Gemini key only for the takes and the store's keys only for the upload", () => {
+  const y = readFileSync(join(REPO, ".github/workflows/flat-names-pack.yml"), "utf8"), steps = y.split(/\n {6}- /).slice(1);
+  assert.match(y, /^on:\n {2}workflow_dispatch:\n\npermissions: \{\}\n/m);
+  assert.match(y, /if: github\.ref == 'refs\/heads\/main'/);
+  const keys = (s: string) => [...s.matchAll(/secrets\.([A-Z0-9_]+)/g)].map(m => m[1]).sort().join(",");
+  const withKeys = steps.filter(s => keys(s)).map(s => [keys(s), s.includes("flat_voice_names_pack.py --work"), s.includes("scripts/flat-names-upload.ts")]);
+  assert.deepEqual(withKeys, [["GEMINI_TTS_API_KEY", true, false], ["B2_APPLICATION_KEY,B2_KEY_ID", false, true]]);
+  assert.ok(!/upload-artifact|actions\/cache|github\.token/.test(y));
+  assert.match(y, /if: always\(\)\n\s+timeout-minutes: 1\n\s+run: rm -rf -- "\$\{RUNNER_TEMP:\?\}\/names"/);
+  assert.match(readFileSync(join(REPO, "scripts/flat-names-upload.ts"), "utf8"), /console\.log\(`\$\{prefix\}\/\$\{f\}`\)/, "it prints only the store keys");
+});
 await test("workflow: each step gets only its own keys, with no agent text in any command", () => {
   const text = readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8");
   const parts = text.split(/\n {6}- /).slice(1);

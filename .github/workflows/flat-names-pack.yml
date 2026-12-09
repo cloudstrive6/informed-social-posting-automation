@@ -1,0 +1,70 @@
+name: Flat voice name listen pack
+# Manual only (voice team, 2026-12-09). Takes of the approved recipe saying "This one is called <name>.", plain and with a
+# voice-only respelling, for the owner to judge blind: Wegovy and semaglutide (3 plain, 3 respelled each) and glucagon
+# (3 plain). At most 10 US cents, checked before anything is sent. The pinned Whisper writes down what it heard in each
+# take. The WAVs and heard.json go to the private store only, and the log shows only their keys and the money spent.
+# Each step gets only its own keys: the takes get the Gemini key, the upload gets the private store's keys.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: flat-names-pack
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this exact commit
+        timeout-minutes: 2
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          install -d -m 700 "$RUNNER_TEMP/names"
+
+      - name: Tools (every package and hash is locked)
+        timeout-minutes: 6
+        run: |
+          python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+          command -v ffmpeg > /dev/null || { timeout 300 sudo apt-get update -qq && timeout 300 sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+
+      - name: The pinned Whisper model (no keys)
+        timeout-minutes: 4
+        run: exec "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --whisper
+
+      - name: The takes, and what Whisper heard (Gemini key only)
+        timeout-minutes: 10
+        env:
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          HF_HUB_OFFLINE: "1"
+        run: cd python && exec "$RUNNER_TEMP/venv/bin/python" flat_voice_names_pack.py --work "$RUNNER_TEMP/names"
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Node packages (no keys)
+        timeout-minutes: 6
+        run: npm ci
+
+      - name: Put the pack in the private store (private store keys only)
+        timeout-minutes: 4
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+        run: npx tsx scripts/flat-names-upload.ts "$RUNNER_TEMP/names"
+
+      - name: Delete the audio from this machine
+        if: always()
+        timeout-minutes: 1
+        run: rm -rf -- "${RUNNER_TEMP:?}/names"
