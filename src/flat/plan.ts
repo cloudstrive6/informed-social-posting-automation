@@ -119,8 +119,8 @@ export interface TopicInput {
   names?: (texts: string[]) => Promise<string[]>;
 }
 
-/** Calls for topics before a slot is left empty: the second gets the first one's problems to fix. */
-export const TOPIC_ROUNDS = 2;
+/** Calls for topics before a slot is left empty: later rounds get prior problems to fix. */
+export const TOPIC_ROUNDS = 3;
 
 /**
  * One call suggests up to four topics. They're tried in order, and the first that passes the rules and the check is used.

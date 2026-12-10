@@ -2434,7 +2434,7 @@ await test("topics: no supported proposal retries once and never calls the appro
   w.answer["flat-topic"] = () => ({topics:[]});
   const result = await pickTopic(w);
   assert.equal(result.topic, undefined);
-  assert.equal(w.counts["flat-topic"], 2);
+  assert.equal(w.counts["flat-topic"], 3);
   assert.ok(!w.counts["flat-topic-check"]);
   assert.ok(result.reasons[0].includes("No eligible proposal"));
 });
@@ -2454,7 +2454,7 @@ for (const [name, change] of Object.entries(badTopics)) await test(`topics: none
   w.answer["flat-topic"] = () => ({ topics: Array.from({ length: 4 }, () => clone(topic)) });
   w.answer["flat-topic-check"] = change;
   assert.equal((await pickTopic(w)).topic, undefined);
-  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [2, 8], "four at most a call, and one more call with the reasons");
+  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [3, 12], "four at most a call, and later rounds with the reasons");
 });
 // the first real run (2026-12-08): every suggested title had a character the rules refuse, and the slot stayed empty
 await test("topics: curly quotes are made straight, and refused titles go back to one more call, which is used", async () => {
@@ -2469,7 +2469,7 @@ await test("topics: curly quotes are made straight, and refused titles go back t
   assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [2, 1]);
   assert.deepEqual(tasks[0].problems_to_fix, []);
   assert.ok(tasks[1].problems_to_fix.some((x: string) => x.includes("Really?\": working_title has a character that isn't allowed (U+2014)")), JSON.stringify(tasks[1].problems_to_fix));
-  assert.equal(plan.TOPIC_ROUNDS, 2);
+  assert.equal(plan.TOPIC_ROUNDS, 3);
   const prompt = readFileSync(join(REPO, "agents/flat-topic.md"), "utf8");
   assert.ok(prompt.includes("problems_to_fix") && prompt.includes("straight quotes"), "the planner is told the exact rule and gets the problems back");
 });
