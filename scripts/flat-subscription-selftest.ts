@@ -29,8 +29,18 @@ if (process.argv.includes("--live")) {
     GITHUB_REPOSITORY: "cloudstrive6/informed-social-posting-automation",
     FLAT_RELAY_PYTHON: process.env.FLAT_RELAY_PYTHON,
     SUBSCRIPTION_DISPATCH_TOKEN: process.env.SUBSCRIPTION_DISPATCH_TOKEN }, synthetic(quota));
-  const offline = await live(task);
-  assert.deepEqual(offline.out, { lessons: [] });
+  // Offline warmup can race the verifier login lock; one retry is enough for connectivity.
+  let offline;
+  for (let i = 0; i < 2; i++) {
+    try {
+      offline = await live(task);
+      break;
+    } catch (e) {
+      if (i || !(e instanceof Pause)) throw e;
+      console.log("Private offline warmup paused once; retrying.");
+    }
+  }
+  assert.deepEqual(offline!.out, { lessons: [] });
   console.log("Private offline role returned the expected empty result.");
   const r = await live<{ verdict: string; sentence_ok: boolean }>(negative);
   if (r.out.verdict !== "reject" || r.out.sentence_ok || r.searches < 2 || r.opened.length < 2 || !r.evidenceDigest)
