@@ -41,14 +41,22 @@ if (process.argv.includes("--live")) {
   const {LIMITS}=await import("../src/flat/settings.js");
   const {readJson}=await import("../src/lib/fsx.js");
   const {coveredPath}=await import("../src/plan/planDay.js");
+  // Seed only approved-vocabulary radar shapes. Radar never proves a claim.
+  const radar = [
+    { title: "tirzepatide gastric emptying questions rising", stage: "rising" },
+    { title: "A1C change on GLP-1, what the number means", stage: "evergreen" },
+    { title: "semaglutide nausea timing in the first weeks", stage: "rising" },
+  ];
   // No B2, paid voice, queue writes, release or publishing credentials.
   const result=await pickTopic({kind:"short",agent:live,supported:supported(),limits:LIMITS,
-    radar:[],covered:coveredTopics(readJson(coveredPath,[]),[],[],Date.now())});
+    radar,covered:coveredTopics(readJson(coveredPath,[]),[],[],Date.now())});
   if(!result.topic){
     const flags=["sentence_ok","name_ok","new_for_channel","can_be_shown","safe","No eligible proposal","sentence doesn't follow","part","pillar","repeated"];
     console.error("No approved topic. Checks:",flags.filter(f=>result.reasons.some(x=>x.includes(f))));
+    console.error("Private reasons:", result.reasons.slice(0, 8));
     throw Error("No independently approved topic");
   }
+  console.log("INFORMED_TOPIC_OK:", result.topic.working_title.slice(0, 120));
   console.log("INFORMED_TOPIC_OK: candidate passed producer validation and the separate verified medical check.");
 } else {
   const env = { ...base, FLAT_RELAY_PYTHON: "fixture", SUBSCRIPTION_DISPATCH_TOKEN: "simulation", RELAY_SOURCE_TOKEN: "fixture" };
