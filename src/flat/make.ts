@@ -69,6 +69,13 @@ export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("le
 
 export const findingsOf = (p: Piece): Finding[] => (p.has("findings.json") ? p.json<Finding[]>("findings.json") : []);
 
+/** Must-fixes first, then should, then tiny. Caps what one rewrite round has to settle (S43 hit F16 still open). */
+export const FINDINGS_PER_ROUND = 8;
+export function priorityFindings(all: Finding[], most = FINDINGS_PER_ROUND): Finding[] {
+  const rank = (s: Finding["severity"]) => (s === "must" ? 0 : s === "should" ? 1 : 2);
+  return [...all].sort((a, b) => rank(a.severity) - rank(b.severity) || a.id.localeCompare(b.id)).slice(0, most);
+}
+
 /** Findings are only ever added. `from` is unique, so adding them again after a stop changes nothing. */
 export function addFindings(p: Piece, from: string, found: Omit<Finding, "id" | "from">[]) {
   const all = findingsOf(p);
@@ -98,7 +105,7 @@ async function script(p: Piece, d: Deps) {
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
     const known = `${dir}/known-${round}.json`;
-    if (!p.has(known)) p.write(known, findingsOf(p));
+    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p)));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
       ...scriptProblems(x, kind, names, L),
@@ -160,7 +167,8 @@ async function script(p: Piece, d: Deps) {
       fact = p.json<FactFile>(checked);
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
     }
-    addFindings(p, checked, fact.out.findings);
+    const ranked = [...fact.out.findings].sort((a, b) => ({ must: 0, should: 1, tiny: 2 }[a.severity] - { must: 0, should: 1, tiny: 2 }[b.severity]));
+    addFindings(p, checked, ranked.slice(0, FINDINGS_PER_ROUND));
     if (!problems.length) {
       p.write("draft.json", current);
       p.write("script.json", scriptFile(p.state.id, kind, current));
@@ -169,7 +177,7 @@ async function script(p: Piece, d: Deps) {
     }
     // what code found in the claims goes on the record too, so the next draft has to answer it. Gaps in the checker's own
     // record don't: the writer can't fill them.
-    addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isRecordGap(x)).slice(0, 20).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
+    addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isRecordGap(x)).slice(0, 6).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
     // HOLD still kills an unsafe or unsalvageable idea. A soft HOLD (only unsupported/unchecked lines, no conflict and
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);

@@ -310,7 +310,7 @@ await test("planets, moons and space words don't block a script, post, topic or 
 });
 await allows("a planet word through the whole pipeline", w => { w.answer["flat-writer"] = o => { o.scenes[3].text = "Like a moon, your blood carries it along."; }; });
 await test("script: the real limits fit the plan", () => {
-  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 2, 2, 4, 3, 5]);
+  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 4, 2, 4, 3, 5]);
   assert.deepEqual([LIMITS.short.words, LIMITS.short.allWords, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
     [[70, 95], 120, [6, 14], 21, 7.0, 2.0, [0.35, 0.65], [1750, 2200], 3.0, 170, 6, 3]);
   // a long script that meets the word limit also lasts long enough for the timing step, at the approved takes' pace
@@ -1181,8 +1181,8 @@ await test("kit and voice lists: a missing or odd list stops everything", () => 
 // ---------- 5. every step that can stop a piece ----------
 
 const unsupported = (out: any) => { out.claims.find((c: any) => c.result === "supported").result = "unsupported"; };
-await blocks("a fact check that fails three times", w => { w.answer["flat-fact-check"] = unsupported; }, /fact check didn't pass/, w => {
-  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [3, 3, undefined], "at most two fixes, and no voice");
+await blocks("a fact check that fails through every script fix round", w => { w.answer["flat-fact-check"] = unsupported; }, /fact check didn't pass/, w => {
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [5, 5, undefined], "four fixes after the first draft, and no voice");
 });
 await blocks("a HOLD from the fact check", w => { w.answer["flat-fact-check"] = o => { o.verdict = "HOLD"; }; }, /stopped it/, w => assert.equal(w.counts["flat-writer"], 1));
 await blocks("a soft HOLD with only unsupported claims is revised, not skipped", w => {
