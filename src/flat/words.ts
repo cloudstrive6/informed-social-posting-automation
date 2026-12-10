@@ -416,6 +416,19 @@ const RECORD_GAPS = [/ wasn't checked$/, /^the care values don't match the scene
   /: its limits aren't recorded$/, /can't be "no claim"$/, /^it didn't search for evidence against the claims$/, /^earlier finding F\d+ has no single answer$/];
 export const isRecordGap = (problem: string) => RECORD_GAPS.some(r => r.test(problem));
 
+const UNSAFE_HOLD = /\bunsafe\b|\bharm(?:ful)?\b|\bdos(?:e|ing)\b|\bstop taking\b|\bself-?treat/i;
+
+/**
+ * A HOLD that only means some lines couldn't be proved. The writer can drop or soften them. A conflict claim, or a
+ * must-fix about harm/dosing, stays a hard HOLD and still skips the piece.
+ */
+export function softFactHold(r: FactResult): boolean {
+  if (r.verdict !== "HOLD") return false;
+  if (r.claims.some(c => c.result === "conflict")) return false;
+  if (r.findings.some(f => f.severity === "must" && UNSAFE_HOLD.test(`${f.problem} ${f.fix}`))) return false;
+  return r.claims.some(c => c.result === "unsupported" || c.result === "unchecked");
+}
+
 export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[], reworded: Reworded[] = []): string[] {
   const out: string[] = [];
   if (r.verdict !== "PASS") out.push(`the verdict is ${r.verdict}`);

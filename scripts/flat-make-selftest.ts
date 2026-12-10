@@ -1185,6 +1185,13 @@ await blocks("a fact check that fails three times", w => { w.answer["flat-fact-c
   assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [3, 3, undefined], "at most two fixes, and no voice");
 });
 await blocks("a HOLD from the fact check", w => { w.answer["flat-fact-check"] = o => { o.verdict = "HOLD"; }; }, /stopped it/, w => assert.equal(w.counts["flat-writer"], 1));
+await blocks("a soft HOLD with only unsupported claims is revised, not skipped", w => {
+  w.answer["flat-fact-check"] = o => {
+    o.verdict = "HOLD";
+    const c = o.claims.find((x: any) => x.result === "supported");
+    if (c) c.result = "unsupported";
+  };
+}, /fact check didn't pass/, w => assert.ok((w.counts["flat-writer"] ?? 0) >= 2, "writer gets another round after a soft HOLD"));
 await blocks("a fact check that can't run", w => { w.answer["flat-fact-check"] = () => { throw new Error("down"); }; }, /script: down/);
 await blocks("a fact check with bad JSON", w => { w.answer["flat-fact-check"] = () => ({ verdict: "PASS" }); }, /missing/);
 await blocks("a fact check that never opened a page", w => { w.answer["flat-fact-check"] = () => ({ reply: { opened: [] } }); }, /opened/);

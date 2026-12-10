@@ -21,7 +21,7 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 - `supported`: a source you opened supports this exact wording, for this group.
 - `inference`: no source says it directly, but it follows from sources you opened. Explain each step in `explained`, and say it isn't proven.
 - `conflict_explained`: some evidence disagrees, but the exact wording is still fair. Name that evidence and explain why in `explained`.
-- `conflict`, `unsupported` and `unchecked`: these stop the script. Use them whenever they're true, including when you couldn't open a suitable source.
+- `conflict`, `unsupported` and `unchecked`: mark them whenever they're true, including when you couldn't open a suitable source. They are must-fix findings with a pasteable fix (drop the line, soften it, or ground it). They are not automatic `HOLD`.
 - `question`: only a real question. If it assumes a fact, report that as a finding unless another line checks the fact.
 - `advice`: only the fixed advice line. `no_claim`: only a few linking words with no fact, such as "Here's how."
 - Put what the evidence can't show in `limits`, such as who was studied, for how long and how strong it was.
@@ -41,4 +41,4 @@ List every problem in `findings`, with the exact line and a fix that can be past
 
 Every earlier finding needs exactly one entry in `settled`. Compare its old line with this script, and look for the same problem in new words. Use `fixed`, `no_longer_applies` or `still_open`, and explain why. Use your own judgment, not the writer's. If you aren't sure, it's still open.
 
-`PASS` means there are no must-fixes or should-fixes and every line has a good result. Use `HOLD` if the idea itself is unsafe, or if it can't be proved. Otherwise, use `REVISE`.
+`PASS` means there are no must-fixes or should-fixes and every line has a good result. Use `REVISE` when the writer can still save the piece by dropping, softening or rewriting lines (unsupported claims, open must-fixes, should-fixes, record gaps the writer can answer). Use `HOLD` only when the topic or central idea itself is unsafe, or cannot be made true by any rewrite of this script. A single unsupported line, or a fixable open finding, is `REVISE`, never `HOLD`.
