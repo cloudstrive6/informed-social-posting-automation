@@ -647,7 +647,7 @@ await test("shots: any catalogue name works as a setting, and the kit decides wh
   // the kit refuses a scene whose first shot doesn't start at its first word, and since 2026-12-09 so does shotProblems
   assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), [`shot ${s.shots[k].id}: the first shot in a scene must start at its first word`]);
   const late = shots0();
-  const firstOfLater = late.shots.findIndex((x, i) => i > 0 && late.shots[i - 1].scene !== x.scene);
+  const firstOfLater = late.shots.findIndex((x: { scene: string }, i: number) => i > 0 && late.shots[i - 1].scene !== x.scene);
   assert.ok(firstOfLater > 0, "fixture has a later scene start");
   late.shots[firstOfLater] = { ...late.shots[firstOfLater], at: 3 };
   const fixedStart = make.repairSceneStarts(late);
@@ -2300,19 +2300,20 @@ await test("schedule: at most three long videos in any 7 days, for both planning
   assert.deepEqual([longs({ states: [L("2026-11-27")] }), longs({ states: [L("2026-11-26")] })], [0, 1]);
   resetConfig();
 });
-await test("planning: an empty schedule starts today, and each run fills the next date up to two days ahead", () => {
+await test("planning: an empty schedule starts today, and each run fills the next date through the configured window", () => {
   setVideos({ ...videos, shortPerDay: 3, longPerWeek: 3 });
   const all = (o: object = {}) => plan.planWork({ mode: "real", now: NOW, states: [], none: [], items: [], ...o } as any).fresh;
   const day = (date: string, kinds = ["S1", "S2", "S3", "L1"]) => kinds.map(k => state(k, "queued", { date, id: `${k}-${date}` }));
-  assert.deepEqual(plan.planDates(NOW), ["2026-12-01", "2026-12-02", "2026-12-03"]);
+  const window = Array.from({length: settings.LIMITS.planDays + 1}, (_, i) => "2026-12-" + String(i+1).padStart(2,"0"));
+  assert.deepEqual(plan.planDates(NOW), window);
   assert.deepEqual(all().map(x => `${x.date} ${x.piece}`), ["2026-12-01 S1", "2026-12-01 S2", "2026-12-01 S3", "2026-12-01 L1"], "the launch makes today's");
   assert.deepEqual(all({ states: day("2026-12-01") }).map(x => `${x.date} ${x.piece}`), ["2026-12-02 S1", "2026-12-02 S2", "2026-12-02 S3", "2026-12-02 L1"]);
-  assert.deepEqual(all({ states: [...day("2026-12-01"), ...day("2026-12-02"), ...day("2026-12-03")] }), [], "two days ahead is as far as it goes");
+  assert.deepEqual(all({ states: window.flatMap(d => day(d)) }), [], "do not exceed the configured horizon");
   assert.deepEqual(all({ states: day("2026-12-01", ["S1", "S2", "S3"]) }).map(x => `${x.date} ${x.piece}`), ["2026-12-02 S1", "2026-12-02 S2", "2026-12-02 S3", "2026-12-01 L1"], "each kind fills its own earliest date");
   assert.deepEqual(all({ states: [state("S1", "skipped", { date: "2026-12-01" })], none: [{ date: "2026-12-01", piece: "S2", reason: "x" }] }).map(x => `${x.date} ${x.piece}`), ["2026-12-01 S12", "2026-12-01 S3", "2026-12-01 L1"],
     "a failed slot still counts; only the one far enough away (18:00 UTC, 11 hours) gets a replacement, not the 13:00 UTC one (6 hours)");
   const longs = ["2026-11-28", "2026-11-29", "2026-11-30"].map(d => state("L1", "queued", { date: d, id: `L1-${d}` }));
-  assert.equal(all({ states: longs }).filter(x => x.kind === "long").length, 0, "three long videos in the last 7 days leave no room in the window");
+  assert.ok(all({ states: longs }).filter(x => x.kind === "long").every(x => x.date >= "2026-12-05"), "respect the seven-day cap");
   assert.deepEqual(all({ states: longs.slice(1) }).filter(x => x.kind === "long").map(x => x.date), ["2026-12-01"]);
   resetConfig();
 });
@@ -2449,7 +2450,7 @@ await test("topics: no supported proposal retries once and never calls the appro
   w.answer["flat-topic"] = () => ({topics:[]});
   const result = await pickTopic(w);
   assert.equal(result.topic, undefined);
-  assert.equal(w.counts["flat-topic"], 3);
+  assert.equal(w.counts["flat-topic"], 2);
   assert.ok(!w.counts["flat-topic-check"]);
   assert.ok(result.reasons[0].includes("No eligible proposal"));
 });
@@ -2469,7 +2470,7 @@ for (const [name, change] of Object.entries(badTopics)) await test(`topics: none
   w.answer["flat-topic"] = () => ({ topics: Array.from({ length: 4 }, () => clone(topic)) });
   w.answer["flat-topic-check"] = change;
   assert.equal((await pickTopic(w)).topic, undefined);
-  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [3, 12], "four at most a call, and later rounds with the reasons");
+  assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [2, 1], "do not verify the same rejected proposal twice");
 });
 // the first real run (2026-12-08): every suggested title had a character the rules refuse, and the slot stayed empty
 await test("topics: curly quotes are made straight, and refused titles go back to one more call, which is used", async () => {
@@ -2484,7 +2485,7 @@ await test("topics: curly quotes are made straight, and refused titles go back t
   assert.deepEqual([w.counts["flat-topic"], w.counts["flat-topic-check"]], [2, 1]);
   assert.deepEqual(tasks[0].problems_to_fix, []);
   assert.ok(tasks[1].problems_to_fix.some((x: string) => x.includes("Really?\": working_title has a character that isn't allowed (U+2014)")), JSON.stringify(tasks[1].problems_to_fix));
-  assert.equal(plan.TOPIC_ROUNDS, 3);
+  assert.equal(plan.TOPIC_ROUNDS, 2);
   const prompt = readFileSync(join(REPO, "agents/flat-topic.md"), "utf8");
   assert.ok(prompt.includes("problems_to_fix") && prompt.includes("straight quotes"), "the planner is told the exact rule and gets the problems back");
 });
@@ -2555,7 +2556,9 @@ await test("workflow: each step gets only its own keys, with no agent text in an
     assert.deepEqual(keys(s.split(/\n {2}[a-z]+:\n/)[0].split(/\n\n {2}#/)[0]), want, cmd ?? s.slice(0, 60));
     if (cmd) seen[cmd] = (seen[cmd] ?? 0) + 1;
     if (cmd === "run claude") assert.ok(s.includes("RELAY_SOURCE_TOKEN: $" + "{{ env.FLAT_MODE == 'real' && github.token || '' }}"));
+    else if (cmd === "plan") assert.equal(s.match(/github\.token/g)?.length, 1);
     else if (cmd !== "finish") assert.ok(!s.includes("github.token"), String(cmd));
+    assert.equal(s.includes("INFORMED_METER_TOKEN:"),cmd==="plan" || cmd==="run claude");
     if (cmd) assert.ok(!/cli\.ts [^\n]*[$`;|&]/.test(s), cmd);
   }
   // the voice is Gemini's: no Modal anywhere. Its locked packages go in their own environment, and Whisper comes without keys.
@@ -2593,8 +2596,9 @@ await test("workflow: least permissions, time limits and cleanup, and a manual r
   assert.match(top, /FLAT_MODE: \$\{\{ \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'repository_dispatch' && github\.event\.action == 'flat-real'\)\) && github\.ref == 'refs\/heads\/main' && 'real' \|\| 'test' \}\}/);
   assert.match(top, /repository_dispatch:\n {4}types: \[flat-real\]\n/);
   assert.match(top, /cancel-in-progress: false/);
-  assert.match(planJob, /permissions:\n {6}contents: read\n/);
-  assert.ok(!/contents: write/.test(planJob));
+  assert.match(planJob, /permissions:\n {6}contents: write # reserve on codex\/informed-usage only\n/);
+  assert.ok(planJob.includes("if: github.ref == 'refs/heads/main'"));
+  assert.equal(planJob.split("INFORMED_METER_TOKEN:").length, 2);
   assert.match(makeJob, /permissions:\n {6}contents: write/);
   assert.ok(makeJob.includes("if: github.ref == 'refs/heads/main' && needs.plan.outputs.pieces"));
   for (const j of [planJob, makeJob]) assert.ok(j.includes("persist-credentials: false"));

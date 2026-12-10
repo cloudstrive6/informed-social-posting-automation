@@ -118,6 +118,7 @@ jobs:
           done
           gh workflow run publish.yml --ref main
         env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (!inputs.item && !inputs.unschedule_youtube && !inputs.replace_youtube && !inputs.playlist_youtube && !inputs.sync_playlist && !inputs.funnel && !inputs.inspect_facebook && !inputs.repost_facebook && !inputs.fix_description && !inputs.platforms)) && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (!inputs.item && !inputs.unschedule_youtube && !inputs.replace_youtube && !inputs.playlist_youtube && !inputs.sync_playlist && !inputs.funnel && !inputs.inspect_facebook && !inputs.repost_facebook && !inputs.fix_description && !inputs.platforms)) && github.token || '' }}
           YT_FIRST_COMMENT: ${{ vars.YT_FIRST_COMMENT }}

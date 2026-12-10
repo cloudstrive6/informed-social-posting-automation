@@ -40,7 +40,7 @@ export function findAlerts(o: ReportInput): Alert[] {
   for (const s of o.states.filter(x => x.mode === "real")) {
     const name = `${s.date} ${s.piece} "${s.topic.working_title}"`, key = `${s.date}-${s.piece}`;
     if (s.status === "skipped") add(`skipped-${key}`, `${name} was skipped. ${s.reason ?? "No reason was saved."} Its slot stays empty unless a finished video can use it.`, false);
-    if (s.status === "paused") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: ${s.reason === "claude" ? "the Claude usage limit was reached" : "the job ran out of time"}. The next run continues it. No paid key was used.`);
+    if (s.status === "paused") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: ${s.reason === "claude" ? "the Claude usage limit was reached" : s.reason === "budget" ? "the AI usage controls paused this task" : "the job ran out of time"}. The next run continues it. No paid key was used.`);
     if (s.status === "making") add(`lost-${key}`, `${name}: its runner stopped without finishing. The next run continues from the last save.`);
     if (s.notes?.length) add(`notes-${key}`, `${name}: some checks didn't run: ${s.notes.join("; ")}.`, false);
   }

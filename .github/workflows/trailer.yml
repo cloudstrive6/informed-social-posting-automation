@@ -36,7 +36,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with: { media: "true" }
-      - env: { NAMES: "${{ inputs.names }}" }
+      - env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          NAMES: "${{ inputs.names }}"
         run: npx tsx src/cli.ts trailer $NAMES
       - if: always()
         uses: actions/upload-artifact@v4

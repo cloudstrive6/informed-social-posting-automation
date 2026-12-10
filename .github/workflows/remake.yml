@@ -48,7 +48,9 @@ jobs:
         with: { media: "true" }
       - name: Render
         id: render
-        env: { ITEM: "${{ inputs.item }}" }
+        env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          ITEM: "${{ inputs.item }}"
         run: |
           npx tsx src/cli.ts remake "$ITEM"
           id="${ITEM#*/}"; s="out/remake/$id/remake-summary.json"

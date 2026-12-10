@@ -8,6 +8,7 @@
  *   they can only open sites on the allowed list. An agent with private material never gets the web.
  * - Code records every page that really opened, so an agent's word is never the proof.
  */
+import { charge, UsageHold } from "../lib/meter.mjs";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -119,8 +120,10 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
       let searches = 0, out: T | undefined, failure = "no answer";
       const deny = (why: string) => ({ hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: why } });
       const cwd = mkdtempSync(join(tmpdir(), "flat-agent-")); // an empty folder: no project files or settings
+      let receipt: import("../lib/meter.mjs").Receipt | undefined;
       const abortController = new AbortController(), timer = setTimeout(() => abortController.abort(), MOST_MINUTES * 60_000);
       try {
+        if (run === query) receipt = await charge("claude", [task.name,systemPrompt,content,task.schema]);
         log.info(`agent ${task.name}: starting (try ${attempt}, ${images.length} images)`);
         for await (const m of run({
           prompt: prompt(),
@@ -167,9 +170,11 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
           }
         }
         const problems = out === undefined ? [failure] : schemaProblems(out, task.schema);
+        if (!problems.length) await receipt?.("ok");
         if (!problems.length) return { out: out as T, opened: [...opened], searches, tokens };
         failure = problems.slice(0, 3).join("; ");
       } catch (e) {
+        if (e instanceof UsageHold) { log.warn(e.message); throw new Pause("budget"); }
         if (e instanceof ConfirmedQuota && verifier) {
           clearTimeout(timer);
           try {
@@ -180,6 +185,7 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
             if (web && (!/^[a-f0-9]{64}$/.test(reply.evidenceDigest ?? "") || !Number.isSafeInteger(reply.searches) || reply.searches < 2 || new Set(urls).size < 2 ||
               urls.some(u => !/^https:\/\/eutils[.]ncbi[.]nlm[.]nih[.]gov\/entrez\/eutils\/efetch[.]fcgi[?]db=pubmed&id=[1-9][0-9]{5,8}&retmode=xml$/.test(u)))) throw new Error("missing verified PubMed records");
             if (!web && (urls.length || reply.searches !== 0)) throw new Error("private task used research");
+            await receipt?.("ok");
             return { ...reply, quotaBackup: true, out: reply.out as T, opened: urls };
           } catch {
             log.warn("Private verifier unavailable or evidence rejected. Holding for retry.");
@@ -188,6 +194,8 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
         }
         if (e instanceof Pause || LIMIT.test((e as Error).message)) throw new Pause("claude");
         failure = "the call failed";
+        if (!/timeout|network|connection dropped|ECONNRESET|ETIMEDOUT|temporarily unavailable/i.test(String(e))) throw new Error(task.name + ": " + failure);
+        await receipt?.("transient");
         if (attempt >= (task.tries ?? 1)) throw new Error(`${task.name}: ${failure}`);
       } finally {
         clearTimeout(timer);

@@ -40,7 +40,7 @@ export const loadJson = <T>(file: string): T => JSON.parse(readFileSync(file, "u
 /** This piece can't go on. The reason goes to the owner and the private state file, never to the public log. */
 export class Skip extends Error {}
 /** Stop cleanly and continue in a later run: "claude" (usage limit) or "time" (not enough time left in the job). */
-export class Pause extends Error { constructor(readonly why: "claude" | "time") { super(why); } }
+export class Pause extends Error { constructor(readonly why: "claude" | "time" | "budget") { super(why); } }
 
 /**
  * making: can continue. paused: stopped cleanly and continues next run. skipped: never posts. made: a finished test.
@@ -176,7 +176,7 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
     } catch (e) {
       if (e instanceof Pause) {
         // Scheduled retries during a subscription outage must not consume the crash budget.
-        if (e.why === "claude" && s.runs > 0) s.runs--;
+        if (e.why !== "time" && s.runs > 0) s.runs--;
         s.starts[step.name]--; s.total--; return stop(p, "paused", e.why);
       }
       const why = `${step.name}: ${(e as Error).message}`.slice(0, 1500);

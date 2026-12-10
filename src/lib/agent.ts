@@ -1,4 +1,5 @@
 import { capped, legacyBackup, primaryEnv, Quota, HandoffHeld } from "./legacySubscription.js";
+import { charge } from "./meter.mjs";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { join } from "node:path";
 import { config, DATA, ROOT } from "./config.js";
@@ -152,6 +153,7 @@ export async function runAgent<T>(run: AgentRun<T>, primary: typeof query = quer
 
   let limitWaits = 0;
   for (let attempt = 1; attempt <= 2; attempt++) {
+    const receipt = primary === query ? await charge("claude", [run.agent,system,prompt,run.schema]) : undefined;
     const started = Date.now();
     log.info(`agent:${run.agent} starting (attempt ${attempt}${run.web ? ", web" : ""})`);
     try {
@@ -183,26 +185,31 @@ export async function runAgent<T>(run: AgentRun<T>, primary: typeof query = quer
       }
       if (out) {
         log.info(`agent:${run.agent} done in ${Math.round((Date.now() - started) / 1000)}s`);
+        await receipt?.("ok");
         return out;
       }
       throw new Error(`agent ${run.agent} produced no structured output (${failure || "unknown"})`);
     } catch (e) {
       if (e instanceof Quota) {
         log.warn("Confirmed Claude subscription limit. Checking private reviewer eligibility.");
-        return await backup(run, system);
+        const reply = await backup(run, system);
+        await receipt?.("ok");
+        return reply;
       }
       if (e instanceof HandoffHeld) throw e;
       const msg = (e as Error).message;
       log.warn("Primary agent failed without a confirmed subscription handoff.");
-      const wait = limitWaits < 4 ? usageLimitWait(msg) : undefined;
+      const wait = limitWaits < 1 ? usageLimitWait(msg) : undefined;
       if (wait !== undefined) {
+        await receipt?.("transient");
         limitWaits++;
         log.warn(`agent:${run.agent}: Claude usage limit, waiting ${Math.round(wait / 60000)} min for the reset, then retrying`);
         await new Promise(r => setTimeout(r, wait));
         attempt--; // waiting out a limit doesn't use up a retry
         continue;
       }
-      if (attempt === 2) throw e;
+      if (/timeout|network|ECONNRESET|ETIMEDOUT|temporarily unavailable/i.test(msg)) await receipt?.("transient");
+      if (attempt === 2 || !/timeout|network|ECONNRESET|ETIMEDOUT|temporarily unavailable/i.test(msg)) throw e;
     }
   }
   throw new Error("unreachable");

@@ -145,6 +145,7 @@ jobs:
         with: { media: "true" }
       - run: npx tsx src/cli.ts produce long "$PIECE_ID" --date "$CONTENT_DATE"
         env: # values reach the command as variables, never as text inside it
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           PIECE_ID: ${{ matrix.id }}
           CONTENT_DATE: ${{ needs.plan.outputs.date }}
       # anchor file keeps "out/" as the artifact root so the <date>/<id>/ structure survives
@@ -178,6 +179,7 @@ jobs:
         with: { media: "true" }
       - run: npx tsx src/cli.ts produce short "$PIECE_ID" --date "$CONTENT_DATE"
         env: # values reach the command as variables, never as text inside it
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           PIECE_ID: ${{ matrix.id }}
           CONTENT_DATE: ${{ needs.plan.outputs.date }}
       # anchor file keeps "out/" as the artifact root so the <date>/<id>/ structure survives
