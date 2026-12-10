@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   smoke:
-    if: github.ref == 'refs/heads/main' && github.repository == 'cloudstrive6/informed-social-posting-automation'
+    if: github.repository == 'cloudstrive6/informed-social-posting-automation' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/informed-topic-recovery')
     runs-on: ubuntu-latest
     timeout-minutes: 56
     steps:
