@@ -419,15 +419,18 @@ export const isRecordGap = (problem: string) => RECORD_GAPS.some(r => r.test(pro
 const UNSAFE_HOLD = /\bunsafe\b|\bharm(?:ful)?\b|\bdos(?:e|ing)\b|\bstop taking\b|\bself-?treat/i;
 
 /**
- * A HOLD that only means some lines couldn't be proved. The writer can drop or soften them. A conflict claim, or a
- * must-fix about harm/dosing, stays a hard HOLD and still skips the piece.
+ * A HOLD that only means some lines couldn't be proved. The writer can drop or soften them. `unchecked` is a checker
+ * gap (retry the checker), not soft HOLD. A conflict claim, or a must-fix about harm/dosing, stays a hard HOLD.
  */
 export function softFactHold(r: FactResult): boolean {
   if (r.verdict !== "HOLD") return false;
-  if (r.claims.some(c => c.result === "conflict")) return false;
+  if (r.claims.some(c => c.result === "conflict" || c.result === "unchecked")) return false;
   if (r.findings.some(f => f.severity === "must" && UNSAFE_HOLD.test(`${f.problem} ${f.fix}`))) return false;
-  return r.claims.some(c => c.result === "unsupported" || c.result === "unchecked");
+  return r.claims.some(c => c.result === "unsupported");
 }
+
+/** Fact-check gaps the writer can't fill: empty record fields, or claims left unchecked. */
+export const isCheckerGap = (problem: string) => isRecordGap(problem) || /\bis unchecked\b/.test(problem);
 
 export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[], reworded: Reworded[] = []): string[] {
   const out: string[] = [];
