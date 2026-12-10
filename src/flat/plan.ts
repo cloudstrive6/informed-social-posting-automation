@@ -17,7 +17,7 @@ import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
 
 /** A date and id that found no topic. Its slot stays empty. */
-export interface NoTopic { date: string; piece: string; reason: string }
+export interface NoTopic { date: string; piece: string; reason: string; privateReasons?: string[] }
 export interface Ref { date: string; piece: string }
 
 /** The posting date a test piece is made for: two days ahead, as a real piece made in good time. */
@@ -143,6 +143,7 @@ async function topicRound(o: TopicInput, problemsToFix: string[], waiting: strin
     name: "flat-topic", schema: topicsSchema, tries: 2,
     input: { kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
   });
+  if (!out.topics.length) reasons.push("No eligible proposal. Try another research subject and keep all evidence checks.");
   const tidy = (t: Topic): Topic => ({ ...t, topic: noHashtags(t.topic), working_title: noHashtags(t.working_title), sentence: noHashtags(t.sentence), target_keyword: noHashtags(t.target_keyword) });
   for (const t of straightAll(out.topics).map(tidy).slice(0, o.limits.topics)) {
     const problems = topicProblems(t, { format, catalogue: supported.catalogue, names: supported.names, covered: o.covered, pillars });
@@ -161,7 +162,8 @@ async function topicRound(o: TopicInput, problemsToFix: string[], waiting: strin
       input: { kind, topic: t, what_the_pictures_can_show: supported.catalogue.raw, already_covered: o.covered.slice(-120) },
     });
     const c = r.out, cited = c.sources.map(s => sourceUrl(s.url));
-    if (c.verdict !== "approve" || !c.sentence_ok || !c.name_ok || !c.new_for_channel || !c.can_be_shown || !c.safe) reasons.push(`"${String(t.working_title).slice(0, 80)}": the topic check said no${typeof c.why === "string" ? `: ${c.why.slice(0, 200)}` : ""}`);
+    const gates = (["sentence_ok","name_ok","new_for_channel","can_be_shown","safe"] as const).filter(k => c[k] !== true);
+    if (c.verdict !== "approve" || gates.length) reasons.push(`"${String(t.working_title).slice(0, 80)}": the topic check said no [${gates.join(", ") || "verdict"}]${typeof c.why === "string" ? `: ${c.why.slice(0, 1200)}` : ""}`);
     else if (!cited.length || cited.some(u => !u) || !cited.some(u => r.opened.includes(u))) reasons.push(`"${String(t.working_title).slice(0, 80)}": the topic check didn't open an allowed source`);
     else return { topic: t, reasons };
   }

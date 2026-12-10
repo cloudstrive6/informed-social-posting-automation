@@ -124,7 +124,7 @@ const commands: Record<string, () => Promise<void>> = {
         if (!result) break;
         const { topic, reasons, waiting } = result;
         f.waiting = [...(f.waiting ?? []), ...waiting.map(name => ({ name, date: x.date, piece: x.piece }))];
-        if (!topic) { f.failed.push({ date: x.date, piece: x.piece, reason: reasons.join("; ").slice(0, 500) }); continue; }
+        if (!topic) { f.failed.push({ date: x.date, piece: x.piece, reason: reasons.join("; ").slice(0, 500), privateReasons: reasons }); continue; }
         covered.push(`${topic.topic} ${topic.working_title}`);
         Piece.create(pieces(), { ...x, mode, topic });
         f.made.push({ date: x.date, piece: x.piece }); f.pieces.push({ date: x.date, piece: x.piece });

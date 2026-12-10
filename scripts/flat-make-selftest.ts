@@ -2429,6 +2429,22 @@ await test("topics: an unsupported or repeated topic is left out, and the next g
   assert.equal(r.topic!.working_title, good.working_title);
   assert.deepEqual([r.reasons.length, w.counts["flat-topic-check"]], [2, 1]);
 });
+await test("topics: no supported proposal retries once and never calls the approving reviewer", async () => {
+  const w = world();
+  w.answer["flat-topic"] = () => ({topics:[]});
+  const result = await pickTopic(w);
+  assert.equal(result.topic, undefined);
+  assert.equal(w.counts["flat-topic"], 2);
+  assert.ok(!w.counts["flat-topic-check"]);
+  assert.ok(result.reasons[0].includes("No eligible proposal"));
+});
+await test("topics: private reason preserves failed gates and the end of the explanation", async () => {
+  const w=world();
+  w.answer["flat-topic-check"] = o => { o.new_for_channel=false; o.safe=false; o.why="x".repeat(650)+" important detail"; };
+  const result=await pickTopic(w);
+  assert.equal(result.topic, undefined);
+  assert.ok(result.reasons.some(x=>x.includes("new_for_channel, safe") && x.endsWith("important detail")));
+});
 const badTopics: Record<string, (o: any) => any> = {
   "it's rejected": o => { o.verdict = "reject"; }, ...Object.fromEntries(["sentence_ok", "name_ok", "new_for_channel", "can_be_shown", "safe"].map(k => [`${k} is false`, (o: any) => { o[k] = false; }])),
   "it has no source": o => { o.sources = []; }, "its source isn't allowed": o => { o.sources[0].url = "https://example.com"; }, "its source was never opened": () => ({ reply: { opened: [] } }),

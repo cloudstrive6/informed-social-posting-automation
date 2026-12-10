@@ -62,7 +62,7 @@ export const topicsSchema = obj({
     trend_stage: oneOf("emerging", "rising", "peaking", "evergreen"),
     sentence: text(30, 400), medicine: str, name_reason: oneOf("no_name", "answer_is_specific", "answers_a_real_question_about_it"),
     parts: list(text(1, 80), 2, 20),
-  }), 1, 4),
+  }), 0, 4), // No supported proposal is a hold, never an approval.
 });
 export interface TopicCheck {
   verdict: "approve" | "reject";
