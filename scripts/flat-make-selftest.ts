@@ -156,6 +156,40 @@ function fakeQuery(...calls: any[][]) {
   };
   return { run, seen };
 }
+await test("private fallback: only confirmed limits, no errors, overage or bare 429", async () => {
+  let calls = 0;
+  const backup: import("../src/flat/agent.js").PrivateVerifier = async req => {
+    calls++;
+    assert.equal(req.name, "flat-lessons");
+    assert.ok(!Object.hasOwn(req, "env"));
+    return { out: { lessons: [] }, opened: [], searches: 0, tokens: { in: 0, out: 0 } };
+  };
+  const run = (m: any) => agents.makeAgent(fakeQuery([m]).run, ENV, backup)(task("flat-lessons"));
+  await run(okResult);
+  for (const event of [{ type: "result", is_error: true, api_error_status: 401, result: "You've hit your weekly limit" },
+    { type: "result", is_error: true, result: "schema error: You've hit your weekly limit" },
+    { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day", overageInUse: true } },
+    { type: "rate_limit_event", rate_limit_info: { status: "rejected" } }, { type: "result", is_error: true, api_error_status: 429 },
+    { type: "result", is_error: true, result: "unauthorized" },
+    { type: "rate_limit_event", rate_limit_info: { status: "allowed", isUsingOverage: true } }]) await assert.rejects(run(event));
+  assert.equal(calls, 0);
+  await run({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day" } });
+  await run({ type: "result", is_error: true, result: "You've hit your weekly limit" });
+  assert.equal(calls, 2);
+  const unavailable = agents.makeAgent(fakeQuery([{ type: "result", is_error: true, result: "You've hit your weekly limit" }]).run, ENV, async () => { throw new Error("backup unavailable"); });
+  await assert.rejects(unavailable(task("flat-lessons")), Pause);
+});
+await test("private fallback: reject unverified records and invalid structured replies", async () => {
+  const q = () => fakeQuery([{ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day" } }]).run;
+  const links = ["12345678","23456789"].map(id => "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=" + id + "&retmode=xml");
+  const run = (opened: string[], searches = 2, out: unknown = { lessons: [] }) =>
+    agents.makeAgent(q(), ENV, async () => ({ opened, searches, out, evidenceDigest: "a".repeat(64), tokens: { in: 0, out: 0 } }))(task("flat-topic-check"));
+  for (const opened of [[], [links[0], links[0]], [links[0], "https://nih.gov.fake.org/"]])
+    await assert.rejects(run(opened), Pause);
+  await assert.rejects(run(links, 0), Pause);
+  await assert.rejects(run(links, 2, {}), Pause);
+  assert.deepEqual((await run(links)).opened, links);
+});
 await test("agent: it gets the Claude login and nothing else, in an empty folder, with no tools or project settings", async () => {
   const q = fakeQuery([okResult]);
   const r = await agents.makeAgent(q.run, ENV)(task());
@@ -2457,11 +2491,12 @@ await test("workflow: each step gets only its own keys, with no agent text in an
   const B2 = ["B2_APPLICATION_KEY", "B2_KEY_ID"], seen: Record<string, number> = {};
   for (const s of parts) {
     const cmd = /cli\.ts ([a-z-]+(?: [a-z]+)?)/.exec(s.replace(/\n.*(?=\n)/g, m => m))?.[1];
-    const want = cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN"] : cmd === "run voice" ? [...B2, "GEMINI_TTS_API_KEY"] : cmd === "run local" ? []
+    const want = cmd === undefined ? [] : cmd === "plan" || cmd === "run claude" ? ["CLAUDE_CODE_OAUTH_TOKEN", "SUBSCRIPTION_DISPATCH_TOKEN"] : cmd === "run voice" ? [...B2, "GEMINI_TTS_API_KEY"] : cmd === "run local" ? []
       : cmd === "finish" ? [...B2, "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] : B2;
     assert.deepEqual(keys(s.split(/\n {2}[a-z]+:\n/)[0].split(/\n\n {2}#/)[0]), want, cmd ?? s.slice(0, 60));
     if (cmd) seen[cmd] = (seen[cmd] ?? 0) + 1;
-    if (cmd !== "finish") assert.ok(!s.includes("github.token"), String(cmd));
+    if (cmd === "run claude") assert.ok(s.includes("RELAY_SOURCE_TOKEN: $" + "{{ env.FLAT_MODE == 'real' && github.token || '' }}"));
+    else if (cmd !== "finish") assert.ok(!s.includes("github.token"), String(cmd));
     if (cmd) assert.ok(!/cli\.ts [^\n]*[$`;|&]/.test(s), cmd);
   }
   // the voice is Gemini's: no Modal anywhere. Its locked packages go in their own environment, and Whisper comes without keys.
@@ -2499,7 +2534,11 @@ await test("workflow: least permissions, time limits and cleanup, and a manual r
   assert.match(top, /FLAT_MODE: \$\{\{ \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'repository_dispatch' && github\.event\.action == 'flat-real'\)\) && github\.ref == 'refs\/heads\/main' && 'real' \|\| 'test' \}\}/);
   assert.match(top, /repository_dispatch:\n {4}types: \[flat-real\]\n/);
   assert.match(top, /cancel-in-progress: false/);
-  for (const j of [planJob, makeJob]) { assert.match(j, /permissions:\n {6}contents: read\n/); assert.ok(!/contents: write/.test(j) && j.includes("persist-credentials: false")); }
+  assert.match(planJob, /permissions:\n {6}contents: read\n/);
+  assert.ok(!/contents: write/.test(planJob));
+  assert.match(makeJob, /permissions:\n {6}contents: write/);
+  assert.ok(makeJob.includes("if: github.ref == 'refs/heads/main' && needs.plan.outputs.pieces"));
+  for (const j of [planJob, makeJob]) assert.ok(j.includes("persist-credentials: false"));
   assert.match(finishJob, /permissions:\n {6}contents: write\n/);
   assert.match(finishJob, /if: always\(\) && \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'repository_dispatch' && github\.event\.action == 'flat-real'\)\) && github\.ref == 'refs\/heads\/main'/);
   assert.match(makeJob, /max-parallel: 2/); assert.match(makeJob, /timeout-minutes: 355/); assert.match(makeJob, /330 \* 60/);

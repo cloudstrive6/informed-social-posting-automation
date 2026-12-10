@@ -144,7 +144,7 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
           claims_and_sources: claims(p), earlier_findings: earlier, posts: bodies(p, d),
         },
       });
-      return { r: reply.out, frames: look.frames, pictures: images.length };
+      return { r: reply.out, frames: look.frames, pictures: images.length, ...(reply.evidenceDigest ? { evidenceDigest: reply.evidenceDigest, opened: reply.opened } : {}) };
     }));
     if (!part) continue;
     problems.push(...medicalProblems(part.r, earlier, p.json<Draft>("draft.json").scenes)); issues.push(...part.r.issues);

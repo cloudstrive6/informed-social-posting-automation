@@ -2,7 +2,7 @@
  * Commands for .github/workflows/flat.yml. Each one runs in its own workflow step, with only the keys it needs:
  *
  *   plan-pull, plan-push, pull, save   the private store
- *   plan, run claude                   the Claude login, and nothing else
+ *   plan, run claude                   isolated subscription editor credentials
  *   run voice                          Modal, and the private store for the voice's cost guard (no agent runs here)
  *   run local                          no keys
  *   finish                             the private store, GitHub and Telegram (real runs only)
@@ -22,7 +22,8 @@ import { addDays, localDate } from "../lib/time.js";
 import type { Radar } from "../lib/schemas.js";
 import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
-import { countedAgent, makeAgent } from "./agent.js";
+import { subscriptionAgent } from "./subscription.js";
+import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
@@ -71,7 +72,7 @@ function openPiece(): Piece {
 }
 
 function deps(p?: Piece): Deps {
-  const agent = makeAgent();
+  const agent = subscriptionAgent(env);
   return {
     // FLAT_DEADLINE is the job's stop time in seconds. If it's missing, no step can start.
     now: () => Date.now(), deadline: Number(env.FLAT_DEADLINE ?? 0) * 1000, limits: LIMITS, exec, posting, supported: () => supported(),
@@ -114,7 +115,14 @@ const commands: Record<string, () => Promise<void>> = {
       const radar = readJson<Radar>(join(DATA, "radar", "latest.json"), { summary: "", candidates: [] }).candidates.filter(c => c.safety === "ok");
       const covered = coveredTopics(readJson<CoveredTopic[]>(coveredPath, []), items, f.states, now);
       for (const x of work.fresh) {
-        const { topic, reasons, waiting } = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) });
+        const result = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) })
+          .catch((e: unknown) => {
+            if (!(e instanceof Pause) || e.why !== "claude" || !f.pieces.length) throw e;
+            log.warn("Topic planning paused. Continuing previously saved pieces without marking unused slots as failed.");
+            return undefined;
+          });
+        if (!result) break;
+        const { topic, reasons, waiting } = result;
         f.waiting = [...(f.waiting ?? []), ...waiting.map(name => ({ name, date: x.date, piece: x.piece }))];
         if (!topic) { f.failed.push({ date: x.date, piece: x.piece, reason: reasons.join("; ").slice(0, 500) }); continue; }
         covered.push(`${topic.topic} ${topic.working_title}`);

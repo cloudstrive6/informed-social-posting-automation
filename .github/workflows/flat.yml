@@ -14,7 +14,7 @@ name: Flat space videos
 # a stop for no good takes, the cost cap or Gemini (exits 3, 4 and 5), the piece's voice never starts again by itself.
 # The repo's watchdog only re-runs daily.yml, never this workflow.
 #
-# Each step gets only its own keys. Claude steps get only the Claude login. Agents have no shell or files. Nothing here
+# Each step gets only its own keys. Editing steps get isolated subscriptions. Agents have no shell or files. Nothing here
 # puts a title, topic or any other agent text in a command.
 
 on:
@@ -67,6 +67,13 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with: { python-version: "3.12" } # the locked packages are for 3.12
       - run: npm ci
+      - name: Set up isolated relay encryption (no keys)
+        if: env.FLAT_MODE == 'real'
+        continue-on-error: true
+        run: |
+          python -m venv "$RUNNER_TEMP/relay-env"
+          "$RUNNER_TEMP/relay-env/bin/python" -m pip install -q --no-deps --require-hashes --only-binary=:all: -r scripts/relay-linux.lock
+          echo "FLAT_RELAY_PYTHON=$RUNNER_TEMP/relay-env/bin/python" >> "$GITHUB_ENV"
       # The voice's free word check refuses a topic that needs a name the voice isn't approved for. Same locked environment
       # as the make job, installed only from hashed packages, with no keys.
       - name: The locked Python environment (no keys)
@@ -82,10 +89,11 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Choose topics (Claude login only)
+      - name: Choose topics (Claude first, private handoff at quota)
         run: npx tsx src/flat/cli.ts plan
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           TEST_KIND: ${{ inputs.kind }}
       - name: Save new pieces (private store keys)
         id: push
@@ -99,11 +107,11 @@ jobs:
 
   make:
     needs: plan
-    if: needs.plan.outputs.pieces != '' && needs.plan.outputs.pieces != '[]'
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.pieces != '' && needs.plan.outputs.pieces != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     permissions:
-      contents: read
+      contents: write # main only, encrypted large frame attachments, checkout never persists the token
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -126,6 +134,13 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with: { python-version: "3.12" } # the locked packages are for 3.12
       - run: npm ci
+      - name: Set up isolated relay encryption (no keys)
+        if: env.FLAT_MODE == 'real'
+        continue-on-error: true
+        run: |
+          python -m venv "$RUNNER_TEMP/relay-env"
+          "$RUNNER_TEMP/relay-env/bin/python" -m pip install -q --no-deps --require-hashes --only-binary=:all: -r scripts/relay-linux.lock
+          echo "FLAT_RELAY_PYTHON=$RUNNER_TEMP/relay-env/bin/python" >> "$GITHUB_ENV"
       - name: Media tools
         run: |
           timeout 900 sudo apt-get update -qq
@@ -150,10 +165,12 @@ jobs:
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
 
       # First pass. Each command continues where the piece stopped, and does nothing if its next step needs another key.
-      - name: Script and fact check (Claude login only)
+      - name: Script and fact check (Claude first, private handoff at quota)
         run: npx tsx src/flat/cli.ts run claude
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
       - name: Save (private store keys)
         run: npx tsx src/flat/cli.ts save
         env:
@@ -170,10 +187,12 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Shots and post text (Claude login only)
+      - name: Shots and post text (Claude first, private handoff at quota)
         run: npx tsx src/flat/cli.ts run claude
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
       - name: Render, mix, finish, cover and technical check (no keys)
         run: npx tsx src/flat/cli.ts run local
       - name: Save (private store keys)
@@ -181,11 +200,13 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Final checks and scores (Claude login only)
+      - name: Final checks and scores (Claude first, private handoff at quota)
         # if a check fails, this also starts the one fix
         run: npx tsx src/flat/cli.ts run claude
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
 
       # The one fix and recheck. These do nothing if the checks passed the first time, or the piece stopped.
       - name: Save (private store keys)
@@ -199,16 +220,20 @@ jobs:
           GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      - name: Fix round, shots and post text (Claude login only)
+      - name: Fix round, shots and post text (Claude first, private handoff at quota)
         run: npx tsx src/flat/cli.ts run claude
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
       - name: Fix round, render to technical check (no keys)
         run: npx tsx src/flat/cli.ts run local
-      - name: Fix round, final checks and scores (Claude login only)
+      - name: Fix round, final checks and scores (Claude first, private handoff at quota)
         run: npx tsx src/flat/cli.ts run claude
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
 
       - name: Last save (private store keys)
         if: always()

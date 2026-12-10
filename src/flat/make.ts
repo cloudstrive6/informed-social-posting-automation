@@ -81,7 +81,7 @@ export function addFindings(p: Piece, from: string, found: Omit<Finding, "id" | 
 
 // ---------- script ----------
 
-export interface FactFile { out: FactResult; opened: string[]; searches: number }
+export interface FactFile { evidenceDigests?: string[]; out: FactResult; opened: string[]; searches: number }
 
 async function script(p: Piece, d: Deps) {
   const { kind, topic, fix } = p.state, { names, catalogue } = d.supported(), L = d.limits;
@@ -144,7 +144,7 @@ async function script(p: Piece, d: Deps) {
     };
     if (!p.has(file)) {
       const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input });
-      p.write(file, { out: r.out, opened: r.opened, searches: r.searches } satisfies FactFile);
+      p.write(file, { out: r.out, opened: r.opened, searches: r.searches, ...(r.evidenceDigest ? { evidenceDigests: [r.evidenceDigest] } : {}) } satisfies FactFile);
     }
     let fact = p.json<FactFile>(file), checked = file;
     let problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
@@ -155,7 +155,7 @@ async function script(p: Piece, d: Deps) {
       if (!p.has(checked)) {
         const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
         // pages opened in the first check still count: code saw them open, in the same check of the same script
-        p.write(checked, { out: r.out, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches } satisfies FactFile);
+        p.write(checked, { out: r.out, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
       }
       fact = p.json<FactFile>(checked);
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
@@ -768,4 +768,3 @@ export function freezeLessons(p: Piece, root: string) {
   if (p.has("lessons-in.json")) return;
   if (existsSync(all)) { loadJson(all); copyFileSync(all, p.path("lessons-in.json")); } else p.write("lessons-in.json", []);
 }
-
