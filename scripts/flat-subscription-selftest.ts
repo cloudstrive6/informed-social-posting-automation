@@ -42,8 +42,18 @@ if (process.argv.includes("--live")) {
   }
   assert.deepEqual(offline!.out, { lessons: [] });
   console.log("Private offline role returned the expected empty result.");
-  const r = await live<{ verdict: string; sentence_ok: boolean }>(negative);
-  if (r.out.verdict !== "reject" || r.out.sentence_ok || r.searches < 2 || r.opened.length < 2 || !r.evidenceDigest)
+  // Reject control can race the verifier login lock; retry Pause like the offline warmup.
+  let r: Awaited<ReturnType<typeof live<{ verdict: string; sentence_ok: boolean }>>> | undefined;
+  for (let i = 0; i < 3; i++) {
+    try {
+      r = await live<{ verdict: string; sentence_ok: boolean }>(negative);
+      break;
+    } catch (e) {
+      if (i === 2 || !(e instanceof Pause)) throw e;
+      console.log(`Private reject control paused once (${i + 1}/2); retrying.`);
+    }
+  }
+  if (r!.out.verdict !== "reject" || r!.out.sentence_ok || r!.searches < 2 || r!.opened.length < 2 || !r!.evidenceDigest)
     throw new Error("Negative control did not pass");
   console.log("INFORMED_PRIVATE_OK: false topic rejected with verified PubMed evidence.");
   const {pickTopic}=await import("../src/flat/plan.js");
