@@ -48,7 +48,6 @@ export class Pause extends Error { constructor(readonly why: "claude" | "time") 
  */
 export type Status = "making" | "paused" | "skipped" | "made" | "ready" | "queued";
 export interface State {
-  ownerNarration?: { id: string; date: string; run: string };
   // Set by countedAgent only after an accepted private quota handoff for this piece.
   quotaNarration?: { pieceId: string; stage: string; role: string };
   v: 1; date: string; piece: string; id: string; kind: VideoKind; mode: Mode; topic: Topic;
