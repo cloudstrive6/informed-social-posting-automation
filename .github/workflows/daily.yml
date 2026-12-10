@@ -63,17 +63,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/legacy-relay
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
       - name: Refresh radar if stale (> 6h)
         run: |
           if [ ! -f data/radar/latest.json ] || [ $(( $(date +%s) - $(date -d "$(jq -r .at data/radar/latest.json)" +%s) )) -gt 21600 ]; then npm run radar; fi
         env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
           REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
-      - uses: ./.github/actions/legacy-relay
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
       - id: plan
         env:
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}

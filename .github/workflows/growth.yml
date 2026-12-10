@@ -28,6 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/legacy-relay
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
       - run: npx tsx src/cli.ts growth
+        env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
       - if: always()
         run: bash scripts/commit-data.sh "bot - growth review" || true
