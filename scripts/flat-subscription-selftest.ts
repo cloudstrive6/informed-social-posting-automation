@@ -33,6 +33,20 @@ if (process.argv.includes("--live")) {
   if (r.out.verdict !== "reject" || r.out.sentence_ok || r.searches < 2 || r.opened.length < 2 || !r.evidenceDigest)
     throw new Error("Negative control did not pass");
   console.log("INFORMED_PRIVATE_OK: false topic rejected with verified PubMed evidence.");
+  const {pickTopic,coveredTopics}=await import("../src/flat/plan.js");
+  const {supported}=await import("../src/flat/tools.js");
+  const {LIMITS}=await import("../src/flat/settings.js");
+  const {readJson}=await import("../src/lib/fsx.js");
+  const {coveredPath}=await import("../src/plan/planDay.js");
+  // No B2, paid voice, queue writes, release or publishing credentials.
+  const result=await pickTopic({kind:"short",agent:live,supported:supported(),limits:LIMITS,
+    radar:[],covered:coveredTopics(readJson(coveredPath,[]),[],[],Date.now())});
+  if(!result.topic){
+    const flags=["sentence_ok","name_ok","new_for_channel","can_be_shown","safe","No eligible proposal","sentence doesn't follow","part","pillar","repeated"];
+    console.error("No approved topic. Checks:",flags.filter(f=>result.reasons.some(x=>x.includes(f))));
+    throw Error("No independently approved topic");
+  }
+  console.log("INFORMED_TOPIC_OK: candidate passed producer validation and the separate verified medical check.");
 } else {
   const env = { ...base, FLAT_RELAY_PYTHON: "fixture", SUBSCRIPTION_DISPATCH_TOKEN: "simulation", RELAY_SOURCE_TOKEN: "fixture" };
   let calls = 0;
