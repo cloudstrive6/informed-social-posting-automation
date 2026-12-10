@@ -64,7 +64,7 @@ export const LIMITS = {
   /** a correction starts this soon after the line it corrects, in seconds */
   correctionGap: 3,
   /** Script rewrite rounds after the first draft (2026-12-10: 4, was 2). Soft HOLDs and open findings need the extra room. */
-  scriptFixes: 4, shotFixes: 2, postFixes: 2,
+  scriptFixes: 4, shotFixes: 3, postFixes: 2,
   /** times the writer may rewrite words the voice can't read */
   voiceFixes: 2,
   /** Claude calls for one piece, including the one fix round. Over this, the piece is skipped. */
