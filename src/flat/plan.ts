@@ -29,17 +29,18 @@ export const planDates = (now: number, days: number = LIMITS.planDays) =>
 const unfinished = (s: State) => s.status === "making" || s.status === "paused";
 
 /**
- * A failed slot's replacements: S11 replaces S1, then S21 replaces S11 (L11 and L21 for L1). Real run 4 (2026-12-09) planned
+ * A failed slot's replacements: S11 replaces S1, then S21, S31, ... (L11 and L21 for L1). Real run 4 (2026-12-09) planned
  * nothing, because every slot from 2026-12-08 to 2026-12-10 had a piece that failed in runs 1 to 3, though some posting
- * times were hours away. Before run 8 (2026-12-09) every slot in the window had used its one replacement, so a slot now
- * gets up to REPLACEMENTS of them: 3 attempts in all.
+ * times were hours away. Before run 8 (2026-12-09) every slot in the window had used its one replacement, so a slot then
+ * got up to 2 replacements (3 attempts). On 2026-12-10 topic rejects and a skipped S21 burned those again across the
+ * short window, so REPLACEMENTS is 5 (6 attempts) and planDays is wider until the buffer rebuilds.
  */
 export const REPLACES = 10;
-export const REPLACEMENTS = 2;
+export const REPLACEMENTS = 5;
 /** the most new pieces of one kind one run may start, replacements included (3 Shorts; a long video's own count is 1) */
 export const NEW_PER_RUN = 3;
 export const replacementId = (piece: string) => `${piece[0]}${Number(piece.slice(1)) + REPLACES}`;
-/** the attempts at one slot, in order: S1, S11, S21 */
+/** the attempts at one slot, in order: S1, S11, S21, S31, ... */
 export const attemptsAt = (piece: string) => Array.from({ length: REPLACEMENTS + 1 }, (_, k) => `${piece[0]}${Number(piece.slice(1)) + k * REPLACES}`);
 const letter = { short: "S", long: "L" } as const;
 

@@ -132,6 +132,9 @@ const commands: Record<string, () => Promise<void>> = {
     }
     saveJson(planFile(), f);
     log.info(`${work.resume.length} to continue, ${f.made.length} new, ${f.failed.length} without a topic`);
+    if (!work.resume.length && !work.fresh.length && !f.failed.length) {
+      log.info(`no slots open in the next ${LIMITS.planDays} days (used pieces, none records, ready posts, or weekly long limit)`);
+    }
   },
 
   "plan-push": async () => {
