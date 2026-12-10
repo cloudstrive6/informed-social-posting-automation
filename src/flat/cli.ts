@@ -127,7 +127,7 @@ const commands: Record<string, () => Promise<void>> = {
       const radar = readJson<Radar>(join(DATA, "radar", "latest.json"), { summary: "", candidates: [] }).candidates.filter(c => c.safety === "ok");
       const covered = coveredTopics(readJson<CoveredTopic[]>(coveredPath, []), items, f.states, now);
       for (const x of work.fresh) {
-        const result = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) })
+        const result = await pickTopic({ ownerPreview: one, kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) })
           .catch((e: unknown) => {
             if (!(e instanceof Pause) || e.why !== "claude" || !f.pieces.length) throw e;
             log.warn("Topic planning paused. Continuing previously saved pieces without marking unused slots as failed.");

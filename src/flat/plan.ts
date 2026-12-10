@@ -114,6 +114,7 @@ export function coveredTopics(list: CoveredTopic[], items: ContentItem[], states
 }
 
 export interface TopicInput {
+  ownerPreview?: boolean;
   kind: VideoKind; agent: Agent; supported: Supported; radar: unknown[]; covered: string[]; limits: Limits;
   /** Names in these texts that the voice hasn't been approved to say (tools.unapprovedNames). */
   names?: (texts: string[]) => Promise<string[]>;
@@ -141,7 +142,7 @@ async function topicRound(o: TopicInput, problemsToFix: string[], waiting: strin
   const pillars = (config.youtube?.playlists ?? []).map(x => x.pillar);
   const { out } = await o.agent<{ topics: Topic[] }>({
     name: "flat-topic", schema: topicsSchema, tries: 2,
-    input: { kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
+    input: { ...(o.ownerPreview ? {owner_evidence_preview:true} : {}), kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
   });
   const tidy = (t: Topic): Topic => ({ ...t, topic: noHashtags(t.topic), working_title: noHashtags(t.working_title), sentence: noHashtags(t.sentence), target_keyword: noHashtags(t.target_keyword) });
   for (const t of straightAll(out.topics).map(tidy).slice(0, o.limits.topics)) {
