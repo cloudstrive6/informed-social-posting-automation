@@ -102,7 +102,10 @@ async function script(p: Piece, d: Deps) {
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
   // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
   const wordsFor = (x: Draft) => { p.write("script-try.json", scriptFile(p.state.id, kind, x)); return commands.words(d.exec, p, "script-try.json", x.scenes.map(s => s.id)); };
-  for (let round = 0; round <= rounds; round++) {
+  // one extra round when the last pass is only unsupported/revisable claims (S31/S33 on 2026-12-10)
+  let salvage = false;
+  for (let round = 0; ; round++) {
+    if (round > rounds + (salvage ? 1 : 0)) break;
     // later rounds add findings, so each round answers only the ones it was given
     const known = `${dir}/known-${round}.json`;
     if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p)));
@@ -185,7 +188,13 @@ async function script(p: Piece, d: Deps) {
     // HOLD still kills an unsafe or unsalvageable idea. A soft HOLD (only unsupported/unchecked lines, no conflict and
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
-    if (round === rounds) throw new Skip(`the fact check didn't pass: ${problems.slice(0, 6).join("; ")}`);
+    if (round >= rounds) {
+      const revisable = fact.out.verdict === "REVISE" || softFactHold(fact.out);
+      const onlyClaims = fact.out.claims.every(c => !["conflict"].includes(c.result))
+        && !fact.out.findings.some(f => f.severity === "must" && /\bunsafe\b|\bharm(?:ful)?\b|\bdos(?:e|ing)\b/i.test(`${f.problem} ${f.fix}`));
+      if (!salvage && revisable && onlyClaims) { salvage = true; continue; }
+      throw new Skip(`the fact check didn't pass: ${problems.slice(0, 6).join("; ")}`);
+    }
   }
 }
 

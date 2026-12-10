@@ -85,3 +85,4 @@ If `voice_changes` lists anything, change only the words of those scenes, and fo
 
 ## Findings
 Give every finding in `findings` exactly one entry in `settled`, by its id, even if you have deleted or rewritten its line. Say exactly what changed, or why it no longer applies. Never bring an old problem back with new words. Fix everything in `problems_to_fix`.
+If a finding or problem says a line is unsupported, unchecked, or too strong for its evidence: delete that sentence, or rewrite it to a shorter, weaker, clearly true line (use "may", "can", "some", and the exact group studied). Prefer fewer claims over a clever unsupported one. Leave `hook_text` empty unless scene 1 is a fully supportable true statement on its own.
