@@ -1,8 +1,8 @@
 /**
  * Runs one flat space agent. It's separate from src/lib/agent.ts because flat space has stricter rules:
  *
- * - Claude subscription only. It never uses the backup API key or paid extra usage. A usage limit stops the piece
- *   cleanly (Pause), and it continues in a later run.
+ * - Claude subscription first. Only a confirmed subscription limit can call an injected private verifier.
+ *   Only the private worker has a ChatGPT login. Without a verified reply the piece pauses cleanly.
  * - It won't start if this process can see any other key. The agent's own process gets a short list of variables.
  * - Agents have no shell and no files. Images are sent with the task. Only checkers that open sources get the web, and
  *   they can only open sites on the allowed list. An agent with private material never gets the web.
@@ -30,7 +30,7 @@ export const ALL_AGENTS: FlatAgent[] = [...WEB, ...PRIVATE];
 
 export interface Picture { file: string; label: string }
 export interface Task { name: FlatAgent; input: object; schema: Schema; images?: Picture[]; tries?: 1 | 2 }
-export interface Reply<T> { out: T; opened: string[]; searches: number; tokens: { in: number; out: number } }
+export interface Reply<T> { evidenceDigest?: string; out: T; opened: string[]; searches: number; tokens: { in: number; out: number } }
 export type Agent = <T>(task: Task) => Promise<Reply<T>>;
 
 // ---------- sources ----------
@@ -84,7 +84,13 @@ function brief(): string {
 const LIMIT = /hit your .*limit|usage limit|rate.?limit|out of (extra )?usage|\b429\b/i;
 
 /** `run` and `env` are replaced in the tests. */
-export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = process.env): Agent {
+export type PrivateVerifier = (request: { name: FlatAgent; system: string; input: object; schema: Schema;
+  images: { label: string; jpeg: string }[] }) => Promise<Reply<unknown>>;
+
+/** Only a trusted private host may inject this capability. No login, command or URL comes from a task. */
+class ConfirmedQuota extends Pause { constructor() { super("claude"); } }
+
+export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = process.env, verifier?: PrivateVerifier): Agent {
   return async <T>(task: Task): Promise<Reply<T>> => {
     const web = (WEB as readonly string[]).includes(task.name);
     if (!web && !(PRIVATE as readonly string[]).includes(task.name)) throw new Error("unknown flat space agent");
@@ -143,7 +149,11 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
         }) as AsyncIterable<any>) {
           if (m.type === "rate_limit_event") {
             const r = m.rate_limit_info ?? {};
-            if (r.status === "rejected" || r.isUsingOverage || r.overageInUse) throw new Pause("claude"); // never paid extra usage
+            if (r.isUsingOverage || r.overageInUse) throw new Pause("claude");
+            if (r.status === "rejected") {
+              if (["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"].includes(r.rateLimitType)) throw new ConfirmedQuota();
+              throw new Pause("claude");
+            }
           }
           if (m.type === "result") {
             const u = m.usage ?? {};
@@ -151,6 +161,7 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
             tokens.out += u.output_tokens ?? 0;
             const said = [m.result, ...(m.errors ?? [])].filter(x => typeof x === "string").join(" ");
             if (m.subtype === "success" && !m.is_error && m.structured_output) out = m.structured_output as T;
+            else if (m.is_error && (!m.api_error_status || m.api_error_status === 429) && /^(?:you['’]ve hit your (?:weekly |session |subscription )(?:usage )?limit|subscription usage limit (?:hit|reached))(?:$|[ .·])/i.test(said.trim())) throw new ConfirmedQuota();
             else if (LIMIT.test(said) || m.api_error_status === 429) throw new Pause("claude");
             else failure = String(m.subtype);
           }
@@ -159,6 +170,22 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
         if (!problems.length) return { out: out as T, opened: [...opened], searches, tokens };
         failure = problems.slice(0, 3).join("; ");
       } catch (e) {
+        if (e instanceof ConfirmedQuota && verifier) {
+          clearTimeout(timer);
+          try {
+            const reply = await verifier({ name: task.name, system: systemPrompt, input: task.input, schema: task.schema,
+              images: images.map(i => ({ label: i.label, jpeg: readFileSync(i.file).toString("base64") })) });
+            if (schemaProblems(reply.out, task.schema).length) throw new Error("invalid backup output");
+            const urls = reply.opened.map(sourceUrl);
+            if (web && (!/^[a-f0-9]{64}$/.test(reply.evidenceDigest ?? "") || !Number.isSafeInteger(reply.searches) || reply.searches < 2 || new Set(urls).size < 2 ||
+              urls.some(u => !/^https:\/\/eutils[.]ncbi[.]nlm[.]nih[.]gov\/entrez\/eutils\/efetch[.]fcgi[?]db=pubmed&id=[1-9][0-9]{5,8}&retmode=xml$/.test(u)))) throw new Error("missing verified PubMed records");
+            if (!web && (urls.length || reply.searches !== 0)) throw new Error("private task used research");
+            return { ...reply, out: reply.out as T, opened: urls };
+          } catch {
+            log.warn("Private verifier unavailable or evidence rejected. Holding for retry.");
+            throw new Pause("claude");
+          }
+        }
         if (e instanceof Pause || LIMIT.test((e as Error).message)) throw new Pause("claude");
         failure = "the call failed";
         if (attempt >= (task.tries ?? 1)) throw new Error(`${task.name}: ${failure}`);

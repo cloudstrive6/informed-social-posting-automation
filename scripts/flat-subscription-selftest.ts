@@ -1,0 +1,59 @@
+/** No-post verification. Only --live contacts the existing private service. */
+import assert from "node:assert/strict";
+import { subscriptionAgent } from "../src/flat/subscription.js";
+import { topicCheckSchema } from "../src/flat/schema.js";
+import { Pause } from "../src/flat/state.js";
+import type { Task } from "../src/flat/agent.js";
+
+const task: Task = { name: "flat-lessons", input: { review: "No findings. Return an empty lessons list." },
+  schema: { type: "object", properties: { lessons: { type: "array", items: { type: "string" }, maxItems: 0 } },
+    required: ["lessons"], additionalProperties: false } };
+const negative: Task = { name: "flat-topic-check", schema: topicCheckSchema,
+  input: { kind: "short", topic: { working_title: "A1C negative control", topic: "A1C",
+    sentence: "Every study of A1C was carried out on the Moon." }, already_covered: ["A1C negative control"],
+    what_the_kit_can_show: [], title: "A1C negative control", sentence: "Every study of A1C was carried out on the Moon." } };
+const quota = { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day" } };
+const success = { type: "result", subtype: "success", structured_output: { lessons: [] } };
+const synthetic = (m: object) => (async function* (args: any) {
+  assert.equal(args.options.env.SUBSCRIPTION_DISPATCH_TOKEN, undefined);
+  assert.equal(args.options.env.RELAY_SOURCE_TOKEN, undefined);
+  yield m;
+}) as any;
+const base = { CLAUDE_CODE_OAUTH_TOKEN: "simulation", FLAT_MODE: "real", GITHUB_ACTIONS: "true",
+  GITHUB_REPOSITORY: "cloudstrive6/informed-social-posting-automation", GITHUB_REF: "refs/heads/main",
+  PATH: process.env.PATH };
+if (process.argv.includes("--live")) {
+  const live = subscriptionAgent({ ...base, GITHUB_REF: process.env.GITHUB_REF, GITHUB_ACTIONS: process.env.GITHUB_ACTIONS,
+    GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY, FLAT_RELAY_PYTHON: process.env.FLAT_RELAY_PYTHON,
+    SUBSCRIPTION_DISPATCH_TOKEN: process.env.SUBSCRIPTION_DISPATCH_TOKEN }, synthetic(quota));
+  const offline = await live(task);
+  assert.deepEqual(offline.out, { lessons: [] });
+  console.log("Private offline role returned the expected empty result.");
+  const r = await live<{ verdict: string; sentence_ok: boolean }>(negative);
+  if (r.out.verdict !== "reject" || r.out.sentence_ok || r.searches < 2 || r.opened.length < 2 || !r.evidenceDigest)
+    throw new Error("Negative control did not pass");
+  console.log("INFORMED_PRIVATE_OK: false topic rejected with verified PubMed evidence.");
+} else {
+  const env = { ...base, FLAT_RELAY_PYTHON: "fixture", SUBSCRIPTION_DISPATCH_TOKEN: "simulation", RELAY_SOURCE_TOKEN: "fixture" };
+  let calls = 0;
+  const child = (_program: string, _args: string[], options: any) => {
+    assert.equal(options.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+    assert.equal(options.env.SUBSCRIPTION_DISPATCH_TOKEN, "simulation");
+    assert.equal(JSON.parse(options.input).name, "flat-lessons");
+    calls++;
+    return { status: 0, stdout: JSON.stringify({ answer: '{"lessons":[]}', searches: 0, opened: [] }) };
+  };
+  const run = (event: object, settings = env) => subscriptionAgent(settings, synthetic(event), child as any)(task);
+  assert.deepEqual((await run(success)).out, success.structured_output);
+  for (const result of ["HTTP 429", "login rejected", "timeout", "rate limit exceeded", "malformed reply"])
+    await assert.rejects(run({ type: "result", is_error: true, result }));
+  await assert.rejects(run(quota, { ...env, FLAT_MODE: "test" }), Pause);
+  await assert.rejects(run(quota, { ...env, GITHUB_REF: "refs/heads/other" }), Pause);
+  await assert.rejects(run(quota, { ...env, SUBSCRIPTION_DISPATCH_TOKEN: "" }), Pause);
+  assert.equal(calls, 0);
+  assert.deepEqual((await run(quota)).out, success.structured_output);
+  assert.equal(calls, 1);
+  await assert.rejects(subscriptionAgent(env, synthetic(quota), (() => ({ status: 1 })) as any)(task), Pause);
+  await assert.rejects(subscriptionAgent(env, synthetic(quota), (() => ({ status: 0, stdout: "{}" })) as any)(task), Pause);
+  console.log("Offline isolation and quota controls passed.");
+}
