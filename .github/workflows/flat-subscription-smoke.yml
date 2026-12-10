@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   smoke:
-    if: github.ref == 'refs/heads/main' && github.repository == 'cloudstrive6/informed-social-posting-automation'
+    if: github.repository == 'cloudstrive6/informed-social-posting-automation' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/informed-topic-recovery')
     runs-on: ubuntu-latest
     timeout-minutes: 56
     steps:
@@ -17,6 +17,8 @@ jobs:
             config
             src
             scripts
+            python
+            data/published
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with: { node-version: 22, package-manager-cache: false }
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
