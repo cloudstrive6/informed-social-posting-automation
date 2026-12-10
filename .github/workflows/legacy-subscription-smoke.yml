@@ -1,0 +1,29 @@
+name: Legacy private review verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'cloudstrive6/informed-social-posting-automation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/legacy-relay
+            src
+            agents
+            config
+            scripts
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/legacy-relay
+      - run: npm ci --ignore-scripts
+      - run: node --import tsx scripts/legacy-subscription-selftest.ts
+      - name: Reject an unsupported topic without publishing
+        env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ secrets.SUBSCRIPTION_DISPATCH_TOKEN }}
+        run: node --import tsx scripts/legacy-subscription-selftest.ts --live

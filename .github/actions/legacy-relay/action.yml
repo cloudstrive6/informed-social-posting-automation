@@ -1,0 +1,12 @@
+name: Set up encrypted legacy review transport
+description: Isolated, pinned client. No secrets during installation.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+      with: { python-version: "3.12" }
+    - shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/legacy-relay"
+        "$RUNNER_TEMP/legacy-relay/bin/python" -m pip install -q --no-deps --require-hashes --only-binary=:all: -r scripts/relay-linux.lock
+        echo "LEGACY_RELAY_PYTHON=$RUNNER_TEMP/legacy-relay/bin/python" >> "$GITHUB_ENV"
