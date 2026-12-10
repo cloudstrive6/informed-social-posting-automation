@@ -310,6 +310,19 @@ export const PACE_PAUSE = 0.4;
  * check before the kit's own (shotProblems and editProblems). Deterministic, and no Claude call (2026-12-09: real run 8's
  * S23 was skipped at shots after 3 tries; its second try's only problem was a shot that brings new limits cut to 1.60 s).
  */
+/** Force each scene's first shot onto word 0. The planner often leaves `at` mid-scene; S32 on 2026-12-10 burned both shot fixes on this. */
+export function repairSceneStarts(s: Shots): { shots: Shots; moved: string[] } {
+  const moved: string[] = [];
+  const shots = s.shots.map((x, i, all) => {
+    if ((i === 0 || all[i - 1].scene !== x.scene) && x.at !== 0) {
+      moved.push(x.id);
+      return { ...x, at: 0 };
+    }
+    return x;
+  });
+  return { shots: moved.length ? { ...s, shots } : s, moved };
+}
+
 export function repairPace(s: Shots, t: Timing, problems: (x: Shots) => string[]): { shots: Shots; moved: string[] } {
   let cur = s;
   const moved: string[] = [];
@@ -561,8 +574,12 @@ async function shots(p: Piece, d: Deps) {
   // have a list of re-hooks, and the kit takes only one, so they leave it out.
   const rehook = kind === "short" && draft.rehook_scene ? { rehook: draft.rehook_scene } : {};
   const read = (raw: RawShots): Shots => ({ ...object(raw.choices_json), format, peak: raw.peak, ...rehook, shots: raw.shots.map(({ props_json, ...x }) => ({ ...x, props: object(props_json) })) });
-  // a pace or sentence-start problem code can fix by moving one shot start one word is fixed before any refusal (repairPace)
-  const fixed = (raw: RawShots) => repairPace(read(raw), timing, s => [...shotProblems(s, draft, timing, catalogue, format), ...editProblems(s, draft, timing, catalogue.raw, kind, d.limits).problems]);
+  // scene-first-shot at=0, then a pace or sentence-start move of one word, before any refusal (S32, 2026-12-10)
+  const fixed = (raw: RawShots) => {
+    const started = repairSceneStarts(read(raw));
+    const paced = repairPace(started.shots, timing, s => [...shotProblems(s, draft, timing, catalogue, format), ...editProblems(s, draft, timing, catalogue.raw, kind, d.limits).problems]);
+    return { shots: paced.shots, moved: [...started.moved.map(id => `${id}:scene-start`), ...paced.moved] };
+  };
   const dir = `shots/${keyOf([p.sha("script.json"), p.sha("timing.json"), hash, fix.shots ?? null])}`;
   let skipped: string[] = [];
   const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => ({

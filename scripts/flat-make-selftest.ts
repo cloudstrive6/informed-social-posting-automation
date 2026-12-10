@@ -310,7 +310,7 @@ await test("planets, moons and space words don't block a script, post, topic or 
 });
 await allows("a planet word through the whole pipeline", w => { w.answer["flat-writer"] = o => { o.scenes[3].text = "Like a moon, your blood carries it along."; }; });
 await test("script: the real limits fit the plan", () => {
-  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 4, 2, 4, 3, 5]);
+  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 4, 3, 4, 3, 5]);
   assert.deepEqual([LIMITS.short.words, LIMITS.short.allWords, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
     [[70, 95], 120, [6, 14], 21, 7.0, 2.0, [0.35, 0.65], [1750, 2200], 3.0, 170, 6, 3]);
   // a long script that meets the word limit also lasts long enough for the timing step, at the approved takes' pace
@@ -646,6 +646,14 @@ await test("shots: any catalogue name works as a setting, and the kit decides wh
   const s = shots0(), k = s.shots.indexOf(shotAt(s, "s3")); s.shots.splice(k, 1);
   // the kit refuses a scene whose first shot doesn't start at its first word, and since 2026-12-09 so does shotProblems
   assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), [`shot ${s.shots[k].id}: the first shot in a scene must start at its first word`]);
+  const late = shots0();
+  const firstOfLater = late.shots.findIndex((x, i) => i > 0 && late.shots[i - 1].scene !== x.scene);
+  assert.ok(firstOfLater > 0, "fixture has a later scene start");
+  late.shots[firstOfLater] = { ...late.shots[firstOfLater], at: 3 };
+  const fixedStart = make.repairSceneStarts(late);
+  assert.deepEqual(fixedStart.moved, [late.shots[firstOfLater].id]);
+  assert.equal(fixedStart.shots.shots[firstOfLater].at, 0);
+  assert.deepEqual(make.shotProblems(fixedStart.shots, draft(), timingFor(draft()), cat, "9:16").filter(x => /first shot/.test(x)), []);
   // since 2026-12-07 every sentence starts its own shot, so the edit check refuses it
   assert.match(make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS).problems.join("\n"), /s3: the sentence starting at word 0 needs its own new shot/);
   // only the names agreed with the kit (features, cameras, worlds and the camera, world and foreshadow fields) are used
