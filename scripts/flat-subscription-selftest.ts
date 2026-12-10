@@ -65,15 +65,24 @@ if (process.argv.includes("--live")) {
     "oats and fibre nature ozempic short-lived body GLP-1",
   ];
   // No B2, paid voice, queue writes, release or publishing credentials.
-  const result=await pickTopic({kind:"short",agent:live,supported:supported(),limits:LIMITS,
-    radar,covered});
-  if(!result.topic){
-    const flags=["sentence_ok","name_ok","new_for_channel","can_be_shown","safe","No eligible proposal","sentence doesn't follow","part","pillar","repeated"];
-    console.error("No approved topic. Checks:",flags.filter(f=>result.reasons.some(x=>x.includes(f))));
-    console.error("Private reasons:", result.reasons.slice(0, 8));
+  // Private relay can flake under load (concurrent hold or empty handoff); retry Pause a few times.
+  let result: Awaited<ReturnType<typeof pickTopic>> | undefined;
+  for (let i = 0; i < 4; i++) {
+    try {
+      result = await pickTopic({ kind: "short", agent: live, supported: supported(), limits: LIMITS, radar, covered });
+      break;
+    } catch (e) {
+      if (i === 3 || !(e instanceof Pause)) throw e;
+      console.log(`Private topic accept paused once (${i + 1}/3); retrying.`);
+    }
+  }
+  if (!result!.topic) {
+    const flags = ["sentence_ok", "name_ok", "new_for_channel", "can_be_shown", "safe", "No eligible proposal", "sentence doesn't follow", "part", "pillar", "repeated"];
+    console.error("No approved topic. Checks:", flags.filter(f => result!.reasons.some(x => x.includes(f))));
+    console.error("Private reasons:", result!.reasons.slice(0, 8));
     throw Error("No independently approved topic");
   }
-  console.log("INFORMED_TOPIC_OK:", result.topic.working_title.slice(0, 120));
+  console.log("INFORMED_TOPIC_OK:", result!.topic.working_title.slice(0, 120));
   console.log("INFORMED_TOPIC_OK: candidate passed producer validation and the separate verified medical check.");
 } else {
   const env = { ...base, FLAT_RELAY_PYTHON: "fixture", SUBSCRIPTION_DISPATCH_TOKEN: "simulation", RELAY_SOURCE_TOKEN: "fixture" };
