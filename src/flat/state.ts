@@ -179,7 +179,10 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
         if (e.why === "claude" && s.runs > 0) s.runs--;
         s.starts[step.name]--; s.total--; return stop(p, "paused", e.why);
       }
-      return stop(p, "skipped", `${step.name}: ${(e as Error).message}`.slice(0, 1500));
+      const why = `${step.name}: ${(e as Error).message}`.slice(0, 1500);
+      // One-line public pointer only (full text stays in private state / Telegram). Helps live debugging.
+      console.error(`[${s.piece}] skipped at ${step.name}: ${why.slice(0, 240)}`);
+      return stop(p, "skipped", why);
     }
   }
 }

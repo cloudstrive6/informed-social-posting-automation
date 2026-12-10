@@ -139,9 +139,11 @@ export async function pickTopic(o: TopicInput): Promise<{ topic?: Topic; reasons
 async function topicRound(o: TopicInput, problemsToFix: string[], waiting: string[]): Promise<{ topic?: Topic; reasons: string[] }> {
   const { kind, supported } = o, format = o.limits[kind].format, reasons: string[] = [];
   const pillars = (config.youtube?.playlists ?? []).map(x => x.pillar);
-  const { out } = await o.agent<{ topics: Topic[] }>({
+    const { out } = await o.agent<{ topics: Topic[] }>({
     name: "flat-topic", schema: topicsSchema, tries: 2,
-    input: { kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-250), problems_to_fix: problemsToFix },
+    // Code enforces novelty against the full 45-day covered list in topicProblems. The private prompt
+    // only needs a recent sample so the model still avoids near-duplicates without drowning in 100+ titles.
+    input: { kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-40), problems_to_fix: problemsToFix },
   });
   if (!out.topics.length) reasons.push("No eligible proposal. Try another research subject and keep all evidence checks.");
   const tidy = (t: Topic): Topic => ({ ...t, topic: noHashtags(t.topic), working_title: noHashtags(t.working_title), sentence: noHashtags(t.sentence), target_keyword: noHashtags(t.target_keyword) });
@@ -163,7 +165,7 @@ async function topicRound(o: TopicInput, problemsToFix: string[], waiting: strin
         r = await o.agent<TopicCheck>({
           name: "flat-topic-check", schema: topicCheckSchema,
           // title/sentence at the top level so the private PubMed term binder sees them even when nested fields are sparse
-          input: { kind, topic: t, title: t.working_title, sentence: t.sentence, what_the_pictures_can_show: supported.catalogue.raw, already_covered: o.covered.slice(-120) },
+          input: { kind, topic: t, title: t.working_title, sentence: t.sentence, what_the_pictures_can_show: supported.catalogue.raw, already_covered: o.covered.slice(-40) },
         });
         break;
       } catch (e) {
