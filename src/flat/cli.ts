@@ -28,10 +28,10 @@ import { freezeLessons, makeSteps, voiceClaim, type Deps, type FlatStep } from "
 import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
-import { findAlerts, sendAlerts } from "./report.js";
+import { findAlerts, productionOutcome, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
-import { beginRun, fileSha, loadJson, Piece, runSteps, saveJson, type State } from "./state.js";
+import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, type State } from "./state.js";
 import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
@@ -133,6 +133,7 @@ const commands: Record<string, () => Promise<void>> = {
     // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
     for (const w of f.waiting ?? []) if (/^[a-z][a-z0-9-]{1,40}$/.test(w.name)) await putOnce(store, `names-waiting/${w.name}.json`, { ...w, mode: modeOf(env.FLAT_MODE) });
     emitPieces(f.pieces);
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `rejected=${f.failed.length}\n`);
   },
 
   pull: async () => {
@@ -192,8 +193,20 @@ const commands: Record<string, () => Promise<void>> = {
       } catch (e) { problems.push({ piece: name, problem: (e as Error).message.slice(0, 600) }); }
       log.info(`${name}: ${problems.some(x => x.piece === name) ? "not finished" : "finished"}`);
     }
-    const alerts = findAlerts({ states: await savedStates(store, "real", dates()), none: await noneFor(store), items: items(), finalize: problems, lessons, now: Date.now() });
+    const states = await savedStates(store, "real", dates());
+    const alerts = findAlerts({ states, none: await noneFor(store), items: items(), finalize: problems, lessons, now: Date.now() });
     log.info(`${await sendAlerts(store, alerts, notify, Date.now())} alerts sent`);
+    // Always finalize and alert, even after a failed plan. Never credit older work to this run.
+    if (env.FLAT_PLAN_RESULT !== "success") {
+      log.error("No successful plan for this run");
+      process.exitCode = 1;
+      return;
+    }
+    const result = productionOutcome(JSON.parse(env.FLAT_PLANNED ?? ""), Number(env.FLAT_REJECTED || "invalid"), states);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, result.message + "\n");
+    if (result.level === "error") { log.error(result.message); process.exitCode = 1; }
+    else if (result.level === "warn") log.warn(result.message);
+    else log.info(result.message);
   },
 };
 
@@ -232,7 +245,8 @@ if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathTo
   if (!cmd) { log.error("unknown command"); process.exit(1); }
   cmd().catch(e => {
     // an error can hold private text, so only its kind is printed. The details are in the piece's private folder.
-    log.error(`${name} failed (${(e as Error).name})`);
+    if (e instanceof Pause) log.error(e.why === "claude" ? "Paused at Claude usage limit" : "Paused at job deadline");
+    else log.error(`${name} failed (${(e as Error).name})`);
     try { saveJson(join(privateDir(), `error-${name}.json`), { message: (e as Error).message, stack: (e as Error).stack }); } catch { /* nowhere private to save it */ }
     process.exitCode = 1;
   });

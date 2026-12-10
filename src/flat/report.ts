@@ -3,12 +3,32 @@
  * a skipped piece. It only counts as sent if Telegram didn't refuse it. Nothing here goes in the public log.
  */
 import type { ContentItem } from "../lib/items.js";
-import type { NoTopic } from "./plan.js";
+import type { NoTopic, Ref } from "./plan.js";
 import { buffered } from "./release.js";
 import type { LessonFile } from "./score.js";
 import { flatQuota } from "./settings.js";
 import { sha256, type State } from "./state.js";
 import { putOnce, type Store } from "./store.js";
+
+/** Only count this plan. A previous queued piece, even one with the same ID, cannot mask a failure. */
+export function productionOutcome(plan: Ref[], rejected: number, states: Pick<State, "date" | "piece" | "mode" | "status" | "reason">[]) {
+  if (!Array.isArray(plan) || !Number.isSafeInteger(rejected) || rejected < 0) throw new Error("Invalid plan totals");
+  const key = (r: Ref) => JSON.stringify([r.date, r.piece]);
+  const expected = new Set(plan.map(key));
+  const saved = new Map(states.filter(s => s.mode === "real").map(s => [key(s), s]));
+  let queued = 0, paused = 0, quota = 0, missing = 0;
+  for (const id of expected) {
+    const s = saved.get(id);
+    if (!s) missing++;
+    else if (s.status === "queued") queued++;
+    else if (s.status === "paused") { paused++; if (s.reason === "claude") quota++; }
+  }
+  const total = expected.size + rejected;
+  const level = total === queued ? "info" : queued === 0 ? "error" : "warn";
+  const message = total === 0 ? "No videos due in this plan." :
+    `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}). No topic: ${rejected}. Missing state: ${missing}. Other unfinished: ${total - queued - paused - rejected - missing}.`;
+  return { level, message };
+}
 
 export interface Alert { cause: string; text: string; /** tell the owner again on another day */ daily: boolean }
 

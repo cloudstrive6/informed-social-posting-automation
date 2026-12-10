@@ -578,7 +578,14 @@ await test("shots: new limits need 2 s, or 2.4 s before other new limits; foresh
   assert.equal(sMore.shots[j + 1].scene, "s3");
   const shorter = clone(more); shorter.scenes[1].text = "Most of its mass leaves as gas.";
   assert.match(check({ ...shots0(), shots: planShots(shorter) }, shorter).join("\n"), /needs at least 2.4 s on screen, not 2.24 s/, "the next shot brings other limits, so 2.4 s");
-  const fore = cut(7); fore.shots[i].props.foreshadow = true; assert.deepEqual(check(fore), [], "a foreshadow shot is left out, as the kit leaves it out");
+  const fore = cut(7); fore.shots[i].props = { ...fore.shots[i].props, foreshadow: true };
+  const problems = check(fore);
+  assert.ok(!problems.some(x => x.includes("brings new limits")), "foreshadow exempt from limits text timing");
+  assert.match(problems.join(" "), /more than its longest 1.2 s/);
+  const quick = cut(2); quick.shots[i].props = { ...quick.shots[i].props, foreshadow: true };
+  assert.match(check(quick).join(" "), /less than its shortest 0.6 s/);
+  const valid = cut(3); valid.shots[i].props = { ...valid.shots[i].props, foreshadow: true };
+  assert.deepEqual(check(valid), []);
   // the pace rule lets a shot that brings new limits stay its 2.4 s and one more change
   assert.ok(!make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS).problems.some(x => x.includes(`shot ${s.shots[i].id} stays`)));
 });
@@ -602,8 +609,9 @@ await test("shots: any catalogue name works as a setting, and the kit decides wh
   for (const look of ["soft-cells", "park", "planets"]) assert.deepEqual(make.shotProblems({ ...shots0(), look }, draft(), timingFor(draft()), cat, "9:16"), []);
   const { look: _l, ...none } = shots0();
   assert.deepEqual(make.shotProblems({ ...none, whatever_the_kit_calls_it: "park" } as any, draft(), timingFor(draft()), cat, "9:16"), []);
-  const s = shots0(); s.shots.splice(s.shots.indexOf(shotAt(s, "s3")), 1);
-  assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), []);
+  const s = shots0(), k = s.shots.indexOf(shotAt(s, "s3")); s.shots.splice(k, 1);
+  // the kit refuses a scene whose first shot doesn't start at its first word, and since 2026-12-09 so does shotProblems
+  assert.deepEqual(make.shotProblems(s, draft(), timingFor(draft()), cat, "9:16"), [`shot ${s.shots[k].id}: the first shot in a scene must start at its first word`]);
   // since 2026-12-07 every sentence starts its own shot, so the edit check refuses it
   assert.match(make.editProblems(s, draft(), timingFor(draft()), catalogue, "short", LIMITS).problems.join("\n"), /s3: the sentence starting at word 0 needs its own new shot/);
   // only the names agreed with the kit (features, cameras, worlds and the camera, world and foreshadow fields) are used
@@ -676,16 +684,25 @@ await test("shots repair: a sentence start one word off is moved onto it, and a 
   assert.deepEqual(make.repairPace(s, timingFor(draft()), x => allShotProblems(x)), { shots: s, moved: [] });
 });
 await test("shots repair: a sentence yields to the kit's minimum for the shot before (its part's shortest length), and the shot after is dropped", () => {
-  const d = draft(), t = timingFor(d), s = shots0(), raw = clone(catalogue) as any, adv = shotAt(s, "s7"), next = shotAt(s, "s8");
+  const d = clone(draft());
+  d.scenes[7].text = "So fat leaves as gas.";                             // one shot for the last scene
+  const t = timingFor(d), s = { ...shots0(), shots: planShots(d) }, raw = clone(catalogue) as any, adv = shotAt(s, "s7"), next = shotAt(s, "s8");
   adv.part = "molecule";                                                  // a part no other shot uses
   raw.parts[adv.part].shortSeconds = [3, 8];
   assert.equal(make.partLeast(raw, adv.part, "short"), 3);
   assert.ok(allShotProblems(s, d, t, raw).some(p => new RegExp(`^shot ${adv.id}: ${adv.part} lasts [0-9.]+ s, less than its shortest 3 s$`).test(p)), allShotProblems(s, d, t, raw).join(" | "));
   const dropped = { ...s, shots: s.shots.filter((x: any) => x !== next) };
   assert.deepEqual(allShotProblems(dropped, d, t, raw), [], "s8 may stay on the advice shot, which must last 3 s");
-  assert.ok(allShotProblems(dropped).includes("s8: the sentence starting at word 0 needs its own new shot"), "without that minimum, s8 still needs its own shot");
+  assert.ok(allShotProblems(dropped, d, t).includes("s8: the sentence starting at word 0 needs its own new shot"), "without that minimum, s8 still needs its own shot");
   const r = make.repairPace(s, t, x => allShotProblems(x, d, t, raw));
   assert.deepEqual([r.moved, allShotProblems(r.shots, d, t, raw)], [[`-${next.id}`], []]);
+  // 2026-12-09, the local long run: a drop that leaves a part past its longest, or a scene whose first shot isn't at its
+  // first word, is refused by the kit, so the checks count it and the repair never picks it
+  raw.parts[adv.part].shortSeconds = [3, 3.5];
+  assert.ok(allShotProblems(dropped, d, t, raw).some(p => p.startsWith(`shot ${adv.id}: molecule lasts `) && p.endsWith("more than its longest 3.5 s")), allShotProblems(dropped, d, t, raw).join(" | "));
+  assert.deepEqual(make.repairPace(s, t, x => allShotProblems(x, d, t, raw)).moved, [], "dropping s8's shot would leave the advice shot too long");
+  const late = { ...s, shots: s.shots.map((x: any) => (x === next ? { ...x, at: 1 } : x)) };
+  assert.ok(allShotProblems(late, d, t).includes(`shot ${next.id}: the first shot in a scene must start at its first word`));
 });
 await test("shots repair: a sentence yields to a shot that brings new limits and needs 2 s, and the shot after is dropped", () => {
   const d = clone(draft()), t0 = timingFor(d);
@@ -1843,6 +1860,34 @@ await test("voice claims: only one run can win, and a lost reply, a second run o
   const lost = { ...s, put: async (k: string, d: Buffer) => { await s.put(k, d); throw new Error("no reply"); } };
   await assert.rejects(store.claimOnce(lost, "real-w", "1-1"));
   assert.equal(await store.claimOnce(s, "real-w", "1-2"), false);
+});
+await test("production outcome: Run 9 and unrelated queued pieces cannot yield a green run", () => {
+  const plan = ["S21", "S22", "S23"].map(piece => ({ date: "2026-12-10", piece }));
+  const paused = plan.map(x => ({ ...x, mode: "real" as const, status: "paused" as const, reason: "claude" }));
+  const queued = { ...paused[0], status: "queued" as const };
+  const result = report.productionOutcome(plan, 0, [...paused, { ...queued, date: "2026-12-09" }, { ...queued, mode: "test" }]);
+  assert.equal(result.level, "error");
+  assert.match(result.message, /Queued 0 of 3.*Claude limit: 3/);
+  assert.equal(report.productionOutcome([], 0, paused).level, "info");
+  assert.equal(report.productionOutcome([], 3, []).level, "error");
+  assert.equal(report.productionOutcome(plan, 0, [queued]).level, "warn");
+  assert.match(report.productionOutcome(plan, 0, []).message, /Missing state: 3/);
+  assert.equal(report.productionOutcome([plan[0], plan[0]], 0, [queued]).level, "info");
+  assert.equal(report.productionOutcome([plan[0]], 1, [queued]).level, "warn");
+  assert.throws(() => report.productionOutcome([], NaN, []));
+  const workflow = readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8");
+  for (const key of ["pieces", "rejected"]) assert.ok(workflow.includes("needs.plan.outputs." + key));
+});
+await test("usage limit: repeated scheduled pauses preserve crash budget and allow recovery", async () => {
+  const w = world(), { p } = newPiece(w);
+  w.answer["flat-writer"] = () => { throw new Pause("claude"); };
+  for (let i = 0; i < 10; i++) {
+    beginRun(p); await runJob(w);
+    assert.deepEqual([p.state.status, p.state.reason], ["paused", "claude"]);
+  }
+  const after = world(); after.piece = p;
+  beginRun(p); await runJob(after);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
 });
 await test("continues in the middle of the picture check without asking for the finished part again", async () => {
   const w = world(), { p } = newPiece(w);

@@ -208,6 +208,12 @@ export function partLeast(raw: unknown, part: string, kind: VideoKind): number {
   return (kind === "short" ? p?.shortSeconds ?? p?.seconds : p?.seconds)?.[0] ?? 0;
 }
 
+/** The longest a part may last, in seconds, from the catalogue (Shorts use shortSeconds), or Infinity when it doesn't say. */
+export function partMost(raw: unknown, part: string, kind: VideoKind): number {
+  const p = (raw as { parts?: Record<string, { seconds?: number[]; shortSeconds?: number[] }> } | null)?.parts?.[part];
+  return (kind === "short" ? p?.shortSeconds ?? p?.seconds : p?.seconds)?.[1] ?? Infinity;
+}
+
 /** The planner can only choose: every text it uses must be in the catalogue, or word for word from its own scene. */
 export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue, format: string): string[] {
   const out: string[] = [], known = catalogueWords(catalogue.raw);
@@ -225,12 +231,19 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
     }
   }
   const times = shotTimes(s, t);
-  // the kit's shortest length for each part (plan.mjs): a shot that ends sooner is refused there, so it's caught here too,
-  // where code can repair it (2026-12-09, real run 8: S23's advice shot lasted 2.8 s against its 4.1 s)
+  // the kit's length limits for each part, and its rule that a scene's first shot starts at its first word (plan.mjs): a
+  // plan that breaks them is refused there, so they're caught here too, where code can repair it, and a repair can never
+  // make them worse (2026-12-09, real run 8: S23's advice shot lasted 2.8 s against its 4.1 s; the local long run's repair
+  // dropped a scene's first shot, which left a reveal at 5.6 s against 5 s)
+  const kindOf = format === "16:9" ? "long" : "short";
   times.forEach((x, i) => {
-    const shot = s.shots[i], least = partLeast(catalogue.raw, shot.part, format === "16:9" ? "long" : "short");
-    if (shot.props?.foreshadow === true || (i === 0 && s.shots[1]?.props?.foreshadow === true) || !(x.end - x.start < least - 1e-6)) return;
-    out.push(`shot ${x.id}: ${shot.part} lasts ${(x.end - x.start).toFixed(1)} s, less than its shortest ${least} s`);
+    const shot = s.shots[i], len = x.end - x.start, fore = shot.props?.foreshadow === true;
+    const normalMin = partLeast(catalogue.raw, shot.part, kindOf);
+    const least = fore ? 0.6 : i === 0 && s.shots[1]?.props?.foreshadow === true ? Math.min(1, normalMin) : normalMin;
+    const most = fore ? 1.2 : partMost(catalogue.raw, shot.part, kindOf);
+    if (i > 0 && times[i - 1].scene !== x.scene && shot.at !== 0) out.push(`shot ${x.id}: the first shot in a scene must start at its first word`);
+    if (len < least - 1e-6) out.push(`shot ${x.id}: ${shot.part} lasts ${len.toFixed(1)} s, less than its shortest ${least} s`);
+    if (len > most + 1e-6) out.push(`shot ${x.id}: ${shot.part} lasts ${len.toFixed(1)} s, more than its longest ${most} s`);
   });
   // only that the word exists. The kit's validator decides whether it's a good place for the peak.
   if (!t.scenes.find(c => c.id === s.peak?.scene)?.words[s.peak.at]) out.push("the peak isn't on a spoken word");

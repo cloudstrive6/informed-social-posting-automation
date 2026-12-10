@@ -172,7 +172,11 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
       s.steps[step.name] = { in: next.in, out, at: new Date(d.now()).toISOString() };
       p.save();
     } catch (e) {
-      if (e instanceof Pause) { s.starts[step.name]--; s.total--; return stop(p, "paused", e.why); }
+      if (e instanceof Pause) {
+        // Scheduled retries during a subscription outage must not consume the crash budget.
+        if (e.why === "claude" && s.runs > 0) s.runs--;
+        s.starts[step.name]--; s.total--; return stop(p, "paused", e.why);
+      }
       return stop(p, "skipped", `${step.name}: ${(e as Error).message}`.slice(0, 1500));
     }
   }
