@@ -18,7 +18,7 @@ import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import {
-  bare, disclaimer, factProblems, formProblems, softFactHold, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, disclaimer, factProblems, formProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -155,9 +155,10 @@ async function script(p: Piece, d: Deps) {
     }
     let fact = p.json<FactFile>(file), checked = file;
     let problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
-    // gaps in the checker's own record go back to the checker, once. The writer can't fill them (third real run, 2026-12-10).
-    const gaps = problems.filter(isRecordGap);
-    if (gaps.length && (fact.out.verdict !== "HOLD" || softFactHold(fact.out))) {
+    // gaps in the checker's own record (empty limits/against, or unchecked claims) go back to the checker, once.
+    // The writer can't fill them (third real run, 2026-12-10; S53 on 2026-12-10 left s1/s2 unchecked).
+    const gaps = problems.filter(isCheckerGap);
+    if (gaps.length && (fact.out.verdict !== "HOLD" || softFactHold(fact.out) || gaps.some(g => /\bis unchecked\b/.test(g)))) {
       checked = `${dir}/fact-${round}-record.json`;
       if (!p.has(checked)) {
         const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
@@ -167,6 +168,9 @@ async function script(p: Piece, d: Deps) {
       fact = p.json<FactFile>(checked);
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
     }
+    // after one checker retry, unchecked claims are the checker's failure, not the writer's (S53, 2026-12-10)
+    const stillUnchecked = problems.filter(x => /\bis unchecked\b/.test(x));
+    if (stillUnchecked.length) throw new Skip(`the fact check left claims unchecked after a retry: ${stillUnchecked.slice(0, 4).join("; ")}`);
     const ranked = [...fact.out.findings].sort((a, b) => ({ must: 0, should: 1, tiny: 2 }[a.severity] - { must: 0, should: 1, tiny: 2 }[b.severity]));
     addFindings(p, checked, ranked.slice(0, FINDINGS_PER_ROUND));
     if (!problems.length) {
@@ -177,7 +181,7 @@ async function script(p: Piece, d: Deps) {
     }
     // what code found in the claims goes on the record too, so the next draft has to answer it. Gaps in the checker's own
     // record don't: the writer can't fill them.
-    addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isRecordGap(x)).slice(0, 6).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
+    addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isCheckerGap(x)).slice(0, 6).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
     // HOLD still kills an unsafe or unsalvageable idea. A soft HOLD (only unsupported/unchecked lines, no conflict and
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
