@@ -35,12 +35,13 @@ function normalizedSchema(schema: object) {
 
 export async function legacyBackup<T>(run: AgentRun<T>, system: string, env = process.env, send = spawnSync): Promise<T> {
   try {
-    const research = run.agent === "fact-checker";
+    const trends = run.agent === "trend-scout" || run.agent === "growth-strategist";
+    const research = trends || run.agent === "fact-checker";
     if ((!research && !offline.has(run.agent)) || !!run.web !== research || run.tools?.length || run.cwd ||
       !env.SUBSCRIPTION_DISPATCH_TOKEN || !env.LEGACY_RELAY_PYTHON || env.GITHUB_ACTIONS !== "true" ||
       env.GITHUB_REPOSITORY !== "cloudstrive6/informed-social-posting-automation" || env.GITHUB_REF !== "refs/heads/main") throw new HandoffHeld();
     const input = run.input as any;
-    if (research && !["topic_screen","content_check","packaging_check"].includes(input.mode)) throw new HandoffHeld();
+    if (run.agent === "fact-checker" && !["topic_screen","content_check","packaging_check"].includes(input.mode)) throw new HandoffHeld();
     if (run.agent === "editor-in-chief" && (input.kind !== "carousel" || input.fact_check?.verdict !== "PASS" ||
         input.packaging_check?.verdict !== "PASS" || input.qa?.blocking?.length)) throw new HandoffHeld();
     const request = {name:run.agent, system, input, schema:normalizedSchema(run.schema), labels:[]};
@@ -53,7 +54,24 @@ export async function legacyBackup<T>(run: AgentRun<T>, system: string, env = pr
     const reply = JSON.parse(r.stdout), out = JSON.parse(reply.answer);
     if (typeof reply.searched !== "boolean" || reply.searched !== research || !Array.isArray(reply.opened) ||
         !new Ajv({strict:false}).validate<any>(run.schema, out)) throw new HandoffHeld();
-    if (research) {
+    if (trends) {
+      const scout = run.agent === "trend-scout", minimum = scout ? 8 : 2;
+      const approved = scout ? /^https:\/\/(?:pubmed\.ncbi\.nlm\.nih\.gov\/[1-9]\d{5,8}\/|www\.fda\.gov\/[a-z0-9/-]{8,220})$/ :
+        /^https:\/\/support\.google\.com\/youtube\/answer\/\d+(?:\?hl=en)?$/;
+      if (!/^[a-f0-9]{64}$/.test(reply.evidenceDigest) || !Number.isSafeInteger(reply.searches) || reply.searches < minimum ||
+          reply.opened.some((u: string)=>typeof u!=="string" || !approved.test(u) || new URL(u).href!==u || u.includes("//",8)) ||
+          new Set(reply.opened.map((u: string)=>u.split("?")[0])).size < minimum) throw new HandoffHeld();
+      if (scout) {
+        const c=out.candidates;
+        if (c.length<12 || c.length>20 || new Set(c.map((x:any)=>x.topic.trim().toLowerCase())).size!==c.length ||
+            c.some((x:any,i:number)=>(i<8 && !x.evidence.length) || x.evidence.some((e:any)=>!reply.opened.includes(e.url))) ||
+            new Set(c.slice(0,8).flatMap((x:any)=>x.evidence.map((e:any)=>e.url))).size<8) throw new HandoffHeld();
+      } else {
+        const running=out.experiments.filter((e:any)=>e.status==="running").length;
+        if (running<1 || running>3 || !out.playbook_markdown.trim()) throw new HandoffHeld();
+      }
+      console.log("Verified public research digest " + reply.evidenceDigest);
+    } else if (research) {
       if (!/^[a-f0-9]{64}$/.test(reply.evidenceDigest) || !Number.isSafeInteger(reply.searches) || reply.searches < 2 ||
           new Set(reply.opened).size < 2 || reply.opened.some((url: string)=>!/^https:\/\/eutils\.ncbi\.nlm\.nih\.gov\/entrez\/eutils\/efetch\.fcgi\?db=pubmed&id=[1-9]\d{5,8}&retmode=xml$/.test(url))) throw new HandoffHeld();
       if (input.mode === "topic_screen") {
