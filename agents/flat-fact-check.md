@@ -37,7 +37,7 @@ In `care`, give your own answer for every scene, exactly once, even if you agree
 Every scene in `reworded_for_the_voice` was changed only so the voice could read it. In `rewordings`, give each one exactly one entry. Compare its old and new words. Use `same` only if its medical meaning is exactly the same: its strength, people, numbers, limits and every "not". If you aren't sure, use `changed`. Check the new words in full as well, like every other line. If the list is empty, return an empty list.
 
 ## Findings
-List every problem in `findings`, with the exact line and a fix that can be pasted in. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood, or stronger than its evidence. `tiny`: harmless wording.
+List every problem in `findings`, with the exact line and a fix that can be pasted in. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood, or stronger than its evidence. `tiny`: harmless wording. Cap the list: at most 6 `must` and 4 `should` findings, worst first. Prefer one clear fix per line over many overlapping ones.
 
 Every earlier finding needs exactly one entry in `settled`. Compare its old line with this script, and look for the same problem in new words. Use `fixed`, `no_longer_applies` or `still_open`, and explain why. Use your own judgment, not the writer's. If you aren't sure, it's still open.
 
