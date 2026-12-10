@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-08",
+  "generated": "2026-12-10",
   "note": "YouTube Shorts with an experiments field. views_d3/d7 come from the daily snapshot closest to that age (within 1 day); medians skip missing values, n_* say how many were available. Hold is reported per curve age (_d3 from the day-3 curve, _d7 from the day-7 curve, never mixed) with its own n (n_hold_d3, n_hold_d7); compare arms on the same age. fb_views are the same Shorts' Facebook Reel plays (from 2026-11-17, when Facebook insights started).",
   "tables": {
     "hook-archetype": {
@@ -11,7 +11,7 @@
         "n_hold_d7": 10,
         "median_views_d3": 42,
         "median_views_d7": 44,
-        "median_avg_view_pct": 38.7,
+        "median_avg_view_pct": 38.2,
         "median_hold_s5_d3": 96.8,
         "median_hold_s15_d3": 50,
         "median_hold_s5_d7": 95.5,
@@ -30,7 +30,7 @@
         "n_hold_d7": 7,
         "median_views_d3": 30,
         "median_views_d7": 35,
-        "median_avg_view_pct": 58.4,
+        "median_avg_view_pct": 60.5,
         "median_hold_s5_d3": 100,
         "median_hold_s15_d3": 75,
         "median_hold_s5_d7": 107.2,
@@ -68,7 +68,7 @@
         "n_hold_d7": 9,
         "median_views_d3": 40.5,
         "median_views_d7": 43.5,
-        "median_avg_view_pct": 48.5,
+        "median_avg_view_pct": 48.7,
         "median_hold_s5_d3": 100,
         "median_hold_s15_d3": 57.4,
         "median_hold_s5_d7": 100,
@@ -87,7 +87,7 @@
         "n_hold_d7": 9,
         "median_views_d3": 40,
         "median_views_d7": 42,
-        "median_avg_view_pct": 48.3,
+        "median_avg_view_pct": 46.2,
         "median_hold_s5_d3": 100,
         "median_hold_s15_d3": 49.5,
         "median_hold_s5_d7": 100,
