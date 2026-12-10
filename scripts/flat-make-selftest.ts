@@ -1998,6 +1998,15 @@ await test("quota narration: FFmpeg preserves duration and rejects mismatched in
   const a = JSON.parse(probe.out.toString()).streams[0];
   assert.deepEqual([a.channels,a.sample_rate,a.duration_ts],[2,"48000",244800]);
 });
+await test("owner Short: approval stays on a single real Short after restore", () => {
+  const {p, dir} = newPiece(world());
+  p.state.ownerNarration = {id:p.state.id, date:p.state.date, run:"12345"};
+  p.save();
+  assert.ok(make.quotaVoice(Piece.open(dir,p.state.date,p.state.piece)));
+  p.state.kind = "long"; assert.ok(!make.quotaVoice(p));
+  p.state.kind = "short"; p.state.mode = "test"; assert.ok(!make.quotaVoice(p));
+  p.state.mode = "real"; p.state.date = "2026-12-11"; assert.ok(!make.quotaVoice(p));
+});
 await test("state: a damaged state file stops the piece, and never resets its counters", () => {
   const { p, dir } = newPiece(world()), good = readFileSync(p.path("state.json"), "utf8");
   const open = () => Piece.open(dir, p.state.date, p.state.piece);

@@ -503,7 +503,7 @@ export function notePiece(p: Piece, note: string) {
  */
 async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Timing): Promise<Shots> {
   if (quotaVoice(p)) {
-    p.write("peak-check.json", { checked: false, note: "Claude quota fallback: narration only", tried: [] } satisfies PeakRecord);
+    p.write("peak-check.json", { checked: false, note: "Approved narration only", tried: [] } satisfies PeakRecord);
     return s;
   }
   if (!d.peakCheckReady()) {
@@ -681,6 +681,9 @@ export const voiceClaim = (p: Piece) => `${p.state.mode}-${p.state.date}-${p.sta
 const shas = (p: Piece, ...names: string[]) => names.map(n => p.sha(n));
 
 export function quotaVoice(p: Piece): boolean {
+  const o = p.state.ownerNarration;
+  if (o && p.state.mode === "real" && p.state.kind === "short" && o.id === p.state.id &&
+      o.date === p.state.date && /^[1-9][0-9]+$/.test(o.run)) return true;
   const q = p.state.quotaNarration;
   return p.state.mode === "real" && !!q && q.pieceId === p.state.id && ["script", "shots", "post"].includes(q.stage);
 }
@@ -699,7 +702,7 @@ export async function narrationOnly(p: Piece, run: Exec) {
     "-ar", "48000", "-ac", "2", "-c:a", "pcm_s24le", p.path("mix.wav")], { minutes: 20 });
   if (result.code !== 0 || !p.sha("mix.wav")) throw new Skip("narration mastering failed");
   p.write("mix.json", { ok: true, problems: [], sha256: p.sha("mix.wav"), source: p.sha("narration.wav"),
-    audio: "narration-only", quota: p.state.quotaNarration });
+    audio: "narration-only", ownerRun: p.state.ownerNarration?.run, quota: p.state.quotaNarration });
 }
 
 export const makeSteps: FlatStep[] = [

@@ -109,6 +109,18 @@ const commands: Record<string, () => Promise<void>> = {
     const off = mode === "real" && !posting.connected;
     const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind });
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
+    const request = env.GITHUB_EVENT_NAME === "repository_dispatch" && env.GITHUB_EVENT_PATH
+      ? loadJson<{ action?: string; client_payload?: { request?: string } }>(env.GITHUB_EVENT_PATH) : undefined;
+    const one = request?.client_payload?.request === "owner-short-20261210-a";
+    if (one) {
+      if (mode !== "real" || env.GITHUB_ACTOR !== "cloudstrive6" || env.GITHUB_REF !== "refs/heads/main" ||
+          request?.action !== "flat-real" || env.GITHUB_RUN_ATTEMPT !== "1" || !/^[1-9][0-9]+$/.test(env.GITHUB_RUN_ID ?? "") ||
+          new Date(now).toISOString().slice(0, 10) !== "2026-12-10") throw Error("invalid owner request");
+      work.resume = [];
+      work.fresh = work.fresh.filter(x => x.kind === "short").slice(0, 1);
+      if (!work.fresh.length) throw Error("no open Short slot");
+      log.info("Owner request: one narration-only Short");
+    }
     f.pieces = [...work.resume];
     if (work.fresh.length) {
       const d = deps(), kit = d.supported();
@@ -126,7 +138,11 @@ const commands: Record<string, () => Promise<void>> = {
         f.waiting = [...(f.waiting ?? []), ...waiting.map(name => ({ name, date: x.date, piece: x.piece }))];
         if (!topic) { f.failed.push({ date: x.date, piece: x.piece, reason: reasons.join("; ").slice(0, 500) }); continue; }
         covered.push(`${topic.topic} ${topic.working_title}`);
-        Piece.create(pieces(), { ...x, mode, topic });
+        const created = Piece.create(pieces(), { ...x, mode, topic });
+        if (one) {
+          created.state.ownerNarration = {id: created.state.id, date: x.date, run: env.GITHUB_RUN_ID!};
+          created.save();
+        }
         f.made.push({ date: x.date, piece: x.piece }); f.pieces.push({ date: x.date, piece: x.piece });
       }
     }
