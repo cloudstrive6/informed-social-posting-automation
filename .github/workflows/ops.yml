@@ -49,8 +49,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with: { ffmpeg: "true" }
+      - uses: ./.github/actions/legacy-relay
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
       - run: |
           git config user.name "informed-ops-bot"; git config user.email "informed-bot@users.noreply.github.com"
           npx tsx src/cli.ts ops-doctor
+        env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
       - if: always()
         run: bash scripts/commit-data.sh "bot - ops" || true

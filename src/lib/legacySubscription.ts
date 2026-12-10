@@ -37,14 +37,21 @@ export async function legacyBackup<T>(run: AgentRun<T>, system: string, env = pr
   try {
     const trends = run.agent === "trend-scout" || run.agent === "growth-strategist";
     const research = trends || run.agent === "fact-checker";
-    if ((!research && !offline.has(run.agent)) || !!run.web !== research || run.tools?.length || run.cwd ||
+    const ops = run.agent === "ops-engineer";
+    // Ops has shell tools on Claude; private backup is advisory-only (Grok then Codex) with no shell.
+    if ((!research && !offline.has(run.agent) && !ops) ||
+        (!ops && (!!run.web !== research || !!run.tools?.length || !!run.cwd)) ||
+        (ops && !!run.web) ||
       !env.SUBSCRIPTION_DISPATCH_TOKEN || !env.LEGACY_RELAY_PYTHON || env.GITHUB_ACTIONS !== "true" ||
       env.GITHUB_REPOSITORY !== "cloudstrive6/informed-social-posting-automation" || env.GITHUB_REF !== "refs/heads/main") throw new HandoffHeld();
     const input = run.input as any;
     if (run.agent === "fact-checker" && !["topic_screen","content_check","packaging_check"].includes(input.mode)) throw new HandoffHeld();
     if (run.agent === "editor-in-chief" && (input.kind !== "carousel" || input.fact_check?.verdict !== "PASS" ||
         input.packaging_check?.verdict !== "PASS" || input.qa?.blocking?.length)) throw new HandoffHeld();
-    const request = {name:run.agent, system, input, schema:normalizedSchema(run.schema), labels:[]};
+    const opsSystem = ops
+      ? system + "\nYou have NO shell and cannot edit or commit. Diagnose from the incident text only. Prefer status needs_owner. Never claim fixed or mitigated unless the incident text alone proves a no-code resolution. commits must be []."
+      : system;
+    const request = {name:run.agent, system:opsSystem, input, schema:normalizedSchema(run.schema), labels:[]};
     const r = send(env.LEGACY_RELAY_PYTHON, ["-I", join(ROOT, "scripts", "legacy_relay.py")], {
       encoding:"utf8", input: JSON.stringify(request), maxBuffer:4_000_000, timeout:1600_000,
       env: {PATH:env.PATH, LANG:"C.UTF-8", GITHUB_REPOSITORY:env.GITHUB_REPOSITORY,
@@ -85,6 +92,17 @@ export async function legacyBackup<T>(run: AgentRun<T>, system: string, env = pr
     } else if (reply.searches !== 0 || reply.opened.length) throw new HandoffHeld();
     if (run.agent === "content-strategist" && (!out.pieces?.length || out.pieces.some((p: any)=>p.kind!=="carousel"))) throw new HandoffHeld();
     if (run.agent === "editor-in-chief" && out.decision === "publish" && out.risk !== "low") throw new HandoffHeld();
+    if (ops) {
+      if (!["fixed", "mitigated", "needs_owner", "no_action"].includes(out.status)) throw new HandoffHeld();
+      // Advisory Grok/Codex path cannot apply shell fixes.
+      if (out.status === "fixed" || out.status === "mitigated") {
+        out.status = "needs_owner";
+        out.commits = [];
+        out.owner_action = [out.owner_action, "Private Grok advisory only; shell fix not applied."]
+          .filter((s: string) => typeof s === "string" && s.trim()).join(" ");
+      }
+      console.log("Ops Claude-limit handoff answered via private Grok/Codex advisory.");
+    }
     return out as T;
   } catch { throw new HandoffHeld(); }
 }
