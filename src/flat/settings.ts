@@ -87,9 +87,9 @@ export const LIMITS = {
   /**
    * How many days ahead the planner fills. Each run plans the earliest posting date, from today to this many days ahead,
    * that still has room, one date for each kind. A new or empty schedule starts today, and the buffer then builds up to
-   * this many days.
+   * this many days. 5 (from 2 on 2026-12-10) so exhausted none/skipped slots on today still leave open days.
    */
-  planDays: 2,
+  planDays: 5,
 };
 /**
  * Medicine names that may be spoken (voice team, 2026-12-10): only names heard right in at least 80% of the recorded takes
