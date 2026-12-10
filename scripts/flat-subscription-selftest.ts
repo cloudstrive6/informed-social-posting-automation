@@ -46,20 +46,27 @@ if (process.argv.includes("--live")) {
   if (r.out.verdict !== "reject" || r.out.sentence_ok || r.searches < 2 || r.opened.length < 2 || !r.evidenceDigest)
     throw new Error("Negative control did not pass");
   console.log("INFORMED_PRIVATE_OK: false topic rejected with verified PubMed evidence.");
-  const {pickTopic,coveredTopics}=await import("../src/flat/plan.js");
+  const {pickTopic}=await import("../src/flat/plan.js");
   const {supported}=await import("../src/flat/tools.js");
   const {LIMITS}=await import("../src/flat/settings.js");
-  const {readJson}=await import("../src/lib/fsx.js");
-  const {coveredPath}=await import("../src/plan/planDay.js");
   // Seed only approved-vocabulary radar shapes. Radar never proves a claim.
+  // Prefer abstract-backed, catalogue-showable mechanism angles (binding, insulin/glucose),
+  // not duration, nausea-cause, or label-only claims that the private check rejects.
   const radar = [
-    { title: "tirzepatide gastric emptying questions rising", stage: "rising" },
-    { title: "A1C change on GLP-1, what the number means", stage: "evergreen" },
-    { title: "semaglutide nausea timing in the first weeks", stage: "rising" },
+    { title: "GLP-1 receptor binding on cell surfaces, class-level explainers", stage: "evergreen" },
+    { title: "insulin release when blood glucose is high, incretin teaching", stage: "evergreen" },
+    { title: "glucagon as the other glucose hormone beside insulin", stage: "rising" },
+  ];
+  // Controlled novelty traps only. The live channel's 45-day covered list is too dense for a
+  // no-post accept smoke; production still uses the real coveredTopics() path.
+  const covered = [
+    "A1C negative control A1C negative control",
+    "tirzepatide slower stomach emptying gastric emptying nausea after meals",
+    "oats and fibre nature ozempic short-lived body GLP-1",
   ];
   // No B2, paid voice, queue writes, release or publishing credentials.
   const result=await pickTopic({kind:"short",agent:live,supported:supported(),limits:LIMITS,
-    radar,covered:coveredTopics(readJson(coveredPath,[]),[],[],Date.now())});
+    radar,covered});
   if(!result.topic){
     const flags=["sentence_ok","name_ok","new_for_channel","can_be_shown","safe","No eligible proposal","sentence doesn't follow","part","pillar","repeated"];
     console.error("No approved topic. Checks:",flags.filter(f=>result.reasons.some(x=>x.includes(f))));
