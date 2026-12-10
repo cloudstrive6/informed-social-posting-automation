@@ -30,7 +30,7 @@ export const ALL_AGENTS: FlatAgent[] = [...WEB, ...PRIVATE];
 
 export interface Picture { file: string; label: string }
 export interface Task { name: FlatAgent; input: object; schema: Schema; images?: Picture[]; tries?: 1 | 2 }
-export interface Reply<T> { evidenceDigest?: string; out: T; opened: string[]; searches: number; tokens: { in: number; out: number } }
+export interface Reply<T> { quotaBackup?: true; evidenceDigest?: string; out: T; opened: string[]; searches: number; tokens: { in: number; out: number } }
 export type Agent = <T>(task: Task) => Promise<Reply<T>>;
 
 // ---------- sources ----------
@@ -180,7 +180,7 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
             if (web && (!/^[a-f0-9]{64}$/.test(reply.evidenceDigest ?? "") || !Number.isSafeInteger(reply.searches) || reply.searches < 2 || new Set(urls).size < 2 ||
               urls.some(u => !/^https:\/\/eutils[.]ncbi[.]nlm[.]nih[.]gov\/entrez\/eutils\/efetch[.]fcgi[?]db=pubmed&id=[1-9][0-9]{5,8}&retmode=xml$/.test(u)))) throw new Error("missing verified PubMed records");
             if (!web && (urls.length || reply.searches !== 0)) throw new Error("private task used research");
-            return { ...reply, out: reply.out as T, opened: urls };
+            return { ...reply, quotaBackup: true, out: reply.out as T, opened: urls };
           } catch {
             log.warn("Private verifier unavailable or evidence rejected. Holding for retry.");
             throw new Pause("claude");
@@ -206,6 +206,11 @@ export function countedAgent(agent: Agent, p: Piece, most: number): Agent {
     p.state.calls++; p.save();
     try {
       const r = await agent<T>(task);
+      const s = p.state;
+      if (r.quotaBackup === true && s.mode === "real" && s.step && ["script", "shots", "post"].includes(s.step)
+        && !s.steps.mix && !s.steps.finish && !s.quotaNarration) {
+        s.quotaNarration = { pieceId: s.id, stage: s.step, role: task.name };
+      }
       p.state.tokens.in += r.tokens.in; p.state.tokens.out += r.tokens.out; p.save();
       return r;
     } catch (e) {

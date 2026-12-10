@@ -165,7 +165,7 @@ await test("private fallback: only confirmed limits, no errors, overage or bare 
     return { out: { lessons: [] }, opened: [], searches: 0, tokens: { in: 0, out: 0 } };
   };
   const run = (m: any) => agents.makeAgent(fakeQuery([m]).run, ENV, backup)(task("flat-lessons"));
-  await run(okResult);
+  assert.equal((await run(okResult)).quotaBackup, undefined);
   for (const event of [{ type: "result", is_error: true, api_error_status: 401, result: "You've hit your weekly limit" },
     { type: "result", is_error: true, result: "schema error: You've hit your weekly limit" },
     { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day", overageInUse: true } },
@@ -174,7 +174,7 @@ await test("private fallback: only confirmed limits, no errors, overage or bare 
     { type: "rate_limit_event", rate_limit_info: { status: "allowed", isUsingOverage: true } }]) await assert.rejects(run(event));
   assert.equal(calls, 0);
   await run({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day" } });
-  await run({ type: "result", is_error: true, result: "You've hit your weekly limit" });
+  assert.equal((await run({ type: "result", is_error: true, result: "You've hit your weekly limit" })).quotaBackup, true);
   assert.equal(calls, 2);
   const unavailable = agents.makeAgent(fakeQuery([{ type: "result", is_error: true, result: "You've hit your weekly limit" }]).run, ENV, async () => { throw new Error("backup unavailable"); });
   await assert.rejects(unavailable(task("flat-lessons")), Pause);
@@ -1969,6 +1969,34 @@ await test("limits: too many starts, steps, runs or Claude calls skip the piece"
   await counted(task()); await counted(task());
   await assert.rejects(counted(task()), /all its Claude calls/);
   assert.deepEqual([e.state.calls, e.state.tokens.in], [2, 2]);
+});
+await test("quota narration: only accepted production handoffs persist on the same video", async () => {
+  for (const step of ["script", "shots", "post", "review"]) {
+    const {p, dir} = newPiece(world());
+    p.state.mode = "real"; p.state.step = step;
+    const accepted = agents.countedAgent(async () => ({ quotaBackup: true, out: {}, opened: [], searches: 0, tokens: {in:0,out:0} }) as any, p, 3);
+    assert.equal(make.quotaVoice(p), false);
+    await accepted(task());
+    assert.equal(make.quotaVoice(Piece.open(dir,p.state.date,p.state.piece)), step !== "review");
+    p.state.mode = "test"; assert.equal(make.quotaVoice(p), false);
+    p.state.mode = "real"; p.state.id += "-other"; assert.equal(make.quotaVoice(p), false);
+    await assert.rejects(make.narrationOnly(p, async () => { throw Error("unexpected command"); }), /no confirmed/);
+  }
+});
+await test("quota narration: FFmpeg preserves duration and rejects mismatched input", async () => {
+  const {p} = newPiece(world());
+  p.state.mode = "real";
+  p.state.quotaNarration = {pieceId:p.state.id, stage:"script", role:"flat-writer"};
+  const r = await tools.exec("ffmpeg", ["-y","-v","error","-f","lavfi","-i","anoisesrc=d=5.1:r=48000:a=0.1:seed=23",p.path("narration.wav")]);
+  assert.equal(r.code,0);
+  p.write("timing.json",{duration: 6});
+  await assert.rejects(make.narrationOnly(p,tools.exec), /approved timing/);
+  p.write("timing.json",{duration: 5.1});
+  await make.narrationOnly(p,tools.exec);
+  assert.deepEqual(tools.reportProblems(p,"mix.json","mix.wav"),[]);
+  const probe = await tools.exec("ffprobe",["-v","error","-show_streams","-of","json",p.path("mix.wav")]);
+  const a = JSON.parse(probe.out.toString()).streams[0];
+  assert.deepEqual([a.channels,a.sample_rate,a.duration_ts],[2,"48000",244800]);
 });
 await test("state: a damaged state file stops the piece, and never resets its counters", () => {
   const { p, dir } = newPiece(world()), good = readFileSync(p.path("state.json"), "utf8");

@@ -502,6 +502,10 @@ export function notePiece(p: Piece, note: string) {
  * strong enough peak there. Every new place is checked by the kit's validator first. Stops after PEAK.tries places.
  */
 async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Timing): Promise<Shots> {
+  if (quotaVoice(p)) {
+    p.write("peak-check.json", { checked: false, note: "Claude quota fallback: narration only", tried: [] } satisfies PeakRecord);
+    return s;
+  }
   if (!d.peakCheckReady()) {
     const note = "the mixer has no --peak-check yet, so the peak wasn't checked against the music";
     notePiece(p, note);
@@ -676,6 +680,28 @@ export const voiceClaim = (p: Piece) => `${p.state.mode}-${p.state.date}-${p.sta
 
 const shas = (p: Piece, ...names: string[]) => names.map(n => p.sha(n));
 
+export function quotaVoice(p: Piece): boolean {
+  const q = p.state.quotaNarration;
+  return p.state.mode === "real" && !!q && q.pieceId === p.state.id && ["script", "shots", "post"].includes(q.stage);
+}
+
+export async function narrationOnly(p: Piece, run: Exec) {
+  if (!quotaVoice(p)) throw new Skip("no confirmed quota fallback for this video");
+  const input = p.path("narration.wav"), frames = Math.round(p.json<Timing>("timing.json").duration * 60);
+  const probe = await run("ffprobe", ["-v", "error", "-show_streams", "-of", "json", input]);
+  const streams = probe.code === 0 ? JSON.parse(probe.out.toString()).streams : [];
+  const a = streams[0], samples = frames * 800;
+  if (streams.length !== 1 || a.codec_type !== "audio" || a.channels !== 1 || a.sample_rate !== "48000" ||
+      a.time_base !== "1/48000" || !(frames > 0) || Number(a.duration_ts) !== samples)
+    throw new Skip("narration is missing or does not match the approved timing");
+  const result = await run("ffmpeg", ["-v", "error", "-nostdin", "-y", "-i", input, "-map", "0:a:0",
+    "-af", "pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-2.5:LRA=11,aresample=48000",
+    "-ar", "48000", "-ac", "2", "-c:a", "pcm_s24le", p.path("mix.wav")], { minutes: 20 });
+  if (result.code !== 0 || !p.sha("mix.wav")) throw new Skip("narration mastering failed");
+  p.write("mix.json", { ok: true, problems: [], sha256: p.sha("mix.wav"), source: p.sha("narration.wav"),
+    audio: "narration-only", quota: p.state.quotaNarration });
+}
+
 export const makeSteps: FlatStep[] = [
   {
     name: "script", needs: "claude", minutes: p => (p.state.kind === "short" ? 60 : 120),
@@ -736,10 +762,11 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "mix", needs: "local", minutes: () => 40,
-    in: p => [shas(p, "script.json", "narration.wav", "timing.json", "hits.json"), MOOD], out: () => ["mix.wav", "mix.json"],
+    in: p => [shas(p, "script.json", "narration.wav", "timing.json", "hits.json"), quotaVoice(p) ? "quota-narration-v1" : MOOD], out: () => ["mix.wav", "mix.json"],
     run: async (p, d) => {
       const problems = [...hitProblems(p.json("hits.json"), p.json("draft.json"), p.json("timing.json")), ...peakProblems(p.json("hits.json"))];
       if (problems.length) throw new Skip(problems[0]);
+      if (quotaVoice(p)) return narrationOnly(p, d.exec);
       await commands.mix(d.exec, p, MOOD);
     },
   },
