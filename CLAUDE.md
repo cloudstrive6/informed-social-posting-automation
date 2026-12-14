@@ -89,9 +89,10 @@ the planner and producer still make only carousels. The rules:
   rotated daily; items dated 2026-11-17 on). Recorded in `data/ops/first-comments.json`, never twice, at most 3 tries.
   Pinning is manual in YouTube Studio. **Kill switch:** `youtube.firstComment.enabled: false` in `config/channel.json`,
   or the repo variable `YT_FIRST_COMMENT=off` (Settings, Variables; publish.yml reads it).
-- Agents run on the Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN`). Short session limits are waited out; the **weekly
-  cap** switches the run to the backup API key (secret `ANTHROPIC_API_KEY`, budget `config.fallbackApi`). Interactive
-  Claude Code work uses the same subscription allowance.
+- Agents run on the Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN`). Short session limits are waited out. There is **no paid
+  API backup** (removed 2026-12-15, owner's rule); the only backup is the private subscription relay. A confirmed limit
+  writes a cooldown to the usage ledger and no Claude call starts until its reset (`src/lib/meter.mjs`); each workflow has
+  its own share of the 75 daily starts (`config.aiBudget`). Interactive Claude Code work uses the same subscription allowance.
 - Telegram bot sends posting reports, failures, daily summary, Editor-in-Chief decisions (veto button).
 
 ## Maintenance (works from a phone or a cloud session: everything runs in Actions)

@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAgent } from "../lib/agent.js";
+import { aiStepWanted, markRan, publishedCount } from "../lib/aiBudget.js";
 import { config, DATA, ROOT } from "../lib/config.js";
 import { readJson, readText, writeJson, writeText } from "../lib/fsx.js";
 import { loadItems } from "../lib/items.js";
@@ -74,6 +75,10 @@ export async function runGrowthReview() {
   // arm tables per experiment key, computed in code (the analytics run writes the same file); the strategist reads a table, not item JSONs
   let arms: ReturnType<typeof buildArmTables> | undefined;
   try { arms = buildArmTables(); writeJson(join(DATA, "growth", "experiment-arms.json"), arms); } catch (e) { log.warn(`experiment arms: ${(e as Error).message.slice(0, 160)}`); }
+  // The free numbers above are always kept. The strategist (a model call with web search) only runs when a new post went live
+  // since its last review, and never while Claude is cooling down after a confirmed limit.
+  const posts = publishedCount();
+  if (!(await aiStepWanted("growth", posts))) return;
   const out = await runAgent<GrowthReview>({
     agent: "growth-strategist", model: config.models.analyst, schema, effort: "high", web: true, maxTurns: 40,
     input: {
@@ -100,5 +105,6 @@ export async function runGrowthReview() {
     ...(out.experiments.filter(e => e.status === "running").length ? ["", "<b>Experiments running:</b>", ...out.experiments.filter(e => e.status === "running").map(e => `• ${esc(e.name)}: ${esc(e.metric)}`)] : []),
     ...(out.owner_decisions.length ? ["", "<b>Decisions for you:</b>", ...out.owner_decisions.map(d => `• ${esc(d)}`)] : []),
   ].join("\n"));
+  markRan("growth", posts);
   log.info(`growth review: ${out.verdict} — ${out.bottleneck}`);
 }

@@ -16,6 +16,8 @@ import { log } from "../lib/log.js";
 import { canProduce, isPaused, pauseDamaged } from "../lib/pause.js";
 import { nothingToMake } from "../plan/planDay.js";
 import { addDays, localDate, slotTime } from "../lib/time.js";
+import { claudeCooling } from "../lib/aiBudget.js";
+import type { Cooldown } from "../lib/meter.mjs";
 import { MAX_SHORT_REPLACEMENTS_PER_DAY, pickShortReplacementSlot } from "./shortReplacement.js";
 
 const STATE = join(DATA, "ops", "state.json");
@@ -50,6 +52,9 @@ export type Run = { databaseId: number; status: string; conclusion: string; crea
 export async function watchdog(force = false) {
   const s = load();
   claudeDown = false; // decided afresh each pass, so alerts resume once Claude is back
+  // After a confirmed Claude limit nothing below starts a run, a re-run or the Ops Engineer until the reset time (no retry storms).
+  cooling = DRY ? undefined : await claudeCooling();
+  if (cooling) log.info(`watchdog: Claude is cooling down until ${new Date(cooling.until).toISOString()}; no production run, re-run or Ops Engineer call will start`);
   if (!force && s.last_run && Date.now() - Date.parse(s.last_run) < EVERY_MIN * 60_000) return;
   s.last_run = new Date().toISOString();
   const { notify } = await import("../notify/telegram.js");
@@ -61,6 +66,10 @@ export async function watchdog(force = false) {
   };
   const escalate = async (key: string, title: string, details: string) => {
     if (claudeDown) return; // already reported to the owner; the Ops Engineer can't run without Claude either
+    if (cooling) {
+      if (once(`cooling-note:${key}`, 12)) await notify(`🚧 <b>Blocker</b> (Claude is cooling down until ${esc(new Date(cooling.until).toISOString())}, so the Ops Engineer was not called)\n${esc(title)}\n\n<code>${esc(details.slice(0, 1500))}</code>`);
+      return;
+    }
     if (!once(`escalate:${key}`, 12)) return;
     const day = new Date().toISOString().slice(0, 10);
     s.escalations[day] = (s.escalations[day] ?? 0) + 1;
@@ -123,6 +132,8 @@ async function checkFirstComments() {
 
 /** set when this pass found that Claude can't run at all; escalating to the (Claude-based) Ops Engineer is pointless then */
 let claudeDown = false;
+/** the recorded cooldown after a confirmed Claude limit, if one is still running (see src/lib/meter.mjs) */
+let cooling: Cooldown | undefined;
 /** when this process last ordered a replacement run (long or Short): a new run may not show in `gh run list` for a minute */
 let lastReplacementStart = 0;
 type Escalate = (key: string, title: string, details: string) => Promise<void>;
@@ -175,7 +186,7 @@ async function checkProduction(once: Once, escalate: Escalate, notify: Notify) {
   const inWindow = hour >= 22 || hour < 16;
   if (inWindow && !produced && !active && !real.some(r => r.conclusion === "success" && !isReplacement(r))) {
     const minute = Number(new Intl.DateTimeFormat("en-US", { timeZone: config.audience.timezone, minute: "numeric" }).format(now()));
-    if ((hour > 22 || hour < 10 || minute >= 5) && once(`kickoff:${D}`, 3)) {
+    if ((hour > 22 || hour < 10 || minute >= 5) && !cooling && once(`kickoff:${D}`, 3)) {
       gh(["workflow", "run", "daily.yml", "--ref", "main", "-f", `date=${D}`]);
       log.info(`watchdog: started production for ${D}`);
       await notify(`▶️ Watchdog started production for <b>${D}</b> (GitHub's schedule hadn't started it yet).`, { silent: true });
@@ -205,11 +216,11 @@ async function checkProduction(once: Once, escalate: Escalate, notify: Notify) {
       claudeDown = true;
       const reset = /resets ([^)\n]+\))/i.exec(failText)?.[1] ?? "later this week";
       if (once(`claude-down:${D}`, 12)) {
-        await notify(`🚨 <b>Production is stopped: no Claude available</b>\nThe Claude subscription hit its weekly limit (resets ${esc(reset)}) and the backup API key has no credit left ("Credit balance is too low").\n\n<b>You need to:</b> add credit at console.anthropic.com → Settings → Billing (the pipeline caps itself at $${config.fallbackApi?.monthlyBudgetUsd ?? 50}/month). Until 16:00 New York time the watchdog tries again every hour, so production resumes by itself as soon as either the credit is there or Claude is available again.`);
+        await notify(`🚨 <b>Production is stopped: no Claude available</b>\nThe Claude subscription hit its weekly limit (resets ${esc(reset)}). There is no paid API backup (the owner switched it off); the only backup is the private subscription relay.\n\nNothing needs doing: no model call starts until the reset, then the watchdog re-runs the failed jobs by itself until 16:00 New York time.`);
       }
       continue;
     }
-    if (r.attempt < 2 && once(`rerun:${r.databaseId}`)) {
+    if (r.attempt < 2 && !cooling && once(`rerun:${r.databaseId}`)) {
       gh(["run", "rerun", String(r.databaseId), "--failed"]);
       log.info(`watchdog: re-running failed jobs of daily run ${r.databaseId}`);
       await notify(`🔁 Watchdog re-running the failed jobs of today's production (run ${r.databaseId}).`, { silent: true });
@@ -230,7 +241,7 @@ async function checkProduction(once: Once, escalate: Escalate, notify: Notify) {
     claudeDown = true;
     if (once(`claude-down-seen:${downRun.databaseId}:${downRun.attempt}`, 24)) {
       once(`claude-retry:${D}`, 1); // first sight of this stop: first retry an hour from now, not straight away
-    } else if (inWindow && !active && once(`claude-retry:${D}`, 1)) {
+    } else if (inWindow && !active && !cooling && once(`claude-retry:${D}`, 1)) {
       try {
         gh(["run", "rerun", String(downRun.databaseId), "--failed"]);
         log.info(`watchdog: Claude was unavailable for ${D}; re-running the failed jobs of run ${downRun.databaseId} (attempt ${downRun.attempt + 1})`);
@@ -375,7 +386,7 @@ async function checkLongVideo(once: Once, escalate: Escalate, notify: Notify) {
       await escalate(`long-missing:${D}`, `No long video for ${D}: original and ${tries} replacement(s) were all dropped or failed`, why);
       continue;
     }
-    if (once(`replace-long:${D}:${replacements.length + 1}`, 12)) {
+    if (!cooling && once(`replace-long:${D}:${replacements.length + 1}`, 12)) {
       gh(["workflow", "run", "daily.yml", "--ref", "main", "-f", `date=${D}`, "-f", "replace_long=true"]);
       lastReplacementStart = Date.now();
       log.info(`watchdog: replacement long video ${tries + 1} for ${D}`);
@@ -410,7 +421,7 @@ async function checkShortReplacement(once: Once, notify: Notify) {
       shorts: shorts.map(i => ({ slot: i.posts[0]?.slot, dropped: i.status !== "ready" && !isFlat(i) })), slotTimes, now: now().getTime(), tries, // flat-space: never replaced
     });
     if (slotIndex === undefined) continue;
-    if (once(`replace-short:${D}:${tries + 1}`, 12)) {
+    if (!cooling && once(`replace-short:${D}:${tries + 1}`, 12)) {
       gh(["workflow", "run", "daily.yml", "--ref", "main", "-f", `date=${D}`, "-f", "replace_short=true"]);
       lastReplacementStart = Date.now();
       const why = shorts.filter(i => i.status !== "ready").map(i => `${i.id}: ${(i.hold_reason ?? i.status).slice(0, 200)}`).join("\n");

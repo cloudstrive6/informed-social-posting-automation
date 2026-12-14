@@ -66,9 +66,10 @@ jobs:
       - uses: ./.github/actions/legacy-relay
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
-      - name: Refresh radar if stale (> 6h)
-        run: |
-          if [ ! -f data/radar/latest.json ] || [ $(( $(date +%s) - $(date -d "$(jq -r .at data/radar/latest.json)" +%s) )) -gt 21600 ]; then npm run radar; fi
+      # radar.yml already runs every 4 hours. Use today's radar if there is one; only make a new one when today has none
+      # (and never while Claude is cooling down or every format that uses the radar is paused).
+      - name: Use today's radar (make one only if today has none)
+        run: npm run radar -- --reuse-today
         env:
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
@@ -253,13 +254,6 @@ jobs:
           mkdir -p "data/queue/$D"
           cp "_plan/queue/$D/plan.json" "data/queue/$D/plan.json"
           if [ -d _plan/radar ]; then mkdir -p data/radar && cp -r _plan/radar/. data/radar/; fi
-          # API usage counter: keep the larger spend when both are from the same month
-          if [ -f _plan/usage/anthropic-api.json ]; then
-            mkdir -p data/usage
-            if [ -f data/usage/anthropic-api.json ] && [ "$(jq -r .month data/usage/anthropic-api.json)" = "$(jq -r .month _plan/usage/anthropic-api.json)" ]; then
-              if [ "$(jq -n --slurpfile a data/usage/anthropic-api.json --slurpfile b _plan/usage/anthropic-api.json '($b[0].usd // 0) > ($a[0].usd // 0)')" = "true" ]; then cp _plan/usage/anthropic-api.json data/usage/anthropic-api.json; fi
-            else cp _plan/usage/anthropic-api.json data/usage/anthropic-api.json; fi
-          fi
       - uses: actions/download-artifact@v4
         with:
           pattern: item-*

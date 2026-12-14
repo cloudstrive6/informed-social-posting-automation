@@ -8,6 +8,7 @@ import { Learnings, learningsSchema } from "../lib/schemas.js";
 import { igInsights } from "../publish/meta.js";
 import { partnerProgress, videoAnalytics, videoRetention, videoStats, videoTitles, videoTrafficDetail } from "../publish/youtube.js";
 import { loadItems } from "../lib/items.js";
+import { aiStepWanted, markRan, publishedCount } from "../lib/aiBudget.js";
 import { buildArmTables, dropContext, enrichRows } from "./measure.js";
 import { addDaysIso, captureRetention, isoSeconds, retentionPath, retentionSummary, type RetentionFile, type RetentionVideo } from "./retention.js";
 
@@ -192,11 +193,16 @@ export async function runAnalytics() {
     try { const c = dropContext(itemBy.get(`${r.date}/${r.id}`), existsSync(retentionPath(r.remote_id)) ? JSON.parse(readFileSync(retentionPath(r.remote_id), "utf8")) as RetentionFile : undefined); return c ? { ...r, drop_context: c } : r; }
     catch { return r; }
   };
+  // The metrics above are free and always kept. The analyst (a model call) only runs when a new post went live since its last
+  // run, and never while Claude is cooling down after a confirmed limit.
+  const posts = publishedCount();
+  if (!(await aiStepWanted("analytics", posts))) return;
   const out = await runAgent<Learnings>({
     agent: "performance-analyst", model: config.models.analyst, schema: learningsSchema,
     input: { current_playbook: readText(join(DATA, "learnings.md")), schedule: config.schedule, timezone: config.audience.timezone, posts: dataset.filter(r => Date.parse(r.slot) > cutoff).map(withDropContext), older_youtube_top: olderTop, older_youtube_totals: olderTotals, monetization_progress: ypp },
   });
   writeText(join(DATA, "learnings.md"),
     `${out.learnings_markdown.trim()}\n\n## Topics to double down on\n${out.topics_to_double_down.map(t => `- ${t}`).join("\n")}\n\n## Schedule suggestions (for the owner — edit config/channel.json to apply)\n${out.schedule_suggestions}\n\n_Updated ${today} from ${dataset.length} posts._\n`);
+  markRan("analytics", posts);
   log.info("learnings updated");
 }

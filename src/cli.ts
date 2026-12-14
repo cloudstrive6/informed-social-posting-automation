@@ -65,7 +65,7 @@ async function doctor() {
 }
 
 const commands: Record<string, () => Promise<unknown>> = {
-  radar: () => runRadar(),
+  radar: () => runRadar({ reuseToday: rest.includes("--reuse-today") }),
   plan: () => (rest.includes("--replace-long") ? planReplacementLong(date) : rest.includes("--replace-short") ? planReplacementShort(date) : planDay(date)),
   produce: async () => {
     assertPieceId(rest[1]); assertContentDate(date);

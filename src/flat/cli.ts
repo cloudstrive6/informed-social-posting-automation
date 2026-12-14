@@ -14,6 +14,7 @@
 import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { claudeCooling } from "../lib/aiBudget.js";
 import { config, DATA, ROOT } from "../lib/config.js";
 import { readJson } from "../lib/fsx.js";
 import { loadItems, type ContentItem } from "../lib/items.js";
@@ -110,7 +111,11 @@ const commands: Record<string, () => Promise<void>> = {
     const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind });
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
     f.pieces = [...work.resume];
-    if (work.fresh.length) {
+    for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);
+    // While the private backup is held too, planning new topics only fails: skip the model call (saved pieces still continue)
+    const held = work.fresh.length ? await claudeCooling() : undefined;
+    if (held?.kind === "held") log.warn(`Topic planning skipped: Claude and the private backup are cooling down until ${new Date(held.until).toISOString()}.`);
+    if (work.fresh.length && held?.kind !== "held") {
       const d = deps(), kit = d.supported();
       const radar = readJson<Radar>(join(DATA, "radar", "latest.json"), { summary: "", candidates: [] }).candidates.filter(c => c.safety === "ok");
       const covered = coveredTopics(readJson<CoveredTopic[]>(coveredPath, []), items, f.states, now);

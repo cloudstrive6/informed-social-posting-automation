@@ -7,6 +7,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAgent } from "../lib/agent.js";
+import { aiStepWanted, lineCount, markRan } from "../lib/aiBudget.js";
 import { config, DATA } from "../lib/config.js";
 import { ensureDir, readText, writeText } from "../lib/fsx.js";
 import type { ContentItem } from "../lib/items.js";
@@ -63,12 +64,16 @@ export async function updateCraftNotes(days = 14) {
     .filter(r => r && Date.parse(r.date) >= since)
     .map(dropFalseOffsetBeats);
   if (!records.length) return;
+  // The coach only runs when a new QA record was written since its last run, and never while Claude is cooling down.
+  const count = lineCount(LOG);
+  if (!(await aiStepWanted("craft-notes", count))) return;
   try {
     const out = await runAgent<{ craft_notes_markdown: string; summary: string }>({
       agent: "quality-coach", model: config.models.analyst, schema: craftSchema, effort: "medium",
       input: { current_notes: readText(CRAFT_NOTES, ""), records, corrections: [FALSE_OFFSET_NOTE] },
     });
     writeText(CRAFT_NOTES, `${out.craft_notes_markdown.trim()}\n\n_Updated ${new Date().toISOString().slice(0, 10)} from ${records.length} QA records._\n`);
+    markRan("craft-notes", count);
     log.info(`craft notes updated: ${out.summary.slice(0, 200)}`);
   } catch (e) {
     log.warn(`quality coach failed: ${(e as Error).message.slice(0, 200)}`);

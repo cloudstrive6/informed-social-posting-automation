@@ -5,6 +5,7 @@ import { config, DATA } from "../lib/config.js";
 import { readJson, writeJson } from "../lib/fsx.js";
 import { log } from "../lib/log.js";
 import { Radar, radarSchema } from "../lib/schemas.js";
+import { radarFromToday, radarWanted, skipForCooldown } from "../lib/aiBudget.js";
 import { collectSignals } from "./sources.js";
 
 const RADAR_DIR = join(DATA, "radar");
@@ -28,7 +29,15 @@ function recentHistory() {
   return [...rows.values()].sort((a, b) => b.seen - a.seen).slice(0, 40);
 }
 
-export async function runRadar() {
+/**
+ * `reuseToday`: the daily plan only needs a radar from today (UTC), not a fresh one, so it never repeats the scheduled radar's
+ * scout call. Nothing here starts a model call (or even reads the web) while every format that uses the radar is paused or
+ * Claude is cooling down after a confirmed limit.
+ */
+export async function runRadar(o: { reuseToday?: boolean } = {}) {
+  if (!radarWanted()) { log.info("Trend radar: skipped, every format that uses it is paused. No model call was started."); return undefined; }
+  if (o.reuseToday && radarFromToday()) { log.info("Trend radar: today's radar already exists, reusing it. No model call was started."); return undefined; }
+  if (await skipForCooldown("Trend radar")) return undefined;
   log.step("Trend radar: collecting signals");
   const signals = await collectSignals();
   log.info(`${signals.length} unique signals`);

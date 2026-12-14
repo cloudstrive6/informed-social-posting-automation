@@ -8,7 +8,7 @@
  *   they can only open sites on the allowed list. An agent with private material never gets the web.
  * - Code records every page that really opened, so an agent's word is never the proof.
  */
-import { charge, UsageHold } from "../lib/meter.mjs";
+import { charge, CoolingLimit, noteLimit, UsageHold } from "../lib/meter.mjs";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,7 +89,7 @@ export type PrivateVerifier = (request: { name: FlatAgent; system: string; input
   images: { label: string; jpeg: string }[] }) => Promise<Reply<unknown>>;
 
 /** Only a trusted private host may inject this capability. No login, command or URL comes from a task. */
-class ConfirmedQuota extends Pause { constructor() { super("claude"); } }
+class ConfirmedQuota extends Pause { constructor(readonly limitMessage?: unknown) { super("claude"); } }
 
 export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = process.env, verifier?: PrivateVerifier): Agent {
   return async <T>(task: Task): Promise<Reply<T>> => {
@@ -154,7 +154,7 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
             const r = m.rate_limit_info ?? {};
             if (r.isUsingOverage || r.overageInUse) throw new Pause("claude");
             if (r.status === "rejected") {
-              if (["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"].includes(r.rateLimitType)) throw new ConfirmedQuota();
+              if (["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"].includes(r.rateLimitType)) throw new ConfirmedQuota(m);
               throw new Pause("claude");
             }
           }
@@ -164,7 +164,7 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
             tokens.out += u.output_tokens ?? 0;
             const said = [m.result, ...(m.errors ?? [])].filter(x => typeof x === "string").join(" ");
             if (m.subtype === "success" && !m.is_error && m.structured_output) out = m.structured_output as T;
-            else if (m.is_error && (!m.api_error_status || m.api_error_status === 429) && /^(?:you['’]ve hit your (?:weekly |session |subscription )(?:usage )?limit|subscription usage limit (?:hit|reached))(?:$|[ .·])/i.test(said.trim())) throw new ConfirmedQuota();
+            else if (m.is_error && (!m.api_error_status || m.api_error_status === 429) && /^(?:you['’]ve hit your (?:weekly |session |subscription )(?:usage )?limit|subscription usage limit (?:hit|reached))(?:$|[ .·])/i.test(said.trim())) throw new ConfirmedQuota(m);
             else if (LIMIT.test(said) || m.api_error_status === 429) throw new Pause("claude");
             else failure = String(m.subtype);
           }
@@ -174,9 +174,14 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
         if (!problems.length) return { out: out as T, opened: [...opened], searches, tokens };
         failure = problems.slice(0, 3).join("; ");
       } catch (e) {
-        if (e instanceof UsageHold) { log.warn(e.message); throw new Pause("budget"); }
-        if (e instanceof ConfirmedQuota && verifier) {
+        const cooling = e instanceof CoolingLimit;
+        // A held cooldown (Claude and the private backup both unavailable) or a spent share pauses the piece; no call starts.
+        if (e instanceof UsageHold && !cooling) { log.warn(e.message); throw new Pause("budget"); }
+        // A confirmed limit is cooling down: Claude is not started again, only the private backup may answer.
+        if (cooling && !verifier) throw new Pause("claude");
+        if ((e instanceof ConfirmedQuota || cooling) && verifier) {
           clearTimeout(timer);
+          if (e instanceof ConfirmedQuota && run === query) await noteLimit("limit", e.limitMessage);
           try {
             const reply = await verifier({ name: task.name, system: systemPrompt, input: task.input, schema: task.schema,
               images: images.map(i => ({ label: i.label, jpeg: readFileSync(i.file).toString("base64") })) });
@@ -189,6 +194,7 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
             return { ...reply, quotaBackup: true, out: reply.out as T, opened: urls };
           } catch {
             log.warn("Private verifier unavailable or evidence rejected. Holding for retry.");
+            if (run === query) await noteLimit("held", undefined);
             throw new Pause("claude");
           }
         }

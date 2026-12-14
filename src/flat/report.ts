@@ -3,7 +3,7 @@
  * a skipped piece. It only counts as sent if Telegram didn't refuse it. Nothing here goes in the public log.
  */
 import type { ContentItem } from "../lib/items.js";
-import type { NoTopic, Ref } from "./plan.js";
+import { REPLACES, slotGiveUp, type NoTopic, type Ref } from "./plan.js";
 import { buffered } from "./release.js";
 import type { LessonFile } from "./score.js";
 import { flatQuota } from "./settings.js";
@@ -43,6 +43,14 @@ export function findAlerts(o: ReportInput): Alert[] {
     if (s.status === "paused") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: ${s.reason === "claude" ? "the Claude usage limit was reached" : s.reason === "budget" ? "the AI usage controls paused this task" : "the job ran out of time"}. The next run continues it. No paid key was used.`);
     if (s.status === "making") add(`lost-${key}`, `${name}: its runner stopped without finishing. The next run continues from the last save.`);
     if (s.notes?.length) add(`notes-${key}`, `${name}: some checks didn't run: ${s.notes.join("; ")}.`, false);
+  }
+  // a slot that kept failing the same gate stops getting replacement pieces (no more Claude usage for it), so say why
+  const gaveUp = new Set<string>();
+  for (const s of o.states.filter(x => x.mode === "real" && x.status === "skipped")) {
+    const n = Number(s.piece.slice(1)), base = `${s.piece[0]}${n > REPLACES ? ((n - 1) % REPLACES) + 1 : n}`, key = `${s.date}-${base}`;
+    if (gaveUp.has(key)) continue;
+    const gate = slotGiveUp(o.states.filter(x => x.mode === "real"), s.date, base);
+    if (gate) { gaveUp.add(key); add(`giveup-${key}`, `${s.date} ${base}: gave up after two skipped pieces failed at the same step (${gate}). No more AI is started for this slot today.`, false); }
   }
   for (const n of o.none) add(`topic-${n.date}-${n.piece}`, `${n.date} ${n.piece}: no topic passed, so nothing was made. ${n.reason}`, false);
   for (const f of o.finalize) add(`finalize-${f.piece}`, `${f.piece}: ${f.problem}`);

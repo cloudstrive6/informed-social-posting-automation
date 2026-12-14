@@ -6,7 +6,8 @@ import { ROOT } from "./config.js";
 
 const offline = new Set(["performance-analyst", "quality-coach", "content-strategist", "carousel-designer",
   "social-copywriter", "playlist-curator", "editor-in-chief"]);
-export class Quota extends Error { constructor() { super("Confirmed Claude subscription limit"); } }
+/** `message` is the limit message itself, kept only to read its reset time for the cooldown. */
+export class Quota extends Error { constructor(readonly message_?: unknown) { super("Confirmed Claude subscription limit"); } }
 export class HandoffHeld extends Error { constructor() { super("Private verification unavailable or incomplete. Hold for retry."); } }
 
 export function capped(m: any) {

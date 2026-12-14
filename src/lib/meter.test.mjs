@@ -53,3 +53,20 @@ test('completed work still counts and does not block a later independent request
  await record(db,id,'ok');
  assert.equal((await reserve(db,key,()=>start+10)).used,2);
 });
+
+test('a workflow share stops one workflow without touching the others, and a cooldown stops every start until its reset',async()=>{
+ const {CoolingLimit,setCooldown}=await import('./meter.mjs');
+ const budget={shares:{flat:2,radar:1,other:1},unknownLimitCooldownHours:5};
+ const db=mock();
+ const at=n=>start+n;
+ await reserve(db,'1'.repeat(64),()=>at(0),async()=>{},{workflow:'flat',budget});
+ await reserve(db,'2'.repeat(64),()=>at(0),async()=>{},{workflow:'flat',budget});
+ await assert.rejects(reserve(db,'3'.repeat(64),()=>at(0),async()=>{},{workflow:'flat',budget}),/workflow share/);
+ await reserve(db,'4'.repeat(64),()=>at(0),async()=>{},{workflow:'radar',budget});
+ assert.deepEqual((await db.read()).value.entries.map(e=>e.w),['flat','flat','radar']);
+ await setCooldown(db,start+7200000,'limit',()=>start,async()=>{});
+ await assert.rejects(reserve(db,'5'.repeat(64),()=>at(60000),async()=>{},{workflow:'radar',budget}),CoolingLimit);
+ assert.equal((await db.read()).value.entries.length,3);
+ await setCooldown(db,start+7200000,'held',()=>start,async()=>{});
+ await assert.rejects(reserve(db,'5'.repeat(64),()=>at(60000),async()=>{},{workflow:'radar',budget}),e=>e instanceof UsageHold&&!(e instanceof CoolingLimit));
+});

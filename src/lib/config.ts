@@ -59,8 +59,8 @@ export interface ChannelConfig {
     /** Playlists for this focus: every video goes into `playlist`, Shorts also into `shortsPlaylist` (instead of the pillar lists). */
     youtube?: { playlist: { title: string; description: string }; shortsPlaylist?: { title: string; description: string } };
   };
-  /** Backup Anthropic API key (secret ANTHROPIC_API_KEY → env ANTHROPIC_FALLBACK_API_KEY), used only when the subscription is capped. */
-  fallbackApi?: { enabled: boolean; monthlyBudgetUsd: number };
+  /** Claude usage controls (src/lib/meter.mjs, src/lib/aiBudget.ts). No paid API backup exists; the backup is the private subscription relay only. */
+  aiBudget: { shares: Record<string, number>; unknownLimitCooldownHours: number; slotGiveUpAfter: number };
   models: Record<"default" | "trendScout" | "factChecker" | "writer" | "packaging" | "analyst" | "motionShort" | "motionLong" | "critic" | "polish", string>;
 }
 

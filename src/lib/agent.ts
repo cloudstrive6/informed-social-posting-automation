@@ -1,5 +1,5 @@
 import { capped, legacyBackup, primaryEnv, Quota, HandoffHeld } from "./legacySubscription.js";
-import { charge } from "./meter.mjs";
+import { charge, CoolingLimit, noteLimit } from "./meter.mjs";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { join } from "node:path";
 import { config, DATA, ROOT } from "./config.js";
@@ -151,9 +151,21 @@ export async function runAgent<T>(run: AgentRun<T>, primary: typeof query = quer
   const prompt = typeof run.input === "string" ? run.input : "Task input (JSON):\n```json\n" + JSON.stringify(run.input, null, 2) + "\n```";
   const tools = [...(run.web ? ["WebSearch", "WebFetch"] : []), ...(run.tools ?? [])];
 
+  // The private backup, with the cooldown recorded when it holds too (no Claude call starts until the reset then).
+  const handoff = async () => {
+    try { return await backup(run, system); }
+    catch (e) { if (e instanceof HandoffHeld && primary === query) await noteLimit("held", undefined); throw e; }
+  };
+
   let limitWaits = 0;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const receipt = primary === query ? await charge("claude", [run.agent,system,prompt,run.schema]) : undefined;
+    let receipt: Awaited<ReturnType<typeof charge>>;
+    try { receipt = primary === query ? await charge("claude", [run.agent,system,prompt,run.schema]) : undefined; }
+    catch (e) {
+      // A confirmed limit is still cooling down: don't start Claude (it would be refused and still use a start). Try the private backup only.
+      if (e instanceof CoolingLimit) { log.warn(`agent:${run.agent}: Claude limit still cooling down, using the private backup only`); return await handoff(); }
+      throw e;
+    }
     const started = Date.now();
     log.info(`agent:${run.agent} starting (attempt ${attempt}${run.web ? ", web" : ""})`);
     try {
@@ -176,7 +188,7 @@ export async function runAgent<T>(run: AgentRun<T>, primary: typeof query = quer
           outputFormat: { type: "json_schema", schema: run.schema as any },
         },
       })) {
-        if (capped(msg)) throw new Quota();
+        if (capped(msg)) throw new Quota(msg);
         if (msg.type === "rate_limit_event" && (msg.rate_limit_info.isUsingOverage || msg.rate_limit_info.overageInUse)) throw new HandoffHeld();
         if (msg.type === "result") {
           if (msg.subtype === "success" && !msg.is_error && msg.structured_output) out = msg.structured_output as T;
@@ -192,7 +204,8 @@ export async function runAgent<T>(run: AgentRun<T>, primary: typeof query = quer
     } catch (e) {
       if (e instanceof Quota) {
         log.warn("Confirmed Claude subscription limit. Checking private reviewer eligibility.");
-        const reply = await backup(run, system);
+        if (primary === query) await noteLimit("limit", e.message_);
+        const reply = await handoff();
         await receipt?.("ok");
         return reply;
       }

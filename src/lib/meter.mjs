@@ -1,5 +1,7 @@
 import {createHmac,randomUUID} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 
 // Same implementation in the producer and private worker. Separate 75-start pools.
 // Never write a prompt, credential, claim or topic to the ledger.
@@ -9,8 +11,48 @@ delete process.env.INFORMED_METER_TOKEN;
 export const LIMIT=75;
 const branch='codex/informed-usage';
 export class UsageHold extends Error {}
+// A confirmed Claude limit is still cooling down: Claude is not called, but the private backup may be tried.
+export class CoolingLimit extends UsageHold {constructor(until){super('Claude limit cooling down');this.until=until}}
 export const dayOf=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Pacific/Auckland'}).format(now);
 const hold=why=>{throw new UsageHold(why)};
+
+// Per-workflow shares and the cooldown length live in config/channel.json under aiBudget (one place, no copies).
+export function loadBudget(root=process.cwd()){
+  let b;
+  try{b=JSON.parse(readFileSync(join(root,'config','channel.json'),'utf8')).aiBudget}catch{hold('AI budget settings unreadable')}
+  const ok=b&&b.shares&&typeof b.shares==='object'&&Number.isInteger(b.shares.other)&&b.shares.other>=0
+    &&Object.values(b.shares).every(n=>Number.isInteger(n)&&n>=0&&n<=LIMIT)&&Number.isFinite(b.unknownLimitCooldownHours)&&b.unknownLimitCooldownHours>0;
+  if(!ok)hold('AI budget settings invalid');
+  return b;
+}
+// The workflow file name, as a share group: radar, daily, flat, analytics ... A name with no share of its own is "other".
+export function workflowOf(env=process.env,budget){
+  const m=/\/\.github\/workflows\/([a-z0-9-]+)\.ya?ml@/i.exec(env.GITHUB_WORKFLOW_REF||'');
+  const name=m?m[1].toLowerCase():'';
+  const shares=budget?.shares??{};
+  if(Object.hasOwn(shares,name)&&name!=='other')return name;
+  const head=name.split('-')[0];
+  return head&&head!=='other'&&Object.hasOwn(shares,head)?head:'other';
+}
+// When a confirmed limit ends. Uses the reset the message gives; otherwise now plus the configured hours.
+export function resetFrom(m,now,hours){
+  const fallback=now+hours*3600000;
+  const at=m?.rate_limit_info?.resetsAt;
+  if(typeof at==='number'&&Number.isFinite(at)){
+    const ms=at<1e12?at*1000:at;
+    if(ms>now&&ms<=now+8*86400000)return Math.floor(ms);
+  }
+  const text=[m?.result,...(Array.isArray(m?.errors)?m.errors:[])].filter(x=>typeof x==='string').join(' ');
+  const t=/resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*\((UTC|GMT)\)/i.exec(text);
+  if(t){
+    let h=Number(t[1])%12; if((t[3]||'').toLowerCase()==='pm')h+=12; if(!t[3]&&Number(t[1])===12)h=12;
+    const d=new Date(now);
+    let reset=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),h,Number(t[2]||0));
+    if(reset<=now)reset+=86400000;
+    if(reset-now<=2*86400000)return reset;
+  }
+  return fallback;
+}
 export function ledger(repo,token,request=fetch){
   if(!['cloudstrive6/informed-verifier','cloudstrive6/informed-social-posting-automation'].includes(repo)||!token)hold('accounting unavailable');
   const url='https://api.github.com/repos/'+repo+'/contents/informed-usage.json';
@@ -35,23 +77,33 @@ export function ledger(repo,token,request=fetch){
     }
   };
 }
-export async function reserve(store,key,clock=Date.now,backoff=sleep){
+export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
   const id=randomUUID();
   for(let turn=0;turn<6;turn++){
     const {sha,value:s}=await store.read();
     const now=clock(),day=dayOf(now);
     if(!s||s.v!==1||!/^\d{4}-\d\d-\d\d$/.test(s.day)||s.day>day||!Array.isArray(s.entries)
-      ||s.entries.some(e=>!e||!Number.isSafeInteger(e.at)||!e.id||!/^[a-f0-9]{64}$/.test(e.key)))hold('invalid accounting record');
+      ||s.entries.some(e=>!e||!Number.isSafeInteger(e.at)||!e.id||!/^[a-f0-9]{64}$/.test(e.key)||(e.w!==undefined&&typeof e.w!=='string'))
+      ||(s.cool!==undefined&&(!s.cool||!Number.isSafeInteger(s.cool.until)||!['limit','held'].includes(s.cool.kind))))hold('invalid accounting record');
+    // A cooldown after a confirmed Claude limit outlives the day. Nothing is spent while it lasts.
+    const cool=s.cool&&s.cool.until>now?s.cool:undefined;
+    if(cool){
+      if(cool.kind==='limit')throw new CoolingLimit(cool.until);
+      hold('Claude and the private backup are cooling down');
+    }
     const entries=s.day===day?s.entries:[];
     const carry=s.day===day?(s.carry??0):0;
     if(!Number.isInteger(carry)||carry<0||carry>LIMIT)hold('invalid accounting carry');
     if(entries.length+carry>=LIMIT)hold('daily AI limit reached');
+    // One workflow can never use more than its share, so flat space cannot starve radar, daily, analytics or telegram.
+    const w=ctx.workflow,cap=w&&ctx.budget?.shares?(ctx.budget.shares[w]??ctx.budget.shares.other):undefined;
+    if(cap!==undefined&&entries.filter(e=>e.w===w).length>=cap)hold('workflow share of the daily AI limit used');
     const prior=entries.filter(e=>e.key===key && e.outcome!=="ok");
     if(prior.length>=2)hold('identical task already retried');
     if(prior.length && prior[0].outcome!=="transient")hold("unchanged task needs corrected input");
     if(prior.length && now-prior.at(-1).at<3600000)hold('identical task cooling down');
     const reason=prior.length?'transient failure, one retry after 60 minute cooldown':'new input';
-    const next={v:1,day,carry,entries:[...entries,{key,id,at:now}]};
+    const next={v:1,day,carry,entries:[...entries,{key,id,at:now,...(w?{w}:{})}]};
     if(await store.write(sha,next)){
       if(dayOf(clock())!==day)hold('date changed during reservation');
       return {id,used:next.entries.length+carry,reason};
@@ -73,6 +125,48 @@ export async function record(store,id,outcome){
   }
   hold('could not record outcome');
 }
+// Record a cooldown after a confirmed Claude limit ('limit': the private backup may still run) or after the private
+// backup also held ('held': nothing runs). The longer end wins and 'held' is never downgraded while it lasts.
+export async function setCooldown(store,until,kind,clock=Date.now,backoff=sleep){
+  if(!['limit','held'].includes(kind)||!Number.isSafeInteger(until))hold('invalid cooldown');
+  for(let turn=0;turn<5;turn++){
+    const {sha,value}=await store.read();
+    const now=clock(),cur=value.cool&&value.cool.until>now?value.cool:undefined;
+    const merged={until:Math.max(until,cur?.until??0),kind:kind==='held'||cur?.kind==='held'?'held':'limit'};
+    if(cur&&cur.until===merged.until&&cur.kind===merged.kind)return merged;
+    if(await store.write(sha,{...value,cool:merged}))return merged;
+    await backoff(100*(turn+1));
+  }
+  hold('could not record cooldown');
+}
+export async function currentCooldown(store,clock=Date.now){
+  const {value}=await store.read();
+  return value?.cool&&value.cool.until>clock()?value.cool:undefined;
+}
+// The same Claude ledger charge() uses, or undefined where there is none (a local run, another repository).
+function claudeStore(env,request){
+  if(env.GITHUB_ACTIONS!=='true'||env.GITHUB_REPOSITORY!=='cloudstrive6/informed-social-posting-automation')return undefined;
+  const token=accountingToken||env.RELAY_SOURCE_TOKEN||env.GH_TOKEN||env.GITHUB_TOKEN;
+  return token?ledger(env.GITHUB_REPOSITORY,token,request):undefined;
+}
+// Free pre-check before any Claude work. Never throws: when the ledger cannot be read the real reservation decides.
+export async function coolingNow(env=process.env,request=fetch,clock=Date.now){
+  try{const store=claudeStore(env,request);return store?await currentCooldown(store,clock):undefined}catch{return undefined}
+}
+// Called when Claude confirms its limit, or when the private handoff held. Never throws, never blocks the caller.
+export async function noteLimit(kind,message,env=process.env,request=fetch,clock=Date.now){
+  try{
+    const store=claudeStore(env,request);
+    if(!store)return undefined;
+    const budget=loadBudget();
+    // a held handoff with no message of its own keeps the reset time already recorded for the limit
+    const known=message===undefined?await currentCooldown(store,clock):undefined;
+    const until=known?known.until:resetFrom(message,clock(),budget.unknownLimitCooldownHours);
+    const r=await setCooldown(store,until,kind,clock);
+    console.error('[AI usage] Claude '+r.kind+' cooldown until '+new Date(r.until).toISOString());
+    return r;
+  }catch{console.error('[AI usage] cooldown not recorded');return undefined}
+}
 export async function charge(provider,identity,env=process.env){
   if(env.GITHUB_ACTIONS!=='true')return;
   try {
@@ -83,7 +177,8 @@ export async function charge(provider,identity,env=process.env){
     if(!salt)hold('missing accounting identity');
     const key=createHmac('sha256',salt).update(JSON.stringify([provider,identity])).digest('hex');
     const store=ledger(repo,accountingToken || (provider==="claude" ? env.RELAY_SOURCE_TOKEN : undefined));
-    const result=await reserve(store,key);
+    const budget=provider==='claude'?loadBudget():undefined;
+    const result=await reserve(store,key,Date.now,sleep,{workflow:budget?workflowOf(env,budget):undefined,budget});
     console.error('[AI usage] '+provider+' '+result.used+'/'+LIMIT+' '+result.reason);
     return async outcome=>{
       try{await record(store,result.id,outcome)}

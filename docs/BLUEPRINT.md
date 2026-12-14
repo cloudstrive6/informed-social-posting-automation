@@ -141,7 +141,7 @@ Shared context every agent sees: `agents/_shared.md` + brand/audience/niche/guar
 - **Quality loop:** QA findings → `data/quality/log.jsonl` → Quality Coach → `data/craft-notes.md`.
 - **Performance loop:** metrics → Performance Analyst → `data/learnings.md`.
 - **Punctuality:** always-on Publisher + spacing rule + production the evening before.
-- **Resilience:** agents wait out short Claude session limits; a weekly cap switches the run to a backup Anthropic API key (secret `ANTHROPIC_API_KEY`, monthly budget `config.fallbackApi`, Telegram alert); Sonnet for high-volume agents; rendered videos never lost if packaging fails; voice fallback chain; backup cron starts with a duplicate guard; failure alerts on Telegram.
+- **Resilience:** agents wait out short Claude session limits; a confirmed limit records a cooldown in the usage ledger so nothing retries until the reset, and the only backup is the private subscription relay (no paid API; each workflow has a share of the daily 75 starts, `config.aiBudget`); Sonnet for high-volume agents; rendered videos never lost if packaging fails; voice fallback chain; backup cron starts with a duplicate guard; failure alerts on Telegram.
 
 ---
 

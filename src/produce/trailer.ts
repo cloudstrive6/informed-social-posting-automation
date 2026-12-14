@@ -12,12 +12,16 @@ import type { Script } from "../lib/schemas.js";
 import type { ContentItem } from "../lib/items.js";
 import { buildVideo } from "../media/buildVideo.js";
 import { narrateChecked } from "./common.js";
+import { oldPipelineMakes } from "../flat/settings.js";
 
 const OUT = join(ROOT, "out");
 
 export async function produceTrailer(name: string) {
   const script = readJson<Script & { vertical?: boolean; audience?: string }>(join(ROOT, "config", "trailers", `${name}.json`), undefined as any);
   if (!script?.scenes?.length) throw new Error(`config/trailers/${name}.json not found or empty`);
+  // A trailer is made by the original (flat vector) pipeline. While that format is paused it starts no Claude call at all.
+  const kind = script.vertical ? "short" : "long";
+  if (!oldPipelineMakes(kind)) throw new Error(`a ${kind} trailer is paused with its format, so nothing was made and no model call was started`);
   log.step(`TRAILER ${name}: ${script.working_title}`);
   const dir = join(OUT, "trailers", name);
   const out = join(ensureDir(join(dir, "final")), `informed-trailer-${name}.mp4`);

@@ -3,6 +3,7 @@
  * posting date, from today to LIMITS.planDays ahead, that still has room. A piece that was skipped, or found no topic,
  * still counts for its date, so nothing retries forever.
  */
+import { slotGiveUpAfter } from "../lib/aiBudget.js";
 import { config } from "../lib/config.js";
 import { targetsFor, type ContentItem } from "../lib/items.js";
 import { addDays, localDate } from "../lib/time.js";
@@ -44,7 +45,26 @@ export const replacementId = (piece: string) => `${piece[0]}${Number(piece.slice
 export const attemptsAt = (piece: string) => Array.from({ length: REPLACEMENTS + 1 }, (_, k) => `${piece[0]}${Number(piece.slice(1)) + k * REPLACES}`);
 const letter = { short: "S", long: "L" } as const;
 
-export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind }[] }
+/** The step a skipped piece stopped at: its reason starts "<step>: ...". Anything else (too many runs) is its own gate. No reason, no gate. */
+export const gateOf = (s: State): string | undefined => (s.reason ?? "").split(":")[0].trim().slice(0, 60) || undefined;
+
+/**
+ * A slot stops getting replacements once its last `slotGiveUpAfter()` (2) attempts were skipped at the same gate. Every
+ * attempt costs many Claude calls (7 to 12 each on 2026-12-14), and a piece that fails the same gate twice is failing for a
+ * reason a third topic won't fix. The slot stays empty that day, no more AI is started for it, and the reason goes to the
+ * owner's alert (report.ts). `id` is any attempt's id; the answer is the gate, or undefined while the slot may still try.
+ */
+export function slotGiveUp(states: State[], date: string, id: string, most = slotGiveUpAfter()): string | undefined {
+  const chain = attemptsAt(id).map(a => states.find(s => s.date === date && s.piece === a));
+  const last = chain.reduce((n, s, i) => (s ? i : n), -1);
+  if (last < 0) return undefined;
+  const tail = chain.slice(Math.max(0, last - most + 1), last + 1);
+  if (tail.length < most || tail.some(s => !s || s.status !== "skipped")) return undefined;
+  const gates = new Set(tail.map(s => gateOf(s!)));
+  return gates.size === 1 ? [...gates][0] : undefined; // a skipped piece with no recorded reason has no gate, so it never counts as "the same"
+}
+
+export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }
 
 /**
  * What this run should do, worked out by code. `testKind` is set only in a test run. `dates` are the posting dates a real
@@ -70,6 +90,7 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
   const started = states.filter(s => s.kind === "long");
   const taken = [...started.map(s => s.date), ...longDays(o.items.filter(i => !started.some(s => s.id === i.id && s.date === i.date)))];
   /** the new pieces this kind needs on this date */
+  const gaveUp: NonNullable<Work["givenUp"]> = [];
   const needed = (kind: VideoKind, date: string): Work["fresh"] => {
     const used = usedOn(date), queued = new Set(o.items.filter(i => i.date === date).map(i => String(i.id).split("-")[0]));
     // a replacement fills the slot its failed piece already counts for
@@ -85,6 +106,8 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
     for (const id of [...used].filter(id => id[0] === letter[kind] && Number(id.slice(1)) <= REPLACES).sort()) {
       const tries = attemptsAt(id), next = tries.findIndex(x => !used.has(x) && !queued.has(x));
       const at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
+      const gate = next > 0 ? slotGiveUp(states, date, id) : undefined;
+      if (gate) { gaveUp.push({ date, piece: id, gate }); continue; }
       if (next > 0 && failed(tries[next - 1]) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) out.push({ date, piece: tries[next], kind });
     }
     for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {
@@ -101,7 +124,8 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
       if (add.length) { fresh.push(...add.slice(0, NEW_PER_RUN)); break; }
     }
   }
-  return { resume, fresh };
+  const givenUp = [...new Map(gaveUp.map(g => [`${g.date}-${g.piece}`, g])).values()];
+  return givenUp.length ? { resume, fresh, givenUp } : { resume, fresh };
 }
 
 /** Topics from the last 45 days: the channel's list, the queue, and every piece that's being made. */
