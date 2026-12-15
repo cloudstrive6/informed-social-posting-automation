@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builderRules, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -23,7 +23,7 @@ import { rewriteProblems, scriptProblems, SHORT_WORDS_LEAST, shortWordProblems, 
 type Test = (name: string, fn: () => unknown) => Promise<void>;
 const clone = <T>(x: T): T => structuredClone(x);
 
-/** A myth-bust Short in the builder format that keeps every rule: 105 words, 87 of them outside the advice scene. */
+/** A myth-bust Short in the builder format that keeps every rule: 112 words, 87 of them outside the advice scene, whose 18 calm words have their own pictures (2026-12-16: the advice scene in two shots). */
 export const builderShort = (): ShortDraft => ({
   title: "Why Hunger Starts in Your Brain", sentence: "After this, someone curious about hunger will understand that the brain helps set hunger about why they feel hungry.",
   medicines: [], framework: "myth-bust", hook_text: "", rehook_scene: "s5", answer_scene: "s2", key_warning: "",
@@ -47,10 +47,10 @@ export const builderShort = (): ShortDraft => ({
     { n: 6, scene: "s6", text: "Slower meals give that signal more time to arrive.", pictures: [{ world: "path", subject: "" }, { world: "space", subject: "clock" }] },
     { n: 7, scene: "s7", text: "Protein and fibre at a meal can help you stay full for longer.", pictures: [{ world: "kitchen", subject: "meal" }, { world: "lab", subject: "" }] },
     { n: 8, scene: "s8", text: ADVICE, pictures: [{ world: "consult", subject: "" }] },
-    { n: 9, scene: "s8", text: "They can help you choose what really fits your own health.", pictures: [{ world: "consult", subject: "" }] },
+    { n: 9, scene: "s8", text: "They can explain what fits your health, your other medicines, and the plans you have for living well.", pictures: [{ world: "desk", subject: "notebook" }, { world: "calendar-pages", subject: "" }] },
     { n: 10, scene: "s9", text: "Hunger is a conversation between your gut and your brain, every day.", pictures: [{ world: "organ-space", subject: "brain" }] },
   ],
-  audit: { words: 105, counted_words: 87, sentences: 10, scenes: 9 },
+  audit: { words: 112, counted_words: 87, sentences: 10, scenes: 9 },
   settled: [],
 });
 
@@ -75,14 +75,17 @@ function randomScript(r: () => number): Draft {
   let before: Picture[] = [];
   for (let i = 0; i < n; i++) {
     const id = `s${i + 1}`, care = i === advice ? "advice" : i === warning ? "warning" : "none";
-    const texts = care === "advice" ? [ADVICE, sentence(pick(5, 12))] : care === "warning" ? [sentence(pick(8, 20))] : i === n - 1 ? [sentence(pick(3, 14))] : Array.from({ length: r() < 0.2 ? 2 : 1 }, () => sentence(pick(3, 18)));
+    // the advice line and 13 to 20 calm words, in one or two sentences, each with pictures of its own (2026-12-16)
+    const calmWords = pick(13, 20), two = r() < 0.4 ? pick(6, calmWords - 6) : 0;
+    const texts = care === "advice" ? [ADVICE, ...(two ? [sentence(two), sentence(calmWords - two)] : [sentence(calmWords)])] : care === "warning" ? [sentence(pick(8, 20))] : i === n - 1 ? [sentence(pick(3, 14))] : Array.from({ length: r() < 0.2 ? 2 : 1 }, () => sentence(pick(3, 18)));
     const limits = care === "none" && i > 0 && i < n - 1 && r() < 0.35 ? [`Limit ${pick(1, 3)}.`] : [];
     scenes.push({ id, beat: i === n - 1 ? "reward" : i === 0 ? "myth" : i === 1 ? "bust" : i < n / 2 ? "science" : "fix", care, limits, cause: care === "warning" ? texts[0].split(" ").slice(0, 4).join(" ") : "", corrects: "", action: "" });
     for (const text of texts) {
-      const want = care !== "none" ? 1 : words(text).length >= build.TWO_PICTURES || r() < 0.3 ? 2 : 1, pictures: Picture[] = [];
-      const pool = [...POOL].sort(() => r() - 0.5).filter(p => i !== n - 1 || p.subject);
-      for (const p of pool) if (pictures.length < want && !pictures.some(q => q.world === p.world) && (care !== "none" || !before.some(q => q.world === p.world || (p.subject && q.subject === p.subject)))) pictures.push(p);
-      if (care === "none") before = pictures; else before = [];
+      const calm = care === "none" || (care === "advice" && text !== ADVICE);
+      const want = !calm ? 1 : words(text).length >= build.TWO_PICTURES || r() < 0.3 ? 2 : 1, pictures: Picture[] = [];
+      const pool = [...POOL].sort(() => r() - 0.5).filter(p => (i !== n - 1 || p.subject) && (care !== "advice" || text === ADVICE || !["consult", "space"].includes(p.world)));
+      for (const p of pool) if (pictures.length < want && !pictures.some(q => q.world === p.world) && (!calm || !before.some(q => q.world === p.world || (p.subject && q.subject === p.subject)))) pictures.push(p);
+      if (calm) before = pictures; else before = [];
       lines.push({ n: lines.length + 1, scene: id, text, pictures });
     }
   }
@@ -117,7 +120,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(schemaProblems(builderShort(), shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw))), []);
     const d = good();
     assert.deepEqual(scriptProblems(d, "short", [], L), []);
-    assert.equal(d.scenes[7].text, `${ADVICE} They can help you choose what really fits your own health.`);
+    assert.equal(d.scenes[7].text, `${ADVICE} They can explain what fits your health, your other medicines, and the plans you have for living well.`);
     assert.deepEqual(d.beats.map(b => b.beat), ["myth", "bust", "science", "science", "science", "fix", "fix", "fix", "reward"]);
     assert.deepEqual([d.audit!.words, d.audit!.counted_words], [d.scenes.reduce((n, s) => n + words(s.text).length, 0), d.scenes.filter(s => s.care === "none").reduce((n, s) => n + words(s.text).length, 0)], "the fixture's own audit is right");
     assert.deepEqual(draftFromLines(linesFromDraft(d)), d, "the writer sees its last answer in its own format");
@@ -150,7 +153,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["two lines in a row in one world", r => { r.lines[2].pictures[1] = { world: "path", subject: "" }; }, /^line 3: it uses the world "path", and so does line 2 just before it/],
     ["two lines in a row with one subject", r => { r.lines[1].pictures[0] = { world: "space", subject: "stomach" }; r.lines[1].text = "Your stomach and brain help set it too, through areas that track fullness."; }, /^line 2: it uses the subject "stomach", and so does line 1/],
     ["an organ next to a world full of cells", r => { r.lines[2].pictures[1] = { world: "cell-surface", subject: "" }; r.lines[2].text = "A gut hormone called GLP-1 reaches cells after you eat a meal."; r.lines[3].pictures[0] = { world: "landmark", subject: "" }; }, /^line 3: it uses a world full of cells \(cell-surface or fat\), next to line 2, which shows an organ/],
-    ["fewer than 5 worlds", r => { for (const [i, l] of r.lines.entries()) if (i < 7) l.pictures = i % 2 ? [{ world: "lab", subject: "" }, { world: "path", subject: "" }] : [{ world: "landmark", subject: "" }, { world: "bedroom", subject: "" }]; r.lines[9].pictures = [{ world: "lab", subject: "bulb" }]; }, /^lines: the pictures use 4 different worlds, and a Short needs at least 5/],
+    ["fewer than 5 worlds", r => { for (const [i, l] of r.lines.entries()) if (i < 7) l.pictures = i % 2 ? [{ world: "lab", subject: "" }, { world: "path", subject: "" }] : [{ world: "landmark", subject: "" }, { world: "bedroom", subject: "" }]; r.lines[8].pictures = [{ world: "lab", subject: "" }, { world: "path", subject: "" }]; r.lines[9].pictures = [{ world: "lab", subject: "bulb" }]; }, /^lines: the pictures use 4 different worlds, and a Short needs at least 5/],
     ["an action word with no subject acting it out", r => { r.lines[5].text = "A slow walk after meals gives that signal more time."; }, /^s6: it says the action word "walk", so the first picture of one of its lines needs a subject that acts it out: shoe/],
     ["an action word only a moving part can show", r => { r.lines[2].text = "A gut hormone rises as your stomach empties after a meal."; }, /^s3: it says "empties", which only a moving part of the kit can act out/],
     ["a reward with no subject", r => { r.lines[9].pictures = [{ world: "landmark", subject: "" }]; }, /^line 10: the reward's first picture needs a subject/],
@@ -168,8 +171,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(found.some(x => why.test(x)), `expected ${why}, got: ${found.join(" | ").slice(0, 500)}`);
   });
   const timed: [string, (r: ShortDraft) => void, RegExp][] = [
-    ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. To the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and with the rest of the video on it [\d.]+ to [\d.]+ s/],
-    ["an advice scene of 26 words", r => { r.lines[8].text = "They can help you choose what fits your health, your goals, your other medicines, and the way that you like to live."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s/],
+    ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot of its last words \(1\.45 to 6 s\) cut at a word start, at every pace the voice may take\. From its first word to the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and it needs 4\.55 s or more at the fast pace and about 1[12]\.\d\d s or less at the slow one\. The calm words after the advice line fits with \d+ to \d+ words of the usual length \(it has 0\).*Give the advice scene the advice line plus about 16 to 18 calm words/],
+    ["an advice scene of 40 calm words", r => { r.lines[8].text = "They can explain what fits your health, your other medicines, and the plans you have for living well, and they can help you weigh the choices, the costs, the timing and the support around you."; }, /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot .* it lasts [\d.]+ s at the fast pace and 1[3-9]\.\d\d s at the slow one.*\(it has 3\d\)/],
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
     ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 7\.6 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
     // 2026-12-16, a local run: a 24-word warning passed the builder (its shot may last 16 s), and the kit refused every plan after a slow voice for "no new content"
@@ -187,19 +190,75 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const usual = build.buildShots(good(), build.estimateTiming(good().scenes, 1, 60), raw, L, { most: 12 });
     assert.ok(usual.plans.length > 0);
     for (const plan of usual.plans) assert.deepEqual(plan.shots.shots.filter(x => x.part === "advice").map(x => x.props.text), [ADVICE]);
-    const r = builderShort(); [r.lines[7].text, r.lines[8].text] = [r.lines[8].text, r.lines[7].text];
+    // an old-format draft (one short calm sentence) with the calm sentence first: built the old way, one advice shot
+    const r = builderShort(); r.lines[8].text = "They can help you choose what really fits your own health."; [r.lines[7].text, r.lines[8].text] = [r.lines[8].text, r.lines[7].text];
     const swapped = draftFromLines(r), built = build.buildShots(swapped, build.estimateTiming(swapped.scenes, 1, 60), raw, L, { most: 12 });
     assert.ok(built.plans.length > 0, built.problems.join(" | "));
     for (const plan of built.plans) assert.deepEqual(plan.shots.shots.filter(x => x.part === "advice").map(x => x.props.text), [ADVICE]);
   });
+  await test("builder: an advice scene in the writer's window has a legal plan at every advice pace from 0.75 to 1.40, cut in two once it is too long for one shot", () => {
+    // 2026-12-16: the advice scene is the advice shot and then a calm look shot of its last words, cut at a word start
+    const calmText: Record<number, string> = {
+      16: "They can explain what fits your health, your other medicines, and the plans you have now.",
+      17: "They can explain what fits your health, your other medicines, and the plans you have for life.",
+      18: "They can explain what fits your health, your other medicines, and the plans you have for living well.",
+    };
+    const lo = ADVICE_SECONDS[0] + build.ADVICE_MARGIN, hi = ADVICE_SECONDS[1];
+    let cuts = 0, ones = 0;
+    for (const n of [16, 17, 18]) {
+      const d = changed(r => { r.lines[8].text = calmText[n]; });
+      assert.equal(words(d.lines![8].text).length, n);
+      assert.deepEqual(build.builderProblems(d, raw, L), [], `${n} calm words pass before the voice`);
+      const a = d.scenes.findIndex(x => x.care === "advice");
+      for (let k = 0; k <= 13; k++) {
+        const pace = +(0.75 + 0.05 * k).toFixed(2), t = build.estimateTiming(d.scenes, d.scenes.map((_, i) => (i === a ? pace : 1)), 60);
+        const built = build.buildShots(d, t, raw, L, { most: 2 });
+        assert.ok(built.plans.length, `${n} words at advice pace ${pace}: ${built.problems.join(" | ")}`);
+        const plan = built.plans[0].shots, times = shotTimes(plan, t), mine = plan.shots.map((x, i) => ({ x, i })).filter(o => o.x.scene === "s8");
+        const len = (i: number) => times[i].end - times[i].start, scene = t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start;
+        assert.equal(mine[0].x.part, "advice");
+        assert.ok(len(mine[0].i) >= ADVICE_SECONDS[0] - 1e-6 && len(mine[0].i) <= hi + 1e-6, `${n} words at ${pace}: the advice shot lasts ${len(mine[0].i).toFixed(2)} s`);
+        if (scene > hi) {
+          // too long for one shot: cut at a word start into a calm look shot with no text of its own
+          assert.equal(mine.length, 2, `${n} words at ${pace}: ${mine.map(o => o.x.part).join(", ")}`);
+          const look = mine[1];
+          assert.equal(look.x.part, "look");
+          assert.ok(!("text" in look.x.props) && !("cause" in look.x.props), "the calm shot shows no new text");
+          assert.ok(!["consult", "space"].includes(String(look.x.props.world)), "never the advice shot's own places");
+          assert.ok(t.scenes[a].words.some(w => Math.abs(w.start - times[look.i].start) < 1 / 60 + 1e-6) || Math.abs(times[look.i].start - t.scenes[a].words[look.x.at].start) < 1e-6, "cut at a word start");
+          assert.ok(len(mine[0].i) >= lo - 1e-6 && len(look.i) >= build.ADVICE_REST[0] - 1e-6 && len(look.i) <= build.ADVICE_REST[1] + 1e-6, `${n} words at ${pace}: ${len(mine[0].i).toFixed(2)} + ${len(look.i).toFixed(2)} s`);
+          assert.deepEqual(plan.shots.filter(x => x.part === "advice").map(x => x.props.text), [ADVICE], "the advice line on screen, never a calm sentence");
+          cuts++;
+        } else ones++;
+        assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(plan)).problems, [], `${n} words at ${pace}: the kit's plan checks`);
+      }
+    }
+    assert.ok(cuts >= 30 && ones >= 3, `${cuts} cut, ${ones} one shot`);
+  });
+  await test("builder: an old-format advice scene (one short calm sentence) that fits one shot still builds the old way", () => {
+    // drafts written before 2026-12-16, with one calm sentence of 10 or 11 words in consult, build as one advice shot
+    const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "consult", subject: "" }]; });
+    const t = build.estimateTiming(d.scenes, 1, 60), built = build.buildShots(d, t, raw, L, { most: 4 });
+    assert.ok(built.plans.length, built.problems.join(" | "));
+    for (const plan of built.plans) assert.deepEqual(plan.shots.shots.filter(x => x.scene === "s8").map(x => x.part), ["advice"]);
+    assert.deepEqual(build.adviceSplit(d, t, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).size, 0, "no cut: too short, and its calm picture is in consult");
+  });
+  await test("builder: the advice scene's calm words never show in consult or space, and never give a dose", () => {
+    const inConsult = changed(r => { r.lines[8].pictures = [{ world: "consult", subject: "" }, { world: "calendar-pages", subject: "" }]; }, false);
+    assert.ok(build.lineProblems(inConsult, raw).some(x => /^line 9: the advice scene's calm words get a picture of their own after the advice shot, so it can't be in consult or space, the advice shot's own places\. Choose another world$/.test(x)), build.lineProblems(inConsult, raw).join(" | "));
+    const dose = changed(r => { r.lines[8].text = "They can explain whether 5 mg fits your health, your other medicines, and the plans you have."; }, false);
+    assert.ok(scriptProblems(dose, "short", [], L).some(x => /a dose/.test(x)), scriptProblems(dose, "short", [], L).join(" | "));
+    const change = changed(r => { r.lines[8].text = "They can explain when to stop taking your medicine, and what fits your health and your plans."; }, false);
+    assert.ok(scriptProblems(change, "short", [], L).some(x => /advice to change a medicine/.test(x)));
+  });
   await test("builder: after the voice, a script the real word times can't hold is refused with the same rule", () => {
     const d = good(), t = build.estimateTiming(d.scenes, 1, 60), a = 7;
     // the voice read the advice scene far faster than usual: its shot would last under 4.3 s, and the last line can't stay on it for long enough either
-    const squeeze = (x: number) => (x <= t.scenes[a].start ? x : t.scenes[a].start + (x - t.scenes[a].start) * 0.5);
+    const squeeze = (x: number) => (x <= t.scenes[a].start ? x : t.scenes[a].start + (x - t.scenes[a].start) * 0.3);
     const fast: Timing = { ...t, duration: Math.ceil(squeeze(t.duration) * 60) / 60, scenes: t.scenes.map(s => ({ ...s, start: squeeze(s.start), end: squeeze(s.end), words: s.words.map(w => ({ w: w.w, start: squeeze(w.start), end: squeeze(w.end) })) })) };
     const r = build.buildShots(d, fast, raw, L);
     assert.equal(r.plans.length, 0);
-    assert.match(r.problems.join(" | "), /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s/);
+    assert.match(r.problems.join(" | "), /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s\. Here it lasts [\d.]+ s to the next scene.*Give the advice scene the advice line plus about 16 to 18 calm words/);
   });
 
   // ---- the built plan ----
@@ -286,10 +345,10 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       const d = randomScript(r), before = build.builderProblems(d, raw, L);
       if (before.length) { for (const x of before) { const k = x.split(/[ :]/)[0]; refusals.set(k, (refusals.get(k) ?? 0) + 1); } continue; }
       inside++;
-      for (let k = 0; k < 4; k++) {
-        // any steady pace between the fastest and slowest the bounds cover
-        const band = build.paceBand(d, 60), scale = k < 3 ? [band.fast, band.usual, band.slow][k] : band.fast + r() * (band.slow - band.fast), t = voiced(d, r, scale, 0), built = build.buildShots(d, t, raw, L, { most: 2 });
-        assert.ok(built.plans.length, `script ${tried} at pace ${scale.toFixed(3)}: ${built.problems.join("; ")}`);
+      for (let k = 0; k < 6; k++) {
+        // any steady pace between the fastest and slowest the bounds cover, and the two reads with the advice scene at its own stray (SCENE_STRAY)
+        const band = build.paceBand(d, 60), scale = k < 3 ? [band.fast, band.usual, band.slow][k] : band.fast + r() * (band.slow - band.fast), t = k >= 4 ? build.readTiming(d, k === 4 ? "fast" : "slow", 60) : voiced(d, r, scale, 0), built = build.buildShots(d, t, raw, L, { most: 2 });
+        assert.ok(built.plans.length, `script ${tried} (k ${k}) at pace ${scale.toFixed(3)}, band ${band.fast} to ${band.slow}: ${built.problems.join("; ")}`);
         assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(built.plans[0].shots)).problems, [], `script ${tried} at pace ${scale.toFixed(3)}`);
         assert.deepEqual(shotProblems(built.plans[0].shots, d, t, catalogue, "9:16"), []);
         assert.deepEqual(builtPlanProblems(built.plans[0].shots, d, t, catalogue, L).problems, [], `script ${tried} at pace ${scale.toFixed(3)}: the edit rules the producer refuses a built plan on`);
@@ -401,13 +460,17 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const out = kitToWriter(said, d, s, t.duration, { read: "fast", scale: 0.9, timing: t });
     assert.equal(out.length, 2);
     assert.ok(out.every(x => x.startsWith("the visuals kit, with the voice's pace estimated and the fastest read the voice step accepts: ")));
-    // one message with both ends (2026-12-15 review: "more words" on one try, then "too long" on the next): the bright time
-    // at a fast read, with what the change from the shot before takes of this shot, and the shot's longest length at a slow read
-    const shot = shotTimes(s, t).find(x => s.shots.find(y => y.id === x.id)?.part === "advice")!, taken = shot.end - shot.start - 3.08;
-    const win = build.adviceWindow(d, 60, Math.max(ADVICE_SECONDS[0] + build.ADVICE_MARGIN, 3.5 + taken), ADVICE_SECONDS[1])!;
-    assert.equal(out[0].split(": ").slice(1).join(": "), `advice s8: at a fast read the advice line is fully bright on screen for 3.08 s, and it needs 3.5 s before the next shot, while at a slow read the advice shot must still end within 6.5 s. ${build.windowSay(win, "the calm sentence after the advice line")}${win.fewest > win.most && win.letters[0] > win.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : ""}`);
-    assert.ok(win.words === 11 && win.fewest > 11, "the fast read asks for more than the calm sentence has");
-    assert.ok(!/more words? to stay|12 words at most/.test(out[0]), "never only one end");
+    // since 2026-12-16 the advice shot is cut at the first word past 4.55 s whatever the pace, so what is short is what the
+    // change from the scene before takes of it: more calm words would change nothing
+    const k = s.shots.findIndex(x => x.part === "advice"), shot = shotTimes(s, t)[k], taken = shot.end - shot.start - 3.08;
+    assert.deepEqual([s.shots[k + 1].scene, s.shots[k + 1].part], ["s8", "look"], "the fixture's advice scene is cut in two at this pace");
+    assert.equal(out[0].split(": ").slice(1).join(": "), `advice s8: at a fast read the advice line is fully bright on screen for 3.08 s, and it needs 3.5 s before the next shot. The advice shot lasts ${(shot.end - shot.start).toFixed(2)} s, up to where its calm words begin, and the change from the scene before takes ${taken.toFixed(2)} s of it. Change the scene before the advice scene: a warning or urgent scene straight before it takes longest, so put a calm scene between them`);
+    // at a pace where the scene is one shot, the window of calm words, both ends in one message (2026-12-15 review)
+    const t1 = build.readTiming(d, "fast", 60), s1 = build.builderPlans(d, t1, raw, L).plans[0].shots, k1 = s1.shots.findIndex(x => x.part === "advice"), one = shotTimes(s1, t1)[k1], taken1 = one.end - one.start - 3.08;
+    assert.notEqual(s1.shots[k1 + 1].scene, "s8", "one shot at the fast read");
+    const win = build.adviceWindow(d, 60, Math.max(ADVICE_SECONDS[0] + build.ADVICE_MARGIN, 3.5 + taken1), ADVICE_SECONDS[1])!;
+    assert.equal(kitToWriter(said, d, s1, t1.duration, { read: "fast", scale: 0.9, timing: t1 })[0].split(": ").slice(1).join(": "), `advice s8: at a fast read the advice line is fully bright on screen for 3.08 s, and it needs 3.5 s before the next shot. At this pace the advice scene is one shot of ${(one.end - one.start).toFixed(2)} s, and the change from the scene before takes ${taken1.toFixed(2)} s of it. ${build.windowSay(win, "the calm words after the advice line")}`);
+    assert.ok(win.fewest > win.words && win.most > win.fewest, "more calm words, inside a window");
     assert.match(out[1], /limits s4: at a fast read the on-screen limit text that comes in at [\d.]+ s is fully bright for 3\.03 s, and reading it needs 3\.12 s\. Make that limit text about 1 word shorter, or give the scenes that carry it about 1 more spoken word$/);
     assert.ok(!out.join(" ").includes("limit" + at), "the kit's own name for the limit text never reaches the writer");
     // a warning that brings new limits after a scene with other limits: the kit's "cause-first" and its "pop" lines become one line about the limits
@@ -423,56 +486,42 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     // the usual pace keeps its own start, and says nothing of a fast read
     assert.match(kitToWriter(said, d, s, t.duration)[0], /^the visuals kit, with the voice's pace estimated: advice s8: the advice line is fully bright/);
   });
-  await test("builder: when the script reads too slowly for any advice scene, the writer is told the cause, inside the short-word rule's floor", () => {
-    // 2026-12-16 review: the advice window exists only at about 189 estimated words a minute or more
-    assert.ok(Math.abs(build.adviceWpmLeast(4.55, 6.5) - 1.15 * 235 * 4.55 / 6.5) < 1e-9 && Math.round(build.adviceWpmLeast(4.55, 6.5)) === 189);
+  await test("builder: a slowly read script has an advice scene that fits, now that it is two shots (the 189 words a minute floor is gone)", () => {
+    // 2026-12-16: with the advice shot the whole scene, no advice scene fitted a script read under about 189 words a minute.
+    // Cut in two, the scene may last 4.55 to about 12 s, and the window no longer depends on the script's pace
     const slow = changed(r => {
       r.lines[2].text = "Researchers measured gastrointestinal hormones increasing substantially following every balanced meal.";
       r.lines[3].text = "Specialised receptors throughout neighbouring tissues communicate fullness information towards appetite centres.";
       r.lines[4].text = "Understandably, that particular signal diminishes between mealtimes, therefore hunger eventually returns.";
       r.lines[5].text = "Unhurried mealtimes provide additional time, allowing satisfaction signals sufficient arrival.";
       r.lines[6].text = "Combining protein alongside wholegrain fibre at a meal encourages satisfaction considerably longer.";
+      r.lines[8].text = "They can explain what fits your health, your other medicines, your daily routine, and the plans you have for living well.";
     }, false);
     assert.ok(build.paceBand(slow, 60).wpm < 189 && shortWordProblems(slow).length === 0);
-    const said = build.builderProblems(slow, raw, L).find(x => x.startsWith("advice-time"))!;
-    assert.match(said, /No length of the calm sentence after the advice line fits both a fast and a slow read here\. The cause is the whole script's pace: it reads at about 1\d\d words a minute, and below about 189 no advice scene fits both reads/);
-    assert.match(said, /about 4 to 5 letters a spoken word, never under 3\.75, the short-word rule's floor\)/);
-    // the whole message, every sentence finished (2026-12-16 review: it ended "Then set the calm sentence" and ran into the next one)
-    const cause = `The cause is the whole script's pace: it reads at about 1\\d\\d words a minute, and below about 189 no advice scene fits both reads, because the slowest read times the advice scene at 1\\.15 of its estimate whatever the script's pace\\. Make the whole script read faster: plainer, shorter words where a long one isn't needed, and fewer full stops \\(about 4 to 5 letters a spoken word, never under 3\\.75, the short-word rule's floor\\)\\. Then give the calm sentence the number of words the next message names`;
-    assert.match(said, new RegExp(`^advice-time s8: the advice shot must last 4\\.55 to 6\\.5 s at every pace the voice may take\\. To the next scene it lasts [\\d.]+ s at the fast pace and [\\d.]+ s at the slow one, and with the rest of the video on it [\\d.]+ to [\\d.]+ s\\. No length of the calm sentence after the advice line fits both a fast and a slow read here\\. ${cause}\\. Keep the last line to 8 short words or fewer$`));
-    // the kit's refusal of the advice line's bright time says the same cause, and the message ends with its full stop
-    const ts = build.estimateTiming(slow.scenes, 1, 60), plan = build.builderPlans(slow, ts, raw, L).plans[0].shots;
-    const kitSaid = kitToWriter("PROBLEM advice: fully bright for only 3.30 s, and it needs 3.5 s on screen before the video ends or the next shot", slow, plan, ts.duration, { read: "fast", scale: 1, timing: ts });
-    assert.match(kitSaid[0], new RegExp(`^the visuals kit, with the voice's pace estimated and the fastest read the voice step accepts: advice s8: at a fast read the advice line is fully bright on screen for 3\\.30 s, and it needs 3\\.5 s before the next shot, while at a slow read the advice shot must still end within 6\\.5 s\\. No length of the calm sentence after the advice line fits both a fast and a slow read here\\. ${cause}\\.$`));
-    // a script at the usual pace that needs a longer calm sentence hears nothing of its pace
-    const short = changed(r => { r.lines[8].text = "They can help."; }, false);
-    assert.ok(!build.builderProblems(short, raw, L).some(x => /The cause is the whole script's pace/.test(x)));
-    // the writer's prompt says the same, and its range sits above the short-word rule's floor
+    assert.ok(!build.builderProblems(slow, raw, L).some(x => /^advice-time/.test(x)), build.builderProblems(slow, raw, L).join(" | "));
+    for (const gone of ["adviceWpmLeast", "adviceNoFitCause"]) assert.ok(!(gone in build), `${gone} is gone`);
     const prompt = readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8");
-    assert.ok(prompt.includes("aim for about 4 to 5 letters a spoken word") && prompt.includes("under about 189 words a minute has no advice scene length that fits"));
+    assert.ok(prompt.includes("aim for about 4 to 5 letters a spoken word") && !prompt.includes("189"));
     assert.ok(4 >= SHORT_WORDS_LEAST, "the range never asks for words the short-word rule refuses");
   });
   await test("builder: a rule that pulls both ways gives the writer one message, with the fewest and the most words that fit a fast and a slow read", () => {
     // words of the usual length (4 and 5 letters by turns), as the estimate counts a word
     const calm = (n: number) => { const w: string[] = Array.from({ length: n }, (_, i) => (i % 2 ? "words" : "calm")); w[0] = "Calm"; return `${w.join(" ")}.`; };
     const withCalm = (n: number) => changed(r => { r.lines[8].text = calm(n); });
-    const said = build.builderProblems(withCalm(20), raw, L).find(x => /^advice-time/.test(x)) ?? "";
-    const m = /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. .*The calm sentence after the advice line fits with (\d+) to (\d+) words of the usual length \(it has 20\): with fewer it is too short at a fast read, and with more it is too long at a slow read\. Keep the last line to 8 short words or fewer$/.exec(said);
+    const said = build.builderProblems(withCalm(8), raw, L).find(x => /^advice-time/.test(x)) ?? "";
+    const m = /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot of its last words \(1\.45 to 6 s\) cut at a word start, at every pace the voice may take\. .*The calm words after the advice line fits with (\d+) to (\d+) words of the usual length \(it has 8\): with fewer it is too short at a fast read, and with more it is too long at a slow read\. Give the advice scene the advice line plus about 16 to 18 calm words \(one or two sentences\), about 7 to 9 s of scene at the usual pace: .*\. Keep the last line to 8 short words or fewer$/.exec(said);
     // one number for the last line in every message and rule (2026-12-15 review: two messages still said 13)
     assert.equal(LAST_LINE_WORDS, 8);
     for (const f of ["src/flat/build.ts", "src/flat/make.ts", "agents/flat-writer.md"]) assert.ok(!/(at most|to) 13 (short )?words|13 words or fewer/.test(readFileSync(join(ROOT, f), "utf8")), f);
     assert.ok(m, said);
-    assert.ok(!/Give the advice scene/.test(said), "the window replaces the fixed advice to use 10 to 12 words");
-    // the window is true: the advice shot, to the next scene, at the fast read and at the slow one
-    const alone = (n: number, read: build.Read) => { const d = withCalm(n), t = build.readTiming(d, read, 60); return t.scenes[8].words[0].start - t.scenes[7].words[0].start; };
-    const [fewest, most] = [Number(m![1]), Number(m![2])], lo = ADVICE_SECONDS[0] + build.ADVICE_MARGIN, hi = ADVICE_SECONDS[1];
-    // Every count in it fits that script's own fastest and slowest read, and one fewer doesn't. The band is the script's own,
-    // so it moves a little as words are cut: from 20 words the top of the window may be one word short, never one over
-    assert.ok(fewest <= most, `${fewest} to ${most}`);
-    for (let n = fewest; n <= most; n++) assert.ok(alone(n, "fast") >= lo && alone(n, "slow") <= hi, `${n} words`);
-    assert.ok(alone(fewest - 1, "fast") < lo && alone(most + 2, "slow") > hi, `${fewest} to ${most}`);
-    assert.deepEqual([fewest, most].map(n => build.builderProblems(withCalm(n), raw, L).filter(x => /^advice-time/.test(x))), [[], []]);
+    // the window is true: every count in it passes, one fewer doesn't, and from the top the window may be one word short, never one over
+    const [fewest, most] = [Number(m![1]), Number(m![2])], advice = (n: number) => build.builderProblems(withCalm(n), raw, L).filter(x => /^advice-time/.test(x));
+    assert.ok(fewest < most && fewest <= 16 && most >= 18, `${fewest} to ${most}: the writer's 16 to 18 sit inside it`);
+    for (let n = fewest; n <= most; n++) assert.deepEqual(advice(n), [], `${n} words`);
+    assert.equal(advice(fewest - 1).length, 1);
+    assert.equal(advice(most + 2).length, 1);
     assert.deepEqual(ADVICE_SECONDS, raw.parts.advice.shortSeconds, "the advice shot's lengths are the kit's own");
+    assert.deepEqual(build.ADVICE_REST, [raw.parts.look.shortSeconds[0] + build.BEFORE_MARGIN, raw.parts.look.shortSeconds[1]], "the calm shot's lengths are the look part's own, with the margin before the voice");
     // a warning has a shortest and a longest shot too
     const warn = build.builderProblems(changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }), raw, L).find(x => /^warning-time/.test(x)) ?? "";
     const k = /This scene fits with (\d+) to (\d+) words of the usual length \(it has 6\)/.exec(warn);
@@ -516,7 +565,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(calls.map(c => c.read), ["usual", ...Array(shown).fill("fast")]);
     assert.equal(new Set(calls.slice(1).map(c => c.duration)).size, 1, "one fast read, and no second one half way back");
     assert.equal(new Set(calls.slice(1, 1 + shown).map(c => c.plan)).size, shown, "a different plan each time");
-    assert.match(fast.join("\n"), /the fastest read the voice step accepts: advice s8: at a fast read the advice line is fully bright on screen for 3\.32 s, and it needs 3\.5 s before the next shot, while at a slow read the advice shot must still end within 6\.5 s\. /);
+    assert.match(fast.join("\n"), /the fastest read the voice step accepts: advice s8: at a fast read the advice line is fully bright on screen for 3\.32 s, and it needs 3\.5 s before the next shot\. At this pace the advice scene is one shot of [\d.]+ s/);
     // a plan refused first and accepted second passes
     let n = 0;
     assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async () => (n++ === 0 ? "PROBLEM pop: something" : "")), []);
@@ -542,12 +591,12 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const quick = build.paceBand({ scenes: [{ id: "s1", text: "We go up to it and we see it is ok to do so in the end." }] }), heavy = build.paceBand({ scenes: [{ id: "s1", text: "Gastrointestinal complications occasionally accompany pharmaceutical interventions." }] });
     assert.ok(quick.wpm > most && quick.fast > 1 && quick.usual === quick.fast, JSON.stringify(quick));
     assert.ok(heavy.wpm < least && heavy.slow < 1 && heavy.usual === heavy.slow, JSON.stringify(heavy));
-    // one scene's own margin: at the slow read the advice scene and the last line are checked at 1.15 and 1.22 of the estimate when the band's slow read is less
+    // one scene's own margin: the advice scene at its stray on top of the band at both reads (SCENE_STRAY), the last line at 1.22 at the slow read
     const a = d.scenes.findIndex(x => x.care === "advice"), slow = build.readPaces(d, "slow", 60);
-    assert.deepEqual(build.SCENE_SLOW, { advice: 1.15, last: 1.22 });
-    assert.deepEqual(slow, d.scenes.map((_, i) => (i === a ? Math.max(band.slow, 1.15) : i === d.scenes.length - 1 ? Math.max(band.slow, 1.22) : band.slow)));
+    assert.deepEqual([build.SCENE_SLOW, build.SCENE_STRAY], [{ last: 1.22 }, { advice: [0.83, 1.15] }]);
+    assert.deepEqual(slow, d.scenes.map((_, i) => (i === a ? +(band.slow * 1.15).toFixed(4) : i === d.scenes.length - 1 ? Math.max(band.slow, 1.22) : band.slow)));
     assert.ok(slow.at(-1)! > band.slow, "the fixture's last line is checked slower than the rest");
-    assert.deepEqual(build.readPaces(d, "fast", 60), d.scenes.map(() => band.fast));
+    assert.deepEqual(build.readPaces(d, "fast", 60), d.scenes.map((_, i) => (i === a ? +(band.fast * 0.83).toFixed(4) : band.fast)));
     assert.deepEqual(build.readPaces(d, "usual", 60), d.scenes.map(() => 1));
     const ts = build.readTiming(d, "slow", 60), steady = build.estimateTiming(d.scenes, band.slow, 60), len = (t: Timing, i: number) => (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[0].start;
     assert.ok(Math.abs(len(ts, 0) - len(steady, 0)) < 0.01 && len(ts, d.scenes.length - 1) > len(steady, d.scenes.length - 1) * 1.02);
@@ -561,13 +610,14 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     }
     for (const gone of ["EDGE_GRACE", "insidePace", "PACE_SCALES", "BEFORE_PACES"]) assert.ok(!(gone in build), `${gone} is gone`);
     assert.ok(!/grace-try|GRACE_FILE|graced script/.test(readFileSync(join(ROOT, "src/flat/make.ts"), "utf8")), "and the grace record with it");
-    // the builder's own length rules use the same band: an advice scene that fits 0.9 to 1.1 of the estimate, and is too long at the slowest read the gate accepts, is refused
+    // the builder's own length rules use the same reads: a calm sentence the old one-shot rule took at the band alone is
+    // refused once the advice scene's own stray is on top of the band
     const calm = (n: number) => { const w: string[] = Array.from({ length: n }, (_, i) => (i % 2 ? "words" : "calm")); w[0] = "Calm"; return `${w.join(" ")}.`; };
     const withCalm = (n: number) => changed(r => { r.lines[8].text = calm(n); });
     const alone = (x: Draft, t: Timing) => t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start;
-    const edge = [8, 9, 10, 11, 12, 13, 14].map(withCalm).find(x => alone(x, build.estimateTiming(x.scenes, 0.9, 60)) >= 4.55 && alone(x, build.estimateTiming(x.scenes, 1.1, 60)) <= 6.5 && alone(x, build.readTiming(x, "slow", 60)) > 6.5);
-    assert.ok(edge, "a calm sentence that fits the old band and not the new one");
-    assert.match(build.builderProblems(edge!, raw, L).join("\n"), /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take/);
+    const edge = [8, 9, 10, 11, 12].map(withCalm).find(x => alone(x, build.estimateTiming(x.scenes, build.paceBand(x, 60).fast, 60)) >= 4.55 && alone(x, build.readTiming(x, "fast", 60)) < 4.55);
+    assert.ok(edge, "a calm sentence that fits the band alone and not with the stray");
+    assert.match(build.builderProblems(edge!, raw, L).join("\n"), /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot/);
   });
   await test("builder: when only the end of the video stands still, the last shot's other camera moves are tried before the writer is asked", async () => {
     // 2026-12-15, first real runs: 2 of 6 scripts went back to the writer as "last caption", where another move for the last shot passed
@@ -587,7 +637,11 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     }
     assert.equal(new Set(others.map(cam)).size, others.length);
     const kinds = others.map(o => (framing(cam(o)) === framing(cam(first)) ? "same" : "other"));
-    assert.equal(kinds[0], "other", "the other framing comes first");
+    // the other framing comes first, unless the three shots before the last already share it (then a fourth would break the
+    // kit's run rule): the fixture's advice scene in two shots, 2026-12-16, ends wide, wide, wide, close
+    const run = new Set([2, 3, 4].map(q => framing(String(first.shots.at(-q)!.props.camera)))), blocked = run.size === 1 && !run.has(framing(cam(first)));
+    assert.equal(kinds[0], blocked ? "same" : "other", "the other framing comes first when the run rule allows it");
+    assert.ok(others.every(o => !(blocked && framing(cam(o)) !== framing(cam(first)))), "never a fourth shot of one framing");
     assert.deepEqual(kinds, [...kinds].sort(), kinds.join(", "));
     assert.equal(endOnly(end(t), t.duration), true);
     assert.equal(endOnly(`PROBLEM change: nothing useful changes from 10.0 to 12.3 s (1 frames, from 10.00 s)\n1 problems`, t.duration), false, "a still stretch in the middle is the writer's");
@@ -595,10 +649,11 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(endOnly("", t.duration), false);
     // the kit refuses every plan whose last shot keeps the builder's own move, and accepts one other move
     const want = cam(others.at(-1)!), builders = new Set(build.READS.flatMap(s => plansOf(build.readTiming(d, s, 60)).plans.map(x => JSON.stringify(x.shots))));
-    const kit = async (plan: Shots, x: Timing) => (cam(plan) === want && !builders.has(JSON.stringify(plan)) ? "" : end(x));
+    // (any other move: each read's plan has its own last moves, and the fixture's differ between reads since 2026-12-16)
+    const kit = async (plan: Shots, x: Timing) => (!builders.has(JSON.stringify(plan)) ? "" : end(x));
     const asked: string[] = [];
-    assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async (plan, x) => { asked.push(cam(plan)); return kit(plan, x); }, x => build.endMoves(x, raw)), []);
-    assert.ok(asked.includes(want));
+    assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async (plan, x) => { asked.push(JSON.stringify(plan)); return kit(plan, x); }, x => build.endMoves(x, raw)), []);
+    assert.ok(asked.some(x => !builders.has(x)) && want);
     // without the other moves the same answers go back to the writer
     assert.match((await beforeVoiceProblems(d, 60, plansOf, kit)).join("\n"), /^the visuals kit, with the voice's pace estimated: last line: /);
     // another kind of refusal never tries them
@@ -628,7 +683,12 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const w = readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8");
     assert.ok(w.includes("- **The last scene** is one line of 5 to 8 short words with no `limits`"));
     assert.ok(!/2 to 4 words after a comma|5 to 13 words/.test(w));
-    assert.ok(w.includes("one calm sentence of 10 or 11 words") && w.includes("When a warning or urgent scene comes straight before the advice scene, make the calm sentence 11 words"));
+    // 2026-12-16: the advice scene in two shots, so a window of calm words, the same in the prompt, the rules and the messages
+    assert.ok(w.includes("then about 16 to 18 calm words, in one or two sentences") && w.includes("about 7 to 9 seconds of scene at the usual pace"));
+    assert.ok(!/10 or 11 words|calm sentence 11 words|10 to 12 words/.test(w));
+    assert.deepEqual(build.ADVICE_CALM_WORDS, [16, 18]);
+    assert.ok(build.ADVICE_SAY.includes("about 16 to 18 calm words") && build.ADVICE_SAY.includes("about 7 to 9 s"));
+    assert.match(builderRules(L).advice_scene, /^the advice line first, word for word, then about 16 to 18 calm words in one or two sentences .*about 7 to 9 s of scene at the usual pace\. Code cuts the advice shot \(4\.55 to 6\.5 s\) at a word start and shows the rest of the calm words on their own picture \(1\.45 to 6 s\)/);
     assert.ok(w.includes("- **A warning scene** needs 14 to 21 words, and an urgent scene 17 or more. A warning is one shot, so a longer one leaves the picture with nothing new for too long."));
     assert.ok(w.includes("- **A word minimum** counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words."));
     assert.ok(w.includes('Never write a word in capitals for emphasis ("NOT", "STOP"): capitals are only for letter terms such as "FDA".'));
@@ -697,9 +757,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     w.answer["flat-writer"] = (_o: unknown, task: any) => {
       assert.equal(task.input.format, "builder");
       assert.deepEqual(task.schema.properties.lines.items.properties.pictures.items.properties.world.enum, build.pictureWorlds(raw));
-      assert.ok(task.input.builder_rules.advice_scene.includes("10 or 11 words"));
-      // 2026-12-15, first real runs: what the two most common refusals need is said before the first draft
-      assert.ok(task.input.builder_rules.advice_scene.includes("11 when a warning or urgent scene comes straight before the advice scene"));
+      // 2026-12-16: the advice scene in two shots, a window of calm words
+      assert.ok(task.input.builder_rules.advice_scene.includes("then about 16 to 18 calm words in one or two sentences"), task.input.builder_rules.advice_scene);
       assert.ok(task.input.builder_rules.last_scene.includes("5 to 8 short words"), task.input.builder_rules.last_scene);
       assert.ok(task.input.builder_rules.warning_scene.startsWith("3.45 to 7.6 s: 14 to 21 words"), task.input.builder_rules.warning_scene);
       // a word minimum is no call for filler (2026-12-15, S11: a script of very short words was read too fast in every take)
@@ -720,6 +779,37 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(shots)).problems, []);
     assert.deepEqual((p.json("shots-pace.json") as any).refused, []);
     assert.equal((p.json("peak-check.json") as any).tried.at(-1).result, "ok");
+  });
+  if (fixtures) await test("builder: a script accepted before the voice is built after it at every deliverable pace, with each scene's own stray", async () => {
+    // 2026-12-16: c02 and f09 passed before the voice and were refused after the stand-in voice at a pace the voice gate
+    // accepts. The voice here reads the whole script at the gate's fastest and slowest pace, with the advice scene a further
+    // 0.83 or 1.15 of that (SCENE_STRAY) and the last line at 1.22 at the slow end. The scripts are the fixture and the
+    // shortest and longest advice scenes the check before the voice accepts, where a missed pace would show first
+    const calm = (k: number) => { const x: string[] = Array.from({ length: k }, (_, i) => (i % 2 ? "words" : "calm")); x[0] = "Calm"; return `${x.join(" ")}.`; };
+    const withCalm = (k?: number) => { const r = builderShort(); if (k) r.lines[8].text = calm(k); return r; };
+    const passes = [...Array(30).keys()].map(k => k + 6).filter(k => !build.builderProblems(draftFromLines(withCalm(k)), raw, L).length);
+    assert.ok(passes.length >= 8, passes.join(", "));
+    for (const k of [undefined, passes[0], passes.at(-1)]) {
+    const d0 = draftFromLines(withCalm(k)), band = build.paceBand(d0, 60), a = d0.scenes.findIndex(x => x.care === "advice"), n = d0.scenes.length;
+    const reads: [string, number[]][] = [];
+    for (const [name, base] of [["fast", band.fast], ["usual", 1], ["slow", band.slow]] as const)
+      for (const stray of [0.83, 1, 1.15]) reads.push([`${k ?? "the fixture's"} calm words, ${name}, advice x${stray}`, d0.scenes.map((_, i) => (i === a ? base * stray : name === "slow" && i === n - 1 ? Math.max(base, build.SCENE_SLOW.last) : base))]);
+    for (const [name, paces] of reads) {
+      const w = fixtures.world();
+      builderOn(w, fixtures.limits);
+      const { p } = fixtures.newPiece(w);
+      w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...withCalm(k), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+      w.tool.voice = (q: any) => {
+        const said = q.json("timing.json"), est = build.estimateTiming(d0.scenes, paces, 60);
+        assert.deepEqual(est.scenes.map(x => x.words.length), said.scenes.map((x: any) => x.words.length), "the estimate counts the voice's words");
+        q.write("timing.json", { ...est, scenes: est.scenes.map((x, i) => ({ ...x, words: x.words.map((y, k) => ({ ...y, w: said.scenes[i].words[k].w })) })) });
+      };
+      await fixtures.runJob(w, "shots");
+      assert.equal(p.state.status, "making", `${name}: ${p.state.reason}`);
+      assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(p.json("shots.json"))).problems, [], name);
+      assert.equal(w.counts["flat-writer"], 1, `${name}: accepted before the voice at the first try`);
+    }
+    }
   });
   if (fixtures) await test("builder: a word the voice can't read is reworded in its own scene, and the rewording passes and reaches the fact check", async () => {
     const w = fixtures.world();
