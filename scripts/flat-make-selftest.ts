@@ -1420,6 +1420,31 @@ await allows("a sentence that starts with a word like \"Eaten\" goes back to the
   assert.equal(writes.length, 2);
   assert.ok(writes[1].problems_to_fix.some((x: string) => x.startsWith('s4: a sentence starts with "Eaten"')), JSON.stringify(writes[1].problems_to_fix));
 });
+await allows("a Short made of very short words goes back to the writer before the voice", w => {
+  // 2026-12-15 (S11): 3.59 letters a spoken word, read at 244 to 280 words a minute in all 12 paid takes, none inside the gate
+  w.answer["flat-writer"] = first((o: any) => { for (const s of o.scenes) if (s.care === "none") s.text = s.text.split(" ").map((x: string, i: number, all: string[]) => (i === 0 ? "So" : i === all.length - 1 ? "it." : ["we", "go", "to", "it", "as", "is"][i % 6])).join(" "); });
+  w.tool.words = textReport(() => []);
+}, w => {
+  const writes = w.tasks.filter(x => x.name === "flat-writer").map(x => x.input as any);
+  assert.ok(writes.length >= 2);
+  assert.ok(writes[1].problems_to_fix.some((x: string) => x.startsWith("short words: the script is made of very short words (")), JSON.stringify(writes[1].problems_to_fix));
+});
+await test("short words: words are counted as the voice says them, a script under the least letters a spoken word is refused in the writer's terms, and a usual one passes", () => {
+  assert.deepEqual(words.spokenWords("Your GLP-1s rise 15% in A1C, side-by-side: 2.4 mg and 1,200 people's U.S. data."), "your g l p one rise fifteen percent in a one c side by side two point four mg and one thousand two hundred peoples u s data".split(" "));
+  assert.equal(words.lettersAWord("GLP-1"), 1.5);
+  assert.equal(words.SHORT_WORDS_LEAST, 3.75, "between the refused Short (3.59) and the lowest of the 15 voiced before it (3.90)");
+  const usual = { scenes: [{ id: "s1", text: "Your stomach sends a quiet signal when a meal arrives." }, { id: "s2", text: "That signal travels upward and tells your brain you have eaten enough." }] };
+  assert.ok(words.lettersAWord(usual.scenes.map(s => s.text).join(" ")) > 4.4);
+  assert.deepEqual(words.shortWordProblems(usual), []);
+  const choppy = { scenes: [{ id: "s1", text: "Your gut makes GLP-1. So does your brain. It is a tiny bit." }, { id: "s2", text: "GLP-1 from the gut is gone in a few minutes, so it can not go far." }, { id: "s3", text: "Your stomach sends a quiet signal upward." }] };
+  const said = words.shortWordProblems(choppy);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^short words: the script is made of very short words \(3\.\d\d letters a spoken word, and it needs 3\.75 or more\), so the voice will read it too fast and every take will be refused\./);
+  assert.match(said[0], /The shortest words are in s2 \(2\.63\), s1 \(2\.81\)\. Join choppy short sentences into one that flows, say a letter term fewer times, and use the fuller word where one exists .*, without making the script longer\./);
+  // a figure just above the least passes, and just under it is refused
+  const at = (n: number) => words.shortWordProblems({ scenes: [{ id: "s1", text: Array.from({ length: 100 }, (_, i) => (i < n ? "abcd" : "abc")).join(" ") }] }).length;
+  assert.deepEqual([at(75), at(74)], [0, 1]);
+});
 await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Often\", \"Seven\" and the middle of a sentence aren't", () => {
   const found = (text: string) => words.formProblems({ scenes: [{ id: "s1", text }] }).length;
   assert.deepEqual([found("Eaten sugar helps. Taken daily, it works."), found("Even so. Often it helps. Seven people. Sugar you have eaten helps.")], [2, 0]);

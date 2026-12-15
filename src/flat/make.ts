@@ -19,7 +19,7 @@ import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import {
-  bare, disclaimer, factProblems, formProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, disclaimer, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -174,7 +174,7 @@ async function script(p: Piece, d: Deps) {
     }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)));
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
+      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
@@ -268,6 +268,7 @@ export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
   worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words (12 when a warning or urgent scene comes straight before the advice scene: the change from it takes longer), so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s`,
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
+  word_minimums: `a minimum counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words: the voice reads a script of very short words too fast (it needs ${SHORT_WORDS_LEAST} letters or more a spoken word, where a letter name or a digit is a word of its own)`,
   last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
 });
 

@@ -18,7 +18,7 @@ import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS, SAME_PLANS } from "../src/flat/settings.js";
 import type { State } from "../src/flat/state.js";
-import { rewriteProblems, scriptProblems, words, type Timing } from "../src/flat/words.js";
+import { rewriteProblems, scriptProblems, shortWordProblems, words, type Timing } from "../src/flat/words.js";
 
 type Test = (name: string, fn: () => unknown) => Promise<void>;
 const clone = <T>(x: T): T => structuredClone(x);
@@ -511,6 +511,10 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(w.includes("- **The last scene** is one line of 5 to 8 short words with no `limits`"));
     assert.ok(!/2 to 4 words after a comma|5 to 13 words/.test(w));
     assert.ok(w.includes("When a warning or urgent scene comes straight before the advice scene, make the calm sentence 12 words"));
+    assert.ok(w.includes("- **A word minimum** counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words."));
+    assert.ok(w.includes('a script made only of very short words is read too fast, and the voice counts each letter name and digit as a word ("GLP-1" is 4)'));
+    // the fixture itself is a usual script
+    assert.deepEqual(shortWordProblems(good()), []);
   });
   await test("builder: the writer's prompt says a hormone or supplement name outside the approved list is described in plain words, from the first draft", () => {
     // 2026-12-15, second writer batch: "insulin" cost 3 of 12 topics one try each. The voice's check stays as it is
@@ -577,6 +581,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       // 2026-12-15, first real runs: what the two most common refusals need is said before the first draft
       assert.ok(task.input.builder_rules.advice_scene.includes("12 when a warning or urgent scene comes straight before the advice scene"));
       assert.ok(task.input.builder_rules.last_scene.includes("5 to 8 short words"), task.input.builder_rules.last_scene);
+      // a word minimum is no call for filler (2026-12-15, S11: a script of very short words was read too fast in every take)
+      assert.ok(task.input.builder_rules.word_minimums.includes("one or two words over it is enough") && task.input.builder_rules.word_minimums.includes("never with small filler words"));
       assert.ok(Array.isArray(task.input.names_the_voice_can_say) && Array.isArray(task.input.names_reliable_in_speech), "the approved spoken names go to the writer");
       return { ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
     };

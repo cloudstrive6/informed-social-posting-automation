@@ -74,6 +74,20 @@ within a few frames. So when the kit refuses a plan only because the end stands 
 other camera move its last shot may take (`endMoves`, `endOnly`), on at most 2 plans at a pace, before the writer is
 asked. The build after the voice does the same on the real word times, and notes the move it took.
 
+**Very short words (2026-12-15).** The voice's pace gate counts spoken words a minute (185 to 235), and a script of
+very short words is read over it: one Short had all 12 paid takes at 244 to 280. The script step now refuses a Short
+under 3.75 letters a spoken word (`shortWordProblems`, `SHORT_WORDS_LEAST`), names the scenes that pull the figure down
+and asks the writer to join choppy sentences and use fuller words, without adding length. The voice's gate is
+unchanged. Words are counted as the voice says them, as near as code can without the voice's word list: a hyphen or
+slash splits a word, a run of capitals is said letter by letter ("GLP-1" is 4 words, 6 letters), a number is said in
+words and "%" is "percent". The 17 voiced Shorts at hand, lowest first (letters a spoken word, the takes' words a
+minute, takes inside the gate): 3.59, 244 to 280, 0 of 12 (the refused one); 3.90, 208 to 250, 4 of 6; 4.10, 209 to
+233, 3 of 3; 4.25, 209 to 237, 2 of 3; 4.36, 199 to 218, 3 of 3; 4.38, 186 to 230, 12 of 12; then 11 more from 4.53 to
+4.95, none read above 238. The least sits half way between the refused Short and the lowest that had passing takes.
+That is one refused script, so the figure is a first setting, to be moved when more takes are in. Of the 53 saved
+tries it refuses only that Short's two. The word minimums no longer invite filler: the writer is told that one or two
+words over a minimum is enough, and to reach it by saying one more true thing.
+
 What it costs in time: a draft that passes takes 3 validations, and a refused one at most 12 (4 plans at each of 3
 paces, when the first two paces pass only on their fourth plan). On the build PC one validation took 3 to 4 s (51
 validations of 14 real drafts, 2026-12-15), so a try's check took 10 to 25 s there and at most about 50 s. This hasn't
