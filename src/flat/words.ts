@@ -95,13 +95,18 @@ export function medicineRepeatProblems(d: { scenes: { id: string; text: string }
  */
 export const RISKY_FORM = "a word form the voice is often heard wrong on";
 const FINE_START = new Set("even often seven eleven ten then when women children kitchen garden golden oxygen screen green between listen".split(" "));
+/**
+ * "weight lost" is heard as "weight loss", which is a common phrase of its own: on 2026-12-16 (S13) 11 of 12 paid takes
+ * were refused on that one word, in "Not all weight lost is fat", and the piece stopped with no good take.
+ */
+const LOST = /\b(weight|fat|muscle) lost\b/i;
 export function formProblems(d: { scenes: { id: string; text: string }[] }): string[] {
-  return d.scenes.flatMap(s => sentences(s.text).flatMap(line => {
+  return d.scenes.flatMap(s => [...sentences(s.text).flatMap(line => {
     const w = /^[A-Za-z]+/.exec(line)?.[0] ?? "";
     return w.length > 4 && /en$/i.test(w) && !FINE_START.has(w.toLowerCase())
       ? [`${s.id}: a sentence starts with "${w}", ${RISKY_FORM} (such as "Eaten" heard as "Eating"). Start it another way, such as "Sugar you eat". Any scene may change to keep within the limits.`]
       : [];
-  }));
+  }), ...(LOST.test(s.text) ? [`${s.id}: "${LOST.exec(s.text)![0]}" is ${RISKY_FORM} (heard as "${LOST.exec(s.text)![1]} loss"). Say it another way, such as "the weight you lose". Any scene may change to keep within the limits.`] : [])]);
 }
 
 
