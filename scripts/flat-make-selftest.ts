@@ -1391,8 +1391,9 @@ await allows("a gap in the fact checker's own record goes back to the checker on
 });
 await blocks("a record gap the checker never fills stops the piece, and the writer is never asked to fill it", w => {
   w.answer["flat-fact-check"] = emptyLimits;
-}, /fact check didn't pass: .*its limits aren't recorded/, (w, p) => {
-  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"]], [3, 6], "each round's check gets one more try for its record");
+}, /fact check didn't pass, and the rewrite made no progress \(the same open findings twice\): .*its limits aren't recorded/, (w, p) => {
+  // since 2026-12-15 a round that leaves exactly the same open problems stops the piece, so the third round is never paid for
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"]], [2, 4], "each round's check gets one more try for its record, and the second round ends it");
   assert.ok(!make.findingsOf(p).some(f => /limits aren't recorded/.test(f.problem)));
   assert.ok(w.tasks.filter(x => x.name === "flat-writer").every(x => !JSON.stringify(x.input).includes("limits aren't recorded")));
 });
@@ -1471,7 +1472,8 @@ await blocks("a writer that doesn't answer a finding", w => {
 await allows("one fact check fix, and every finding stays on the record", w => {
   w.answer["flat-fact-check"] = (o, _t, n) => { if (n === 0) { o.verdict = "REVISE"; o.findings = [{ line: "The old line.", severity: "tiny", problem: "A small problem.", fix: "Fix it." }, { line: "Another.", severity: "must", problem: "It's wrong.", fix: "Fix it." }]; } };
 }, (w, p) => {
-  assert.deepEqual(make.findingsOf(p).map(f => [f.id, f.line]), [["F1", "The old line."], ["F2", "Another."]]);
+  // must-fixes go on the record first (FINDINGS_PER_ROUND, 2026-12-10)
+  assert.deepEqual(make.findingsOf(p).map(f => [f.id, f.line]), [["F1", "Another."], ["F2", "The old line."]]);
   for (const [name, n] of [["flat-writer", 1], ["flat-fact-check", 1]] as const) {
     const input = w.tasks.filter(t => t.name === name)[n].input as any;
     assert.deepEqual((input.findings ?? input.earlier_findings).map((f: any) => f.id), ["F1", "F2"], name);
