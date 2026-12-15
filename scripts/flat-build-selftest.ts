@@ -539,6 +539,19 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(p.state.reason ?? "", /the visuals kit, with the voice's pace estimated: /);
     assert.deepEqual([w.counts["flat-writer"], w.counts.voice, w.counts["flat-fact-check"]], [3, undefined, undefined]);
   });
+  if (fixtures) await test("builder: when the kit accepts a plan and only the music refuses every peak, the stop names the music, and the script and voice are kept", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    w.tool.peak = () => 3;   // every place for the peak is refused
+    await fixtures.runJob(w);
+    assert.equal(p.state.status, "skipped");
+    assert.match(p.state.reason ?? "", /^shots: the music's peak check found no strong enough peak in \d+ places \(s\d+ word \d+: place refused/);
+    assert.ok(!/builder:/.test(p.state.reason ?? ""));
+    assert.equal(reuseOf(p.state), "work", "the approved script and the paid voice are kept");
+    assert.equal(w.counts["flat-shots"], undefined);
+  });
   if (fixtures) await test("builder: when the real word times can't be built, the piece stops at shots with the builder's rule, and no planner is called", async () => {
     const w = fixtures.world();
     builderOn(w, fixtures.limits);

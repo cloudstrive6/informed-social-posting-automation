@@ -807,6 +807,11 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
     return save(plan, notes, { checked: true, note: "", tried });
   }
   p.write("peak-check.json", { checked: true, note: "no plan passed", tried } satisfies PeakRecord);
+  // The kit accepted a plan and only the music refused every peak: the script and the paid voice are not at fault, so this
+  // stop keeps the message it had before the builder, and the slot's next attempt keeps the script and voice (reuseOf).
+  // "builder:" is only for a script no plan can hold (2026-12-15 review)
+  const music = tried.filter(x => x.result !== "kit refused");
+  if (music.length) throw new Skip(`the music's peak check found no strong enough peak in ${music.length} places (${music.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})${levels ? `: ${levels}` : ""}`);
   throw new Skip(`builder: none of its ${built.plans.length} plans passed the kit and the music's peak check: ${refused[0] ?? `${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")}${levels ? ` (${levels})` : ""}`}`);
 }
 
