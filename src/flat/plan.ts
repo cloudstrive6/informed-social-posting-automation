@@ -72,14 +72,26 @@ export function slotGiveUp(states: State[], date: string, id: string, most = slo
  * that had cost 2 to 8 Claude calls, and the replacement spent 2 more on a new topic.
  */
 export function reusable(s: State | undefined): boolean {
-  if (!s || s.status !== "skipped" || !s.steps?.script || s.reusedFrom) return false;
+  return reuseOf(s) === "work";
+}
+
+/**
+ * What a slot's next attempt keeps from this skipped attempt. "work": its approved script, fact check and voice (see
+ * reusable). "topic": its approved topic and topic check only, with a fresh script: after the voice's finished narration
+ * failed (exit 6), which says nothing against the topic but may be the words' fault (the owner, 2026-12-15). Nothing after a
+ * script or fact check skip, or any other voice stop, and never twice: a piece that reused anything gets a new topic.
+ */
+export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
+  if (!s || s.status !== "skipped" || s.reusedFrom) return undefined;
+  if (/^voice: voice failed \(exit 6\)/.test(s.reason ?? "") && s.steps?.script) return "topic";
+  if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)
   const gate = gateOf(s);
-  return gate === "shots" || gate === "render";
+  return gate === "shots" || gate === "render" ? "work" : undefined;
 }
 
-export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind; /** start from this skipped attempt's script */ from?: Ref }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }
+export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind; /** start from this skipped attempt's script (keep "work"), or only its topic (keep "topic") */ from?: Ref; keep?: "work" | "topic" }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }
 
 /**
  * What this run should do, worked out by code. `testKind` is set only in a test run. `dates` are the posting dates a real
@@ -125,7 +137,8 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
       if (gate) { gaveUp.push({ date, piece: id, gate }); continue; }
       if (next > 0 && failed(tries[next - 1]) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) {
         const before = states.find(s => s.date === date && s.piece === tries[next - 1]);
-        out.push({ date, piece: tries[next], kind, ...(reusable(before) ? { from: { date, piece: tries[next - 1] } } : {}) });
+        const keep = reuseOf(before);
+        out.push({ date, piece: tries[next], kind, ...(keep ? { from: { date, piece: tries[next - 1] }, keep } : {}) });
       }
     }
     for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {

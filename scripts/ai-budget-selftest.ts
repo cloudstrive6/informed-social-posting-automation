@@ -354,7 +354,8 @@ await test("flat slot: two skips at the same gate end the slot's replacements, a
 await test("flat slot: a replacement starts from a skipped attempt's approved script after shots or render, never after a voice failure", () => {
   const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");
   const st = (piece: string, reason: string, more: object = { steps: { script: { in: "x", out: {}, at: "" } } }): any => ({ date: D, piece, kind: "short", mode: "real", status: "skipped", topic: {}, id: `${piece}-x`, reason, ...more });
-  const fromOf = (states: any[]) => plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] }).fresh.find((x: any) => x.piece === "S11")?.from;
+  const next = (states: any[]) => plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] }).fresh.find((x: any) => x.piece === "S11");
+  const fromOf = (states: any[]) => { const x = next(states); return x?.keep === "work" ? x.from : undefined; };
   assert.deepEqual(fromOf([st("S1", "shots: after 3 fixes: a")]), { date: D, piece: "S1" });
   assert.deepEqual(fromOf([st("S1", "render: render failed (exit 1)")]), { date: D, piece: "S1" });
   // 2026-12-15 review: exit 6 mostly means the heard words didn't match, which depends on the words, and the state keeps only the code
@@ -369,6 +370,28 @@ await test("flat slot: a replacement starts from a skipped attempt's approved sc
   const cli = readFileSync(join(ROOT, "src/flat/cli.ts"), "utf8");
   assert.ok(cli.indexOf("work.fresh.filter(x => x.from)") < cli.indexOf("await claudeCooling()"), "a reused piece needs no topic call, and is made even while Claude cools down");
   assert.match(cli, /inheritWork\(Piece\.open\(pieces\(\), r\.from\.date, r\.from\.piece\), p\)/);
+});
+
+await test("flat slot: after the voice's finished narration fails (exit 6), the next attempt keeps the approved topic and writes a fresh script (the owner, 2026-12-15)", () => {
+  const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");
+  const st = (piece: string, reason: string, more: object = { steps: { script: { in: "x", out: {}, at: "" } } }): any => ({ date: D, piece, kind: "short", mode: "real", status: "skipped", topic: {}, id: `${piece}-x`, reason, ...more });
+  const next = (states: any[], id = "S11") => plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] }).fresh.find((x: any) => x.piece === id);
+  assert.deepEqual(next([st("S1", "voice: voice failed (exit 6)")]), { date: D, piece: "S11", kind: "short", from: { date: D, piece: "S1" }, keep: "topic" });
+  assert.equal(plan.reuseOf(st("S1", "voice: voice failed (exit 6)")), "topic");
+  assert.equal(plan.reusable(st("S1", "voice: voice failed (exit 6)")), false, "never its words");
+  // a new topic after a script or fact check skip, any other voice stop, or a topic used once already
+  const others = [st("S1", "script: the fact check didn't pass: a"), st("S1", "script: the fact check didn't pass, and the rewrite made no progress (the same open findings twice): a"),
+    st("S1", "voice: voice failed (exit 3: no good takes)"), st("S1", "voice: voice failed (exit 2)"), st("S1", "voice: voice failed (exit 1)"), st("S1", "voice: voice failed (exit 6)", { steps: {} }),
+    st("S1", "voice: voice failed (exit 6)", { steps: { script: {} }, reusedFrom: { date: D, piece: "S0", keeps: "topic" } }), { ...st("S1", "voice: voice failed (exit 6)"), status: "paused" }];
+  for (const s of others) assert.equal(next([s])?.from, undefined, JSON.stringify([s.reason, s.reusedFrom, s.status]));
+  // the give-up rule still ends a slot that keeps failing at the voice
+  const two = [st("S1", "voice: voice failed (exit 6)"), st("S11", "voice: voice failed (exit 6)", { steps: { script: {} }, reusedFrom: { date: D, piece: "S1", keeps: "topic" } })];
+  assert.equal(plan.planWork({ mode: "real", now, states: two, none: [], items: [], dates: [D] }).fresh.some((x: any) => x.piece === "S21"), false, "two voice skips: the slot gives up");
+  const cli = readFileSync(join(ROOT, "src/flat/cli.ts"), "utf8");
+  assert.ok(cli.includes("src.date !== x.date || src.kind !== x.kind || src.mode !== mode || src.reusedFrom"), "the same slot's own attempt, used once");
+  assert.ok(cli.includes('p.state.reusedFrom = { date: src.date, piece: src.piece, keeps: "topic" }'), "marked, so its topic isn't reused twice");
+  const topicOnly = cli.slice(cli.indexOf('if (x.keep === "topic") {'), cli.indexOf("} else f.made.push({ date: x.date, piece: x.piece, from: x.from });"));
+  assert.ok(topicOnly.length > 0 && topicOnly.includes("f.made.push({ date: x.date, piece: x.piece });") && !topicOnly.includes("from:"), "a topic-only piece copies no work in plan-push");
 });
 
 await test("daily: the duplicate guard runs before the radar, so a duplicate start spends no Claude call", () => {

@@ -1189,8 +1189,27 @@ await test("kit and voice lists: a missing or odd list stops everything", () => 
 // ---------- 5. every step that can stop a piece ----------
 
 const unsupported = (out: any) => { out.claims.find((c: any) => c.result === "supported").result = "unsupported"; };
-await blocks("a fact check that fails through every script fix round", w => { w.answer["flat-fact-check"] = unsupported; }, /fact check didn't pass/, w => {
+// 2026-12-15 (the owner): a rewrite that leaves exactly the same open findings stops the rounds, skipped like rounds running out
+await blocks("a fact check that finds the same problem after a rewrite stops early: no progress", w => { w.answer["flat-fact-check"] = unsupported; }, /^script: the fact check didn't pass, and the rewrite made no progress \(the same open findings twice\): .*unsupported/, w => {
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [2, 2, undefined], "one rewrite, then no more rounds, and no voice");
+});
+await blocks("a fact check whose findings change every round still gets every script fix round", w => {
+  w.answer["flat-fact-check"] = (o: any, _t: unknown, n: number) => { const ok = o.claims.filter((c: any) => c.result === "supported"); ok[n % 2].result = "unsupported"; };
+}, /^script: the fact check didn't pass: /, w => {
   assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [5, 5, undefined], "four fixes after the first draft, and no voice");
+});
+await test("fact check rounds: the open findings, by line and severity, measured numbers aside", () => {
+  const f = (line: string, severity = "must") => ({ line, severity });
+  const a = make.openFindings([f("Most fat leaves as gas."), f("A tiny thing.", "tiny")], ["the verdict is REVISE", "an open must-fix"]);
+  assert.deepEqual(a, ['must-fix on "most fat leaves as gas."', "the verdict is REVISE", "an open must-fix"], "tiny findings never hold a script");
+  assert.ok(make.sameProblems(a, make.openFindings([f(" Most fat leaves as gas. ")], ["the verdict is REVISE", "an open must-fix"])));
+  assert.ok(!make.sameProblems(a, make.openFindings([f("Most fat leaves as gas.", "should")], ["the verdict is REVISE", "an open should-fix"])), "a lower severity is progress");
+  assert.ok(!make.sameProblems(a, make.openFindings([f("Most fat leaves the body as gas.")], ["the verdict is REVISE", "an open must-fix"])), "a reworded line is progress");
+  assert.ok(!make.sameProblems(a, make.openFindings([], ["the verdict is REVISE"])), "fewer findings is progress");
+  // percentages are measured numbers too (2026-12-15 review)
+  assert.ok(make.sameProblems(["a claim in s3 says 40% when the source says 30%"], ["a claim in s3 says 45% when the source says 30%"]));
+  assert.ok(make.sameProblems(["it rose 12 percent"], ["it rose 15 percent"]));
+  assert.ok(!make.sameProblems(["a claim in s3 is unsupported"], ["a claim in s4 is unsupported"]));
 });
 await blocks("a HOLD from the fact check", w => { w.answer["flat-fact-check"] = o => { o.verdict = "HOLD"; }; }, /stopped it/, w => assert.equal(w.counts["flat-writer"], 1));
 await blocks("a soft HOLD with only unsupported claims is revised, not skipped", w => {
@@ -1575,7 +1594,7 @@ await test("paid work: a new attempt starts from the skipped attempt's approved 
   const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
   b.write("lessons-in.json", []); b.write("recent-in.json", []);
   assert.deepEqual(make.inheritWork(a, b), ["script", "voice", "timing"]);
-  assert.deepEqual(b.state.reusedFrom, { date: a.state.date, piece: "S1" });
+  assert.deepEqual(b.state.reusedFrom, { date: a.state.date, piece: "S1", keeps: "work" });
   assert.equal(b.json<any>("script.json").id, b.state.id, "script.json names the new piece");
   assert.equal(b.sha("narration.wav"), a.sha("narration.wav"));
   assert.equal(nextStep(b, steps, w.deps)?.step.name, "shots", "the paid voice and the fact check aren't bought again");

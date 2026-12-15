@@ -113,13 +113,20 @@ const commands: Record<string, () => Promise<void>> = {
     f.pieces = [...work.resume];
     for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);
     // a replacement that starts from the skipped attempt's approved script keeps its topic: no topic call (2026-12-15).
-    // plan-push copies the script, fact check and voice from the private store.
+    // plan-push copies the script, fact check and voice from the private store. After the voice's finished narration
+    // failed, it keeps only the approved topic and topic check, and writes a fresh script (the owner, 2026-12-15).
     const fresh = work.fresh.filter(x => !x.from);
     for (const x of work.fresh.filter(x => x.from)) {
       const src = f.states.find(s => s.date === x.from!.date && s.piece === x.from!.piece);
-      if (!src) { fresh.push({ date: x.date, piece: x.piece, kind: x.kind }); continue; }
-      Piece.create(pieces(), { date: x.date, piece: x.piece, kind: x.kind, mode, topic: src.topic });
-      f.made.push({ date: x.date, piece: x.piece, from: x.from }); f.pieces.push({ date: x.date, piece: x.piece });
+      // the same slot's own attempt only: same date, kind and mode, never reused before (planWork checked its window)
+      if (!src || src.date !== x.date || src.kind !== x.kind || src.mode !== mode || src.reusedFrom) { fresh.push({ date: x.date, piece: x.piece, kind: x.kind }); continue; }
+      const p = Piece.create(pieces(), { date: x.date, piece: x.piece, kind: x.kind, mode, topic: structuredClone(src.topic) });
+      if (x.keep === "topic") {
+        p.state.reusedFrom = { date: src.date, piece: src.piece, keeps: "topic" }; p.save();
+        log.info(`${x.date} ${x.piece}: keeps ${src.piece}'s approved topic and writes a fresh script`);
+        f.made.push({ date: x.date, piece: x.piece });
+      } else f.made.push({ date: x.date, piece: x.piece, from: x.from });
+      f.pieces.push({ date: x.date, piece: x.piece });
     }
     // While the private backup is held too, planning new topics only fails: skip the model call (saved pieces still continue)
     const held = fresh.length ? await claudeCooling() : undefined;

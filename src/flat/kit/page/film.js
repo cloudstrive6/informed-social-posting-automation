@@ -115,7 +115,7 @@ K.setup = p => {
   notes = [];                                              // one box per run of visits with the same limits
   visits.forEach((v, i) => { const s = v.shots[0]; if (!s.rows.length) return; const last = notes.at(-1); if (last && last.end === i - 1 && !joins[i - 1].swap) last.end = i; else notes.push({ start: i, end: i, rows: s.rows, box: s.note, sh: s.i }); });
   for (const n of notes) { n.in = n.start ? joins[n.start - 1].newNote : -9; n.fin = n.start ? joins[n.start - 1].fin : undefined; const j = joins[n.end]; if (j && j.swap) n.fout = j.fout; n.out = j && j.swap ? j.oldNote : 1e9; }
-  if (p.loop && joins.at(-1).newNote !== undefined) notes.push({ rows: shots[0].rows, box: shots[0].note, in: joins.at(-1).newNote, out: 1e9, sh: 0 });
+  if (p.loop && joins.at(-1).newNote !== undefined) { const fin = joins.at(-1).fin || 0.16; notes.push({ rows: shots[0].rows, box: shots[0].note, in: Math.min(joins.at(-1).newNote, (p.N - 1) / 60 - fin - 0.001), fin: joins.at(-1).fin, out: 1e9, sh: 0, loop: true, key: notes.find(n => n.start === 0)?.in }); }   /* the loop's limits are the first frame's own, fully up by the last frame: the same box, words and name, so the last frame meets the first by construction (2026-12-15). They were read at the start, so they need no reading time of their own */
   if (!K.ctx.dry) dark = null;
   return { shots: shots.map(s => ({ id: s.id, part: s.part, world: s.world, move: s.move || null, fore: s.fore, visit: s.visit.i, t0: s.t0, t1: s.t1, show: s.show, full: s.full, hide: s.hide, gone: s.gone, fits: s.visit.fits, calm: s.calm, events: s.events })),
     look: { mixes: Object.fromEntries(visits.map(v => [v.name, v.mix])), font: "Montserrat", captions: "white capitals, the spoken word in yellow, a dark outline and a soft shadow" }, visits: visits.map(v => ({ name: v.name, view: v.view, mix: v.mix, layout: v.layout, sig: v.sig, t0: v.t0, t1: v.t1, shots: v.shots.map(s => s.i) })), joins: joins.map(j => ({ B: j.B, t0: j.t0, t1: j.t1, loop: j.loop, swap: j.swap, hold: j.hold, kind: j.kind, calm: !!j.calm, medicine: !!j.medicine, quick: !!j.quick, a: j.a.i, b: j.b.i })) };
@@ -253,8 +253,9 @@ function drawNotes(t) {
     const a = Math.min(pr(t, n.in, n.fin || 0.16), 1 - pr(t, n.out, n.fout || 0.14)); if (a <= 0.004) continue; const b = n.box;
     G(a, () => {
       rr(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 18); K.ctx.fillStyle = C.note; K.ctx.fill(); K.ctx.strokeStyle = "#2f6a78"; K.ctx.lineWidth = 2; K.ctx.stroke();
-      n.rows.forEach((r, i) => K.text(r, b.x, b.y + (i - (n.rows.length - 1) / 2) * b.lh, b.size, C.off, { bg: C.note, role: "limit", id: `limit${n.in}#${i}`, group: `limit${n.in}` }));
-      K.log({ k: "limits", id: `limit${n.in}`, a: K.alpha(), sh: n.sh, ...K.box(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h) });
+      const id = `limit${n.key ?? n.in}`, was = K.cur; if (n.loop) K.cur = "loop";
+      try { n.rows.forEach((r, i) => K.text(r, b.x, b.y + (i - (n.rows.length - 1) / 2) * b.lh, b.size, C.off, { bg: C.note, role: "limit", id: `${id}#${i}`, group: id })); } finally { K.cur = was; }
+      K.log({ k: "limits", id, a: K.alpha(), sh: n.sh, ...K.box(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h) });
     }, [b.x, b.y, b.w / 2 + 4, b.h / 2 + 4]);
   }
 }

@@ -72,7 +72,7 @@ export const KEEP_TEXT: ReadonlySet<string> = new Set(["advice", "warning", "urg
  * A problem without its measured numbers (seconds, shares, frames), so "lasts 3.9 s" and "lasts 3.6 s" count as the same
  * problem. Ids and places stay: "shot c1" and "shot c2", or "word 0" and "word 3", are different problems.
  */
-export const problemKey = (x: string) => x.replace(/^PROBLEM /, "").replace(/(?<![\w-])\d+\.\d+|(?<![\w-])\d+(?= ?(?:s|%|frames?)\b)/g, "#").trim();
+export const problemKey = (x: string) => x.replace(/^PROBLEM /, "").replace(/(?<![\w-])\d+\.\d+|(?<![\w-])\d+(?= ?(?:s\b|frames?\b|%|percent\b))/g, "#").trim();
 /** No progress: the fix left exactly the same problems as the round before (numbers aside). Another paid try won't help. */
 export function sameProblems(before: string[], now: string[]): boolean {
   const a = new Set(before.map(problemKey)), b = new Set(now.map(problemKey));
@@ -124,6 +124,7 @@ async function script(p: Piece, d: Deps) {
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
   // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
   const wordsFor = (x: Draft) => { p.write("script-try.json", scriptFile(p.state.id, kind, x)); return commands.words(d.exec, p, "script-try.json", x.scenes.map(s => s.id)); };
+  let lastOpen: string[] | undefined;
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
     const known = `${dir}/known-${round}.json`;
@@ -208,8 +209,18 @@ async function script(p: Piece, d: Deps) {
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
     if (round === rounds) throw new Skip(`the fact check didn't pass: ${problems.slice(0, 6).join("; ")}`);
+    // 2026-12-15 (the owner): a rewrite that leaves exactly the same open findings (the same lines flagged at the same severity,
+    // and the same problems, measured numbers aside) made no progress, so the piece stops here instead of paying for more
+    // rounds. It is skipped exactly as when the rounds run out; a round that changed or cleared any finding goes on.
+    const open = openFindings(fact.out.findings, problems);
+    if (lastOpen && sameProblems(lastOpen, open)) throw new Skip(`the fact check didn't pass, and the rewrite made no progress (the same open findings twice): ${problems.slice(0, 6).join("; ")}`);
+    lastOpen = open;
   }
 }
+
+/** What is still open after a fact check, for the no-progress stop: each finding a fix must answer, by its line and severity, and every problem code found. */
+export const openFindings = (findings: { severity: string; line: string }[], problems: string[]) =>
+  [...findings.filter(f => f.severity !== "tiny").map(f => `${f.severity}-fix on "${f.line.trim().toLowerCase()}"`), ...problems];
 
 // ---------- shots ----------
 
@@ -992,7 +1003,7 @@ export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeStep
     for (const f of ["narration.wav", "timing.json", "timing-check.json"]) copyFileSync(src.path(f), dst.path(f));
     record("voice"); record("timing");
   }
-  b.reusedFrom = { date: a.date, piece: a.piece };
+  b.reusedFrom = { date: a.date, piece: a.piece, keeps: "work" };
   dst.save();
   return done;
 }

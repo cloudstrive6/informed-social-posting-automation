@@ -26,6 +26,17 @@ if (!only || only === "clean") for (const [n, make] of Object.entries({ ...GALLE
 /* ---------- a video with no hook opens with 'open' and no title (a myth-bust Short), and renders */
 if (runs("open")) { const f = example(); delete f.script.hook_text; f.shots.shots[0] = { ...f.shots.shots[0], part: "open", props: { world: "consult", subject: "clipboard", camera: "fast-push" } }; const p = plan(f); let bad = p.problems; if (p.plan) { try { bad = (await dryRun(p.plan, { workers: 4 })).problems.map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(1)} s`); } catch (e) { bad = [`it crashed: ${e.message}`]; } } else if (!bad.length) bad = ["no plan"]; result(!bad.length, "open: a video with no hook title opens with 'open' and renders", bad.slice(0, 5).join("; ")); }
 
+/* ---------- the loop: a Short whose last scene has other limits than its first. The loop brings the first limits back, and
+   they are the first frame's own (same box, words and name), fully up by the last frame and needing no reading time of their
+   own. Until 2026-12-15 their new name failed "limit-9 doesn't match the first frame" though the pixels matched */
+if (runs("loop-limits")) {
+  const first = L("If you feel faint after a meal, sit down and rest for a while.", "look", { world: "consult", subject: "clipboard", camera: "fast-push" }, { limits: ["Made-up example for testing only."] });
+  const last = L("A calm walk after dinner can feel good.", "look", { world: "space", subject: "shoe" }, { limits: ["Another made-up limit for testing."] });
+  const p = plan(build("short", { lines: [first, FILL[1], FILL[2], FILL[4], last], pad: false })); let bad = p.problems;
+  if (p.plan) bad = (await dryRun(p.plan, { workers: 4 })).problems.map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(1)} s`);
+  result(!bad.length, "loop-limits: other limits at the end still loop back to the first frame's own", bad.slice(0, 4).join("; "));
+}
+
 /* ---------- the catalogue explains everything the planner needs, and each example passes the validator */
 function catalogueProblems(cat) {
   const out = [], told = (x, what) => { for (const k of ["allowed", "use", "example"]) if (x?.[k] === undefined || x[k] === "") out.push(`${what}: no ${k}`); if (typeof x?.required !== "boolean") out.push(`${what}: doesn't say if it's required`); };

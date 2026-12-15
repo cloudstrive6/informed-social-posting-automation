@@ -70,7 +70,7 @@ export interface State {
   /** checks that couldn't run yet, such as ones the kit or the mixer doesn't support. They reach the owner's alerts. */
   notes?: string[];
   /** the skipped attempt at this slot whose approved script (and paid voice) this piece started from. A script is reused once. */
-  reusedFrom?: { date: string; piece: string };
+  reusedFrom?: { date: string; piece: string; /** "topic": only the approved topic and its check */ keeps?: "work" | "topic" };
 }
 
 const ID = /^[SL][1-9][0-9]?(-[a-z0-9]+)+$/;

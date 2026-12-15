@@ -61,18 +61,29 @@ and the radar's daily reuse and the "nothing new" skips are live since 40270b18.
   give-up rule still ends a slot.
 - Daily production runs its duplicate guard before the radar.
 
+Approved by the owner on 2026-12-15 and added the same day:
+
+- After the voice's finished narration fails (exit 6), the slot's next attempt keeps the approved topic and topic check
+  and writes a fresh script: no topic starts. Only the same slot's own attempt (same date, kind and mode, inside the slot's
+  window), and only once. After a script or fact check skip it still picks a new topic.
+- Script and fact check rounds stop when a rewrite leaves exactly the same open findings (the same lines flagged at the
+  same severity, and the same problems, measured numbers and percentages aside). The piece is skipped exactly as when the
+  rounds run out; a round that changed or cleared any finding goes on.
+- The kit renderer: on a Short whose last scene has other limits than its first, the loop brings back the first frame's
+  own limits (same box, words and name), fully up by the last frame, and they need no reading time of their own, since they
+  were read at the start. The pixels already matched; the records gave the returning limits a new name, which failed
+  "limit-9 doesn't match the first frame" and a reading-time check. On the test piece the frames are pixel-identical
+  before and after.
+
 ## Expected starts per queued Short
 
 Before: 145 starts for 0 queued. A piece that passed would have used about 2 topic, 5 to 6 script and fact check, 1 to 4
 shot and 1 post start: 9 to 13.
 
-After: about 2 topic (0 when a script is reused), 5 to 6 script and fact check, 1 to 2 shot and 1 post start: 9 to 11
+After: about 2 topic (0 when a script or topic is reused), 2 to 6 script and fact check, 1 to 2 shot and 1 post start: 9 to 11
 for a first attempt that passes, and about 2 to 3 shot starts plus 1 post start for an attempt that starts from a reused
 script. A failed shot plan now costs at most 2 to 3 starts instead of 4 plus the thrown-away script.
 
-Voice exit 6 (2 pieces, 8 starts) still writes a new script: the state keeps only the exit code, not whether the words
-were at fault.
-
-Not changed (needs the owner's OK, as it changes what is made or published): the kit's loop rule (a limit fading in at the
-loop point), which neither code nor the planner can fix from the shot plan; and any stop-on-no-progress for the script's
-fact-check rounds.
+After voice exit 6 (2 pieces, 8 starts) the next attempt still writes a new script, as the state keeps only the exit
+code, not whether the words were at fault, but it keeps the topic. A fact check that repeats the same findings now costs 2
+writer and 2 fact check starts instead of 5 and 5 (the S11 skip on 2026-12-15 used 11).
