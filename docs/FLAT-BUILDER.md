@@ -72,7 +72,20 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
   timing faults each refused with its rule, 60 random scripts inside the bounds that all build a plan the kit's plan
   checks accept at any steady pace in the range (240 builds), and the same with every word and pause up to 6% uneven.
 - `scripts/flat-build-replay.ts --dir <saved pieces> --dry [--bounds]` replays saved real pieces through the builder
-  and the kit's real validator.
+  and the kit's real validator. On the 17 real pieces of 2026-12-09 to 2026-12-15 that had an approved script and a paid
+  voice (2026-12-15):
+  - As they were, with no word changed: 6 built a plan with no kit problems on any frame. The other 11 could not be
+    planned by anyone, under the kit's own rules: 6 had an advice scene too short for the advice shot, 2 a hook text that
+    leaves out its condition, 1 a scene with new limits under 2.4 s, 1 a last line whose only legal place was the advice
+    shot, where its subject was too small, and 1 a warning with too short a pause before it for its cause to be fully
+    bright. Every one of the 11 had already been voiced.
+  - With the writer's new bounds applied (`--bounds`: one calm sentence added to a short advice scene with estimated
+    times, an unbuildable hook text emptied, limits of the last scene left out): 12 built. Of the 5 that did not, 4 are
+    refused by the check before the voice with their rule (an advice scene of 4.13 s, the word "empties", a 5-word scene
+    with new limits, two warnings in a row), and 1 passed that check and was then refused by the kit's end-of-video
+    change rule by 0.08 s. So of the 10 scripts the check before the voice accepts, 9 built.
+- One real piece (2026-12-09 S23, with its real narration) was built, chosen by the kit's validator and the mixer's peak
+  check as the pipeline does, rendered in full (2,310 of 2,310 frames checked), mixed and finished with no problems.
 
 ## Known limits
 

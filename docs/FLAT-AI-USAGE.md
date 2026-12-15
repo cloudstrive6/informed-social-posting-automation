@@ -95,9 +95,15 @@ built by code from the writer's builder format and the voice's word times (docs/
 Claude start, and a script no legal plan can hold is refused inside the writer's own tries, before the voice is paid for.
 
 Expected starts per queued Short, counted as above (the final checks and the scoring are unchanged and aren't in this
-count): about 2 topic (0 when a topic is reused), 2 to 6 script and fact check, 0 shot and 1 post start: 5 to 9 for a first
-attempt that passes, against 6 to 11 before. The writer's own tries inside one start are not new starts: a refusal by the
-builder or the kit goes back to the writer within its 2 fixes, as its other code checks do.
+count): about 2 topic (0 when a topic is reused), 1 to 3 writer and 1 to 2 fact check starts for a script that passes its
+first round, 0 shot and 1 post start: 5 to 8, against 9 to 13 before. Each of the writer's fixes is its own start, as
+before: a refusal by the builder or the kit goes back to the writer within its 2 fixes, as its other code checks do, so
+the new format moves starts from the shot planner (1 to 4 a piece, after the paid voice) to the writer (0 to 2 more a
+piece, before it). In a local batch of 5 real topics on 2026-12-15 (16 writer starts, no fact check, nothing paid), 2
+first drafts passed every code check, after 1 and 3 starts, and 3 were refused after 3, 3 and 6: one by the kit's
+first-frame rule (a 6-word hook text beside an organ), one where a builder fault refused a good second draft (fixed, with
+a test), and one where a rewording for the voice changed other scenes (code now keeps them). Replayed through the fixed
+code, the second and third pass at their second draft.
 
 When the builder still can't make a legal plan from the real word times, the piece stops at `shots: builder: ...` and the
 slot's next attempt keeps the topic and writes a fresh script (the same script and voice would build the same plan). The
