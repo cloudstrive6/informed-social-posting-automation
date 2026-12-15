@@ -2,6 +2,8 @@
  * Fixed rules for every word in a piece: script, timing, fact check and post text. Each function returns every problem
  * it finds, and an empty list means none. Nothing here decides whether something is medically right.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { config } from "../lib/config.js";
 import { cleanDeep } from "../lib/text.js";
 import { stripVideoLinks } from "../publish/funnel.js";
@@ -117,7 +119,7 @@ export function formProblems(d: { scenes: { id: string; text: string }[] }): str
  * the gate. So a Short under SHORT_WORDS_LEAST goes back to the writer before the voice. The gate itself is unchanged.
  *
  * Words are counted as the voice says them, as near as code without the voice's word list can: a hyphen or slash splits
- * a word ("side-by-side" is 3), a run of capitals is said letter by letter ("GLP-1" is "g", "l", "p", "one": 4 words, 6
+ * a word ("side-by-side" is 3), an initialism on the voice's list (voiceLetters) is said letter by letter ("GLP-1" is "g", "l", "p", "one": 4 words, 6
  * letters), a number is said in words ("15" is "fifteen", "2.4" is "two point four") and "%" is "percent".
  */
 export const SHORT_WORDS_LEAST = 3.75;
@@ -125,15 +127,28 @@ const ONES = "zero one two three four five six seven eight nine ten eleven twelv
 const TENS = "0 0 twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const numberWords = (n: number): string[] => n < 20 ? [ONES[n]] : n < 100 ? [TENS[Math.floor(n / 10)], ...(n % 10 ? [ONES[n % 10]] : [])]
   : n < 1000 ? [ONES[Math.floor(n / 100)], "hundred", ...(n % 100 ? numberWords(n % 100) : [])] : n < 1e6 ? [...numberWords(Math.floor(n / 1000)), "thousand", ...(n % 1000 ? numberWords(n % 1000) : [])] : [...String(n)].map(x => ONES[Number(x)]);
+/**
+ * The initialisms the voice says letter by letter, read from the voice step's own list (LETTERS in
+ * python/flat_voice_text.py), so there is one list and not two. Any other word in capitals ("NOT", "STOP", "WHO", a
+ * trial name such as "STEP") is one word here: the voice step never spells those out (it refuses the ones it doesn't know).
+ */
+let letterNames: Set<string> | undefined;
+export function voiceLetters(): Set<string> {
+  if (letterNames) return letterNames;
+  const source = readFileSync(fileURLToPath(new URL("../../python/flat_voice_text.py", import.meta.url)), "utf8");
+  const m = /^LETTERS = set\(((?:\s*"[A-Z ]+")+)\.split\(\)\)/m.exec(source);
+  if (!m) throw new Error("the voice step's LETTERS list wasn't found in python/flat_voice_text.py");
+  return (letterNames = new Set([...m[1].matchAll(/"([A-Z ]+)"/g)].flatMap(x => x[1].trim().split(/\s+/))));
+}
 /** The words of a text as the voice says them (see SHORT_WORDS_LEAST). */
 export function spokenWords(text: string): string[] {
   return text.split(/[\s/-]+/).flatMap(raw => {
-    const out: string[] = [], w = raw.replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d|[A-Z]{2})s\b/g, "$1");   // "1,200", and a plural "s" isn't a word
+    const out: string[] = [], w = raw.replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d|[A-Z]{2})'?s\b/g, "$1");   // "1,200", and a plural or possessive "s" after letters or a digit isn't a word
     for (const m of w.matchAll(/\d+(?:\.\d+)?|[A-Z]{2,}(?![a-z]{2})|[A-Za-z']+|%/g)) {
       const x = m[0];
       if (x === "%") out.push("percent");
       else if (/^\d/.test(x)) { const [whole, part] = x.split("."); out.push(...numberWords(Number(whole)), ...(part ? ["point", ...[...part].map(c => ONES[Number(c)])] : [])); }
-      else if (/^[A-Z]{2,}$/.test(x) || (/^[A-Z]$/.test(x) && /\d/.test(w))) out.push(...x.toLowerCase());
+      else if (voiceLetters().has(x) || (/^[A-Z]+$/.test(x) && x.length < 3 && /\d/.test(w))) out.push(...x.toLowerCase());   // "FDA"; the "A" and "C" of "A1C"
       else { const t = x.replace(/'/g, ""); if (t) out.push(t.toLowerCase()); }
     }
     return out;
