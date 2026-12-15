@@ -43,17 +43,20 @@ export const loadJson = <T>(file: string): T => JSON.parse(readFileSync(file, "u
  * agents' prompts (agents/flat-*) and the voice and mixer code and lists (python/flat_*), each by its path and its bytes.
  * It is written on a piece when the piece is skipped, so the slot give-up rule (slotGiveUp in plan.ts) can tell a failure
  * of the code that runs now from one a later fix may have answered. The self-tests and the docs aren't in it: changing
- * them changes nothing a piece does. Worked out once for a process.
+ * them changes nothing a piece does. The privately fetched scoring kit is in it too, by the hash the run pins it to
+ * (`kit`, the FLAT_KIT_SHA256 variable, which the plan job and the make job both get): a new kit can answer a failure as a
+ * code fix can (2026-12-16 review). Without the variable (local runs) the hash is the files' alone. Worked out once for a
+ * process and kit.
  */
-let codeNow: string | undefined;
-export function flatCodeHash(root = fileURLToPath(new URL("../../", import.meta.url))): string {
+let codeNow: { kit: string; hash: string } | undefined;
+export function flatCodeHash(root = fileURLToPath(new URL("../../", import.meta.url)), kit = process.env.FLAT_KIT_SHA256 ?? ""): string {
   const own = root === fileURLToPath(new URL("../../", import.meta.url));
-  if (own && codeNow) return codeNow;
+  if (own && codeNow?.kit === kit) return codeNow.hash;
   const walk = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
   const named = (dir: string, start: string) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)).filter(f => f.startsWith(start)).map(f => `${dir}/${f}`) : []);
   const files = [...walk("src/flat"), ...named("agents", "flat-"), ...named("python", "flat_")].sort();
-  const hash = sha256(files.map(f => `${f} ${fileSha(join(root, f))}`).join("\n"));
-  if (own) codeNow = hash;
+  const hash = sha256(files.map(f => `${f} ${fileSha(join(root, f))}`).join("\n") + (kit.trim() ? `\nprivate kit ${kit.trim().toLowerCase()}` : ""));
+  if (own) codeNow = { kit, hash };
   return hash;
 }
 

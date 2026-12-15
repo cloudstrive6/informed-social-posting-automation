@@ -386,7 +386,24 @@ await test("flat slot: the give-up counts only skips made on the code that runs 
     for (const f of ["docs/FLAT-BUILDER.md", "scripts/flat-make-selftest.ts", "agents/radar.md", "python/other.py"]) { put(f, "changed"); assert.equal(state.flatCodeHash(root), h, `${f} is not flat-space code`); }
     let last = h;
     for (const f of ["src/flat/make.ts", "src/flat/kit/lib/checks.mjs", "agents/flat-writer.md", "python/flat_voice.py", "src/flat/new.ts"]) { put(f, "changed"); const next = state.flatCodeHash(root); assert.notEqual(next, last, `${f} changes the hash`); last = next; }
+    // the privately fetched kit, by the hash the run pins (FLAT_KIT_SHA256), is part of the code too (2026-12-16 review):
+    // a new kit can answer a failure as a code fix can. No pinned kit (a local run) leaves the files' hash alone
+    const kitA = "a".repeat(64), kitB = "b".repeat(64), files = state.flatCodeHash(root, "");
+    assert.equal(files, last);
+    assert.notEqual(state.flatCodeHash(root, kitA), files, "a pinned kit changes the hash");
+    assert.notEqual(state.flatCodeHash(root, kitB), state.flatCodeHash(root, kitA), "another kit, another hash");
+    assert.equal(state.flatCodeHash(root, kitA), state.flatCodeHash(root, kitA.toUpperCase()), "the same kit however it is written");
+    const was = process.env.FLAT_KIT_SHA256;
+    try { process.env.FLAT_KIT_SHA256 = kitA; assert.equal(state.flatCodeHash(root), state.flatCodeHash(root, kitA), "read from the variable by default"); }
+    finally { if (was === undefined) delete process.env.FLAT_KIT_SHA256; else process.env.FLAT_KIT_SHA256 = was; }
   } finally { rmSync(root, { recursive: true, force: true }); }
+  // both jobs that work the hash out get the pinned kit: the plan job's topic step (slotGiveUp) and the make job (the skip)
+  {
+    const wf = readFileSync(join(ROOT, ".github/workflows/flat.yml"), "utf8"), planStep = wf.slice(wf.indexOf("run: npx tsx src/flat/cli.ts plan\n"), wf.indexOf("run: npx tsx src/flat/cli.ts plan-push"));
+    assert.match(planStep, /\n\s+FLAT_KIT_SHA256: \$\{\{ vars\.FLAT_KIT_SHA256 \}\}\n/, "the plan step gets the pinned kit");
+    const makeJob = wf.slice(wf.indexOf("\n  make:\n"));
+    assert.match(makeJob.slice(0, makeJob.indexOf("steps:")), /\n\s+FLAT_KIT_SHA256: \$\{\{ vars\.FLAT_KIT_SHA256 \}\}\n/, "the make job gets the pinned kit");
+  }
   // a skip writes the hash into the state, and a pause or a finished piece writes none
   const pieces2 = mkdtempSync(join(tmpdir(), "flat-skip-"));
   try {

@@ -59,6 +59,10 @@ and the radar's daily reuse and the "nothing new" skips are live since 40270b18.
 - A slot's next attempt starts from the skipped attempt's approved script, fact check and voice when it stopped at shots,
   or render. Never after a voice failure, since those mostly depend on the words. A script is reused once, and the
   give-up rule still ends a slot.
+- The give-up rule counts only skips made on the code that runs now (`flatCodeHash`): the flat-space code, prompts and
+  voice files, and since 2026-12-16 the privately fetched scoring kit by the hash the run pins (`FLAT_KIT_SHA256`), so a
+  new kit reopens a slot as a code fix does. The plan job's topic step and the make job both get that variable, so the
+  hash a skip records and the hash the plan compares it with are worked out the same way.
 - Daily production runs its duplicate guard before the radar.
 
 Approved by the owner on 2026-12-15 and added the same day:
