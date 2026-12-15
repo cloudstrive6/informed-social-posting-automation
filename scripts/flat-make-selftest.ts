@@ -2872,6 +2872,9 @@ if (!process.argv.includes("--fast")) {
   });
 }
 
+// ---------- the builder: a Short's shots with no AI (2026-12-15) ----------
+await (await import("./flat-build-selftest.js")).builderTests(test, { world, newPiece, runJob, limits });
+
 await test("no test tried to use the network", () => assert.deepEqual(blocked, []));
 console.log(`TEST ${failed.length ? "FAILED" : "PASSED"}: ${passed} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);
