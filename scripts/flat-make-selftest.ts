@@ -1450,6 +1450,8 @@ await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Of
   assert.deepEqual([found("Eaten sugar helps. Taken daily, it works."), found("Even so. Often it helps. Seven people. Sugar you have eaten helps.")], [2, 0]);
   // 2026-12-15 (S13): "weight lost" was heard as "weight loss" in 11 of 12 paid takes, and the piece stopped with no good take
   assert.deepEqual([found("Not all weight lost is fat, so support your muscle."), found("Is the Weight Lost all fat?"), found("Weight loss is not all fat. You lost weight. The fat you lose leaves as breath.")], [1, 1, 0]);
+  // the example keeps the script's own noun: fat or muscle is never swapped for weight
+  for (const noun of ["fat", "muscle", "Weight"]) assert.ok(words.formProblems({ scenes: [{ id: "s2", text: `Some of the ${noun} lost comes back.` }] })[0].includes(`(heard as "${noun} loss"). Say it another way, such as "the ${noun.toLowerCase()} you lose".`), noun);
   assert.match(words.formProblems({ scenes: [{ id: "s9", text: "Not all weight lost is fat." }] })[0], /^s9: "weight lost" is a word form the voice is often heard wrong on \(heard as "weight loss"\)\. Say it another way, such as "the weight you lose"/);
 });
 await test("a writer's curly quotes and apostrophes become straight before the checks; dashes stay refused", () => {

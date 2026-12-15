@@ -106,7 +106,7 @@ export function formProblems(d: { scenes: { id: string; text: string }[] }): str
     return w.length > 4 && /en$/i.test(w) && !FINE_START.has(w.toLowerCase())
       ? [`${s.id}: a sentence starts with "${w}", ${RISKY_FORM} (such as "Eaten" heard as "Eating"). Start it another way, such as "Sugar you eat". Any scene may change to keep within the limits.`]
       : [];
-  }), ...(LOST.test(s.text) ? [`${s.id}: "${LOST.exec(s.text)![0]}" is ${RISKY_FORM} (heard as "${LOST.exec(s.text)![1]} loss"). Say it another way, such as "the weight you lose". Any scene may change to keep within the limits.`] : [])]);
+  }), ...(LOST.test(s.text) ? [`${s.id}: "${LOST.exec(s.text)![0]}" is ${RISKY_FORM} (heard as "${LOST.exec(s.text)![1]} loss"). Say it another way, such as "the ${LOST.exec(s.text)![1].toLowerCase()} you lose". Any scene may change to keep within the limits.`] : [])]);
 }
 
 
