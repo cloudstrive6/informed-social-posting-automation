@@ -101,8 +101,20 @@ What the strict band costs, measured on 2026-12-16 with the real validator and n
   length (6), a limit text's reading time (5), the advice line's bright time at the fastest read (2), the last line
   (2), and rules that don't depend on pace. The writer's word counts were moved to fit the new band (10 or 11 words for
   the calm sentence, 14 to 21 for a warning, 17 or more for an urgent scene, 11 or more with new limits), from the
-  windows these tries gave. No writer batch has run on the new counts yet: that is the number to get before relying on
-  this in the cloud.
+  windows these tries gave.
+- A writer batch on the new counts (2026-12-16, local, the real writer, writer only, nothing paid; 6 saved topics, 16
+  writer calls): 5 of 6 accepted within 3 calls (1 try and 2 fixes), in 1, 2, 2, 3 and 3 calls; the sixth used its 3
+  calls on the kit's "text-fits" refusal of the same lines and was accepted on a fresh start in 2 more calls. The 9
+  refusals of the first 3-call runs: the advice scene's length 3, the kit's text-fits 3 (one topic), a word the voice
+  can't say with a picture subject 1, a limit text's reading time at the fastest read 1, the hook title's reading time 1.
+  After a stand-in voice with uneven scene paces (ordinary scenes 0.80 to 1.20, the advice scene 0.83 to 1.15, the last
+  line 0.87 to 1.22) at each script's fastest, usual and slowest read, 4 of the 6 built at every pace the gate accepts. 2
+  were refused at their fastest deliverable read (228 to 235 words a minute), both on the advice scene: its line bright
+  for 3.28 and 3.47 s of 3.5 (one script, two paces), and its shot 4.53 s of 4.55 (the other). In two of the three
+  builds the stand-in read the advice scene faster than the band's fast read (0.89 against 0.969, 0.86 against 0.904);
+  in the third it read it at 1.00 against 0.969, but a warning comes straight before that advice scene and the pause
+  between them was read short. The fast read's 0.45 s margin didn't cover either. So the band is hittable, but the
+  advice scene's fast side is not yet safe after the voice.
 
 **The end of the video (2026-12-15).** The kit wants a change at least every 2 s. Captions don't count as one. During
 the last line the only change is the last shot's camera, and which of its moves count depends on the line's length to
