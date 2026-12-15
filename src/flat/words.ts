@@ -140,6 +140,17 @@ export function voiceLetters(): Set<string> {
   if (!m) throw new Error("the voice step's LETTERS list wasn't found in python/flat_voice_text.py");
   return (letterNames = new Set([...m[1].matchAll(/"([A-Z ]+)"/g)].flatMap(x => x[1].trim().split(/\s+/))));
 }
+/**
+ * The voice step's own speed gate, in words a minute (SPEED in python/flat_voice.py), read from that file so there is one
+ * pair of numbers and not two: a take outside it is refused, so no narration the build ever sees is faster or slower.
+ */
+let gate: [number, number] | undefined;
+export function voiceGate(): [number, number] {
+  if (gate) return gate;
+  const m = /^SPEED = \((\d+), (\d+)\)/m.exec(readFileSync(fileURLToPath(new URL("../../python/flat_voice.py", import.meta.url)), "utf8"));
+  if (!m || !(Number(m[1]) > 0 && Number(m[2]) > Number(m[1]))) throw new Error("the voice step's SPEED gate wasn't found in python/flat_voice.py");
+  return (gate = [Number(m[1]), Number(m[2])]);
+}
 /** The words of a text as the voice says them (see SHORT_WORDS_LEAST). */
 export function spokenWords(text: string): string[] {
   return text.split(/[\s/-]+/).flatMap(raw => {

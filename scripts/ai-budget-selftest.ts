@@ -350,6 +350,83 @@ await test("flat slot: two skips at the same gate end the slot's replacements, a
   assert.deepEqual(work([st("S1", "paused")]).resume, [{ date: D, piece: "S1" }]);
 });
 
+await test("flat slot: the give-up counts only skips made on the code that runs now, so a fix reopens the slot, and the daily share is untouched", async () => {
+  // 2026-12-15: three runs failed at gates fixed the same day, and the fourth found the day's slots already given up
+  const state = await import("../src/flat/state.js");
+  const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z"), cur = state.flatCodeHash(), old = "0".repeat(64);
+  assert.match(cur, /^[0-9a-f]{64}$/);
+  const st = (piece: string, reason: string, code?: string): any => ({ date: D, piece, kind: "short", mode: "real", status: "skipped", topic: {}, id: `${piece}-x`, reason, ...(code ? { code } : {}) });
+  const work = (states: any[]) => plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] });
+  const pieces = (w: any) => w.fresh.map((x: any) => x.piece);
+  // two skips on the old code, then a fix: the slot is tried again
+  const before = [st("S1", "shots: a", old), st("S11", "shots: b", old)];
+  assert.equal(plan.slotGiveUp(before, D, "S1"), undefined);
+  assert.deepEqual(pieces(work(before)), ["S21", "S2", "S3"]);
+  assert.deepEqual(work(before).givenUp ?? [], []);
+  assert.equal(plan.slotGiveUp(before, D, "S1", 2, old), "shots", "on that code itself the slot had given up");
+  // two on the code that runs now: it gives up
+  const here = [st("S1", "shots: a", cur), st("S11", "shots: b", cur)];
+  assert.equal(plan.slotGiveUp(here, D, "S1"), "shots");
+  assert.deepEqual(pieces(work(here)), ["S2", "S3"]);
+  assert.deepEqual(work(here).givenUp, [{ date: D, piece: "S1", gate: "shots" }]);
+  // after the fix one more skip isn't enough, and the second on the new code ends the slot again
+  assert.equal(plan.slotGiveUp([...before, st("S21", "shots: c", cur)], D, "S1"), undefined);
+  assert.deepEqual(pieces(work([...before, st("S21", "shots: c", cur)])), ["S31", "S2", "S3"]);
+  assert.equal(plan.slotGiveUp([...before, st("S21", "shots: c", cur), st("S31", "shots: d", cur)], D, "S1"), "shots");
+  // a state with no hash (skipped before this rule) counts as it always did, alone or beside a new one
+  assert.equal(plan.slotGiveUp([st("S1", "shots: a"), st("S11", "shots: b")], D, "S1"), "shots");
+  assert.equal(plan.slotGiveUp([st("S1", "shots: a"), st("S11", "shots: b", cur)], D, "S1"), "shots");
+  assert.equal(plan.slotGiveUp([st("S1", "shots: a"), st("S11", "shots: b", old)], D, "S1"), undefined);
+  // the hash: the flat-space code and prompts, and nothing else
+  const root = mkdtempSync(join(tmpdir(), "flat-code-")) + "/", put = (f: string, text: string) => { mkdirSync(join(root, f, ".."), { recursive: true }); writeFileSync(join(root, f), text); };
+  try {
+    put("src/flat/make.ts", "a"); put("src/flat/kit/lib/checks.mjs", "b"); put("agents/flat-writer.md", "c"); put("agents/radar.md", "d"); put("python/flat_voice.py", "e"); put("python/other.py", "f"); put("docs/FLAT-BUILDER.md", "g"); put("scripts/flat-make-selftest.ts", "h");
+    const h = state.flatCodeHash(root);
+    assert.equal(state.flatCodeHash(root), h, "the same files give the same hash");
+    for (const f of ["docs/FLAT-BUILDER.md", "scripts/flat-make-selftest.ts", "agents/radar.md", "python/other.py"]) { put(f, "changed"); assert.equal(state.flatCodeHash(root), h, `${f} is not flat-space code`); }
+    let last = h;
+    for (const f of ["src/flat/make.ts", "src/flat/kit/lib/checks.mjs", "agents/flat-writer.md", "python/flat_voice.py", "src/flat/new.ts"]) { put(f, "changed"); const next = state.flatCodeHash(root); assert.notEqual(next, last, `${f} changes the hash`); last = next; }
+    // the privately fetched kit, by the hash the run pins (FLAT_KIT_SHA256), is part of the code too (2026-12-16 review):
+    // a new kit can answer a failure as a code fix can. No pinned kit (a local run) leaves the files' hash alone
+    const kitA = "a".repeat(64), kitB = "b".repeat(64), files = state.flatCodeHash(root, "");
+    assert.equal(files, last);
+    assert.notEqual(state.flatCodeHash(root, kitA), files, "a pinned kit changes the hash");
+    assert.notEqual(state.flatCodeHash(root, kitB), state.flatCodeHash(root, kitA), "another kit, another hash");
+    assert.equal(state.flatCodeHash(root, kitA), state.flatCodeHash(root, kitA.toUpperCase()), "the same kit however it is written");
+    const was = process.env.FLAT_KIT_SHA256;
+    try { process.env.FLAT_KIT_SHA256 = kitA; assert.equal(state.flatCodeHash(root), state.flatCodeHash(root, kitA), "read from the variable by default"); }
+    finally { if (was === undefined) delete process.env.FLAT_KIT_SHA256; else process.env.FLAT_KIT_SHA256 = was; }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+  // both jobs that work the hash out get the pinned kit: the plan job's topic step (slotGiveUp) and the make job (the skip)
+  {
+    const wf = readFileSync(join(ROOT, ".github/workflows/flat.yml"), "utf8"), planStep = wf.slice(wf.indexOf("run: npx tsx src/flat/cli.ts plan\n"), wf.indexOf("run: npx tsx src/flat/cli.ts plan-push"));
+    assert.match(planStep, /\n\s+FLAT_KIT_SHA256: \$\{\{ vars\.FLAT_KIT_SHA256 \}\}\n/, "the plan step gets the pinned kit");
+    const makeJob = wf.slice(wf.indexOf("\n  make:\n"));
+    assert.match(makeJob.slice(0, makeJob.indexOf("steps:")), /\n\s+FLAT_KIT_SHA256: \$\{\{ vars\.FLAT_KIT_SHA256 \}\}\n/, "the make job gets the pinned kit");
+  }
+  // a skip writes the hash into the state, and a pause or a finished piece writes none
+  const pieces2 = mkdtempSync(join(tmpdir(), "flat-skip-"));
+  try {
+    const deps = { now: () => now, deadline: now + 3600_000, limits: { starts: 4, steps: 60 } };
+    const step = (run: () => Promise<void>) => [{ name: "script", needs: "local" as const, minutes: () => 1, in: () => 1, out: () => [], run }];
+    const make = (piece: string) => state.Piece.create(pieces2, { date: D, piece, kind: "short", mode: "test", topic: { topic: "A topic" } as any });
+    const skipped = make("S1"); await state.runSteps(skipped, step(async () => { throw new state.Skip("the kit refused it"); }), deps, "local");
+    assert.deepEqual([skipped.state.status, skipped.state.reason, skipped.state.code], ["skipped", "script: the kit refused it", cur]);
+    assert.equal(state.Piece.open(pieces2, D, "S1").state.code, cur, "and it is saved");
+    const paused = make("S2"); await state.runSteps(paused, step(async () => { throw new state.Pause("time"); }), deps, "local");
+    assert.deepEqual([paused.state.status, paused.state.code], ["paused", undefined]);
+    const done = make("S3"); await state.runSteps(done, step(async () => {}), deps, "local");
+    assert.deepEqual([done.state.status, done.state.code], ["made", undefined]);
+  } finally { rmSync(pieces2, { recursive: true, force: true }); }
+  // the daily share is untouched: a reopened slot starts nothing the workflow's share no longer allows
+  assert.deepEqual([budget.shares.flat, config.aiBudget.shares.flat, config.aiBudget.slotGiveUpAfter], [55, 55, 2]);
+  const full = mock({ v: 1, day, carry: 0, entries: entries("flat", budget.shares.flat) });
+  await assert.rejects(reserve(full, key(990), "flat"), /workflow share of the daily AI limit used/);
+  assert.equal(full.value.entries.length, budget.shares.flat);
+  const src = readFileSync(join(ROOT, "src/flat/plan.ts"), "utf8");
+  assert.ok(!/meter\.mjs|aiBudget\.shares|reserve\(/.test(src), "the planner never reads or changes the usage ledger");
+});
+
 // ---------------- 1b. paid work is never thrown away (2026-12-15) ----------------
 await test("flat slot: a replacement starts from a skipped attempt's approved script after shots or render, never after a voice failure", () => {
   const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");

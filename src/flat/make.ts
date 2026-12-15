@@ -2,19 +2,19 @@
  * Makes one piece: script with its fact check, voice, shots, render, mix, post text, cover and the technical check.
  * Every step writes files, and the next steps read only those. See state.ts for how a run continues safely.
  */
-import { copyFileSync, existsSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ADVICE_MARGIN, adviceWindow, BEFORE_PACES, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, insidePace, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_MARGIN, adviceNoFitCause, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
 import { ADVICE, FRAMEWORKS, SAME_PLANS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
-import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
+import { hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
@@ -131,18 +131,14 @@ async function script(p: Piece, d: Deps) {
   const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? draftFromLines(x as unknown as ShortDraft) : x);
   const kitBefore = async (x: Draft): Promise<string[]> => {
     p.write("script-try.json", scriptFile(p.state.id, kind, x));
-    const graces: Grace[] = [];
-    const said = await beforeVoiceProblems(x, L.fps, t => builderPlans(x, t, catalogue.raw, L, recent), async (plan, t) => {
+    return beforeVoiceProblems(x, L.fps, t => builderPlans(x, t, catalogue.raw, L, recent), async (plan, t) => {
       // the same filter as the build after the voice (builtShots): a plan code refuses never reaches the kit, and what code
       // found is that plan's refusal. So this check can't pass on a plan the build would leave out (2026-12-15 review)
       const local = builtPlanProblems(plan, x, t, catalogue, L).problems;
       if (local.length) return local.join("\n");
       p.write("timing-est.json", t); p.write("shots-est.json", plan);
       return commands.validateFiles(d.exec, p, "script-try.json", "timing-est.json", "shots-est.json");
-    }, plan => endMoves(plan, catalogue.raw), g => graces.push(g));
-    // the record of this check: which paces passed only by the grace, and for which script
-    p.write(GRACE_FILE, { script: graceKey(x), passed: !said.length, graces });
-    return said;
+    }, plan => endMoves(plan, catalogue.raw));
   };
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
   // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
@@ -270,8 +266,8 @@ export const ADVICE_SECONDS = [4.1, 6.5] as const;
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
 export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
-  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words (12 when a warning or urgent scene comes straight before the advice scene: the change from it takes longer), so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s`,
-  new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
+  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 or 11 words (11 when a warning or urgent scene comes straight before the advice scene: the change from it takes longer; a word or two fewer when the script's words are short), so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s at the fastest and at the slowest read the voice may give`,
+  new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 11 words or more", warning_scene: `3.45 to ${WARNING_MOST} s: 14 to 21 words (it is one shot, and the picture needs something new every few seconds)`, urgent_scene: `4.25 s or more: 17 words or more, with its action said last (at most ${URGENT_AFTER_ACTION} s from the action's first word to the next scene: nothing new shows after it)`,
   word_minimums: `a minimum counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words: the voice reads a script of very short words too fast (it needs ${SHORT_WORDS_LEAST} letters or more a spoken word, where a letter name or a digit is a word of its own)`,
   last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
 });
@@ -281,45 +277,30 @@ export const builderRules = (L: Limits) => ({
  * in the script, and which line a shot shows. The kit's messages never hold the script's words.
  */
 /**
- * The check before the paid voice: the kit's real validator on plans built from estimated word times, at the usual pace,
- * then a fast and a slow read (BEFORE_PACES), one after another and never side by side. At each pace the kit sees the
- * first BEFORE_PLANS plans of the same list the build after the voice uses. A pace with no plan, or none the kit accepts,
- * sends its reason to the writer, in the writer's terms.
+ * The check before the paid voice: the kit's real validator on plans built from estimated word times, at each read of
+ * the script's own pace band (READS: the usual pace, then the fastest and the slowest read the voice step's speed gate
+ * accepts, with the advice scene and the last line at their own wider factor), one after another and never side by side.
+ * At each read the kit sees the first BEFORE_PLANS plans of the same list the build after the voice uses. A read with no
+ * plan, or none the kit accepts, sends its reason to the writer, in the writer's terms. There is no grace: every read is
+ * one the voice can deliver, so a refusal at any of them stands (paceBand has the evidence).
  */
-export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, scale: number) => Promise<string>, others: (plan: Shots) => Shots[] = () => [], eased: (grace: Grace) => void = () => {}): Promise<string[]> {
-  let unbuilt = false;
-  const at = async (scale: number): Promise<string[]> => {
-    const start = KIT_BEFORE[String(scale)] ?? KIT_BEFORE["1"], timing = estimateTiming(x.scenes, scale, fps), built = plansOf(timing);
-    unbuilt = !built.plans.length;
-    if (unbuilt) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
-    let first: string[] = [], ends = 0;
-    for (const plan of built.plans.slice(0, BEFORE_PLANS)) {
-      const said = await validate(plan.shots, timing, scale);
-      if (!said) return [];
+export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, read: Read) => Promise<string>, others: (plan: Shots) => Shots[] = () => []): Promise<string[]> {
+  const band = paceBand(x, fps);
+  for (const read of READS) {
+    const paces = readPaces(x, read, fps, band), timing = estimateTiming(x.scenes, paces, fps), built = plansOf(timing), start = KIT_BEFORE[read];
+    if (!built.plans.length) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
+    let first: string[] = [], ends = 0, passed = false;
+    plans: for (const plan of built.plans.slice(0, BEFORE_PLANS)) {
+      const said = await validate(plan.shots, timing, read);
+      if (!said) { passed = true; break; }
       // only the end of the video stands still: the last shot's other camera moves, as the build after the voice tries them
-      if (endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of others(plan.shots)) if (!(await validate(other, timing, scale))) return [];
-      if (!first.length) first = kitToWriter(said, x, plan.shots, timing.duration, { scale, timing });
+      if (endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of others(plan.shots)) if (!(await validate(other, timing, read))) { passed = true; break plans; }
+      if (!first.length) first = kitToWriter(said, x, plan.shots, timing.duration, { read, scale: band[read], paces, timing });
     }
-    return first.length ? first : [`${start}no shot plan passed`];
-  };
-  for (const scale of BEFORE_PACES) {
-    const why = await at(scale);
-    // a fast or a slow read: the kit's refusal stands only when the kit refuses half way back to the usual pace too
-    // (EDGE_GRACE). The grace eases the kit's frame-exact answer alone: a pace the builder has no plan for always stands
-    if (why.length && (scale === 1 || unbuilt || (await at(insidePace(scale))).length)) return why;
-    if (why.length) eased({ pace: scale, passed_at: insidePace(scale), refused: why.join(" | ").slice(0, 400) });
+    if (!passed) return first.length ? first : [`${start}no shot plan passed`];
   }
   return [];
 }
-/**
- * A pace that passed the check before the voice only by the grace: the kit refused at `pace` and accepted at `passed_at`.
- * Each check writes its graces to the piece (GRACE_FILE) with the script they belong to, and the build after the voice
- * notes in the piece's state what the kit then said of that script (GRACED), so the grace can be counted and revisited:
- * docs/FLAT-BUILDER.md has the rule.
- */
-export type Grace = { pace: number; passed_at: number; refused: string };
-export const GRACE_FILE = "grace-try.json", GRACED = "graced script";
-const graceKey = (x: { scenes: { text: string }[] }) => x.scenes.map(s => s.text).join("\n");
 /** The kit refused a plan only because nothing changes in the last seconds of the video: the one refusal another camera move for the last shot can answer. */
 export function endOnly(said: string, duration: number): boolean {
   const lines = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x));
@@ -333,16 +314,23 @@ export function endOnly(said: string, duration: number): boolean {
  * by one frame and 2.54 s passed. Longer lines pass only when a second move happens to count.
  */
 export const END_LINE_SECONDS = 2.6, LAST_LINE_WORDS = 8;
-/** How a refusal before the voice starts, by the pace of the estimated word times. */
-export const KIT_BEFORE: Record<string, string> = {
-  "1": "the visuals kit, with the voice's pace estimated: ",
-  "0.9": "the visuals kit, with the voice's pace estimated and a fast read (10% faster, which the voice often is): ",
-  "1.1": "the visuals kit, with the voice's pace estimated and a slow read (10% slower, which the voice often is): ",
+/** How a refusal before the voice starts, by the read of the estimated word times. */
+export const KIT_BEFORE: Record<Read, string> = {
+  usual: "the visuals kit, with the voice's pace estimated: ",
+  fast: "the visuals kit, with the voice's pace estimated and the fastest read the voice step accepts: ",
+  slow: "the visuals kit, with the voice's pace estimated and the slowest read the voice step accepts: ",
 };
-export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, o: { scale?: number; timing?: Timing } = {}): string[] {
-  const lines = shotLines(d, s), last = d.scenes.at(-1)?.id ?? "", scale = o.scale ?? 1, per = wordSeconds(scale);
+/**
+ * `scale` is the read's pace for the whole script, and `paces` each scene's pace at that read when they differ (readPaces:
+ * at the slow read the advice scene and the last line are timed at SCENE_SLOW). A message's word counts use the pace its
+ * scene was really timed at (2026-12-16 review: they used the band's slow read for the last line too).
+ */
+export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, o: { read?: Read; scale?: number; paces?: number[]; timing?: Timing } = {}): string[] {
+  const lines = shotLines(d, s), last = d.scenes.at(-1)?.id ?? "", scale = o.scale ?? 1, which: Read = o.read ?? "usual";
+  /** about how long one more spoken word lasts in this scene, at the pace it was timed at */
+  const perIn = (id: string | undefined) => { const i = d.scenes.findIndex(c => c.id === id); return wordSeconds(i >= 0 && o.paces?.[i] !== undefined ? o.paces[i] : scale); };
   const where = (x: string) => { const ids = [...x.matchAll(/\bshot ([a-z][a-z0-9]{0,11})\b/g)].map(m => m[1]).filter(id => lines[id] !== undefined); return ids.length ? ` (${[...new Set(ids)].map(id => `shot ${id} shows line ${lines[id]}`).join(", ")})` : ""; };
-  const read = scale < 1 ? "at a fast read " : scale > 1 ? "at a slow read " : "";
+  const read = which === "fast" ? "at a fast read " : which === "slow" ? "at a slow read " : "";
   const advice = d.scenes.find(c => c.care === "advice")?.id ?? "the advice scene";
   // a limit text is named by the second it comes in ("limit2.566"): the scene that starts then, or the last one before it
   const limitScene = (at: number) => o.timing?.scenes.filter(c => (d.scenes.find(x => x.id === c.id)?.limits ?? []).length && c.words[0]?.start <= at + 0.75).at(-1)?.id;
@@ -368,7 +356,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
       // The last line is one shot, and captions don't count as a change: the only change in it is the camera's one move as
       // it starts, so the line, with the pause after it, must be over within about END_LINE_SECONDS (2026-12-15: the kit's
       // own list of changes, read on 4 refused scripts. "End with a short phrase after a comma" changed nothing)
-      const from = o.timing?.scenes.at(-1)?.words[0]?.start, lasts = from === undefined ? 0 : duration - from, n = (d.scenes.at(-1)?.text ?? "").split(/\s+/).filter(Boolean).length, fewer = Math.max(1, Math.ceil((lasts - END_LINE_SECONDS) / per));
+      const from = o.timing?.scenes.at(-1)?.words[0]?.start, lasts = from === undefined ? 0 : duration - from, n = (d.scenes.at(-1)?.text ?? "").split(/\s+/).filter(Boolean).length, fewer = Math.max(1, Math.ceil((lasts - END_LINE_SECONDS) / perIn(last)));
       return `last line: ${read}the end of the video would hold still for more than 2 s. The last line is one shot, and the picture can't change during it${lasts ? `, so at ${lasts.toFixed(2)} s it is too long` : ""}. Make the last line ${lasts ? `about ${fewer} ${fewer === 1 ? "word" : "words"} shorter (it has ${n})` : "shorter"}: ${LAST_LINE_WORDS} short words or fewer always fit`;
     }
     // the advice line needs its time fully bright whatever the pace, and its shot has a longest length too: one message holds
@@ -376,20 +364,22 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     // "too long" on the next)
     const bright = /^advice: fully bright for only ([\d.]+) s, and it needs ([\d.]+) s/.exec(x);
     if (bright) {
-      const short = Number(bright[2]) - Number(bright[1]), more = Math.max(1, Math.ceil(short / per)), start = `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot`;
+      const short = Number(bright[2]) - Number(bright[1]), more = Math.max(1, Math.ceil(short / perIn(d.scenes.find(c => c.care === "advice")?.id))), start = `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot`;
       // what the change from the shot before takes of this shot, here: the shot's length less its bright time. The fast read
       // must leave the bright time after it
       const shot = o.timing && shotTimes(s, o.timing).find(y => s.shots.find(z => z.id === y.id)?.part === "advice"), most = ADVICE_SECONDS[1];
       if (!o.timing || !shot) return `${start}. The advice scene needs about ${more} more ${more === 1 ? "word" : "words"}: make its calm sentence longer, but its shot can last ${most} s at most`;
       const taken = shot.end - shot.start - Number(bright[1]), w = adviceWindow(d, o.timing.fps, Math.max(ADVICE_SECONDS[0] + ADVICE_MARGIN, Number(bright[2]) + taken), most)!;
-      return `${start}, while at a slow read the advice shot must still end within ${most} s. ${windowSay(w, "the calm sentence after the advice line")}${w.fewest > w.most && w.letters[0] > w.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : ""}`;
+      // no length fits: the script's slow pace when that alone closes the window, else the change from the scene before
+      const pace = w.fewest > w.most && w.letters[0] > w.letters[1] ? adviceNoFitCause(d, o.timing.fps, ADVICE_SECONDS[0] + ADVICE_MARGIN, most) : "";
+      return `${start}, while at a slow read the advice shot must still end within ${most} s. ${windowSay(w, "the calm sentence after the advice line")}${pace || (w.fewest > w.most && w.letters[0] > w.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : "")}`;
     }
     // an on-screen limit text needs time to be read: fewer words in it, or more spoken words while it shows
     const limit = /^read-time: shot - limit([\d.]+): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
-    if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / per)), fewer = Math.max(1, Math.ceil(short / 0.23)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }
+    if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / perIn(sc))), fewer = Math.max(1, Math.ceil(short / 0.23)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }
     return `${x}${where(x)}`;
   });
-  return [...new Set(out)].slice(0, 8).map(x => `${KIT_BEFORE[String(scale)] ?? KIT_BEFORE["1"]}${x}`);
+  return [...new Set(out)].slice(0, 8).map(x => `${KIT_BEFORE[which]}${x}`);
 }
 
 /** What is still open after a fact check, for the no-progress stop: each finding a fix must answer, by its line and severity, and every problem code found. */
@@ -827,6 +817,85 @@ async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Tim
   throw new Skip(`the music's peak check found no strong enough peak in ${tried.length} places (${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})`);
 }
 
+/**
+ * A render the kit's pixel check refused must not be a dead end (2026-12-16). The pixel checks run only on drawn frames,
+ * so no check before the render can see them: in a local run 6 of 7 builder Shorts were refused by "pixel-pop" (patches
+ * that flash or jump for one frame), each at one second of the video, and the slot's next attempt rebuilt the same plan
+ * from the same script and voice, met the same refusal and gave the slot up.
+ *
+ * Now the refusal's time is mapped to the shots on screen then, the refused plan is kept with it (RENDER_FAULTS), and the
+ * builder's next plan that shows something else at that second is rendered: another camera move or another picture
+ * there. Plans are chosen as before (builderPlans, best first, then the kit and the music): the faults only leave plans
+ * out. Every refusal leaves out at least the plan it refused, so this ends after at most the builder's plans. When no
+ * plan differs there, the piece stops with SAME_PLANS in its reason, and its slot keeps the topic and writes a fresh
+ * script (reuseOf), as after a music-only stop. Only a builder Short does this: the AI planner's shots have their own fix round.
+ */
+export const RENDER_FAULTS = "render-faults.json", RENDER_OF = "render-of.json", RENDER_FAULTED = "the render's pixel check refused";
+/** A change between two shots shows both, so the shots within this many seconds of the refused frame count as on screen. */
+export const RENDER_FAULT_NEAR = 0.5;
+export interface RenderFault { /** the script and voice the plan was built from */ basis: string; at: number; why: string; /** ids of the shots on screen then */ shots: string[]; plan: Shots }
+/**
+ * Every second the render's pixel check refused, from what render.mjs printed: each one's second and the kit's own line,
+ * in the order printed, one entry a second. Only a refusal made of pixel lines alone is one: when any PROBLEM line is
+ * another check (or a pixel line with no time), another plan answers only part of it, so the piece stops as before
+ * (2026-12-16 review). A render that printed no PROBLEM line at all (a crash, a timeout) is not one either.
+ */
+export function renderRefusal(printed: string): { at: number; why: string }[] | undefined {
+  const lines = printed.split("\n").map(x => x.trim()).filter(x => /^PROBLEM /.test(x)), out: { at: number; why: string }[] = [];
+  for (const line of lines) {
+    const m = /^PROBLEM (pixel-[a-z-]+: .*\(\d+ frames?, from (\d+(?:\.\d+)?) s\))$/.exec(line);
+    if (!m) return undefined;
+    if (!out.some(x => x.at === Number(m[2]))) out.push({ at: Number(m[2]), why: m[1] });
+  }
+  return out.length ? out : undefined;
+}
+/** The shots on screen at a second of the video, as the plan has them, with no ids: two plans show the same there when these match. */
+export function onScreen(s: Shots, t: Timing, at: number): Shots["shots"] {
+  const times = shotTimes(s, t);
+  return s.shots.filter((_, i) => times[i].start < at + RENDER_FAULT_NEAR && times[i].end > at - RENDER_FAULT_NEAR);
+}
+const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number) => JSON.stringify(onScreen(a, t, at).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at).map(({ id: _id, ...x }) => x));
+const faultBasis = (p: Piece) => hashOf(shas(p, "script.json", "timing.json"));
+/** The piece's render faults for the script and voice it has now. Faults of an earlier script or voice say nothing of these plans. */
+function renderFaults(p: Piece): RenderFault[] {
+  return p.has(RENDER_FAULTS) ? p.json<RenderFault[]>(RENDER_FAULTS).filter(f => f.basis === faultBasis(p)) : [];
+}
+/**
+ * The render step. A builder Short whose render the pixel check refused is built again from the builder's next plan that
+ * differs at the refused second, and rendered again, here: the builder, the kit's validator and the music's peak check
+ * need no key. A refusal with no pixel line and no time (the render crashed, or another check failed) stops the piece as
+ * before. So does a Short the AI planner made.
+ */
+async function render(p: Piece, d: Deps) {
+  const draft = p.state.kind === "short" && d.limits.builder.short ? p.json<Draft>("draft.json") : undefined;
+  // A plan changed here makes the step's record stale (it names the plan the step started from), so the step is started
+  // once more. The video it then asks for is the one already rendered from these same files: it isn't rendered twice.
+  const of = () => hashOf(shas(p, "script.json", "timing.json", "shots.json"));
+  if (p.has(RENDER_OF) && p.json<{ of: string }>(RENDER_OF).of === of() && ["silent.mp4", "hits.json", "kit.json"].every(f => p.has(f))) return;
+  for (let n = 0; ; n++) {
+    try { await commands.render(d.exec, p); if (n) p.write(RENDER_OF, { of: of() }); return; } catch (e) {
+      const log = p.path("logs/render.txt"), refused = draft?.lines?.length && e instanceof Skip && existsSync(log) ? renderRefusal(readFileSync(log, "utf8")) : undefined;
+      if (!refused || n >= PLANS_MOST) throw e;
+      const plan = p.json<Shots>("shots.json"), timing = p.json<Timing>("timing.json"), basis = faultBasis(p);
+      // every refused second of this render, each with the shots on screen then: a plan that shows the same at any of them
+      // is left out. Kept before anything else, so a run that is lost here still leaves the refused plan out
+      const found = refused.map(r => ({ basis, ...r, shots: onScreen(plan, timing, r.at).map(x => x.id), plan } satisfies RenderFault));
+      p.write(RENDER_FAULTS, [...renderFaults(p), ...found]);
+      const on = [...new Set(found.flatMap(f => f.shots))];
+      notePiece(p, `${RENDER_FAULTED} the plan at ${found.map(f => `${f.at.toFixed(2)}`).join(", ")} s, with ${on.length === 1 ? "shot" : "shots"} ${on.join(" and ")} on screen (${found[0].why.slice(0, 160)}). The builder's next plan that differs there is taken`);
+      // another render of a Short needs the render step's own 30 minutes
+      if (!(d.now() + 30 * 60_000 <= d.deadline)) throw new Pause("time");
+      const fix = p.state.fix.shots && p.has("shots-faulted.json") ? p.json<Shots>("shots-faulted.json") : undefined;
+      // Whatever stops the builder here, the cause is the render's refusal, and a new attempt on the same script and voice
+      // would only meet it again: the slot keeps the topic (reuseOf reads RENDER_FAULTED and SAME_PLANS)
+      try { await builtShots(p, d, draft!, timing, fix); } catch (stop) {
+        if (!(stop instanceof Skip)) throw stop;
+        throw new Skip(stop.message.includes(RENDER_FAULTED) ? stop.message : `builder: ${RENDER_FAULTED} the plan at ${found.map(f => f.at.toFixed(2)).join(", ")} s, and no other plan could be built: ${stop.message.replace(/^builder: /, "").slice(0, 600)}. ${SAME_PLANS}`);
+      }
+    }
+  }
+}
+
 export interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
 
 /**
@@ -837,15 +906,17 @@ export interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { 
 async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, faulted?: Shots) {
   const { catalogue } = d.supported(), L = d.limits, recent = p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
   const all = builderPlans(draft, timing, catalogue.raw, L, recent);
-  // a script that passed the check before the voice only by the grace: what the kit says of it now is noted, to be counted
-  const before = p.has(GRACE_FILE) ? p.json<{ script: string; passed: boolean; graces: Grace[] }>(GRACE_FILE) : undefined;
-  const graces = before?.passed && before.script === graceKey(draft) ? before.graces : [];
-  const graced = (kit: "accepted" | "refused", why = "") => { if (graces.length) notePiece(p, `${GRACED}: ${kit} by the kit after the voice${why ? ` (${why.slice(0, 200)})` : ""}. Before the voice it passed only by the grace: ${graces.map(g => `the kit refused at pace ${g.pace} and accepted at ${g.passed_at}: ${g.refused.slice(0, 200)}`).join("; ")}`); };
-  if (!all.plans.length) { graced("refused", `the builder: ${all.problems[0] ?? "no plan"}`); throw new Skip(`builder: ${all.problems.slice(0, 4).join("; ")}`); }
+  if (!all.plans.length) throw new Skip(`builder: ${all.problems.slice(0, 4).join("; ")}`);
   // the final checks' one fix to the shots: the plan they faulted is left out, whatever its peak, and the next one is built.
   // With no other plan the script can't be shown any other way, so the piece stops and its slot writes a fresh script.
-  const same = (x: Shots) => !!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots);
+  // The render's pixel check leaves plans out too: every plan that shows, at the second it refused, what a refused plan showed
+  const faults = renderFaults(p), again = (x: Shots) => faults.some(f => sameOnScreen(x, f.plan, timing, f.at));
+  const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x);
   const built = { ...all, plans: all.plans.filter(x => !same(x.shots)) };
+  if (!built.plans.length && faults.length && all.plans.some(x => again(x.shots))) {
+    // the last render's refusal: every second it refused, with the shots on screen at any of them
+    const last = JSON.stringify(faults.at(-1)!.plan.shots), mine = faults.filter(f => JSON.stringify(f.plan.shots) === last), on = [...new Set(mine.flatMap(f => f.shots))];
+    throw new Skip(`builder: ${RENDER_FAULTED} ${on.length === 1 ? "shot" : "shots"} ${on.join(" and ")} at ${mine.map(f => f.at.toFixed(2)).join(", ")} s (${mine[0].why.slice(0, 200)}), and none of the ${all.plans.length} plans this script and voice build shows anything else there. ${SAME_PLANS}`); }
   if (!built.plans.length) throw new Skip("builder: the final checks found a fault in its shots, and this script and voice build no other plan");
   const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
   let levels = "";
@@ -872,7 +943,6 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
       if (!(await commands.validate(d.exec, p, "shots-try.json", true))) { plan = other; said = ""; notes.push(`the last shot's camera move is ${String(other.shots.at(-1)?.props.camera)}: the first one left the end of the video without a change`); break; }
     }
     if (said) { refused.push(said.split("\n").filter(Boolean).slice(0, 3).join(" | ").slice(0, 600)); tried.push({ ...plan.peak, result: "kit refused" }); continue; }
-    graced("accepted");
     if (quotaVoice(p)) return save(plan, notes, { checked: false, note: "Claude quota fallback: narration only", tried });
     if (!d.peakCheckReady()) {
       const note = "the mixer has no --peak-check yet, so the peak wasn't checked against the music";
@@ -902,7 +972,6 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // (reuseOf, by SAME_PLANS): with the same script and voice the builder makes the same plans, and the mixer gave the same
   // answer at every peak time under the next attempts' piece ids (2026-12-15: 15 peak times on a real narration, 3 ids)
   const music = tried.filter(x => x.result !== "kit refused");
-  if (!music.length) graced("refused", refused[0] ?? "");
   if (music.length) throw new Skip(`the music's peak check found no strong enough peak in ${music.length} places (${music.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ").slice(0, 700)})${levels ? `: ${levels.slice(0, 300)}` : ""}. ${SAME_PLANS}`);
   throw new Skip(`builder: none of its ${built.plans.length} plans passed the kit and the music's peak check: ${refused[0] ?? `${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")}${levels ? ` (${levels})` : ""}`}`);
 }
@@ -1211,7 +1280,8 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "shots", needs: "claude", minutes: p => (p.state.kind === "short" ? 20 : 50),
-    in: (p, d) => [shas(p, "script.json", "draft.json", "timing.json"), d.supported().hash, p.state.fix.shots ?? null], out: () => ["shots.json", "shots-skipped.json", "peak-check.json"], run: shots,
+    // the render's faults are part of what the shots are built from, once there are any: a piece with none keeps its hash
+    in: (p, d) => [shas(p, "script.json", "draft.json", "timing.json"), d.supported().hash, p.state.fix.shots ?? null, ...(p.has(RENDER_FAULTS) ? [p.sha(RENDER_FAULTS)] : [])], out: () => ["shots.json", "shots-skipped.json", "peak-check.json"], run: shots,
   },
   {
     name: "post", needs: "claude", minutes: () => 15,
@@ -1219,7 +1289,7 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "render", needs: "local", minutes: p => (p.state.kind === "short" ? 30 : 200),
-    in: p => shas(p, "script.json", "timing.json", "shots.json"), out: () => ["silent.mp4", "hits.json", "kit.json"], run: (p, d) => commands.render(d.exec, p),
+    in: p => shas(p, "script.json", "timing.json", "shots.json"), out: () => ["silent.mp4", "hits.json", "kit.json"], run: render,
   },
   {
     name: "mix", needs: "local", minutes: () => 40,

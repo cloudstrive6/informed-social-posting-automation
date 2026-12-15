@@ -97,6 +97,8 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           TEST_KIND: ${{ inputs.kind }}
+          # the slot give-up compares the code hash a skip was made on, which holds the pinned kit, with this run's
+          FLAT_KIT_SHA256: ${{ vars.FLAT_KIT_SHA256 }}
       - name: Save new pieces (private store keys)
         id: push
         run: npx tsx src/flat/cli.ts plan-push

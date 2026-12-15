@@ -13,7 +13,7 @@ import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
 import { flatQuota, LIMITS, SAME_PLANS, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
-import { type State } from "./state.js";
+import { flatCodeHash, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
 
@@ -53,13 +53,21 @@ export const gateOf = (s: State): string | undefined => (s.reason ?? "").split("
  * attempt costs many Claude calls (7 to 12 each on 2026-12-14), and a piece that fails the same gate twice is failing for a
  * reason a third topic won't fix. The slot stays empty that day, no more AI is started for it, and the reason goes to the
  * owner's alert (report.ts). `id` is any attempt's id; the answer is the gate, or undefined while the slot may still try.
+ *
+ * Only skips made on the code that runs now count (`code`, flatCodeHash): a skip records the hash of the flat-space code
+ * and prompts it was made on, and one made on other code says nothing against the code after a fix. So a slot that gave
+ * up is tried again once the code changes, and gives up again only after `most` more skips at one gate on the new code.
+ * A skip with no hash (made before 2026-12-16) counts as it always did. The give-up is still by posting date and slot,
+ * and nothing here touches the AI budget: a slot that is tried again starts only what its workflow's share still allows.
+ * 2026-12-15: three runs failed at gates that were fixed the same day, and the fourth found its slots already given up.
  */
-export function slotGiveUp(states: State[], date: string, id: string, most = slotGiveUpAfter()): string | undefined {
+export function slotGiveUp(states: State[], date: string, id: string, most = slotGiveUpAfter(), code = flatCodeHash()): string | undefined {
   const chain = attemptsAt(id).map(a => states.find(s => s.date === date && s.piece === a));
   const last = chain.reduce((n, s, i) => (s ? i : n), -1);
   if (last < 0) return undefined;
   const tail = chain.slice(Math.max(0, last - most + 1), last + 1);
   if (tail.length < most || tail.some(s => !s || s.status !== "skipped")) return undefined;
+  if (tail.some(s => s!.code !== undefined && s!.code !== code)) return undefined;
   const gates = new Set(tail.map(s => gateOf(s!)));
   return gates.size === 1 ? [...gates][0] : undefined; // a skipped piece with no recorded reason has no gate, so it never counts as "the same"
 }
@@ -90,6 +98,9 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   // and the same holds when only the music refused every place the builder's plans put the peak: the same voice builds the
   // same plans, and the mixer answers the same for them, so keeping the script and voice would only repeat the stop
   if (/^shots: the music's peak check found no strong enough peak/.test(s.reason ?? "") && (s.reason ?? "").includes(SAME_PLANS) && s.steps?.script) return "topic";
+  // and when the render's pixel check refused every plan the builder has for the second it faulted (make.ts, RENDER_FAULTED):
+  // found in the render step, or in the shots step of a run that continued after it
+  if (/^(render|shots): builder: the render's pixel check refused/.test(s.reason ?? "") && (s.reason ?? "").includes(SAME_PLANS) && s.steps?.script) return "topic";
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)

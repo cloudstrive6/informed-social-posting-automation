@@ -29,15 +29,15 @@ Code checks the format inside the writer's own tries (`lineProblems`), and each 
 
 ## The check before the voice
 
-`builderProblems` then builds the plan with the voice's pace estimated, at a fast, usual and slow pace (0.9, 1 and 1.1 of
-the measured pace, with 0.25 s to spare on every scene that has a shortest length). The pace model comes from the 17 real
-narrations of 2026-12-09 to 2026-12-15. A script no legal plan can hold is refused with its rule and numbers:
+`builderProblems` then builds the plan with the voice's pace estimated, at the usual pace and at the fastest and the
+slowest read the voice step accepts for this script (`paceBand`, below), with 0.25 s to spare on every scene that has a
+shortest length. The pace model comes from the 17 real narrations of 2026-12-09 to 2026-12-15. A script no legal plan can hold is refused with its rule and numbers:
 `advice-time`, `new-limits-time`, `warning-time`, `urgent-help-time`, `reward-time`, `answer-time`, `rehook-time`,
 `worlds`, `peak` or `shot-time`.
 
 When the script passes, the kit's real validator (`validate.mjs`, every frame) checks plans built on estimated word
-times at the usual pace, then at a fast read (0.9) and a slow read (1.1), one validation after another and never side by
-side (`beforeVoiceProblems`). At each pace it sees the first 4 plans of the same list the build after the voice uses
+times at the usual pace, then at the fastest and the slowest read, one validation after another and never side by
+side (`beforeVoiceProblems`). At each read it sees the first 4 plans of the same list the build after the voice uses
 (`builderPlans`, 12 asked for), behind the same filter: a plan code refuses (`builtPlanProblems`: the shot rules and the
 edit rules) never reaches the kit, and counts as refused. So it can't accept a plan the build wouldn't make. The kit is
 asked about one plan at a time and a pace is done at its first accepted plan. A pace with no plan the kit accepts
@@ -57,27 +57,76 @@ words that fit a fast and a slow read, or how many letters longer the same words
 than one word. This covers the advice shot (from the builder's own rule and from the kit's bright time) and a warning
 or urgent scene's one shot.
 
-**The fast and the slow read have a grace (2026-12-15).** A refusal that only the fast or the slow read gives stands
-only when it is still there half way back to the usual pace, at 0.95 or 1.05 (`EDGE_GRACE`, `insidePace`). This holds
-for the kit's check only: `builderProblems` keeps the full fast and slow read, since its length rules are what makes a
-plan exist at every steady pace in the band, and its messages give the exact words that fit. The usual pace is never eased, the kit's rules are unchanged, and
-the check after the voice, on the real word times, is as strict as before. Why: the estimate is no finer than that. In
-the 6 voiced Shorts whose timing was at hand, the advice scene ran 0.83 to 1.15 of its estimate and the last line 0.87
-to 1.22, so a pass at exactly 0.9 promises nothing the voice keeps. Meanwhile it asked the writer to land the advice
-scene within about 0.24 s, one word, whenever a warning comes before it. In the first two real runs 4 of 6 scripts were
-lost at the script step, one of them on its last try for an advice line bright for 3.48 s of 3.5 at the fast read. The
-writer still hears a standing refusal in the words of the full fast or slow read, so its fix aims at the middle.
+**The pace band comes from the voice gate (2026-12-16).** The voice step refuses a take outside 185 to 235 words a
+minute (`SPEED` in `python/flat_voice.py`, read from that file by `voiceGate`). It counts the larger of the written and
+the spoken word count over the time from the first word's start to the last word's end, and a Short is one take. So a
+script's estimated words a minute, counted the same way, give the fastest and the slowest read any accepted narration
+of it can have, as scales of the estimate: words a minute / 235 and words a minute / 185 (`paceBand`). A script the
+estimate puts at 226 is checked from 0.961 to 1.222, and one at 207 from 0.88 to 1.119. The checks before the voice run
+at the usual pace (the estimate, kept inside the band) and at those two extremes (`READS`, `readPaces`). `builderProblems`
+and the kit's check use the same three reads, and a refusal at any of them stands: every one is a read the voice can
+deliver.
+
+This replaced a fixed band of 0.9 to 1.1 with a grace half way back (a refusal at 0.9 or 1.1 stood only if the kit
+also refused at 0.95 or 1.05). The grace had a rule for ending it: 2 of the first 5 graced scripts refused after the
+voice. A local run met it. One of the two was refused at 198 words a minute, inside the gate; the other at 243, a pace
+the gate refuses anyway. The fixed band was also in the wrong place for most scripts: the estimate put the saved
+drafts at 203 to 248 words a minute (median 216), where the gate's slow end is 1.10 to 1.34 of the estimate, and the 6
+voiced Shorts of the builder format were read at 205 to 219 words a minute, 1.00 to 1.11 of their estimates.
+
+One scene can stray from the whole read. On those 6 Shorts the advice scene ran 0.83 to 1.15 of its estimate and the
+last line 0.87 to 1.22, with the whole read inside the gate. These two scenes carry the narrowest rules, so they alone
+get a margin (`SCENE_SLOW`): at the slow read the advice scene is checked at 1.15 of its estimate and the last line at
+1.22, whenever the band's own slow read is less. At the fast read the margin is the seconds the rules already add
+(0.45 s on the advice shot, 0.25 s on a scene with a shortest length): an advice scene of 5.2 s at 0.83 is 0.44 s
+shorter than at a fast read of 0.915. The strays are not put on top of the band's extremes, and the whole read is not
+widened: the advice shot may last 4.55 to 6.5 s (a ratio of 1.43), the band alone is 1.27 wide, and with 0.83 to 1.15
+on top no advice scene would fit. When to look again: no narration has been at the gate's edge yet, so the first voiced
+Short whose build after the voice refuses a scene that passed here is the case to measure this margin against.
+
+What the strict band costs, measured on 2026-12-16 with the real validator and nothing paid:
+
+- The 4 scripts of the local survival run, which the old check accepted (2 by the grace). Now 1 is accepted and 3 go
+  back to the writer before the voice: one for the advice scene's length at the slowest read (6.97 s of 6.5), one for
+  its 24-word warning, and one because the kit finds the advice line bright for 3.33 s of 3.5 at the fastest read.
+  After a stand-in voice at 0.85, 1.0 and 1.12 of the estimate and at each script's own two extremes (20 builds), the
+  accepted script built at all 5 paces. Of the refused three, the first two are the ones the build after the voice had
+  refused at a pace inside the gate (3 builds, at 188 to 203 words a minute), so every such build is now caught before
+  the voice. The third built at all 4 of its paces inside the gate and failed only at 243 words a minute: for that
+  script the check before the voice is stricter than the stand-in voice needed.
+- The 53 saved tries of 25 drafts, all written to the old band's word counts. As written, 3 tries pass (3 drafts): 30
+  are refused for the advice scene's length alone, because the slow end of the band is further out than 1.1. With the
+  calm sentence set to the word count that refusal names, and nothing else changed, 25 tries pass and 16 of 25 drafts
+  have a passing try (under the old band and its grace: 31 tries, 22 drafts). The other refusals: a warning scene's
+  length (6), a limit text's reading time (5), the advice line's bright time at the fastest read (2), the last line
+  (2), and rules that don't depend on pace. The writer's word counts were moved to fit the new band (10 or 11 words for
+  the calm sentence, 14 to 21 for a warning, 17 or more for an urgent scene, 11 or more with new limits), from the
+  windows these tries gave.
+- A writer batch on the new counts (2026-12-16, local, the real writer, writer only, nothing paid; 6 saved topics, 16
+  writer calls): 5 of 6 accepted within 3 calls (1 try and 2 fixes), in 1, 2, 2, 3 and 3 calls; the sixth used its 3
+  calls on the kit's "text-fits" refusal of the same lines and was accepted on a fresh start in 2 more calls. The 9
+  refusals of the first 3-call runs: the advice scene's length 3, the kit's text-fits 3 (one topic), a word the voice
+  can't say with a picture subject 1, a limit text's reading time at the fastest read 1, the hook title's reading time 1.
+  After a stand-in voice with uneven scene paces (ordinary scenes 0.80 to 1.20, the advice scene 0.83 to 1.15, the last
+  line 0.87 to 1.22) at each script's fastest, usual and slowest read, 4 of the 6 built at every pace the gate accepts. 2
+  were refused at their fastest deliverable read (228 to 235 words a minute), both on the advice scene: its line bright
+  for 3.28 and 3.47 s of 3.5 (one script, two paces), and its shot 4.53 s of 4.55 (the other). In two of the three
+  builds the stand-in read the advice scene faster than the band's fast read (0.89 against 0.969, 0.86 against 0.904);
+  in the third it read it at 1.00 against 0.969, but a warning comes straight before that advice scene and the pause
+  between them was read short. The fast read's 0.45 s margin didn't cover either. So the band is hittable, but the
+  advice scene's fast side is not yet safe after the voice.
 
 **The end of the video (2026-12-15).** The kit wants a change at least every 2 s. Captions don't count as one. During
 the last line the only change is the last shot's camera, and which of its moves count depends on the line's length to
 within a few frames. So when the kit refuses a plan only because the end stands still, the same plan is tried with each
 other camera move its last shot may take (`endMoves`, `endOnly`): at most 3 moves for a plan, those with the other
-framing first, on at most 2 plans at a pace, before the writer is asked. Replayed under this cap on 2026-12-16, the
-saved draft of the 2026-12-15 Short the moves were added for (S2) still passes on all 3 of its tries. Its third try
-passes on a move: at the usual pace the kit refused the plan as built (`tilt-reveal`) and move 1 of 3 (`dolly-in`),
-and accepted move 2 of 3 (`fast-push`); its fast and slow reads passed on the first plan. Its first two tries pass
-without a move: at the slow read all 3 moves (`fast-push`, `orbit`, `rack-focus`) were refused on both plans, and the
-script passed half way back, at 1.05. The build after the voice does the same on the real word times, and notes the move it took.
+framing first, on at most 2 plans at a read, before the writer is asked. Replayed under this cap on 2026-12-16, the
+third try of the saved draft of the 2026-12-15 Short the moves were added for (S2) passes on a move: at the usual pace
+the kit refused the plan as built (`tilt-reveal`) and move 1 of 3 (`dolly-in`), and accepted move 2 of 3
+(`fast-push`). Under the pace band of 2026-12-16 all 3 of its tries are first refused for the advice scene's length (its
+calm sentence has 12 words, and 10 fit); with that sentence at 10 words all 3 pass, the third again on move 2 of 3, and
+the fastest and slowest reads pass on the first plan. The build after the voice does the same on the real word times,
+and notes the move it took.
 
 **Very short words (2026-12-15).** The voice's pace gate counts spoken words a minute (185 to 235), and a script of
 very short words is read over it: one Short had all 12 paid takes at 244 to 280. The script step now refuses a Short
@@ -94,27 +143,35 @@ That is one refused script, so the figure is a first setting, to be moved when m
 tries it refuses only that Short's two. The word minimums no longer invite filler: the writer is told that one or two
 words over a minimum is enough, and to reach it by saying one more true thing.
 
-**Counting the grace.** Each check before the voice writes `grace-try.json` in the piece: the script, whether it
-passed, and every pace that passed only by the grace (the pace, where the kit accepted it, and the refusal in the
-writer's terms). When such a script reaches the build after the voice, the piece's state gets one note that starts
-`graced script: accepted by the kit after the voice` or `graced script: refused by the kit after the voice`, with the
-pace and the refused text, and the run report shows it with the piece's other notes. A script the kit accepted at every
-pace gets no note. The revisit rule: if 2 of the first 5 graced scripts are refused after the voice, go back to the
-strict check at 0.9 and 1.1 (set `EDGE_GRACE` to 0). The grace eases only the kit's own refusal: a pace the builder has
-no plan for always goes back to the writer.
+**A warning scene's longest length (2026-12-16).** The catalogue lets a warning shot last 16 s, but the kit also wants
+new content at least every 6.6 s, and a warning is one shot whose only new content comes about a second in. In a local
+run a 24-word warning lasted 8.02 s at a read 10% slow: the kit refused it there, accepted it at 5% slow (7.66 s), and
+after a stand-in voice 12% slow (8.62 s) refused all 9 plans. The builder now refuses a warning scene over 7.6 s at the
+slowest read before the voice (`WARNING_MOST`), with the word window, and the writer is told 14 to 21 words.
 
-What it costs in time: a draft that passes takes 3 validations. The most one try can take is 50: a pace run shows the
-kit at most 4 plans and, for 2 of them, 3 other camera moves (4 + 2 x 3 = 10), and there are at most 5 pace runs (the
-usual pace, the fast read, half way back from it, the slow read, half way back from it). The build after the voice
-takes at most 12 + 2 x 3 = 18. On the build PC one validation took 3 to 4 s (51 validations of 14 real drafts,
-2026-12-15) and about 7 s in the 53-try replay with other work on the PC. This hasn't been measured on the cloud
+The same rule holds for an urgent scene, but ends another stretch (2026-12-16, the builder's fixture with one scene
+stretched, 4 plans a length, the kit's real validator). The urgent-help shot shows its sign at the start, changes its
+phone part way through the sign, and shows its action text when the action is said, so the stretch that runs out is the
+one from the action's first word to the next scene. With the action last the scene passed at every length tried, up to
+10.77 s; with the action early it passed with 7.22 s after the action and was refused for "no new content" with 8.25 s.
+The warning's cap on the whole scene would have refused scenes the kit accepts, so instead the stretch after the action
+is capped at the kit's own 6.6 s at the slowest read (`URGENT_AFTER_ACTION`, `actionWord`), and the writer is told to
+say the action last.
+
+What it costs in time: a draft that passes takes 3 validations. The most one try can take is 30: a read shows the kit
+at most 4 plans and, for 2 of them, 3 other camera moves (4 + 2 x 3 = 10), and there are 3 reads. In the 53-try replay
+of 2026-12-16 the most one try took was 10, and all 53 took 60 (147 with the calm sentence mended). The build after the
+voice takes at most 12 + 2 x 3 = 18. On the build PC one validation took 3 to 4 s (51 validations of 14 real drafts,
+2026-12-15) and about 7 s in a 53-try replay with other work on the PC. This hasn't been measured on the cloud
 runner.
 
 What this check does not cover:
 
-- The pace band is 0.9 to 1.1 of the fitted pace. Measured on the real narrations, 80% of scenes fall between 0.83 and
-  1.15, so a scene, or a whole take, can be outside the band.
-- The estimate is one steady pace for the whole script. A real take is uneven from scene to scene.
+- The band covers every whole read the voice gate accepts, by the estimate's own word count. A single scene can still
+  stray further than what is checked: measured on the real narrations, 80% of scenes fall between 0.83 and 1.15 of
+  their estimate, and only the advice scene and the last line have a margin of their own.
+- The estimate is one steady pace for the whole script, but for those two scenes at the slow read. A real take is
+  uneven from scene to scene.
 - The music isn't checked before the voice: the mixer's peak check needs the narration.
 - So a script that passes can still fail after the voice. Then the piece stops at shots and its slot writes a fresh script.
 
@@ -196,11 +253,57 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
     for each accepted script), each with a legal plan at 0.9, 1.0 and 1.1. The 2 refusals used their 3 tries: both hit
     the warning-with-new-limits rule in the kit's own wording, which the writer now hears in its own terms.
 
+## A render the pixel check refuses (2026-12-16)
+
+The kit's pixel checks run on drawn frames, so nothing before the render can see them. In a local run 6 of 7 builder
+Shorts were refused there by `pixel-pop`, each at one second of the video, and the slot's next attempt rebuilt the same
+plan from the same script and voice, met the same refusal and gave the slot up.
+
+The render step (`render` in `src/flat/make.ts`) now reads the refusal from what the render printed (`renderRefusal`:
+every `PROBLEM pixel-...` line with a time, once a second), maps each second to the shots on screen then (`onScreen`:
+every shot within 0.5 s of it, so both sides of a change), and saves the refused plan with them in `render-faults.json`,
+one entry a second, before anything else. Only a refusal made of pixel lines alone takes this path: when any `PROBLEM`
+line is another check, or a pixel line has no time, another plan would answer only part of it, so the piece stops as
+for any other render failure (2026-12-16 review, which also found that only the first pixel second was kept). It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
+a refused second, so the builder's next plan with another camera move or another picture there is taken, checked by
+the kit and the music as always, and rendered. How plans are chosen and ordered is unchanged (`builderPlans`).
+
+It can't loop. Every refusal leaves out at least the plan it refused, and the step stops after at most the builder's
+plans (`PLANS_MOST`). When no plan shows anything else at the refused second, or none of those left passes the kit and
+the music, the piece stops with a reason that starts "builder: the render's pixel check refused", and its slot keeps
+the topic and writes a fresh script (`reuseOf`), as after a music-only stop. A render that fails with no pixel line
+(a crash, a timeout, another check) stops the piece as before, and so does a Short the AI planner made. Faults are
+kept for one script and voice: a fault found on another leaves no plan out.
+
+What it costs: one more render for each refused plan, in the same job, and each needs the render step's 30 minutes
+before the job's deadline (otherwise the piece pauses with the fault saved, and the next run builds the other plan).
+After a plan is changed this way the shots step (no AI) and the post text run once more, because their records name the
+old plan. The post text stays an input of `shots.json` on purpose (checked 2026-12-16): the post writer chooses the
+cover's shot from the plan's shots (`shots_for_the_cover`), and `postProblems` refuses a cover shot the plan doesn't
+have, so a new plan can need another cover. The cost, per repaired render: one more `flat-post` call (the self-test
+counts exactly 2 for a piece with one repair), and time in the job. Both steps need the "claude" key, so the local step
+that repaired the render stops there; the job's "Final checks" step runs them, the render step (which renders nothing
+again: the video it would make is the one it just made from the same files, `render-of.json`), mix, finish, cover and
+technical check move to the fix round's local step, and the final checks to the fix round's last step. A piece whose
+final checks then ask for a fix round has no step left for it in that job, and goes on in the next run. Narrowing the
+post's input to the cover's own fields (shot id, scene and part) would avoid the call when those don't change; that is
+a proposal, not built. Not measured: how often another plan passes the real
+pixel check. The tests use a stand-in render that refuses a given second.
+
 ## Known limits
 
 - The advice shot has a narrow window. The advice line must be fully bright for 3.5 s at a fast read, and the shot may
-  last at most 6.5 s at a slow one. A calm sentence of 10 to 12 words usually fits both (12 after a warning or urgent
-  scene), and a draft can need a try to get there. A refusal names the fewest and the most words that fit, in one message.
+  last at most 6.5 s at a slow one. Since 2026-12-16 both reads are the voice gate's own extremes for the script, which
+  are further apart than 0.9 and 1.1 were: a calm sentence of 10 or 11 words usually fits both (11 after a warning or
+  urgent scene, a word or two fewer in a script of short words), and a draft can need a try to get there. A refusal names the fewest and the most words that fit, in one message.
+- The window exists only for a script of about 189 estimated words a minute or more (`adviceWpmLeast`): the advice
+  scene's time scales with its pace, the fast read is wpm / 235 and the slow read is at least 1.15, so slow / fast is at
+  most 6.5 / 4.55 only when wpm >= 1.15 x 235 x 4.55 / 6.5 = 189.2. When that is why no length fits, the message says
+  so and asks for a faster script (plainer words, fewer full stops, about 4 to 5 letters a spoken word and never under
+  the short-word rule's 3.75), and the writer's prompt says it once. Measured on the 70 saved tries of 2026-12-15 and
+  2026-12-16: all were 3.81 to 4.88 letters a spoken word and 203 to 248 words a minute, and all had a window.
+  Lengthening their words closed it at 186.6 to 190.1 words a minute, which was 5.21 to 6.6 letters a spoken word, so
+  the usable range is about 3.75 to 5.2 letters a spoken word; the pace, not the letters, decides.
 - A warning or urgent scene that brings new limits, straight after a scene with other limits, fails the kit's cause rule
   at a fast read. The writer is told to give it the same limits as the scene before, or none.
 
@@ -213,7 +316,7 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
   voice. Read from the kit's own list of changes on 4 refused scripts. An earlier note here said the last caption card
   was the change, and the writer was told to end on a short phrase after a comma: that changed nothing.
 - When a warning or urgent scene comes straight before the advice scene, the change between them starts only after the
-  warning's last caption, and takes about 0.9 s more of the advice shot. The writer is told to make the calm sentence 12
+  warning's last caption, and takes about 0.9 s more of the advice shot. The writer is told to make the calm sentence 11
   words there. Putting both scenes in one world removes that change (the advice refusal went away in a test at every
   pace), but the pair then filled over 34% of the video with one world in both scripts tried, so the builder doesn't do
   it.
