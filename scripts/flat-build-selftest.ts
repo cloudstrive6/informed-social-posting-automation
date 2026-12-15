@@ -353,6 +353,19 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(!/caption|comma/.test(told));
     assert.match(out[3], /shot c: cells are drawn in a picture with an organ \(shot c shows line \d+\)/);
   });
+  await test("builder: at the slow read the writer's word counts use the pace each scene was timed at (the last line at 1.22, not the band's slow read)", () => {
+    // 2026-12-16 review: the last line and the advice scene are timed at SCENE_SLOW at the slow read, but the message
+    // counted words at the band's own slow read
+    const d = clone(good()); d.scenes.at(-1)!.text = "Your pancreas and your gut both cut the very same protein, in two different ways.";
+    const band = { wpm: 200, fast: 0.85, usual: 1, slow: 1.08 }, paces = build.readPaces(d, "slow", 60, band), tl = build.estimateTiming(d.scenes, paces, 60);
+    assert.equal(paces.at(-1), build.SCENE_SLOW.last);
+    const s = build.builderPlans(d, build.estimateTiming(d.scenes, 1, 60), raw, L).plans[0].shots, lasts = tl.duration - tl.scenes.at(-1)!.words[0].start;
+    const said = `PROBLEM change: nothing useful changes from ${(tl.duration - 2.3).toFixed(1)} to ${(tl.duration - 0.1).toFixed(1)} s (1 frames, from 30.00 s)\n1 problems`;
+    const told = kitToWriter(said, d, s, tl.duration, { read: "slow", scale: band.slow, paces, timing: tl })[0], cut = Number(/about (\d+) words? shorter/.exec(told)![1]);
+    const at = (pace: number) => Math.max(1, Math.ceil((lasts - 2.6) / build.wordSeconds(pace)));
+    assert.equal(cut, at(build.SCENE_SLOW.last), `${told}`);
+    assert.notEqual(at(build.SCENE_SLOW.last), at(band.slow), "the fixture tells the two paces apart");
+  });
   await test("builder: a refusal at a fast read reaches the writer in its own terms, with how many words to add or cut", () => {
     const d = good(), t = build.estimateTiming(d.scenes, 0.9, 60), s = build.builderPlans(d, t, raw, L).plans[0].shots;
     const at = t.scenes[3].words[0].start;

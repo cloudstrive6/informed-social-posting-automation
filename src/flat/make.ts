@@ -295,7 +295,7 @@ export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Ti
       if (!said) { passed = true; break; }
       // only the end of the video stands still: the last shot's other camera moves, as the build after the voice tries them
       if (endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of others(plan.shots)) if (!(await validate(other, timing, read))) { passed = true; break plans; }
-      if (!first.length) first = kitToWriter(said, x, plan.shots, timing.duration, { read, scale: band[read], timing });
+      if (!first.length) first = kitToWriter(said, x, plan.shots, timing.duration, { read, scale: band[read], paces, timing });
     }
     if (!passed) return first.length ? first : [`${start}no shot plan passed`];
   }
@@ -320,8 +320,15 @@ export const KIT_BEFORE: Record<Read, string> = {
   fast: "the visuals kit, with the voice's pace estimated and the fastest read the voice step accepts: ",
   slow: "the visuals kit, with the voice's pace estimated and the slowest read the voice step accepts: ",
 };
-export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, o: { read?: Read; scale?: number; timing?: Timing } = {}): string[] {
-  const lines = shotLines(d, s), last = d.scenes.at(-1)?.id ?? "", scale = o.scale ?? 1, per = wordSeconds(scale), which: Read = o.read ?? "usual";
+/**
+ * `scale` is the read's pace for the whole script, and `paces` each scene's pace at that read when they differ (readPaces:
+ * at the slow read the advice scene and the last line are timed at SCENE_SLOW). A message's word counts use the pace its
+ * scene was really timed at (2026-12-16 review: they used the band's slow read for the last line too).
+ */
+export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, o: { read?: Read; scale?: number; paces?: number[]; timing?: Timing } = {}): string[] {
+  const lines = shotLines(d, s), last = d.scenes.at(-1)?.id ?? "", scale = o.scale ?? 1, which: Read = o.read ?? "usual";
+  /** about how long one more spoken word lasts in this scene, at the pace it was timed at */
+  const perIn = (id: string | undefined) => { const i = d.scenes.findIndex(c => c.id === id); return wordSeconds(i >= 0 && o.paces?.[i] !== undefined ? o.paces[i] : scale); };
   const where = (x: string) => { const ids = [...x.matchAll(/\bshot ([a-z][a-z0-9]{0,11})\b/g)].map(m => m[1]).filter(id => lines[id] !== undefined); return ids.length ? ` (${[...new Set(ids)].map(id => `shot ${id} shows line ${lines[id]}`).join(", ")})` : ""; };
   const read = which === "fast" ? "at a fast read " : which === "slow" ? "at a slow read " : "";
   const advice = d.scenes.find(c => c.care === "advice")?.id ?? "the advice scene";
@@ -349,7 +356,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
       // The last line is one shot, and captions don't count as a change: the only change in it is the camera's one move as
       // it starts, so the line, with the pause after it, must be over within about END_LINE_SECONDS (2026-12-15: the kit's
       // own list of changes, read on 4 refused scripts. "End with a short phrase after a comma" changed nothing)
-      const from = o.timing?.scenes.at(-1)?.words[0]?.start, lasts = from === undefined ? 0 : duration - from, n = (d.scenes.at(-1)?.text ?? "").split(/\s+/).filter(Boolean).length, fewer = Math.max(1, Math.ceil((lasts - END_LINE_SECONDS) / per));
+      const from = o.timing?.scenes.at(-1)?.words[0]?.start, lasts = from === undefined ? 0 : duration - from, n = (d.scenes.at(-1)?.text ?? "").split(/\s+/).filter(Boolean).length, fewer = Math.max(1, Math.ceil((lasts - END_LINE_SECONDS) / perIn(last)));
       return `last line: ${read}the end of the video would hold still for more than 2 s. The last line is one shot, and the picture can't change during it${lasts ? `, so at ${lasts.toFixed(2)} s it is too long` : ""}. Make the last line ${lasts ? `about ${fewer} ${fewer === 1 ? "word" : "words"} shorter (it has ${n})` : "shorter"}: ${LAST_LINE_WORDS} short words or fewer always fit`;
     }
     // the advice line needs its time fully bright whatever the pace, and its shot has a longest length too: one message holds
@@ -357,7 +364,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     // "too long" on the next)
     const bright = /^advice: fully bright for only ([\d.]+) s, and it needs ([\d.]+) s/.exec(x);
     if (bright) {
-      const short = Number(bright[2]) - Number(bright[1]), more = Math.max(1, Math.ceil(short / per)), start = `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot`;
+      const short = Number(bright[2]) - Number(bright[1]), more = Math.max(1, Math.ceil(short / perIn(d.scenes.find(c => c.care === "advice")?.id))), start = `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot`;
       // what the change from the shot before takes of this shot, here: the shot's length less its bright time. The fast read
       // must leave the bright time after it
       const shot = o.timing && shotTimes(s, o.timing).find(y => s.shots.find(z => z.id === y.id)?.part === "advice"), most = ADVICE_SECONDS[1];
@@ -367,7 +374,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     }
     // an on-screen limit text needs time to be read: fewer words in it, or more spoken words while it shows
     const limit = /^read-time: shot - limit([\d.]+): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
-    if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / per)), fewer = Math.max(1, Math.ceil(short / 0.23)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }
+    if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / perIn(sc))), fewer = Math.max(1, Math.ceil(short / 0.23)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }
     return `${x}${where(x)}`;
   });
   return [...new Set(out)].slice(0, 8).map(x => `${KIT_BEFORE[which]}${x}`);
