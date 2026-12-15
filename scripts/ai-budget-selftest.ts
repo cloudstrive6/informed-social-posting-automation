@@ -383,7 +383,7 @@ await test("flat slot: the give-up counts only skips made on the code that runs 
     put("src/flat/make.ts", "a"); put("src/flat/kit/lib/checks.mjs", "b"); put("agents/flat-writer.md", "c"); put("agents/radar.md", "d"); put("python/flat_voice.py", "e"); put("python/other.py", "f"); put("docs/FLAT-BUILDER.md", "g"); put("scripts/flat-make-selftest.ts", "h");
     const h = state.flatCodeHash(root);
     assert.equal(state.flatCodeHash(root), h, "the same files give the same hash");
-    for (const f of ["docs/FLAT-BUILDER.md", "scripts/flat-make-selftest.ts", "agents/radar.md", "python/other.py"]) { put(f, "changed"); assert.equal(state.flatCodeHash(root), h, `${f} is not flat-space code`); }
+    for (const f of ["docs/FLAT-BUILDER.md", "scripts/flat-make-selftest.ts", "agents/radar.md", "python/other.py", "src/flat/kit/tests/timing.mjs"]) { put(f, "changed"); assert.equal(state.flatCodeHash(root), h, `${f} is not flat-space code`); }
     let last = h;
     for (const f of ["src/flat/make.ts", "src/flat/kit/lib/checks.mjs", "agents/flat-writer.md", "python/flat_voice.py", "src/flat/new.ts"]) { put(f, "changed"); const next = state.flatCodeHash(root); assert.notEqual(next, last, `${f} changes the hash`); last = next; }
     // the privately fetched kit, by the hash the run pins (FLAT_KIT_SHA256), is part of the code too (2026-12-16 review):
