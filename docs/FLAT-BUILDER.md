@@ -265,9 +265,17 @@ kept for one script and voice: a fault found on another leaves no plan out.
 
 What it costs: one more render for each refused plan, in the same job, and each needs the render step's 30 minutes
 before the job's deadline (otherwise the piece pauses with the fault saved, and the next run builds the other plan).
-After a plan is changed this way the shots step and the post text (one AI call) run once more in the same job, because
-their records name the old plan. The render step is started once more too, and renders nothing: the video it would make
-is the one it just made from the same files (`render-of.json`). Not measured: how often another plan passes the real
+After a plan is changed this way the shots step (no AI) and the post text run once more, because their records name the
+old plan. The post text stays an input of `shots.json` on purpose (checked 2026-12-16): the post writer chooses the
+cover's shot from the plan's shots (`shots_for_the_cover`), and `postProblems` refuses a cover shot the plan doesn't
+have, so a new plan can need another cover. The cost, per repaired render: one more `flat-post` call (the self-test
+counts exactly 2 for a piece with one repair), and time in the job. Both steps need the "claude" key, so the local step
+that repaired the render stops there; the job's "Final checks" step runs them, the render step (which renders nothing
+again: the video it would make is the one it just made from the same files, `render-of.json`), mix, finish, cover and
+technical check move to the fix round's local step, and the final checks to the fix round's last step. A piece whose
+final checks then ask for a fix round has no step left for it in that job, and goes on in the next run. Narrowing the
+post's input to the cover's own fields (shot id, scene and part) would avoid the call when those don't change; that is
+a proposal, not built. Not measured: how often another plan passes the real
 pixel check. The tests use a stand-in render that refuses a given second.
 
 ## Known limits

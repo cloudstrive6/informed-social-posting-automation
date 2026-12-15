@@ -934,6 +934,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(JSON.stringify(rendered[1].shots), JSON.stringify(now.shots));
     assert.ok((p.state.notes ?? []).some((x: string) => x.startsWith("the render's pixel check refused the plan at")), JSON.stringify(p.state.notes));
     assert.ok(p.state.starts.render <= 2, `${p.state.starts.render} render starts`);
+    // the cost the docs state: the post text names a cover shot from shots.json, so the new plan writes it once more
+    assert.equal(w.counts["flat-post"], 2, "one more post text call, and only one");
+    assert.equal(p.state.starts.post, 2);
   });
   if (fixtures) await test("builder: when no plan differs where the render refused, the piece stops after one render and its slot keeps the topic and writes a fresh script", async () => {
     let at = -1;
