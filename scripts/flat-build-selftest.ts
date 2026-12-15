@@ -8,11 +8,11 @@
  * the frame checks judge the fixture's.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, builtPlanProblems, keepOtherScenes, kitToWriter, makeSteps, shotProblems, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, beforeVoiceProblems, builtPlanProblems, keepOtherScenes, kitToWriter, makeSteps, shotProblems, type Deps } from "../src/flat/make.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS } from "../src/flat/settings.js";
@@ -337,6 +337,54 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(out[2], /last line: its last caption would stay up for more than 2 s/);
     assert.match(out[3], /shot c: cells are drawn in a picture with an organ \(shot c shows line \d+\)/);
   });
+  await test("builder: a refusal at a fast read reaches the writer in its own terms, with how many words to add or cut", () => {
+    const d = good(), t = build.estimateTiming(d.scenes, 0.9, 60), s = build.builderPlans(d, t, raw, L).plans[0].shots;
+    const at = t.scenes[3].words[0].start;
+    const said = [`PROBLEM advice: fully bright for only 3.08 s, and it needs 3.5 s on screen before the video ends or the next shot: give the advice line and what follows it more time (a longer pause, or a longer closing line on the advice shot) (1 frames, from 0.00 s)`,
+      `PROBLEM read-time: shot - limit${at}: fully bright for 3.03 s, needs 3.12 s: choose a phrase said earlier in its shot, a shorter phrase, or a longer shot (1 frames, from 5.73 s)`, "2 problems"].join("\n");
+    const out = kitToWriter(said, d, s, t.duration, { scale: 0.9, timing: t });
+    assert.equal(out.length, 2);
+    assert.ok(out.every(x => x.startsWith("the visuals kit, with the voice's pace estimated and a fast read (10% faster, which the voice often is): ")));
+    // 0.42 s short at about 0.22 s a word: 2 more words
+    assert.match(out[0], /advice s8: at a fast read the advice line is fully bright on screen for 3\.08 s, and it needs 3\.5 s before the next shot\. The advice scene needs about 2 more words to stay on screen long enough: make its calm sentence longer \(12 words at most\)/);
+    assert.match(out[1], /limits s4: at a fast read the on-screen limit text that comes in at [\d.]+ s is fully bright for 3\.03 s, and reading it needs 3\.12 s\. Make that limit text about 1 word shorter, or give the scenes that carry it about 1 more spoken word$/);
+    assert.ok(!out.join(" ").includes("limit" + at), "the kit's own name for the limit text never reaches the writer");
+    // the usual pace keeps its own start, and says nothing of a fast read
+    assert.match(kitToWriter(said, d, s, t.duration)[0], /^the visuals kit, with the voice's pace estimated: advice s8: the advice line is fully bright/);
+  });
+  await test("builder: the check before the voice asks the kit at the usual pace, then a fast and a slow read, one after another, on the build's own first plans", async () => {
+    const d = good(), plansOf = (t: Timing) => build.builderPlans(d, t, raw, L);
+    const calls: { scale: number; duration: number; plan: string }[] = []; let busy = 0;
+    const ok = async (plan: Shots, t: Timing, scale: number) => { assert.equal(++busy, 1, "never two validations side by side"); await new Promise(r => setTimeout(r, 2)); busy--; calls.push({ scale, duration: t.duration, plan: JSON.stringify(plan) }); return ""; };
+    assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, ok), []);
+    assert.deepEqual(calls.map(c => c.scale), [1, 0.9, 1.1]);
+    assert.ok(calls[1].duration < calls[0].duration && calls[0].duration < calls[2].duration);
+    for (const c of calls) assert.equal(c.plan, JSON.stringify(build.builderPlans(d, build.estimateTiming(d.scenes, c.scale, 60), raw, L).plans[0].shots), "the first plan of the build's own list");
+    // refused at the fast read only: every one of the first BEFORE_PLANS plans is shown, the slow read is never reached, and the writer hears why
+    calls.length = 0;
+    const fast = await beforeVoiceProblems(d, 60, plansOf, async (plan, t, scale) => { calls.push({ scale, duration: t.duration, plan: JSON.stringify(plan) }); return scale === 0.9 ? "PROBLEM advice: fully bright for only 3.32 s, and it needs 3.5 s on screen before the video ends or the next shot" : ""; });
+    const shown = Math.min(build.BEFORE_PLANS, build.builderPlans(d, build.estimateTiming(d.scenes, 0.9, 60), raw, L).plans.length);
+    assert.deepEqual(calls.map(c => c.scale), [1, ...Array(shown).fill(0.9)]);
+    assert.equal(new Set(calls.slice(1).map(c => c.plan)).size, shown, "a different plan each time");
+    assert.match(fast.join("\n"), /a fast read \(10% faster, which the voice often is\): advice s8: at a fast read the advice line is fully bright on screen for 3\.32 s.*about 1 more word /);
+    // a plan refused first and accepted second passes
+    let n = 0;
+    assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async () => (n++ === 0 ? "PROBLEM pop: something" : "")), []);
+    // 2026-12-15 review (S3): no plan at all sends the builder's own reason, never a silent pass
+    const none = await beforeVoiceProblems(d, 60, t => (t.duration < build.estimateTiming(d.scenes, 1, 60).duration ? { plans: [], problems: ["peak: no clearly spoken word of 4 letters or more"] } : plansOf(t)), async () => "");
+    assert.deepEqual(none, ["the visuals kit, with the voice's pace estimated and a fast read (10% faster, which the voice often is): the builder: peak: no clearly spoken word of 4 letters or more"]);
+  });
+  await test("builder: the check before the voice and the build after it take their plans from one call, in one order", () => {
+    // 2026-12-15, second writer batch: a script passed the check on its 4th plan. A shorter list is always the start of the longer one
+    const d = good();
+    for (const scale of [0.9, 1, 1.1]) {
+      const t = build.estimateTiming(d.scenes, scale, 60), all = build.builderPlans(d, t, raw, L).plans.map(x => JSON.stringify(x.shots));
+      assert.equal(JSON.stringify(build.builderPlans(d, t, raw, L)), JSON.stringify(build.buildShots(d, t, raw, L, { recent: [], most: build.PLANS_MOST })));
+      for (const most of [1, 3, 6]) { const few = build.buildShots(d, t, raw, L, { most }).plans.map(x => JSON.stringify(x.shots)); assert.deepEqual(few, all.slice(0, few.length), `most ${most} at pace ${scale}`); }
+    }
+    const src = readFileSync(join(ROOT, "src/flat/make.ts"), "utf8");
+    assert.ok(!/\bbuildShots\(/.test(src), "the producer builds plans only through builderPlans");
+  });
   await test("builder: a rewording for the voice changes only the listed scenes, whatever else the writer's new answer changed", () => {
     const before = good(), r = builderShort();
     r.title = "Another Title"; r.rehook_scene = "s4";
@@ -459,8 +507,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const w = fixtures.world();
     builderOn(w, fixtures.limits);
     const { p } = fixtures.newPiece(w);
-    let validated = 0; const keep = w.deps.exec;
-    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (/validate\.mjs$/.test(args[0] ?? "")) validated++; return keep(cmd, args, o); };
+    const validated: number[] = [], keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (/validate\.mjs$/.test(args[0] ?? "")) validated.push(JSON.parse(readFileSync(args[1], "utf8")).scenes.at(-1).text.split(" ").length); return keep(cmd, args, o); };
     w.answer["flat-writer"] = (_o: unknown, task: any, n: number) => {
       const r = builderShort();
       // the advice line alone, before a last line too long to stay on its shot: no legal advice shot
@@ -470,7 +518,26 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     };
     await fixtures.runJob(w, "script");
     assert.deepEqual([w.counts["flat-writer"], p.has("draft.json")], [2, true], `${p.state.status}: ${p.state.reason}`);
-    assert.ok(validated >= 1, "the kit saw only the script that kept the bounds");
+    assert.deepEqual(validated, [12, 12, 12], "the kit saw only the script that kept the bounds (a 12-word last line, not the 16-word one), once at each pace");
+    // why the first try was refused is saved beside it
+    const dir = join(p.path("script"), readdirSync(p.path("script"))[0], "draft-0");
+    assert.match(JSON.parse(readFileSync(join(dir, "try-0-refused.json"), "utf8")).join("\n"), /advice-time s8: the advice shot must last 4\.55 to 6\.5 s/);
+    assert.ok(existsSync(join(dir, "try-1.json")) && !existsSync(join(dir, "try-1-refused.json")), "the accepted try has no refusal file");
+  });
+  if (fixtures) await test("builder: a word the voice can't read on the last try never switches off the kit's check before the voice", async () => {
+    // 2026-12-15 review (S2) and the second writer batch: the last draft try had only a problem a later step also handles,
+    // so it went on with no kit check at all
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    const change = { scene: "s3", place: 3, word: "called", problem: "unknown word", rewrite: "Use a plain word." };
+    w.tool.words = (_p: unknown, args: string[]) => { writeFileSync(join(args[args.indexOf("--work") + 1], "text_report.json"), JSON.stringify({ ok: false, changes: [change] })); return 2; };
+    w.tool.validate = () => 1;
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    await fixtures.runJob(w, "script");
+    assert.equal(p.state.status, "skipped");
+    assert.match(p.state.reason ?? "", /the visuals kit, with the voice's pace estimated: /);
+    assert.deepEqual([w.counts["flat-writer"], w.counts.voice, w.counts["flat-fact-check"]], [3, undefined, undefined]);
   });
   if (fixtures) await test("builder: when the real word times can't be built, the piece stops at shots with the builder's rule, and no planner is called", async () => {
     const w = fixtures.world();

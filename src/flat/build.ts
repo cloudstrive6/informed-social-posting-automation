@@ -76,6 +76,17 @@ export const PACE_SCALES = [0.9, 1, 1.1] as const;
  * long one's, mostly through the pause after it (0.03 to 1.08 s in the real narrations).
  */
 export const BEFORE_MARGIN = 0.25;
+/**
+ * The plans one script and timing give, for the check before the voice and for the build after it alike: the same call,
+ * so the first can never accept a plan the second wouldn't make (builderPlans). The check before the voice shows the kit
+ * the first BEFORE_PLANS of them at each of BEFORE_PACES, one after another: the usual pace first, then a fast and a slow
+ * read. A refusal there costs one writer call; a failure after the voice costs the paid voice, a fresh script and a fresh
+ * fact check (2026-12-15: 4 of 11 accepted scripts of a writer batch had no legal plan at a fast read).
+ */
+export const PLANS_MOST = 12, BEFORE_PLANS = 4;
+export const BEFORE_PACES = [1, 0.9, 1.1] as const;
+/** About how long one more spoken word lasts at a pace, for the numbers in messages to the writer. */
+export const wordSeconds = (scale = 1) => (VOICE_PACE.word + VOICE_PACE.letter * 4.5) * scale;
 const PACE_NAME = ["fast", "usual", "slow"] as const;
 
 /** A timing file for a script the voice hasn't read yet: `scale` 1 is the usual pace, and above 1 is slower. */
@@ -519,6 +530,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   const si = reach >= 0 && reach < n ? W[reach].si : 0, stuck = Math.min(nS - 1, reach >= 0 && reach < n && W[reach].at === 0 ? si : si + 1);
   return { plans: [], problems: [`shot-time ${S[stuck].id}: no legal shot holds this scene. It lasts ${fmt(sceneSpan(stuck))} s (${count(stuck)} words), its care is ${S[stuck].care}, and a shot lasts ${calmLo} to ${calmHi} s. A scene under ${calmLo} s can only stay on the shot before when it has 8 words or fewer and the same limits and care. Make it at least 5 words, or give it the same limits as the scene before`] };
 }
+
+/** Every plan for a script and its word times, best first: the one call both the check before the voice and the build after it use. */
+export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = []): BuildResult => buildShots(d, t, raw, L, { recent, most: PLANS_MOST });
 
 /** Which numbered line each shot shows, for messages to the writer: {a: 1, b: 2, ...}. */
 export function shotLines(d: Draft, s: Shots): Record<string, number> {
