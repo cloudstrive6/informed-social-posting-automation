@@ -61,6 +61,12 @@ export const LIMITS = {
   /** the most words in `hook_text`, and the most quick foreshadow shots in the first scene */
   hookWords: 6, foreshadowShots: 3,
   fps: 60,
+  /**
+   * Shorts are planned by the builder (src/flat/build.ts), with no AI: the writer returns the builder format, and code
+   * turns it and the voice's timing into the shots (2026-12-15). Long videos, and a Short whose script was written before
+   * the builder format, keep the AI shot planner. Tests of that older path turn this off.
+   */
+  builder: { short: true },
   /** a correction starts this soon after the line it corrects, in seconds */
   correctionGap: 3,
   /** Script rewrite rounds after the first draft (2026-12-10: 4, was 2). Soft HOLDs and open findings need the extra room. */
