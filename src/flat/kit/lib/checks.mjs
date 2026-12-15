@@ -21,6 +21,11 @@ const CHEM = {
   oxygen: { atoms: "OO", bonds: ["OO2"] },
   bicarbonate: { atoms: "CHOOO", bonds: ["CO2", "CO1", "CO1", "HO1"] },
 };
+/** Reading time (read-time) and the advice line's time (advice), in seconds. The producer gives the same numbers to the shot
+ * planner up front (src/flat/make.ts READ_TIME, ADVICE_BRIGHT; flat-make-selftest compares them), so a plan meets them first time. */
+export const READ_TIME = { base: 0.15, perWord: 0.23, least: 1, most: 5, limitLeast: 2, limitPerWord: 0.24 };
+export const ADVICE_BRIGHT = 3.5;
+export const readNeed = (words, limit = false) => (limit ? Math.max(READ_TIME.limitLeast, READ_TIME.limitPerWord * words) : Math.min(READ_TIME.most, Math.max(READ_TIME.least, READ_TIME.base + READ_TIME.perWord * words)));
 export const CHECKS = {
   "text-fits": "all words fit their space at a readable size", "text-cut": "text stays inside the safe area, clear of the app buttons, and inside its page", "text-overlap": "no text, label, limit, caption or logo overlaps another", "text-shots": "words from two shots never share the screen, not even faintly", "headline": "one headline style in 9:16: off-white, centred on the frame", "wipe-label": "words inside a place never meet a scene change's edge", "one-note": "one note box at a time, and nothing touches it", "scale-note": "molecules, drawn far larger than life, always show a 'not to scale' or 'simplified' note", "note-early": "a note comes only with the scene it qualifies, never while an earlier scene is still being said",
   "text-size": "text is at least 36 px in 9:16 and 34 px in 16:9", "text-contrast": "text printed on an object has a contrast of at least 4.5", "read-time": "every text is fully bright long enough to read",
@@ -258,8 +263,8 @@ export class DrawChecks {
   finish() {
     const { plan } = this, N = plan.N;
     if (this.seen !== N) this.bad("all-frames", `the drawing checks looked at ${this.seen} of ${N} frames`, 0);
-    for (const q of this.read.values()) { const need = q.role === "limit" ? Math.max(2, 0.24 * q.words) : Math.min(5, Math.max(1, 0.15 + 0.23 * q.words)); if (q.best / 60 < need - 0.02) this.bad("read-time", `${q.name}: fully bright for ${(q.best / 60).toFixed(2)} s, needs ${need.toFixed(2)} s: choose a phrase said earlier in its shot, a shorter phrase, or a longer shot`, Math.max(0, q.last)); }
-    if (plan.shots.some(s => s.part === "advice") && this.adviceBest < 210) this.bad("advice", `fully bright for only ${(this.adviceBest / 60).toFixed(2)} s, and it needs 3.5 s on screen before the video ends or the next shot: give the advice line and what follows it more time (a longer pause, or a longer closing line on the advice shot)`, 0);
+    for (const q of this.read.values()) { const need = readNeed(q.words, q.role === "limit"); if (q.best / 60 < need - 0.02) this.bad("read-time", `${q.name}: fully bright for ${(q.best / 60).toFixed(2)} s, needs ${need.toFixed(2)} s: choose a phrase said earlier in its shot, a shorter phrase, or a longer shot`, Math.max(0, q.last)); }
+    if (plan.shots.some(s => s.part === "advice") && this.adviceBest < Math.round(ADVICE_BRIGHT * 60)) this.bad("advice", `fully bright for only ${(this.adviceBest / 60).toFixed(2)} s, and it needs 3.5 s on screen before the video ends or the next shot: give the advice line and what follows it more time (a longer pause, or a longer closing line on the advice shot)`, 0);
     const end = plan.shots.length - 1; if ((this.big.get(end) || 0) < 0.42) this.bad("reward", `shot ${plan.shots[end].id}: the last picture is only ${Math.round(100 * (this.big.get(end) || 0))}% of the frame's short side. It needs one large subject (42% or more)`, Math.round(plan.shots[end].t0 * 60));
     { const typical = q => [...q].sort((a, b) => a - b)[Math.floor(q.length / 2)] || 0, L = plan.shots.length - 1, mine = typical(this.own.get(L) || []), best = [...this.own].map(([sh, q]) => [sh, typical(q)]).filter(([sh]) => sh !== L && this.info.shots[sh].t0 >= 3 && !plan.shots[sh].fore).reduce((m, [sh, v]) => (v > m.v ? { sh, v } : m), { sh: -1, v: 0 });   // the reward is the largest picture after the hook
       if (best.v > mine * 1.02 + 0.005) this.bad("reward", `shot ${plan.shots[L].id}: the last line's own subject is ${Math.round(100 * mine)}% of the frame's short side, but shot ${plan.shots[best.sh].id}'s is ${Math.round(100 * best.v)}%. The reward must be the largest picture after the hook`, Math.round(plan.shots[L].t0 * 60)); }

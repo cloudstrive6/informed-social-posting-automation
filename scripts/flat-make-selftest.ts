@@ -985,7 +985,7 @@ await allows("a catalogue that declares no features yet: the shots still pass, a
 });
 await allows("a catalogue with every feature declared records no skips", () => {}, (_w, p) => assert.deepEqual(p.json("shots-skipped.json"), []));
 await blocks("shots that repeat a camera move", w => { w.answer["flat-shots"] = o => { for (const x of o.shots) x.props_json = JSON.stringify({ ...JSON.parse(x.props_json), camera: "orbit" }); }; },
-  /repeats the camera move/, w => assert.deepEqual([w.counts["flat-shots"], w.counts.validate], [3, undefined]));
+  /no progress after 1 fix.*repeats the camera move/, w => assert.deepEqual([w.counts["flat-shots"], w.counts.validate], [2, undefined], "the same problems twice stops the fixes"));
 await blocks("a writer with no re-hook", w => { w.answer["flat-writer"] = o => { o.rehook_scene = ""; }; }, /rehook_scene must name a scene/, w => assert.equal(w.counts["flat-fact-check"], undefined));
 await blocks("a long video's writer with a 220-word stretch", w => { w.answer["flat-writer"] = () => ({ ...longOf(false)(), rehooks: ["s4"] }); }, /220 words go by without a re-hook/, () => {}, "long");
 
@@ -1464,10 +1464,103 @@ await allows("one fact check fix, and every finding stays on the record", w => {
 for (const what of ["voice", "render", "mix", "finish", "cover", "hear"]) await blocks(`${what} fails`, w => { w.tool[what] = () => 1; }, new RegExp(`${what} failed`), w => assert.equal(w.counts[what], 1, "it isn't tried again"));
 for (const [what, file] of [["voice", "timing.json"], ["voice", "narration.wav"], ["render", "hits.json"], ["finish", "finish.json"], ["cover", "cover.json"]]) await blocks(`${what} doesn't make ${file}`, w => { w.tool[what] = p => { rmSync(p.path(file)); }; }, /didn't make|ENOENT|missing/);
 await blocks("the voice says other words", w => { w.tool.voice = p => { const t = p.json<any>("timing.json"); t.scenes[0].words[0].w = "If"; p.write("timing.json", t); }; }, /words aren't the script's/);
-await blocks("shots the kit keeps refusing", w => { w.tool.validate = () => 1; }, /the kit refused it/, w => assert.deepEqual([w.counts["flat-shots"], w.counts.render], [3, undefined], "at most two fixes"));
+// 2026-12-15: a fix that leaves exactly the same problems is no progress, so the piece stops before another paid try
+await blocks("shots the kit keeps refusing", w => { w.tool.validate = () => 1; }, /no progress after 1 fix, the same problems twice: shot a1: the kit refused it/, w => assert.deepEqual([w.counts["flat-shots"], w.counts.render], [2, undefined], "one fix, then no more"));
 await allows("shots the kit refuses once", w => { w.tool.validate = (_p, _a, n) => (n === 0 ? 1 : 0); }, w => {
   assert.equal(w.counts["flat-shots"], 2);
   assert.deepEqual((w.tasks.filter(t => t.name === "flat-shots")[1].input as any).problems_to_fix, ["shot a1: the kit refused it"]);
+});
+// ---------- 2026-12-15: shot fixes spend Claude only where it can still help ----------
+await test("shot fixes: the same problems twice (numbers aside) is no progress; fewer or different ones is", () => {
+  assert.ok(make.sameProblems(["shot q: advice lasts 3.9 s, less than its shortest 4.1 s"], ["PROBLEM shot q: advice lasts 3.6 s, less than its shortest 4.1 s"]));
+  assert.ok(!make.sameProblems(["a", "b"], ["a"]), "fewer problems is progress");
+  assert.ok(!make.sameProblems(["a"], ["b"]), "a different problem is progress");
+  assert.ok(!make.sameProblems([], ["a"]), "the first draft has nothing to compare");
+});
+await test("shot fixes: the planner gets the checks' own numbers up front, and a fix round names only the shots to change", async () => {
+  const w = world(); newPiece(w); w.tool.validate = (_p: any, _a: any, n: number) => (n === 0 ? 1 : 0);
+  const p = await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  const [one, two] = w.tasks.filter(t => t.name === "flat-shots").map(t => t.input as any);
+  const r = one.rules_the_checks_use, raw = catalogue as any;
+  for (const part of Object.keys(raw.parts).filter(k => raw.parts[k].formats.includes("9:16"))) assert.deepEqual(r.part_seconds_on_screen[part], [make.partLeast(raw, part, "short"), make.partMost(raw, part, "short")], part);
+  assert.deepEqual([r.foreshadow_seconds, r.new_limits_seconds.alone, r.new_limits_seconds.beforeMore], [make.FORESHADOW_SECONDS, make.NEW_LIMITS_SECONDS.alone, make.NEW_LIMITS_SECONDS.beforeMore]);
+  assert.equal(r.scenes.length, draft().scenes.length);
+  assert.ok(r.scenes.every((x: any) => x.sentence_starts[0].at === 0 && typeof x.start === "number"));
+  assert.deepEqual(one.shots_to_change, [], "the first draft may choose anything");
+  assert.ok(two.shots_to_change.includes("a1") && two.shots_to_change.length <= 2, JSON.stringify(two.shots_to_change));
+  const prompt = readFileSync(join(REPO, "agents/flat-shots.md"), "utf8");
+  assert.match(prompt, /rules_the_checks_use/); assert.match(prompt, /shots_to_change/);
+});
+await test("shot fixes: the kit's reading-time and advice numbers are the producer's (READ_TIME, ADVICE_BRIGHT)", async () => {
+  const kit = await import(pathToFileURL(join(REPO, "src/flat/kit/lib/checks.mjs")).href);
+  assert.deepEqual(make.READ_TIME, kit.READ_TIME); assert.equal(make.ADVICE_BRIGHT, kit.ADVICE_BRIGHT);
+  for (const n of [0, 1, 4, 9, 30]) for (const lim of [false, true]) assert.equal(make.readNeed(n, lim), kit.readNeed(n, lim), `${n} ${lim}`);
+});
+await test("shot fixes: code puts back the shots a fix round wasn't asked to change", () => {
+  const sh = (id: string, scene: string, at: number, part = "look") => ({ id, scene, at, part, props_json: "{}" });
+  const before = { choices_json: "{}", peak: { scene: "s1", at: 0 }, shots: [sh("a", "s1", 0), sh("b", "s1", 3), sh("c", "s2", 0)] };
+  const now = { ...before, shots: [sh("a", "s1", 0, "open"), sh("b", "s1", 4), sh("c", "s2", 0, "ask")] };
+  assert.deepEqual(make.keepOthers(before, now, ["a", "b"]).shots.map(x => x.part), ["open", "look", "look"], "c is put back");
+  assert.equal(make.keepOthers(before, now, ["a", "b"]).shots[1].at, 4, "b's change is kept");
+  const reordered = { ...before, shots: [sh("a", "s1", 0), sh("c", "s1", 2), sh("b", "s1", 3)] };
+  assert.deepEqual(make.keepOthers(before, reordered, ["a"]), reordered, "out of time order: the planner's answer stands");
+  const plan = { format: "9:16", peak: { scene: "s1", at: 0 }, shots: before.shots.map(x => ({ ...x, props: {} })) } as any;
+  assert.deepEqual(make.shotsToChange(plan, ["shot c: x lasts 1 s, less than its shortest 1.2 s"]), ["b", "c"]);
+  assert.deepEqual(make.shotsToChange(plan, ["PROBLEM shot a title: leaves out its condition"]), ["a", "b"]);
+  assert.equal(make.shotsToChange(plan, ["shot c: x", "the peak isn't on a spoken word"]), undefined, "a problem that names no shot frees every shot");
+  assert.equal(make.shotsToChange(plan, ["read-time: shot - limit3: fully bright for 0.98 s"]), undefined, "a limit outside any shot names none");
+});
+await test("shot fixes: text the kit can't give its reading time, or that drops its condition, is left out by code, never a safety line", async () => {
+  const d = draft(), s = { format: "9:16", peak: { scene: "s1", at: 0 }, shots: [
+    { id: "a", scene: d.scenes[0].id, at: 0, part: "open", props: { title: "Hook" } },
+    { id: "b", scene: d.scenes[1].id, at: 0, part: "look", props: { text: "some words", world: "space" } },
+    { id: "c", scene: d.scenes[2].id, at: 0, part: "advice", props: { text: "Not personal advice" } },
+  ] } as any;
+  const kitCalls: any[] = [], kit = async (x: any) => { kitCalls.push(x); return x.shots[1].props.text ? ["read-time: shot b text: fully bright for 0.98 s, needs 1.30 s"] : []; };
+  const r = await make.dropTexts(s, ["read-time: shot b text: fully bright for 0.98 s, needs 1.30 s"], d, () => [], kit);
+  assert.deepEqual([r.problems, r.moved, r.shots.shots[1].props], [[], ["-b.text"], { world: "space" }]);
+  for (const id of ["a", "c"]) {
+    const said = [`PROBLEM shot ${id} ${id === "a" ? "title" : "text"}: leaves out its condition (5 words before it).`];
+    const q = await make.dropTexts(s, said, d, () => [], async () => []);
+    assert.deepEqual([q.moved, q.problems], [[], said], `${id} keeps its words`);
+  }
+  const worse = await make.dropTexts(s, ["read-time: shot b text: fully bright"], d, () => [], async () => ["x", "y"]);
+  assert.deepEqual(worse.moved, [], "kept only when the kit then finds fewer problems");
+  const broke = await make.dropTexts(s, ["read-time: shot b text: fully bright"], d, () => ["a rule before the kit's"], async () => []);
+  assert.deepEqual(broke.moved, [], "never when a check before the kit's then fails");
+});
+await test("shot repair: a part a word too short is lengthened from its own start, and one too long ends a word earlier", () => {
+  const d = draft(), t = timingFor(d), s = shots0(), raw = clone(catalogue) as any;
+  // find a shot that isn't its scene's first, and make its part need a little more than it has
+  const times = make.shotTimes(s, t), i = s.shots.findIndex((x: any, k: number) => k > 0 && s.shots[k - 1].scene === x.scene);
+  assert.ok(i > 0, "the fixture has a scene with two shots");
+  const x = s.shots[i], len = times[i].end - times[i].start;
+  raw.parts[x.part].shortSeconds = [+(len + 0.05).toFixed(2), 30];
+  const all = (q: any) => allShotProblems(q, d, t, raw);
+  assert.ok(all(s).some(pr => pr.startsWith(`shot ${x.id}: ${x.part} lasts `) && pr.includes("less than its shortest")), all(s).join(" | "));
+  const r = make.repairPace(s, t, all);
+  assert.ok(all(r.shots).length < all(s).length && r.moved.length > 0, `${r.moved} ${all(r.shots).join(" | ")}`);
+});
+await test("paid work: a new attempt starts from the skipped attempt's approved script and voice, at the shots", async () => {
+  const w = world(), { dir } = newPiece(w); w.tool.validate = () => 1;
+  const a = await runJob(w);
+  assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^shots: /);
+  const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
+  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  assert.deepEqual(make.inheritWork(a, b), ["script", "voice", "timing"]);
+  assert.deepEqual(b.state.reusedFrom, { date: a.state.date, piece: "S1" });
+  assert.equal(b.json<any>("script.json").id, b.state.id, "script.json names the new piece");
+  assert.equal(b.sha("narration.wav"), a.sha("narration.wav"));
+  assert.equal(nextStep(b, steps, w.deps)?.step.name, "shots", "the paid voice and the fact check aren't bought again");
+  const before = { ...w.counts };
+  w.piece = b; w.tool.validate = () => 0;
+  const done = await runJob(w);
+  assert.equal(done.state.status, "ready", String(done.state.reason));
+  for (const name of ["flat-writer", "flat-fact-check", "voice"]) assert.equal(w.counts[name], before[name], `${name} isn't run again`);
+  // another topic, or a script with a fix round, starts again from the topic's own script
+  const c = Piece.create(dir, { date: a.state.date, piece: "S21", kind: "short", mode: "real", topic: { ...clone(a.state.topic), topic: "Something else" } });
+  assert.deepEqual(make.inheritWork(a, c), []);
 });
 await blocks("shots with invented words", w => { w.answer["flat-shots"] = o => { o.shots[0].props_json = '{"label":"Melts fat"}'; }; }, /isn't in the catalogue/, w => assert.equal(w.counts.validate, undefined));
 await test("shots: choices_json can't replace a fixed field", async () => {
@@ -1722,7 +1815,7 @@ await test("scores: checkers never see a pass score, floor, weight or anyone els
     assert.ok(!/pass_score|floor|weight"|"vscore"|planted/.test(text), t.name);
     if (t.name !== "flat-review") assert.ok(!text.includes('"anchors"'), t.name);
     if (["flat-fact-check", "flat-medical", "flat-topic-check"].includes(t.name)) for (const c of [CANARY.lesson, CANARY.kit, CANARY.report]) assert.ok(!text.includes(c), `${t.name} got ${c}`);
-    if (t.name === "flat-shots") assert.deepEqual(Object.keys(t.input).sort(), ["catalogue", "choices_in_recent_videos", "faults_to_fix", "format", "notes_from_earlier_videos", "plan", "previous_shots", "problems_to_fix", "script", "timing"]);
+    if (t.name === "flat-shots") assert.deepEqual(Object.keys(t.input).sort(), ["catalogue", "choices_in_recent_videos", "faults_to_fix", "format", "notes_from_earlier_videos", "plan", "previous_shots", "problems_to_fix", "rules_the_checks_use", "script", "shots_to_change", "timing"]);
     if (t.name === "flat-panel") assert.deepEqual(Object.keys(t.input).sort(), ["audience", "cover_words", "length_seconds", "on_screen_words", "title", "transcript", "viewers"]);
   }
   assert.ok(JSON.stringify(w.tasks.find(t => t.name === "flat-writer")!.input).includes(CANARY.lesson));

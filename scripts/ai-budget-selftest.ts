@@ -350,6 +350,38 @@ await test("flat slot: two skips at the same gate end the slot's replacements, a
   assert.deepEqual(work([st("S1", "paused")]).resume, [{ date: D, piece: "S1" }]);
 });
 
+// ---------------- 1b. paid work is never thrown away (2026-12-15) ----------------
+await test("flat slot: a replacement starts from a skipped attempt's approved script after shots, render or a voice failure", () => {
+  const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");
+  const st = (piece: string, reason: string, more: object = { steps: { script: { in: "x", out: {}, at: "" } } }): any => ({ date: D, piece, kind: "short", mode: "real", status: "skipped", topic: {}, id: `${piece}-x`, reason, ...more });
+  const fromOf = (states: any[]) => plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] }).fresh.find((x: any) => x.piece === "S11")?.from;
+  assert.deepEqual(fromOf([st("S1", "shots: after 3 fixes: a")]), { date: D, piece: "S1" });
+  assert.deepEqual(fromOf([st("S1", "render: render failed (exit 1)")]), { date: D, piece: "S1" });
+  assert.deepEqual(fromOf([st("S1", "voice: voice failed (exit 6)")]), { date: D, piece: "S1" }, "a finished-narration failure keeps the script");
+  for (const why of ["voice: voice failed (exit 3: no good takes)", "voice: voice failed (exit 4: the cost cap)", "voice: voice failed (exit 5: Gemini or its key)",
+    "voice: this voice was already started once, and may have been paid for, so it isn't started again", "script: the fact check didn't pass", "timing: the answer ends late"])
+    assert.equal(fromOf([st("S1", why)]), undefined, why);
+  assert.equal(fromOf([st("S1", "shots: a", {})]), undefined, "no approved script, nothing to reuse");
+  assert.equal(fromOf([st("S1", "shots: a", { steps: { script: {} }, reusedFrom: { date: D, piece: "S0" } })]), undefined, "a script is reused once");
+  const third = plan.planWork({ mode: "real", now, states: [st("S1", "script: a"), st("S11", "render: b")], none: [], items: [], dates: [D] }).fresh.find((x: any) => x.piece === "S21");
+  assert.deepEqual(third?.from, { date: D, piece: "S11" });
+  assert.equal(plan.planWork({ mode: "real", now, states: [st("S1", "shots: a"), st("S11", "shots: b")], none: [], items: [], dates: [D] }).fresh.some((x: any) => x.piece === "S21"), false, "the give-up rule still ends the slot");
+  const cli = readFileSync(join(ROOT, "src/flat/cli.ts"), "utf8");
+  assert.ok(cli.indexOf("work.fresh.filter(x => x.from)") < cli.indexOf("await claudeCooling()"), "a reused piece needs no topic call, and is made even while Claude cools down");
+  assert.match(cli, /inheritWork\(Piece\.open\(pieces\(\), r\.from\.date, r\.from\.piece\), p\)/);
+});
+
+await test("daily: the duplicate guard runs before the radar, so a duplicate start spends no Claude call", () => {
+  const daily = readFileSync(join(ROOT, ".github/workflows/daily.yml"), "utf8");
+  const guard = daily.indexOf("      - id: guard"), radar = daily.indexOf("npm run radar -- --reuse-today"), planStep = daily.indexOf("      - id: plan");
+  assert.ok(guard > 0 && guard < radar && radar < planStep, "guard, then radar, then plan");
+  assert.match(daily.slice(guard, radar), /Today's production already started in another run; skipping\./);
+  assert.match(daily.slice(radar - 400, radar), /if: steps\.guard\.outputs\.skip != 'true'/);
+  assert.match(daily.slice(planStep, planStep + 200), /if: steps\.guard\.outputs\.skip != 'true'/);
+  for (const k of ["long", "short", "carousel"]) assert.ok(daily.includes(`${k}: \${{ steps.plan.outputs.${k} || steps.guard.outputs.${k} || '[]' }}`), `${k} is [] when the guard skips`);
+  assert.ok(daily.includes("date: ${{ steps.guard.outputs.date }}") && daily.includes("skip: ${{ steps.guard.outputs.skip }}"));
+});
+
 // ---------------- 7. no paid API ----------------
 await test("no paid API: the config, the code and the workflows have no Anthropic API fallback", () => {
   assert.equal("fallbackApi" in (config as any), false);

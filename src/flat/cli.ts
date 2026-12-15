@@ -26,7 +26,7 @@ import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
 import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
-import { freezeLessons, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
+import { freezeLessons, inheritWork, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
@@ -94,7 +94,7 @@ const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/"))
 
 /** A name a topic needed that the voice isn't approved for yet. The owner listens to these in a batch. */
 interface WaitingName { name: string; date: string; piece: string }
-interface PlanFile { states: State[]; none: NoTopic[]; made: Ref[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[] }
+interface PlanFile { states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[] }
 const planFile = () => join(privateDir(), "plan.json");
 
 const commands: Record<string, () => Promise<void>> = {
@@ -112,14 +112,23 @@ const commands: Record<string, () => Promise<void>> = {
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
     f.pieces = [...work.resume];
     for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);
+    // a replacement that starts from the skipped attempt's approved script keeps its topic: no topic call (2026-12-15).
+    // plan-push copies the script, fact check and voice from the private store.
+    const fresh = work.fresh.filter(x => !x.from);
+    for (const x of work.fresh.filter(x => x.from)) {
+      const src = f.states.find(s => s.date === x.from!.date && s.piece === x.from!.piece);
+      if (!src) { fresh.push({ date: x.date, piece: x.piece, kind: x.kind }); continue; }
+      Piece.create(pieces(), { date: x.date, piece: x.piece, kind: x.kind, mode, topic: src.topic });
+      f.made.push({ date: x.date, piece: x.piece, from: x.from }); f.pieces.push({ date: x.date, piece: x.piece });
+    }
     // While the private backup is held too, planning new topics only fails: skip the model call (saved pieces still continue)
-    const held = work.fresh.length ? await claudeCooling() : undefined;
+    const held = fresh.length ? await claudeCooling() : undefined;
     if (held?.kind === "held") log.warn(`Topic planning skipped: Claude and the private backup are cooling down until ${new Date(held.until).toISOString()}.`);
-    if (work.fresh.length && held?.kind !== "held") {
+    if (fresh.length && held?.kind !== "held") {
       const d = deps(), kit = d.supported();
       const radar = readJson<Radar>(join(DATA, "radar", "latest.json"), { summary: "", candidates: [] }).candidates.filter(c => c.safety === "ok");
       const covered = coveredTopics(readJson<CoveredTopic[]>(coveredPath, []), items, f.states, now);
-      for (const x of work.fresh) {
+      for (const x of fresh) {
         const result = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) })
           .catch((e: unknown) => {
             if (!(e instanceof Pause) || e.why === "time" || (e.why !== "budget" && !f.pieces.length)) throw e;
@@ -144,7 +153,17 @@ const commands: Record<string, () => Promise<void>> = {
 
   "plan-push": async () => {
     const store = b2Store(), f = loadJson<PlanFile>(planFile());
-    for (const r of f.made) await savePiece(store, Piece.open(pieces(), r.date, r.piece), run());
+    for (const r of f.made) {
+      const p = Piece.open(pieces(), r.date, r.piece);
+      if (r.from) {
+        // never stops the plan: without the saved work, the piece writes its own script for the same approved topic
+        try {
+          const kept = (await restorePiece(store, pieces(), modeOf(env.FLAT_MODE), r.from.date, r.from.piece)) ? inheritWork(Piece.open(pieces(), r.from.date, r.from.piece), p) : [];
+          log.info(`${r.date} ${r.piece}: starts from ${r.from.piece}'s approved work (${kept.join(", ") || "none was reusable, so it writes its own script"})`);
+        } catch (e) { log.warn(`${r.date} ${r.piece}: ${r.from.piece}'s saved work couldn't be read (${(e as Error).name}), so it writes its own script`); }
+      }
+      await savePiece(store, p, run());
+    }
     if (modeOf(env.FLAT_MODE) === "real") for (const n of f.failed) await putOnce(store, `none/${n.date}-${n.piece}.json`, n);
     // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
     for (const w of f.waiting ?? []) if (/^[a-z][a-z0-9-]{1,40}$/.test(w.name)) await putOnce(store, `names-waiting/${w.name}.json`, { ...w, mode: modeOf(env.FLAT_MODE) });

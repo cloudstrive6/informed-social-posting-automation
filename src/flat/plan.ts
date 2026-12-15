@@ -12,7 +12,7 @@ import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, LIMITS, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, LIMITS, SPOKEN_NAMES, VOICE_STOPS, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
@@ -64,7 +64,23 @@ export function slotGiveUp(states: State[], date: string, id: string, most = slo
   return gates.size === 1 ? [...gates][0] : undefined; // a skipped piece with no recorded reason has no gate, so it never counts as "the same"
 }
 
-export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }
+/**
+ * May a slot's next attempt start from this skipped attempt's approved script (and its voice, if made)? Yes when it was
+ * skipped after its script passed the fact check, at a step a new topic wouldn't fix: the shots or the render, or a voice
+ * failure that isn't one of the voice's final stops (no good takes, the cost cap, Gemini or its key). A script is reused
+ * once, so a reused piece that fails again gets a new topic, and the give-up rule (slotGiveUp) still ends a slot that keeps
+ * failing at the same step. 2026-12-15: every skip on 2026-12-13/14 at shots, render or voice exit 6 threw away a script
+ * that had cost 2 to 8 Claude calls, and the replacement spent 2 more on a new topic.
+ */
+export function reusable(s: State | undefined): boolean {
+  if (!s || s.status !== "skipped" || !s.steps?.script || s.reusedFrom) return false;
+  const gate = gateOf(s);
+  if (gate === "shots" || gate === "render") return true;
+  const code = /^voice: voice failed \(exit (\d+)/.exec(s.reason ?? "")?.[1];
+  return gate === "voice" && code !== undefined && !VOICE_STOPS[Number(code)];
+}
+
+export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind; /** start from this skipped attempt's script */ from?: Ref }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }
 
 /**
  * What this run should do, worked out by code. `testKind` is set only in a test run. `dates` are the posting dates a real
@@ -108,7 +124,10 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
       const at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
       const gate = next > 0 ? slotGiveUp(states, date, id) : undefined;
       if (gate) { gaveUp.push({ date, piece: id, gate }); continue; }
-      if (next > 0 && failed(tries[next - 1]) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) out.push({ date, piece: tries[next], kind });
+      if (next > 0 && failed(tries[next - 1]) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) {
+        const before = states.find(s => s.date === date && s.piece === tries[next - 1]);
+        out.push({ date, piece: tries[next], kind, ...(reusable(before) ? { from: { date, piece: tries[next - 1] } } : {}) });
+      }
     }
     for (let need = flatQuota(kind) - planned - others, n = 1; need > 0; n++) {
       const piece = `${letter[kind]}${n}`;

@@ -1,0 +1,72 @@
+# Flat space: where the Claude starts went (2026-12-12 to 2026-12-14)
+
+Measured on 2026-12-15 from the `[AI usage]` lines and the `agent <name>: starting` lines of every Flat space videos,
+Daily production, Trend radar, Growth review and Analytics run created from 2026-12-12 00:00 UTC to 2026-12-14 23:59 UTC
+(41 runs). One `[AI usage]` line is one start of the daily 75.
+
+## Flat space videos: 145 starts, 0 videos queued
+
+| Step | Starts | Notes |
+|---|---:|---|
+| Topic (`flat-topic`) | 21 | 2 to 4 a plan run |
+| Topic check (`flat-topic-check`) | 14 | |
+| Script writer (`flat-writer`) | 33 | first draft plus rewrites |
+| Fact check (`flat-fact-check`) | 38 | each round is a check plus, often, one record fix |
+| Shot planner (`flat-shots`) | 38 | 36 of them in pieces skipped at shots |
+| Post text (`flat-post`) | 1 | |
+| **Total** | **145** | |
+
+13 pieces were made (one was paused at the daily cap and finished in a later run). Where they stopped, with the Claude
+starts each one used in its make jobs (topic starts not included):
+
+| Outcome | Pieces | Starts | Detail |
+|---|---:|---:|---|
+| Skipped at shots, "after 3 fixes" | 9 | 84 | 4 part lengths (advice 2.5 s and 3.9 s against 4.1 s, advice 6.8 s against 6.5 s, look 1.1 s against 1.2 s), 1 pace (2.12 s), 2 a title that leaves out its condition, 1 loop plus a limit's reading time, 1 foreshadow limits |
+| Skipped at script, fact check REVISE | 1 | 11 | 5 writer and 6 fact check starts |
+| Skipped at voice, exit 6 (the finished narration failed) | 2 | 8 | Gemini, not Claude; the approved scripts were thrown away |
+| Skipped at render, exit 1 | 1 | 7 | |
+| Queued | 0 | 0 | |
+
+Every skip threw away its approved script and fact check (2 to 8 starts) and its paid voice, and the slot's next attempt
+spent 2 to 4 more starts on a new topic. Each shot skip used all 4 shot starts, and 5 of the 9 final problems were plain
+numbers (a part's length or the pace) that code can work out.
+
+## Other workflows
+
+| Workflow | Starts | What happened |
+|---|---:|---|
+| Daily production | 9 (3 a day) | GitHub ran the 02:00, 02:30 and 03:00 UTC crons 14 to 16 hours late. Each start ran the radar's scout before the duplicate guard, then skipped, or found nothing to make (flat vector is paused, carousels only on Tue and Fri). |
+| Trend radar | 4 | 3 hit a confirmed Claude limit (each used a start); the 2026-12-14 20:56 run was refused by the daily cap before any start. |
+| Analytics & learnings | 3 | 2 hit a confirmed limit. |
+| Growth review | 0 | 2026-12-14 09:32: refused by the daily cap before any start. |
+
+No loop: none of these retried within a run. The limit failures are what the cooldown (40270b18 and 984cab78) now stops,
+and the radar's daily reuse and the "nothing new" skips are live since 40270b18. The voice step (Gemini) never calls Claude.
+
+## What changed on 2026-12-15
+
+- The shot planner gets the checks' own numbers up front (`rules_the_checks_use`: each part's shortest and longest time,
+  pace, reading time, advice time, new-limits time, copied text, foreshadow, and every scene's and sentence's times),
+  built from the same constants and functions the checks use.
+- Code repairs more without Claude: a part a word too short or too long is lengthened or shortened from either end, or
+  folded into the shot before in its own scene; text the kit can't give its reading time, or that drops its condition,
+  is left out (never the hook, a safety line or a care scene). Each change is kept only when the checks then find fewer
+  problems.
+- A fix round names the shots to change, and code puts every other shot back as it was. A round that leaves exactly the
+  same problems (numbers aside) stops the piece before another start.
+- A slot's next attempt starts from the skipped attempt's approved script, fact check and voice when it stopped at shots,
+  render or a voice failure that isn't a final stop. A script is reused once, and the give-up rule still ends a slot.
+- Daily production runs its duplicate guard before the radar.
+
+## Expected starts per queued Short
+
+Before: 145 starts for 0 queued. A piece that passed would have used about 2 topic, 5 to 6 script and fact check, 1 to 4
+shot and 1 post start: 9 to 13.
+
+After: about 2 topic (0 when a script is reused), 5 to 6 script and fact check, 1 to 2 shot and 1 post start: 9 to 11
+for a first attempt that passes, and about 2 to 3 shot starts plus 1 post start for an attempt that starts from a reused
+script. A failed shot plan now costs at most 2 to 3 starts instead of 4 plus the thrown-away script.
+
+Not changed (needs the owner's OK, as it changes what is made or published): the kit's loop rule (a limit fading in at the
+loop point), which neither code nor the planner can fix from the shot plan; and any stop-on-no-progress for the script's
+fact-check rounds.

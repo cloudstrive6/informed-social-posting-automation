@@ -43,18 +43,30 @@ export type FlatStep = Step<Deps>;
  * saved first, so a stopped run doesn't get extra tries.
  */
 async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task,
-  check: (t: T) => string[] | Promise<string[]>, later?: (problem: string) => boolean, tidy: (t: T) => T = t => t): Promise<T> {
+  check: (t: T) => string[] | Promise<string[]>, later?: (problem: string) => boolean, tidy: (t: T) => T = t => t,
+  /** stop before another paid try when this round made no progress on the round before (sameProblems) */
+  stuck?: (before: string[], now: string[]) => boolean): Promise<T> {
   let last: T | undefined, problems: string[] = [];
   for (let n = 0; n <= fixes; n++) {
     const file = `${dir}/try-${n}.json`;
     if (!p.has(file)) p.write(file, tidy((await d.agent<T>(task(last, problems))).out));
     last = p.json<T>(file);
+    const before = problems;
     problems = await check(last);
     if (!problems.length) return last;
     // problems a later step also handles are given back to fix while there are tries left, but never stop the last one
     if (n === fixes && later && problems.every(later)) return last;
+    if (n > 0 && n < fixes && stuck?.(before, problems)) throw new Skip(`no progress after ${n} ${n === 1 ? "fix" : "fixes"}, the same problems twice: ${problems.slice(0, 6).join("; ")}`);
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
+}
+
+/** A problem without its measured numbers, so "lasts 3.9 s" and "lasts 3.6 s" count as the same problem. */
+export const problemKey = (x: string) => x.replace(/^PROBLEM /, "").replace(/\d+(\.\d+)?/g, "#").trim();
+/** No progress: the fix left exactly the same problems as the round before (numbers aside). Another paid try won't help. */
+export function sameProblems(before: string[], now: string[]): boolean {
+  const a = new Set(before.map(problemKey)), b = new Set(now.map(problemKey));
+  return a.size > 0 && a.size === b.size && [...a].every(x => b.has(x));
 }
 
 /** What the voice's free word check found, as problems the writer fixes in its own tries. */
@@ -253,8 +265,8 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
   times.forEach((x, i) => {
     const shot = s.shots[i], len = x.end - x.start, fore = shot.props?.foreshadow === true;
     const normalMin = partLeast(catalogue.raw, shot.part, kindOf);
-    const least = fore ? 0.6 : i === 0 && s.shots[1]?.props?.foreshadow === true ? Math.min(1, normalMin) : normalMin;
-    const most = fore ? 1.2 : partMost(catalogue.raw, shot.part, kindOf);
+    const least = fore ? FORESHADOW_SECONDS[0] : i === 0 && s.shots[1]?.props?.foreshadow === true ? Math.min(1, normalMin) : normalMin;
+    const most = fore ? FORESHADOW_SECONDS[1] : partMost(catalogue.raw, shot.part, kindOf);
     if (i > 0 && times[i - 1].scene !== x.scene && shot.at !== 0) out.push(`shot ${x.id}: the first shot in a scene must start at its first word`);
     if (len < least - 1e-6) out.push(`shot ${x.id}: ${shot.part} lasts ${len.toFixed(1)} s, less than its shortest ${least} s`);
     if (len > most + 1e-6) out.push(`shot ${x.id}: ${shot.part} lasts ${len.toFixed(1)} s, more than its longest ${most} s`);
@@ -281,6 +293,43 @@ export function shotProblems(s: Shots, d: Draft, t: Timing, catalogue: Catalogue
 }
 /** The shortest shot that brings new limits, in seconds (kit round 7): alone, and when the next shot brings other limits. */
 export const NEW_LIMITS_SECONDS = { alone: 2.0, beforeMore: 2.4 } as const;
+/** A quick foreshadow shot's shortest and longest time on screen, in seconds. */
+export const FORESHADOW_SECONDS = [0.6, 1.2] as const;
+/**
+ * A copy of the kit's reading-time and advice rules (READ_TIME, ADVICE_BRIGHT and readNeed in src/flat/kit/lib/checks.mjs).
+ * The self-test compares them with the kit's, so the planner is told exactly what the kit measures.
+ */
+export const READ_TIME = { base: 0.15, perWord: 0.23, least: 1, most: 5, limitLeast: 2, limitPerWord: 0.24 } as const;
+export const ADVICE_BRIGHT = 3.5;
+export const readNeed = (words: number, limit = false) => (limit ? Math.max(READ_TIME.limitLeast, READ_TIME.limitPerWord * words) : Math.min(READ_TIME.most, Math.max(READ_TIME.least, READ_TIME.base + READ_TIME.perWord * words)));
+
+/**
+ * The rules the shot checks enforce, for the planner up front (2026-12-15: 9 of 16 pieces on 2026-12-13 and 2026-12-14 were
+ * skipped at shots after 4 Claude calls each, mostly on part lengths and reading time the planner was never told). Every
+ * number comes from the same constants and functions as shotProblems, editProblems and the kit's checks, and the scene
+ * times are worked out from the voice's own word times, so the planner doesn't have to.
+ */
+export function shotRules(d: Draft, t: Timing, raw: unknown, kind: VideoKind, L: Limits) {
+  const format = L[kind].format, parts = (raw as { parts?: Record<string, { formats?: string[] }> } | null)?.parts ?? {};
+  const limitsOf = (i: number) => JSON.stringify(d.scenes[i]?.limits ?? []);
+  const r2 = (x: number | undefined) => (typeof x === "number" ? Math.round(x * 100) / 100 : null);
+  return {
+    part_seconds_on_screen: Object.fromEntries(Object.entries(parts).filter(([, v]) => v?.formats?.includes(format)).map(([name]) => [name, [partLeast(raw, name, kind), partMost(raw, name, kind)]])),
+    foreshadow_seconds: FORESHADOW_SECONDS,
+    new_limits_seconds: { ...NEW_LIMITS_SECONDS, rule: `a shot that brings new limits stays at least ${NEW_LIMITS_SECONDS.alone} s, or ${NEW_LIMITS_SECONDS.beforeMore} s when the next shot brings other limits again` },
+    pace: `in a scene whose care is none, a shot may stay at most ${L[kind].change + PACE_SLACK} s (${NEW_LIMITS_SECONDS.beforeMore + L[kind].change + PACE_SLACK} s when it brings new limits); the pause after a scene's last word counts for at most ${PACE_PAUSE} s`,
+    read_time: `every text on screen stays fully bright for at least min(${READ_TIME.most}, max(${READ_TIME.least}, ${READ_TIME.base} + ${READ_TIME.perWord} x its words)) s, and a limit for at least max(${READ_TIME.limitLeast}, ${READ_TIME.limitPerWord} x its words) s, so choose a phrase said early in its shot, or a shorter one`,
+    advice: `the advice line is fully bright for at least ${ADVICE_BRIGHT} s before the video ends or the next shot`,
+    copied_text: "a title or text copied from a scene keeps its condition: a phrase never leaves out an if, unless, when, while, until, only, before or after clause of its sentence, unless the limits on screen hold it, and never leaves out a \"not\" beside it",
+    foreshadow: "a foreshadow shot's part, world and subject come back in a later scene that has exactly the same limits as scene 1",
+    scenes: d.scenes.map((s, i) => {
+      const c = t.scenes.find(x => x.id === s.id);
+      let at = 0;
+      const starts = sentences(s.text).map(line => { const w = c?.words[at], out = { at, start: r2(w?.start) }; at += line.split(/\s+/).filter(Boolean).length; return out; });
+      return { scene: s.id, care: s.care, start: r2(c?.start), end: r2(c?.end), brings_new_limits: i > 0 && limitsOf(i) !== "[]" && limitsOf(i) !== limitsOf(i - 1), sentence_starts: starts };
+    }),
+  };
+}
 /**
  * A copy of the kit's OWN_PARTS (src/flat/kit/lib/plan.mjs, round 7): the worlds made of each subject's own smaller parts.
  * The self-test compares it with the kit's, so a change on either side fails a test instead of a video.
@@ -344,8 +393,19 @@ export function repairPace(s: Shots, t: Timing, problems: (x: Shots) => string[]
       }
       const short = /^shot (\S+)(?: brings new limits, so it needs at least |: \S+ lasts [\d.]+ s, less than its shortest )/.exec(p)?.[1];
       if (short) {
-        const i = cur.shots.findIndex(x => x.id === short), next = cur.shots[i + 1];
+        const i = cur.shots.findIndex(x => x.id === short), own = cur.shots[i], next = cur.shots[i + 1];
         if (next) options.push({ what: `-${next.id}`, plan: { ...cur, shots: cur.shots.filter((_, k) => k !== i + 1) } });
+        // 2026-12-15: 5 of 9 shot skips on 2026-12-13/14 were a part a word too short or too long. Lengthen it from either end,
+        // or fold it into the shot before in its own scene. The checks decide, so a move is kept only when it leaves fewer problems.
+        if (next && free(next.scene, next.at + 1)) options.push({ what: next.id, plan: move(cur, i + 1, next.at + 1) });
+        if (own && i > 0 && own.at > 0 && free(own.scene, own.at - 1)) options.push({ what: own.id, plan: move(cur, i, own.at - 1) });
+        if (own && i > 0 && cur.shots[i - 1].scene === own.scene) options.push({ what: `-${own.id}`, plan: { ...cur, shots: cur.shots.filter((_, k) => k !== i) } });
+      }
+      const long = /^shot (\S+): \S+ lasts [\d.]+ s, more than its longest /.exec(p)?.[1];
+      if (long) {
+        const i = cur.shots.findIndex(x => x.id === long), own = cur.shots[i], next = cur.shots[i + 1];
+        if (next && next.at > 0 && free(next.scene, next.at - 1)) options.push({ what: next.id, plan: move(cur, i + 1, next.at - 1) });
+        if (own && i > 0 && free(own.scene, own.at + 1)) options.push({ what: own.id, plan: move(cur, i, own.at + 1) });
       }
     }
     let best: { what: string; plan: Shots } | undefined, fewest = now.length;
@@ -559,7 +619,7 @@ async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Tim
   throw new Skip(`the music's peak check found no strong enough peak in ${tried.length} places (${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})`);
 }
 
-interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
+export interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
 
 async function shots(p: Piece, d: Deps) {
   const { kind, fix } = p.state, { catalogue, hash } = d.supported(), format = d.limits[kind].format;
@@ -581,37 +641,111 @@ async function shots(p: Piece, d: Deps) {
     return { shots: paced.shots, moved: [...started.moved.map(id => `${id}:scene-start`), ...paced.moved] };
   };
   const dir = `shots/${keyOf([p.sha("script.json"), p.sha("timing.json"), hash, fix.shots ?? null])}`;
-  let skipped: string[] = [];
-  const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => ({
-    name: "flat-shots", schema: shotsSchema, tries: 2,
-    input: {
-      format, script: made, timing, catalogue: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "shots").map(l => l.rule),
-      plan: {
-        hook_text: draft.hook_text, rehook_scenes: [draft.rehook_scene, ...draft.rehooks].filter(Boolean), reward_scene: draft.scenes.at(-1)?.id ?? "",
-        beats: draft.beats, change_every_seconds: d.limits[kind].change, foreshadow_shots: d.limits.foreshadowShots,
+  let skipped: string[] = [], best: { shots: Shots; moved: string[] } | undefined;
+  // a fix round re-does only the shots its problems name (and their neighbours); code puts every other shot back as it was
+  let previous: RawShots | undefined, change: string[] | undefined;
+  const local = (x: Shots) => [...shotProblems(x, draft, timing, catalogue, format), ...editProblems(x, draft, timing, catalogue.raw, kind, d.limits).problems];
+  const kitSays = async (x: Shots) => { p.write("shots-try.json", x); const said = await commands.validate(d.exec, p, "shots-try.json"); return said ? said.split("\n").filter(Boolean).slice(0, 40) : []; };
+  const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => {
+    previous = last; change = undefined;
+    if (last && problems?.length) { try { change = shotsToChange(read(last), problems); } catch { /* a damaged answer: change anything */ } }
+    return {
+      name: "flat-shots", schema: shotsSchema, tries: 2,
+      input: {
+        format, script: made, timing, catalogue: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "shots").map(l => l.rule),
+        plan: {
+          hook_text: draft.hook_text, rehook_scenes: [draft.rehook_scene, ...draft.rehooks].filter(Boolean), reward_scene: draft.scenes.at(-1)?.id ?? "",
+          beats: draft.beats, change_every_seconds: d.limits[kind].change, foreshadow_shots: d.limits.foreshadowShots,
+        },
+        rules_the_checks_use: shotRules(draft, timing, catalogue.raw, kind, d.limits),
+        choices_in_recent_videos: p.has("recent-in.json") ? recentChoices(p.json<Shots[]>("recent-in.json"), catalogue.raw) : {},
+        faults_to_fix: (fix.shots ?? []).map(({ line, problem, fix: how }) => ({ where: line, problem, fix: how })),
+        previous_shots: last ?? null, problems_to_fix: problems ?? [], shots_to_change: change ?? [],
       },
-      choices_in_recent_videos: p.has("recent-in.json") ? recentChoices(p.json<Shots[]>("recent-in.json"), catalogue.raw) : {},
-      faults_to_fix: (fix.shots ?? []).map(({ line, problem, fix: how }) => ({ where: line, problem, fix: how })),
-      previous_shots: last ?? null, problems_to_fix: problems ?? [],
-    },
-  }), async x => {
-    let s: Shots;
-    try { s = fixed(x).shots; } catch { return ["choices_json and every props_json must be a JSON object"]; }
+    };
+  }, async x => {
+    let s: Shots, moved: string[];
+    try { ({ shots: s, moved } = fixed(x)); } catch { return ["choices_json and every props_json must be a JSON object"]; }
     const edit = editProblems(s, draft, timing, catalogue.raw, kind, d.limits);
     skipped = edit.skipped;
     const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems];
     if (problems.length) return problems;
-    p.write("shots-try.json", s);
-    const said = await commands.validate(d.exec, p, "shots-try.json");
-    return said ? said.split("\n").filter(Boolean).slice(0, 40) : [];
-  });
+    const said = await kitSays(s);
+    if (!said.length) { best = { shots: s, moved }; return []; }
+    // text the kit can't give its reading time, or that drops its condition, is left out by code, as the kit suggests
+    const dropped = await dropTexts(s, said, draft, local, kitSays);
+    if (dropped.problems.length) return dropped.problems;
+    best = { shots: dropped.shots, moved: [...moved, ...dropped.moved] };
+    return [];
+  }, undefined, x => (previous && change?.length ? keepOthers(previous, x, change) : x), sameProblems);
   // the piece records which checks the catalogue couldn't support yet, so a skip is never silent: its state (and so the
   // owner's alerts) and shots-skipped.json both have them
   for (const note of skipped) notePiece(p, note);
   p.write("shots-skipped.json", skipped);
-  const final = fixed(raw);
+  const final = best ?? fixed(raw);
   p.write("shots-pace.json", { repaired: final.moved });
   p.write("shots.json", await settlePeak(p, d, final.shots, draft, timing));
+}
+
+/**
+ * The shots a fix round may change: every shot a problem names, and its neighbours, since a length is set by where the next
+ * shot starts. undefined (change anything) when a problem names no shot, such as the peak or the number of pictures.
+ */
+export function shotsToChange(s: Shots, problems: string[]): string[] | undefined {
+  const ids = s.shots.map(x => x.id), named = new Set<string>();
+  for (const pr of problems) {
+    const found = [...pr.matchAll(/\bshot (?!-)([a-z][a-z0-9]{0,11})\b/g)].map(m => m[1]).filter(id => ids.includes(id));
+    if (!found.length) return undefined;
+    found.forEach(id => named.add(id));
+  }
+  const out = new Set<string>();
+  for (const id of named) { const i = ids.indexOf(id); [i - 1, i, i + 1].forEach(k => { if (ids[k]) out.add(ids[k]); }); }
+  return ids.filter(id => out.has(id));
+}
+
+/**
+ * Puts back every shot outside `change` as it was in the round before, so a fix can't break shots that passed. The planner's
+ * own answer is kept when that would leave the shots out of time order (it moved things on purpose).
+ */
+export function keepOthers(before: RawShots, now: RawShots, change: string[]): RawShots {
+  const was = new Map(before.shots.map(x => [x.id, x])), allowed = new Set(change);
+  const shots = now.shots.map(x => (allowed.has(x.id) || !was.has(x.id) ? x : was.get(x.id)!));
+  const order = before.shots.map(x => x.scene).filter((v, i, a) => a.indexOf(v) === i);
+  const place = (x: RawShots["shots"][number]) => [order.indexOf(x.scene), x.at];
+  const ok = new Set(shots.map(x => x.id)).size === shots.length && shots.every((x, i) => {
+    if (i === 0) return true;
+    const [a, b] = place(shots[i - 1]), [c, e] = place(x);
+    return a >= 0 && c >= 0 && (c > a || (c === a && e > b));
+  });
+  return ok ? { ...now, shots } : now;
+}
+
+/** Parts whose words are safety lines, or must show whole: code never takes their text away. */
+const KEEP_TEXT = new Set(["advice", "warning", "urgent-help", "medicine", "correction", "source"]);
+
+/**
+ * The kit's reading-time and lost-condition problems name a shot's text, and the kit itself says the text may be left out so
+ * the picture tells that part. Code does that, one problem at a time, and keeps a change only when every check before the
+ * kit's still passes and the kit then finds fewer problems. Never in the first shot (the hook), a scene whose care isn't
+ * "none", or a part whose words are a safety line. No Claude call (2026-12-15).
+ */
+export async function dropTexts(s: Shots, said: string[], d: Draft, local: (x: Shots) => string[], kit: (x: Shots) => Promise<string[]>, rounds = 2): Promise<{ shots: Shots; moved: string[]; problems: string[] }> {
+  let cur = s, problems = said;
+  const moved: string[] = [];
+  for (let n = 0; n < rounds && problems.length; n++) {
+    const target = problems.map(x => /\bshot ([a-z][a-z0-9]{0,11}) (?:props\.)?(title|text|highlight|also)\b(?::| *[#:])/.exec(x)).find(m => {
+      if (!m || !/fully bright for|leaves out its condition/.test(m.input)) return false;
+      const i = cur.shots.findIndex(x => x.id === m[1]), shot = cur.shots[i];
+      return i > 0 && !!shot && typeof shot.props?.[m[2]] === "string" && !KEEP_TEXT.has(shot.part) && (d.scenes.find(c => c.id === shot.scene)?.care ?? "none") === "none";
+    });
+    if (!target) break;
+    const [, id, key] = target, next: Shots = { ...cur, shots: cur.shots.map(x => (x.id === id ? { ...x, props: Object.fromEntries(Object.entries(x.props).filter(([k]) => k !== key)) } : x)) };
+    if (local(next).length) break;
+    const after = await kit(next);
+    if (after.length >= problems.length) break;
+    cur = next; problems = after; moved.push(`-${id}.${key}`);
+  }
+  return { shots: cur, moved, problems };
 }
 
 // ---------- post text ----------
@@ -819,6 +953,36 @@ export const makeSteps: FlatStep[] = [
     out: () => ["technical.json", "gates.json", "heard.json"], run: technical,
   },
 ];
+
+/**
+ * Paid work is never thrown away (2026-12-15): a slot's next attempt starts from the skipped attempt's approved script and
+ * fact check, and from its voice when that was made, so it starts at the step that failed instead of at a new topic. The
+ * files are copied unchanged (script.json is written again for the new id) and their step records are made from the copies,
+ * so nextStep checks them as it checks any finished step: a changed input still makes that step run again. Returns the
+ * steps that were carried over. Only for the same topic, kind and date, and only a script that had no fix round.
+ */
+export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeSteps): string[] {
+  const a = src.state, b = dst.state, done: string[] = [];
+  if (a.date !== b.date || a.kind !== b.kind || a.mode !== b.mode || hashOf(a.topic) !== hashOf(b.topic) || a.fix.script || b.fix.script) return done;
+  const at = new Date().toISOString(), record = (name: string) => {
+    const step = steps.find(x => x.name === name)!;
+    b.steps[name] = { in: hashOf(step.in(dst, undefined as unknown as Deps)), out: Object.fromEntries(step.out(dst).map(f => [f, dst.sha(f)])), at };
+    done.push(name);
+  };
+  const ok = (name: string) => { const r = a.steps[name]; return !!r && Object.entries(r.out).every(([f, sha]) => src.sha(f) === sha); };
+  if (!ok("script")) return done;
+  for (const f of ["draft.json", "facts.json", "findings.json"]) if (src.has(f)) copyFileSync(src.path(f), dst.path(f));
+  dst.write("script.json", scriptFile(b.id, b.kind, dst.json<Draft>("draft.json")));
+  record("script");
+  // the paid voice and its free timing check, when both were done for exactly these words
+  if (ok("voice") && ok("timing") && a.steps.voice.in === hashOf(spokenWords(src))) {
+    for (const f of ["narration.wav", "timing.json", "timing-check.json"]) copyFileSync(src.path(f), dst.path(f));
+    record("voice"); record("timing");
+  }
+  b.reusedFrom = { date: a.date, piece: a.piece };
+  dst.save();
+  return done;
+}
 
 /** The lessons a piece uses are fixed when it starts, so new ones can't change it part-way. */
 export function freezeLessons(p: Piece, root: string) {

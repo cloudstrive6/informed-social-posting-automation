@@ -55,32 +55,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      date: ${{ steps.plan.outputs.date }}
-      long: ${{ steps.plan.outputs.long }}
-      short: ${{ steps.plan.outputs.short }}
-      carousel: ${{ steps.plan.outputs.carousel }}
-      skip: ${{ steps.plan.outputs.skip }}
+      date: ${{ steps.guard.outputs.date }}
+      long: ${{ steps.plan.outputs.long || steps.guard.outputs.long || '[]' }}
+      short: ${{ steps.plan.outputs.short || steps.guard.outputs.short || '[]' }}
+      carousel: ${{ steps.plan.outputs.carousel || steps.guard.outputs.carousel || '[]' }}
+      skip: ${{ steps.guard.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/legacy-relay
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
-      # radar.yml already runs every 4 hours. Use today's radar if there is one; only make a new one when today has none
-      # (and never while Claude is cooling down or every format that uses the radar is paused).
-      - name: Use today's radar (make one only if today has none)
-        run: npm run radar -- --reuse-today
+      # The duplicate guard runs first, so a late or backup cron start that only skips spends nothing, not even the radar's
+      # Claude call (2026-12-14: three delayed starts each ran the radar's scout and then skipped as duplicates).
+      - id: guard
         env:
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
-          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
-          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
-      - id: plan
-        env:
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           INPUT_DATE: ${{ inputs.date }}
         run: |
           D="$INPUT_DATE"
@@ -106,6 +95,25 @@ jobs:
               exit 0
             fi
           fi
+      # radar.yml already runs every 4 hours. Use today's radar if there is one; only make a new one when today has none
+      # (and never while Claude is cooling down or every format that uses the radar is paused).
+      - name: Use today's radar (make one only if today has none)
+        if: steps.guard.outputs.skip != 'true'
+        run: npm run radar -- --reuse-today
+        env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+      - id: plan
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          D: ${{ steps.guard.outputs.date }}
+        run: |
           if [ "${{ inputs.replace_long }}" = "true" ]; then
             npx tsx src/cli.ts plan --date "$D" --replace-long
             exit 0
