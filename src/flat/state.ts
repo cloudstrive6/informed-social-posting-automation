@@ -8,6 +8,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { slugify } from "../lib/fsx.js";
 import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import type { FixTarget, Issue, Topic } from "./schema.js";
@@ -36,6 +37,25 @@ export function writeWhole(file: string, data: string | Uint8Array) {
 export const saveJson = (file: string, v: unknown) => writeWhole(file, JSON.stringify(v, null, 2) + "\n");
 /** A missing or damaged file throws. Nothing here has a quiet default. */
 export const loadJson = <T>(file: string): T => JSON.parse(readFileSync(file, "utf8")) as T;
+
+/**
+ * One hash of the flat-space code and prompts in this checkout: every file under src/flat (the kit with it), the flat
+ * agents' prompts (agents/flat-*) and the voice and mixer code and lists (python/flat_*), each by its path and its bytes.
+ * It is written on a piece when the piece is skipped, so the slot give-up rule (slotGiveUp in plan.ts) can tell a failure
+ * of the code that runs now from one a later fix may have answered. The self-tests and the docs aren't in it: changing
+ * them changes nothing a piece does. Worked out once for a process.
+ */
+let codeNow: string | undefined;
+export function flatCodeHash(root = fileURLToPath(new URL("../../", import.meta.url))): string {
+  const own = root === fileURLToPath(new URL("../../", import.meta.url));
+  if (own && codeNow) return codeNow;
+  const walk = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+  const named = (dir: string, start: string) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)).filter(f => f.startsWith(start)).map(f => `${dir}/${f}`) : []);
+  const files = [...walk("src/flat"), ...named("agents", "flat-"), ...named("python", "flat_")].sort();
+  const hash = sha256(files.map(f => `${f} ${fileSha(join(root, f))}`).join("\n"));
+  if (own) codeNow = hash;
+  return hash;
+}
 
 /** This piece can't go on. The reason goes to the owner and the private state file, never to the public log. */
 export class Skip extends Error {}
@@ -74,6 +94,11 @@ export interface State {
   notes?: string[];
   /** the skipped attempt at this slot whose approved script (and paid voice) this piece started from. A script is reused once. */
   reusedFrom?: { date: string; piece: string; /** "topic": only the approved topic and its check */ keeps?: "work" | "topic" };
+  /**
+   * The flat-space code and prompts this piece was skipped on (flatCodeHash), written with the skip. A piece skipped before
+   * 2026-12-16 has none, and counts for its slot's give-up rule as it always did.
+   */
+  code?: string;
 }
 
 const ID = /^[SL][1-9][0-9]?(-[a-z0-9]+)+$/;
@@ -155,6 +180,8 @@ export interface RunDeps { now: () => number; deadline: number; limits: { starts
 
 function stop(p: Piece, status: Status, reason?: string) {
   p.state.status = status; p.state.reason = reason;
+  // which code the skip was made on. A hash that can't be worked out is left out, and the skip then counts as before
+  if (status === "skipped") { try { p.state.code = flatCodeHash(); } catch { delete p.state.code; } }
   p.save();
 }
 
