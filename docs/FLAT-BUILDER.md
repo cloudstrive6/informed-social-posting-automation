@@ -3,7 +3,8 @@
 From 2026-12-12 to 2026-12-14 the AI shot planner used 38 Claude starts and 9 of 13 pieces stopped at it, after their
 script, fact check and paid voice had passed (docs/FLAT-AI-USAGE.md). Shorts no longer use it. The writer returns a strict
 format, and code (`src/flat/build.ts`) turns that format and the voice's word times into the shot plan. Long videos keep the
-AI planner for now, and so does a Short whose script was written before this format.
+AI planner for now, and so does a Short whose approved script was saved before this format (a draft without `lines`). A
+Short that stopped inside its script step is rewritten in the new format on its next try.
 
 ## The writer's format
 
@@ -22,6 +23,7 @@ Code checks the format inside the writer's own tries (`lineProblems`), and each 
   at least 5 worlds;
 - an action word the kit acts out ("walk") has its subject, and "empties" is refused, because only a part the builder
   doesn't use can act it out;
+- the advice scene's first line is the advice line, word for word, and the advice shot shows that line by identity;
 - the last scene is one line whose first picture has a subject;
 - an urgent scene gives its exact `action`, and the safety phrases fit the lengths the kit can show.
 
@@ -31,9 +33,23 @@ Code checks the format inside the writer's own tries (`lineProblems`), and each 
 the measured pace, with 0.25 s to spare on every scene that has a shortest length). The pace model comes from the 17 real
 narrations of 2026-12-09 to 2026-12-15. A script no legal plan can hold is refused with its rule and numbers:
 `advice-time`, `new-limits-time`, `warning-time`, `urgent-help-time`, `reward-time`, `answer-time`, `rehook-time`,
-`worlds`, `peak` or `shot-time`. When the script passes, the kit's real validator (`validate.mjs`, every frame) checks
-the plan built at the usual pace, and its refusal goes back to the writer in the writer's terms (`kitToWriter`). So the
-voice is paid for only after a legal plan exists.
+`worlds`, `peak` or `shot-time`.
+
+When the script passes, the kit's real validator (`validate.mjs`, every frame) checks plans built on estimated word
+times at the usual pace, then at a fast read (0.9) and a slow read (1.1), one validation after another and never side by
+side (`beforeVoiceProblems`). At each pace it sees the first 4 plans of the same list the build after the voice uses
+(`builderPlans`, 12 asked for), so it can't accept a plan the build wouldn't make. A pace with no plan the kit accepts
+goes back to the writer in the writer's terms (`kitToWriter`): how many words the advice scene needs, how many words a
+limit text must lose, which warning scene's limits to change. A word the voice can't read doesn't switch this check off.
+Each refused try's reasons are saved beside it (`try-N-refused.json`).
+
+What this check does not cover:
+
+- The pace band is 0.9 to 1.1 of the fitted pace. Measured on the real narrations, 80% of scenes fall between 0.83 and
+  1.15, so a scene, or a whole take, can be outside the band.
+- The estimate is one steady pace for the whole script. A real take is uneven from scene to scene.
+- The music isn't checked before the voice: the mixer's peak check needs the narration.
+- So a script that passes can still fail after the voice. Then the piece stops at shots and its slot writes a fresh script.
 
 ## The builder
 
@@ -50,14 +66,26 @@ always give the same plans.
 - **Parts.** `open` for the first shot and the start of a new beat, `look` for the rest, never 4 `look` or 3 `open` in a
   row, and the re-hook changes part and world. The safety parts are used whole: `advice` with the advice line, `warning`
   with its whole cause, `urgent-help` with its whole sign and action. They are never split, dropped or emptied.
-- **Camera.** Each beat has its own short list of moves from the catalogue. No move twice in a row, none on more than 30% of
-  the shots, never 4 close or 4 wide in a row, the re-hook changes the framing, and breathing scenes get steady moves only.
-- **Plans.** Up to 8 plans, best first. They differ only in where the music's peak is, in leaving out the foreshadow
-  shots, or in whether the last line has its own shot or stays on the advice shot. The kit's validator and the music's
-  peak check take the first plan both accept.
+- **Camera.** Each beat has its own short list of moves from the catalogue. No move twice in a row, no move on more shots
+  than 30% of them rounded up (and never fewer than 2 allowed), never 4 close or 4 wide in a row, the re-hook changes the
+  framing, breathing scenes get steady moves only, and a slow push or zoom is never offered.
+- **Plans.** The builder is asked for 12 plans, best first, and stops adding after the peak that reaches 12; one peak
+  adds up to 4, so up to 15 can come back. They differ only in where the music's peak is, in leaving out the foreshadow
+  shots, or in whether the last line has its own shot or stays on the advice shot.
+- **Choosing one.** Code refuses a plan on the shot rules and on every edit rule but the pace (camera moves, the pictures
+  one final check can take, medical spans, foreshadow shots, worlds, the re-hook's change); the pace is written down as
+  a note. Then the kit's validator and the music's peak check take the first plan both accept.
 
-If no plan passes, the piece stops at `shots: builder: ...` with the rule. The same script and voice would build the same
-plan again, so the slot's next attempt keeps the topic and writes a fresh script.
+How a piece stops at shots:
+
+- **No plan the kit accepts:** `shots: builder: ...` with the rule. The same script and voice would build the same plans
+  again, so the slot's next attempt keeps the topic and writes a fresh script.
+- **The kit accepts a plan and only the music refuses every peak:** `shots: the music's peak check found no strong enough
+  peak ...`. The script and the paid voice aren't at fault, so the slot's next attempt keeps them. That attempt builds
+  the same plans, so it passes only if the music or the mixer has changed since.
+- **The final checks find a fault in the shots:** the one fix round builds again with the faulted plan left out
+  (`shots-faulted.json`), whatever its peak, and takes the next plan the kit and the music accept. With no other plan
+  the piece stops at `shots: builder: ...`. No shot planner call is made for a builder Short.
 
 ## What the builder leaves out
 
@@ -68,8 +96,9 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
 
 ## Proof
 
-- `scripts/flat-build-selftest.ts` (part of `flat-make-selftest.ts`): the format, 22 planted format faults and 7 planted
-  timing faults each refused with its rule, 60 random scripts inside the bounds that all build a plan the kit's plan
+- `scripts/flat-build-selftest.ts` (part of `flat-make-selftest.ts`): the format, 24 planted format faults and 6 planted
+  timing faults each refused with its rule, the whole producer with the builder on (final checks, both fix rounds, a
+  voice rewording, the quota fallback), 60 random scripts inside the bounds that all build a plan the kit's plan
   checks accept at any steady pace in the range (240 builds), and the same with every word and pause up to 6% uneven.
 - `scripts/flat-build-replay.ts --dir <saved pieces> --dry [--bounds]` replays saved real pieces through the builder
   and the kit's real validator. On the 17 real pieces of 2026-12-09 to 2026-12-15 that had an approved script and a paid
@@ -83,11 +112,27 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
     times, an unbuildable hook text emptied, limits of the last scene left out): 12 built. Of the 5 that did not, 4 are
     refused by the check before the voice with their rule (an advice scene of 4.13 s, the word "empties", a 5-word scene
     with new limits, two warnings in a row), and 1 passed that check and was then refused by the kit's end-of-video
-    change rule by 0.08 s. So of the 10 scripts the check before the voice accepts, 9 built.
+    change rule by 0.08 s. So of the 10 scripts the check before the voice accepted then, 9 built. These 17 scripts were
+    altered by `--bounds`, and that check ran the kit at the usual pace only, so the figure says little about new scripts.
 - One real piece (2026-12-09 S23, with its real narration) was built, chosen by the kit's validator and the mixer's peak
   check as the pipeline does, rendered in full (2,310 of 2,310 frames checked), mixed and finished with no problems.
 
+- Writer batches on 2026-12-15 (local, writer only, no fact check, nothing paid):
+  - 12 saved topics, with the kit checked at the usual pace only: 11 accepted in 25 writer calls (1.7 calls for each
+    accepted script). The one refusal was a voice rewording that could never pass (fixed). Checked afterwards, 4 of the
+    11 had no legal plan at a fast read: 2 for the advice line's bright time, 1 for a limit text's reading time, 1 for
+    a warning that brought new limits.
+  - 5 topics (those 4 and the refused one) with the kit checked at all three paces: 3 accepted in 12 calls (2.0 calls
+    for each accepted script), each with a legal plan at 0.9, 1.0 and 1.1. The 2 refusals used their 3 tries: both hit
+    the warning-with-new-limits rule in the kit's own wording, which the writer now hears in its own terms.
+
 ## Known limits
+
+- The advice shot has a narrow window. The advice line must be fully bright for 3.5 s at a fast read, and the shot may
+  last at most 6.5 s at a slow one. A calm sentence of 10 to 12 words usually fits both, and a draft can need a try to
+  get there.
+- A warning or urgent scene that brings new limits, straight after a scene with other limits, fails the kit's cause rule
+  at a fast read. The writer is told to give it the same limits as the scene before, or none.
 
 - The kit refuses a Short whose last scene has limits of its own when scene 1 has none (they stay on the last frame, and
   the loop check needs the last frame to match the first). The writer is told to leave the last scene's limits out.

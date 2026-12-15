@@ -102,10 +102,19 @@ the new format moves starts from the shot planner (1 to 4 a piece, after the pai
 piece, before it). In a local batch of 5 real topics on 2026-12-15 (16 writer starts, no fact check, nothing paid), 2
 first drafts passed every code check, after 1 and 3 starts, and 3 were refused after 3, 3 and 6: one by the kit's
 first-frame rule (a 6-word hook text beside an organ), one where a builder fault refused a good second draft (fixed, with
-a test), and one where a rewording for the voice changed other scenes (code now keeps them). Replayed through the fixed
-code, the second and third pass at their second draft.
+a test), and one where a rewording for the voice was refused. That last one was not fixed by keeping the other scenes,
+as this page first said: the rewording check compared the lines and the audit whole, so no rewording in the builder
+format could pass. It is fixed now, with a test that runs the voice's rewording through the producer. The earlier replay
+of that piece left the rewording check out, so its "would pass" was wrong; the second piece's replay stands.
+
+A second batch that day, 12 saved topics, writer only: 11 accepted in 25 writer starts (1.7 for each accepted script, 4
+on the first start). Three topics lost a start to "insulin", which the voice refuses like any unapproved medicine name;
+the writer's prompt now says so. The kit's check before the voice then ran at the usual pace only, and 4 of the 11 had
+no legal plan at a fast read. It now runs at a fast and a slow read too. A third batch of 5 topics with that check: 3
+accepted in 12 starts (2.0 for each accepted script). So expect about 2 writer starts for a first script, not 1.
 
 When the builder still can't make a legal plan from the real word times, the piece stops at `shots: builder: ...` and the
-slot's next attempt keeps the topic and writes a fresh script (the same script and voice would build the same plan). The
-AI planner stays for long videos, for a Short whose script was written before the builder format, and for the final
-checks' one fix to a Short's shots, where it now gets one call and no fix rounds.
+slot's next attempt keeps the topic and writes a fresh script (the same script and voice would build the same plan). When
+only the music refuses, the script and voice are kept. The AI planner stays for long videos and for a Short whose
+approved script was saved before the builder format. A builder Short never calls it: a fault the final checks find in
+its shots goes to the builder's next plan.
