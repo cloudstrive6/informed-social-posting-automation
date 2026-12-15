@@ -42,32 +42,44 @@
       "format": "carousel",
       "slotKey": "carousel",
       "slot": "2026-12-15T22:30:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "18125133998047833",
+      "url": "https://www.instagram.com/p/Dg_Gh-UCQ4R/",
+      "published_at": "2026-12-15T22:28:41.169Z"
     },
     {
       "platform": "facebook",
       "format": "post",
       "slotKey": "carousel",
       "slot": "2026-12-15T22:30:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "100670406266672_1196679196644902",
+      "url": "https://www.facebook.com/100670406266672_1196679196644902",
+      "published_at": "2026-12-15T22:28:55.661Z"
     },
     {
       "platform": "tiktok",
       "format": "carousel",
       "slotKey": "carousel",
       "slot": "2026-12-15T22:30:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "p_pub_url~v2.7719661094805178369",
+      "url": "https://www.tiktok.com/@informedlab",
+      "published_at": "2026-12-15T22:29:42.379Z"
     },
     {
       "platform": "threads",
       "format": "carousel",
       "slotKey": "carousel",
       "slot": "2026-12-15T22:30:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "17996823741081161",
+      "url": "https://www.threads.com/@informedlab/post/Dg_GxF9mW2z",
+      "published_at": "2026-12-15T22:30:48.797Z"
     }
   ],
   "created_at": "2026-12-15T12:41:09.319Z",
