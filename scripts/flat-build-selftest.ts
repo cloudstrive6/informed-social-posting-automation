@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -810,6 +810,106 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.notEqual(now.shots.at(-1)!.props.camera, first.at(-1)!.props.camera);
     assert.deepEqual(asked.slice(0, 2), [plans[0], JSON.stringify(now.shots)], "the kit saw the plan as built, then the one it accepted");
     assert.match((p.json("shots-pace.json") as any).built.join("\n"), /the last shot's camera move is /);
+  });
+  // ---- a render the pixel check refuses ----
+  await test("builder: the render's refusal is read from what it printed, and mapped to the shots on screen at that second", () => {
+    const d = good(), t = build.estimateTiming(d.scenes, 1, 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t);
+    // 2026-12-16, a local run: the kit's own lines
+    assert.deepEqual(renderRefusal("ok: 14 shots\nFAILED a pop\nPROBLEM pixel-pop: 18 patches flash for one frame, near 80, 1680 (1 frames, from 5.33 s)\n"), { at: 5.33, why: "pixel-pop: 18 patches flash for one frame, near 80, 1680 (1 frames, from 5.33 s)" });
+    assert.equal(renderRefusal("FAILED a pop\nPROBLEM pixel-pop: 2 patches jump in one frame, near 440, 840 (1 frames, from 17.05 s)\nPROBLEM pixel-pop: again (1 frames, from 19 s)")?.at, 17.05, "the first refused frame");
+    // a crash, a refusal with no time, or a check that isn't a pixel check is not one of these
+    for (const other of ["", "FAILED page.goto: Timeout 30000ms exceeded", "Error: Cannot find module", "PROBLEM pixel-pop: something with no time", "PROBLEM change: nothing useful changes from 10.0 to 12.3 s (1 frames, from 10.00 s)"]) assert.equal(renderRefusal(other), undefined, other);
+    // in the middle of a shot: that shot alone. Within RENDER_FAULT_NEAR of a cut: the shots on both sides
+    const k = times.findIndex(x => x.end - x.start > 2 * RENDER_FAULT_NEAR + 0.2 && x.start > 0), mid = (times[k].start + times[k].end) / 2;
+    assert.ok(k > 0);
+    assert.deepEqual(onScreen(s, t, mid).map(x => x.id), [s.shots[k].id]);
+    assert.deepEqual(onScreen(s, t, times[k].start + 0.1).map(x => x.id), [s.shots[k - 1].id, s.shots[k].id]);
+    assert.equal(RENDER_FAULT_NEAR, 0.5);
+  });
+  /** a builder piece made up to its post text, with its plans, and a render that refuses what `refuses` says */
+  const upToRender = async (refuses: (shots: Shots, t: Timing, plans: Shots[]) => number | undefined) => {
+    const w = fixtures!.world();
+    builderOn(w, fixtures!.limits);
+    const { p } = fixtures!.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    w.tool.voice = (_p: unknown, args: string[]) => { const script = JSON.parse(readFileSync(args[args.indexOf("--script") + 1], "utf8")); writeFileSync(args[args.indexOf("--timing") + 1], JSON.stringify(build.estimateTiming(script.scenes, 1, 60))); };
+    w.answer["flat-post"] = (o: any) => { o.cover.shot = "a"; };   // the fixture's cover names a shot of its stand-in plan
+    await fixtures!.runJob(w, "post");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const d = p.json("draft.json") as Draft, t = p.json("timing.json") as Timing, plans = build.builderPlans(d, t, raw, L, p.has("recent-in.json") ? p.json("recent-in.json") : []).plans.map(x => x.shots);
+    const rendered: Shots[] = [], keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => {
+      if (/render\.mjs$/.test(args[0] ?? "")) {
+        const shots = JSON.parse(readFileSync(args[3], "utf8")) as Shots, at = refuses(shots, t, plans);
+        rendered.push(shots);
+        if (at !== undefined) return { code: 1, out: Buffer.from("ok: the plan checks pass\n"), err: `FAILED a pop\nPROBLEM pixel-pop: 18 patches flash for one frame, near 80, 1680 (1 frames, from ${at.toFixed(2)} s)\n` };
+      }
+      return keep(cmd, args, o);
+    };
+    return { w, p, d, t, plans, rendered };
+  };
+  const shows = (s: Shots, t: Timing, at: number) => JSON.stringify(onScreen(s, t, at).map(({ id: _id, ...x }) => x));
+  /** a second of the video where one of the builder's later plans shows something else than its first plan */
+  const differsAt = (plans: Shots[], t: Timing) => { for (let at = 0.5; at < t.duration - 0.5; at += 0.25) if (plans.some(x => shows(x, t, at) !== shows(plans[0], t, at))) return at; return undefined; };
+  /** and one where every plan shows the same */
+  const sameAt = (plans: Shots[], t: Timing) => { for (let at = 0.5; at < t.duration - 0.5; at += 0.25) if (plans.every(x => shows(x, t, at) === shows(plans[0], t, at))) return at; return undefined; };
+  if (fixtures) await test("builder: a render the pixel check refuses is built again from the builder's next plan that differs at that second, and that plan is rendered", async () => {
+    // 2026-12-16, a local run: 6 of 7 renders were refused by pixel-pop, and each slot's next attempt rebuilt the same plan
+    let at = -1;
+    const { w, p, t, plans, rendered } = await upToRender((shots, tm, all) => { if (at < 0) at = differsAt(all, tm) ?? -2; return at >= 0 && shows(shots, tm, at) === shows(all[0], tm, at) ? at : undefined; });
+    await fixtures.runJob(w);
+    assert.ok(at >= 0, "the fixture's plans differ somewhere");
+    assert.ok(["made", "ready"].includes(p.state.status), `${p.state.status}: ${p.state.reason}`);
+    const faults = p.json("render-faults.json") as any[], now = p.json("shots.json") as Shots;
+    assert.equal(faults.length, 1);
+    assert.deepEqual([faults[0].at, JSON.stringify(faults[0].plan.shots), faults[0].shots], [Number(at.toFixed(2)), JSON.stringify(plans[0].shots), onScreen(plans[0], t, at).map(x => x.id)], "the refused plan is kept, with its second and the shots on screen then");
+    assert.notEqual(shows(now, t, at), shows(plans[0], t, at), "the plan that was rendered shows something else there");
+    assert.equal(JSON.stringify(now.shots), JSON.stringify(plans.find(x => shows(x, t, at) !== shows(plans[0], t, at))!.shots), "and it is the builder's next such plan, in the builder's own order");
+    assert.equal(JSON.stringify(rendered[0].shots), JSON.stringify(plans[0].shots));
+    assert.equal(rendered.length, 2, "the refused plan once and the new plan once: the step's second start renders nothing");
+    assert.equal(JSON.stringify(rendered[1].shots), JSON.stringify(now.shots));
+    assert.ok((p.state.notes ?? []).some((x: string) => x.startsWith("the render's pixel check refused the plan at")), JSON.stringify(p.state.notes));
+    assert.ok(p.state.starts.render <= 2, `${p.state.starts.render} render starts`);
+  });
+  if (fixtures) await test("builder: when no plan differs where the render refused, the piece stops after one render and its slot keeps the topic and writes a fresh script", async () => {
+    let at = -1;
+    const { w, p, rendered } = await upToRender((_s, tm, all) => { if (at < 0) at = sameAt(all, tm) ?? -2; return at >= 0 ? at : undefined; });
+    await fixtures.runJob(w);
+    assert.ok(at >= 0);
+    assert.equal(p.state.status, "skipped");
+    assert.match(String(p.state.reason), /^render: builder: the render's pixel check refused shots? [a-z0-9]+( and [a-z0-9]+)* at [\d.]+ s \(pixel-pop: 18 patches flash for one frame.*, and none of the \d+ plans this script and voice build shows anything else there\. The builder makes the same plans from the same script and voice, so the next attempt keeps only the topic$/);
+    assert.equal(rendered.length, 1, "it is never rendered again");
+    assert.equal(reuseOf(p.state as State), "topic");
+    assert.equal((p.json("render-faults.json") as any[]).length, 1);
+  });
+  if (fixtures) await test("builder: a render that refuses every plan can't loop: each plan is rendered once at most, then the slot writes a fresh script", async () => {
+    let at = -1;
+    const { w, p, plans, rendered } = await upToRender((_s, tm, all) => { if (at < 0) at = differsAt(all, tm) ?? -2; return at >= 0 ? at : undefined; });
+    await fixtures.runJob(w);
+    assert.equal(p.state.status, "skipped");
+    assert.match(String(p.state.reason), /^render: builder: the render's pixel check refused .*The builder makes the same plans from the same script and voice, so the next attempt keeps only the topic$/);
+    assert.ok(rendered.length >= 2 && rendered.length <= plans.length, `${rendered.length} renders for ${plans.length} plans`);
+    assert.equal(new Set(rendered.map(x => JSON.stringify(x.shots))).size, rendered.length, "no plan was rendered twice");
+    assert.equal((p.json("render-faults.json") as any[]).length, rendered.length);
+    assert.equal(reuseOf(p.state as State), "topic");
+    assert.equal(p.state.starts.render, 1, "all in one start of the render step");
+  });
+  if (fixtures) await test("builder: a render that fails with no pixel line still stops the piece as before", async () => {
+    const { w, p, rendered } = await upToRender(() => undefined);
+    const keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => (/render\.mjs$/.test(args[0] ?? "") ? { code: 1, out: Buffer.alloc(0), err: "FAILED page.goto: Timeout 30000ms exceeded\n" } : keep(cmd, args, o));
+    await fixtures.runJob(w);
+    assert.deepEqual([p.state.status, p.state.reason], ["skipped", "render: render failed (exit 1)"]);
+    assert.ok(!p.has("render-faults.json") && rendered.length === 0);
+    assert.equal(reuseOf(p.state as State), "work", "the script and the voice are kept, as before");
+  });
+  if (fixtures) await test("builder: a render fault found on another script or voice leaves no plan out", async () => {
+    const { w, p, t, plans, rendered } = await upToRender(() => undefined);
+    const at = differsAt(plans, t)!;
+    p.write("render-faults.json", [{ basis: "of-an-earlier-voice", at, why: "pixel-pop: old", shots: onScreen(plans[0], t, at).map(x => x.id), plan: plans[0] }]);
+    await fixtures.runJob(w);
+    assert.ok(["made", "ready"].includes(p.state.status), `${p.state.status}: ${p.state.reason}`);
+    assert.ok(rendered.length >= 1 && rendered.every(x => JSON.stringify(x.shots) === JSON.stringify(plans[0].shots)), "the builder's first plan is still the one rendered");
   });
   if (fixtures) await test("builder: a script the kit refuses only at the fastest read the voice step accepts goes back to the writer, with no grace and no paid voice", async () => {
     const w = fixtures.world();

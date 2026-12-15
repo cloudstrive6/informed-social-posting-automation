@@ -233,6 +233,33 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
     for each accepted script), each with a legal plan at 0.9, 1.0 and 1.1. The 2 refusals used their 3 tries: both hit
     the warning-with-new-limits rule in the kit's own wording, which the writer now hears in its own terms.
 
+## A render the pixel check refuses (2026-12-16)
+
+The kit's pixel checks run on drawn frames, so nothing before the render can see them. In a local run 6 of 7 builder
+Shorts were refused there by `pixel-pop`, each at one second of the video, and the slot's next attempt rebuilt the same
+plan from the same script and voice, met the same refusal and gave the slot up.
+
+The render step (`render` in `src/flat/make.ts`) now reads the refusal from what the render printed (`renderRefusal`:
+the first `PROBLEM pixel-...` line with a time), maps its second to the shots on screen then (`onScreen`: every shot
+within 0.5 s of it, so both sides of a change), and saves the refused plan with them in `render-faults.json`, before
+anything else. It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
+a refused second, so the builder's next plan with another camera move or another picture there is taken, checked by
+the kit and the music as always, and rendered. How plans are chosen and ordered is unchanged (`builderPlans`).
+
+It can't loop. Every refusal leaves out at least the plan it refused, and the step stops after at most the builder's
+plans (`PLANS_MOST`). When no plan shows anything else at the refused second, or none of those left passes the kit and
+the music, the piece stops with a reason that starts "builder: the render's pixel check refused", and its slot keeps
+the topic and writes a fresh script (`reuseOf`), as after a music-only stop. A render that fails with no pixel line
+(a crash, a timeout, another check) stops the piece as before, and so does a Short the AI planner made. Faults are
+kept for one script and voice: a fault found on another leaves no plan out.
+
+What it costs: one more render for each refused plan, in the same job, and each needs the render step's 30 minutes
+before the job's deadline (otherwise the piece pauses with the fault saved, and the next run builds the other plan).
+After a plan is changed this way the shots step and the post text (one AI call) run once more in the same job, because
+their records name the old plan. The render step is started once more too, and renders nothing: the video it would make
+is the one it just made from the same files (`render-of.json`). Not measured: how often another plan passes the real
+pixel check. The tests use a stand-in render that refuses a given second.
+
 ## Known limits
 
 - The advice shot has a narrow window. The advice line must be fully bright for 3.5 s at a fast read, and the shot may
