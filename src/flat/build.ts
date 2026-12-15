@@ -77,6 +77,14 @@ export const PACE_SCALES = [0.9, 1, 1.1] as const;
  */
 export const BEFORE_MARGIN = 0.25;
 /**
+ * The longest a warning scene may last before the voice, from its first word to the next scene's. The catalogue lets the
+ * warning shot last far longer, but the kit also wants new content at least every 6.6 s, and a warning scene is one shot
+ * whose only new content comes about a second in: so a scene over about 7.7 s is refused for "no new content" whatever
+ * the plan. 2026-12-16, a local run: a 24-word warning lasted 8.02 s at the slow read and 8.62 s with a stand-in voice
+ * 12% slow, and the kit refused all 9 plans (it accepted the scene at 7.66 s). The writer was told 57 words would fit.
+ */
+export const WARNING_MOST = 7.6;
+/**
  * The plans one script and timing give, for the check before the voice and for the build after it alike: the same call,
  * so the first can never accept a plan the second wouldn't make (builderPlans). The check before the voice shows the kit
  * the first BEFORE_PLANS of them at each of BEFORE_PACES, one after another: the usual pace first, then a fast and a slow
@@ -634,8 +642,9 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     const part = s.care === "warning" ? "warning" : s.care === "urgent" ? "urgent-help" : "", secs = cat(raw).parts[part]?.shortSeconds ?? cat(raw).parts[part]?.seconds;
     if (!part || !secs) continue;
     const [fast, slow] = starts.map(t => (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[0].start), lo = secs[0] + BEFORE_MARGIN;
-    if (fast >= lo - 1e-6 && slow <= secs[1] + 1e-6) continue;
-    out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: a ${s.care} scene is one shot for the whole scene, and that shot lasts ${secs[0]} to ${secs[1]} s, with ${BEFORE_MARGIN} s to spare before the voice, at every pace the voice may take. This scene lasts ${fast.toFixed(2)} s at the fast pace and ${slow.toFixed(2)} s at the slow one. ${windowSay(wordWindow(split(s.text).length, fast, slow, lo, secs[1]), "this scene")}${fast < lo ? ". To make it longer, say the whole cause, and what can happen" : ""}`);
+    const most = part === "warning" ? Math.min(secs[1], WARNING_MOST) : secs[1];   // the kit's "new content" rule ends a warning sooner than its shot's own limit
+    if (fast >= lo - 1e-6 && slow <= most + 1e-6) continue;
+    out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: a ${s.care} scene is one shot for the whole scene, and that shot lasts ${secs[0]} to ${most} s, with ${BEFORE_MARGIN} s to spare before the voice, at every pace the voice may take. This scene lasts ${fast.toFixed(2)} s at the fast pace and ${slow.toFixed(2)} s at the slow one. ${windowSay(wordWindow(split(s.text).length, fast, slow, lo, most), "this scene")}${fast < lo ? ". To make it longer, say the whole cause, and what can happen" : ""}`);
   }
   for (const [i, scale] of PACE_SCALES.entries()) {
     const t = estimateTiming(d.scenes, scale, L.fps), built = buildShots(d, t, raw, L, { recent, most: 1, before: true });

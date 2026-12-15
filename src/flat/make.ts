@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ADVICE_MARGIN, adviceWindow, BEFORE_PACES, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, insidePace, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { WARNING_MOST, ADVICE_MARGIN, adviceWindow, BEFORE_PACES, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, insidePace, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -271,7 +271,7 @@ export const ADVICE_SECONDS = [4.1, 6.5] as const;
 export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
   worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words (12 when a warning or urgent scene comes straight before the advice scene: the change from it takes longer), so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s`,
-  new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
+  new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: `3.45 to ${WARNING_MOST} s: 13 to 21 words (it is one shot, and the picture needs something new every few seconds)`, urgent_scene: "4.25 s or more: 16 words or more",
   word_minimums: `a minimum counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words: the voice reads a script of very short words too fast (it needs ${SHORT_WORDS_LEAST} letters or more a spoken word, where a letter name or a digit is a word of its own)`,
   last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
 });

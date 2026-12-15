@@ -94,6 +94,13 @@ That is one refused script, so the figure is a first setting, to be moved when m
 tries it refuses only that Short's two. The word minimums no longer invite filler: the writer is told that one or two
 words over a minimum is enough, and to reach it by saying one more true thing.
 
+**A warning scene's longest length (2026-12-16).** The catalogue lets a warning shot last 16 s, but the kit also wants
+new content at least every 6.6 s, and a warning is one shot whose only new content comes about a second in. In a local
+run a 24-word warning lasted 8.02 s at the slow read: the kit refused it there, accepted it half way back (7.66 s), and
+after a stand-in voice 12% slow (8.62 s) refused all 9 plans. The builder now refuses a warning scene over 7.6 s at the
+slow read before the voice (`WARNING_MOST`), with the word window, and the writer is told 13 to 21 words. An urgent
+scene has no such cap yet: none has been seen to fail this way.
+
 **Counting the grace.** Each check before the voice writes `grace-try.json` in the piece: the script, whether it
 passed, and every pace that passed only by the grace (the pace, where the kit accepted it, and the refusal in the
 writer's terms). When such a script reaches the build after the voice, the piece's state gets one note that starts

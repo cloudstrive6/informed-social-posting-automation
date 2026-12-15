@@ -169,7 +169,10 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. To the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and with the rest of the video on it [\d.]+ to [\d.]+ s/],
     ["an advice scene of 26 words", r => { r.lines[8].text = "They can help you choose what fits your health, your goals, your other medicines, and the way that you like to live."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s/],
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
-    ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 16 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
+    ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 7\.6 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
+    // 2026-12-16, a local run: a 24-word warning passed the builder (its shot may last 16 s), and the kit refused every plan after a slow voice for "no new content"
+    ["a warning of 22 long words", r => { const t = "Swallowing everything extremely quickly sometimes produces considerable uncomfortable bloating, persistent stomach cramping, unpleasant nausea, troublesome heartburn, and occasionally surprisingly stubborn indigestion afterwards, particularly following substantial celebratory evening dinners."; Object.assign(r.scenes[6], { care: "warning", cause: "Swallowing everything extremely quickly" }); r.lines[6].text = t; r.key_warning = t; },
+      /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 7\.6 s, .* This scene lasts [\d.]+ s at the fast pace and (7\.[7-9]|[89]\.|1\d\.)[\d.]* s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 2\d\): with fewer it is too short at a fast read, and with more it is too long at a slow read/],
     ["a reward of 22 words", r => { r.lines[9].text = "Hunger is a long and patient conversation between your gut and your brain, and it goes on through each and every day."; }, /^reward-time s9: the last line is one shot of 1\.2 to 5\.5 s, and it lasts [\d.]+ s \(22 words\)\. Shorten it to at most 8 short words/],
     ["an answer that ends too late at the slow pace", r => { r.answer_scene = "s3"; }, /^answer-time s3: at the voice's slow pace the answer ends at about [\d.]+ s, and it must end by 7 s/],
   ];
@@ -400,7 +403,10 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     // a warning has a shortest and a longest shot too
     const warn = build.builderProblems(changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }), raw, L).find(x => /^warning-time/.test(x)) ?? "";
     const k = /This scene fits with (\d+) to (\d+) words of the usual length \(it has 6\)/.exec(warn);
-    assert.ok(k && Number(k[1]) > 6 && Number(k[2]) > Number(k[1]), warn);
+    assert.ok(k && Number(k[1]) > 6 && Number(k[2]) > Number(k[1]) && Number(k[2]) < 30, warn);
+    assert.equal(build.WARNING_MOST, 7.6);
+    // a warning of usual length still passes
+    assert.ok(!build.builderProblems(changed(r => { const t = "Eating too fast can upset your stomach and leave you feeling quite sick for several hours afterwards."; Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = t; r.key_warning = t; }), raw, L).some(x => /^warning-time/.test(x)));
     // a window narrower than one word is given in letters, and a closed one is said plainly
     assert.match(build.windowSay(build.wordWindow(11, 5.05, 6.2, 5.13, 6.5), "this scene"), /^This scene fits with exactly 12 words of the usual length \(it has 11\)/);
     assert.equal(build.windowSay(build.wordWindow(11, 5.1, 6.4, 5.13, 6.5), "this scene"), "No whole number of words fits both a fast and a slow read: keep this scene at 11 words and make them 2 to 2 letters longer in total, by swapping words for longer ones");
@@ -535,6 +541,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(w.includes("- **The last scene** is one line of 5 to 8 short words with no `limits`"));
     assert.ok(!/2 to 4 words after a comma|5 to 13 words/.test(w));
     assert.ok(w.includes("When a warning or urgent scene comes straight before the advice scene, make the calm sentence 12 words"));
+    assert.ok(w.includes("- **A warning scene** needs 13 to 21 words, and an urgent scene 16 or more. A warning is one shot, so a longer one leaves the picture with nothing new for too long."));
     assert.ok(w.includes("- **A word minimum** counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words."));
     assert.ok(w.includes('Never write a word in capitals for emphasis ("NOT", "STOP"): capitals are only for letter terms such as "FDA".'));
     assert.ok(w.includes('a script made only of very short words is read too fast, and the voice counts each letter name and digit as a word ("GLP-1" is 4)'));
@@ -606,6 +613,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       // 2026-12-15, first real runs: what the two most common refusals need is said before the first draft
       assert.ok(task.input.builder_rules.advice_scene.includes("12 when a warning or urgent scene comes straight before the advice scene"));
       assert.ok(task.input.builder_rules.last_scene.includes("5 to 8 short words"), task.input.builder_rules.last_scene);
+      assert.ok(task.input.builder_rules.warning_scene.startsWith("3.45 to 7.6 s: 13 to 21 words"), task.input.builder_rules.warning_scene);
       // a word minimum is no call for filler (2026-12-15, S11: a script of very short words was read too fast in every take)
       assert.ok(task.input.builder_rules.word_minimums.includes("one or two words over it is enough") && task.input.builder_rules.word_minimums.includes("never with small filler words"));
       assert.ok(Array.isArray(task.input.names_the_voice_can_say) && Array.isArray(task.input.names_reliable_in_speech), "the approved spoken names go to the writer");
