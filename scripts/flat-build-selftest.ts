@@ -157,6 +157,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["an urgent scene with no action", r => { Object.assign(r.scenes[6], { care: "urgent", cause: "Protein and fibre at a meal" }); }, /^s7: an urgent scene needs "action"/],
     ["an action in a scene that isn't a warning", r => { r.scenes[5].action = "give that signal more time"; }, /^s6: only a warning or urgent scene has an "action"/],
     ["an advice scene that opens with its calm sentence", r => { [r.lines[7].text, r.lines[8].text] = [r.lines[8].text, r.lines[7].text]; }, /^advice-line s8: the advice scene's first line must be exactly "Not personal advice, so ask your prescriber\."/],
+    ["the re-hook's line in the world of the line before it", r => { r.lines[4].pictures = [{ world: "calendar-pages", subject: "" }, { world: "desk", subject: "notebook" }]; r.lines[3].pictures = [{ world: "cell-surface", subject: "" }, { world: "landmark", subject: "" }]; r.lines[2].pictures[1] = { world: "lab", subject: "" }; r.lines[3].pictures[1] = { world: "calendar-pages", subject: "" }; }, /^line 5: it uses the world "calendar-pages", and so does line 4/],
     ["an audit that wasn't counted", r => { r.audit.sentences = 9; }, /^audit: it says 9 sentences in 9 scenes, and there are 10 lines in 9 scenes/],
   ];
   for (const [name, change, why] of planted) await test(`builder refuses, with the rule: ${name}`, () => {
@@ -170,7 +171,6 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 16 s\. This scene lasts [\d.]+ s \(6 words\)/],
     ["a reward of 22 words", r => { r.lines[9].text = "Hunger is a long and patient conversation between your gut and your brain, and it goes on through each and every day."; }, /^reward-time s9: the last line is one shot of 1\.2 to 5\.5 s, and it lasts [\d.]+ s \(22 words\)/],
     ["an answer that ends too late at the slow pace", r => { r.answer_scene = "s3"; }, /^answer-time s3: at the voice's slow pace the answer ends at about [\d.]+ s, and it must end by 7 s/],
-    ["a re-hook in the world of the shot before it", r => { r.lines[4].pictures = [{ world: "calendar-pages", subject: "" }, { world: "desk", subject: "notebook" }]; r.lines[3].pictures = [{ world: "cell-surface", subject: "" }, { world: "landmark", subject: "" }]; r.lines[2].pictures[1] = { world: "lab", subject: "" }; r.lines[3].pictures[1] = { world: "calendar-pages", subject: "" }; }, /^line 5: it uses the world "calendar-pages", and so does line 4/],
   ];
   for (const [name, change, why] of timed) await test(`builder refuses before the voice, with the rule and its numbers: ${name}`, () => {
     const found = build.builderProblems(changed(change), raw, L);
@@ -273,7 +273,10 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       }
     }
     assert.ok(inside >= 60, `only ${inside} of ${tried} random scripts were inside the bounds (refusals: ${[...refusals].map(([k, v]) => `${k} ${v}`).join(", ")})`);
-    assert.ok(wobblyOk >= 0.95 * wobbly, `with an uneven pace ${wobblyOk} of ${wobbly} built`);
+    // An uneven pace can leave the bounds the writer was held to, so a build may be refused there, always with its rule
+    // (asserted above). The rate this test tolerates is 5% of the uneven-pace builds; on 2026-12-15 it was 0 of 180.
+    const UNEVEN_REFUSED_MOST = 0.05;
+    assert.ok(wobbly - wobblyOk <= UNEVEN_REFUSED_MOST * wobbly, `with an uneven pace ${wobbly - wobblyOk} of ${wobbly} builds were refused, and at most ${UNEVEN_REFUSED_MOST * 100}% may be`);
     console.log(`  builder property: ${inside} random scripts inside the bounds (of ${tried} drawn); ${steady} of ${steady} steady-pace builds legal; ${wobblyOk} of ${wobbly} uneven-pace builds legal`);
   });
 
@@ -551,6 +554,98 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(!/builder:/.test(p.state.reason ?? ""));
     assert.equal(reuseOf(p.state), "work", "the approved script and the paid voice are kept");
     assert.equal(w.counts["flat-shots"], undefined);
+  });
+  // ---- the whole producer with the builder on, to the final checks and through their one fix round ----
+  const anatomyMust = (o: any, t: any) => { o.issues = [{ at: 9.5, frame: t.input.frames.at(-1), line: "airway", severity: "must", problem: "An airway runs below the lungs into a fork.", fix: "Show the windpipe above the lungs.", target: "shots" }]; o.checklist.find((c: any) => c.line === "airway").result = "fail"; };
+  const writes = (w: any) => {
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    w.answer["flat-post"] = (o: any) => { o.cover.shot = "a"; };   // the fixture's cover names a shot of its stand-in plan
+  };
+  if (fixtures) await test("builder: a Short goes through the final checks to ready with no shot planner call", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits); writes(w);
+    const { p } = fixtures.newPiece(w);
+    await fixtures.runJob(w);
+    assert.equal(p.state.status, "ready", String(p.state.reason));
+    assert.deepEqual([w.counts["flat-shots"], p.state.fixRound, w.counts.render], [undefined, 0, 1]);
+    // the safety shots are all there, whole
+    const shots = p.json("shots.json") as Shots;
+    assert.deepEqual(shots.shots.filter(x => x.part === "advice").map(x => x.props.text), [ADVICE]);
+  });
+  if (fixtures) await test("builder: a fault the final checks find in the shots goes to the builder's next plan, never to the shot planner", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits); writes(w);
+    const { p } = fixtures.newPiece(w);
+    let seen = 0;
+    w.answer["flat-anatomy"] = (o: any, t: any) => { if (seen++ === 0) anatomyMust(o, t); };
+    await fixtures.runJob(w);
+    assert.equal(p.state.status, "ready", String(p.state.reason));
+    assert.deepEqual([p.state.fixRound, w.counts.render, w.counts["flat-anatomy"], w.counts["flat-shots"]], [1, 2, 2, undefined], "built again, rendered again, checked again, and no planner");
+    const faulted = p.json("shots-faulted.json") as Shots, now = p.json("shots.json") as Shots;
+    assert.notEqual(JSON.stringify(now.shots), JSON.stringify(faulted.shots), "another plan, not the faulted one with a new peak");
+    assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(now)).problems, []);
+  });
+  if (fixtures) await test("builder: a fault in the shots when no other plan can be built stops the piece for a fresh script, with no planner call", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits); writes(w);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-anatomy"] = anatomyMust;
+    // after the fault, the kit refuses every other plan
+    let faulted = false; const keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (p.state.fixRound === 1 && /validate\.mjs$/.test(args[0] ?? "")) { faulted = true; return { code: 1, out: Buffer.from("shot b: the kit refused it"), err: "" }; } return keep(cmd, args, o); };
+    await fixtures.runJob(w);
+    assert.ok(faulted);
+    assert.equal(p.state.status, "skipped");
+    assert.match(p.state.reason ?? "", /^shots: builder: none of its \d+ plans passed the kit and the music's peak check/);
+    assert.deepEqual([w.counts["flat-shots"], reuseOf(p.state)], [undefined, "topic"]);
+  });
+  const scriptMust = (o: any) => { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ line: "a line", severity: "must", problem: "This would mislead someone.", fix: "Change it.", target: "script" }]; };
+  if (fixtures) await test("builder: a script fault from the final checks is rewritten in the builder format, voiced and built again, with no planner", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits); writes(w);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-medical"] = (o: any, _t: unknown, n: number) => { if (n === 0) scriptMust(o); };
+    w.answer["flat-writer"] = (_o: unknown, task: any, n: number) => {
+      const r = builderShort();
+      assert.equal(task.input.format, "builder");
+      if (n > 0) { assert.equal(task.input.previous_script.lines.length, 10); r.lines[5].text = "Slower meals give that signal more time to land."; }
+      return { ...r, settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+    };
+    await fixtures.runJob(w);
+    assert.equal(p.state.status, "ready", String(p.state.reason));
+    assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice, w.counts.render, w.counts["flat-shots"]], [2, 2, 2, 2, undefined]);
+    assert.equal((p.json("draft.json") as Draft).lines![5].text, "Slower meals give that signal more time to land.");
+  });
+  if (fixtures) await test("builder: a script fix on a draft written before the builder format is rewritten in the builder format", async () => {
+    const w = fixtures.world(), limits = fixtures.limits;
+    const { p } = fixtures.newPiece(w);
+    // the first pass runs on the older path (the fixtures' own writer and planner); the builder is switched on before the fix round
+    // (in place: the running step holds this same deps object)
+    const on = () => { const was = w.deps.supported; w.deps.limits = { ...limits, builder: { short: true } }; w.deps.supported = () => ({ ...was(), catalogue }); };
+    w.answer["flat-medical"] = (o: any, _t: unknown, n: number) => { if (n === 0) { scriptMust(o); on(); } };
+    const formats: string[] = [];
+    w.answer["flat-writer"] = (o: any, task: any, n: number) => {
+      formats.push(task.input.format);
+      if (n === 0) return;
+      assert.deepEqual(task.input.previous_script.lines, [], "the older draft has no lines to show");
+      return { ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote it." })) };
+    };
+    w.answer["flat-post"] = (o: any, _t: unknown, n: number) => { if (n > 0) o.cover.shot = "a"; };
+    await fixtures.runJob(w);
+    assert.deepEqual(formats, ["scenes", "builder"]);
+    assert.equal((p.json("draft.json") as Draft).lines?.length, 10, `${p.state.status}: ${p.state.reason}`);
+    assert.equal(w.counts["flat-shots"], 1, "the planner made the first plan only: the rewritten script is built in code");
+  });
+  if (fixtures) await test("builder: at the Claude quota fallback the built plan is saved with narration only, and the music's peak isn't checked", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits); writes(w);
+    const { p } = fixtures.newPiece(w);
+    await fixtures.runJob(w, "voice");
+    p.state.quotaNarration = { pieceId: p.state.id, stage: "script", role: "flat-writer" }; p.save();
+    await fixtures.runJob(w, "shots");
+    const peak = p.json("peak-check.json") as any;
+    assert.deepEqual([peak.checked, peak.note, w.counts.peak, w.counts["flat-shots"]], [false, "Claude quota fallback: narration only", undefined, undefined]);
+    assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(p.json("shots.json"))).problems, []);
   });
   if (fixtures) await test("builder: when the real word times can't be built, the piece stops at shots with the builder's rule, and no planner is called", async () => {
     const w = fixtures.world();

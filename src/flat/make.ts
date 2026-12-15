@@ -763,10 +763,15 @@ export interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { 
  * validator and the music's peak check choose among the builder's plans, best first. No Claude call. A plan differs from
  * the one before only in where the peak is, in leaving out the quick foreshadow shots, or in how the video ends.
  */
-async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
+async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, faulted?: Shots) {
   const { catalogue } = d.supported(), L = d.limits, recent = p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
-  const built = builderPlans(draft, timing, catalogue.raw, L, recent);
-  if (!built.plans.length) throw new Skip(`builder: ${built.problems.slice(0, 4).join("; ")}`);
+  const all = builderPlans(draft, timing, catalogue.raw, L, recent);
+  if (!all.plans.length) throw new Skip(`builder: ${all.problems.slice(0, 4).join("; ")}`);
+  // the final checks' one fix to the shots: the plan they faulted is left out, whatever its peak, and the next one is built.
+  // With no other plan the script can't be shown any other way, so the piece stops and its slot writes a fresh script.
+  const same = (x: Shots) => !!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots);
+  const built = { ...all, plans: all.plans.filter(x => !same(x.shots)) };
+  if (!built.plans.length) throw new Skip("builder: the final checks found a fault in its shots, and this script and voice build no other plan");
   const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
   let levels = "";
   const save = (plan: Shots, notes: string[], record: PeakRecord) => {
@@ -818,9 +823,13 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
 async function shots(p: Piece, d: Deps) {
   const { kind, fix } = p.state, { catalogue, hash } = d.supported(), format = d.limits[kind].format;
   const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), made = p.json<unknown>("script.json");
-  // a Short in the builder format needs no AI planner. A fault the final checks send back to the shots can't be fixed
-  // by building the same plan again, so that one fix round still goes to the planner below.
-  if (kind === "short" && d.limits.builder.short && draft.lines?.length && !fix.shots) return builtShots(p, d, draft, timing);
+  // a Short in the builder format needs no AI planner, in the final checks' one fix round too: a fault they send back to
+  // the shots goes to the builder's next plan, with the faulted plan left out (2026-12-15 review). The faulted plan is
+  // kept in its own file, so a step that runs again after a stop still leaves out the right one.
+  if (kind === "short" && d.limits.builder.short && draft.lines?.length) {
+    if (fix.shots && !p.has("shots-faulted.json") && p.has("shots.json")) p.write("shots-faulted.json", p.json<Shots>("shots.json"));
+    return builtShots(p, d, draft, timing, fix.shots && p.has("shots-faulted.json") ? p.json<Shots>("shots-faulted.json") : undefined);
+  }
   const object = (text: string): Record<string, unknown> => {
     const v = JSON.parse(text);
     if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not an object");
@@ -843,9 +852,7 @@ async function shots(p: Piece, d: Deps) {
   let previous: RawShots | undefined, change: string[] | undefined;
   const local = (x: Shots) => [...shotProblems(x, draft, timing, catalogue, format), ...editProblems(x, draft, timing, catalogue.raw, kind, d.limits).problems];
   const kitSays = async (x: Shots) => { p.write("shots-try.json", x); const said = await commands.validate(d.exec, p, "shots-try.json"); return said ? said.split("\n").filter(Boolean).slice(0, 40) : []; };
-  // a builder Short comes here only for the final checks' one fix to the shots: one planner call, and no fix rounds
-  const fixes = kind === "short" && d.limits.builder.short && draft.lines?.length ? 0 : d.limits.shotFixes;
-  const raw = await attempts<RawShots>(p, d, dir, fixes, (last, problems) => {
+  const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => {
     previous = last; change = undefined;
     if (last && problems?.length) { try { change = shotsToChange(read(last), problems); } catch { /* a damaged answer: change anything */ } }
     return {
