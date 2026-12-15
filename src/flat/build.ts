@@ -13,7 +13,7 @@
  */
 import { FORESHADOW_SECONDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK } from "./make.js";
 import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
-import { ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
+import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
 import { sentences, words as split, type Timing } from "./words.js";
 
 // ---------- the catalogue, as the builder reads it ----------
@@ -142,6 +142,8 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = []): stri
     return [`line ${lines[Math.min(i < 0 ? spans.length : i, lines.length - 1)].n}: each line is exactly one sentence: it starts with a capital letter or a digit and ends with a full stop, question mark or exclamation mark, with no colon or other sentence end inside it. The checks read ${spans.length} sentences in these ${lines.length} lines`];
   }
   const care = (i: number) => d.scenes[order[i]].care, calm = (i: number) => care(i) === "none" || care(i) === "breathing";
+  // the advice shot starts with its scene and shows the advice line, so that line is the scene's first, word for word
+  for (const s of d.scenes) if (s.care === "advice" && lines.find(l => l.scene === s.id)?.text !== ADVICE) out.push(`advice-line ${s.id}: the advice scene's first line must be exactly "${ADVICE}", and its calm sentence comes after it`);
   for (const [i, l] of lines.entries()) {
     const n = split(l.text).length, scene = d.scenes[order[i]];
     if (care(i) === "none" && n > LINE_WORDS) out.push(`line ${l.n}: it has ${n} words, and one sentence may have at most ${LINE_WORDS}, so that two shots can always hold it. Split it into two sentences`);
@@ -396,7 +398,8 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
         world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}) };
       } else if (part === "advice") {
         world = calmPlace(i, meta.at(-1)?.world ?? ""); subject = "talk";
-        props = { world, subject, text: sentences(S[w.si].text)[0] };
+        // the fixed advice line itself, by identity, never "the scene's first sentence" (2026-12-15 review: a calm sentence written first went on screen in its place)
+        props = { world, subject, text: sentences(S[w.si].text).find(x => x === ADVICE) ?? ADVICE };
       } else if (part === "warning") {
         world = calmPlace(i, meta.at(-1)?.world ?? "");
         const text = S[w.si].text, cause = S[w.si].cause, line = sentences(text).find(x => x.includes(cause)) ?? text, after = line.slice(line.indexOf(cause) + cause.length).replace(/^[\s,;:]+/, "").replace(/[.!?]+$/, "");

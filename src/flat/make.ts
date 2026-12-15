@@ -257,7 +257,7 @@ export function keepOtherScenes(before: Draft, now: Draft, listed: string[]): Dr
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
 export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
-  worlds_least: WORLDS_LEAST, advice_scene: `the advice line plus one calm sentence of 10 to 12 words, so the advice shot lasts ${(4.1 + ADVICE_MARGIN).toFixed(2)} to 6.5 s`,
+  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words, so the advice shot lasts ${(4.1 + ADVICE_MARGIN).toFixed(2)} to 6.5 s`,
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
   last_scene: "one line of 5 to 13 words, with no limits, whose first picture has a subject", pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
 });

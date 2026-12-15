@@ -156,6 +156,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["a reward in two lines", r => { r.lines.push({ n: 11, scene: "s9", text: "It never stops.", pictures: [{ world: "space", subject: "bulb" }] }); }, /^lines: the last scene, the reward, is exactly one line/],
     ["an urgent scene with no action", r => { Object.assign(r.scenes[6], { care: "urgent", cause: "Protein and fibre at a meal" }); }, /^s7: an urgent scene needs "action"/],
     ["an action in a scene that isn't a warning", r => { r.scenes[5].action = "give that signal more time"; }, /^s6: only a warning or urgent scene has an "action"/],
+    ["an advice scene that opens with its calm sentence", r => { [r.lines[7].text, r.lines[8].text] = [r.lines[8].text, r.lines[7].text]; }, /^advice-line s8: the advice scene's first line must be exactly "Not personal advice, so ask your prescriber\."/],
     ["an audit that wasn't counted", r => { r.audit.sentences = 9; }, /^audit: it says 9 sentences in 9 scenes, and there are 10 lines in 9 scenes/],
   ];
   for (const [name, change, why] of planted) await test(`builder refuses, with the rule: ${name}`, () => {
@@ -174,6 +175,16 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
   for (const [name, change, why] of timed) await test(`builder refuses before the voice, with the rule and its numbers: ${name}`, () => {
     const found = build.builderProblems(changed(change), raw, L);
     assert.ok(found.some(x => why.test(x)), `expected ${why}, got: ${found.join(" | ").slice(0, 600)}`);
+  });
+  await test("builder: the advice shot shows the fixed advice line, never the calm sentence beside it", () => {
+    // 2026-12-15 review (M2): the shot took the scene's first sentence, so a calm sentence written first went on screen in its place
+    const usual = build.buildShots(good(), build.estimateTiming(good().scenes, 1, 60), raw, L, { most: 12 });
+    assert.ok(usual.plans.length > 0);
+    for (const plan of usual.plans) assert.deepEqual(plan.shots.shots.filter(x => x.part === "advice").map(x => x.props.text), [ADVICE]);
+    const r = builderShort(); [r.lines[7].text, r.lines[8].text] = [r.lines[8].text, r.lines[7].text];
+    const swapped = draftFromLines(r), built = build.buildShots(swapped, build.estimateTiming(swapped.scenes, 1, 60), raw, L, { most: 12 });
+    assert.ok(built.plans.length > 0, built.problems.join(" | "));
+    for (const plan of built.plans) assert.deepEqual(plan.shots.shots.filter(x => x.part === "advice").map(x => x.props.text), [ADVICE]);
   });
   await test("builder: after the voice, a script the real word times can't hold is refused with the same rule", () => {
     const d = good(), t = build.estimateTiming(d.scenes, 1, 60), a = 7;
