@@ -99,6 +99,12 @@ export const EDGE_GRACE = 0.5;
 export const insidePace = (scale: number) => Math.round((1 + (scale - 1) * EDGE_GRACE) * 1000) / 1000;
 /** The check before the voice and the build after it try the last shot's other camera moves on this many plans at most. */
 export const END_PLANS = 2;
+/**
+ * And this many other moves for one plan, those with the other framing (close or wide) first: they differ most from the
+ * move the kit refused. So a pace costs at most BEFORE_PLANS + END_PLANS * END_MOVES validations (10), and a try at most
+ * 5 times that (the usual pace, the fast and slow reads and half way back from each): 50.
+ */
+export const END_MOVES = 3;
 /** About how long one more spoken word lasts at a pace, for the numbers in messages to the writer. */
 export const wordSeconds = (scale = 1) => (VOICE_PACE.word + VOICE_PACE.letter * 4.5) * scale;
 const PACE_NAME = ["fast", "usual", "slow"] as const;
@@ -559,6 +565,7 @@ export function endMoves(plan: Shots, raw: unknown): Shots[] {
   const moves = plan.shots.map(s => String(s.props.camera ?? "")), framing = (x: string) => c.cameraGuide[x]?.framing ?? "close", quota = Math.max(2, Math.ceil(0.3 * m));
   return (c.parts[last.part]?.props?.camera?.values ?? []).filter(x => x !== "static-locked" && !SLOW_MOVE.test(x) && x !== moves[m - 1] && x !== moves[m - 2]
     && moves.slice(0, -1).filter(y => y === x).length < quota && !(m >= 4 && [2, 3, 4].every(q => framing(moves[m - q]) === framing(x))))
+    .map((x, i) => ({ x, i, same: framing(x) === framing(moves[m - 1]) ? 1 : 0 })).sort((a, b) => a.same - b.same || a.i - b.i).slice(0, END_MOVES).map(o => o.x)
     .map(x => ({ ...plan, shots: plan.shots.map((s, i) => (i === m - 1 ? { ...s, props: { ...s.props, camera: x } } : s)) }));
 }
 export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = []): BuildResult => buildShots(d, t, raw, L, { recent, most: PLANS_MOST });

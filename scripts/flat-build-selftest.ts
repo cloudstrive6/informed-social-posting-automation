@@ -469,7 +469,12 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     // 2026-12-15, first real runs: 2 of 6 scripts went back to the writer as "last caption", where another move for the last shot passed
     const d = good(), t = build.estimateTiming(d.scenes, 1, 60), plansOf = (x: Timing) => build.builderPlans(d, x, raw, L), first = plansOf(t).plans[0].shots;
     const others = build.endMoves(first, raw), cam = (x: Shots) => String(x.shots.at(-1)!.props.camera), end = (x: Timing) => `PROBLEM change: nothing useful changes from ${(x.duration - 2.2).toFixed(1)} to ${(x.duration - 0.13).toFixed(1)} s (1 frames, from ${(x.duration - 2.2).toFixed(2)} s)\n1 problems`;
-    assert.ok(others.length >= 2, `${others.length} other moves`);
+    assert.ok(others.length >= 2 && others.length <= build.END_MOVES, `${others.length} other moves`);
+    // at most END_MOVES of them, the other framing first: a try then costs at most 5 pace runs of 4 plans + 2 x 3 moves
+    assert.equal(build.END_MOVES, 3);
+    assert.equal(5 * (build.BEFORE_PLANS + build.END_PLANS * build.END_MOVES), 50);
+    const framing = (x: string) => raw.cameraGuide[x].framing, pool = (raw.parts[first.shots.at(-1)!.part].props.camera.values as string[]).filter(x => x !== "static-locked" && x !== first.shots.at(-1)!.props.camera && x !== first.shots.at(-2)!.props.camera);
+    assert.ok(pool.length > build.END_MOVES, `${pool.length} moves in the part's list`);
     for (const o of others) {
       assert.equal(JSON.stringify(o.shots.slice(0, -1)), JSON.stringify(first.shots.slice(0, -1)), "only the last shot changes");
       assert.deepEqual({ ...o.shots.at(-1)!, props: { ...o.shots.at(-1)!.props, camera: "" } }, { ...first.shots.at(-1)!, props: { ...first.shots.at(-1)!.props, camera: "" } }, "and only its camera move");
@@ -477,6 +482,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       assert.deepEqual(builtPlanProblems(o, d, t, catalogue, L).problems, [], `${cam(o)}: the edit rules accept it`);
     }
     assert.equal(new Set(others.map(cam)).size, others.length);
+    const kinds = others.map(o => (framing(cam(o)) === framing(cam(first)) ? "same" : "other"));
+    assert.equal(kinds[0], "other", "the other framing comes first");
+    assert.deepEqual(kinds, [...kinds].sort(), kinds.join(", "));
     assert.equal(endOnly(end(t), t.duration), true);
     assert.equal(endOnly(`PROBLEM change: nothing useful changes from 10.0 to 12.3 s (1 frames, from 10.00 s)\n1 problems`, t.duration), false, "a still stretch in the middle is the writer's");
     assert.equal(endOnly(`${end(t).split("\n")[0]}\nPROBLEM pop: shot b\n2 problems`, t.duration), false, "with any other problem beside it, too");
