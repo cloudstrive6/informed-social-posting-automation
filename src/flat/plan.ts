@@ -12,7 +12,7 @@ import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, LIMITS, SPOKEN_NAMES, VOICE_STOPS, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, LIMITS, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
@@ -66,18 +66,17 @@ export function slotGiveUp(states: State[], date: string, id: string, most = slo
 
 /**
  * May a slot's next attempt start from this skipped attempt's approved script (and its voice, if made)? Yes when it was
- * skipped after its script passed the fact check, at a step a new topic wouldn't fix: the shots or the render, or a voice
- * failure that isn't one of the voice's final stops (no good takes, the cost cap, Gemini or its key). A script is reused
+ * skipped after its script passed the fact check, at a step that doesn't depend on its words: the shots or the render. A script is reused
  * once, so a reused piece that fails again gets a new topic, and the give-up rule (slotGiveUp) still ends a slot that keeps
  * failing at the same step. 2026-12-15: every skip on 2026-12-13/14 at shots, render or voice exit 6 threw away a script
  * that had cost 2 to 8 Claude calls, and the replacement spent 2 more on a new topic.
  */
 export function reusable(s: State | undefined): boolean {
   if (!s || s.status !== "skipped" || !s.steps?.script || s.reusedFrom) return false;
+  // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
+  // which depends on the words, and the state records only the exit code (2026-12-15 review)
   const gate = gateOf(s);
-  if (gate === "shots" || gate === "render") return true;
-  const code = /^voice: voice failed \(exit (\d+)/.exec(s.reason ?? "")?.[1];
-  return gate === "voice" && code !== undefined && !VOICE_STOPS[Number(code)];
+  return gate === "shots" || gate === "render";
 }
 
 export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind; /** start from this skipped attempt's script */ from?: Ref }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }

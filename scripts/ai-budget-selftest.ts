@@ -351,14 +351,14 @@ await test("flat slot: two skips at the same gate end the slot's replacements, a
 });
 
 // ---------------- 1b. paid work is never thrown away (2026-12-15) ----------------
-await test("flat slot: a replacement starts from a skipped attempt's approved script after shots, render or a voice failure", () => {
+await test("flat slot: a replacement starts from a skipped attempt's approved script after shots or render, never after a voice failure", () => {
   const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");
   const st = (piece: string, reason: string, more: object = { steps: { script: { in: "x", out: {}, at: "" } } }): any => ({ date: D, piece, kind: "short", mode: "real", status: "skipped", topic: {}, id: `${piece}-x`, reason, ...more });
   const fromOf = (states: any[]) => plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] }).fresh.find((x: any) => x.piece === "S11")?.from;
   assert.deepEqual(fromOf([st("S1", "shots: after 3 fixes: a")]), { date: D, piece: "S1" });
   assert.deepEqual(fromOf([st("S1", "render: render failed (exit 1)")]), { date: D, piece: "S1" });
-  assert.deepEqual(fromOf([st("S1", "voice: voice failed (exit 6)")]), { date: D, piece: "S1" }, "a finished-narration failure keeps the script");
-  for (const why of ["voice: voice failed (exit 3: no good takes)", "voice: voice failed (exit 4: the cost cap)", "voice: voice failed (exit 5: Gemini or its key)",
+  // 2026-12-15 review: exit 6 mostly means the heard words didn't match, which depends on the words, and the state keeps only the code
+  for (const why of ["voice: voice failed (exit 6)", "voice: voice failed (exit 1)", "voice: voice failed (exit 3: no good takes)", "voice: voice failed (exit 4: the cost cap)", "voice: voice failed (exit 5: Gemini or its key)",
     "voice: this voice was already started once, and may have been paid for, so it isn't started again", "script: the fact check didn't pass", "timing: the answer ends late"])
     assert.equal(fromOf([st("S1", why)]), undefined, why);
   assert.equal(fromOf([st("S1", "shots: a", {})]), undefined, "no approved script, nothing to reuse");

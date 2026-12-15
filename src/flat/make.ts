@@ -61,8 +61,18 @@ async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: 
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
 }
 
-/** A problem without its measured numbers, so "lasts 3.9 s" and "lasts 3.6 s" count as the same problem. */
-export const problemKey = (x: string) => x.replace(/^PROBLEM /, "").replace(/\d+(\.\d+)?/g, "#").trim();
+/**
+ * Parts whose words are safety lines, the question, or must show whole: code never takes their text away, and never drops
+ * their shot. 2026-12-15 review: dropping a too-short correction shot would leave "X cures Y" on screen while the voice says
+ * "It does not".
+ */
+export const KEEP_TEXT: ReadonlySet<string> = new Set(["advice", "warning", "urgent-help", "medicine", "correction", "source", "ask"]);
+
+/**
+ * A problem without its measured numbers (seconds, shares, frames), so "lasts 3.9 s" and "lasts 3.6 s" count as the same
+ * problem. Ids and places stay: "shot c1" and "shot c2", or "word 0" and "word 3", are different problems.
+ */
+export const problemKey = (x: string) => x.replace(/^PROBLEM /, "").replace(/(?<![\w-])\d+\.\d+|(?<![\w-])\d+(?= ?(?:s|%|frames?)\b)/g, "#").trim();
 /** No progress: the fix left exactly the same problems as the round before (numbers aside). Another paid try won't help. */
 export function sameProblems(before: string[], now: string[]): boolean {
   const a = new Set(before.map(problemKey)), b = new Set(now.map(problemKey));
@@ -394,12 +404,12 @@ export function repairPace(s: Shots, t: Timing, problems: (x: Shots) => string[]
       const short = /^shot (\S+)(?: brings new limits, so it needs at least |: \S+ lasts [\d.]+ s, less than its shortest )/.exec(p)?.[1];
       if (short) {
         const i = cur.shots.findIndex(x => x.id === short), own = cur.shots[i], next = cur.shots[i + 1];
-        if (next) options.push({ what: `-${next.id}`, plan: { ...cur, shots: cur.shots.filter((_, k) => k !== i + 1) } });
+        if (next && !KEEP_TEXT.has(next.part)) options.push({ what: `-${next.id}`, plan: { ...cur, shots: cur.shots.filter((_, k) => k !== i + 1) } });
         // 2026-12-15: 5 of 9 shot skips on 2026-12-13/14 were a part a word too short or too long. Lengthen it from either end,
         // or fold it into the shot before in its own scene. The checks decide, so a move is kept only when it leaves fewer problems.
         if (next && free(next.scene, next.at + 1)) options.push({ what: next.id, plan: move(cur, i + 1, next.at + 1) });
         if (own && i > 0 && own.at > 0 && free(own.scene, own.at - 1)) options.push({ what: own.id, plan: move(cur, i, own.at - 1) });
-        if (own && i > 0 && cur.shots[i - 1].scene === own.scene) options.push({ what: `-${own.id}`, plan: { ...cur, shots: cur.shots.filter((_, k) => k !== i) } });
+        if (own && i > 0 && !KEEP_TEXT.has(own.part) && cur.shots[i - 1].scene === own.scene) options.push({ what: `-${own.id}`, plan: { ...cur, shots: cur.shots.filter((_, k) => k !== i) } });
       }
       const long = /^shot (\S+): \S+ lasts [\d.]+ s, more than its longest /.exec(p)?.[1];
       if (long) {
@@ -687,12 +697,17 @@ async function shots(p: Piece, d: Deps) {
   p.write("shots.json", await settlePeak(p, d, final.shots, draft, timing));
 }
 
+const ANY_SHOT = /foreshadow|nothing later uses this|other limits than scene 1|can only be used once|times in a row|two chapters in a row/;
+
 /**
  * The shots a fix round may change: every shot a problem names, and its neighbours, since a length is set by where the next
  * shot starts. undefined (change anything) when a problem names no shot, such as the peak or the number of pictures.
  */
 export function shotsToChange(s: Shots, problems: string[]): string[] | undefined {
   const ids = s.shots.map(x => x.id), named = new Set<string>();
+  // the fix for these can be in another shot, often a later one (a foreshadow needs a later scene to show the same picture,
+  // a part used twice or a run of one part can change anywhere), so every shot may change (2026-12-15 review)
+  if (problems.some(pr => ANY_SHOT.test(pr))) return undefined;
   for (const pr of problems) {
     const found = [...pr.matchAll(/\bshot (?!-)([a-z][a-z0-9]{0,11})\b/g)].map(m => m[1]).filter(id => ids.includes(id));
     if (!found.length) return undefined;
@@ -720,8 +735,6 @@ export function keepOthers(before: RawShots, now: RawShots, change: string[]): R
   return ok ? { ...now, shots } : now;
 }
 
-/** Parts whose words are safety lines, or must show whole: code never takes their text away. */
-const KEEP_TEXT = new Set(["advice", "warning", "urgent-help", "medicine", "correction", "source"]);
 
 /**
  * The kit's reading-time and lost-condition problems name a shot's text, and the kit itself says the text may be left out so

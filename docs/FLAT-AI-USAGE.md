@@ -50,12 +50,15 @@ and the radar's daily reuse and the "nothing new" skips are live since 40270b18.
   built from the same constants and functions the checks use.
 - Code repairs more without Claude: a part a word too short or too long is lengthened or shortened from either end, or
   folded into the shot before in its own scene; text the kit can't give its reading time, or that drops its condition,
-  is left out (never the hook, a safety line or a care scene). Each change is kept only when the checks then find fewer
+  is left out. Code never drops or empties the hook, a care scene, or an advice, warning, urgent-help, medicine,
+  correction, source or question shot. Each change is kept only when the checks then find fewer
   problems.
-- A fix round names the shots to change, and code puts every other shot back as it was. A round that leaves exactly the
-  same problems (numbers aside) stops the piece before another start.
+- A fix round names the shots to change, and code puts every other shot back as it was (a foreshadow, a part used twice or
+  a run of one part frees every shot, since the fix can be in a later one). A round that leaves exactly the same problems
+  (measured numbers aside; shot ids and word places count) stops the piece before another start.
 - A slot's next attempt starts from the skipped attempt's approved script, fact check and voice when it stopped at shots,
-  render or a voice failure that isn't a final stop. A script is reused once, and the give-up rule still ends a slot.
+  or render. Never after a voice failure, since those mostly depend on the words. A script is reused once, and the
+  give-up rule still ends a slot.
 - Daily production runs its duplicate guard before the radar.
 
 ## Expected starts per queued Short
@@ -66,6 +69,9 @@ shot and 1 post start: 9 to 13.
 After: about 2 topic (0 when a script is reused), 5 to 6 script and fact check, 1 to 2 shot and 1 post start: 9 to 11
 for a first attempt that passes, and about 2 to 3 shot starts plus 1 post start for an attempt that starts from a reused
 script. A failed shot plan now costs at most 2 to 3 starts instead of 4 plus the thrown-away script.
+
+Voice exit 6 (2 pieces, 8 starts) still writes a new script: the state keeps only the exit code, not whether the words
+were at fault.
 
 Not changed (needs the owner's OK, as it changes what is made or published): the kit's loop rule (a limit fading in at the
 loop point), which neither code nor the planner can fix from the shot plan; and any stop-on-no-progress for the script's

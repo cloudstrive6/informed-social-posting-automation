@@ -1473,6 +1473,11 @@ await allows("shots the kit refuses once", w => { w.tool.validate = (_p, _a, n) 
 // ---------- 2026-12-15: shot fixes spend Claude only where it can still help ----------
 await test("shot fixes: the same problems twice (numbers aside) is no progress; fewer or different ones is", () => {
   assert.ok(make.sameProblems(["shot q: advice lasts 3.9 s, less than its shortest 4.1 s"], ["PROBLEM shot q: advice lasts 3.6 s, less than its shortest 4.1 s"]));
+  assert.ok(make.sameProblems(["read-time: shot b text: fully bright for 0.98 s, needs 1.30 s"], ["read-time: shot b text: fully bright for 1.02 s, needs 1.30 s"]));
+  // 2026-12-15 review: ids and places are part of the problem, only measured numbers are not
+  assert.ok(!make.sameProblems(["shot c1: look lasts 1.1 s, less than its shortest 1.2 s"], ["shot c2: look lasts 1.1 s, less than its shortest 1.2 s"]));
+  assert.ok(!make.sameProblems(["s3: the sentence starting at word 0 needs its own new shot"], ["s3: the sentence starting at word 4 needs its own new shot"]));
+  assert.ok(!make.sameProblems(["loop: limit-9 doesn't match the first frame"], ["loop: limit-3 doesn't match the first frame"]));
   assert.ok(!make.sameProblems(["a", "b"], ["a"]), "fewer problems is progress");
   assert.ok(!make.sameProblems(["a"], ["b"]), "a different problem is progress");
   assert.ok(!make.sameProblems([], ["a"]), "the first draft has nothing to compare");
@@ -1510,6 +1515,11 @@ await test("shot fixes: code puts back the shots a fix round wasn't asked to cha
   assert.deepEqual(make.shotsToChange(plan, ["PROBLEM shot a title: leaves out its condition"]), ["a", "b"]);
   assert.equal(make.shotsToChange(plan, ["shot c: x", "the peak isn't on a spoken word"]), undefined, "a problem that names no shot frees every shot");
   assert.equal(make.shotsToChange(plan, ["read-time: shot - limit3: fully bright for 0.98 s"]), undefined, "a limit outside any shot names none");
+  // 2026-12-15 review: a foreshadow's fix is often in a later scene, so these free every shot instead of putting the fix back
+  for (const pr of ["shot a: nothing later uses this. A foreshadow shot's part, world and subject must come back in a later scene",
+    "shot a: the later scene with this picture has other limits than scene 1, so a foreshadow would show it without them. Choose another picture",
+    "shot c: look can only be used once", "shot c: look 4 times in a row"])
+    assert.equal(make.shotsToChange(plan, ["shot b: x lasts 1 s, less than its shortest 1.2 s", pr]), undefined, pr);
 });
 await test("shot fixes: text the kit can't give its reading time, or that drops its condition, is left out by code, never a safety line", async () => {
   const d = draft(), s = { format: "9:16", peak: { scene: "s1", at: 0 }, shots: [
@@ -1541,6 +1551,22 @@ await test("shot repair: a part a word too short is lengthened from its own star
   assert.ok(all(s).some(pr => pr.startsWith(`shot ${x.id}: ${x.part} lasts `) && pr.includes("less than its shortest")), all(s).join(" | "));
   const r = make.repairPace(s, t, all);
   assert.ok(all(r.shots).length < all(s).length && r.moved.length > 0, `${r.moved} ${all(r.shots).join(" | ")}`);
+});
+await test("shot repair: code never drops a correction, source, medicine, question or safety shot to fix a length", () => {
+  // the checks here see a problem only while the kept shot is there, so dropping it is the one change that "fixes" it
+  const t = timingFor(draft()), s = shots0();
+  const i = s.shots.findIndex((x: any, k: number) => k > 0 && s.shots[k - 1].scene === x.scene && s.shots[k + 1]);
+  assert.ok(i > 0, "the fixture has a scene with two shots");
+  const drops = (part: string, which: "own" | "next") => {
+    const plan = clone(s), own = plan.shots[i], next = plan.shots[i + 1], kept = which === "own" ? own : next;
+    kept.part = part;
+    const msg = `shot ${own.id}: ${own.part} lasts 1.0 s, less than its shortest 1.2 s`;
+    return make.repairPace(plan, t, (x: any) => (x.shots.some((y: any) => y.id === kept.id) ? [msg] : [])).moved.includes(`-${kept.id}`);
+  };
+  for (const part of make.KEEP_TEXT) for (const which of ["own", "next"] as const) assert.equal(drops(part, which), false, `${part} (${which})`);
+  assert.equal(drops("look", "own"), true, "a plain picture may still be folded into the shot before");
+  assert.equal(drops("look", "next"), true, "or dropped after a short shot");
+  assert.ok(make.KEEP_TEXT.has("ask") && make.KEEP_TEXT.has("correction"));
 });
 await test("paid work: a new attempt starts from the skipped attempt's approved script and voice, at the shots", async () => {
   const w = world(), { dir } = newPiece(w); w.tool.validate = () => 1;
