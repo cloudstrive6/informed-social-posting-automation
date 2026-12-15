@@ -372,7 +372,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
       const taken = shot.end - shot.start - Number(bright[1]), w = adviceWindow(d, o.timing.fps, Math.max(ADVICE_SECONDS[0] + ADVICE_MARGIN, Number(bright[2]) + taken), most)!;
       // no length fits: the script's slow pace when that alone closes the window, else the change from the scene before
       const pace = w.fewest > w.most && w.letters[0] > w.letters[1] ? adviceNoFitCause(d, o.timing.fps, ADVICE_SECONDS[0] + ADVICE_MARGIN, most) : "";
-      return `${start}, while at a slow read the advice shot must still end within ${most} s. ${windowSay(w, "the calm sentence after the advice line")}${pace || (w.fewest > w.most && w.letters[0] > w.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : "")}`;
+      return `${start}, while at a slow read the advice shot must still end within ${most} s. ${windowSay(w, "the calm sentence after the advice line")}${pace ? `${pace}.` : (w.fewest > w.most && w.letters[0] > w.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : "")}`;
     }
     // an on-screen limit text needs time to be read: fewer words in it, or more spoken words while it shows
     const limit = /^read-time: shot - limit([\d.]+): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
