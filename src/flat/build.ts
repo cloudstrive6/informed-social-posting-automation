@@ -1,0 +1,571 @@
+/**
+ * The builder: turns a Short's approved script and its voice timing into a shot plan, with no AI (2026-12-15).
+ *
+ * The writer and the builder are a pair. The writer's output is a strict format: numbered spoken sentences (`lines`), each
+ * in a scene with a framework beat, and each with the pictures that show it, chosen from the catalogue's own names. The
+ * builder accepts only that format and works mechanically: one shot per sentence, a long sentence split at a word start,
+ * the hook set first, camera moves from the catalogue's list by beat with no move twice in a row, and every length rule of
+ * the visuals kit met by how the cuts are chosen. When no legal plan exists it says which rule and which scene, and that
+ * goes back to the writer before the voice is paid for (builderProblems, with the voice's pace estimated). After the voice
+ * the same builder runs on the real word times.
+ *
+ * From 2026-12-12 to 2026-12-14 the AI shot planner used 38 Claude starts and 9 of 13 pieces stopped at it.
+ */
+import { FORESHADOW_SECONDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
+import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
+import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
+import { sentences, words as split, type Timing } from "./words.js";
+
+// ---------- the catalogue, as the builder reads it ----------
+
+interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }> }
+interface Cat {
+  parts: Record<string, PartSpec>; worlds: string[];
+  worldGuide: Record<string, { needs?: string[]; holds?: string[]; must?: boolean }>;
+  subjects: Record<string, { group: string; needs?: string[]; avoid?: string[]; acts?: string[] }>;
+  backdrops: Record<string, { needs?: string[] }>; cameraGuide: Record<string, { framing: string }>; actionWords?: string[];
+}
+const cat = (raw: unknown) => raw as Cat;
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/** The kit's own word rules (clean and tokens in src/flat/kit/lib/text.mjs). The self-test keeps them equal. */
+export const cleanWord = (w: string) => w.toLowerCase().replace(/[‘’]/g, "'").replace(/^[^a-z0-9%$]+|[^a-z0-9%$]+$/g, "");
+export const tokensOf = (s: string) => String(s).split(/\s+/).map(cleanWord).filter(Boolean);
+/** A scene's words as the kit matches them against a world's or subject's `needs`: hyphenated words count whole and in parts. */
+export const sceneTokens = (text: string) => new Set([...tokensOf(text), ...tokensOf(text.replace(/-/g, " "))]);
+const says = (have: Set<string>, need: string[] | undefined) => !need?.length || need.some(w => have.has(w));
+
+/** The worlds a sentence's picture may use: the ones the `look` part offers (the `open` part offers the same). */
+export const pictureWorlds = (raw: unknown): string[] => cat(raw).parts.look?.props?.world?.values ?? [];
+/** The subjects a picture may hold: everything some world can hold. "" is no subject. */
+export const pictureSubjects = (raw: unknown): string[] => {
+  const c = cat(raw), groups = new Set(pictureWorlds(raw).flatMap(w => c.worldGuide[w]?.holds ?? []));
+  return Object.keys(c.subjects).filter(s => groups.has(c.subjects[s].group));
+};
+
+/** Why this picture can't show this scene, by the catalogue's own rules (plan.mjs checks the same), or "". */
+export function pictureProblem(p: Picture, sceneText: string, raw: unknown): string {
+  const c = cat(raw), have = sceneTokens(sceneText), w = c.worldGuide[p.world];
+  if (!pictureWorlds(raw).includes(p.world) || !w) return `"${p.world}" isn't a world a picture can use`;
+  if (!says(have, w.needs)) return `the world "${p.world}" shows one part of the body, so its scene must say one of: ${w.needs!.slice(0, 6).join(", ")}. Use a neutral world, or one the scene names`;
+  if (!p.subject) return w.must ? `the world "${p.world}" needs a subject` : "";
+  const s = c.subjects[p.subject];
+  if (!s || !pictureSubjects(raw).includes(p.subject)) return `"${p.subject}" isn't a subject a picture can use`;
+  if (!w.holds?.includes(s.group)) return `the world "${p.world}" can't hold the subject "${p.subject}"${w.holds?.length ? "" : " (it holds no subject)"}. Worlds that can: ${pictureWorlds(raw).filter(x => c.worldGuide[x]?.holds?.includes(s.group)).join(", ")}`;
+  if (!says(have, s.needs)) return `the subject "${p.subject}" needs its scene to say one of: ${s.needs!.slice(0, 8).join(", ")}`;
+  if (s.avoid?.some(x => tokensOf(sceneText).includes(x))) return `the subject "${p.subject}" could mislead in a scene that says "${s.avoid.find(x => tokensOf(sceneText).includes(x))}"`;
+  if (OWN_PARTS[p.subject]?.includes(p.world)) return `"${p.world}" is made of smaller parts of the ${p.subject}, so the ${p.subject} can't be shown in it`;
+  return "";
+}
+
+// ---------- the voice's pace, estimated ----------
+
+/**
+ * How the approved voice paces a script, measured from the 17 real narrations of 2026-12-09 to 2026-12-15 (1,700 words):
+ * a word takes `word` + `letter` x its letters seconds, a comma adds `comma`, a sentence end inside a scene adds
+ * `sentence`, and a new scene `scene`. The first word starts at `lead`, and `tail` follows the last one. Over those
+ * narrations the estimate of a scene's time was within 0.83 to 1.15 of the real time for 8 in 10 scenes, and closer for
+ * longer stretches, so every check before the paid voice must hold at each of PACE_SCALES, with BEFORE_MARGIN on top for
+ * the scenes that have a shortest length.
+ */
+export const VOICE_PACE = { lead: 0.13, word: 0.096, letter: 0.0321, comma: 0.1, sentence: 0.44, scene: 0.47, tail: 0.38 } as const;
+export const PACE_SCALES = [0.9, 1, 1.1] as const;
+/**
+ * Before the voice, a scene that must last at least so long (new limits, a warning, an urgent sign, the last line) needs
+ * this many seconds more than the kit's own minimum: a short scene's real time strays further from the estimate than a
+ * long one's, mostly through the pause after it (0.03 to 1.08 s in the real narrations).
+ */
+export const BEFORE_MARGIN = 0.25;
+/**
+ * The plans one script and timing give, for the check before the voice and for the build after it alike: the same call,
+ * so the first can never accept a plan the second wouldn't make (builderPlans). The check before the voice shows the kit
+ * the first BEFORE_PLANS of them at each of BEFORE_PACES, one after another: the usual pace first, then a fast and a slow
+ * read. A refusal there costs one writer call; a failure after the voice costs the paid voice, a fresh script and a fresh
+ * fact check (2026-12-15: 4 of 11 accepted scripts of a writer batch had no legal plan at a fast read).
+ */
+export const PLANS_MOST = 12, BEFORE_PLANS = 4;
+export const BEFORE_PACES = [1, 0.9, 1.1] as const;
+/** About how long one more spoken word lasts at a pace, for the numbers in messages to the writer. */
+export const wordSeconds = (scale = 1) => (VOICE_PACE.word + VOICE_PACE.letter * 4.5) * scale;
+const PACE_NAME = ["fast", "usual", "slow"] as const;
+
+/** A timing file for a script the voice hasn't read yet: `scale` 1 is the usual pace, and above 1 is slower. */
+export function estimateTiming(scenes: { id: string; text: string }[], scale = 1, fps = 60): Timing {
+  let now: number = VOICE_PACE.lead * scale;
+  const out = scenes.map(s => {
+    const list = split(s.text), start = now;
+    const ws = list.map((w, k) => {
+      const said = (VOICE_PACE.word + VOICE_PACE.letter * w.replace(/[^A-Za-z0-9]/g, "").length) * scale, at = now;
+      now += said + (/[,;]$/.test(w) ? VOICE_PACE.comma * scale : 0) + (k < list.length - 1 && /[.?!:]$/.test(w) ? VOICE_PACE.sentence * scale : 0);
+      return { w, start: +at.toFixed(3), end: +(at + said).toFixed(3) };
+    });
+    const end = ws.at(-1)?.end ?? start;
+    now = end + VOICE_PACE.scene * scale;
+    return { id: s.id, start: +start.toFixed(3), end, words: ws };
+  });
+  const last = out.at(-1)?.end ?? 0;
+  return { fps, duration: Math.ceil((last + VOICE_PACE.tail * scale) * fps) / fps, scenes: out };
+}
+
+// ---------- the script as sentences ----------
+
+/** Each scene's sentences, as the checks split them (`sentences` in words.ts), with where each starts in its scene. */
+export function sentenceSpans(d: { scenes: { id: string; text: string }[] }): { scene: string; si: number; at: number; words: number; text: string }[] {
+  return d.scenes.flatMap((s, si) => { let at = 0; return sentences(s.text).map(text => { const n = split(text).length, o = { scene: s.id, si, at, words: n, text }; at += n; return o; }); });
+}
+
+/** The most words in one sentence of a scene whose care is none: at the voice's slowest pace two shots of the kit's longest length still hold it. */
+export const LINE_WORDS = 22;
+/** The longest a shot in a breathing scene should stay, in seconds: its camera only slides, which the kit's change check doesn't count. */
+export const BREATHING_PACE = 3.2;
+/** A sentence of this many words or more can be split into two shots, so it needs two pictures in different worlds. */
+export const TWO_PICTURES = 8;
+/** The fewest different worlds in a Short (the kit needs 4 when there are 8 shots or more; one more leaves room). */
+export const WORLDS_LEAST = 5;
+/** Worlds that are always drawn full of cells (src/flat/kit/page/film.js). The kit never shows an organ among cells, a scene change included, so an organ's picture is never next to one of these. */
+export const CELL_WORLDS = ["cell-surface", "fat"];
+/**
+ * The advice shot's own margin over the kit's shortest length (4.1 s), in seconds. The line must be fully bright for 3.5 s,
+ * and its fades took 0.68 s on one real piece (a 4.13 s shot, bright for 3.45 s) and about 0.9 s on a writer's draft whose
+ * scene before had other limits, so the builder asks for 4.55 s.
+ */
+export const ADVICE_MARGIN = 0.45;
+const isOrgan = (raw: unknown, subject: string) => !!subject && subject !== "cell" && cat(raw).subjects[subject]?.group === "anatomy";
+/** The longest phrases the kit's safety parts can show, in characters (the catalogue's `max` for each prop). */
+const partMax = (raw: unknown, part: string, prop: string, fallback: number) => ((cat(raw).parts[part]?.props?.[prop] as { max?: number } | undefined)?.max ?? fallback);
+
+/**
+ * The writer's builder format, checked without any timing: the numbered sentences match the scenes word for word, each
+ * has pictures the catalogue allows for its scene, and the pictures change from one sentence to the next. Every message
+ * names its line or scene and the exact rule.
+ */
+export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = []): string[] {
+  const out: string[] = [], lines = d.lines ?? [], c = cat(raw);
+  if (!lines.length) return ["lines: the builder format needs every spoken sentence as a numbered line"];
+  if (lines.some((l, i) => l.n !== i + 1)) out.push("lines: number them 1, 2, 3 and so on, in spoken order");
+  const order = lines.map(l => d.scenes.findIndex(s => s.id === l.scene));
+  if (order.some(i => i < 0)) out.push("lines: every line's scene must be one of the scene ids");
+  else if (order.some((i, k) => k > 0 && i < order[k - 1]) || d.scenes.some((_, i) => !order.includes(i))) out.push("lines: every scene needs at least one line, and the lines follow the scenes' order");
+  if (out.length) return out;
+  const spans = sentenceSpans(d);
+  if (spans.length !== lines.length || spans.some((s, i) => s.text !== lines[i].text || s.scene !== lines[i].scene)) {
+    const i = spans.findIndex((s, k) => s.text !== lines[k]?.text || s.scene !== lines[k]?.scene);
+    return [`line ${lines[Math.min(i < 0 ? spans.length : i, lines.length - 1)].n}: each line is exactly one sentence: it starts with a capital letter or a digit and ends with a full stop, question mark or exclamation mark, with no colon or other sentence end inside it. The checks read ${spans.length} sentences in these ${lines.length} lines`];
+  }
+  const care = (i: number) => d.scenes[order[i]].care, calm = (i: number) => care(i) === "none" || care(i) === "breathing";
+  // the advice shot starts with its scene and shows the advice line, so that line is the scene's first, word for word
+  for (const s of d.scenes) if (s.care === "advice" && lines.find(l => l.scene === s.id)?.text !== ADVICE) out.push(`advice-line ${s.id}: the advice scene's first line must be exactly "${ADVICE}", and its calm sentence comes after it`);
+  for (const [i, l] of lines.entries()) {
+    const n = split(l.text).length, scene = d.scenes[order[i]];
+    if (care(i) === "none" && n > LINE_WORDS) out.push(`line ${l.n}: it has ${n} words, and one sentence may have at most ${LINE_WORDS}, so that two shots can always hold it. Split it into two sentences`);
+    if (!calm(i)) continue;                                // a warning, urgent or advice scene has its own fixed picture
+    if (l.pictures.length < 1 || l.pictures.length > 3) { out.push(`line ${l.n}: it needs 1 to 3 pictures`); continue; }
+    if (new Set(l.pictures.map(p => p.world)).size !== l.pictures.length) out.push(`line ${l.n}: its pictures must be in different worlds`);
+    if (n >= TWO_PICTURES && l.pictures.length < 2 && i < lines.length - 1) out.push(`line ${l.n}: a sentence of ${TWO_PICTURES} words or more is shown in two shots, so it needs 2 pictures in different worlds (it has ${n} words and 1 picture)`);
+    for (const [k, p] of l.pictures.entries()) { const why = pictureProblem(p, scene.text, raw); if (why) out.push(`line ${l.n} picture ${k + 1}: ${why}`); }
+    const before = lines.slice(0, i).findLast((_, k) => calm(k)), beforeAt = before ? lines.indexOf(before) : -1;
+    // only a neighbour with no warning, urgent or advice shot between them: those shots break a run
+    if (before && beforeAt === i - 1) {
+      const world = l.pictures.find(p => before.pictures.some(q => q.world === p.world))?.world, subject = l.pictures.find(p => p.subject && before.pictures.some(q => q.subject === p.subject))?.subject;
+      if (world) out.push(`line ${l.n}: it uses the world "${world}", and so does line ${before.n} just before it. Two sentences in a row never share a world, so every sentence brings a new place`);
+      if (subject) out.push(`line ${l.n}: it uses the subject "${subject}", and so does line ${before.n} just before it. Two sentences in a row never share a subject`);
+      const organ = [l, before].find(x => x.pictures.some(p => isOrgan(raw, p.subject))), cells = [l, before].find(x => x.pictures.some(p => CELL_WORLDS.includes(p.world)));
+      if (organ && cells && organ !== cells) out.push(`line ${cells.n}: it uses a world full of cells (${CELL_WORLDS.join(" or ")}), next to line ${organ.n}, which shows an organ. An organ is never shown among cells, a scene change included, so give line ${cells.n} another world`);
+    }
+    if (l.pictures.some(p => isOrgan(raw, p.subject)) && l.pictures.some(p => CELL_WORLDS.includes(p.world))) out.push(`line ${l.n}: one of its pictures shows an organ and another is a world full of cells (${CELL_WORLDS.join(" or ")}). An organ is never shown among cells, so change one of them`);
+  }
+  const shown = lines.filter((_, i) => calm(i)), worlds = new Set(shown.flatMap(l => l.pictures.map(p => p.world)));
+  if (worlds.size < WORLDS_LEAST) out.push(`lines: the pictures use ${worlds.size} different worlds, and a Short needs at least ${WORLDS_LEAST}`);
+  // pictures act out the words (the kit's actionWords): a scene that says one needs a picture whose subject acts it out
+  for (const [si, s] of d.scenes.entries()) {
+    if (s.care !== "none") continue;
+    for (const w of new Set(tokensOf(s.text).filter(x => (c.actionWords ?? []).includes(x)))) {
+      const actors = Object.keys(c.subjects).filter(k => c.subjects[k].acts?.includes(w));
+      const mine = lines.filter((_, i) => order[i] === si);
+      if (!actors.length) out.push(`${s.id}: it says "${w}", which only a moving part of the kit can act out, and the builder can't use that part yet. Say it another way (for "empties", say the food "leaves your stomach")`);
+      else if (!mine.some(l => actors.includes(l.pictures[0]?.subject))) out.push(`${s.id}: it says the action word "${w}", so the first picture of one of its lines needs a subject that acts it out: ${actors.join(", ")}`);
+    }
+  }
+  // the reward holds one large, clear subject for its whole line
+  const last = lines.at(-1)!;
+  if (order.at(-1) !== d.scenes.length - 1 || lines.filter((_, i) => order[i] === d.scenes.length - 1).length !== 1) out.push("lines: the last scene, the reward, is exactly one line");
+  else if (!last.pictures[0]?.subject) out.push(`line ${last.n}: the reward's first picture needs a subject, so one large, clear thing holds the whole last line`);
+  // the kit's safety parts show whole phrases, each with a longest length
+  for (const s of d.scenes) {
+    if (s.care === "warning" && s.cause.length > partMax(raw, "warning", "cause", 110)) out.push(`${s.id}: the warning's cause has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "warning", "cause", 110)}`);
+    if (s.care === "urgent") {
+      if (s.cause.length > partMax(raw, "urgent-help", "sign", 150)) out.push(`${s.id}: the urgent sign has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "urgent-help", "sign", 150)}`);
+      const a = s.action ?? "";
+      if (!a || !s.text.includes(a) || split(a).length < 2 || a.length > partMax(raw, "urgent-help", "action", 110)) out.push(`${s.id}: an urgent scene needs "action": the exact words of what to do, copied from its text, at most ${partMax(raw, "urgent-help", "action", 110)} characters`);
+      else if (s.cause.includes(a) || a.includes(s.cause)) out.push(`${s.id}: "action" and "cause" must be different parts of the sentence: the sign in "cause", and what to do in "action"`);
+    } else if (s.action && s.care !== "warning") out.push(`${s.id}: only a warning or urgent scene has an "action"`);
+    else if (s.action && (!s.text.includes(s.action) || s.action.length > partMax(raw, "warning", "action", 70) || s.cause.includes(s.action))) out.push(`${s.id}: a warning's "action" is copied exactly from its text, apart from its cause, at most ${partMax(raw, "warning", "action", 70)} characters, or left empty`);
+  }
+  // no background becomes a habit from video to video (the kit's habitProblems): the opening world
+  const firsts = recent.slice(-2).map(r => r.shots?.[0]?.props?.world);
+  if (firsts.length === 2 && firsts[0] === firsts[1] && lines[0].pictures[0]?.world === firsts[0]) out.push(`line 1: the last 2 videos also opened in "${firsts[0]}". Open in a different world`);
+  // the audit block: the counts that code can't get wrong must be right, so the writer has really counted
+  if (d.audit && (d.audit.sentences !== lines.length || d.audit.scenes !== d.scenes.length)) out.push(`audit: it says ${d.audit.sentences} sentences in ${d.audit.scenes} scenes, and there are ${lines.length} lines in ${d.scenes.length} scenes`);
+  return [...new Set(out)];
+}
+
+// ---------- the builder ----------
+
+type Ending = "any" | "own" | "ride";
+interface Word { si: number; at: number; start: number; end: number; w: string; line: number; lineStart: boolean; clause: boolean }
+export interface Built { shots: Shots; notes: string[] }
+export interface BuildResult { plans: Built[]; problems: string[] }
+
+export const BEAT_MOVES: Record<string, string[]> = {
+  hook: ["fast-push", "dolly-in", "whip-pan", "crane", "orbit"],
+  fore: ["whip-pan", "dolly-in", "fast-push", "truck"],
+  setup: ["truck", "handheld-drift", "dolly-out", "orbit", "rack-focus"],
+  turn: ["whip-pan", "tilt-reveal", "crane", "fast-push", "dolly-out"],
+  how: ["dolly-in", "orbit", "rack-focus", "truck", "handheld-drift"],
+  use: ["pedestal", "dolly-out", "crane", "rack-focus", "truck"],
+  end: ["dolly-out", "crane", "pedestal", "tilt-reveal"],
+  calm: ["pedestal", "truck", "tilt-reveal", "dolly-out", "crane"],
+};
+/** Each framework beat's kind of camera move (the library above). The hook, a turn and the end get the strongest change. */
+const BEAT_KIND: Record<string, keyof typeof BEAT_MOVES> = {
+  myth: "setup", callout: "setup", problem: "setup", interrupt: "setup", "reversal-hook": "setup",
+  bust: "turn", bridge: "turn", hook: "turn",
+  science: "how", mechanism: "how",
+  fix: "use", value: "use", reframe: "use", reward: "end",
+};
+export const FIRST_MOVES = ["fast-push", "dolly-in", "orbit", "truck", "whip-pan", "crane", "pedestal", "tilt-reveal", "dolly-out"];
+export const STEADY_MOVES = ["truck", "pedestal", "tilt-reveal"];
+/** The kit's list of small linking words a peak can't be on (SMALL in src/flat/kit/lib/music.mjs); the self-test keeps them equal. */
+const SMALL = new Set("about above after again also although among another around because been before being below between both could does doing down during each even ever every from have having here into itself just like many might more most much must need only other over same several should some such than that their them then there these they this those though through under until upon very want were what when where which while will with within without would your yours".split(" "));
+export const clearWord = (w: { w: string; start: number; end: number }) => cleanWord(w.w).replace(/[^a-z]/g, "").length >= 4 && !SMALL.has(cleanWord(w.w)) && w.end - w.start >= 0.2;
+/** Where the music lets a Short's peak be, in seconds from each end (the catalogue's rule 13, a little inside it). */
+export const PEAK_ROOM = { start: 2.35, end: 5.2, beforeCare: 2.05, afterCare: 0.2, inShot: [0.42, 1.22] } as const;
+
+/** The on-screen hook title needs this long from the first frame to the first cut (the catalogue's reading-time rule). */
+const titleNeed = (hook: string) => (hook ? Math.max(2.15, 1.15 + 0.23 * split(hook).length) : 0);
+
+/**
+ * Build the shot plans for a Short, best first. Each plan differs only in where the music's peak is, or in leaving out the
+ * quick foreshadow shots, so the caller can try the next one when the kit or the mixer refuses one. `problems` is filled
+ * only when there's no plan at all, and names the rule and the scene.
+ */
+export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { recent?: Shots[]; most?: number; /** the check before the voice: estimated times, so shortest lengths get BEFORE_MARGIN */ before?: boolean } = {}): BuildResult {
+  const c = cat(raw), S = d.scenes, nS = S.length, problems: string[] = [];
+  const lines = d.lines ?? [], spans = sentenceSpans(d);
+  if (lines.length !== spans.length) return { plans: [], problems: ["lines: the script isn't in the builder format (its lines don't match its sentences)"] };
+  if (t.scenes.length !== nS || t.scenes.some((x, i) => x.words.length !== split(S[i].text).length)) return { plans: [], problems: ["timing: the voice's word times don't match the script"] };
+  const W: Word[] = [];
+  { let line = -1; for (const [si, s] of t.scenes.entries()) { const starts = new Set(spans.filter(x => x.si === si).map(x => x.at)); s.words.forEach((w, at) => { if (starts.has(at)) line++; W.push({ si, at, start: w.start, end: w.end, w: w.w, line, lineStart: starts.has(at), clause: at > 0 && /[,;:]$/.test(s.words[at - 1].w) }); }); } }
+  const n = W.length, T = t.duration, first = (si: number) => W.findIndex(w => w.si === si), time = (p: number) => (p >= n ? T : p === 0 ? 0 : W[p].start);
+  const key = (si: number) => JSON.stringify(S[si].limits ?? []), has = (si: number) => (S[si].limits ?? []).length > 0;
+  const brings = (si: number) => si > 0 && has(si) && key(si) !== key(si - 1);
+  const secs = (part: string) => c.parts[part]?.shortSeconds ?? c.parts[part]?.seconds ?? [1.2, 6];
+  const calmLo = Math.max(secs("look")[0], secs("open")[0]), calmHi = Math.min(secs("look")[1], secs("open")[1]);
+  const adviceLo = secs("advice")[0] + ADVICE_MARGIN;
+  const partOf = (si: number) => ({ advice: "advice", warning: "warning", urgent: "urgent-help" } as Record<string, string>)[S[si].care] ?? "look";
+  const count = (si: number) => t.scenes[si].words.length, lastWordEnd = W[n - 1].end;
+  const sceneSpan = (si: number) => time(si + 1 < nS ? first(si + 1) : n) - time(first(si));
+  const hook = titleNeed(d.hook_text), spare = o.before ? BEFORE_MARGIN : 0;
+  const fmt = (x: number) => x.toFixed(2);
+
+  /**
+   * may scene `si` stay on a shot that started in scene `sp`? (plan.mjs: the same limits and care, and 8 words or fewer.)
+   * Only a scene with no limits: the kit's list of on-screen words wants a scene's limits shown from a shot of its own, and
+   * refused a plan whose 8-word scene shared its limits and its shot with the scene before (2026-12-15, a writer batch).
+   */
+  const rides = (sp: number, si: number) => !has(si) && key(si) === key(sp) && (S[si].care === S[sp].care || (S[si].care === "none" && S[sp].care === "advice")) && (S[sp].care === "advice" || count(si) <= 8) && !["warning", "urgent", "advice"].includes(S[si].care);
+
+  /** one shot from word p to word q (n is the end): its cost, or null when the kit would refuse it */
+  const shot = (p: number, q: number, block: (k: number) => boolean, ending: Ending = "any"): number | null => {
+    const sp = W[p].si, sq = q < n ? W[q].si : nS, part = partOf(sp), care = S[sp].care;
+    if (q < n && W[q].at !== 0 && sq !== sp) return null;   // the first shot in a scene starts at its first word
+    if (q < n && block(q)) return null;
+    const lastIn = q < n && sq === sp ? sp : sq - 1;
+    if (part !== "look" && (W[p].at !== 0 || lastIn < sp || (q < n && sq === sp))) return null;   // a safety part is its scene's one shot
+    if ((part === "warning" || part === "urgent-help") && lastIn !== sp) return null;
+    for (let si = sp + 1; si <= lastIn; si++) if (!rides(sp, si) || S[si].id === d.rehook_scene) return null;   // the re-hook starts its own shot
+    if (q >= n && sp !== nS - 1 && (part !== "advice" || ending === "own")) return null;   // the last line has its own shot, or stays on the advice
+    if (ending === "ride" && part === "advice" && q < n) return null;
+    if (sp === nS - 1 && (W[p].at !== 0 || q < n)) return null;      // the reward is one shot for its whole line
+    const len = time(q) - time(p), [lo, hi] = part === "look" ? [calmLo, calmHi] : part === "advice" ? [adviceLo, secs(part)[1]] : secs(part);
+    if (len < lo - 1e-6 || len > hi + 1e-6) return null;
+    const fresh = p > 0 && W[p].at === 0 && brings(sp);
+    if (fresh && len < (q < n && has(sq) && key(sq) !== key(sp) ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone) - 1e-6) return null;
+    let cost = 0;
+    if ((care === "none" || care === "breathing") && sp !== nS - 1) {
+      // the pace: something changes at least every L.short.change seconds; new limits coming in, and the hook title, are a change
+      const end = q >= n ? Math.min(T, lastWordEnd) : sq !== sp ? Math.min(time(q), W[q - 1].end + PACE_PAUSE) : time(q);
+      // a breathing scene has only `look` shots with a steady camera, and the kit allows 3 of those in a row, so its shots run longer
+      const most = Math.max(fresh ? NEW_LIMITS_SECONDS.beforeMore + L.short.change : L.short.change, p === 0 ? hook : 0, care === "breathing" ? BREATHING_PACE : 0) + PACE_SLACK;
+      if (end - time(p) > most + 1e-6) cost += 60 + 100 * (end - time(p) - most);
+      if (p === 0 && hook && len < hook) cost += 200 + 100 * (hook - len);
+      if (len < 1.5) cost += 3 * (1.5 - len);
+    }
+    for (let k = p + 1; k < Math.min(q, n); k++) if (W[k].lineStart && (part === "look" || W[k].si !== sp)) cost += part === "advice" ? 25 : 40;   // each sentence starts a new shot
+    if (!W[p].lineStart) cost += W[p].clause ? 4 : 9;      // a split lands on a new clause when it can
+    return cost;
+  };
+
+  /** the cheapest legal cuts from word `from` to the end, or the last word a legal plan could reach */
+  const path = (from: number, block: (k: number) => boolean, ending: Ending): { cuts: number[]; cost: number } | { reach: number } => {
+    const best = new Array<number>(n + 1).fill(Infinity), back = new Array<number>(n + 1).fill(-1);
+    best[from] = 0;
+    for (let p = from; p < n; p++) {
+      if (best[p] === Infinity) continue;
+      for (let q = p + 1; q <= n; q++) {
+        if (time(q) - time(p) > 20.5) break;
+        const cost = shot(p, q, block, ending);
+        if (cost !== null && best[p] + cost < best[q]) { best[q] = best[p] + cost; back[q] = p; }
+      }
+    }
+    if (best[n] === Infinity) return { reach: best.findLastIndex(x => x < Infinity) };
+    const cuts: number[] = [];
+    for (let q = back[n]; q >= from; q = back[q]) { cuts.unshift(q); if (q === from) break; }
+    return { cuts, cost: best[n] };
+  };
+
+  // ---- the rules a script can break before any cut is chosen, each with its numbers ----
+  for (let si = 0; si < nS; si++) {
+    const part = partOf(si), span = sceneSpan(si), [lo, hi] = part === "advice" ? [adviceLo, secs(part)[1]] : secs(part);
+    if ((part === "warning" || part === "urgent-help") && (span < lo + spare - 1e-6 || span > hi + 1e-6)) problems.push(`${part}-time ${S[si].id}: a ${S[si].care} scene is one shot for the whole scene, and that shot lasts ${lo} to ${hi} s. This scene lasts ${fmt(span)} s (${count(si)} words). ${span < lo ? "Make it longer: say the whole cause, and what can happen" : "Make it shorter"}${spare ? ` (before the voice it needs ${spare} s to spare)` : ""}`);
+    if (part === "advice") {
+      const ends = [...Array(nS - si).keys()].map(k => si + 1 + k).filter(k => { for (let x = si + 1; x < k; x++) if (!rides(si, x)) return false; return true; });
+      const lens = ends.map(k => ({ k, len: time(k < nS ? first(k) : n) - time(first(si)) }));
+      if (!lens.some(x => x.len >= lo - 1e-6 && x.len <= hi + 1e-6)) {
+        const alone = lens[0]?.len ?? span, whole = lens.find(x => x.k === nS)?.len;
+        problems.push(`advice-time ${S[si].id}: the advice shot must last ${lo} to ${hi} s. Here it lasts ${fmt(alone)} s to the next scene${whole !== undefined ? `, or ${fmt(whole)} s when the rest of the video stays on it` : ` (the scenes after it have limits or a care value of their own, so they can't stay on it)`}. Give the advice scene the advice line plus one calm sentence of 10 to 12 words, so the scene itself lasts about 5.5 s`);
+      }
+    }
+    if (part === "look" && brings(si)) {
+      let k = si + 1; while (k < nS && rides(si, k)) k++;
+      const room = time(k < nS ? first(k) : n) - time(first(si)), need = k < nS && has(k) && key(k) !== key(si) ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone;
+      if (room < need + spare - 1e-6) problems.push(`new-limits-time ${S[si].id}: a scene that brings new limits needs a first shot of at least ${need} s${need > NEW_LIMITS_SECONDS.alone ? " (the next scene changes the limits again)" : ""}, and this scene lasts ${fmt(room)} s (${count(si)} words)${spare ? `, with ${spare} s to spare before the voice` : ""}. Make it at least ${Math.ceil((need + spare) * 3.6)} words, or give it the same limits as the scene before`);
+    }
+    const onAdvice = si === nS - 1 && si > 0 && partOf(si - 1) === "advice" && rides(si - 1, si) && T - time(first(si - 1)) >= adviceLo - 1e-6 && T - time(first(si - 1)) <= secs("advice")[1] + 1e-6;
+    if (part === "look" && si === nS - 1 && (span < calmLo + spare - 1e-6 || span > calmHi + 1e-6) && !onAdvice) problems.push(`reward-time ${S[si].id}: the last line is one shot of ${calmLo} to ${calmHi} s, and it lasts ${fmt(span)} s (${count(si)} words). ${span > calmHi ? "Shorten it to at most 13 words" : "Make it at least 5 words"}`);
+  }
+  // the kit's own bounds for the re-hook (plan.mjs): its scene starts between 25% and 80% of the way through
+  { const r = S.findIndex(s => s.id === d.rehook_scene), at = r > 0 ? time(first(r)) / T : -1; if (d.rehook_scene && (r <= 0 || at < 0.25 || at > 0.8)) problems.push(`rehook-time ${d.rehook_scene}: the re-hook scene must start between 25% and 80% of the way through the video${r > 0 ? `, and it starts at ${Math.round(100 * at)}%` : ""}. Choose a scene nearer the middle`); }
+  if (T < L.short.seconds[0] - 1e-6 || T > L.short.seconds[1] + 1e-6) problems.push(`length: the video lasts ${fmt(T)} s, and a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`);
+  if (problems.length) return { plans: [], problems };
+
+  // ---- the music's peak: every clear word it may be on, best first ----
+  const zones: [number, number][] = [];
+  { let open = false; for (const [si, s] of S.entries()) { if (s.care === "none") open = false; else if (open) zones.at(-1)![1] = t.scenes[si].end; else { zones.push([t.scenes[si].start, t.scenes[si].end]); open = true; } } }
+  const beatOf = (si: number) => d.beats.find(b => b.scene === S[si].id)?.beat ?? "";
+  const clear = W.map((w, k) => ({ w, k })).filter(({ w }) => S[w.si].care === "none" && w.si !== 0 && clearWord(w) && w.start >= Math.max(PEAK_ROOM.start, PEAK.earliest) && w.start <= T - PEAK_ROOM.end
+    && !zones.some(([a, b]) => w.start > a - PEAK_ROOM.beforeCare && w.start < b + PEAK_ROOM.afterCare))
+    .sort((a, b) => b.w.si - a.w.si || (b.w.end - b.w.start) - (a.w.end - a.w.start));
+  // the high point belongs late in the video, so the latest scene's two longest clear words come first, then the scene
+  // before it, and so on: the music may refuse one place and take another a few seconds away
+  const nth = (k: number) => clear.filter((x, i) => clear.slice(0, i).filter(y => y.w.si === x.w.si).length === k);
+  const peaks = [...[...nth(0), ...nth(1)].sort((a, b) => b.w.si - a.w.si), ...nth(2)];
+  if (!peaks.length) return { plans: [], problems: [`peak: no clearly spoken word of 4 letters or more is at least ${PEAK_ROOM.start} s from the start, ${PEAK_ROOM.end} s from the end and ${PEAK_ROOM.beforeCare} s before any warning, advice or urgent scene. The video lasts ${fmt(T)} s: give it more words before the first of those scenes`] };
+
+  // ---- the hook set: the money shot, then up to two quick foreshadow shots of what's coming, inside scene 1 ----
+  const s1End = nS > 1 ? first(1) : n;
+  const foreTargets = (): { line: number; picture: Picture }[] => {
+    const have = sceneTokens(S[0].text), seen = new Set<string>([lines[0].pictures[0]?.world ?? ""]), out: { line: number; picture: Picture }[] = [];
+    for (const [i, l] of lines.entries()) {
+      const si = spans[i].si, p = l.pictures[0];
+      if (si < 2 || si === nS - 1 || S[si].care !== "none" || key(si) !== key(0) || S[si].id === d.rehook_scene || !p || seen.has(p.world)) continue;
+      if (!says(have, c.worldGuide[p.world]?.needs) || (p.subject && (!says(have, c.subjects[p.subject]?.needs) || c.subjects[p.subject]?.avoid?.some(x => have.has(x))))) continue;
+      seen.add(p.world); out.push({ line: i, picture: p });
+    }
+    return out;
+  };
+  const targets = S[0].care === "none" ? foreTargets() : [];
+  /** scene 1 as the money shot and 1 or 2 foreshadow shots: the cuts, or null when its words don't fall that way */
+  const hookCuts = (): number[] | null => {
+    const lo = Math.max(1, hook), inside = [...Array(s1End).keys()].filter(k => k > 0), end = time(s1End);
+    let pick: number[] | null = null, bestCost = Infinity;
+    const ok = (a: number, b: number) => b - a >= FORESHADOW_SECONDS[0] - 1e-6 && b - a <= FORESHADOW_SECONDS[1] + 1e-6;
+    for (const a of inside) {
+      if (time(a) < lo - 1e-6 || time(a) > Math.max(L.short.change, hook) + PACE_SLACK + 1e-6) continue;
+      const price = (k: number) => (W[k].lineStart ? 0 : W[k].clause ? 1 : 3);
+      if (ok(time(a), end) && price(a) + 2 < bestCost) { pick = [0, a]; bestCost = price(a) + 2; }
+      if (targets.length > 1) for (const b of inside) if (b > a && ok(time(a), time(b)) && ok(time(b), end) && price(a) + price(b) < bestCost) { pick = [0, a, b]; bestCost = price(a) + price(b); }
+    }
+    return pick;
+  };
+  const withFore = targets.length && nS > 1 && !brings(1) ? hookCuts() : null;
+
+  // ---- one plan for a set of cuts ----
+  const assemble = (cuts: number[], fore: number, peak: { si: number; at: number }): Built | string => {
+    const m = cuts.length, notes: string[] = [];
+    const lineShot = new Map<number, number>();           // how many shots each line has had so far
+    // a safety part's own place: the calm room or the open dock, whichever the video uses less, and never the place of the shot before
+    const lookTime = new Map<string, number>();
+    { const seen = new Map<number, number>(); for (const [i, p] of cuts.entries()) { const w = W[p]; if (partOf(w.si) !== "look" || (i > 0 && i <= fore)) continue; const l = lines[w.line], k = seen.get(w.line) ?? 0; seen.set(w.line, k + 1); const x = l.pictures[k % l.pictures.length].world; lookTime.set(x, (lookTime.get(x) ?? 0) + time(cuts[i + 1] ?? n) - time(p)); } }
+    const calmPlace = (i: number, before: string) => { const len = time(cuts[i + 1] ?? n) - time(cuts[i]), pick = ["consult", "space"].filter(x => x !== before).sort((a, b) => (lookTime.get(a) ?? 0) - (lookTime.get(b) ?? 0))[0]; lookTime.set(pick, (lookTime.get(pick) ?? 0) + len); return pick; };
+    const shots: Shot[] = [], meta: { si: number; care: string; fore: boolean; world: string; subject: string; line: number }[] = [];
+    for (const [i, p] of cuts.entries()) {
+      const w = W[p], care = S[w.si].care, isFore = i > 0 && i <= fore, id = i < 26 ? String.fromCharCode(97 + i) : `${String.fromCharCode(97 + Math.floor(i / 26) - 1)}${String.fromCharCode(97 + (i % 26))}`;
+      let part = partOf(w.si), props: Record<string, unknown> = {}, world = "", subject = "";
+      if (isFore) { const x = targets[i - 1].picture; world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}), foreshadow: true }; }
+      else if (part === "look") {
+        const l = lines[w.line], k = lineShot.get(w.line) ?? 0, x = l.pictures[k % l.pictures.length];
+        lineShot.set(w.line, k + 1);
+        world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}) };
+      } else if (part === "advice") {
+        world = calmPlace(i, meta.at(-1)?.world ?? ""); subject = "talk";
+        // the fixed advice line itself, by identity, never "the scene's first sentence" (2026-12-15 review: a calm sentence written first went on screen in its place)
+        props = { world, subject, text: sentences(S[w.si].text).find(x => x === ADVICE) ?? ADVICE };
+      } else if (part === "warning") {
+        world = calmPlace(i, meta.at(-1)?.world ?? "");
+        const text = S[w.si].text, cause = S[w.si].cause, line = sentences(text).find(x => x.includes(cause)) ?? text, after = line.slice(line.indexOf(cause) + cause.length).replace(/^[\s,;:]+/, "").replace(/[.!?]+$/, "");
+        const act = S[w.si].action ?? "", effect = line.startsWith(cause) && split(after).length >= 2 && after.length <= partMax(raw, "warning", "effect", 80) && !(act && after.includes(act)) ? after : "";
+        props = { world, cause, ...(effect ? { effect } : {}), ...(act ? { action: act } : {}) };
+      } else { world = "help"; props = { world, sign: S[w.si].cause, action: S[w.si].action ?? "" }; }
+      shots.push({ id, scene: S[w.si].id, at: w.at, part, props });
+      meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line });
+    }
+    // a foreshadow's picture comes back later as a `look` shot
+    const mustLook = new Set<number>();
+    for (let i = 1; i <= fore; i++) {
+      const k = meta.findIndex((x, j) => j > fore && !x.fore && x.line === targets[i - 1].line && shots[j].part === "look" && x.world === targets[i - 1].picture.world);
+      if (k < 0) return "foreshadow: the picture it shows doesn't come back";
+      mustLook.add(k);
+    }
+    // `open` for the first shot and for the start of a new beat; never 4 `look` or 3 `open` in a row; the re-hook changes part
+    const calm = (i: number) => shots[i].part === "look" || shots[i].part === "open";
+    for (let i = 0; i < m; i++) {
+      if (!calm(i) || meta[i].fore || meta[i].care !== "none") continue;
+      const startsBeat = W[cuts[i]].at === 0 && meta[i].si > 0 && beatOf(meta[i].si) !== beatOf(meta[i].si - 1) && meta[i].si !== nS - 1;
+      if ((i === 0 || startsBeat) && !mustLook.has(i)) shots[i].part = "open";
+    }
+    const run = (i: number, part: string) => { let k = 0; for (let j = i - 1; j >= 0 && shots[j].part === part; j--) k++; return k; };
+    const free = (i: number) => calm(i) && !meta[i].fore && meta[i].care === "none" && i > 0;
+    for (let i = 1; i < m; i++) {
+      if (!calm(i)) continue;
+      const rehook = S[meta[i].si].id === d.rehook_scene && W[cuts[i]].at === 0;
+      if (rehook && shots[i].part === shots[i - 1].part) {
+        if (free(i) && !mustLook.has(i)) shots[i].part = shots[i].part === "look" ? "open" : "look";
+        else if (free(i - 1) && !mustLook.has(i - 1)) shots[i - 1].part = shots[i - 1].part === "look" ? "open" : "look";
+        else return "rehook: its shot can't change to a different part from the shot before";
+      }
+      if (shots[i].part === "look" && run(i, "look") >= 3) {
+        const k = [i, i - 1, i - 2].find(j => free(j) && !mustLook.has(j) && !(S[meta[j].si].id === d.rehook_scene && W[cuts[j]].at === 0) && !(S[meta[j + 1]?.si]?.id === d.rehook_scene && W[cuts[j + 1]]?.at === 0));
+        if (k === undefined) return "parts: four `look` shots in a row, and none of them can change";
+        shots[k].part = "open";
+      }
+      if (shots[i].part === "open" && run(i, "open") >= 2) { if (meta[i].care !== "none") return "parts: three `open` shots in a row"; shots[i].part = "look"; }
+    }
+    for (let i = 1; i < m; i++) {
+      const rehook = S[meta[i].si].id === d.rehook_scene && W[cuts[i]].at === 0;
+      if (rehook && shots[i].part === shots[i - 1].part) return "rehook: its shot can't change to a different part from the shot before";
+      if (calm(i) && run(i, shots[i].part) >= (shots[i].part === "look" ? 3 : 2)) return `parts: too many ${shots[i].part} shots in a row`;
+      if (rehook && meta[i].world === meta[i - 1].world) return `rehook ${S[meta[i].si].id}: the re-hook's first picture is in "${meta[i].world}", the same world as the shot before it. Give the re-hook a world the sentence before doesn't use`;
+      if (i > 2 && [1, 2, 3].every(q => meta[i - q].world === meta[i].world)) return `worlds ${S[meta[i].si].id}: four shots in a row are in "${meta[i].world}". Give the sentences around line ${lines[meta[i].line]?.n ?? "?"} different worlds`;
+      if (i > 2 && meta[i].subject && [1, 2, 3].every(q => meta[i - q].subject === meta[i].subject)) return `subjects ${S[meta[i].si].id}: one subject, "${meta[i].subject}", four shots in a row`;
+      if ((isOrgan(raw, meta[i].subject) && CELL_WORLDS.includes(meta[i - 1].world)) || (isOrgan(raw, meta[i - 1].subject) && CELL_WORLDS.includes(meta[i].world))) return `organ-cells ${S[meta[i].si].id}: a shot that shows an organ is next to one in a world full of cells (${CELL_WORLDS.join(" or ")}). Give line ${lines[meta[CELL_WORLDS.includes(meta[i].world) ? i : i - 1].line]?.n ?? "?"} another world`;
+    }
+    const share = new Map<string, number>();
+    meta.forEach((x, i) => share.set(x.world, (share.get(x.world) ?? 0) + time(cuts[i + 1] ?? n) - time(cuts[i])));
+    const most = [...share].sort((a, b) => b[1] - a[1])[0];
+    if (m >= 8 && share.size < 4) return `worlds: the shots use ${share.size} different worlds, and a Short of 8 shots or more needs at least 4`;
+    if (m >= 8 && most[1] > 0.34 * T) return `worlds: "${most[0]}" fills ${Math.round(100 * most[1] / T)}% of the video, and no world may fill more than 34%. Use it in fewer sentences`;
+
+    // camera moves: from the beat's own list, never the same twice in a row, no move on more than 30% of the shots,
+    // never 4 close or 4 wide in a row, and the re-hook changes the framing
+    const quota = Math.max(2, Math.ceil(0.3 * m)), framing = (x: string) => c.cameraGuide[x]?.framing ?? "close";
+    const allowed = shots.map((s, i) => {
+      // never a move the edit rules refuse: the list falls back to every move of the part, so a slow one is taken out here
+      let v = (c.parts[s.part]?.props?.camera?.values ?? []).filter(x => x !== "static-locked" && !SLOW_MOVE.test(x));
+      if (meta[i].care === "breathing" || meta[i].subject === "lungs") v = v.filter(x => STEADY_MOVES.includes(x));
+      if (i === 0) v = v.filter(x => FIRST_MOVES.includes(x));
+      const kind = i === 0 ? "hook" : meta[i].fore ? "fore" : meta[i].care !== "none" ? "calm" : BEAT_KIND[beatOf(meta[i].si)] ?? "setup";
+      const liked = BEAT_MOVES[kind].filter(x => v.includes(x)), r = liked.length ? i % liked.length : 0;
+      return [...liked.slice(r), ...liked.slice(0, r), ...v.filter(x => !liked.includes(x))];
+    });
+    const moves: string[] = [], used = new Map<string, number>();
+    let steps = 0;
+    const place = (i: number): boolean => {
+      if (i === m) return true;
+      if (++steps > 20000) return false;
+      const rehook = S[meta[i].si].id === d.rehook_scene && W[cuts[i]].at === 0;
+      for (const x of allowed[i]) {
+        if (x === moves[i - 1] || (used.get(x) ?? 0) >= quota) continue;
+        if (i >= 3 && [1, 2, 3].every(q => framing(moves[i - q]) === framing(x))) continue;
+        if (rehook && i > 0 && framing(moves[i - 1]) === framing(x)) continue;
+        moves[i] = x; used.set(x, (used.get(x) ?? 0) + 1);
+        if (place(i + 1)) return true;
+        used.set(x, used.get(x)! - 1); moves.length = i;
+      }
+      return false;
+    };
+    if (!place(0)) return "camera: no set of moves fits the catalogue's rules";
+    shots.forEach((s, i) => { s.props.camera = moves[i]; });
+
+    // the backdrop: one that fits the script's words, and not the one both of the last 2 videos used
+    const all = new Set(S.flatMap(s => [...sceneTokens(s.text)])), fits = Object.keys(c.backdrops).filter(k => says(all, c.backdrops[k].needs));
+    const lastTwo = (o.recent ?? []).slice(-2).map(r => r.backdrop), tired = lastTwo.length === 2 && lastTwo[0] === lastTwo[1] ? lastTwo[0] : undefined;
+    const topical = fits.filter(k => (c.backdrops[k].needs ?? []).length > 0);
+    const backdrop = [...topical, ...fits].find(k => k !== tired) ?? fits[0] ?? "mixed-cells";
+    notes.push(`${m} shots, ${fore} foreshadow, ${share.size} worlds`);
+    return { shots: { backdrop, format: L.short.format, peak: { scene: S[peak.si].id, at: peak.at }, ...(d.rehook_scene ? { rehook: d.rehook_scene } : {}), shots }, notes };
+  };
+
+  // ---- plans, best first: each clear word as the peak, with the hook set and then without it ----
+  const plans: Built[] = [], why: string[] = [];
+  let reach = -1;
+  for (const { w } of peaks) {
+    if (plans.length >= (o.most ?? 6)) break;
+    const block = (k: number) => k > 0 && W[k].start > w.start - PEAK_ROOM.inShot[0] + 1e-6 && W[k].start < w.start + PEAK_ROOM.inShot[1] - 1e-6;
+    // the hook set, then without it, and for the first peak the other ways the video can end (the last line on its own shot, or on the advice shot)
+    for (const [hookSet, ending] of ([[withFore, "any"], [null, "any"], ...(w === peaks[0].w ? [[null, "own"], [null, "ride"]] : [])] as [number[] | null, Ending][])) {
+      if (hookSet && (hookSet.slice(1).some(block) || block(s1End))) continue;   // the hook set's own cuts, and the cut after it, leave the peak's shot whole
+      const rest = path(hookSet ? s1End : 0, block, ending);
+      if ("reach" in rest) { if (ending === "any") reach = Math.max(reach, rest.reach); continue; }
+      const cuts = hookSet ? [...hookSet, ...rest.cuts] : rest.cuts, made = assemble(cuts, hookSet ? hookSet.length - 1 : 0, { si: w.si, at: w.at });
+      if (typeof made === "string") { why.push(made); continue; }
+      const over = made.shots.shots.filter((_, i) => { const p = cuts[i], q = cuts[i + 1] ?? n; return S[W[p].si].care === "none" && time(q) - time(p) > L.short.change + PACE_SLACK + 1e-6; }).length;
+      made.notes.push(`cost ${rest.cost.toFixed(1)}, ${over} shots longer than the pace`);
+      if (!plans.some(x => JSON.stringify(x.shots) === JSON.stringify(made.shots))) plans.push(made);
+    }
+  }
+  if (plans.length) return { plans, problems: [] };
+  if (why.length) return { plans: [], problems: [...new Set(why)].slice(0, 4) };
+  // no legal cuts: say where a plan stops, with the scene's own numbers
+  const si = reach >= 0 && reach < n ? W[reach].si : 0, stuck = Math.min(nS - 1, reach >= 0 && reach < n && W[reach].at === 0 ? si : si + 1);
+  return { plans: [], problems: [`shot-time ${S[stuck].id}: no legal shot holds this scene. It lasts ${fmt(sceneSpan(stuck))} s (${count(stuck)} words), its care is ${S[stuck].care}, and a shot lasts ${calmLo} to ${calmHi} s. A scene under ${calmLo} s can only stay on the shot before when it has 8 words or fewer and the same limits and care. Make it at least 5 words, or give it the same limits as the scene before`] };
+}
+
+/** Every plan for a script and its word times, best first: the one call both the check before the voice and the build after it use. */
+export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = []): BuildResult => buildShots(d, t, raw, L, { recent, most: PLANS_MOST });
+
+/** Which numbered line each shot shows, for messages to the writer: {a: 1, b: 2, ...}. */
+export function shotLines(d: Draft, s: Shots): Record<string, number> {
+  const spans = sentenceSpans(d), out: Record<string, number> = {};
+  for (const x of s.shots) { const i = spans.findLastIndex(l => l.scene === x.scene && l.at <= x.at); out[x.id] = d.lines?.[i]?.n ?? i + 1; }
+  return out;
+}
+
+/**
+ * The builder's check before the voice is paid for: the script's format, and a legal plan at each pace the voice may
+ * take (PACE_SCALES), with the word times estimated. The answer deadline is checked at the slow pace too, since the timing
+ * check after the voice can't be met by a script that already misses it here. Every problem names its rule and its scene.
+ */
+export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots[] = []): string[] {
+  const format = lineProblems(d, raw, recent);
+  if (format.length) return format;
+  const out = new Map<string, string>();
+  // The advice shot has two legal ways to end: at the next scene, or at the end of the video with the last line on it. One
+  // of them must hold at every pace. Each holding at a different pace isn't enough: between the two there can be a pace
+  // where neither does (a random script in the self-test built at 0.9, 1 and 1.1 of the pace and not at 1.016).
+  const a = d.scenes.findIndex(s => s.care === "advice"), partSecs = cat(raw).parts.advice?.shortSeconds ?? [4.1, 6.5], calmSecs = cat(raw).parts.open?.shortSeconds ?? [1.2, 5.5];
+  if (a >= 0 && a < d.scenes.length - 1) {
+    const at = PACE_SCALES.map(scale => { const t = estimateTiming(d.scenes, scale, L.fps); return { alone: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start, whole: t.duration - t.scenes[a].words[0].start, last: t.duration - t.scenes.at(-1)!.words[0].start }; });
+    const fits = (x: number) => x >= partSecs[0] + ADVICE_MARGIN - 1e-6 && x <= partSecs[1] + 1e-6, rest = d.scenes.slice(a + 1);
+    const alone = at.every(x => fits(x.alone)) && (a + 1 < d.scenes.length - 1 || at.every(x => x.last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && x.last <= calmSecs[1] + 1e-6));
+    const whole = rest.every(s => s.care === "none" && !s.limits.length) && !rest.some(s => s.id === d.rehook_scene) && at.every(x => fits(x.whole));
+    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. Give the advice scene the advice line plus one calm sentence of 10 to 12 words, so the scene itself lasts about 5.5 s, and keep the last line to 13 words or fewer`);
+  }
+  for (const [i, scale] of PACE_SCALES.entries()) {
+    const t = estimateTiming(d.scenes, scale, L.fps), built = buildShots(d, t, raw, L, { recent, most: 1, before: true });
+    for (const p of built.problems) { const k = p.split(":")[0]; if (!out.has(k)) out.set(k, `${p} (worked out at the voice's ${PACE_NAME[i]} pace)`); }
+    const answer = t.scenes.find(s => s.id === d.answer_scene);
+    if (scale === PACE_SCALES.at(-1) && answer && answer.end > L.short.answerBy + ANSWER_GRACE) out.set("answer-time", `answer-time ${d.answer_scene}: at the voice's slow pace the answer ends at about ${answer.end.toFixed(1)} s, and it must end by ${L.short.answerBy} s. Say the answer in fewer words, or earlier`);
+  }
+  return [...out.values()];
+}

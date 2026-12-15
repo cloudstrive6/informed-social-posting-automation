@@ -4,9 +4,11 @@
  * Claude Code login (the subscription), never an API key, and starts no paid voice: the voice's free word check runs as
  * in a real run. Nothing is saved to the private store, posted or published.
  *
- *   npx tsx scripts/flat-script-batch.ts --out <full path outside the repo> [--count 10] [--jobs 4] [--topics <topics.json>]
+ *   npx tsx scripts/flat-script-batch.ts --out <full path outside the repo> [--count 10] [--jobs 4] [--topics <topics.json>] [--writer-only]
  *
  * --topics reuses the topics of an earlier batch (its topics.json), so a fix can be measured on the same topics.
+ * --writer-only stops each piece once its first draft has passed every code check (the builder's and the kit's, with the
+ * voice's pace estimated, for a Short), before any fact check: it measures the writer's format alone, at 1 to 3 calls a piece.
  * Writes <out>/topics.json, <out>/results.json and <out>/summary.txt. The pieces stay in <out>/pieces for reading.
  * Needs PYTHON (or FLAT_VOICE_PYTHON) set to a Python with the voice's word list, as in the workflow.
  */
@@ -57,10 +59,12 @@ const oneAtATime = <T>(f: () => Promise<T>): Promise<T> => { const r = picking.t
 interface Result { dir: string; piece: string; title: string; passed: boolean; reason: string; calls: number; tokens: { in: number; out: number }; minutes: number; rounds: number; codeFindings: string[] }
 const results: Result[] = [];
 
+const writerOnly = process.argv.includes("--writer-only"), WRITER_ONLY = "writer-only: the draft passed every code check";
 function deps(p: Piece): Deps {
+  const counted = countedAgent(agent, p, LIMITS.calls.short);
   return {
     now: () => Date.now(), deadline: Date.now() + 6 * 3600_000, limits: LIMITS, exec, supported: () => kit,
-    agent: countedAgent(agent, p, LIMITS.calls.short),
+    agent: writerOnly ? (async (t: any) => { if (t.name === "flat-fact-check") throw new Skip(WRITER_ONLY); return counted(t); }) as any : counted,
   } as unknown as Deps; // the script step uses only these
 }
 
@@ -82,9 +86,12 @@ async function one(i: number) {
     writeFileSync(join(out, "topics.json"), JSON.stringify(topics, null, 1));
   }
   const p = Piece.create(join(out, "pieces"), { date, piece, kind: "short", mode: "test", topic });
+  // the kit's check before the voice compares with the recent videos: none here, as before a first video
+  if (!p.has("recent-in.json")) p.write("recent-in.json", []);
   let passed = false, reason = "";
   try { await makeSteps[0].run(p, deps(p)); passed = true; } catch (e) {
     reason = e instanceof Skip ? (e as Error).message : e instanceof Pause ? `paused: ${(e as Pause).why}` : `error: ${(e as Error).message}`;
+    if (reason === WRITER_ONLY) { passed = true; reason = ""; }
   }
   const dir = readdirSync(join(p.dir, "script"))[0] ?? "";
   const rounds = dir ? readdirSync(join(p.dir, "script", dir)).filter(f => /^fact-\d+\.json$/.test(f)).length : 0;
@@ -113,7 +120,8 @@ function riskyWords(dir: string): string[] {
   const before = s.scenes.flatMap(x => [...x.text.matchAll(/\b([A-Za-z]+(?:ed|en|ing|s))\s+([A-Z]{2,}[A-Za-z0-9-]*)/g)].map(m => `${x.id}: "${m[1]} ${m[2]}" (an ending before a letter name)`));
   return [...letterTermProblems(s), ...formProblems(s)].map(x => x.split(", ")[0].split(" which")[0]).concat(before);
 }
-const risky = results.filter(r => r.passed).flatMap(r => riskyWords(r.dir).map(x => `${r.piece} ${x}`));
+// a writer-only piece stops before script.json is written
+const risky = results.filter(r => r.passed && existsSync(join(r.dir, "script.json"))).flatMap(r => riskyWords(r.dir).map(x => `${r.piece} ${x}`));
 const lines = [
   `batch ${date}: ${passed} of ${results.length} scripts passed (${noTopic.length} without a topic)`,
   `rounds used: ${results.map(r => `${r.piece}=${r.rounds}`).join(" ")}`,

@@ -681,8 +681,8 @@ const editShort = (s: any) => cut(s).problems, editLong = (s: any) => cut(s, "lo
 const drop = (s: any, scene: string, at = 0) => { s.shots.splice(s.shots.indexOf(shotAt(s, scene, at)), 1); };
 const before = (s: any, scene: string) => s.shots[s.shots.indexOf(shotAt(s, scene)) - 1];
 await test("edit: a good plan passes at the real limits, with nothing skipped, and calm scenes keep one long shot", () => {
-  assert.deepEqual(cut(shots0()), { problems: [], skipped: [] });
-  assert.deepEqual(cut(longShots(), "long"), { problems: [], skipped: [] });
+  assert.deepEqual(cut(shots0()), { problems: [], skipped: [], pace: [] });
+  assert.deepEqual(cut(longShots(), "long"), { problems: [], skipped: [], pace: [] });
   const s = shots0(), t = make.shotTimes(s, timingFor(draft())), warning = t.find(x => x.scene === "s6")!;
   assert.ok(warning.end - warning.start > 3, "the warning's one shot is longer than any pace limit, and that's allowed");
   const l = longShots(); drop(l, "s1", 5);
@@ -817,7 +817,7 @@ const foreshadowAt = (s: any, at: number, part?: string) => {
 };
 const fore = (): any => { const s = shots0(); foreshadowAt(s, 5); return s; };
 await test("edit: a marked foreshadow shot passes, and an unmarked extra shot in scene 1 is a normal shot", () => {
-  assert.deepEqual(cut(fore()), { problems: [], skipped: [] });
+  assert.deepEqual(cut(fore()), { problems: [], skipped: [], pace: [] });
   const s = shots0(); shotAt(s, "s1", 5).part = "lungs";
   assert.deepEqual(cut(s).problems, [], "an unmarked lungs shot in scene 1 is a normal shot, though lungs can't foreshadow");
 });
@@ -1391,8 +1391,9 @@ await allows("a gap in the fact checker's own record goes back to the checker on
 });
 await blocks("a record gap the checker never fills stops the piece, and the writer is never asked to fill it", w => {
   w.answer["flat-fact-check"] = emptyLimits;
-}, /fact check didn't pass: .*its limits aren't recorded/, (w, p) => {
-  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"]], [3, 6], "each round's check gets one more try for its record");
+}, /fact check didn't pass, and the rewrite made no progress \(the same open findings twice\): .*its limits aren't recorded/, (w, p) => {
+  // since 2026-12-15 a round that leaves exactly the same open problems stops the piece, so the third round is never paid for
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"]], [2, 4], "each round's check gets one more try for its record, and the second round ends it");
   assert.ok(!make.findingsOf(p).some(f => /limits aren't recorded/.test(f.problem)));
   assert.ok(w.tasks.filter(x => x.name === "flat-writer").every(x => !JSON.stringify(x.input).includes("limits aren't recorded")));
 });
@@ -1471,7 +1472,8 @@ await blocks("a writer that doesn't answer a finding", w => {
 await allows("one fact check fix, and every finding stays on the record", w => {
   w.answer["flat-fact-check"] = (o, _t, n) => { if (n === 0) { o.verdict = "REVISE"; o.findings = [{ line: "The old line.", severity: "tiny", problem: "A small problem.", fix: "Fix it." }, { line: "Another.", severity: "must", problem: "It's wrong.", fix: "Fix it." }]; } };
 }, (w, p) => {
-  assert.deepEqual(make.findingsOf(p).map(f => [f.id, f.line]), [["F1", "The old line."], ["F2", "Another."]]);
+  // must-fixes go on the record first (FINDINGS_PER_ROUND, 2026-12-10)
+  assert.deepEqual(make.findingsOf(p).map(f => [f.id, f.line]), [["F1", "Another."], ["F2", "The old line."]]);
   for (const [name, n] of [["flat-writer", 1], ["flat-fact-check", 1]] as const) {
     const input = w.tasks.filter(t => t.name === name)[n].input as any;
     assert.deepEqual((input.findings ?? input.earlier_findings).map((f: any) => f.id), ["F1", "F2"], name);
@@ -2869,6 +2871,9 @@ if (!process.argv.includes("--fast")) {
     assert.ok(existsSync(pieces));
   });
 }
+
+// ---------- the builder: a Short's shots with no AI (2026-12-15) ----------
+await (await import("./flat-build-selftest.js")).builderTests(test, { world, newPiece, runJob, limits });
 
 await test("no test tried to use the network", () => assert.deepEqual(blocked, []));
 console.log(`TEST ${failed.length ? "FAILED" : "PASSED"}: ${passed} passed, ${failed.length} failed`);

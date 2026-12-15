@@ -48,6 +48,9 @@ export const CANARY = { script: "canaryscript", lesson: "canarylesson", kit: "ca
 /** Smaller limits, so the test videos can be short. Every other rule is the real one. */
 export const limits = structuredClone(LIMITS) as typeof LIMITS;
 Object.assign(limits.short, { words: [40, 160], seconds: [8, 88] });
+// these fixtures are in the scenes format, for the AI shot planner's path (long videos, and Shorts from before the builder
+// format). The builder has its own tests, with its own switch on.
+limits.builder = { short: false };
 Object.assign(limits.long, { words: [40, 2200], seconds: [8, 910], scenes: [5, 130] });
 
 // ---------- good data ----------

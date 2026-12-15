@@ -393,11 +393,17 @@ export const rewordingsOf = (before: Draft, after: Draft): Reworded[] => after.s
 
 const NOT = /\b(no|not|never|none|nothing|nobody|neither|nor|without|cannot)\b|n't\b/gi;
 
-/** A rewrite for the voice may only change the words of the listed scenes, and can't add or remove a "not". */
+/**
+ * A rewrite for the voice may only change the words of the listed scenes, and can't add or remove a "not". In the builder
+ * format a listed scene's lines and pictures change with its words, and the line numbers and the audit follow them, so
+ * those are left out of the whole-draft comparison and every line of an unlisted scene is compared on its own (2026-12-15
+ * review: with `lines` and `audit` compared whole, no builder rewording could pass, and a writer batch lost a script to it).
+ */
 export function rewriteProblems(before: Draft, after: Draft, listed: string[]): string[] {
-  const rest = ({ settled: _s, key_warning: _k, hook_text: _h, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
+  const rest = ({ settled: _s, key_warning: _k, hook_text: _h, lines: _l, audit: _a, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
+  const otherLines = (d: Draft) => JSON.stringify((d.lines ?? []).filter(l => !listed.includes(l.scene)).map(l => ({ scene: l.scene, text: l.text, pictures: l.pictures })));
   return [
-    ...(rest(before) === rest(after) ? [] : ["a rewrite for the voice may only change the words of the listed scenes"]),
+    ...(rest(before) === rest(after) && otherLines(before) === otherLines(after) ? [] : ["a rewrite for the voice may only change the words of the listed scenes"]),
     ...(before.hook_text === after.hook_text || listed.includes(before.scenes[0]?.id ?? "s1") ? [] : ["hook_text may only change when scene 1 is reworded for the voice"]),
     ...rewordingsOf(before, after).filter(r => (r.before.match(NOT) ?? []).length !== (r.after.match(NOT) ?? []).length).map(r => `${r.scene}: a rewrite for the voice can't add or remove a "not"`),
   ];

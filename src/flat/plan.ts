@@ -84,6 +84,9 @@ export function reusable(s: State | undefined): boolean {
 export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   if (!s || s.status !== "skipped" || s.reusedFrom) return undefined;
   if (/^voice: voice failed \(exit 6\)/.test(s.reason ?? "") && s.steps?.script) return "topic";
+  // the builder has no AI and no chance in it: the same script and voice would build the same refused plan again, so only
+  // the topic is kept and the script is written afresh (2026-12-15)
+  if (/^shots: builder:/.test(s.reason ?? "") && s.steps?.script) return "topic";
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)

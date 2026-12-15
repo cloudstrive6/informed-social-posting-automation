@@ -85,7 +85,15 @@ export interface Scene {
   cause: string;
   /** the scene this one corrects, or "" */
   corrects: string;
+  /** builder format only: what to do, word for word from an urgent scene's text (optional in a warning), or "" */
+  action?: string;
 }
+/** One place that shows a sentence: a world from the catalogue, and a subject in it ("" for none). */
+export interface Picture { world: string; subject: string }
+/** The builder format: one numbered spoken sentence, in its scene, with the pictures that show it (one for each shot it may need). */
+export interface Line { n: number; scene: string; text: string; pictures: Picture[] }
+/** The writer's own count of its script, printed with it. Code counts again. */
+export interface Audit { words: number; counted_words: number; sentences: number; scenes: number }
 export interface Draft {
   title: string; sentence: string; medicines: string[];
   /** the script framework (FRAMEWORKS in settings.ts), and each scene's beat in it, in scene order */
@@ -104,6 +112,9 @@ export interface Draft {
   scenes: Scene[];
   /** one answer for each earlier finding */
   settled: { finding: string; how: string }[];
+  /** a Short in the builder format (src/flat/build.ts): every spoken sentence, numbered, with its pictures */
+  lines?: Line[];
+  audit?: Audit;
 }
 export const draftSchema = obj({
   title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
@@ -113,6 +124,41 @@ export const draftSchema = obj({
   scenes: list(obj({ id: text(2, 5), text: text(2, 400), limits: list(text(3, 120), 0, 4), care: oneOf(...CARE), cause: str, corrects: str }), 1, 140),
   settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
 });
+
+/**
+ * What the writer returns for a Short: the builder format. The spoken words are written once, as numbered `lines`, one
+ * sentence each, and each scene's text is its lines joined (draftFromLines), so the two can never differ. Each scene names
+ * its framework beat, and each line the pictures that show it, from the catalogue's own names.
+ */
+export interface ShortDraft extends Omit<Draft, "scenes" | "beats" | "rehooks" | "lines" | "audit"> {
+  scenes: (Omit<Scene, "text"> & { beat: string; action: string })[]; lines: Line[]; audit: Audit;
+}
+export const shortDraftSchema = (worlds: string[], subjects: string[]) => obj({
+  title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
+  framework: oneOf(...FRAMEWORK_NAMES),
+  hook_text: { type: "string", maxLength: 80 }, rehook_scene: text(2, 5), answer_scene: text(2, 5), key_warning: str,
+  scenes: list(obj({ id: text(2, 5), beat: oneOf(...BEATS), care: oneOf(...CARE), limits: list(text(3, 120), 0, 4), cause: str, corrects: str, action: str }), 1, 20),
+  lines: list(obj({ n: num(1, 60), scene: text(2, 5), text: text(2, 400), pictures: list(obj({ world: oneOf(...worlds), subject: oneOf("", ...subjects) }), 1, 3) }), 1, 60),
+  audit: obj({ words: num(0, 400), counted_words: num(0, 400), sentences: num(0, 60), scenes: num(0, 20) }),
+  settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
+});
+/** The builder format as the draft every check reads. A scene's text is its lines, in order, joined by one space. */
+export function draftFromLines(r: ShortDraft): Draft {
+  const { scenes, lines, audit, ...rest } = r;
+  return {
+    ...rest, rehooks: [], beats: scenes.map(s => ({ scene: s.id, beat: s.beat })),
+    scenes: scenes.map(({ beat: _b, action, ...s }) => ({ ...s, text: lines.filter(l => l.scene === s.id).map(l => l.text.trim()).join(" "), ...(action ? { action } : {}) })),
+    lines: lines.map(l => ({ ...l, text: l.text.trim() })), audit,
+  };
+}
+/** A draft back in the writer's own format, to show it its last answer. */
+export function linesFromDraft(d: Draft): ShortDraft {
+  const { scenes, beats, rehooks: _r, lines, audit, ...rest } = d;
+  return {
+    ...rest, scenes: scenes.map(({ text: _t, action, ...s }) => ({ ...s, beat: beats.find(b => b.scene === s.id)?.beat ?? "", action: action ?? "" })),
+    lines: lines ?? [], audit: audit ?? { words: 0, counted_words: 0, sentences: 0, scenes: 0 },
+  };
+}
 
 export type Severity = "must" | "should" | "tiny";
 const severity = oneOf("must", "should", "tiny");

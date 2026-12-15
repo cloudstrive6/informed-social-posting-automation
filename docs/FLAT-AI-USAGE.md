@@ -87,3 +87,34 @@ script. A failed shot plan now costs at most 2 to 3 starts instead of 4 plus the
 After voice exit 6 (2 pieces, 8 starts) the next attempt still writes a new script, as the state keeps only the exit
 code, not whether the words were at fault, but it keeps the topic. A fact check that repeats the same findings now costs 2
 writer and 2 fact check starts instead of 5 and 5 (the S11 skip on 2026-12-15 used 11).
+
+## 2026-12-15, later: Shorts are planned by code
+
+The shot planner step was the largest single stop (38 starts, 36 of them in pieces skipped at it). A Short's shots are now
+built by code from the writer's builder format and the voice's word times (docs/FLAT-BUILDER.md), so that step uses no
+Claude start, and a script no legal plan can hold is refused inside the writer's own tries, before the voice is paid for.
+
+Expected starts per queued Short, counted as above (the final checks and the scoring are unchanged and aren't in this
+count): about 2 topic (0 when a topic is reused), 1 to 3 writer and 1 to 2 fact check starts for a script that passes its
+first round, 0 shot and 1 post start: 5 to 8, against 9 to 13 before. Each of the writer's fixes is its own start, as
+before: a refusal by the builder or the kit goes back to the writer within its 2 fixes, as its other code checks do, so
+the new format moves starts from the shot planner (1 to 4 a piece, after the paid voice) to the writer (0 to 2 more a
+piece, before it). In a local batch of 5 real topics on 2026-12-15 (16 writer starts, no fact check, nothing paid), 2
+first drafts passed every code check, after 1 and 3 starts, and 3 were refused after 3, 3 and 6: one by the kit's
+first-frame rule (a 6-word hook text beside an organ), one where a builder fault refused a good second draft (fixed, with
+a test), and one where a rewording for the voice was refused. That last one was not fixed by keeping the other scenes,
+as this page first said: the rewording check compared the lines and the audit whole, so no rewording in the builder
+format could pass. It is fixed now, with a test that runs the voice's rewording through the producer. The earlier replay
+of that piece left the rewording check out, so its "would pass" was wrong; the second piece's replay stands.
+
+A second batch that day, 12 saved topics, writer only: 11 accepted in 25 writer starts (1.7 for each accepted script, 4
+on the first start). Three topics lost a start to "insulin", which the voice refuses like any unapproved medicine name;
+the writer's prompt now says so. The kit's check before the voice then ran at the usual pace only, and 4 of the 11 had
+no legal plan at a fast read. It now runs at a fast and a slow read too. A third batch of 5 topics with that check: 3
+accepted in 12 starts (2.0 for each accepted script). So expect about 2 writer starts for a first script, not 1.
+
+When the builder still can't make a legal plan from the real word times, the piece stops at `shots: builder: ...` and the
+slot's next attempt keeps the topic and writes a fresh script (the same script and voice would build the same plan). When
+only the music refuses, the script and voice are kept. The AI planner stays for long videos and for a Short whose
+approved script was saved before the builder format. A builder Short never calls it: a fault the final checks find in
+its shots goes to the builder's next plan.
