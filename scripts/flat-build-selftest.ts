@@ -12,7 +12,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, keepOtherScenes, kitToWriter, makeSteps, shotProblems, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, builtPlanProblems, keepOtherScenes, kitToWriter, makeSteps, shotProblems, type Deps } from "../src/flat/make.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS } from "../src/flat/settings.js";
@@ -261,6 +261,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
         assert.ok(built.plans.length, `script ${tried} at pace ${scale.toFixed(3)}: ${built.problems.join("; ")}`);
         assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(built.plans[0].shots)).problems, [], `script ${tried} at pace ${scale.toFixed(3)}`);
         assert.deepEqual(shotProblems(built.plans[0].shots, d, t, catalogue, "9:16"), []);
+        assert.deepEqual(builtPlanProblems(built.plans[0].shots, d, t, catalogue, L).problems, [], `script ${tried} at pace ${scale.toFixed(3)}: the edit rules the producer refuses a built plan on`);
         steady++;
       }
       for (let k = 0; k < 3; k++) {
@@ -274,6 +275,31 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(inside >= 60, `only ${inside} of ${tried} random scripts were inside the bounds (refusals: ${[...refusals].map(([k, v]) => `${k} ${v}`).join(", ")})`);
     assert.ok(wobblyOk >= 0.95 * wobbly, `with an uneven pace ${wobblyOk} of ${wobbly} built`);
     console.log(`  builder property: ${inside} random scripts inside the bounds (of ${tried} drawn); ${steady} of ${steady} steady-pace builds legal; ${wobblyOk} of ${wobbly} uneven-pace builds legal`);
+  });
+
+  await test("builder: a built plan is refused on the edit rules (camera, pictures for a final check, foreshadow, worlds, re-hook), and only the pace stays a note", () => {
+    const d = good(), t = build.estimateTiming(d.scenes, 1, 60), plan = () => clone(build.buildShots(d, t, raw, L).plans[0].shots);
+    assert.deepEqual(builtPlanProblems(plan(), d, t, catalogue, L).problems, []);
+    const repeat = plan(); repeat.shots[3].props.camera = repeat.shots[2].props.camera;
+    assert.match(builtPlanProblems(repeat, d, t, catalogue, L).problems.join("\n"), /repeats the camera move of the shot before/);
+    const slowMove = plan(); slowMove.shots[2].props.camera = "slow-push-in";
+    assert.match(builtPlanProblems(slowMove, d, t, catalogue, L).problems.join("\n"), /"camera" must be one of the catalogue's camera moves|slow push-ins and slow zooms aren't allowed/);
+    const none = plan(); delete none.shots[4].props.camera;
+    assert.match(builtPlanProblems(none, d, t, catalogue, L).problems.join("\n"), /"camera" must be one of the catalogue's camera moves/);
+    // a plan that changes shot too often for one final check to look at every change
+    const many = plan(), words = t.scenes.flatMap(c => c.words.map((_w: unknown, at: number) => ({ scene: c.id, at })));
+    many.shots = words.map((w: { scene: string; at: number }, i: number) => ({ ...clone(many.shots[0]), id: `x${i}`, scene: w.scene, at: w.at, props: { world: "lab", camera: i % 2 ? "truck" : "crane" } }));
+    assert.match(builtPlanProblems(many, d, t, catalogue, L).problems.join("\n"), /a final check would need \d+ pictures in one call/);
+    // the pace alone never refuses a built plan: it is written down
+    let paced = 0;
+    for (let i = 1; i < plan().shots.length; i++) {
+      const fewer = plan(); fewer.shots.splice(i, 1);
+      const r = builtPlanProblems(fewer, d, t, catalogue, L);
+      if (r.edit.pace.length) paced++;
+      assert.ok(r.edit.pace.every(x => !r.problems.includes(x)), "a pace problem is a note, never a refusal");
+    }
+    assert.ok(paced > 0, "taking a shot away breaks the pace somewhere");
+    for (const move of raw.cameras as string[]) assert.ok(!/slow|ken[-_ ]?burns|creep/i.test(move) || !build.buildShots(d, t, raw, L).plans.some(x => x.shots.shots.some(y => y.props.camera === move)), `${move} is never chosen`);
   });
 
   // ---- what the builder copies from the kit stays equal to the kit ----

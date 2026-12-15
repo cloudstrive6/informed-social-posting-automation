@@ -11,7 +11,7 @@
  *
  * From 2026-12-12 to 2026-12-14 the AI shot planner used 38 Claude starts and 9 of 13 pieces stopped at it.
  */
-import { FORESHADOW_SECONDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK } from "./make.js";
+import { FORESHADOW_SECONDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
 import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
 import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
 import { sentences, words as split, type Timing } from "./words.js";
@@ -459,7 +459,8 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
     // never 4 close or 4 wide in a row, and the re-hook changes the framing
     const quota = Math.max(2, Math.ceil(0.3 * m)), framing = (x: string) => c.cameraGuide[x]?.framing ?? "close";
     const allowed = shots.map((s, i) => {
-      let v = (c.parts[s.part]?.props?.camera?.values ?? []).filter(x => x !== "static-locked");
+      // never a move the edit rules refuse: the list falls back to every move of the part, so a slow one is taken out here
+      let v = (c.parts[s.part]?.props?.camera?.values ?? []).filter(x => x !== "static-locked" && !SLOW_MOVE.test(x));
       if (meta[i].care === "breathing" || meta[i].subject === "lungs") v = v.filter(x => STEADY_MOVES.includes(x));
       if (i === 0) v = v.filter(x => FIRST_MOVES.includes(x));
       const kind = i === 0 ? "hook" : meta[i].fore ? "fore" : meta[i].care !== "none" ? "calm" : BEAT_KIND[beatOf(meta[i].si)] ?? "setup";

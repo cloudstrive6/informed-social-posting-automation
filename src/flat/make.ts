@@ -504,7 +504,8 @@ export function repairPace(s: Shots, t: Timing, problems: (x: Shots) => string[]
 /** Slow push-ins and slow zooms are banned, whatever the catalogue calls them. */
 export const SLOW_MOVE = /slow[-_ ]?(push|zoom|dolly|creep)|(push|zoom|dolly)[-_ ]?(in|out)?[-_ ]?slow|ken[-_ ]?burns|creep[-_ ]?in/i;
 
-export interface EditCheck { problems: string[]; skipped: string[] }
+/** `pace` holds the problems (also in `problems`) that are about the pace alone: a sentence without its own shot, and a shot that stays too long. */
+export interface EditCheck { problems: string[]; skipped: string[]; pace: string[] }
 
 /**
  * What can be measured from shots.json and the draft: each sentence starts a shot, the pace, the pictures the checkers
@@ -513,7 +514,8 @@ export interface EditCheck { problems: string[]; skipped: string[] }
  * catalogue declares those features (catalogueFeatures in tools.ts). Until then they're skipped, with a note.
  */
 export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: VideoKind, L: Limits): EditCheck {
-  const out: string[] = [], skipped: string[] = [], has = catalogueFeatures(raw);
+  const out: string[] = [], skipped: string[] = [], pace: string[] = [], has = catalogueFeatures(raw);
+  const slow = (x: string) => { out.push(x); pace.push(x); };
   out.push(...has.problems.map(x => `the catalogue: ${x}`));
   const times = shotTimes(s, t), care = (id: string) => d.scenes.find(c => c.id === id)?.care ?? "none";
   const lastWord = t.scenes.at(-1)?.words.at(-1)?.end ?? t.duration;
@@ -531,7 +533,7 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
       const word = t.scenes.find(c => c.id === scene.id)?.words[at], i = word ? times.findLastIndex(x => x.start <= word.start + 1e-6) : -1;
       const next = times[i + 1], need = next && limitsOf(next.scene) !== "[]" && limitsOf(next.scene) !== limitsOf(times[i]?.scene ?? "") ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone;
       const yields = i >= 0 && word!.start - times[i].start < Math.max(brings(i) ? need : 0, partLeast(raw, s.shots[i].part, kind)) - 1e-6;
-      if (!yields && !s.shots.some(x => x.scene === scene.id && x.at === at)) out.push(`${scene.id}: the sentence starting at word ${at} needs its own new shot`);
+      if (!yields && !s.shots.some(x => x.scene === scene.id && x.at === at)) slow(`${scene.id}: the sentence starting at word ${at} needs its own new shot`);
       at += line.split(/\s+/).filter(Boolean).length;
     }
   }
@@ -571,7 +573,7 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
       // be planned any other way: its shot stands (2026-12-11, a 2.18 s sentence against 2.10 s, with parts of at least 1.2 s)
       const whole = own && starts.has(`${own.scene}:${own.at}`) && (!next || starts.has(`${next.scene}:${next.at}`));
       if (!hint && whole) continue;
-      out.push(`shot ${x.id} stays ${(end - x.start).toFixed(2)} s, more than ${(most + PACE_SLACK).toFixed(2)} s: something must change at least every ${L[kind].change} s. ${hint || `Its time runs from ${x.start.toFixed(2)} s to ${end.toFixed(2)} s, pauses included. No word starts where a cut would leave both parts long enough, so move where this shot starts or ends`}`);
+      slow(`shot ${x.id} stays ${(end - x.start).toFixed(2)} s, more than ${(most + PACE_SLACK).toFixed(2)} s: something must change at least every ${L[kind].change} s. ${hint || `Its time runs from ${x.start.toFixed(2)} s to ${end.toFixed(2)} s, pauses included. No word starts where a cut would leave both parts long enough, so move where this shot starts or ends`}`);
     }
   }
 
@@ -627,7 +629,18 @@ export function editProblems(s: Shots, d: Draft, t: Timing, raw: unknown, kind: 
       if (typeof a !== "string" || !(has.worlds[x.part] ?? []).includes(a) || a === b) out.push(`shot ${x.id}: the re-hook must move to a different world from the shot before`);
     }
   }
-  return { problems: [...new Set(out)], skipped: [...new Set(skipped)] };
+  return { problems: [...new Set(out)], skipped: [...new Set(skipped)], pace: [...new Set(pace)] };
+}
+
+/**
+ * What code refuses in a plan the builder made, before the kit sees it: the shot rules, and every edit rule but the pace.
+ * The builder treats the pace as a preference (a kit rule on a shot's shortest length wins over it), so those two stay
+ * notes. The pictures one final check can take, the medical spans, the camera moves, the foreshadow shots, the worlds and
+ * the re-hook's change are refused here, as they are for the AI planner (2026-12-15 review: they were only written down).
+ */
+export function builtPlanProblems(plan: Shots, d: Draft, t: Timing, catalogue: Catalogue, L: Limits): { problems: string[]; edit: EditCheck } {
+  const edit = editProblems(plan, d, t, catalogue.raw, "short", L);
+  return { problems: [...shotProblems(plan, d, t, catalogue, L.short.format), ...edit.problems.filter(x => !edit.pace.includes(x))], edit };
 }
 
 // ---------- the music's peak ----------
@@ -717,15 +730,16 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
   const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
   let levels = "";
   const save = (plan: Shots, notes: string[], record: PeakRecord) => {
-    p.write("shots-skipped.json", []);
-    p.write("shots-pace.json", { repaired: [], built: notes, refused, pace_notes: editProblems(plan, draft, timing, catalogue.raw, "short", L).problems.slice(0, 20) });
+    const edit = editProblems(plan, draft, timing, catalogue.raw, "short", L);
+    p.write("shots-skipped.json", edit.skipped);
+    p.write("shots-pace.json", { repaired: [], built: notes, refused, pace_notes: edit.pace.slice(0, 20) });
     p.write("peak-check.json", record);
     p.write("shots.json", plan);
   };
   for (const { shots: plan, notes } of built.plans) {
     const key = `${plan.peak.scene}:${plan.peak.at}`;
     if (peaks.get(key) === "move") continue;
-    const local = shotProblems(plan, draft, timing, catalogue, L.short.format);
+    const local = builtPlanProblems(plan, draft, timing, catalogue, L).problems;
     p.write("shots-try.json", plan);
     const said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json");
     if (said) { refused.push(said.split("\n").filter(Boolean).slice(0, 3).join(" | ").slice(0, 600)); tried.push({ ...plan.peak, result: "kit refused" }); continue; }
