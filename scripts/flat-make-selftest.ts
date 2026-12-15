@@ -681,8 +681,8 @@ const editShort = (s: any) => cut(s).problems, editLong = (s: any) => cut(s, "lo
 const drop = (s: any, scene: string, at = 0) => { s.shots.splice(s.shots.indexOf(shotAt(s, scene, at)), 1); };
 const before = (s: any, scene: string) => s.shots[s.shots.indexOf(shotAt(s, scene)) - 1];
 await test("edit: a good plan passes at the real limits, with nothing skipped, and calm scenes keep one long shot", () => {
-  assert.deepEqual(cut(shots0()), { problems: [], skipped: [] });
-  assert.deepEqual(cut(longShots(), "long"), { problems: [], skipped: [] });
+  assert.deepEqual(cut(shots0()), { problems: [], skipped: [], pace: [] });
+  assert.deepEqual(cut(longShots(), "long"), { problems: [], skipped: [], pace: [] });
   const s = shots0(), t = make.shotTimes(s, timingFor(draft())), warning = t.find(x => x.scene === "s6")!;
   assert.ok(warning.end - warning.start > 3, "the warning's one shot is longer than any pace limit, and that's allowed");
   const l = longShots(); drop(l, "s1", 5);
@@ -817,7 +817,7 @@ const foreshadowAt = (s: any, at: number, part?: string) => {
 };
 const fore = (): any => { const s = shots0(); foreshadowAt(s, 5); return s; };
 await test("edit: a marked foreshadow shot passes, and an unmarked extra shot in scene 1 is a normal shot", () => {
-  assert.deepEqual(cut(fore()), { problems: [], skipped: [] });
+  assert.deepEqual(cut(fore()), { problems: [], skipped: [], pace: [] });
   const s = shots0(); shotAt(s, "s1", 5).part = "lungs";
   assert.deepEqual(cut(s).problems, [], "an unmarked lungs shot in scene 1 is a normal shot, though lungs can't foreshadow");
 });
