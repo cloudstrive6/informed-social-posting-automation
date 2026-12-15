@@ -455,6 +455,11 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       const stands = await beforeVoiceProblems(d, 60, plansOf, async (_p, _t, scale) => ((edge < 1 ? scale < 1 : scale > 1) ? no : ""));
       assert.match(stands.join("\n"), edge < 1 ? /a fast read \(10% faster/ : /a slow read \(10% slower/);
     }
+    // the grace eases only the kit's answer: with no plan at the fast read the builder's reason stands, though half way back a plan builds
+    const paces: number[] = [];
+    const unbuilt = await beforeVoiceProblems(d, 60, t => { const scale = Math.round(100 * t.duration / build.estimateTiming(d.scenes, 1, 60).duration) / 100; paces.push(scale); return scale === 0.9 ? { plans: [], problems: ["advice-time s8: no plan"] } : plansOf(t); }, async () => "");
+    assert.deepEqual(unbuilt, ["the visuals kit, with the voice's pace estimated and a fast read (10% faster, which the voice often is): the builder: advice-time s8: no plan"]);
+    assert.deepEqual(paces, [1, 0.9], "half way back was never asked");
     // the usual pace is never eased: no second question, and the refusal stands
     const usual: number[] = [];
     assert.ok((await beforeVoiceProblems(d, 60, plansOf, async (_p, _t, scale) => { usual.push(scale); return scale === 1 ? no : ""; })).length > 0);

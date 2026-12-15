@@ -283,9 +283,11 @@ export const builderRules = (L: Limits) => ({
  * sends its reason to the writer, in the writer's terms.
  */
 export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, scale: number) => Promise<string>, others: (plan: Shots) => Shots[] = () => []): Promise<string[]> {
+  let unbuilt = false;
   const at = async (scale: number): Promise<string[]> => {
     const start = KIT_BEFORE[String(scale)] ?? KIT_BEFORE["1"], timing = estimateTiming(x.scenes, scale, fps), built = plansOf(timing);
-    if (!built.plans.length) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
+    unbuilt = !built.plans.length;
+    if (unbuilt) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
     let first: string[] = [], ends = 0;
     for (const plan of built.plans.slice(0, BEFORE_PLANS)) {
       const said = await validate(plan.shots, timing, scale);
@@ -298,8 +300,9 @@ export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Ti
   };
   for (const scale of BEFORE_PACES) {
     const why = await at(scale);
-    // a fast or a slow read: the refusal stands only when the kit refuses half way back to the usual pace too (EDGE_GRACE)
-    if (why.length && (scale === 1 || (await at(insidePace(scale))).length)) return why;
+    // a fast or a slow read: the kit's refusal stands only when the kit refuses half way back to the usual pace too
+    // (EDGE_GRACE). The grace eases the kit's frame-exact answer alone: a pace the builder has no plan for always stands
+    if (why.length && (scale === 1 || unbuilt || (await at(insidePace(scale))).length)) return why;
   }
   return [];
 }
