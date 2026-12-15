@@ -352,6 +352,16 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(out[0], /advice s8: at a fast read the advice line is fully bright on screen for 3\.08 s, and it needs 3\.5 s before the next shot\. The advice scene needs about 2 more words to stay on screen long enough: make its calm sentence longer \(12 words at most\)/);
     assert.match(out[1], /limits s4: at a fast read the on-screen limit text that comes in at [\d.]+ s is fully bright for 3\.03 s, and reading it needs 3\.12 s\. Make that limit text about 1 word shorter, or give the scenes that carry it about 1 more spoken word$/);
     assert.ok(!out.join(" ").includes("limit" + at), "the kit's own name for the limit text never reaches the writer");
+    // a warning that brings new limits after a scene with other limits: the kit's "cause-first" and its "pop" lines become one line about the limits
+    const w = changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Protein and fibre at a meal", limits: ["Mostly mild in the trials"] }); r.scenes[5].limits = ["Simplified illustration, not to scale"]; });
+    const ws = clone(s); ws.shots = ws.shots.map(x => (x.scene === "s7" ? { ...x, id: "k" } : x));
+    const cause = kitToWriter(["PROBLEM cause-first: shot k: a caption shows without its whole cause (3 frames, from 18.32 s)", "PROBLEM pop: shot k props.cause: opacity changes by 49% in one frame (5 frames, from 18.35 s)", "PROBLEM pop: shot b props.world: opacity changes by 30% in one frame"].join("\n"), w, ws, t.duration, { scale: 0.9, timing: t });
+    assert.equal(cause.length, 2, cause.join(" | "));
+    assert.match(cause[0], /limits s7: at a fast read this warning scene brings new on-screen limits while the scene before it has other limits, so its cause can't be whole on screen before its first words \(shot k shows line 7\)\. Give s7 exactly the same limits as the scene before it \(one list that fits both\), or give s7 no limits and say what its limit says in the spoken line$/);
+    assert.match(cause[1], /pop: shot b props\.world/, "another shot's problem stays");
+    // with the same limits as the scene before, the kit's own words stay: that case has another cause
+    const same = changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Protein and fibre at a meal", limits: ["Simplified illustration, not to scale"] }); r.scenes[5].limits = ["Simplified illustration, not to scale"]; });
+    assert.match(kitToWriter("PROBLEM cause-first: shot k: a caption shows without its whole cause (3 frames, from 18.32 s)", same, ws, t.duration, { scale: 0.9, timing: t })[0], /cause-first: shot k: a caption shows without its whole cause/);
     // the usual pace keeps its own start, and says nothing of a fast read
     assert.match(kitToWriter(said, d, s, t.duration)[0], /^the visuals kit, with the voice's pace estimated: advice s8: the advice line is fully bright/);
   });

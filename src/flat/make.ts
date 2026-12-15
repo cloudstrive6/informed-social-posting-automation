@@ -303,7 +303,19 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
   const advice = d.scenes.find(c => c.care === "advice")?.id ?? "the advice scene";
   // a limit text is named by the second it comes in ("limit2.566"): the scene that starts then, or the last one before it
   const limitScene = (at: number) => o.timing?.scenes.filter(c => (d.scenes.find(x => x.id === c.id)?.limits ?? []).length && c.words[0]?.start <= at + 0.75).at(-1)?.id;
-  const out = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x)).map(x => {
+  // A warning or urgent scene that brings new limits while the scene before has others: the kit changes the limits between
+  // the two scenes' captions, and at a fast read the cause isn't whole and bright before its first caption (2026-12-15: the
+  // confirming writer batch lost 3 tries to "cause-first" as the kit words it; with the limits of the scene before, or
+  // none, the same two scripts passed)
+  const newLimits = (shot: string) => {
+    const i = d.scenes.findIndex(c => c.id === s.shots.find(y => y.id === shot)?.scene), now = d.scenes[i]?.limits ?? [], was = d.scenes[i - 1]?.limits ?? [];
+    return i > 0 && now.length && was.length && JSON.stringify(now) !== JSON.stringify(was) ? d.scenes[i] : undefined;
+  };
+  const causeShots = new Set([...said.matchAll(/cause-first: shot ([a-z][a-z0-9]{0,11}): a caption shows without its whole/g)].map(m => m[1]).filter(newLimits));
+  const out = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x))
+    .filter(x => { const m = /^pop: shot ([a-z][a-z0-9]{0,11}) props\.(cause|sign):/.exec(x); return !(m && causeShots.has(m[1])); }).map(x => {
+    const cause = /^cause-first: shot ([a-z][a-z0-9]{0,11}): a caption shows without its whole (cause|sign)/.exec(x), scene = cause && newLimits(cause[1]);
+    if (cause && scene) return `limits ${scene.id}: ${read}this ${scene.care === "urgent" ? "urgent" : "warning"} scene brings new on-screen limits while the scene before it has other limits, so its ${cause[2]} can't be whole on screen before its first words${where(x)}. Give ${scene.id} exactly the same limits as the scene before it (one list that fits both), or give ${scene.id} no limits and say what its limit says in the spoken line`;
     if (/^shot a (title|text): leaves out/.test(x)) return `hook_text: ${x.replace(/^shot a (title|text): /, "")}. hook_text shows alone on screen, so it must hold its sentence's condition (start it at the sentence's first word) and any "not" beside it`;
     if (/^loop: something extra is on the last frame/.test(x)) return `limits ${last}: the last scene's limits would still be on the last frame, and the last frame must match the first so the video loops. Leave the last scene without limits: say what matters out loud, or in an earlier scene`;
     if (/^frame0: no large subject/.test(x)) return `line 1: the first frame needs one large subject, and here it is too small beside the hook text. Use a hook_text of 4 words or fewer, or give line 1 a first picture that fills the frame: a body world its scene names with no subject, or one organ or object in space`;
