@@ -825,13 +825,20 @@ export const RENDER_FAULTS = "render-faults.json", RENDER_OF = "render-of.json",
 /** A change between two shots shows both, so the shots within this many seconds of the refused frame count as on screen. */
 export const RENDER_FAULT_NEAR = 0.5;
 export interface RenderFault { /** the script and voice the plan was built from */ basis: string; at: number; why: string; /** ids of the shots on screen then */ shots: string[]; plan: Shots }
-/** The first frame the render's pixel check refused, from what render.mjs printed: its second and the kit's own line. */
-export function renderRefusal(printed: string): { at: number; why: string } | undefined {
-  for (const line of printed.split("\n")) {
-    const m = /^PROBLEM (pixel-[a-z-]+: .*\(\d+ frames?, from (\d+(?:\.\d+)?) s\))\s*$/.exec(line.trim());
-    if (m) return { at: Number(m[2]), why: m[1] };
+/**
+ * Every second the render's pixel check refused, from what render.mjs printed: each one's second and the kit's own line,
+ * in the order printed, one entry a second. Only a refusal made of pixel lines alone is one: when any PROBLEM line is
+ * another check (or a pixel line with no time), another plan answers only part of it, so the piece stops as before
+ * (2026-12-16 review). A render that printed no PROBLEM line at all (a crash, a timeout) is not one either.
+ */
+export function renderRefusal(printed: string): { at: number; why: string }[] | undefined {
+  const lines = printed.split("\n").map(x => x.trim()).filter(x => /^PROBLEM /.test(x)), out: { at: number; why: string }[] = [];
+  for (const line of lines) {
+    const m = /^PROBLEM (pixel-[a-z-]+: .*\(\d+ frames?, from (\d+(?:\.\d+)?) s\))$/.exec(line);
+    if (!m) return undefined;
+    if (!out.some(x => x.at === Number(m[2]))) out.push({ at: Number(m[2]), why: m[1] });
   }
-  return undefined;
+  return out.length ? out : undefined;
 }
 /** The shots on screen at a second of the video, as the plan has them, with no ids: two plans show the same there when these match. */
 export function onScreen(s: Shots, t: Timing, at: number): Shots["shots"] {
@@ -860,10 +867,13 @@ async function render(p: Piece, d: Deps) {
     try { await commands.render(d.exec, p); if (n) p.write(RENDER_OF, { of: of() }); return; } catch (e) {
       const log = p.path("logs/render.txt"), refused = draft?.lines?.length && e instanceof Skip && existsSync(log) ? renderRefusal(readFileSync(log, "utf8")) : undefined;
       if (!refused || n >= PLANS_MOST) throw e;
-      const plan = p.json<Shots>("shots.json"), timing = p.json<Timing>("timing.json"), on = onScreen(plan, timing, refused.at).map(x => x.id);
-      // kept before anything else, so a run that is lost here still leaves the refused plan out
-      p.write(RENDER_FAULTS, [...renderFaults(p), { basis: faultBasis(p), ...refused, shots: on, plan } satisfies RenderFault]);
-      notePiece(p, `${RENDER_FAULTED} the plan at ${refused.at.toFixed(2)} s, with ${on.length === 1 ? "shot" : "shots"} ${on.join(" and ")} on screen (${refused.why.slice(0, 160)}). The builder's next plan that differs there is taken`);
+      const plan = p.json<Shots>("shots.json"), timing = p.json<Timing>("timing.json"), basis = faultBasis(p);
+      // every refused second of this render, each with the shots on screen then: a plan that shows the same at any of them
+      // is left out. Kept before anything else, so a run that is lost here still leaves the refused plan out
+      const found = refused.map(r => ({ basis, ...r, shots: onScreen(plan, timing, r.at).map(x => x.id), plan } satisfies RenderFault));
+      p.write(RENDER_FAULTS, [...renderFaults(p), ...found]);
+      const on = [...new Set(found.flatMap(f => f.shots))];
+      notePiece(p, `${RENDER_FAULTED} the plan at ${found.map(f => `${f.at.toFixed(2)}`).join(", ")} s, with ${on.length === 1 ? "shot" : "shots"} ${on.join(" and ")} on screen (${found[0].why.slice(0, 160)}). The builder's next plan that differs there is taken`);
       // another render of a Short needs the render step's own 30 minutes
       if (!(d.now() + 30 * 60_000 <= d.deadline)) throw new Pause("time");
       const fix = p.state.fix.shots && p.has("shots-faulted.json") ? p.json<Shots>("shots-faulted.json") : undefined;
@@ -871,7 +881,7 @@ async function render(p: Piece, d: Deps) {
       // would only meet it again: the slot keeps the topic (reuseOf reads RENDER_FAULTED and SAME_PLANS)
       try { await builtShots(p, d, draft!, timing, fix); } catch (stop) {
         if (!(stop instanceof Skip)) throw stop;
-        throw new Skip(stop.message.includes(RENDER_FAULTED) ? stop.message : `builder: ${RENDER_FAULTED} the plan at ${refused.at.toFixed(2)} s, and no other plan could be built: ${stop.message.replace(/^builder: /, "").slice(0, 600)}. ${SAME_PLANS}`);
+        throw new Skip(stop.message.includes(RENDER_FAULTED) ? stop.message : `builder: ${RENDER_FAULTED} the plan at ${found.map(f => f.at.toFixed(2)).join(", ")} s, and no other plan could be built: ${stop.message.replace(/^builder: /, "").slice(0, 600)}. ${SAME_PLANS}`);
       }
     }
   }
@@ -894,7 +904,10 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   const faults = renderFaults(p), again = (x: Shots) => faults.some(f => sameOnScreen(x, f.plan, timing, f.at));
   const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x);
   const built = { ...all, plans: all.plans.filter(x => !same(x.shots)) };
-  if (!built.plans.length && faults.length && all.plans.some(x => again(x.shots))) { const f = faults.at(-1)!; throw new Skip(`builder: ${RENDER_FAULTED} ${f.shots.length === 1 ? "shot" : "shots"} ${f.shots.join(" and ")} at ${f.at.toFixed(2)} s (${f.why.slice(0, 200)}), and none of the ${all.plans.length} plans this script and voice build shows anything else there. ${SAME_PLANS}`); }
+  if (!built.plans.length && faults.length && all.plans.some(x => again(x.shots))) {
+    // the last render's refusal: every second it refused, with the shots on screen at any of them
+    const last = JSON.stringify(faults.at(-1)!.plan.shots), mine = faults.filter(f => JSON.stringify(f.plan.shots) === last), on = [...new Set(mine.flatMap(f => f.shots))];
+    throw new Skip(`builder: ${RENDER_FAULTED} ${on.length === 1 ? "shot" : "shots"} ${on.join(" and ")} at ${mine.map(f => f.at.toFixed(2)).join(", ")} s (${mine[0].why.slice(0, 200)}), and none of the ${all.plans.length} plans this script and voice build shows anything else there. ${SAME_PLANS}`); }
   if (!built.plans.length) throw new Skip("builder: the final checks found a fault in its shots, and this script and voice build no other plan");
   const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
   let levels = "";

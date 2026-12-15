@@ -240,9 +240,11 @@ Shorts were refused there by `pixel-pop`, each at one second of the video, and t
 plan from the same script and voice, met the same refusal and gave the slot up.
 
 The render step (`render` in `src/flat/make.ts`) now reads the refusal from what the render printed (`renderRefusal`:
-the first `PROBLEM pixel-...` line with a time), maps its second to the shots on screen then (`onScreen`: every shot
-within 0.5 s of it, so both sides of a change), and saves the refused plan with them in `render-faults.json`, before
-anything else. It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
+every `PROBLEM pixel-...` line with a time, once a second), maps each second to the shots on screen then (`onScreen`:
+every shot within 0.5 s of it, so both sides of a change), and saves the refused plan with them in `render-faults.json`,
+one entry a second, before anything else. Only a refusal made of pixel lines alone takes this path: when any `PROBLEM`
+line is another check, or a pixel line has no time, another plan would answer only part of it, so the piece stops as
+for any other render failure (2026-12-16 review, which also found that only the first pixel second was kept). It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
 a refused second, so the builder's next plan with another camera move or another picture there is taken, checked by
 the kit and the music as always, and rendered. How plans are chosen and ordered is unchanged (`builderPlans`).
 
