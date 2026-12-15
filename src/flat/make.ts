@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ADVICE_MARGIN, adviceWindow, BEFORE_PACES, BEFORE_PLANS, builderPlans, builderProblems, estimateTiming, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ADVICE_MARGIN, adviceWindow, BEFORE_PACES, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, insidePace, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -138,7 +138,7 @@ async function script(p: Piece, d: Deps) {
       if (local.length) return local.join("\n");
       p.write("timing-est.json", t); p.write("shots-est.json", plan);
       return commands.validateFiles(d.exec, p, "script-try.json", "timing-est.json", "shots-est.json");
-    });
+    }, plan => endMoves(plan, catalogue.raw));
   };
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
   // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
@@ -266,9 +266,9 @@ export const ADVICE_SECONDS = [4.1, 6.5] as const;
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
 export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
-  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words, so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s`,
+  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words (12 when a warning or urgent scene comes straight before the advice scene: the change from it takes longer), so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s`,
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
-  last_scene: "one line of 5 to 13 words, with no limits, whose first picture has a subject", pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
+  last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
 });
 
 /**
@@ -281,21 +281,40 @@ export const builderRules = (L: Limits) => ({
  * first BEFORE_PLANS plans of the same list the build after the voice uses. A pace with no plan, or none the kit accepts,
  * sends its reason to the writer, in the writer's terms.
  */
-export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, scale: number) => Promise<string>): Promise<string[]> {
-  for (const scale of BEFORE_PACES) {
+export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, scale: number) => Promise<string>, others: (plan: Shots) => Shots[] = () => []): Promise<string[]> {
+  const at = async (scale: number): Promise<string[]> => {
     const start = KIT_BEFORE[String(scale)] ?? KIT_BEFORE["1"], timing = estimateTiming(x.scenes, scale, fps), built = plansOf(timing);
     if (!built.plans.length) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
-    let first: string[] = [], ok = false;
+    let first: string[] = [], ends = 0;
     for (const plan of built.plans.slice(0, BEFORE_PLANS)) {
       const said = await validate(plan.shots, timing, scale);
-      if (!said) { ok = true; break; }
+      if (!said) return [];
+      // only the end of the video stands still: the last shot's other camera moves, as the build after the voice tries them
+      if (endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of others(plan.shots)) if (!(await validate(other, timing, scale))) return [];
       if (!first.length) first = kitToWriter(said, x, plan.shots, timing.duration, { scale, timing });
     }
-    if (!ok) return first.length ? first : [`${start}no shot plan passed`];
+    return first.length ? first : [`${start}no shot plan passed`];
+  };
+  for (const scale of BEFORE_PACES) {
+    const why = await at(scale);
+    // a fast or a slow read: the refusal stands only when the kit refuses half way back to the usual pace too (EDGE_GRACE)
+    if (why.length && (scale === 1 || (await at(insidePace(scale))).length)) return why;
   }
   return [];
 }
+/** The kit refused a plan only because nothing changes in the last seconds of the video: the one refusal another camera move for the last shot can answer. */
+export function endOnly(said: string, duration: number): boolean {
+  const lines = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x));
+  return lines.length > 0 && lines.every(x => { const m = /^change: nothing useful changes from [\d.]+ to ([\d.]+) s/.exec(x); return !!m && Number(m[1]) > duration - 0.5; });
+}
 
+/**
+ * How long a Short's last line may last, from its first word to the end of the video, and the words that always fit.
+ * The kit wants a change at least every 2 s. During the last line the only one is the last shot's camera move, which
+ * counts about 0.6 s after the line starts, and the video's end counts 0.13 s before its last frame: 2.73 s was refused
+ * by one frame and 2.54 s passed. Longer lines pass only when a second move happens to count.
+ */
+export const END_LINE_SECONDS = 2.6, LAST_LINE_WORDS = 8;
 /** How a refusal before the voice starts, by the pace of the estimated word times. */
 export const KIT_BEFORE: Record<string, string> = {
   "1": "the visuals kit, with the voice's pace estimated: ",
@@ -327,7 +346,13 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     if (/^frame0: no large subject/.test(x)) return `line 1: the first frame needs one large subject, and here it is too small beside the hook text. Use a hook_text of 4 words or fewer, or give line 1 a first picture that fills the frame: a body world its scene names with no subject, or one organ or object in space`;
     if (/^reward: /.test(x)) return `${x}${where(x)}. Give the last line's first picture one subject that can fill the frame (an organ in organ-space, or one object in space), and leave the subject out of the other shot it names`;
     const end = /^change: nothing useful changes from [\d.]+ to ([\d.]+) s/.exec(x);
-    if (end && Number(end[1]) > duration - 0.5) return `last line: its last caption would stay up for more than 2 s at the end of the video. End the last line with a short final phrase, 2 to 4 words after a comma`;
+    if (end && Number(end[1]) > duration - 0.5) {
+      // The last line is one shot, and captions don't count as a change: the only change in it is the camera's one move as
+      // it starts, so the line, with the pause after it, must be over within about END_LINE_SECONDS (2026-12-16: the kit's
+      // own list of changes, read on 4 refused scripts. "End with a short phrase after a comma" changed nothing)
+      const from = o.timing?.scenes.at(-1)?.words[0]?.start, lasts = from === undefined ? 0 : duration - from, n = (d.scenes.at(-1)?.text ?? "").split(/\s+/).filter(Boolean).length, fewer = Math.max(1, Math.ceil((lasts - END_LINE_SECONDS) / per));
+      return `last line: ${read}the end of the video would hold still for more than 2 s. The last line is one shot, and the picture can't change during it${lasts ? `, so at ${lasts.toFixed(2)} s it is too long` : ""}. Make the last line ${lasts ? `about ${fewer} ${fewer === 1 ? "word" : "words"} shorter (it has ${n})` : "shorter"}: ${LAST_LINE_WORDS} short words or fewer always fit`;
+    }
     // the advice line needs its time fully bright whatever the pace, and its shot has a longest length too: one message holds
     // both ends, as the fewest and the most words of its calm sentence (2026-12-15 review: "more words" on one try and
     // "too long" on the next)
@@ -809,13 +834,21 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     p.write("peak-check.json", record);
     p.write("shots.json", plan);
   };
-  for (const { shots: plan, notes } of built.plans) {
+  let ends = 0;
+  for (const { shots: built1, notes } of built.plans) {
+    let plan = built1;
     const key = `${plan.peak.scene}:${plan.peak.at}`;
     if (peaks.get(key) === "move") continue;
     const local = builtPlanProblems(plan, draft, timing, catalogue, L).problems;
     p.write("shots-try.json", plan);
     // a validator that never finished is not a refusal: the step pauses (KitDown), and the script and the paid voice stay
-    const said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json", true);
+    let said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json", true);
+    // only the end of the video stands still: the last shot's other camera moves, as the check before the voice tried them
+    if (said && !local.length && endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of endMoves(plan, catalogue.raw)) {
+      if (same(other) || builtPlanProblems(other, draft, timing, catalogue, L).problems.length) continue;
+      p.write("shots-try.json", other);
+      if (!(await commands.validate(d.exec, p, "shots-try.json", true))) { plan = other; said = ""; notes.push(`the last shot's camera move is ${String(other.shots.at(-1)?.props.camera)}: the first one left the end of the video without a change`); break; }
+    }
     if (said) { refused.push(said.split("\n").filter(Boolean).slice(0, 3).join(" | ").slice(0, 600)); tried.push({ ...plan.peak, result: "kit refused" }); continue; }
     if (quotaVoice(p)) return save(plan, notes, { checked: false, note: "Claude quota fallback: narration only", tried });
     if (!d.peakCheckReady()) {

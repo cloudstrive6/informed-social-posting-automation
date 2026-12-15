@@ -85,6 +85,20 @@ export const BEFORE_MARGIN = 0.25;
  */
 export const PLANS_MOST = 12, BEFORE_PLANS = 4;
 export const BEFORE_PACES = [1, 0.9, 1.1] as const;
+/**
+ * A refusal at the fast or the slow read stands only when the kit also refuses half way back to the usual pace (0.95 or
+ * 1.05). The usual pace is never eased, and the check after the voice, on the real word times, is unchanged. Why half way:
+ * the estimate is no finer than that. In 6 voiced Shorts the advice scene ran 0.83 to 1.15 of its estimate and the last
+ * line 0.87 to 1.22, so passing at exactly 0.9 promises nothing the real voice keeps, while it asks the writer to land the
+ * advice scene within about 0.24 s (one word) when a warning comes before it (2026-12-16: a script was refused for an advice
+ * line bright for 3.48 s of 3.5 at the fast read, on its last try, and 4 of 6 scripts were lost this way).
+ * The builder's own length rules (builderProblems) keep the full fast and slow read: they are what makes a plan exist at
+ * every steady pace in the band, and their messages give the writer the exact words that fit.
+ */
+export const EDGE_GRACE = 0.5;
+export const insidePace = (scale: number) => Math.round((1 + (scale - 1) * EDGE_GRACE) * 1000) / 1000;
+/** The check before the voice and the build after it try the last shot's other camera moves on this many plans at most. */
+export const END_PLANS = 2;
 /** About how long one more spoken word lasts at a pace, for the numbers in messages to the writer. */
 export const wordSeconds = (scale = 1) => (VOICE_PACE.word + VOICE_PACE.letter * 4.5) * scale;
 const PACE_NAME = ["fast", "usual", "slow"] as const;
@@ -532,6 +546,21 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
 }
 
 /** Every plan for a script and its word times, best first: the one call both the check before the voice and the build after it use. */
+/**
+ * The same plan with each other camera move its last shot may take, by the builder's own camera rules (its part's moves,
+ * no slow or locked move, never the move of the shot before, the 30% share, never 4 close or 4 wide in a row).
+ * Why: in a Short the kit wants something to change at least every 2 s, and during the last line the only change is the
+ * last shot's camera. Which moves count there depends on the line's length to within a few frames, so the kit is asked
+ * (2026-12-16: 2 of 6 real scripts died on this as "last caption", and another move passed where the first was refused).
+ */
+export function endMoves(plan: Shots, raw: unknown): Shots[] {
+  const c = cat(raw), m = plan.shots.length, last = plan.shots[m - 1];
+  if (m < 2 || !last || last.props.subject === "lungs") return [];
+  const moves = plan.shots.map(s => String(s.props.camera ?? "")), framing = (x: string) => c.cameraGuide[x]?.framing ?? "close", quota = Math.max(2, Math.ceil(0.3 * m));
+  return (c.parts[last.part]?.props?.camera?.values ?? []).filter(x => x !== "static-locked" && !SLOW_MOVE.test(x) && x !== moves[m - 1] && x !== moves[m - 2]
+    && moves.slice(0, -1).filter(y => y === x).length < quota && !(m >= 4 && [2, 3, 4].every(q => framing(moves[m - q]) === framing(x))))
+    .map(x => ({ ...plan, shots: plan.shots.map((s, i) => (i === m - 1 ? { ...s, props: { ...s.props, camera: x } } : s)) }));
+}
 export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = []): BuildResult => buildShots(d, t, raw, L, { recent, most: PLANS_MOST });
 
 /** Which numbered line each shot shows, for messages to the writer: {a: 1, b: 2, ...}. */
