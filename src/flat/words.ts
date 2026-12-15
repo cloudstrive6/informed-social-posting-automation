@@ -400,7 +400,7 @@ const NOT = /\b(no|not|never|none|nothing|nobody|neither|nor|without|cannot)\b|n
  * review: with `lines` and `audit` compared whole, no builder rewording could pass, and a writer batch lost a script to it).
  */
 export function rewriteProblems(before: Draft, after: Draft, listed: string[]): string[] {
-  const rest = ({ settled: _s, key_warning: _k, hook_text: _h, lines: _l, audit: _a, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects })) });
+  const rest = ({ settled: _s, key_warning: _k, hook_text: _h, lines: _l, audit: _a, ...d }: Draft) => JSON.stringify({ ...d, scenes: d.scenes.map(s => (listed.includes(s.id) ? { id: s.id, limits: s.limits, care: s.care, corrects: s.corrects } : { id: s.id, text: s.text, limits: s.limits, care: s.care, cause: s.cause, corrects: s.corrects, action: s.action ?? "" })) });
   const otherLines = (d: Draft) => JSON.stringify((d.lines ?? []).filter(l => !listed.includes(l.scene)).map(l => ({ scene: l.scene, text: l.text, pictures: l.pictures })));
   return [
     ...(rest(before) === rest(after) && otherLines(before) === otherLines(after) ? [] : ["a rewrite for the voice may only change the words of the listed scenes"]),

@@ -546,6 +546,37 @@ export function shotLines(d: Draft, s: Shots): Record<string, number> {
  * take (PACE_SCALES), with the word times estimated. The answer deadline is checked at the slow pace too, since the timing
  * check after the voice can't be met by a script that already misses it here. Every problem names its rule and its scene.
  */
+/**
+ * A rule that pulls both ways: the words must last at least `lo` seconds at the fast read and at most `hi` at the slow one.
+ * `fast` and `slow` are how long they last now at those two reads. Returns the fewest and the most words that fit (a word
+ * of the usual length added or taken away), and how many letters longer the same number of words may be, for a window
+ * narrower than one word. One message then holds the whole window, so the writer isn't told "longer" on one try and
+ * "shorter" on the next (2026-12-15 review: the advice scene was).
+ */
+export function wordWindow(words: number, fast: number, slow: number, lo: number, hi: number): { words: number; fewest: number; most: number; letters: [number, number] } {
+  const [quick, , slack] = PACE_SCALES, up = (x: number) => Math.ceil(x - 1e-9), down = (x: number) => Math.floor(x + 1e-9);
+  return { words, fewest: words + up((lo - fast) / wordSeconds(quick)), most: words + down((hi - slow) / wordSeconds(slack)),
+    letters: [up((lo - fast) / (VOICE_PACE.letter * quick)), down((hi - slow) / (VOICE_PACE.letter * slack))] };
+}
+/** The window as one sentence for the writer. `what` names the words it counts ("this scene"). */
+export function windowSay(w: ReturnType<typeof wordWindow>, what: string): string {
+  const cap = what[0].toUpperCase() + what.slice(1), [a, b] = w.letters;
+  if (w.fewest <= w.most && w.most >= 1) return `${cap} fits with ${w.fewest === w.most ? `exactly ${w.most}` : `${Math.max(1, w.fewest)} to ${w.most}`} words of the usual length (it has ${w.words}): with fewer it is too short at a fast read, and with more it is too long at a slow read`;
+  if (a <= b) return `No whole number of words fits both a fast and a slow read: keep ${what} at ${w.words} words and make them ${a >= 0 ? `${a} to ${b} letters longer` : b <= 0 ? `${-b} to ${-a} letters shorter` : `at most ${-a} letters shorter or ${b} letters longer`} in total, by swapping words for ${a >= 0 ? "longer" : b <= 0 ? "shorter" : "other"} ones`;
+  return `No length of ${what} fits both a fast and a slow read here`;
+}
+/**
+ * The calm sentence after the advice line: how many words keep the advice shot, to the next scene, inside its window at a
+ * fast and a slow read. `lo` is the shortest the shot may be at the fast read: the part's own shortest length with
+ * ADVICE_MARGIN, or more when the kit said how long the advice line was fully bright.
+ */
+export function adviceWindow(d: Draft, fps: number, lo: number, hi: number): ReturnType<typeof wordWindow> | undefined {
+  const a = d.scenes.findIndex(s => s.care === "advice");
+  if (a < 0) return undefined;
+  const [fast, slow] = [PACE_SCALES[0], PACE_SCALES[2]].map(scale => { const t = estimateTiming(d.scenes, scale, fps); return (t.scenes[a + 1]?.words[0].start ?? t.duration) - t.scenes[a].words[0].start; });
+  return wordWindow(Math.max(0, split(d.scenes[a].text).length - split(ADVICE).length), fast, slow, lo, hi);
+}
+
 export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots[] = []): string[] {
   const format = lineProblems(d, raw, recent);
   if (format.length) return format;
@@ -559,7 +590,16 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     const fits = (x: number) => x >= partSecs[0] + ADVICE_MARGIN - 1e-6 && x <= partSecs[1] + 1e-6, rest = d.scenes.slice(a + 1);
     const alone = at.every(x => fits(x.alone)) && (a + 1 < d.scenes.length - 1 || at.every(x => x.last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && x.last <= calmSecs[1] + 1e-6));
     const whole = rest.every(s => s.care === "none" && !s.limits.length) && !rest.some(s => s.id === d.rehook_scene) && at.every(x => fits(x.whole));
-    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. Give the advice scene the advice line plus one calm sentence of 10 to 12 words, so the scene itself lasts about 5.5 s, and keep the last line to 13 words or fewer`);
+    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. ${windowSay(adviceWindow(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1])!, "the calm sentence after the advice line")}. Keep the last line to 13 words or fewer`);
+  }
+  // a warning or urgent scene is one shot for the whole scene, with a shortest and a longest length: both ends in one message
+  const starts = [PACE_SCALES[0], PACE_SCALES[2]].map(scale => estimateTiming(d.scenes, scale, L.fps));
+  for (const [i, s] of d.scenes.entries()) {
+    const part = s.care === "warning" ? "warning" : s.care === "urgent" ? "urgent-help" : "", secs = cat(raw).parts[part]?.shortSeconds ?? cat(raw).parts[part]?.seconds;
+    if (!part || !secs) continue;
+    const [fast, slow] = starts.map(t => (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[0].start), lo = secs[0] + BEFORE_MARGIN;
+    if (fast >= lo - 1e-6 && slow <= secs[1] + 1e-6) continue;
+    out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: a ${s.care} scene is one shot for the whole scene, and that shot lasts ${secs[0]} to ${secs[1]} s, with ${BEFORE_MARGIN} s to spare before the voice, at every pace the voice may take. This scene lasts ${fast.toFixed(2)} s at the fast pace and ${slow.toFixed(2)} s at the slow one. ${windowSay(wordWindow(split(s.text).length, fast, slow, lo, secs[1]), "this scene")}${fast < lo ? ". To make it longer, say the whole cause, and what can happen" : ""}`);
   }
   for (const [i, scale] of PACE_SCALES.entries()) {
     const t = estimateTiming(d.scenes, scale, L.fps), built = buildShots(d, t, raw, L, { recent, most: 1, before: true });

@@ -12,10 +12,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, beforeVoiceProblems, builtPlanProblems, keepOtherScenes, kitToWriter, makeSteps, shotProblems, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builtPlanProblems, keepOtherScenes, kitToWriter, makeSteps, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
-import { ADVICE, LIMITS } from "../src/flat/settings.js";
+import { ADVICE, LIMITS, SAME_PLANS } from "../src/flat/settings.js";
 import type { State } from "../src/flat/state.js";
 import { rewriteProblems, scriptProblems, words, type Timing } from "../src/flat/words.js";
 
@@ -168,7 +169,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. To the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and with the rest of the video on it [\d.]+ to [\d.]+ s/],
     ["an advice scene of 26 words", r => { r.lines[8].text = "They can help you choose what fits your health, your goals, your other medicines, and the way that you like to live."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s/],
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
-    ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 16 s\. This scene lasts [\d.]+ s \(6 words\)/],
+    ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 16 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
     ["a reward of 22 words", r => { r.lines[9].text = "Hunger is a long and patient conversation between your gut and your brain, and it goes on through each and every day."; }, /^reward-time s9: the last line is one shot of 1\.2 to 5\.5 s, and it lasts [\d.]+ s \(22 words\)/],
     ["an answer that ends too late at the slow pace", r => { r.answer_scene = "s3"; }, /^answer-time s3: at the voice's slow pace the answer ends at about [\d.]+ s, and it must end by 7 s/],
   ];
@@ -348,8 +349,13 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const out = kitToWriter(said, d, s, t.duration, { scale: 0.9, timing: t });
     assert.equal(out.length, 2);
     assert.ok(out.every(x => x.startsWith("the visuals kit, with the voice's pace estimated and a fast read (10% faster, which the voice often is): ")));
-    // 0.42 s short at about 0.22 s a word: 2 more words
-    assert.match(out[0], /advice s8: at a fast read the advice line is fully bright on screen for 3\.08 s, and it needs 3\.5 s before the next shot\. The advice scene needs about 2 more words to stay on screen long enough: make its calm sentence longer \(12 words at most\)/);
+    // one message with both ends (2026-12-15 review: "more words" on one try, then "too long" on the next): the bright time
+    // at a fast read, with what the change from the shot before takes of this shot, and the shot's longest length at a slow read
+    const shot = shotTimes(s, t).find(x => s.shots.find(y => y.id === x.id)?.part === "advice")!, taken = shot.end - shot.start - 3.08;
+    const win = build.adviceWindow(d, 60, Math.max(ADVICE_SECONDS[0] + build.ADVICE_MARGIN, 3.5 + taken), ADVICE_SECONDS[1])!;
+    assert.equal(out[0].split(": ").slice(1).join(": "), `advice s8: at a fast read the advice line is fully bright on screen for 3.08 s, and it needs 3.5 s before the next shot, while at a slow read the advice shot must still end within 6.5 s. ${build.windowSay(win, "the calm sentence after the advice line")}${win.fewest > win.most && win.letters[0] > win.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : ""}`);
+    assert.ok(win.words === 11 && win.fewest > 11, "the fast read asks for more than the calm sentence has");
+    assert.ok(!/more words? to stay|12 words at most/.test(out[0]), "never only one end");
     assert.match(out[1], /limits s4: at a fast read the on-screen limit text that comes in at [\d.]+ s is fully bright for 3\.03 s, and reading it needs 3\.12 s\. Make that limit text about 1 word shorter, or give the scenes that carry it about 1 more spoken word$/);
     assert.ok(!out.join(" ").includes("limit" + at), "the kit's own name for the limit text never reaches the writer");
     // a warning that brings new limits after a scene with other limits: the kit's "cause-first" and its "pop" lines become one line about the limits
@@ -365,6 +371,45 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     // the usual pace keeps its own start, and says nothing of a fast read
     assert.match(kitToWriter(said, d, s, t.duration)[0], /^the visuals kit, with the voice's pace estimated: advice s8: the advice line is fully bright/);
   });
+  await test("builder: a rule that pulls both ways gives the writer one message, with the fewest and the most words that fit a fast and a slow read", () => {
+    // words of the usual length (4 and 5 letters by turns), as the estimate counts a word
+    const calm = (n: number) => { const w: string[] = Array.from({ length: n }, (_, i) => (i % 2 ? "words" : "calm")); w[0] = "Calm"; return `${w.join(" ")}.`; };
+    const withCalm = (n: number) => changed(r => { r.lines[8].text = calm(n); });
+    const said = build.builderProblems(withCalm(20), raw, L).find(x => /^advice-time/.test(x)) ?? "";
+    const m = /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. .*The calm sentence after the advice line fits with (\d+) to (\d+) words of the usual length \(it has 20\): with fewer it is too short at a fast read, and with more it is too long at a slow read\. Keep the last line to 13 words or fewer$/.exec(said);
+    assert.ok(m, said);
+    assert.ok(!/Give the advice scene/.test(said), "the window replaces the fixed advice to use 10 to 12 words");
+    // the window is true: the advice shot, to the next scene, at the fast read and at the slow one
+    const alone = (n: number, scale: number) => { const d = withCalm(n), t = build.estimateTiming(d.scenes, scale, 60); return t.scenes[8].words[0].start - t.scenes[7].words[0].start; };
+    const [fewest, most] = [Number(m![1]), Number(m![2])], lo = ADVICE_SECONDS[0] + build.ADVICE_MARGIN, hi = ADVICE_SECONDS[1];
+    assert.ok(fewest <= most && alone(fewest, 0.9) >= lo && alone(fewest - 1, 0.9) < lo && alone(most, 1.1) <= hi && alone(most + 1, 1.1) > hi, `${fewest} to ${most}`);
+    assert.deepEqual([fewest, most].map(n => build.builderProblems(withCalm(n), raw, L).filter(x => /^advice-time/.test(x))), [[], []]);
+    assert.deepEqual(ADVICE_SECONDS, raw.parts.advice.shortSeconds, "the advice shot's lengths are the kit's own");
+    // a warning has a shortest and a longest shot too
+    const warn = build.builderProblems(changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }), raw, L).find(x => /^warning-time/.test(x)) ?? "";
+    const k = /This scene fits with (\d+) to (\d+) words of the usual length \(it has 6\)/.exec(warn);
+    assert.ok(k && Number(k[1]) > 6 && Number(k[2]) > Number(k[1]), warn);
+    // a window narrower than one word is given in letters, and a closed one is said plainly
+    assert.match(build.windowSay(build.wordWindow(11, 5.05, 6.2, 5.13, 6.5), "this scene"), /^This scene fits with exactly 12 words of the usual length \(it has 11\)/);
+    assert.equal(build.windowSay(build.wordWindow(11, 5.1, 6.4, 5.13, 6.5), "this scene"), "No whole number of words fits both a fast and a slow read: keep this scene at 11 words and make them 2 to 2 letters longer in total, by swapping words for longer ones");
+    assert.equal(build.windowSay(build.wordWindow(11, 4.9, 6.45, 5.13, 6.5), "this scene"), "No length of this scene fits both a fast and a slow read here");
+  });
+  await test("builder: a validator that never finished is never read as a refusal", () => {
+    const ran = (code: number, err = "", timedOut = false) => ({ code, out: Buffer.from(code ? "" : "ok: 14 shots, 1800 frames checked in 20 s"), err, ...(timedOut ? { timedOut } : {}) });
+    assert.equal(kitAnswer(ran(0)), "");
+    assert.equal(kitAnswer(ran(1, "PROBLEM pop: shot b props.world: opacity changes by 30% in one frame\n1 problems")), "PROBLEM pop: shot b props.world: opacity changes by 30% in one frame\n1 problems");
+    const down = [ran(2, "use: validate.mjs script.json timing.json shots.json --recent recent.json"), ran(1, "FAILED page.goto: Timeout 30000ms exceeded"), ran(1, "PROBLEM pop: shot b\nFAILED the browser closed"), ran(1), ran(1, "Error: Cannot find module"), ran(1, "PROBLEM pop: shot b\n1 problems", true), ran(0, "", true), ran(137, "PROBLEM pop: shot b")];
+    assert.deepEqual(down.map(kitAnswer), down.map(() => undefined));
+  });
+  await test("builder: the rewording check refuses a changed action outside the listed scenes, with no tidy step before it", () => {
+    const before = good(), after = clone(before);
+    after.scenes[4].action = "Call for help now.";
+    assert.match(rewriteProblems(before, after, ["s3"]).join("\n"), /may only change the words of the listed scenes/);
+    const listed = clone(before); listed.scenes[2].action = "Call for help now.";
+    assert.deepEqual(rewriteProblems(before, listed, ["s3"]), [], "a listed scene's action may follow its new words");
+    const none = clone(before); delete (none.scenes[4] as { action?: string }).action;
+    assert.deepEqual(rewriteProblems(before, none, ["s3"]), [], "a missing action and an empty one are the same");
+  });
   await test("builder: the check before the voice asks the kit at the usual pace, then a fast and a slow read, one after another, on the build's own first plans", async () => {
     const d = good(), plansOf = (t: Timing) => build.builderPlans(d, t, raw, L);
     const calls: { scale: number; duration: number; plan: string }[] = []; let busy = 0;
@@ -379,7 +424,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const shown = Math.min(build.BEFORE_PLANS, build.builderPlans(d, build.estimateTiming(d.scenes, 0.9, 60), raw, L).plans.length);
     assert.deepEqual(calls.map(c => c.scale), [1, ...Array(shown).fill(0.9)]);
     assert.equal(new Set(calls.slice(1).map(c => c.plan)).size, shown, "a different plan each time");
-    assert.match(fast.join("\n"), /a fast read \(10% faster, which the voice often is\): advice s8: at a fast read the advice line is fully bright on screen for 3\.32 s.*about 1 more word /);
+    assert.match(fast.join("\n"), /a fast read \(10% faster, which the voice often is\): advice s8: at a fast read the advice line is fully bright on screen for 3\.32 s, and it needs 3\.5 s before the next shot, while at a slow read the advice shot must still end within 6\.5 s\. The calm sentence after the advice line fits with \d+ to \d+ words of the usual length \(it has 11\)/);
     // a plan refused first and accepted second passes
     let n = 0;
     assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async () => (n++ === 0 ? "PROBLEM pop: something" : "")), []);
@@ -444,6 +489,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const s = (reason: string) => ({ status: "skipped", reason, steps: { script: {} } } as unknown as State);
     assert.equal(reuseOf(s("shots: builder: advice-time s8: the advice shot must last 4.55 to 6.5 s")), "topic");
     assert.equal(reuseOf(s("shots: after 3 fixes: shot a: look lasts 1.1 s")), "work", "the AI planner's path still keeps the script and voice");
+    // only the music refused: the builder would make the same plans again, so its piece keeps the topic; the AI planner's keeps the work
+    assert.equal(reuseOf(s(`shots: the music's peak check found no strong enough peak in 2 places (s4 word 2: too weak, s5 word 3: place refused). ${SAME_PLANS}`)), "topic");
+    assert.equal(reuseOf(s("shots: the music's peak check found no strong enough peak in 2 places (s4 word 2: too weak, s5 word 3: place refused)")), "work");
   });
 
   // ---- the whole producer: a Short in the builder format needs no shot planner ----
@@ -561,7 +609,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(p.state.reason ?? "", /the visuals kit, with the voice's pace estimated: /);
     assert.deepEqual([w.counts["flat-writer"], w.counts.voice, w.counts["flat-fact-check"]], [3, undefined, undefined]);
   });
-  if (fixtures) await test("builder: when the kit accepts a plan and only the music refuses every peak, the stop names the music, and the script and voice are kept", async () => {
+  if (fixtures) await test("builder: when the kit accepts a plan and only the music refuses every peak, the stop names the music, and the next attempt keeps the topic and writes a fresh script", async () => {
     const w = fixtures.world();
     builderOn(w, fixtures.limits);
     const { p } = fixtures.newPiece(w);
@@ -571,8 +619,79 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(p.state.status, "skipped");
     assert.match(p.state.reason ?? "", /^shots: the music's peak check found no strong enough peak in \d+ places \(s\d+ word \d+: place refused/);
     assert.ok(!/builder:/.test(p.state.reason ?? ""));
-    assert.equal(reuseOf(p.state), "work", "the approved script and the paid voice are kept");
+    // 2026-12-15: the same script and voice build the same plans, and the mixer answered the same for them under the next
+    // attempts' ids, so keeping the work would only repeat this stop
+    assert.ok((p.state.reason ?? "").endsWith(SAME_PLANS));
+    assert.equal(reuseOf(p.state), "topic");
     assert.equal(w.counts["flat-shots"], undefined);
+  });
+  if (fixtures) await test("builder: before the voice the kit never sees a plan the build's own filter refuses", async () => {
+    const w = fixtures.world();
+    builderOn(w, { ...fixtures.limits, foreshadowShots: 0 });   // every plan with a foreshadow shot now breaks an edit rule, and no shot rule
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    const marked: number[] = [], keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (/validate\.mjs$/.test(args[0] ?? "") && args[2].endsWith("timing-est.json")) marked.push(JSON.parse(readFileSync(args[3], "utf8")).shots.filter((x: any) => x.props?.foreshadow === true).length); return keep(cmd, args, o); };
+    await fixtures.runJob(w, "script");
+    assert.ok(p.has("draft.json"), `${p.state.status}: ${p.state.reason}`);
+    const d = p.json("draft.json") as Draft, first = build.builderPlans(d, build.estimateTiming(d.scenes, 1, 60), raw, L, []).plans[0].shots;
+    assert.ok(first.shots.some(x => x.props.foreshadow === true), "the builder's first plan has a foreshadow shot");
+    assert.ok(marked.length >= 3 && marked.every(n => n === 0), `the kit was asked about plans with ${marked.join(", ")} foreshadow shots`);
+  });
+  if (fixtures) await test("builder: after the voice a built plan that breaks an edit rule is left out before the kit, and the next plan is built", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    // the voice at the estimate's own pace, where the builder's first plan has a foreshadow shot and its second has none
+    w.tool.voice = (_p: unknown, args: string[]) => { const script = JSON.parse(readFileSync(args[args.indexOf("--script") + 1], "utf8")); writeFileSync(args[args.indexOf("--timing") + 1], JSON.stringify(build.estimateTiming(script.scenes, 1, 60))); };
+    await fixtures.runJob(w, "voice");
+    // from here every plan with a foreshadow shot breaks an edit rule. The shot rules alone still accept it
+    w.deps = { ...w.deps, limits: { ...w.deps.limits, foreshadowShots: 0 } };
+    const marked: number[] = [], keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (/validate\.mjs$/.test(args[0] ?? "") && args[2].endsWith("timing.json")) marked.push(JSON.parse(readFileSync(args[3], "utf8")).shots.filter((x: any) => x.props?.foreshadow === true).length); return keep(cmd, args, o); };
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const d = p.json("draft.json") as Draft, t = p.json("timing.json") as Timing, first = build.builderPlans(d, t, raw, L, p.has("recent-in.json") ? p.json("recent-in.json") : []).plans[0].shots;
+    assert.ok(first.shots.some(x => x.props.foreshadow === true), "the builder's first plan has a foreshadow shot");
+    assert.deepEqual(shotProblems(first, d, t, catalogue, L.short.format), [], "which the shot rules alone accept");
+    assert.match((p.json("shots-pace.json") as any).refused[0], /there are 1 foreshadow shots, and the most is 0/);
+    assert.ok((p.json("shots.json") as Shots).shots.every(x => x.props.foreshadow !== true), "the plan that was taken has none");
+    assert.ok(marked.length >= 1 && marked.every(n => n === 0), "and the kit was never asked about the refused plan");
+  });
+  const never: [string, { code: number; err: string; timedOut?: boolean }][] = [["it was called wrongly (exit 2)", { code: 2, err: "use: validate.mjs script.json timing.json shots.json --recent recent.json" }], ["its browser crashed", { code: 1, err: "FAILED page.goto: Timeout 30000ms exceeded" }],
+    ["it ran out of time", { code: 1, err: "", timedOut: true }], ["it stopped with no problem list", { code: 1, err: "Error: Cannot find module" }]];
+  for (const [name, ran] of never) if (fixtures) await test(`builder: before the voice, a validator that never finished (${name}) pauses the step and spends no writer try`, async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    let down = true, calls = 0; const keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (down && /validate\.mjs$/.test(args[0] ?? "")) { calls++; return { ...ran, out: Buffer.from("") }; } return keep(cmd, args, o); };
+    await fixtures.runJob(w, "script");
+    assert.deepEqual([p.state.status, p.state.reason, p.state.step], ["paused", "tool", "script"]);
+    assert.deepEqual([w.counts["flat-writer"], w.counts.voice, calls], [1, undefined, 2], "one writer call, no voice, and the validator was run once more before the pause");
+    const dir = join(p.path("script"), readdirSync(p.path("script"))[0], "draft-0");
+    assert.ok(existsSync(join(dir, "try-0.json")) && !existsSync(join(dir, "try-0-refused.json")), "the try is kept, and nothing is held against it");
+    assert.ok(p.has("logs/validate-down.txt"), "what the validator printed stays in the piece's private folder");
+    assert.equal(p.state.starts.script, 1, "the start stays counted, so a check that never finishes can't pause the piece for ever");
+    // the next run checks the same try again, with no new writer call
+    down = false; p.state.status = "making"; p.save();
+    await fixtures.runJob(w, "script");
+    assert.deepEqual([p.has("draft.json"), w.counts["flat-writer"]], [true, 1], `${p.state.status}: ${p.state.reason}`);
+  });
+  if (fixtures) await test("builder: after the voice, a validator that never finished pauses the build, and the script and the paid voice stay", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    let down = true; const keep = w.deps.exec;
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => (down && /validate\.mjs$/.test(args[0] ?? "") && args[2].endsWith("timing.json") ? { code: 1, out: Buffer.from(""), err: "FAILED browserType.launch: the browser closed" } : keep(cmd, args, o));
+    await fixtures.runJob(w, "shots");
+    assert.deepEqual([p.state.status, p.state.reason, p.state.step], ["paused", "tool", "shots"]);
+    down = false; p.state.status = "making"; p.save();
+    await fixtures.runJob(w, "shots");
+    assert.deepEqual([p.has("shots.json"), w.counts["flat-writer"], w.counts.voice], [true, 1, 1], `${p.state.status}: ${p.state.reason}`);
   });
   // ---- the whole producer with the builder on, to the final checks and through their one fix round ----
   const anatomyMust = (o: any, t: any) => { o.issues = [{ at: 9.5, frame: t.input.frames.at(-1), line: "airway", severity: "must", problem: "An airway runs below the lungs into a fork.", fix: "Show the windpipe above the lungs.", target: "shots" }]; o.checklist.find((c: any) => c.line === "airway").result = "fail"; };
@@ -611,7 +730,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     w.answer["flat-anatomy"] = anatomyMust;
     // after the fault, the kit refuses every other plan
     let faulted = false; const keep = w.deps.exec;
-    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (p.state.fixRound === 1 && /validate\.mjs$/.test(args[0] ?? "")) { faulted = true; return { code: 1, out: Buffer.from("shot b: the kit refused it"), err: "" }; } return keep(cmd, args, o); };
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => { if (p.state.fixRound === 1 && /validate\.mjs$/.test(args[0] ?? "")) { faulted = true; return { code: 1, out: Buffer.from("PROBLEM shot b: the kit refused it\n1 problems"), err: "" }; } return keep(cmd, args, o); };
     await fixtures.runJob(w);
     assert.ok(faulted);
     assert.equal(p.state.status, "skipped");

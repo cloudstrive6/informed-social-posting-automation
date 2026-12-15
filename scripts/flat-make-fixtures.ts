@@ -439,7 +439,7 @@ export function world(o: { real?: boolean } = {}): World {
     }
     const change = w.tool[what];
     if (change) { const r = change(p, args, n); if (typeof r === "number") code = r; }
-    return { code: code as number, out: Buffer.from(what === "validate" && code ? `shot a1: the kit refused it` : out), err: "" };
+    return { code: code as number, out: Buffer.from(what === "validate" && code ? `PROBLEM shot a1: the kit refused it` : out), err: "" };   // a refusal as validate.mjs prints it, without its last line ("1 problems")
   };
 
   const preview: Deps["posting"]["preview"] = (item, cover) => Object.fromEntries(item.posts.map(x => {

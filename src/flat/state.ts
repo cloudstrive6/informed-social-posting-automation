@@ -39,8 +39,11 @@ export const loadJson = <T>(file: string): T => JSON.parse(readFileSync(file, "u
 
 /** This piece can't go on. The reason goes to the owner and the private state file, never to the public log. */
 export class Skip extends Error {}
-/** Stop cleanly and continue in a later run: "claude" (usage limit) or "time" (not enough time left in the job). */
-export class Pause extends Error { constructor(readonly why: "claude" | "time" | "budget") { super(why); } }
+/**
+ * Stop cleanly and continue in a later run: "claude" (usage limit), "time" (not enough time left in the job), "budget" (the
+ * AI usage controls), or "tool" (a checking tool never finished, so it found nothing for or against the work).
+ */
+export class Pause extends Error { constructor(readonly why: "claude" | "time" | "budget" | "tool") { super(why); } }
 
 /** The private relay itself failed (it didn't start, was unreachable or refused). Only this lets a "held" cooldown be recorded. */
 export class RelayDown extends Pause { constructor() { super("claude"); } }
@@ -180,6 +183,9 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
       p.save();
     } catch (e) {
       if (e instanceof Pause) {
+        // A tool that never finished keeps its start and its run counted, so a check that can never finish stops the piece at
+        // the step's start limit instead of pausing it for ever.
+        if (e.why === "tool") return stop(p, "paused", e.why);
         // Scheduled retries during a subscription outage must not consume the crash budget.
         if (e.why !== "time" && s.runs > 0) s.runs--;
         s.starts[step.name]--; s.total--; return stop(p, "paused", e.why);

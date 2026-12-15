@@ -171,3 +171,5 @@ export const OVERRIDE_DATE = "2026-12-01";
 export const ADVICE = "Not personal advice, so ask your prescriber.";
 /** Contract: the voice is the only one, and this is the one music mood. */
 export const MOOD = "curious";
+/** How a builder piece's music-only stop ends, so reuseOf can tell it from the AI planner's (whose next plan may differ). */
+export const SAME_PLANS = "The builder makes the same plans from the same script and voice, so the next attempt keeps only the topic";
