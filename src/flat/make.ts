@@ -348,7 +348,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     const end = /^change: nothing useful changes from [\d.]+ to ([\d.]+) s/.exec(x);
     if (end && Number(end[1]) > duration - 0.5) {
       // The last line is one shot, and captions don't count as a change: the only change in it is the camera's one move as
-      // it starts, so the line, with the pause after it, must be over within about END_LINE_SECONDS (2026-12-16: the kit's
+      // it starts, so the line, with the pause after it, must be over within about END_LINE_SECONDS (2026-12-15: the kit's
       // own list of changes, read on 4 refused scripts. "End with a short phrase after a comma" changed nothing)
       const from = o.timing?.scenes.at(-1)?.words[0]?.start, lasts = from === undefined ? 0 : duration - from, n = (d.scenes.at(-1)?.text ?? "").split(/\s+/).filter(Boolean).length, fewer = Math.max(1, Math.ceil((lasts - END_LINE_SECONDS) / per));
       return `last line: ${read}the end of the video would hold still for more than 2 s. The last line is one shot, and the picture can't change during it${lasts ? `, so at ${lasts.toFixed(2)} s it is too long` : ""}. Make the last line ${lasts ? `about ${fewer} ${fewer === 1 ? "word" : "words"} shorter (it has ${n})` : "shorter"}: ${LAST_LINE_WORDS} short words or fewer always fit`;

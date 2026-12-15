@@ -90,7 +90,7 @@ export const BEFORE_PACES = [1, 0.9, 1.1] as const;
  * 1.05). The usual pace is never eased, and the check after the voice, on the real word times, is unchanged. Why half way:
  * the estimate is no finer than that. In 6 voiced Shorts the advice scene ran 0.83 to 1.15 of its estimate and the last
  * line 0.87 to 1.22, so passing at exactly 0.9 promises nothing the real voice keeps, while it asks the writer to land the
- * advice scene within about 0.24 s (one word) when a warning comes before it (2026-12-16: a script was refused for an advice
+ * advice scene within about 0.24 s (one word) when a warning comes before it (2026-12-15: a script was refused for an advice
  * line bright for 3.48 s of 3.5 at the fast read, on its last try, and 4 of 6 scripts were lost this way).
  * The builder's own length rules (builderProblems) keep the full fast and slow read: they are what makes a plan exist at
  * every steady pace in the band, and their messages give the writer the exact words that fit.
@@ -551,7 +551,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
  * no slow or locked move, never the move of the shot before, the 30% share, never 4 close or 4 wide in a row).
  * Why: in a Short the kit wants something to change at least every 2 s, and during the last line the only change is the
  * last shot's camera. Which moves count there depends on the line's length to within a few frames, so the kit is asked
- * (2026-12-16: 2 of 6 real scripts died on this as "last caption", and another move passed where the first was refused).
+ * (2026-12-15: 2 of 6 real scripts died on this as "last caption", and another move passed where the first was refused).
  */
 export function endMoves(plan: Shots, raw: unknown): Shots[] {
   const c = cat(raw), m = plan.shots.length, last = plan.shots[m - 1];

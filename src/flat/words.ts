@@ -96,7 +96,7 @@ export function medicineRepeatProblems(d: { scenes: { id: string; text: string }
 export const RISKY_FORM = "a word form the voice is often heard wrong on";
 const FINE_START = new Set("even often seven eleven ten then when women children kitchen garden golden oxygen screen green between listen".split(" "));
 /**
- * "weight lost" is heard as "weight loss", which is a common phrase of its own: on 2026-12-16 (S13) 11 of 12 paid takes
+ * "weight lost" is heard as "weight loss", which is a common phrase of its own: on 2026-12-15 (S13) 11 of 12 paid takes
  * were refused on that one word, in "Not all weight lost is fat", and the piece stopped with no good take.
  */
 const LOST = /\b(weight|fat|muscle) lost\b/i;

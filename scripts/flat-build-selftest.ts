@@ -339,7 +339,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(out[0], /^the visuals kit, with the voice's pace estimated: hook_text: leaves out its condition \(5 words before it\)/);
     assert.match(out[1], /limits s9: the last scene's limits would still be on the last frame/);
     assert.match(out[2], /last line: the end of the video would hold still for more than 2 s\. The last line is one shot, and the picture can't change during it\. Make the last line shorter: 8 short words or fewer always fit/);
-    // 2026-12-16: with the word times, the writer hears how long the last line is and how many words to cut. Captions
+    // 2026-12-15: with the word times, the writer hears how long the last line is and how many words to cut. Captions
     // aren't a change, so "end on a short phrase after a comma" is never said (it changed nothing on 2 real scripts)
     const long = clone(d); long.scenes.at(-1)!.text = "Your pancreas and your gut both cut the very same protein, in two different ways.";
     const tl = build.estimateTiming(long.scenes, 1.1, 60), lasts = tl.duration - tl.scenes.at(-1)!.words[0].start;
@@ -443,7 +443,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(none, ["the visuals kit, with the voice's pace estimated and a fast read (10% faster, which the voice often is): the builder: peak: no clearly spoken word of 4 letters or more"]);
   });
   await test("builder: a refusal at exactly the fast or the slow read doesn't stop a script the kit accepts half way back to the usual pace", async () => {
-    // 2026-12-16, first real runs: a script died on its last try for an advice line bright for 3.48 s of 3.5 at the 0.9 read
+    // 2026-12-15, first real runs: a script died on its last try for an advice line bright for 3.48 s of 3.5 at the 0.9 read
     const d = good(), plansOf = (t: Timing) => build.builderPlans(d, t, raw, L), no = "PROBLEM advice: fully bright for only 3.48 s, and it needs 3.5 s on screen before the video ends or the next shot";
     assert.equal(build.insidePace(0.9), 0.95); assert.equal(build.insidePace(1.1), 1.05); assert.equal(build.insidePace(1), 1);
     for (const edge of [0.9, 1.1]) {
@@ -461,7 +461,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(usual.every(x => x === 1), `asked at ${usual.join(", ")}`);
   });
   await test("builder: when only the end of the video stands still, the last shot's other camera moves are tried before the writer is asked", async () => {
-    // 2026-12-16, first real runs: 2 of 6 scripts went back to the writer as "last caption", where another move for the last shot passed
+    // 2026-12-15, first real runs: 2 of 6 scripts went back to the writer as "last caption", where another move for the last shot passed
     const d = good(), t = build.estimateTiming(d.scenes, 1, 60), plansOf = (x: Timing) => build.builderPlans(d, x, raw, L), first = plansOf(t).plans[0].shots;
     const others = build.endMoves(first, raw), cam = (x: Shots) => String(x.shots.at(-1)!.props.camera), end = (x: Timing) => `PROBLEM change: nothing useful changes from ${(x.duration - 2.2).toFixed(1)} to ${(x.duration - 0.13).toFixed(1)} s (1 frames, from ${(x.duration - 2.2).toFixed(2)} s)\n1 problems`;
     assert.ok(others.length >= 2, `${others.length} other moves`);
@@ -505,7 +505,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(!/\bbuildShots\(/.test(src), "the producer builds plans only through builderPlans");
   });
   await test("builder: the writer's prompt gives the last line's and the advice scene's lengths as the kit really needs them", () => {
-    // 2026-12-16, first real runs: "end on a short phrase after a comma" was followed and changed nothing, and "10 to 12
+    // 2026-12-15, first real runs: "end on a short phrase after a comma" was followed and changed nothing, and "10 to 12
     // words" is one word short when a warning comes straight before the advice scene
     const w = readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8");
     assert.ok(w.includes("- **The last scene** is one line of 5 to 8 short words with no `limits`"));
@@ -574,7 +574,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       assert.equal(task.input.format, "builder");
       assert.deepEqual(task.schema.properties.lines.items.properties.pictures.items.properties.world.enum, build.pictureWorlds(raw));
       assert.ok(task.input.builder_rules.advice_scene.includes("10 to 12 words"));
-      // 2026-12-16, first real runs: what the two most common refusals need is said before the first draft
+      // 2026-12-15, first real runs: what the two most common refusals need is said before the first draft
       assert.ok(task.input.builder_rules.advice_scene.includes("12 when a warning or urgent scene comes straight before the advice scene"));
       assert.ok(task.input.builder_rules.last_scene.includes("5 to 8 short words"), task.input.builder_rules.last_scene);
       assert.ok(Array.isArray(task.input.names_the_voice_can_say) && Array.isArray(task.input.names_reliable_in_speech), "the approved spoken names go to the writer");

@@ -57,7 +57,7 @@ words that fit a fast and a slow read, or how many letters longer the same words
 than one word. This covers the advice shot (from the builder's own rule and from the kit's bright time) and a warning
 or urgent scene's one shot.
 
-**The fast and the slow read have a grace (2026-12-16).** A refusal that only the fast or the slow read gives stands
+**The fast and the slow read have a grace (2026-12-15).** A refusal that only the fast or the slow read gives stands
 only when it is still there half way back to the usual pace, at 0.95 or 1.05 (`EDGE_GRACE`, `insidePace`). This holds
 for the kit's check only: `builderProblems` keeps the full fast and slow read, since its length rules are what makes a
 plan exist at every steady pace in the band, and its messages give the exact words that fit. The usual pace is never eased, the kit's rules are unchanged, and
@@ -68,7 +68,7 @@ scene within about 0.24 s, one word, whenever a warning comes before it. In the 
 lost at the script step, one of them on its last try for an advice line bright for 3.48 s of 3.5 at the fast read. The
 writer still hears a standing refusal in the words of the full fast or slow read, so its fix aims at the middle.
 
-**The end of the video (2026-12-16).** The kit wants a change at least every 2 s. Captions don't count as one. During
+**The end of the video (2026-12-15).** The kit wants a change at least every 2 s. Captions don't count as one. During
 the last line the only change is the last shot's camera, and which of its moves count depends on the line's length to
 within a few frames. So when the kit refuses a plan only because the end stands still, the same plan is tried with each
 other camera move its last shot may take (`endMoves`, `endOnly`), on at most 2 plans at a pace, before the writer is

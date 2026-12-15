@@ -1423,7 +1423,7 @@ await allows("a sentence that starts with a word like \"Eaten\" goes back to the
 await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Often\", \"Seven\" and the middle of a sentence aren't", () => {
   const found = (text: string) => words.formProblems({ scenes: [{ id: "s1", text }] }).length;
   assert.deepEqual([found("Eaten sugar helps. Taken daily, it works."), found("Even so. Often it helps. Seven people. Sugar you have eaten helps.")], [2, 0]);
-  // 2026-12-16 (S13): "weight lost" was heard as "weight loss" in 11 of 12 paid takes, and the piece stopped with no good take
+  // 2026-12-15 (S13): "weight lost" was heard as "weight loss" in 11 of 12 paid takes, and the piece stopped with no good take
   assert.deepEqual([found("Not all weight lost is fat, so support your muscle."), found("Is the Weight Lost all fat?"), found("Weight loss is not all fat. You lost weight. The fat you lose leaves as breath.")], [1, 1, 0]);
   assert.match(words.formProblems({ scenes: [{ id: "s9", text: "Not all weight lost is fat." }] })[0], /^s9: "weight lost" is a word form the voice is often heard wrong on \(heard as "weight loss"\)\. Say it another way, such as "the weight you lose"/);
 });
