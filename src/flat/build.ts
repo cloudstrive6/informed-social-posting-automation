@@ -14,7 +14,7 @@
 import { FORESHADOW_SECONDS, LAST_LINE_WORDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
 import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
 import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
-import { sentences, words as split, type Timing } from "./words.js";
+import { sentences, spokenWords, voiceGate, words as split, type Timing } from "./words.js";
 
 // ---------- the catalogue, as the builder reads it ----------
 
@@ -65,11 +65,10 @@ export function pictureProblem(p: Picture, sceneText: string, raw: unknown): str
  * a word takes `word` + `letter` x its letters seconds, a comma adds `comma`, a sentence end inside a scene adds
  * `sentence`, and a new scene `scene`. The first word starts at `lead`, and `tail` follows the last one. Over those
  * narrations the estimate of a scene's time was within 0.83 to 1.15 of the real time for 8 in 10 scenes, and closer for
- * longer stretches, so every check before the paid voice must hold at each of PACE_SCALES, with BEFORE_MARGIN on top for
- * the scenes that have a shortest length.
+ * longer stretches, so every check before the paid voice must hold at each read of the script's own pace band (paceBand),
+ * with BEFORE_MARGIN on top for the scenes that have a shortest length.
  */
 export const VOICE_PACE = { lead: 0.13, word: 0.096, letter: 0.0321, comma: 0.1, sentence: 0.44, scene: 0.47, tail: 0.38 } as const;
-export const PACE_SCALES = [0.9, 1, 1.1] as const;
 /**
  * Before the voice, a scene that must last at least so long (new limits, a warning, an urgent sign, the last line) needs
  * this many seconds more than the kit's own minimum: a short scene's real time strays further from the estimate than a
@@ -87,40 +86,79 @@ export const WARNING_MOST = 7.6;
 /**
  * The plans one script and timing give, for the check before the voice and for the build after it alike: the same call,
  * so the first can never accept a plan the second wouldn't make (builderPlans). The check before the voice shows the kit
- * the first BEFORE_PLANS of them at each of BEFORE_PACES, one after another: the usual pace first, then a fast and a slow
- * read. A refusal there costs one writer call; a failure after the voice costs the paid voice, a fresh script and a fresh
- * fact check (2026-12-15: 4 of 11 accepted scripts of a writer batch had no legal plan at a fast read).
+ * the first BEFORE_PLANS of them at each read of the script's pace band (READS), one after another: the usual pace first,
+ * then the fastest and the slowest read the voice step accepts. A refusal there costs one writer call; a failure after the
+ * voice costs the paid voice, a fresh script and a fresh fact check (2026-12-15: 4 of 11 accepted scripts of a writer batch
+ * had no legal plan at a fast read).
  */
 export const PLANS_MOST = 12, BEFORE_PLANS = 4;
-export const BEFORE_PACES = [1, 0.9, 1.1] as const;
 /**
- * A refusal at the fast or the slow read stands only when the kit also refuses half way back to the usual pace (0.95 or
- * 1.05). The usual pace is never eased, and the check after the voice, on the real word times, is unchanged. Why half way:
- * the estimate is no finer than that. In 6 voiced Shorts the advice scene ran 0.83 to 1.15 of its estimate and the last
- * line 0.87 to 1.22, so passing at exactly 0.9 promises nothing the real voice keeps, while it asks the writer to land the
- * advice scene within about 0.24 s (one word) when a warning comes before it (2026-12-15: a script was refused for an advice
- * line bright for 3.48 s of 3.5 at the fast read, on its last try, and 4 of 6 scripts were lost this way).
- * The builder's own length rules (builderProblems) keep the full fast and slow read: they are what makes a plan exist at
- * every steady pace in the band, and their messages give the writer the exact words that fit.
+ * The reads a script is checked at before the voice, in this order: the usual pace, then the two real extremes.
  */
-export const EDGE_GRACE = 0.5;
-export const insidePace = (scale: number) => Math.round((1 + (scale - 1) * EDGE_GRACE) * 1000) / 1000;
+export const READS = ["usual", "fast", "slow"] as const;
+export type Read = typeof READS[number];
+/**
+ * The margin for one scene straying from the whole read's pace. On the 6 voiced builder-era Shorts of 2026-12-09 to
+ * 2026-12-11 (whole reads 205 to 219 words a minute, 1.00 to 1.11 of the estimate) the advice scene ran 0.83 to 1.15 of
+ * its estimate and the last line 0.87 to 1.22. These two scenes carry the rules with the narrowest windows (the advice
+ * shot's length and bright time, the end of the video), so they alone get a margin, each at its own end:
+ * - Long: at the slow read the advice scene is checked at 1.15 of its estimate and the last line at 1.22, when the band's
+ *   own slow read is less (a script under 213 or 226 estimated words a minute). So every scene time measured so far is
+ *   inside what is checked.
+ * - Short: the seconds the rules already add at the fast read (ADVICE_MARGIN 0.45 s, BEFORE_MARGIN 0.25 s). An advice
+ *   scene of 5.2 s at 0.83 of its estimate is 0.44 s shorter than at the usual fast read of 0.915, and a last line of
+ *   2.3 s at 0.87 is 0.1 s shorter.
+ * Why not more: the strays aren't put on top of the band's extremes, and the whole read isn't widened. The advice shot may
+ * last 4.55 to 6.5 s, a ratio of 1.43. The band alone is 235 / 185 = 1.27 wide, so a stray of 0.83 to 1.15 on top (1.39)
+ * would leave no length of advice scene that fits, and a wider whole read would ask every scene and the answer deadline
+ * for a pace the voice gate never lets through. No narration has yet been at the gate's edge, so what a scene does there
+ * isn't measured: docs/FLAT-BUILDER.md says when to look again.
+ */
+export const SCENE_SLOW = { advice: 1.15, last: 1.22 } as const;
+/**
+ * The paces one script can really be delivered at. The voice step refuses a take outside its speed gate (voiceGate, 185
+ * to 235 words a minute), counted its way: the larger of the written and the spoken word count, over the time from the
+ * first word's start to the last word's end. So the script's estimated words a minute at the usual pace (`wpm`) give the
+ * fastest and the slowest read any accepted narration can have, as scales of the estimate: wpm / 235 and wpm / 185. A
+ * script of 226 estimated words a minute is checked from 0.961 to 1.222, and one of 207 from 0.88 to 1.119. Nothing is
+ * added for the whole read: the gate is the real limit. `usual` is the estimate itself, kept inside the band.
+ * Before 2026-12-16 the band was a fixed 0.9 to 1.1 with a grace half way back. In a local run 2 of the first 5 graced
+ * reads were then refused after the voice, which was the grace's own rule for ending it: one at 198 words a minute, a
+ * pace inside the gate and inside this band, and one at 243, which the gate itself refuses.
+ */
+export function paceBand(d: { scenes: { id: string; text: string }[] }, fps = 60): { wpm: number; fast: number; usual: number; slow: number } {
+  const t = estimateTiming(d.scenes, 1, fps), text = d.scenes.map(s => s.text).join(" "), [least, most] = voiceGate();
+  const count = Math.max(split(text).length, spokenWords(text).length), span = Math.max(0.1, (t.scenes.at(-1)?.end ?? 0) - (t.scenes[0]?.words[0]?.start ?? 0));
+  const wpm = 60 * count / span, fast = Math.floor(1000 * wpm / most) / 1000, slow = Math.ceil(1000 * wpm / least) / 1000;
+  return { wpm, fast, usual: Math.min(slow, Math.max(fast, 1)), slow };
+}
+/** Each scene's pace at a read: the band's, but for the advice scene and the last line at the slow read (SCENE_SLOW). */
+export function readPaces(d: { scenes: { id: string; text: string; care?: string }[] }, read: Read, fps = 60, band = paceBand(d, fps)): number[] {
+  if (read !== "slow") return d.scenes.map(() => band[read]);
+  return d.scenes.map((s, i) => Math.max(band.slow, s.care === "advice" ? SCENE_SLOW.advice : i === d.scenes.length - 1 ? SCENE_SLOW.last : 0));
+}
+/** The estimated word times of a script at one read of its pace band. */
+export const readTiming = (d: { scenes: { id: string; text: string; care?: string }[] }, read: Read, fps = 60): Timing => estimateTiming(d.scenes, readPaces(d, read, fps), fps);
 /** The check before the voice and the build after it try the last shot's other camera moves on this many plans at most. */
 export const END_PLANS = 2;
 /**
  * And this many other moves for one plan, those with the other framing (close or wide) first: they differ most from the
- * move the kit refused. So a pace costs at most BEFORE_PLANS + END_PLANS * END_MOVES validations (10), and a try at most
- * 5 times that (the usual pace, the fast and slow reads and half way back from each): 50.
+ * move the kit refused. So a read costs at most BEFORE_PLANS + END_PLANS * END_MOVES validations (10), and a try at most
+ * 3 times that (the usual pace, the fastest read and the slowest): 30.
  */
 export const END_MOVES = 3;
 /** About how long one more spoken word lasts at a pace, for the numbers in messages to the writer. */
 export const wordSeconds = (scale = 1) => (VOICE_PACE.word + VOICE_PACE.letter * 4.5) * scale;
-const PACE_NAME = ["fast", "usual", "slow"] as const;
 
-/** A timing file for a script the voice hasn't read yet: `scale` 1 is the usual pace, and above 1 is slower. */
-export function estimateTiming(scenes: { id: string; text: string }[], scale = 1, fps = 60): Timing {
-  let now: number = VOICE_PACE.lead * scale;
-  const out = scenes.map(s => {
+/**
+ * A timing file for a script the voice hasn't read yet: `scale` 1 is the usual pace, and above 1 is slower. `pace` is one
+ * number for the whole read, or one for each scene (its words and the pause after it).
+ */
+export function estimateTiming(scenes: { id: string; text: string }[], pace: number | number[] = 1, fps = 60): Timing {
+  const of = (i: number) => typeof pace === "number" ? pace : pace[i] ?? 1;
+  let now: number = VOICE_PACE.lead * of(0), scale = of(0);
+  const out = scenes.map((s, i) => {
+    scale = of(i);
     const list = split(s.text), start = now;
     const ws = list.map((w, k) => {
       const said = (VOICE_PACE.word + VOICE_PACE.letter * w.replace(/[^A-Za-z0-9]/g, "").length) * scale, at = now;
@@ -587,7 +625,7 @@ export function shotLines(d: Draft, s: Shots): Record<string, number> {
 
 /**
  * The builder's check before the voice is paid for: the script's format, and a legal plan at each pace the voice may
- * take (PACE_SCALES), with the word times estimated. The answer deadline is checked at the slow pace too, since the timing
+ * take (paceBand: the usual pace and the fastest and slowest read the voice step accepts), with the word times estimated. The answer deadline is checked at the slow pace too, since the timing
  * check after the voice can't be met by a script that already misses it here. Every problem names its rule and its scene.
  */
 /**
@@ -595,10 +633,10 @@ export function shotLines(d: Draft, s: Shots): Record<string, number> {
  * `fast` and `slow` are how long they last now at those two reads. Returns the fewest and the most words that fit (a word
  * of the usual length added or taken away), and how many letters longer the same number of words may be, for a window
  * narrower than one word. One message then holds the whole window, so the writer isn't told "longer" on one try and
- * "shorter" on the next (2026-12-15 review: the advice scene was).
+ * "shorter" on the next (2026-12-15 review: the advice scene was). `paces` are those two reads' paces for these words.
  */
-export function wordWindow(words: number, fast: number, slow: number, lo: number, hi: number): { words: number; fewest: number; most: number; letters: [number, number] } {
-  const [quick, , slack] = PACE_SCALES, up = (x: number) => Math.ceil(x - 1e-9), down = (x: number) => Math.floor(x + 1e-9);
+export function wordWindow(words: number, fast: number, slow: number, lo: number, hi: number, paces: readonly [number, number]): { words: number; fewest: number; most: number; letters: [number, number] } {
+  const [quick, slack] = paces, up = (x: number) => Math.ceil(x - 1e-9), down = (x: number) => Math.floor(x + 1e-9);
   return { words, fewest: words + up((lo - fast) / wordSeconds(quick)), most: words + down((hi - slow) / wordSeconds(slack)),
     letters: [up((lo - fast) / (VOICE_PACE.letter * quick)), down((hi - slow) / (VOICE_PACE.letter * slack))] };
 }
@@ -617,40 +655,44 @@ export function windowSay(w: ReturnType<typeof wordWindow>, what: string): strin
 export function adviceWindow(d: Draft, fps: number, lo: number, hi: number): ReturnType<typeof wordWindow> | undefined {
   const a = d.scenes.findIndex(s => s.care === "advice");
   if (a < 0) return undefined;
-  const [fast, slow] = [PACE_SCALES[0], PACE_SCALES[2]].map(scale => { const t = estimateTiming(d.scenes, scale, fps); return (t.scenes[a + 1]?.words[0].start ?? t.duration) - t.scenes[a].words[0].start; });
-  return wordWindow(Math.max(0, split(d.scenes[a].text).length - split(ADVICE).length), fast, slow, lo, hi);
+  const band = paceBand(d, fps), paces = [readPaces(d, "fast", fps, band), readPaces(d, "slow", fps, band)];
+  const [fast, slow] = paces.map(p => { const t = estimateTiming(d.scenes, p, fps); return (t.scenes[a + 1]?.words[0].start ?? t.duration) - t.scenes[a].words[0].start; });
+  return wordWindow(Math.max(0, split(d.scenes[a].text).length - split(ADVICE).length), fast, slow, lo, hi, [paces[0][a], paces[1][a]]);
 }
 
 export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots[] = []): string[] {
   const format = lineProblems(d, raw, recent);
   if (format.length) return format;
-  const out = new Map<string, string>();
+  const out = new Map<string, string>(), band = paceBand(d, L.fps);
+  const paces = { fast: readPaces(d, "fast", L.fps, band), usual: readPaces(d, "usual", L.fps, band), slow: readPaces(d, "slow", L.fps, band) };
+  const reads = { fast: estimateTiming(d.scenes, paces.fast, L.fps), usual: estimateTiming(d.scenes, paces.usual, L.fps), slow: estimateTiming(d.scenes, paces.slow, L.fps) };
   // The advice shot has two legal ways to end: at the next scene, or at the end of the video with the last line on it. One
   // of them must hold at every pace. Each holding at a different pace isn't enough: between the two there can be a pace
   // where neither does (a random script in the self-test built at 0.9, 1 and 1.1 of the pace and not at 1.016).
+  // At the slow read both are measured with the advice scene and the last line at their own wider factor (SCENE_SLOW).
   const a = d.scenes.findIndex(s => s.care === "advice"), partSecs = cat(raw).parts.advice?.shortSeconds ?? [4.1, 6.5], calmSecs = cat(raw).parts.open?.shortSeconds ?? [1.2, 5.5];
   if (a >= 0 && a < d.scenes.length - 1) {
-    const at = PACE_SCALES.map(scale => { const t = estimateTiming(d.scenes, scale, L.fps); return { alone: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start, whole: t.duration - t.scenes[a].words[0].start, last: t.duration - t.scenes.at(-1)!.words[0].start }; });
+    const at = [reads.fast, reads.usual, reads.slow].map(t => { return { alone: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start, whole: t.duration - t.scenes[a].words[0].start, last: t.duration - t.scenes.at(-1)!.words[0].start }; });
     const fits = (x: number) => x >= partSecs[0] + ADVICE_MARGIN - 1e-6 && x <= partSecs[1] + 1e-6, rest = d.scenes.slice(a + 1);
     const alone = at.every(x => fits(x.alone)) && (a + 1 < d.scenes.length - 1 || at.every(x => x.last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && x.last <= calmSecs[1] + 1e-6));
     const whole = rest.every(s => s.care === "none" && !s.limits.length) && !rest.some(s => s.id === d.rehook_scene) && at.every(x => fits(x.whole));
     if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. ${windowSay(adviceWindow(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1])!, "the calm sentence after the advice line")}. Keep the last line to ${LAST_LINE_WORDS} short words or fewer`);
   }
   // a warning or urgent scene is one shot for the whole scene, with a shortest and a longest length: both ends in one message
-  const starts = [PACE_SCALES[0], PACE_SCALES[2]].map(scale => estimateTiming(d.scenes, scale, L.fps));
+  const starts = [reads.fast, reads.slow];
   for (const [i, s] of d.scenes.entries()) {
     const part = s.care === "warning" ? "warning" : s.care === "urgent" ? "urgent-help" : "", secs = cat(raw).parts[part]?.shortSeconds ?? cat(raw).parts[part]?.seconds;
     if (!part || !secs) continue;
     const [fast, slow] = starts.map(t => (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[0].start), lo = secs[0] + BEFORE_MARGIN;
     const most = part === "warning" ? Math.min(secs[1], WARNING_MOST) : secs[1];   // the kit's "new content" rule ends a warning sooner than its shot's own limit
     if (fast >= lo - 1e-6 && slow <= most + 1e-6) continue;
-    out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: a ${s.care} scene is one shot for the whole scene, and that shot lasts ${secs[0]} to ${most} s, with ${BEFORE_MARGIN} s to spare before the voice, at every pace the voice may take. This scene lasts ${fast.toFixed(2)} s at the fast pace and ${slow.toFixed(2)} s at the slow one. ${windowSay(wordWindow(split(s.text).length, fast, slow, lo, most), "this scene")}${fast < lo ? ". To make it longer, say the whole cause, and what can happen" : ""}`);
+    out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: a ${s.care} scene is one shot for the whole scene, and that shot lasts ${secs[0]} to ${most} s, with ${BEFORE_MARGIN} s to spare before the voice, at every pace the voice may take. This scene lasts ${fast.toFixed(2)} s at the fast pace and ${slow.toFixed(2)} s at the slow one. ${windowSay(wordWindow(split(s.text).length, fast, slow, lo, most, [paces.fast[i], paces.slow[i]]), "this scene")}${fast < lo ? ". To make it longer, say the whole cause, and what can happen" : ""}`);
   }
-  for (const [i, scale] of PACE_SCALES.entries()) {
-    const t = estimateTiming(d.scenes, scale, L.fps), built = buildShots(d, t, raw, L, { recent, most: 1, before: true });
-    for (const p of built.problems) { const k = p.split(":")[0]; if (!out.has(k)) out.set(k, `${p} (worked out at the voice's ${PACE_NAME[i]} pace)`); }
+  for (const read of ["fast", "usual", "slow"] as const) {
+    const t = reads[read], built = buildShots(d, t, raw, L, { recent, most: 1, before: true });
+    for (const p of built.problems) { const k = p.split(":")[0]; if (!out.has(k)) out.set(k, `${p} (worked out at the voice's ${read} pace)`); }
     const answer = t.scenes.find(s => s.id === d.answer_scene);
-    if (scale === PACE_SCALES.at(-1) && answer && answer.end > L.short.answerBy + ANSWER_GRACE) out.set("answer-time", `answer-time ${d.answer_scene}: at the voice's slow pace the answer ends at about ${answer.end.toFixed(1)} s, and it must end by ${L.short.answerBy} s. Say the answer in fewer words, or earlier`);
+    if (read === "slow" && answer && answer.end > L.short.answerBy + ANSWER_GRACE) out.set("answer-time", `answer-time ${d.answer_scene}: at the voice's slow pace the answer ends at about ${answer.end.toFixed(1)} s, and it must end by ${L.short.answerBy} s. Say the answer in fewer words, or earlier`);
   }
   return [...out.values()];
 }
