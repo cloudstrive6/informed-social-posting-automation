@@ -87,3 +87,19 @@ script. A failed shot plan now costs at most 2 to 3 starts instead of 4 plus the
 After voice exit 6 (2 pieces, 8 starts) the next attempt still writes a new script, as the state keeps only the exit
 code, not whether the words were at fault, but it keeps the topic. A fact check that repeats the same findings now costs 2
 writer and 2 fact check starts instead of 5 and 5 (the S11 skip on 2026-12-15 used 11).
+
+## 2026-12-15, later: Shorts are planned by code
+
+The shot planner step was the largest single stop (38 starts, 36 of them in pieces skipped at it). A Short's shots are now
+built by code from the writer's builder format and the voice's word times (docs/FLAT-BUILDER.md), so that step uses no
+Claude start, and a script no legal plan can hold is refused inside the writer's own tries, before the voice is paid for.
+
+Expected starts per queued Short, counted as above (the final checks and the scoring are unchanged and aren't in this
+count): about 2 topic (0 when a topic is reused), 2 to 6 script and fact check, 0 shot and 1 post start: 5 to 9 for a first
+attempt that passes, against 6 to 11 before. The writer's own tries inside one start are not new starts: a refusal by the
+builder or the kit goes back to the writer within its 2 fixes, as its other code checks do.
+
+When the builder still can't make a legal plan from the real word times, the piece stops at `shots: builder: ...` and the
+slot's next attempt keeps the topic and writes a fresh script (the same script and voice would build the same plan). The
+AI planner stays for long videos, for a Short whose script was written before the builder format, and for the final
+checks' one fix to a Short's shots, where it now gets one call and no fix rounds.
