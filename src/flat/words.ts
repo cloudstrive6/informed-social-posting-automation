@@ -106,9 +106,46 @@ export function formProblems(d: { scenes: { id: string; text: string }[] }): str
     return w.length > 4 && /en$/i.test(w) && !FINE_START.has(w.toLowerCase())
       ? [`${s.id}: a sentence starts with "${w}", ${RISKY_FORM} (such as "Eaten" heard as "Eating"). Start it another way, such as "Sugar you eat". Any scene may change to keep within the limits.`]
       : [];
-  }), ...(LOST.test(s.text) ? [`${s.id}: "${LOST.exec(s.text)![0]}" is ${RISKY_FORM} (heard as "${LOST.exec(s.text)![1]} loss"). Say it another way, such as "the weight you lose". Any scene may change to keep within the limits.`] : [])]);
+  }), ...(LOST.test(s.text) ? [`${s.id}: "${LOST.exec(s.text)![0]}" is ${RISKY_FORM} (heard as "${LOST.exec(s.text)![1]} loss"). Say it another way, such as "the ${LOST.exec(s.text)![1].toLowerCase()} you lose". Any scene may change to keep within the limits.`] : [])]);
 }
 
+
+/**
+ * A script made of very short words is read too fast. The voice's pace gate counts spoken words a minute (185 to 235),
+ * and short words take less time each: on 2026-12-15 a Short (S11) of 3.59 letters a spoken word was read at 244 to 280
+ * in all 12 paid takes, and none passed. The 15 Shorts voiced before it had 3.90 to 4.95, and every one had takes inside
+ * the gate. So a Short under SHORT_WORDS_LEAST goes back to the writer before the voice. The gate itself is unchanged.
+ *
+ * Words are counted as the voice says them, as near as code without the voice's word list can: a hyphen or slash splits
+ * a word ("side-by-side" is 3), a run of capitals is said letter by letter ("GLP-1" is "g", "l", "p", "one": 4 words, 6
+ * letters), a number is said in words ("15" is "fifteen", "2.4" is "two point four") and "%" is "percent".
+ */
+export const SHORT_WORDS_LEAST = 3.75;
+const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const TENS = "0 0 twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+const numberWords = (n: number): string[] => n < 20 ? [ONES[n]] : n < 100 ? [TENS[Math.floor(n / 10)], ...(n % 10 ? [ONES[n % 10]] : [])]
+  : n < 1000 ? [ONES[Math.floor(n / 100)], "hundred", ...(n % 100 ? numberWords(n % 100) : [])] : n < 1e6 ? [...numberWords(Math.floor(n / 1000)), "thousand", ...(n % 1000 ? numberWords(n % 1000) : [])] : [...String(n)].map(x => ONES[Number(x)]);
+/** The words of a text as the voice says them (see SHORT_WORDS_LEAST). */
+export function spokenWords(text: string): string[] {
+  return text.split(/[\s/-]+/).flatMap(raw => {
+    const out: string[] = [], w = raw.replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d|[A-Z]{2})s\b/g, "$1");   // "1,200", and a plural "s" isn't a word
+    for (const m of w.matchAll(/\d+(?:\.\d+)?|[A-Z]{2,}(?![a-z]{2})|[A-Za-z']+|%/g)) {
+      const x = m[0];
+      if (x === "%") out.push("percent");
+      else if (/^\d/.test(x)) { const [whole, part] = x.split("."); out.push(...numberWords(Number(whole)), ...(part ? ["point", ...[...part].map(c => ONES[Number(c)])] : [])); }
+      else if (/^[A-Z]{2,}$/.test(x) || (/^[A-Z]$/.test(x) && /\d/.test(w))) out.push(...x.toLowerCase());
+      else { const t = x.replace(/'/g, ""); if (t) out.push(t.toLowerCase()); }
+    }
+    return out;
+  });
+}
+export const lettersAWord = (text: string) => { const w = spokenWords(text); return w.length ? w.join("").length / w.length : 0; };
+export function shortWordProblems(d: { scenes: { id: string; text: string }[] }): string[] {
+  const all = lettersAWord(d.scenes.map(s => s.text).join(" "));
+  if (all >= SHORT_WORDS_LEAST) return [];
+  const low = d.scenes.filter(s => spokenWords(s.text).length >= 6).map(s => ({ id: s.id, n: lettersAWord(s.text) })).sort((a, b) => a.n - b.n).filter((x, i) => i === 0 || x.n < SHORT_WORDS_LEAST).slice(0, 3);   // the scenes that pull the figure down, never a usual one
+  return [`short words: the script is made of very short words (${all.toFixed(2)} letters a spoken word, and it needs ${SHORT_WORDS_LEAST} or more), so the voice will read it too fast and every take will be refused. A letter name or a digit is a word of its own to the voice, so "GLP-1" is 4 very short words. The shortest words are in ${low.map(x => `${x.id} (${x.n.toFixed(2)})`).join(", ")}. Join choppy short sentences into one that flows, say a letter term fewer times, and use the fuller word where one exists ("medicine" for "drug", "because" for "as"), without making the script longer. Any scene may change to keep within the limits.`];
+}
 
 /** The same for every text inside an agent's answer. */
 export function straightAll<T>(v: T): T {
