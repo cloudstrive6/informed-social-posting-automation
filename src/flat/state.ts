@@ -42,6 +42,9 @@ export class Skip extends Error {}
 /** Stop cleanly and continue in a later run: "claude" (usage limit) or "time" (not enough time left in the job). */
 export class Pause extends Error { constructor(readonly why: "claude" | "time" | "budget") { super(why); } }
 
+/** The private relay itself failed (it didn't start, was unreachable or refused). Only this lets a "held" cooldown be recorded. */
+export class RelayDown extends Pause { constructor() { super("claude"); } }
+
 /**
  * making: can continue. paused: stopped cleanly and continues next run. skipped: never posts. made: a finished test.
  * ready: passed everything and waits for finalize. queued: finalized once, and now the posting check owns it.

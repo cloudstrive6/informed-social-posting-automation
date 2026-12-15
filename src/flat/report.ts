@@ -3,6 +3,7 @@
  * a skipped piece. It only counts as sent if Telegram didn't refuse it. Nothing here goes in the public log.
  */
 import type { ContentItem } from "../lib/items.js";
+import { slotGiveUpAfter } from "../lib/aiBudget.js";
 import { REPLACES, slotGiveUp, type NoTopic, type Ref } from "./plan.js";
 import { buffered } from "./release.js";
 import type { LessonFile } from "./score.js";
@@ -50,7 +51,7 @@ export function findAlerts(o: ReportInput): Alert[] {
     const n = Number(s.piece.slice(1)), base = `${s.piece[0]}${n > REPLACES ? ((n - 1) % REPLACES) + 1 : n}`, key = `${s.date}-${base}`;
     if (gaveUp.has(key)) continue;
     const gate = slotGiveUp(o.states.filter(x => x.mode === "real"), s.date, base);
-    if (gate) { gaveUp.add(key); add(`giveup-${key}`, `${s.date} ${base}: gave up after two skipped pieces failed at the same step (${gate}). No more AI is started for this slot today.`, false); }
+    if (gate) { gaveUp.add(key); add(`giveup-${key}`, `${s.date} ${base}: gave up after ${slotGiveUpAfter()} skipped pieces failed at the same step (${gate}). No more AI is started for this slot today.`, false); }
   }
   for (const n of o.none) add(`topic-${n.date}-${n.piece}`, `${n.date} ${n.piece}: no topic passed, so nothing was made. ${n.reason}`, false);
   for (const f of o.finalize) add(`finalize-${f.piece}`, `${f.piece}: ${f.problem}`);

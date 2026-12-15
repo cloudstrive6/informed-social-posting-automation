@@ -36,7 +36,7 @@ const meter = await import("../src/lib/meter.mjs");
 const { config, ROOT, DATA } = await import("../src/lib/config.js");
 const budgetLib = await import("../src/lib/aiBudget.js");
 const { runAgent } = await import("../src/lib/agent.js");
-const { HandoffHeld } = await import("../src/lib/legacySubscription.js");
+const { HandoffHeld, RelayDown } = await import("../src/lib/legacySubscription.js");
 const plan = await import("../src/flat/plan.js");
 
 let passed = 0;
@@ -162,7 +162,10 @@ await test("no retry storm: during a cooldown runAgent never reserves or starts 
   assert.equal(backups, 1, "the private backup answered");
   assert.equal(puts, 0, "no start was reserved: the ledger was not written");
   // the backup holds too: the cooldown becomes "held", so the next call stops without asking anyone
+  // a backup that is merely not covered, or whose evidence was rejected, is a plain HandoffHeld: the cooldown stays a limit
   await assert.rejects(runAgent<any>(fixture, query, (async () => { throw new HandoffHeld(); }) as any), HandoffHeld);
+  assert.equal(stored.cool.kind, "limit", "not covered or rejected evidence is not a relay failure");
+  await assert.rejects(runAgent<any>(fixture, query, (async () => { throw new RelayDown(); }) as any), HandoffHeld);
   assert.equal(stored.cool.kind, "held");
   assert.equal(stored.entries.length, 0);
   await assert.rejects(runAgent<any>(fixture, query, (async () => { backups++; return {}; }) as any), meter.UsageHold);
@@ -187,8 +190,37 @@ await test("no retry storm: flat space steps pause cleanly, and use only the pri
   assert.equal(asked, 1); assert.equal(puts, 0);
   // the backup is down: the cooldown becomes held
   resetLedger({ v: 1, day: meter.dayOf(Date.now()), carry: 0, entries: [], cool: { until: Date.now() + 2 * HOUR, kind: "limit" } });
-  await assert.rejects(makeAgent(query, env, (async () => { throw new Error("down"); }) as any)(task), (e: any) => e instanceof Pause && e.why === "claude");
+  await assert.rejects(makeAgent(query, env, (async () => { throw new Error("evidence rejected"); }) as any)(task), (e: any) => e instanceof Pause && e.why === "claude");
+  assert.equal(stored.cool.kind, "limit", "a verifier failure that is not a relay failure leaves the cooldown a limit");
+  const { RelayDown: FlatRelayDown } = await import("../src/flat/state.js");
+  await assert.rejects(makeAgent(query, env, (async () => { throw new FlatRelayDown(); }) as any)(task), (e: any) => e instanceof Pause && e.why === "claude");
   assert.equal(stored.cool.kind, "held");
+});
+
+await test("held note never starts a cooldown, and a model-specific limit records none", async () => {
+  resetLedger({ v: 1, day, carry: 0, entries: [] });
+  assert.equal(await meter.noteLimit("held", undefined), undefined, "no cooldown active: nothing is created");
+  assert.equal(stored.cool, undefined);
+  // the limit ended a minute ago while the backup ran: a late held note leaves nothing behind
+  resetLedger({ v: 1, day, carry: 0, entries: [], cool: { until: Date.now() - 60_000, kind: "limit" } });
+  assert.equal(await meter.noteLimit("held", undefined), undefined);
+  assert.equal(await meter.coolingNow(process.env), undefined);
+  // an active one is upgraded and keeps its end
+  const until = Date.now() + HOUR;
+  resetLedger({ v: 1, day, carry: 0, entries: [], cool: { until, kind: "limit" } });
+  assert.deepEqual(await meter.noteLimit("held", undefined), { until, kind: "held" });
+  // model-specific weekly limits cool nothing down
+  resetLedger({ v: 1, day, carry: 0, entries: [] });
+  for (const t of ["seven_day_opus", "seven_day_sonnet"]) assert.equal(await meter.noteLimit("limit", { rate_limit_info: { rateLimitType: t, resetsAt: (Date.now() + HOUR) / 1000 } }), undefined, t);
+  assert.equal(stored.cool, undefined);
+  for (const t of ["five_hour", "seven_day"]) { resetLedger({ v: 1, day, carry: 0, entries: [] }); assert.equal((await meter.noteLimit("limit", { rate_limit_info: { rateLimitType: t } }))?.kind, "limit", t); }
+});
+await test("watchdog: the Claude-down check matches the new failure text, and only a held cooldown blocks the kickoff", async () => {
+  const { isClaudeDownLog } = await import("../src/ops/watchdog.js");
+  for (const t of ["Error: Claude limit cooling down", "Private verification unavailable or incomplete. Hold for retry.", "You've hit your weekly limit · resets Mon", "You've hit your session limit"]) assert.equal(isClaudeDownLog(t), true, t);
+  assert.equal(isClaudeDownLog("TypeError: x is undefined"), false);
+  assert.match(readFileSync(join(ROOT, "src/ops/watchdog.ts"), "utf8"), /cooling\?\.kind !== "held" && once\(`kickoff/);
+  assert.match(readFileSync(join(ROOT, "src/flat/report.ts"), "utf8"), /\$\{slotGiveUpAfter\(\)\} skipped pieces/);
 });
 
 // ---------------- 4. radar ----------------
@@ -284,8 +316,7 @@ await test("every scheduled AI path checks its pause or cooldown before it asks 
   first(src("src/produce/trailer.ts"), "oldPipelineMakes(kind)", "narrateChecked(spoken");
   first(src("src/flat/cli.ts"), "claudeCooling()", "await pickTopic");
   const wd = src("src/ops/watchdog.ts");
-  for (const g of ["!cooling && once(`kickoff", "!cooling && once(`rerun", "!cooling && once(`claude-retry", "!cooling && once(`replace-long", "!cooling && once(`replace-short"]) assert.ok(wd.includes(g.replace("!cooling && once(`", "") ) || wd.includes(g), g);
-  for (const g of ["!cooling && once(`kickoff", "!cooling && once(`replace-long", "!cooling && once(`replace-short", "!cooling && once(`claude-retry"]) assert.ok(wd.includes(g), g);
+  for (const g of ["cooling?.kind !== \"held\" && once(`kickoff", "!cooling && once(`replace-long", "!cooling && once(`replace-short", "!cooling && once(`claude-retry"]) assert.ok(wd.includes(g), g);
   assert.ok(wd.includes("r.attempt < 2 && !cooling && once(`rerun"));
   assert.ok(wd.includes("if (cooling) {") && wd.indexOf("if (cooling) {") < wd.indexOf('"ops.yml"'), "the Ops Engineer is not started during a cooldown");
 });
@@ -313,7 +344,7 @@ await test("flat slot: two skips at the same gate end the slot's replacements, a
   assert.equal(plan.slotGiveUp([st("S1", "skipped", "shots: a"), st("S11", "skipped", "script: b"), st("S21", "skipped", "script: c")], D, "S1"), "script");
   assert.equal(plan.slotGiveUp(two, "2026-12-16", "S1"), undefined, "another day's slot starts fresh");
   // the alert says why, once
-  assert.match(readFileSync(join(ROOT, "src/flat/report.ts"), "utf8"), /gave up after two skipped pieces failed at the same step/);
+  assert.match(readFileSync(join(ROOT, "src/flat/report.ts"), "utf8"), /gave up after \$\{slotGiveUpAfter\(\)\} skipped pieces failed at the same step/);
   assert.equal(config.aiBudget.slotGiveUpAfter, 2);
   // the B2 checkpoint resume is untouched: a paused piece still continues
   assert.deepEqual(work([st("S1", "paused")]).resume, [{ date: D, piece: "S1" }]);

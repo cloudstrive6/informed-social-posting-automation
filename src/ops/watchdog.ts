@@ -150,8 +150,8 @@ function localHour(at = now()) {
 }
 
 const isFailed = (r: Run) => r.status === "completed" && ["failure", "timed_out", "startup_failure"].includes(r.conclusion);
-/** Subscription weekly cap hit AND the backup API key out of credit: no Claude at all. */
-export const isClaudeDownLog = (t: string) => /hit your weekly limit/i.test(t) && /credit balance is too low|insufficient.*credit|billing/i.test(t);
+/** Claude is unavailable: a usage limit, a cooldown after one, or the private handoff held. */
+export const isClaudeDownLog = (t: string) => /cooling down|Private verification unavailable|hit your (?:weekly |session |subscription )?(?:usage )?limit/i.test(t);
 
 /**
  * The run to re-run after a Claude stop, or undefined. Takes the day's production runs (content date D by the time
@@ -186,7 +186,7 @@ async function checkProduction(once: Once, escalate: Escalate, notify: Notify) {
   const inWindow = hour >= 22 || hour < 16;
   if (inWindow && !produced && !active && !real.some(r => r.conclusion === "success" && !isReplacement(r))) {
     const minute = Number(new Intl.DateTimeFormat("en-US", { timeZone: config.audience.timezone, minute: "numeric" }).format(now()));
-    if ((hour > 22 || hour < 10 || minute >= 5) && !cooling && once(`kickoff:${D}`, 3)) {
+    if ((hour > 22 || hour < 10 || minute >= 5) && cooling?.kind !== "held" && once(`kickoff:${D}`, 3)) {
       gh(["workflow", "run", "daily.yml", "--ref", "main", "-f", `date=${D}`]);
       log.info(`watchdog: started production for ${D}`);
       await notify(`▶️ Watchdog started production for <b>${D}</b> (GitHub's schedule hadn't started it yet).`, { silent: true });

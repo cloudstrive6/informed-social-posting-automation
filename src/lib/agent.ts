@@ -1,4 +1,4 @@
-import { capped, legacyBackup, primaryEnv, Quota, HandoffHeld } from "./legacySubscription.js";
+import { capped, legacyBackup, primaryEnv, Quota, HandoffHeld, RelayDown } from "./legacySubscription.js";
 import { charge, CoolingLimit, noteLimit } from "./meter.mjs";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { join } from "node:path";
@@ -154,7 +154,7 @@ export async function runAgent<T>(run: AgentRun<T>, primary: typeof query = quer
   // The private backup, with the cooldown recorded when it holds too (no Claude call starts until the reset then).
   const handoff = async () => {
     try { return await backup(run, system); }
-    catch (e) { if (e instanceof HandoffHeld && primary === query) await noteLimit("held", undefined); throw e; }
+    catch (e) { if (e instanceof RelayDown && primary === query) await noteLimit("held", undefined); throw e; }
   };
 
   let limitWaits = 0;

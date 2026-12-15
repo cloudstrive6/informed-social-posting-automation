@@ -26,6 +26,8 @@
     "test:watchdog": "tsx scripts/watchdog-selftest.ts",
     "test:measurement": "tsx scripts/measurement-selftest.ts",
     "test:firstcomment": "tsx scripts/first-comment-selftest.ts",
+    "test:aibudget": "tsx scripts/ai-budget-selftest.ts",
+    "test:meter": "node --test src/lib/meter.test.mjs",
     "sfx:kit": "tsx scripts/audio-assets.ts sfx",
     "music:library": "tsx scripts/audio-assets.ts music"
   },

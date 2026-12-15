@@ -29,7 +29,7 @@ let calls = 0;
 const counting = (r: Run) => { calls++; return logOf(r); };
 
 assert.ok(isClaudeDownLog(DOWN_LOG));
-assert.ok(!isClaudeDownLog("You've hit your weekly limit"), "subscription cap alone: the backup key still works");
+assert.ok(isClaudeDownLog("You've hit your weekly limit"), "no paid API backup any more: a bare limit counts");
 assert.ok(!isClaudeDownLog(OTHER_LOG));
 
 // at 11:00 UTC (before the manual run): the failed run is the target, despite the newer duplicate-guard exits

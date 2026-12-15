@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { makeAgent, type PrivateVerifier } from "./agent.js";
-import { Pause } from "./state.js";
+import { Pause, RelayDown } from "./state.js";
 
 export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): PrivateVerifier {
   return async request => {
@@ -17,7 +17,7 @@ export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): Priva
       env: { PATH: env.PATH, LANG: "C.UTF-8", GITHUB_REPOSITORY: env.GITHUB_REPOSITORY,
         SUBSCRIPTION_DISPATCH_TOKEN: env.SUBSCRIPTION_DISPATCH_TOKEN, RELAY_SOURCE_TOKEN: env.RELAY_SOURCE_TOKEN },
     });
-    if (response.status !== 0 || response.error || !response.stdout) throw new Pause("claude");
+    if (response.status !== 0 || response.error || !response.stdout) throw new RelayDown();
     const r = JSON.parse(response.stdout);
     if (!Array.isArray(r.opened) || !Number.isSafeInteger(r.searches) || typeof r.answer !== "string") throw new Pause("claude");
     return { out: JSON.parse(r.answer), opened: r.opened, searches: r.searches,

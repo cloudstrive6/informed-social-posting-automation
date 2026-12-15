@@ -9,6 +9,8 @@ const offline = new Set(["performance-analyst", "quality-coach", "content-strate
 /** `message` is the limit message itself, kept only to read its reset time for the cooldown. */
 export class Quota extends Error { constructor(readonly message_?: unknown) { super("Confirmed Claude subscription limit"); } }
 export class HandoffHeld extends Error { constructor() { super("Private verification unavailable or incomplete. Hold for retry."); } }
+/** The relay itself failed to start, was unreachable or refused. Only this records a "held" cooldown. */
+export class RelayDown extends HandoffHeld {}
 
 export function capped(m: any) {
   if (m?.type === "rate_limit_event") {
@@ -58,7 +60,7 @@ export async function legacyBackup<T>(run: AgentRun<T>, system: string, env = pr
       env: {PATH:env.PATH, LANG:"C.UTF-8", GITHUB_REPOSITORY:env.GITHUB_REPOSITORY,
         SUBSCRIPTION_DISPATCH_TOKEN:env.SUBSCRIPTION_DISPATCH_TOKEN, RELAY_SOURCE_TOKEN:env.RELAY_SOURCE_TOKEN}
     });
-    if (r.status !== 0 || r.error || !r.stdout) throw new HandoffHeld();
+    if (r.status !== 0 || r.error || !r.stdout) throw new RelayDown();
     const reply = JSON.parse(r.stdout), out = JSON.parse(reply.answer);
     if (typeof reply.searched !== "boolean" || reply.searched !== research || !Array.isArray(reply.opened) ||
         !new Ajv({strict:false}).validate<any>(run.schema, out)) throw new HandoffHeld();
@@ -105,5 +107,5 @@ export async function legacyBackup<T>(run: AgentRun<T>, system: string, env = pr
       console.log("Ops Claude-limit handoff answered via private Grok/Codex advisory.");
     }
     return out as T;
-  } catch { throw new HandoffHeld(); }
+  } catch (e) { throw e instanceof RelayDown ? e : new HandoffHeld(); }
 }

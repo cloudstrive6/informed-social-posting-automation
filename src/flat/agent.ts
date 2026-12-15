@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { config, ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
 import { schemaProblems, type Schema } from "./schema.js";
-import { Pause, type Piece } from "./state.js";
+import { Pause, RelayDown, type Piece } from "./state.js";
 
 /** Agents that open sources. They never get private material: lessons, the scoring kit or its reports. */
 const WEB = ["flat-topic-check", "flat-fact-check", "flat-medical"] as const;
@@ -192,9 +192,10 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
             if (!web && (urls.length || reply.searches !== 0)) throw new Error("private task used research");
             await receipt?.("ok");
             return { ...reply, quotaBackup: true, out: reply.out as T, opened: urls };
-          } catch {
+          } catch (err) {
             log.warn("Private verifier unavailable or evidence rejected. Holding for retry.");
-            if (run === query) await noteLimit("held", undefined);
+            // only a failed relay upgrades the cooldown; evidence rejected, a missing setup or a late start does not
+            if (run === query && err instanceof RelayDown) await noteLimit("held", undefined);
             throw new Pause("claude");
           }
         }

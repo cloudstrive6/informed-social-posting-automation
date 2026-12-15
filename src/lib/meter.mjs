@@ -159,6 +159,16 @@ export async function noteLimit(kind,message,env=process.env,request=fetch,clock
     const store=claudeStore(env,request);
     if(!store)return undefined;
     const budget=loadBudget();
+    // a limit on one model (seven_day_opus, seven_day_sonnet) must not stop every other model: no global cooldown
+    if(kind==='limit'&&!['five_hour','seven_day',undefined].includes(message?.rate_limit_info?.rateLimitType))return undefined;
+    // a held note only upgrades a cooldown that is still running (keeping its end); it never starts one
+    if(kind==='held'){
+      const cur=await currentCooldown(store,clock);
+      if(!cur)return undefined;
+      const r=await setCooldown(store,cur.until,'held',clock);
+      console.error('[AI usage] Claude held cooldown until '+new Date(r.until).toISOString());
+      return r;
+    }
     // a held handoff with no message of its own keeps the reset time already recorded for the limit
     const known=message===undefined?await currentCooldown(store,clock):undefined;
     const until=known?known.until:resetFrom(message,clock(),budget.unknownLimitCooldownHours);
