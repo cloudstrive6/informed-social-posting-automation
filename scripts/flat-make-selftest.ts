@@ -1432,6 +1432,15 @@ await allows("a Short made of very short words goes back to the writer before th
 await test("short words: words are counted as the voice says them, a script under the least letters a spoken word is refused in the writer's terms, and a usual one passes", () => {
   assert.deepEqual(words.spokenWords("Your GLP-1s rise 15% in A1C, side-by-side: 2.4 mg and 1,200 people's U.S. data."), "your g l p one rise fifteen percent in a one c side by side two point four mg and one thousand two hundred peoples u s data".split(" "));
   assert.equal(words.lettersAWord("GLP-1"), 1.5);
+  // a word in capitals is one word; only the voice step's own initialisms are said letter by letter (its list is read, not copied)
+  assert.deepEqual(words.spokenWords("This is NOT a cure. STOP and ask WHO or NASA's team, the STEP trial, the FDA and the US about SGLT2 and BMIs."), "this is not a cure stop and ask who or nasa team the step trial the f d a and the u s about s g l t two and b m i".split(" "));
+  const listed = /^LETTERS = set\("([A-Z ]+)"\s*"([A-Z ]+)"\.split\(\)\)/m.exec(readFileSync(join(REPO, "python/flat_voice_text.py"), "utf8"))!;
+  assert.deepEqual([...words.voiceLetters()].sort(), `${listed[1]} ${listed[2]}`.trim().split(/\s+/).sort());
+  assert.ok(words.voiceLetters().has("GLP") && words.voiceLetters().has("OSA") && !words.voiceLetters().has("NOT") && words.voiceLetters().size > 30);
+  // a script with shouted words isn't refused for them: said letter by letter it would count 3.4, as words it has 4.3
+  const shouted = { scenes: [{ id: "s1", text: "This does NOT STOP your hunger. Your stomach STILL sends that quiet signal. NEVER skip a meal. ALWAYS ask FIRST." }] };
+  assert.ok(words.lettersAWord(shouted.scenes[0].text) > 4, String(words.lettersAWord(shouted.scenes[0].text)));
+  assert.deepEqual(words.shortWordProblems(shouted), []);
   assert.equal(words.SHORT_WORDS_LEAST, 3.75, "between the refused Short (3.59) and the lowest of the 15 voiced before it (3.90)");
   const usual = { scenes: [{ id: "s1", text: "Your stomach sends a quiet signal when a meal arrives." }, { id: "s2", text: "That signal travels upward and tells your brain you have eaten enough." }] };
   assert.ok(words.lettersAWord(usual.scenes.map(s => s.text).join(" ")) > 4.4);

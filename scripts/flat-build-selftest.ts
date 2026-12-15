@@ -536,6 +536,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(!/2 to 4 words after a comma|5 to 13 words/.test(w));
     assert.ok(w.includes("When a warning or urgent scene comes straight before the advice scene, make the calm sentence 12 words"));
     assert.ok(w.includes("- **A word minimum** counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words."));
+    assert.ok(w.includes('Never write a word in capitals for emphasis ("NOT", "STOP"): capitals are only for letter terms such as "FDA".'));
     assert.ok(w.includes('a script made only of very short words is read too fast, and the voice counts each letter name and digit as a word ("GLP-1" is 4)'));
     // the fixture itself is a usual script
     assert.deepEqual(shortWordProblems(good()), []);
