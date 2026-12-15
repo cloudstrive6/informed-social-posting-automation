@@ -78,7 +78,7 @@ A Short's pictures are built by code from your answer, with no planner after you
   - Use at least `worlds_least` different worlds, and no world in more than about a quarter of the lines.
   - A scene that says "walk", "walks", "walking" or "walked" needs the `shoe` as the subject of the first picture of one of its lines. Never say "empties" or "emptying": say that food "leaves your stomach more slowly".
   - Lines in a warning, urgent or advice scene still need one picture each, but code shows those scenes its own way, so any allowed picture will do.
-- **The advice scene** is the advice line, exactly as given, and then one calm sentence about what your prescriber can do for you: 14 to 17 words in all. Its shot must last a little over 4 seconds.
+- **The advice scene** is the advice line, exactly as given, and then one calm sentence of 10 to 12 words about what your prescriber can do for you. Its shot must last a little over 4.5 seconds.
 - **A scene with new limits** (limits that differ from the scene before) needs 10 words or more, so its limits can be read.
 - **A warning scene** needs 13 words or more, and an urgent scene 16 or more. In an urgent scene, `cause` is the whole sign and `action` is the exact words of what to do, both copied from its text. A warning may give `action` too, or "". Every other scene's `action` is "".
 - **The last scene** is one line of 5 to 13 words with no `limits`, and its first picture has a subject: one large, clear thing that holds the whole line. End it with a short final phrase, 2 to 4 words after a comma.

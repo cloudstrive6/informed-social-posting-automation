@@ -153,7 +153,10 @@ async function script(p: Piece, d: Deps) {
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
       ...(builder ? builderProblems(x, catalogue.raw, L, recent) : []),
     ];
-    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
+    // a rewording for the voice may change only the listed scenes. In the builder format the writer returns the whole
+    // script again, so code keeps every other scene and its lines exactly as they were (2026-12-15: a local batch lost a
+    // script after 3 tries to "a rewrite for the voice may only change the words of the listed scenes")
+    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean, only?: string[]) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
       name: "flat-writer", schema: builder ? shortDraftSchema(pictureWorlds(catalogue.raw), pictureSubjects(catalogue.raw)) : draftSchema, tries: 2,
       input: {
         job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L) } : {}),
@@ -161,7 +164,7 @@ async function script(p: Piece, d: Deps) {
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: builder && (last ?? from) ? linesFromDraft((last ?? from)!) : last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
-    }), async x => { const found = [...rules(x), ...(await extra(x))]; return found.length || !builder ? found : kitBefore(x); }, later, shape);
+    }), async x => { const found = [...rules(x), ...(await extra(x))]; return found.length || !builder ? found : kitBefore(x); }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)));
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
       previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
@@ -175,7 +178,7 @@ async function script(p: Piece, d: Deps) {
       if (n >= L.voiceFixes) throw new Skip(`the voice still can't read: ${changes.slice(0, 8).map(c => `"${c.word}" (${c.problem})`).join(", ")}`);
       const before = current;
       current = await write("Reword only the scenes in `voice_changes`, so the voice can read them. Keep exactly the same medical meaning. Change nothing else.",
-        before, changes, `${dir}/voice-${round}-${n}`, x => rewriteProblems(before, x, changes.map(c => c.scene)));
+        before, changes, `${dir}/voice-${round}-${n}`, x => rewriteProblems(before, x, changes.map(c => c.scene)), undefined, changes.map(c => c.scene));
     }
     draft = current;
     const reworded = rewordingsOf(written, current);
@@ -237,10 +240,23 @@ async function script(p: Piece, d: Deps) {
   }
 }
 
+/**
+ * A builder-format rewrite of only the `listed` scenes: every other scene, its lines and its pictures stay exactly as they
+ * were in `before`, and a listed scene keeps its limits, care and place. Only its words, its lines, and its cause and action
+ * come from the new answer. The hook text, the key warning and the answers to findings may follow the new words.
+ */
+export function keepOtherScenes(before: Draft, now: Draft, listed: string[]): Draft {
+  if (!before.lines?.length || !now.lines?.length) return now;
+  const fresh = (id: string) => (listed.includes(id) ? now.scenes.find(s => s.id === id) : undefined);
+  const scenes = before.scenes.map(s => { const n = fresh(s.id); return n ? { ...s, text: n.text, cause: n.cause, ...(n.action ? { action: n.action } : {}) } : s; });
+  const lines = before.scenes.flatMap(s => ((fresh(s.id) ? now.lines! : before.lines!).filter(l => l.scene === s.id))).map((l, i) => ({ ...l, n: i + 1 }));
+  return { ...before, hook_text: now.hook_text, key_warning: now.key_warning, settled: now.settled, scenes, lines, audit: { ...(now.audit ?? before.audit!), sentences: lines.length, scenes: scenes.length } };
+}
+
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
 export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
-  worlds_least: WORLDS_LEAST, advice_scene: `the advice line plus one calm sentence, 14 to 17 words in all, so the advice shot lasts ${(4.1 + ADVICE_MARGIN).toFixed(2)} to 6.5 s`,
+  worlds_least: WORLDS_LEAST, advice_scene: `the advice line plus one calm sentence of 10 to 12 words, so the advice shot lasts ${(4.1 + ADVICE_MARGIN).toFixed(2)} to 6.5 s`,
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
   last_scene: "one line of 5 to 13 words, with no limits, whose first picture has a subject", pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
 });
@@ -255,6 +271,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number):
   const out = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x)).map(x => {
     if (/^shot a (title|text): leaves out/.test(x)) return `hook_text: ${x.replace(/^shot a (title|text): /, "")}. hook_text shows alone on screen, so it must hold its sentence's condition (start it at the sentence's first word) and any "not" beside it`;
     if (/^loop: something extra is on the last frame/.test(x)) return `limits ${last}: the last scene's limits would still be on the last frame, and the last frame must match the first so the video loops. Leave the last scene without limits: say what matters out loud, or in an earlier scene`;
+    if (/^frame0: no large subject/.test(x)) return `line 1: the first frame needs one large subject, and here it is too small beside the hook text. Use a hook_text of 4 words or fewer, or give line 1 a first picture that fills the frame: a body world its scene names with no subject, or one organ or object in space`;
     if (/^reward: /.test(x)) return `${x}${where(x)}. Give the last line's first picture one subject that can fill the frame (an organ in organ-space, or one object in space), and leave the subject out of the other shot it names`;
     const end = /^change: nothing useful changes from [\d.]+ to ([\d.]+) s/.exec(x);
     if (end && Number(end[1]) > duration - 0.5) return `last line: its last caption would stay up for more than 2 s at the end of the video. End the last line with a short final phrase, 2 to 4 words after a comma`;
@@ -694,9 +711,10 @@ export interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { 
  */
 async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
   const { catalogue } = d.supported(), L = d.limits, recent = p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
-  const built = buildShots(draft, timing, catalogue.raw, L, { recent, most: 8 });
+  const built = buildShots(draft, timing, catalogue.raw, L, { recent, most: 12 });
   if (!built.plans.length) throw new Skip(`builder: ${built.problems.slice(0, 4).join("; ")}`);
   const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
+  let levels = "";
   const save = (plan: Shots, notes: string[], record: PeakRecord) => {
     p.write("shots-skipped.json", []);
     p.write("shots-pace.json", { repaired: [], built: notes, refused, pace_notes: editProblems(plan, draft, timing, catalogue.raw, "short", L).problems.slice(0, 20) });
@@ -720,6 +738,9 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
       const at = timing.scenes.find(c => c.id === plan.peak.scene)!.words[plan.peak.at].start, r = await commands.peakCheck(d.exec, p, at, MOOD);
       if (r.code === PEAK_EXITS.ok) peaks.set(key, "ok");
       else if (PEAK_EXITS.move.includes(r.code)) { peaks.set(key, "move"); tried.push({ ...plan.peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
+      // a level that fails away from the peak (exit 5) depends on where the peak puts the music's sections, so the builder's
+      // next peak may pass: on the 2026-12-09 S23 narration the mixer refused a peak at 24.18 s this way and took one at 20.5 s
+      else if (r.code === 5) { peaks.set(key, "move"); levels = r.problems.join("; "); tried.push({ ...plan.peak, result: "stopped", exit: r.code }); continue; }
       else {
         tried.push({ ...plan.peak, result: "stopped", exit: r.code });
         const why = `the music's peak check stopped at once (exit ${r.code}: ${PEAK_EXITS.why[r.code] ?? "an unexpected error"})${r.problems.length ? `: ${r.problems.join("; ")}` : ""}`;
@@ -731,7 +752,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
     return save(plan, notes, { checked: true, note: "", tried });
   }
   p.write("peak-check.json", { checked: true, note: "no plan passed", tried } satisfies PeakRecord);
-  throw new Skip(`builder: none of its ${built.plans.length} plans passed the kit and the music's peak check: ${refused[0] ?? tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")}`);
+  throw new Skip(`builder: none of its ${built.plans.length} plans passed the kit and the music's peak check: ${refused[0] ?? `${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")}${levels ? ` (${levels})` : ""}`}`);
 }
 
 async function shots(p: Piece, d: Deps) {

@@ -113,8 +113,12 @@ export const TWO_PICTURES = 8;
 export const WORLDS_LEAST = 5;
 /** Worlds that are always drawn full of cells (src/flat/kit/page/film.js). The kit never shows an organ among cells, a scene change included, so an organ's picture is never next to one of these. */
 export const CELL_WORLDS = ["cell-surface", "fat"];
-/** The advice shot's own margin over the kit's shortest length, in seconds: at exactly that length the line was fully bright for 3.45 s of the 3.5 s it needs. */
-export const ADVICE_MARGIN = 0.12;
+/**
+ * The advice shot's own margin over the kit's shortest length (4.1 s), in seconds. The line must be fully bright for 3.5 s,
+ * and its fades took 0.68 s on one real piece (a 4.13 s shot, bright for 3.45 s) and about 0.9 s on a writer's draft whose
+ * scene before had other limits, so the builder asks for 4.55 s.
+ */
+export const ADVICE_MARGIN = 0.45;
 const isOrgan = (raw: unknown, subject: string) => !!subject && subject !== "cell" && cat(raw).subjects[subject]?.group === "anatomy";
 /** The longest phrases the kit's safety parts can show, in characters (the catalogue's `max` for each prop). */
 const partMax = (raw: unknown, part: string, prop: string, fallback: number) => ((cat(raw).parts[part]?.props?.[prop] as { max?: number } | undefined)?.max ?? fallback);
@@ -251,8 +255,12 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   const hook = titleNeed(d.hook_text), spare = o.before ? BEFORE_MARGIN : 0;
   const fmt = (x: number) => x.toFixed(2);
 
-  /** may scene `si` stay on a shot that started in scene `sp`? (plan.mjs: the same limits and care, and 8 words or fewer) */
-  const rides = (sp: number, si: number) => key(si) === key(sp) && (S[si].care === S[sp].care || (S[si].care === "none" && S[sp].care === "advice")) && (S[sp].care === "advice" || count(si) <= 8) && !["warning", "urgent", "advice"].includes(S[si].care);
+  /**
+   * may scene `si` stay on a shot that started in scene `sp`? (plan.mjs: the same limits and care, and 8 words or fewer.)
+   * Only a scene with no limits: the kit's list of on-screen words wants a scene's limits shown from a shot of its own, and
+   * refused a plan whose 8-word scene shared its limits and its shot with the scene before (2026-12-15, a writer batch).
+   */
+  const rides = (sp: number, si: number) => !has(si) && key(si) === key(sp) && (S[si].care === S[sp].care || (S[si].care === "none" && S[sp].care === "advice")) && (S[sp].care === "advice" || count(si) <= 8) && !["warning", "urgent", "advice"].includes(S[si].care);
 
   /** one shot from word p to word q (n is the end): its cost, or null when the kit would refuse it */
   const shot = (p: number, q: number, block: (k: number) => boolean, ending: Ending = "any"): number | null => {
@@ -312,7 +320,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
       const lens = ends.map(k => ({ k, len: time(k < nS ? first(k) : n) - time(first(si)) }));
       if (!lens.some(x => x.len >= lo - 1e-6 && x.len <= hi + 1e-6)) {
         const alone = lens[0]?.len ?? span, whole = lens.find(x => x.k === nS)?.len;
-        problems.push(`advice-time ${S[si].id}: the advice shot must last ${lo} to ${hi} s. Here it lasts ${fmt(alone)} s to the next scene${whole !== undefined ? `, or ${fmt(whole)} s when the rest of the video stays on it` : ` (the scenes after it have limits or a care value of their own, so they can't stay on it)`}. Give the advice scene the advice line plus one calm sentence, 14 to 17 words in all, so the scene itself lasts about 5 s`);
+        problems.push(`advice-time ${S[si].id}: the advice shot must last ${lo} to ${hi} s. Here it lasts ${fmt(alone)} s to the next scene${whole !== undefined ? `, or ${fmt(whole)} s when the rest of the video stays on it` : ` (the scenes after it have limits or a care value of their own, so they can't stay on it)`}. Give the advice scene the advice line plus one calm sentence of 10 to 12 words, so the scene itself lasts about 5.5 s`);
       }
     }
     if (part === "look" && brings(si)) {
@@ -332,10 +340,13 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   const zones: [number, number][] = [];
   { let open = false; for (const [si, s] of S.entries()) { if (s.care === "none") open = false; else if (open) zones.at(-1)![1] = t.scenes[si].end; else { zones.push([t.scenes[si].start, t.scenes[si].end]); open = true; } } }
   const beatOf = (si: number) => d.beats.find(b => b.scene === S[si].id)?.beat ?? "";
-  const peakRank = (si: number) => ({ use: 0, how: 1, turn: 2, setup: 3, end: 4 } as Record<string, number>)[BEAT_KIND[beatOf(si)] ?? "setup"] ?? 3;
-  const peaks = W.map((w, k) => ({ w, k })).filter(({ w }) => S[w.si].care === "none" && w.si !== 0 && clearWord(w) && w.start >= Math.max(PEAK_ROOM.start, PEAK.earliest) && w.start <= T - PEAK_ROOM.end
+  const clear = W.map((w, k) => ({ w, k })).filter(({ w }) => S[w.si].care === "none" && w.si !== 0 && clearWord(w) && w.start >= Math.max(PEAK_ROOM.start, PEAK.earliest) && w.start <= T - PEAK_ROOM.end
     && !zones.some(([a, b]) => w.start > a - PEAK_ROOM.beforeCare && w.start < b + PEAK_ROOM.afterCare))
-    .sort((a, b) => peakRank(a.w.si) - peakRank(b.w.si) || (b.w.end - b.w.start) - (a.w.end - a.w.start));
+    .sort((a, b) => b.w.si - a.w.si || (b.w.end - b.w.start) - (a.w.end - a.w.start));
+  // the high point belongs late in the video, so the latest scene's two longest clear words come first, then the scene
+  // before it, and so on: the music may refuse one place and take another a few seconds away
+  const nth = (k: number) => clear.filter((x, i) => clear.slice(0, i).filter(y => y.w.si === x.w.si).length === k);
+  const peaks = [...[...nth(0), ...nth(1)].sort((a, b) => b.w.si - a.w.si), ...nth(2)];
   if (!peaks.length) return { plans: [], problems: [`peak: no clearly spoken word of 4 letters or more is at least ${PEAK_ROOM.start} s from the start, ${PEAK_ROOM.end} s from the end and ${PEAK_ROOM.beforeCare} s before any warning, advice or urgent scene. The video lasts ${fmt(T)} s: give it more words before the first of those scenes`] };
 
   // ---- the hook set: the money shot, then up to two quick foreshadow shots of what's coming, inside scene 1 ----
@@ -486,9 +497,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   for (const { w } of peaks) {
     if (plans.length >= (o.most ?? 6)) break;
     const block = (k: number) => k > 0 && W[k].start > w.start - PEAK_ROOM.inShot[0] + 1e-6 && W[k].start < w.start + PEAK_ROOM.inShot[1] - 1e-6;
-    // the hook set, then without it, then the other ways the video can end (the last line on its own shot, or on the advice shot)
-    for (const [hookSet, ending] of [[withFore, "any"], [null, "any"], [null, "own"], [null, "ride"]] as [number[] | null, Ending][]) {
-      if (hookSet && hookSet.slice(1).some(block)) continue;
+    // the hook set, then without it, and for the first peak the other ways the video can end (the last line on its own shot, or on the advice shot)
+    for (const [hookSet, ending] of ([[withFore, "any"], [null, "any"], ...(w === peaks[0].w ? [[null, "own"], [null, "ride"]] : [])] as [number[] | null, Ending][])) {
+      if (hookSet && (hookSet.slice(1).some(block) || block(s1End))) continue;   // the hook set's own cuts, and the cut after it, leave the peak's shot whole
       const rest = path(hookSet ? s1End : 0, block, ending);
       if ("reach" in rest) { if (ending === "any") reach = Math.max(reach, rest.reach); continue; }
       const cuts = hookSet ? [...hookSet, ...rest.cuts] : rest.cuts, made = assemble(cuts, hookSet ? hookSet.length - 1 : 0, { si: w.si, at: w.at });
@@ -521,6 +532,17 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
   const format = lineProblems(d, raw, recent);
   if (format.length) return format;
   const out = new Map<string, string>();
+  // The advice shot has two legal ways to end: at the next scene, or at the end of the video with the last line on it. One
+  // of them must hold at every pace. Each holding at a different pace isn't enough: between the two there can be a pace
+  // where neither does (a random script in the self-test built at 0.9, 1 and 1.1 of the pace and not at 1.016).
+  const a = d.scenes.findIndex(s => s.care === "advice"), partSecs = cat(raw).parts.advice?.shortSeconds ?? [4.1, 6.5], calmSecs = cat(raw).parts.open?.shortSeconds ?? [1.2, 5.5];
+  if (a >= 0 && a < d.scenes.length - 1) {
+    const at = PACE_SCALES.map(scale => { const t = estimateTiming(d.scenes, scale, L.fps); return { alone: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start, whole: t.duration - t.scenes[a].words[0].start, last: t.duration - t.scenes.at(-1)!.words[0].start }; });
+    const fits = (x: number) => x >= partSecs[0] + ADVICE_MARGIN - 1e-6 && x <= partSecs[1] + 1e-6, rest = d.scenes.slice(a + 1);
+    const alone = at.every(x => fits(x.alone)) && (a + 1 < d.scenes.length - 1 || at.every(x => x.last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && x.last <= calmSecs[1] + 1e-6));
+    const whole = rest.every(s => s.care === "none" && !s.limits.length) && !rest.some(s => s.id === d.rehook_scene) && at.every(x => fits(x.whole));
+    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. Give the advice scene the advice line plus one calm sentence of 10 to 12 words, so the scene itself lasts about 5.5 s, and keep the last line to 13 words or fewer`);
+  }
   for (const [i, scale] of PACE_SCALES.entries()) {
     const t = estimateTiming(d.scenes, scale, L.fps), built = buildShots(d, t, raw, L, { recent, most: 1, before: true });
     for (const p of built.problems) { const k = p.split(":")[0]; if (!out.has(k)) out.set(k, `${p} (worked out at the voice's ${PACE_NAME[i]} pace)`); }

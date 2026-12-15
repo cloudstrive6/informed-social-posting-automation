@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, kitToWriter, makeSteps, shotProblems, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, keepOtherScenes, kitToWriter, makeSteps, shotProblems, type Deps } from "../src/flat/make.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS } from "../src/flat/settings.js";
@@ -22,7 +22,7 @@ import { scriptProblems, words, type Timing } from "../src/flat/words.js";
 type Test = (name: string, fn: () => unknown) => Promise<void>;
 const clone = <T>(x: T): T => structuredClone(x);
 
-/** A myth-bust Short in the builder format that keeps every rule: 103 words, 87 of them outside the advice scene. */
+/** A myth-bust Short in the builder format that keeps every rule: 105 words, 87 of them outside the advice scene. */
 export const builderShort = (): ShortDraft => ({
   title: "Why Hunger Starts in Your Brain", sentence: "After this, someone curious about hunger will understand that the brain helps set hunger about why they feel hungry.",
   medicines: [], framework: "myth-bust", hook_text: "", rehook_scene: "s5", answer_scene: "s2", key_warning: "",
@@ -46,10 +46,10 @@ export const builderShort = (): ShortDraft => ({
     { n: 6, scene: "s6", text: "Slower meals give that signal more time to arrive.", pictures: [{ world: "path", subject: "" }, { world: "space", subject: "clock" }] },
     { n: 7, scene: "s7", text: "Protein and fibre at a meal can help you stay full for longer.", pictures: [{ world: "kitchen", subject: "meal" }, { world: "lab", subject: "" }] },
     { n: 8, scene: "s8", text: ADVICE, pictures: [{ world: "consult", subject: "" }] },
-    { n: 9, scene: "s8", text: "They can help you choose what fits your health.", pictures: [{ world: "consult", subject: "" }] },
+    { n: 9, scene: "s8", text: "They can help you choose what really fits your own health.", pictures: [{ world: "consult", subject: "" }] },
     { n: 10, scene: "s9", text: "Hunger is a conversation between your gut and your brain, every day.", pictures: [{ world: "organ-space", subject: "brain" }] },
   ],
-  audit: { words: 103, counted_words: 87, sentences: 10, scenes: 9 },
+  audit: { words: 105, counted_words: 87, sentences: 10, scenes: 9 },
   settled: [],
 });
 
@@ -116,7 +116,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(schemaProblems(builderShort(), shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw))), []);
     const d = good();
     assert.deepEqual(scriptProblems(d, "short", [], L), []);
-    assert.equal(d.scenes[7].text, `${ADVICE} They can help you choose what fits your health.`);
+    assert.equal(d.scenes[7].text, `${ADVICE} They can help you choose what really fits your own health.`);
     assert.deepEqual(d.beats.map(b => b.beat), ["myth", "bust", "science", "science", "science", "fix", "fix", "fix", "reward"]);
     assert.deepEqual([d.audit!.words, d.audit!.counted_words], [d.scenes.reduce((n, s) => n + words(s.text).length, 0), d.scenes.filter(s => s.care === "none").reduce((n, s) => n + words(s.text).length, 0)], "the fixture's own audit is right");
     assert.deepEqual(draftFromLines(linesFromDraft(d)), d, "the writer sees its last answer in its own format");
@@ -163,8 +163,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(found.some(x => why.test(x)), `expected ${why}, got: ${found.join(" | ").slice(0, 500)}`);
   });
   const timed: [string, (r: ShortDraft) => void, RegExp][] = [
-    ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice shot must last 4\.22 to 6\.5 s\. Here it lasts [\d.]+ s to the next scene, or [\d.]+ s when the rest of the video stays on it/],
-    ["an advice scene of 26 words", r => { r.lines[8].text = "They can help you choose what fits your health, your goals, your other medicines, and the way that you like to live."; }, /^advice-time s8: the advice shot must last 4\.22 to 6\.5 s/],
+    ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. To the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and with the rest of the video on it [\d.]+ to [\d.]+ s/],
+    ["an advice scene of 26 words", r => { r.lines[8].text = "They can help you choose what fits your health, your goals, your other medicines, and the way that you like to live."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s/],
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
     ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 16 s\. This scene lasts [\d.]+ s \(6 words\)/],
     ["a reward of 22 words", r => { r.lines[9].text = "Hunger is a long and patient conversation between your gut and your brain, and it goes on through each and every day."; }, /^reward-time s9: the last line is one shot of 1\.2 to 5\.5 s, and it lasts [\d.]+ s \(22 words\)/],
@@ -182,7 +182,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const fast: Timing = { ...t, duration: Math.ceil(squeeze(t.duration) * 60) / 60, scenes: t.scenes.map(s => ({ ...s, start: squeeze(s.start), end: squeeze(s.end), words: s.words.map(w => ({ w: w.w, start: squeeze(w.start), end: squeeze(w.end) })) })) };
     const r = build.buildShots(d, fast, raw, L);
     assert.equal(r.plans.length, 0);
-    assert.match(r.problems.join(" | "), /^advice-time s8: the advice shot must last 4\.22 to 6\.5 s/);
+    assert.match(r.problems.join(" | "), /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s/);
   });
 
   // ---- the built plan ----
@@ -300,9 +300,23 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(out[2], /last line: its last caption would stay up for more than 2 s/);
     assert.match(out[3], /shot c: cells are drawn in a picture with an organ \(shot c shows line \d+\)/);
   });
+  await test("builder: a rewording for the voice changes only the listed scenes, whatever else the writer's new answer changed", () => {
+    const before = good(), r = builderShort();
+    r.title = "Another Title"; r.rehook_scene = "s4";
+    r.lines[2].text = "A gut hormone rises after you eat a meal."; r.lines[2].pictures = [{ world: "inside-gut", subject: "" }, { world: "lab", subject: "" }];   // s3: the listed scene
+    r.lines[5].text = "Slow meals give that signal time."; r.lines[5].pictures.pop();                                                                             // s6: not listed
+    r.scenes[3].limits = []; r.scenes[2].limits = ["A new limit."];
+    const kept = keepOtherScenes(before, draftFromLines(r), ["s3"]);
+    assert.equal(kept.scenes[2].text, "A gut hormone rises after you eat a meal.");
+    assert.deepEqual(kept.lines![2].pictures, [{ world: "inside-gut", subject: "" }, { world: "lab", subject: "" }]);
+    assert.deepEqual(kept.scenes[2].limits, before.scenes[2].limits, "a listed scene keeps its limits");
+    assert.deepEqual([kept.title, kept.rehook_scene, kept.scenes[5], kept.lines![5], kept.scenes[3]], [before.title, before.rehook_scene, before.scenes[5], before.lines![5], before.scenes[3]]);
+    assert.deepEqual(kept.lines!.map(l => l.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.deepEqual(build.lineProblems(kept, raw), []);
+  });
   await test("builder: a slot whose builder refused keeps its topic and writes a fresh script, never the same script again", () => {
     const s = (reason: string) => ({ status: "skipped", reason, steps: { script: {} } } as unknown as State);
-    assert.equal(reuseOf(s("shots: builder: advice-time s8: the advice shot must last 4.22 to 6.5 s")), "topic");
+    assert.equal(reuseOf(s("shots: builder: advice-time s8: the advice shot must last 4.55 to 6.5 s")), "topic");
     assert.equal(reuseOf(s("shots: after 3 fixes: shot a: look lasts 1.1 s")), "work", "the AI planner's path still keeps the script and voice");
   });
 
@@ -316,7 +330,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     w.answer["flat-writer"] = (_o: unknown, task: any) => {
       assert.equal(task.input.format, "builder");
       assert.deepEqual(task.schema.properties.lines.items.properties.pictures.items.properties.world.enum, build.pictureWorlds(raw));
-      assert.ok(task.input.builder_rules.advice_scene.includes("14 to 17 words"));
+      assert.ok(task.input.builder_rules.advice_scene.includes("10 to 12 words"));
       return { ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
     };
     await fixtures.runJob(w, "shots");
@@ -332,6 +346,21 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(shots)).problems, []);
     assert.deepEqual((p.json("shots-pace.json") as any).refused, []);
     assert.equal((p.json("peak-check.json") as any).tried.at(-1).result, "ok");
+  });
+  if (fixtures) await test("builder: when the music refuses a peak, even for a level away from it, the next plan's peak is tried", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    let checks = 0;
+    w.tool.peak = () => (checks++ === 0 ? 5 : undefined);   // exit 5: a music level fails away from the peak
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const tried = (p.json("peak-check.json") as any).tried, shots = p.json("shots.json") as Shots;
+    assert.deepEqual([tried[0].result, tried[0].exit, tried.at(-1).result], ["stopped", 5, "ok"]);
+    assert.ok(tried[0].scene !== tried.at(-1).scene || tried[0].at !== tried.at(-1).at, "another place for the peak");
+    assert.deepEqual([shots.peak.scene, shots.peak.at], [tried.at(-1).scene, tried.at(-1).at]);
+    assert.equal(w.counts["flat-shots"], undefined);
   });
   if (fixtures) await test("builder: a script the kit refuses before the voice goes back to the writer with the reason, and no voice is paid for", async () => {
     const w = fixtures.world();
@@ -356,7 +385,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       const r = builderShort();
       // the advice line alone, before a last line too long to stay on its shot: no legal advice shot
       if (n === 0) { r.lines.splice(8, 1); r.lines[8].n = 9; r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; r.audit.sentences = 9; }
-      else assert.match(JSON.stringify(task.input.problems_to_fix), /advice-time s8: the advice shot must last 4\.22 to 6\.5 s/);
+      else assert.match(JSON.stringify(task.input.problems_to_fix), /advice-time s8: the advice shot must last 4\.55 to 6\.5 s/);
       return { ...r, settled: [] };
     };
     await fixtures.runJob(w, "script");
