@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builtPlanProblems, endOnly, keepOtherScenes, kitToWriter, makeSteps, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -170,7 +170,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["an advice scene of 26 words", r => { r.lines[8].text = "They can help you choose what fits your health, your goals, your other medicines, and the way that you like to live."; }, /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s/],
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
     ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 16 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
-    ["a reward of 22 words", r => { r.lines[9].text = "Hunger is a long and patient conversation between your gut and your brain, and it goes on through each and every day."; }, /^reward-time s9: the last line is one shot of 1\.2 to 5\.5 s, and it lasts [\d.]+ s \(22 words\)/],
+    ["a reward of 22 words", r => { r.lines[9].text = "Hunger is a long and patient conversation between your gut and your brain, and it goes on through each and every day."; }, /^reward-time s9: the last line is one shot of 1\.2 to 5\.5 s, and it lasts [\d.]+ s \(22 words\)\. Shorten it to at most 8 short words/],
     ["an answer that ends too late at the slow pace", r => { r.answer_scene = "s3"; }, /^answer-time s3: at the voice's slow pace the answer ends at about [\d.]+ s, and it must end by 7 s/],
   ];
   for (const [name, change, why] of timed) await test(`builder refuses before the voice, with the rule and its numbers: ${name}`, () => {
@@ -385,7 +385,10 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const calm = (n: number) => { const w: string[] = Array.from({ length: n }, (_, i) => (i % 2 ? "words" : "calm")); w[0] = "Calm"; return `${w.join(" ")}.`; };
     const withCalm = (n: number) => changed(r => { r.lines[8].text = calm(n); });
     const said = build.builderProblems(withCalm(20), raw, L).find(x => /^advice-time/.test(x)) ?? "";
-    const m = /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. .*The calm sentence after the advice line fits with (\d+) to (\d+) words of the usual length \(it has 20\): with fewer it is too short at a fast read, and with more it is too long at a slow read\. Keep the last line to 13 words or fewer$/.exec(said);
+    const m = /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s at every pace the voice may take\. .*The calm sentence after the advice line fits with (\d+) to (\d+) words of the usual length \(it has 20\): with fewer it is too short at a fast read, and with more it is too long at a slow read\. Keep the last line to 8 short words or fewer$/.exec(said);
+    // one number for the last line in every message and rule (2026-12-15 review: two messages still said 13)
+    assert.equal(LAST_LINE_WORDS, 8);
+    for (const f of ["src/flat/build.ts", "src/flat/make.ts", "agents/flat-writer.md"]) assert.ok(!/(at most|to) 13 (short )?words|13 words or fewer/.test(readFileSync(join(ROOT, f), "utf8")), f);
     assert.ok(m, said);
     assert.ok(!/Give the advice scene/.test(said), "the window replaces the fixed advice to use 10 to 12 words");
     // the window is true: the advice shot, to the next scene, at the fast read and at the slow one

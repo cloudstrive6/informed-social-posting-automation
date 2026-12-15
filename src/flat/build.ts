@@ -11,7 +11,7 @@
  *
  * From 2026-12-12 to 2026-12-14 the AI shot planner used 38 Claude starts and 9 of 13 pieces stopped at it.
  */
-import { FORESHADOW_SECONDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
+import { FORESHADOW_SECONDS, LAST_LINE_WORDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
 import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
 import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
 import { sentences, words as split, type Timing } from "./words.js";
@@ -362,7 +362,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
       if (room < need + spare - 1e-6) problems.push(`new-limits-time ${S[si].id}: a scene that brings new limits needs a first shot of at least ${need} s${need > NEW_LIMITS_SECONDS.alone ? " (the next scene changes the limits again)" : ""}, and this scene lasts ${fmt(room)} s (${count(si)} words)${spare ? `, with ${spare} s to spare before the voice` : ""}. Make it at least ${Math.ceil((need + spare) * 3.6)} words, or give it the same limits as the scene before`);
     }
     const onAdvice = si === nS - 1 && si > 0 && partOf(si - 1) === "advice" && rides(si - 1, si) && T - time(first(si - 1)) >= adviceLo - 1e-6 && T - time(first(si - 1)) <= secs("advice")[1] + 1e-6;
-    if (part === "look" && si === nS - 1 && (span < calmLo + spare - 1e-6 || span > calmHi + 1e-6) && !onAdvice) problems.push(`reward-time ${S[si].id}: the last line is one shot of ${calmLo} to ${calmHi} s, and it lasts ${fmt(span)} s (${count(si)} words). ${span > calmHi ? "Shorten it to at most 13 words" : "Make it at least 5 words"}`);
+    if (part === "look" && si === nS - 1 && (span < calmLo + spare - 1e-6 || span > calmHi + 1e-6) && !onAdvice) problems.push(`reward-time ${S[si].id}: the last line is one shot of ${calmLo} to ${calmHi} s, and it lasts ${fmt(span)} s (${count(si)} words). ${span > calmHi ? `Shorten it to at most ${LAST_LINE_WORDS} short words` : "Make it at least 5 words"}`);
   }
   // the kit's own bounds for the re-hook (plan.mjs): its scene starts between 25% and 80% of the way through
   { const r = S.findIndex(s => s.id === d.rehook_scene), at = r > 0 ? time(first(r)) / T : -1; if (d.rehook_scene && (r <= 0 || at < 0.25 || at > 0.8)) problems.push(`rehook-time ${d.rehook_scene}: the re-hook scene must start between 25% and 80% of the way through the video${r > 0 ? `, and it starts at ${Math.round(100 * at)}%` : ""}. Choose a scene nearer the middle`); }
@@ -626,7 +626,7 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     const fits = (x: number) => x >= partSecs[0] + ADVICE_MARGIN - 1e-6 && x <= partSecs[1] + 1e-6, rest = d.scenes.slice(a + 1);
     const alone = at.every(x => fits(x.alone)) && (a + 1 < d.scenes.length - 1 || at.every(x => x.last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && x.last <= calmSecs[1] + 1e-6));
     const whole = rest.every(s => s.care === "none" && !s.limits.length) && !rest.some(s => s.id === d.rehook_scene) && at.every(x => fits(x.whole));
-    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. ${windowSay(adviceWindow(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1])!, "the calm sentence after the advice line")}. Keep the last line to 13 words or fewer`);
+    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. ${windowSay(adviceWindow(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1])!, "the calm sentence after the advice line")}. Keep the last line to ${LAST_LINE_WORDS} short words or fewer`);
   }
   // a warning or urgent scene is one shot for the whole scene, with a shortest and a longest length: both ends in one message
   const starts = [PACE_SCALES[0], PACE_SCALES[2]].map(scale => estimateTiming(d.scenes, scale, L.fps));
