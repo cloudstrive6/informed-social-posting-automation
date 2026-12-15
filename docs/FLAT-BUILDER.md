@@ -135,8 +135,16 @@ words over a minimum is enough, and to reach it by saying one more true thing.
 new content at least every 6.6 s, and a warning is one shot whose only new content comes about a second in. In a local
 run a 24-word warning lasted 8.02 s at a read 10% slow: the kit refused it there, accepted it at 5% slow (7.66 s), and
 after a stand-in voice 12% slow (8.62 s) refused all 9 plans. The builder now refuses a warning scene over 7.6 s at the
-slowest read before the voice (`WARNING_MOST`), with the word window, and the writer is told 14 to 21 words. An urgent
-scene has no such cap yet: none has been seen to fail this way.
+slowest read before the voice (`WARNING_MOST`), with the word window, and the writer is told 14 to 21 words.
+
+The same rule holds for an urgent scene, but ends another stretch (2026-12-16, the builder's fixture with one scene
+stretched, 4 plans a length, the kit's real validator). The urgent-help shot shows its sign at the start, changes its
+phone part way through the sign, and shows its action text when the action is said, so the stretch that runs out is the
+one from the action's first word to the next scene. With the action last the scene passed at every length tried, up to
+10.77 s; with the action early it passed with 7.22 s after the action and was refused for "no new content" with 8.25 s.
+The warning's cap on the whole scene would have refused scenes the kit accepts, so instead the stretch after the action
+is capped at the kit's own 6.6 s at the slowest read (`URGENT_AFTER_ACTION`, `actionWord`), and the writer is told to
+say the action last.
 
 What it costs in time: a draft that passes takes 3 validations. The most one try can take is 30: a read shows the kit
 at most 4 plans and, for 2 of them, 3 other camera moves (4 + 2 x 3 = 10), and there are 3 reads. In the 53-try replay

@@ -84,6 +84,24 @@ export const BEFORE_MARGIN = 0.25;
  */
 export const WARNING_MOST = 7.6;
 /**
+ * The same "new content every 6.6 s" rule holds for an urgent scene, but it ends a different stretch. The urgent-help shot
+ * shows its sign whole at the start, its phone changes state part way through the sign, and its action text appears when
+ * the action is said: so what runs out is the time from the action's first word to the next scene, not the scene.
+ * 2026-12-16, a local run with the kit's real validator (the builder's fixture, one scene stretched, 4 plans a pace):
+ * an urgent scene with its action last passed at every length tried, up to 10.77 s; one with its action early passed
+ * with 7.22 s after the action (a 10.22 s scene) and was refused for "no new content" with 8.25 s (11.68 s). A warning
+ * with its cause alone, in the same run, was refused at 8.22 s. So a cap of WARNING_MOST on the whole urgent scene would
+ * refuse scenes the kit accepts; the stretch after the action is capped at the kit's own 6.6 s, at the slowest read.
+ */
+export const URGENT_AFTER_ACTION = 6.6;
+/** The index of the scene word where `action` starts (it is copied word for word from the text), or -1. */
+export function actionWord(text: string, action: string): number {
+  const bare = (w: string) => w.toLowerCase().replace(/[^a-z0-9']/g, ""), t = split(text).map(bare), a = split(action).map(bare).filter(Boolean);
+  if (!a.length) return -1;
+  for (let k = 0; k + a.length <= t.length; k++) if (a.every((w, j) => t[k + j] === w)) return k;
+  return -1;
+}
+/**
  * The plans one script and timing give, for the check before the voice and for the build after it alike: the same call,
  * so the first can never accept a plan the second wouldn't make (builderPlans). The check before the voice shows the kit
  * the first BEFORE_PLANS of them at each read of the script's pace band (READS), one after another: the usual pace first,
@@ -701,6 +719,14 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     if (!part || !secs) continue;
     const [fast, slow] = starts.map(t => (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[0].start), lo = secs[0] + BEFORE_MARGIN;
     const most = part === "warning" ? Math.min(secs[1], WARNING_MOST) : secs[1];   // the kit's "new content" rule ends a warning sooner than its shot's own limit
+    // an urgent scene shows something new when its action is said, so the kit's "new content" rule ends the stretch from the
+    // action's first word to the next scene instead of the whole scene (URGENT_AFTER_ACTION)
+    if (part === "urgent-help" && fast >= lo - 1e-6 && slow <= most + 1e-6) {
+      const at = actionWord(s.text, s.action ?? ""), t = reads.slow;
+      const after = at < 0 ? 0 : (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[at].start;
+      if (after > URGENT_AFTER_ACTION + 1e-6) out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: in an urgent scene the picture shows nothing new after the action ("${s.action}") starts, and the kit wants something new at least every 6.6 s. At the slow pace ${after.toFixed(2)} s pass from the action's first word to the next scene, and at most ${URGENT_AFTER_ACTION} s may. Say the action last in the scene, or say less after it (about ${Math.max(1, Math.ceil((after - URGENT_AFTER_ACTION) / wordSeconds(paces.slow[i])))} ${Math.ceil((after - URGENT_AFTER_ACTION) / wordSeconds(paces.slow[i])) <= 1 ? "word" : "words"} fewer)`);
+      continue;
+    }
     if (fast >= lo - 1e-6 && slow <= most + 1e-6) continue;
     out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: a ${s.care} scene is one shot for the whole scene, and that shot lasts ${secs[0]} to ${most} s, with ${BEFORE_MARGIN} s to spare before the voice, at every pace the voice may take. This scene lasts ${fast.toFixed(2)} s at the fast pace and ${slow.toFixed(2)} s at the slow one. ${windowSay(wordWindow(split(s.text).length, fast, slow, lo, most, [paces.fast[i], paces.slow[i]]), "this scene")}${fast < lo ? ". To make it longer, say the whole cause, and what can happen" : ""}`);
   }

@@ -248,6 +248,31 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(urgent.map(x => [x.part, x.at, x.props.world, x.props.sign, x.props.action]), [["urgent-help", 0, "help", "Severe stomach pain that keeps getting worse", "call your local emergency number right away"]]);
     assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(s)).problems, []);
   });
+  await test("builder: an urgent scene with a long stretch after its action is refused before the voice, and one with its action last is not, however long", () => {
+    // 2026-12-16, the kit's real validator: action early, 8.25 s after it: "no new content"; action last, 10.77 s: accepted
+    const urgent = (text: string, sign: string) => changed(r => {
+      Object.assign(r.scenes[6], { care: "urgent", cause: sign, action: "call your local emergency number right away" });
+      r.lines[6] = { n: 7, scene: "s7", text, pictures: [{ world: "help", subject: "" }] };
+      r.key_warning = text;
+    });
+    const early = urgent("Severe stomach pain that keeps getting worse means call your local emergency number right away, even late at night when the pain seems to ease for a while, and even when you feel a little better after resting at home.", "Severe stomach pain that keeps getting worse");
+    const last = urgent("Severe stomach pain that keeps getting worse after a meal, with vomiting that will not stop and a fever that keeps rising through the evening, means call your local emergency number right away.", "Severe stomach pain that keeps getting worse after a meal, with vomiting that will not stop and a fever that keeps rising through the evening");
+    for (const d of [early, last]) assert.deepEqual(build.lineProblems(d, raw), []);
+    const slow = build.readTiming(early, "slow"), i = 6, k = build.actionWord(early.scenes[i].text, early.scenes[i].action!);
+    assert.equal(k, 8);
+    const after = slow.scenes[i + 1].words[0].start - slow.scenes[i].words[k].start;
+    assert.ok(after > build.URGENT_AFTER_ACTION, `${after} s after the action at the slow read`);
+    const said = build.builderProblems(early, raw, L).find(x => x.startsWith("urgent-help-time s7"));
+    assert.match(String(said), new RegExp(`^urgent-help-time s7: in an urgent scene the picture shows nothing new after the action \\("call your local emergency number right away"\\) starts, and the kit wants something new at least every 6\\.6 s\\. At the slow pace ${after.toFixed(2).replace(".", "\\.")} s pass from the action's first word to the next scene, and at most 6\\.6 s may\\. Say the action last in the scene, or say less after it \\(about \\d+ words? fewer\\)$`));
+    const tl = build.readTiming(last, "slow");
+    assert.ok(tl.scenes[i + 1].words[0].start - tl.scenes[i].words[0].start > build.WARNING_MOST, "longer than a warning may be");
+    assert.ok(!build.builderProblems(last, raw, L).some(x => x.startsWith("urgent-help-time")), "and still accepted: the action is last");
+    assert.equal(build.URGENT_AFTER_ACTION, 6.6);
+    assert.equal(build.actionWord("Chest pain, then call for help now.", "call for help now"), 3);
+    assert.equal(build.actionWord("Chest pain.", "call for help"), -1);
+    // the writer hears it up front
+    assert.ok(readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8").includes("Say the action last, or close to it: nothing new shows on screen after it."));
+  });
 
   // ---- property: every script inside the writer's bounds builds a legal plan, whatever the voice's pace ----
   await test("builder property: random scripts inside the bounds always build a plan the kit's plan checks accept", () => {
