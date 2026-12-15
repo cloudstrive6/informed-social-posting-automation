@@ -296,7 +296,7 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = []): stri
     if (s.care === "urgent") {
       if (s.cause.length > partMax(raw, "urgent-help", "sign", 150)) out.push(`${s.id}: the urgent sign has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "urgent-help", "sign", 150)}`);
       const a = s.action ?? "";
-      if (!a || !s.text.includes(a) || split(a).length < 2 || a.length > partMax(raw, "urgent-help", "action", 110)) out.push(`${s.id}: an urgent scene needs "action": the exact words of what to do, copied from its text, at most ${partMax(raw, "urgent-help", "action", 110)} characters`);
+      if (!a || actionWord(s.text, a) < 0 || split(a).length < 2 || a.length > partMax(raw, "urgent-help", "action", 110)) out.push(`${s.id}: an urgent scene needs "action": the exact words of what to do, copied from its text as whole words, at most ${partMax(raw, "urgent-help", "action", 110)} characters`);
       else if (s.cause.includes(a) || a.includes(s.cause)) out.push(`${s.id}: "action" and "cause" must be different parts of the sentence: the sign in "cause", and what to do in "action"`);
     } else if (s.action && s.care !== "warning") out.push(`${s.id}: only a warning or urgent scene has an "action"`);
     else if (s.action && (!s.text.includes(s.action) || s.action.length > partMax(raw, "warning", "action", 70) || s.cause.includes(s.action))) out.push(`${s.id}: a warning's "action" is copied exactly from its text, apart from its cause, at most ${partMax(raw, "warning", "action", 70)} characters, or left empty`);
@@ -723,7 +723,7 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     // action's first word to the next scene instead of the whole scene (URGENT_AFTER_ACTION)
     if (part === "urgent-help" && fast >= lo - 1e-6 && slow <= most + 1e-6) {
       const at = actionWord(s.text, s.action ?? ""), t = reads.slow;
-      const after = at < 0 ? 0 : (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[at].start;
+      const after = (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[Math.max(0, at)].start;   // fails closed: an action not found counts from the first word
       if (after > URGENT_AFTER_ACTION + 1e-6) out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: in an urgent scene the picture shows nothing new after the action ("${s.action}") starts, and the kit wants something new at least every 6.6 s. At the slow pace ${after.toFixed(2)} s pass from the action's first word to the next scene, and at most ${URGENT_AFTER_ACTION} s may. Say the action last in the scene, or say less after it (about ${Math.max(1, Math.ceil((after - URGENT_AFTER_ACTION) / wordSeconds(paces.slow[i])))} ${Math.ceil((after - URGENT_AFTER_ACTION) / wordSeconds(paces.slow[i])) <= 1 ? "word" : "words"} fewer)`);
       continue;
     }
