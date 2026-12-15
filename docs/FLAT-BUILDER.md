@@ -57,6 +57,23 @@ words that fit a fast and a slow read, or how many letters longer the same words
 than one word. This covers the advice shot (from the builder's own rule and from the kit's bright time) and a warning
 or urgent scene's one shot.
 
+**The fast and the slow read have a grace (2026-12-15).** A refusal that only the fast or the slow read gives stands
+only when it is still there half way back to the usual pace, at 0.95 or 1.05 (`EDGE_GRACE`, `insidePace`). This holds
+for the kit's check only: `builderProblems` keeps the full fast and slow read, since its length rules are what makes a
+plan exist at every steady pace in the band, and its messages give the exact words that fit. The usual pace is never eased, the kit's rules are unchanged, and
+the check after the voice, on the real word times, is as strict as before. Why: the estimate is no finer than that. In
+the 6 voiced Shorts whose timing was at hand, the advice scene ran 0.83 to 1.15 of its estimate and the last line 0.87
+to 1.22, so a pass at exactly 0.9 promises nothing the voice keeps. Meanwhile it asked the writer to land the advice
+scene within about 0.24 s, one word, whenever a warning comes before it. In the first two real runs 4 of 6 scripts were
+lost at the script step, one of them on its last try for an advice line bright for 3.48 s of 3.5 at the fast read. The
+writer still hears a standing refusal in the words of the full fast or slow read, so its fix aims at the middle.
+
+**The end of the video (2026-12-15).** The kit wants a change at least every 2 s. Captions don't count as one. During
+the last line the only change is the last shot's camera, and which of its moves count depends on the line's length to
+within a few frames. So when the kit refuses a plan only because the end stands still, the same plan is tried with each
+other camera move its last shot may take (`endMoves`, `endOnly`), on at most 2 plans at a pace, before the writer is
+asked. The build after the voice does the same on the real word times, and notes the move it took.
+
 What it costs in time: a draft that passes takes 3 validations, and a refused one at most 12 (4 plans at each of 3
 paces, when the first two paces pass only on their fourth plan). On the build PC one validation took 3 to 4 s (51
 validations of 14 real drafts, 2026-12-15), so a try's check took 10 to 25 s there and at most about 50 s. This hasn't
@@ -151,15 +168,23 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
 ## Known limits
 
 - The advice shot has a narrow window. The advice line must be fully bright for 3.5 s at a fast read, and the shot may
-  last at most 6.5 s at a slow one. A calm sentence of 10 to 12 words usually fits both, and a draft can need a try to
-  get there. A refusal names the fewest and the most words that fit, in one message.
+  last at most 6.5 s at a slow one. A calm sentence of 10 to 12 words usually fits both (12 after a warning or urgent
+  scene), and a draft can need a try to get there. A refusal names the fewest and the most words that fit, in one message.
 - A warning or urgent scene that brings new limits, straight after a scene with other limits, fails the kit's cause rule
   at a fast read. The writer is told to give it the same limits as the scene before, or none.
 
 - The kit refuses a Short whose last scene has limits of its own when scene 1 has none (they stay on the last frame, and
   the loop check needs the last frame to match the first). The writer is told to leave the last scene's limits out.
-- The kit needs something to change at least every 2 s. At the very end that is the last caption card, so a last card
-  that stays up over 2 s is refused. The writer is told to end on a short final phrase, and the check before the voice
-  catches it at the estimated pace, but the real pace can still differ.
+- The kit needs something to change at least every 2 s, and captions don't count. During the last line the only change
+  is the last shot's camera move, about 0.6 s after the line starts, so a last line that lasts more than about 2.7 s
+  with its pause (2.73 s was refused by one frame) passes only when a second move happens to count. The writer is told
+  to keep the last line to 5 to 8 short words, and code tries the last shot's other camera moves before and after the
+  voice. Read from the kit's own list of changes on 4 refused scripts. An earlier note here said the last caption card
+  was the change, and the writer was told to end on a short phrase after a comma: that changed nothing.
+- When a warning or urgent scene comes straight before the advice scene, the change between them starts only after the
+  warning's last caption, and takes about 0.9 s more of the advice shot. The writer is told to make the calm sentence 12
+  words there. Putting both scenes in one world removes that change (the advice refusal went away in a test at every
+  pace), but the pair then filled over 34% of the video with one world in both scripts tried, so the builder doesn't do
+  it.
 - A warning's cause must be fully bright before its first caption. When the voice leaves almost no pause before a
   warning scene, the kit refuses it.
