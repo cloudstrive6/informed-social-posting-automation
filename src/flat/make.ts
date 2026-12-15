@@ -8,9 +8,10 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
+import { ADVICE_MARGIN, builderProblems, buildShots, estimateTiming, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, WORLDS_LEAST } from "./build.js";
 import {
-  draftSchema, factSchema, postSchema, shotsSchema,
-  type Draft, type FactResult, type Finding, type Lesson, type PostText, type Shots,
+  draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
+  type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
 import { ADVICE, FRAMEWORKS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
 import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
@@ -121,6 +122,23 @@ async function script(p: Piece, d: Deps) {
   if (before && !p.has(`${dir}/before.json`)) p.write(`${dir}/before.json`, before);
 
   let draft = p.has(`${dir}/before.json`) ? p.json<Draft>(`${dir}/before.json`) : undefined;
+  // Shorts: the writer returns the builder format, and the builder's own check (and the kit's, with the voice's pace
+  // estimated) runs inside the writer's tries, so a script no legal shot plan can hold never reaches the paid voice
+  const builder = kind === "short" && L.builder.short;
+  const recent = builder && p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
+  const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? draftFromLines(x as unknown as ShortDraft) : x);
+  const kitBefore = async (x: Draft): Promise<string[]> => {
+    const timing = estimateTiming(x.scenes, 1, L.fps), built = buildShots(x, timing, catalogue.raw, L, { recent, most: 3 });
+    let first: string[] = [];
+    p.write("script-try.json", scriptFile(p.state.id, kind, x)); p.write("timing-est.json", timing);
+    for (const plan of built.plans) {
+      p.write("shots-est.json", plan.shots);
+      const said = await commands.validateFiles(d.exec, p, "script-try.json", "timing-est.json", "shots-est.json");
+      if (!said) return [];
+      if (!first.length) first = kitToWriter(said, x, plan.shots, timing.duration);
+    }
+    return first;
+  };
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
   // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
   const wordsFor = (x: Draft) => { p.write("script-try.json", scriptFile(p.state.id, kind, x)); return commands.words(d.exec, p, "script-try.json", x.scenes.map(s => s.id)); };
@@ -133,16 +151,17 @@ async function script(p: Piece, d: Deps) {
     const rules = (x: Draft) => [
       ...scriptProblems(x, kind, names, L),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
+      ...(builder ? builderProblems(x, catalogue.raw, L, recent) : []),
     ];
     const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
-      name: "flat-writer", schema: draftSchema, tries: 2,
+      name: "flat-writer", schema: builder ? shortDraftSchema(pictureWorlds(catalogue.raw), pictureSubjects(catalogue.raw)) : draftSchema, tries: 2,
       input: {
-        job,
+        job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L) } : {}),
         kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, names_reliable_in_speech: SPOKEN_NAMES, advice_line: ADVICE,
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
-        findings: earlier, previous_script: last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
+        findings: earlier, previous_script: builder && (last ?? from) ? linesFromDraft((last ?? from)!) : last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
-    }), async x => [...rules(x), ...(await extra(x))], later, straightAll);
+    }), async x => { const found = [...rules(x), ...(await extra(x))]; return found.length || !builder ? found : kitBefore(x); }, later, shape);
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
       previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
@@ -216,6 +235,32 @@ async function script(p: Piece, d: Deps) {
     if (lastOpen && sameProblems(lastOpen, open)) throw new Skip(`the fact check didn't pass, and the rewrite made no progress (the same open findings twice): ${problems.slice(0, 6).join("; ")}`);
     lastOpen = open;
   }
+}
+
+/** The builder format's numbers, for the writer up front, from the same constants the checks use. */
+export const builderRules = (L: Limits) => ({
+  line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
+  worlds_least: WORLDS_LEAST, advice_scene: `the advice line plus one calm sentence, 14 to 17 words in all, so the advice shot lasts ${(4.1 + ADVICE_MARGIN).toFixed(2)} to 6.5 s`,
+  new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
+  last_scene: "one line of 5 to 13 words, with no limits, whose first picture has a subject", pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
+});
+
+/**
+ * The kit's refusal of a plan built with estimated word times, as problems the writer can fix: each names what to change
+ * in the script, and which line a shot shows. The kit's messages never hold the script's words.
+ */
+export function kitToWriter(said: string, d: Draft, s: Shots, duration: number): string[] {
+  const lines = shotLines(d, s), last = d.scenes.at(-1)?.id ?? "";
+  const where = (x: string) => { const ids = [...x.matchAll(/\bshot ([a-z][a-z0-9]{0,11})\b/g)].map(m => m[1]).filter(id => lines[id] !== undefined); return ids.length ? ` (${[...new Set(ids)].map(id => `shot ${id} shows line ${lines[id]}`).join(", ")})` : ""; };
+  const out = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x)).map(x => {
+    if (/^shot a (title|text): leaves out/.test(x)) return `hook_text: ${x.replace(/^shot a (title|text): /, "")}. hook_text shows alone on screen, so it must hold its sentence's condition (start it at the sentence's first word) and any "not" beside it`;
+    if (/^loop: something extra is on the last frame/.test(x)) return `limits ${last}: the last scene's limits would still be on the last frame, and the last frame must match the first so the video loops. Leave the last scene without limits: say what matters out loud, or in an earlier scene`;
+    if (/^reward: /.test(x)) return `${x}${where(x)}. Give the last line's first picture one subject that can fill the frame (an organ in organ-space, or one object in space), and leave the subject out of the other shot it names`;
+    const end = /^change: nothing useful changes from [\d.]+ to ([\d.]+) s/.exec(x);
+    if (end && Number(end[1]) > duration - 0.5) return `last line: its last caption would stay up for more than 2 s at the end of the video. End the last line with a short final phrase, 2 to 4 words after a comma`;
+    return `${x}${where(x)}`;
+  });
+  return [...new Set(out)].slice(0, 8).map(x => `the visuals kit, with the voice's pace estimated: ${x}`);
 }
 
 /** What is still open after a fact check, for the no-progress stop: each finding a fix must answer, by its line and severity, and every problem code found. */
@@ -642,9 +687,59 @@ async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Tim
 
 export interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { id: string; scene: string; at: number; part: string; props_json: string }[] }
 
+/**
+ * A Short in the builder format: code builds the shots from the script and the voice's real word times, and the kit's
+ * validator and the music's peak check choose among the builder's plans, best first. No Claude call. A plan differs from
+ * the one before only in where the peak is, in leaving out the quick foreshadow shots, or in how the video ends.
+ */
+async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing) {
+  const { catalogue } = d.supported(), L = d.limits, recent = p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
+  const built = buildShots(draft, timing, catalogue.raw, L, { recent, most: 8 });
+  if (!built.plans.length) throw new Skip(`builder: ${built.problems.slice(0, 4).join("; ")}`);
+  const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
+  const save = (plan: Shots, notes: string[], record: PeakRecord) => {
+    p.write("shots-skipped.json", []);
+    p.write("shots-pace.json", { repaired: [], built: notes, refused, pace_notes: editProblems(plan, draft, timing, catalogue.raw, "short", L).problems.slice(0, 20) });
+    p.write("peak-check.json", record);
+    p.write("shots.json", plan);
+  };
+  for (const { shots: plan, notes } of built.plans) {
+    const key = `${plan.peak.scene}:${plan.peak.at}`;
+    if (peaks.get(key) === "move") continue;
+    const local = shotProblems(plan, draft, timing, catalogue, L.short.format);
+    p.write("shots-try.json", plan);
+    const said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json");
+    if (said) { refused.push(said.split("\n").filter(Boolean).slice(0, 3).join(" | ").slice(0, 600)); tried.push({ ...plan.peak, result: "kit refused" }); continue; }
+    if (quotaVoice(p)) return save(plan, notes, { checked: false, note: "Claude quota fallback: narration only", tried });
+    if (!d.peakCheckReady()) {
+      const note = "the mixer has no --peak-check yet, so the peak wasn't checked against the music";
+      notePiece(p, note);
+      return save(plan, notes, { checked: false, note, tried });
+    }
+    if (!peaks.has(key)) {
+      const at = timing.scenes.find(c => c.id === plan.peak.scene)!.words[plan.peak.at].start, r = await commands.peakCheck(d.exec, p, at, MOOD);
+      if (r.code === PEAK_EXITS.ok) peaks.set(key, "ok");
+      else if (PEAK_EXITS.move.includes(r.code)) { peaks.set(key, "move"); tried.push({ ...plan.peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
+      else {
+        tried.push({ ...plan.peak, result: "stopped", exit: r.code });
+        const why = `the music's peak check stopped at once (exit ${r.code}: ${PEAK_EXITS.why[r.code] ?? "an unexpected error"})${r.problems.length ? `: ${r.problems.join("; ")}` : ""}`;
+        p.write("peak-check.json", { checked: true, note: why, tried } satisfies PeakRecord);
+        throw new Skip(why);
+      }
+    }
+    tried.push({ ...plan.peak, result: "ok", exit: 0 });
+    return save(plan, notes, { checked: true, note: "", tried });
+  }
+  p.write("peak-check.json", { checked: true, note: "no plan passed", tried } satisfies PeakRecord);
+  throw new Skip(`builder: none of its ${built.plans.length} plans passed the kit and the music's peak check: ${refused[0] ?? tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")}`);
+}
+
 async function shots(p: Piece, d: Deps) {
   const { kind, fix } = p.state, { catalogue, hash } = d.supported(), format = d.limits[kind].format;
   const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), made = p.json<unknown>("script.json");
+  // a Short in the builder format needs no AI planner. A fault the final checks send back to the shots can't be fixed
+  // by building the same plan again, so that one fix round still goes to the planner below.
+  if (kind === "short" && d.limits.builder.short && draft.lines?.length && !fix.shots) return builtShots(p, d, draft, timing);
   const object = (text: string): Record<string, unknown> => {
     const v = JSON.parse(text);
     if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not an object");
@@ -667,7 +762,9 @@ async function shots(p: Piece, d: Deps) {
   let previous: RawShots | undefined, change: string[] | undefined;
   const local = (x: Shots) => [...shotProblems(x, draft, timing, catalogue, format), ...editProblems(x, draft, timing, catalogue.raw, kind, d.limits).problems];
   const kitSays = async (x: Shots) => { p.write("shots-try.json", x); const said = await commands.validate(d.exec, p, "shots-try.json"); return said ? said.split("\n").filter(Boolean).slice(0, 40) : []; };
-  const raw = await attempts<RawShots>(p, d, dir, d.limits.shotFixes, (last, problems) => {
+  // a builder Short comes here only for the final checks' one fix to the shots: one planner call, and no fix rounds
+  const fixes = kind === "short" && d.limits.builder.short && draft.lines?.length ? 0 : d.limits.shotFixes;
+  const raw = await attempts<RawShots>(p, d, dir, fixes, (last, problems) => {
     previous = last; change = undefined;
     if (last && problems?.length) { try { change = shotsToChange(read(last), problems); } catch { /* a damaged answer: change anything */ } }
     return {

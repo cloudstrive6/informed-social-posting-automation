@@ -157,6 +157,12 @@ export const commands = {
     const said = `${r.out.toString("utf8")}\n${r.err}`.trim().slice(0, 6000);
     return r.code === 0 ? "" : said || "the shots aren't valid";
   },
+  /** The same validator on a script and timing that aren't the piece's own yet: the check before the voice, with estimated word times. */
+  validateFiles: async (run: Exec, p: Piece, script: string, timing: string, shots: string): Promise<string> => {
+    const r = await run(NODE, [`${KIT}/validate.mjs`, p.path(script), p.path(timing), p.path(shots), "--recent", recentFile(p)]);
+    const said = `${r.out.toString("utf8")}\n${r.err}`.trim().slice(0, 6000);
+    return r.code === 0 ? "" : said || "the shots aren't valid";
+  },
   render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
     "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p)], { minutes: 200 }),
   /** The mixer also needs --script, for each scene's care value. */
