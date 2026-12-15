@@ -388,6 +388,14 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const src = readFileSync(join(ROOT, "src/flat/make.ts"), "utf8");
     assert.ok(!/\bbuildShots\(/.test(src), "the producer builds plans only through builderPlans");
   });
+  await test("builder: the writer's prompt says a hormone or supplement name outside the approved list is described in plain words, from the first draft", () => {
+    // 2026-12-15, second writer batch: "insulin" cost 3 of 12 topics one try each. The voice's check stays as it is
+    const w = readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8");
+    assert.ok(w.includes("- Only name medicines in `names_the_voice_can_say`, and list each one in `medicines`."));
+    assert.ok(w.includes("The voice treats every hormone, supplement and other drug name as a medicine name too"));
+    assert.ok(w.includes("If a name isn't in `names_the_voice_can_say`, never write it in a spoken line, in your first draft too."));
+    assert.ok(w.includes('such as "the hormone that lowers blood sugar" for insulin'));
+  });
   await test("builder: a rewording for the voice changes only the listed scenes, whatever else the writer's new answer changed", () => {
     const before = good(), r = builderShort();
     r.title = "Another Title"; r.rehook_scene = "s4";
@@ -439,6 +447,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       assert.equal(task.input.format, "builder");
       assert.deepEqual(task.schema.properties.lines.items.properties.pictures.items.properties.world.enum, build.pictureWorlds(raw));
       assert.ok(task.input.builder_rules.advice_scene.includes("10 to 12 words"));
+      assert.ok(Array.isArray(task.input.names_the_voice_can_say) && Array.isArray(task.input.names_reliable_in_speech), "the approved spoken names go to the writer");
       return { ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
     };
     await fixtures.runJob(w, "shots");
