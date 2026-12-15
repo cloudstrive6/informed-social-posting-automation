@@ -18,7 +18,7 @@ import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS, SAME_PLANS } from "../src/flat/settings.js";
 import type { State } from "../src/flat/state.js";
-import { rewriteProblems, scriptProblems, shortWordProblems, spokenWords, voiceGate, words, type Timing } from "../src/flat/words.js";
+import { rewriteProblems, scriptProblems, SHORT_WORDS_LEAST, shortWordProblems, spokenWords, voiceGate, words, type Timing } from "../src/flat/words.js";
 
 type Test = (name: string, fn: () => unknown) => Promise<void>;
 const clone = <T>(x: T): T => structuredClone(x);
@@ -395,6 +395,28 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(kitToWriter("PROBLEM cause-first: shot k: a caption shows without its whole cause (3 frames, from 18.32 s)", same, ws, t.duration, { read: "fast", scale: 0.9, timing: t })[0], /cause-first: shot k: a caption shows without its whole cause/);
     // the usual pace keeps its own start, and says nothing of a fast read
     assert.match(kitToWriter(said, d, s, t.duration)[0], /^the visuals kit, with the voice's pace estimated: advice s8: the advice line is fully bright/);
+  });
+  await test("builder: when the script reads too slowly for any advice scene, the writer is told the cause, inside the short-word rule's floor", () => {
+    // 2026-12-16 review: the advice window exists only at about 189 estimated words a minute or more
+    assert.ok(Math.abs(build.adviceWpmLeast(4.55, 6.5) - 1.15 * 235 * 4.55 / 6.5) < 1e-9 && Math.round(build.adviceWpmLeast(4.55, 6.5)) === 189);
+    const slow = changed(r => {
+      r.lines[2].text = "Researchers measured gastrointestinal hormones increasing substantially following every balanced meal.";
+      r.lines[3].text = "Specialised receptors throughout neighbouring tissues communicate fullness information towards appetite centres.";
+      r.lines[4].text = "Understandably, that particular signal diminishes between mealtimes, therefore hunger eventually returns.";
+      r.lines[5].text = "Unhurried mealtimes provide additional time, allowing satisfaction signals sufficient arrival.";
+      r.lines[6].text = "Combining protein alongside wholegrain fibre at a meal encourages satisfaction considerably longer.";
+    }, false);
+    assert.ok(build.paceBand(slow, 60).wpm < 189 && shortWordProblems(slow).length === 0);
+    const said = build.builderProblems(slow, raw, L).find(x => x.startsWith("advice-time"))!;
+    assert.match(said, /No length of the calm sentence after the advice line fits both a fast and a slow read here\. The cause is the whole script's pace: it reads at about 1\d\d words a minute, and below about 189 no advice scene fits both reads/);
+    assert.match(said, /about 4 to 5 letters a spoken word, never under 3\.75, the short-word rule's floor\)/);
+    // a script at the usual pace that needs a longer calm sentence hears nothing of its pace
+    const short = changed(r => { r.lines[8].text = "They can help."; }, false);
+    assert.ok(!build.builderProblems(short, raw, L).some(x => /The cause is the whole script's pace/.test(x)));
+    // the writer's prompt says the same, and its range sits above the short-word rule's floor
+    const prompt = readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8");
+    assert.ok(prompt.includes("aim for about 4 to 5 letters a spoken word") && prompt.includes("under about 189 words a minute has no advice scene length that fits"));
+    assert.ok(4 >= SHORT_WORDS_LEAST, "the range never asks for words the short-word rule refuses");
   });
   await test("builder: a rule that pulls both ways gives the writer one message, with the fewest and the most words that fit a fast and a slow read", () => {
     // words of the usual length (4 and 5 letters by turns), as the estimate counts a word

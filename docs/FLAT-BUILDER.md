@@ -268,6 +268,14 @@ pixel check. The tests use a stand-in render that refuses a given second.
   last at most 6.5 s at a slow one. Since 2026-12-16 both reads are the voice gate's own extremes for the script, which
   are further apart than 0.9 and 1.1 were: a calm sentence of 10 or 11 words usually fits both (11 after a warning or
   urgent scene, a word or two fewer in a script of short words), and a draft can need a try to get there. A refusal names the fewest and the most words that fit, in one message.
+- The window exists only for a script of about 189 estimated words a minute or more (`adviceWpmLeast`): the advice
+  scene's time scales with its pace, the fast read is wpm / 235 and the slow read is at least 1.15, so slow / fast is at
+  most 6.5 / 4.55 only when wpm >= 1.15 x 235 x 4.55 / 6.5 = 189.2. When that is why no length fits, the message says
+  so and asks for a faster script (plainer words, fewer full stops, about 4 to 5 letters a spoken word and never under
+  the short-word rule's 3.75), and the writer's prompt says it once. Measured on the 70 saved tries of 2026-12-15 and
+  2026-12-16: all were 3.81 to 4.88 letters a spoken word and 203 to 248 words a minute, and all had a window.
+  Lengthening their words closed it at 186.6 to 190.1 words a minute, which was 5.21 to 6.6 letters a spoken word, so
+  the usable range is about 3.75 to 5.2 letters a spoken word; the pace, not the letters, decides.
 - A warning or urgent scene that brings new limits, straight after a scene with other limits, fails the kit's cause rule
   at a fast read. The writer is told to give it the same limits as the scene before, or none.
 

@@ -14,7 +14,7 @@
 import { FORESHADOW_SECONDS, LAST_LINE_WORDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
 import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
 import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
-import { sentences, spokenWords, voiceGate, words as split, type Timing } from "./words.js";
+import { sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, words as split, type Timing } from "./words.js";
 
 // ---------- the catalogue, as the builder reads it ----------
 
@@ -115,6 +115,22 @@ export type Read = typeof READS[number];
  * isn't measured: docs/FLAT-BUILDER.md says when to look again.
  */
 export const SCENE_SLOW = { advice: 1.15, last: 1.22 } as const;
+/**
+ * The slowest script, in estimated words a minute, whose advice scene has a length that fits both reads. The advice scene's
+ * time to the next scene scales with its pace, so it fits only when slow / fast <= hi / lo, where the fast read is
+ * wpm / 235 and the slow one max(wpm / 185, SCENE_SLOW.advice). Above 212.75 words a minute the ratio is 235 / 185 = 1.27
+ * and always fits; below, it is 1.15 x 235 / wpm, so wpm >= 1.15 x 235 x 4.55 / 6.5 = 189.2 (2026-12-16 review). Words
+ * a minute come mostly from word length: on the 70 saved tries of 2026-12-15 and 2026-12-16, lengthening the words closed
+ * the window at 186.6 to 190.1 words a minute, which was 5.21 to 6.6 letters a spoken word (more sentence and scene breaks,
+ * fewer letters). The tries themselves were 3.81 to 4.88 letters and 203 to 248 words a minute, and all had a window.
+ */
+export const adviceWpmLeast = (lo: number, hi: number) => SCENE_SLOW.advice * voiceGate()[1] * lo / hi;
+/** Why no length of the advice scene fits, when it is the script's slow pace: for the writer, or "" when that isn't the cause. */
+export function adviceNoFitCause(d: { scenes: { id: string; text: string }[] }, fps: number, lo: number, hi: number): string {
+  const wpm = paceBand(d, fps).wpm, least = adviceWpmLeast(lo, hi);
+  if (wpm >= least) return "";
+  return `. The cause is the whole script's pace: it reads at about ${Math.round(wpm)} words a minute, and below about ${Math.round(least)} no advice scene fits both reads, because the slowest read times the advice scene at ${SCENE_SLOW.advice} of its estimate whatever the script's pace. Make the whole script read faster: plainer, shorter words where a long one isn't needed, and fewer full stops (about 4 to 5 letters a spoken word, never under ${SHORT_WORDS_LEAST}, the short-word rule's floor). Then set the calm sentence`;
+}
 /**
  * The paces one script can really be delivered at. The voice step refuses a take outside its speed gate (voiceGate, 185
  * to 235 words a minute), counted its way: the larger of the written and the spoken word count, over the time from the
@@ -676,7 +692,7 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     const fits = (x: number) => x >= partSecs[0] + ADVICE_MARGIN - 1e-6 && x <= partSecs[1] + 1e-6, rest = d.scenes.slice(a + 1);
     const alone = at.every(x => fits(x.alone)) && (a + 1 < d.scenes.length - 1 || at.every(x => x.last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && x.last <= calmSecs[1] + 1e-6));
     const whole = rest.every(s => s.care === "none" && !s.limits.length) && !rest.some(s => s.id === d.rehook_scene) && at.every(x => fits(x.whole));
-    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. ${windowSay(adviceWindow(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1])!, "the calm sentence after the advice line")}. Keep the last line to ${LAST_LINE_WORDS} short words or fewer`);
+    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. ${((w: ReturnType<typeof wordWindow>) => `${windowSay(w, "the calm sentence after the advice line")}${w.fewest > w.most && w.letters[0] > w.letters[1] ? adviceNoFitCause(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1]) : ""}`)(adviceWindow(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1])!)}. Keep the last line to ${LAST_LINE_WORDS} short words or fewer`);
   }
   // a warning or urgent scene is one shot for the whole scene, with a shortest and a longest length: both ends in one message
   const starts = [reads.fast, reads.slow];
