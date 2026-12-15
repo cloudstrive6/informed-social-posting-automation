@@ -12,7 +12,7 @@ import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, LIMITS, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, LIMITS, SAME_PLANS, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
@@ -87,6 +87,9 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   // the builder has no AI and no chance in it: the same script and voice would build the same refused plan again, so only
   // the topic is kept and the script is written afresh (2026-12-15)
   if (/^shots: builder:/.test(s.reason ?? "") && s.steps?.script) return "topic";
+  // and the same holds when only the music refused every place the builder's plans put the peak: the same voice builds the
+  // same plans, and the mixer answers the same for them, so keeping the script and voice would only repeat the stop
+  if (/^shots: the music's peak check found no strong enough peak/.test(s.reason ?? "") && (s.reason ?? "").includes(SAME_PLANS) && s.steps?.script) return "topic";
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)

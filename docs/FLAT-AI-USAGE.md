@@ -115,6 +115,7 @@ accepted in 12 starts (2.0 for each accepted script). So expect about 2 writer s
 
 When the builder still can't make a legal plan from the real word times, the piece stops at `shots: builder: ...` and the
 slot's next attempt keeps the topic and writes a fresh script (the same script and voice would build the same plan). When
-only the music refuses, the script and voice are kept. The AI planner stays for long videos and for a Short whose
+only the music refuses every peak of a builder Short, the topic is kept too and the script is written afresh (the same
+script and voice would be refused at the same places). The AI planner stays for long videos and for a Short whose
 approved script was saved before the builder format. A builder Short never calls it: a fault the final checks find in
 its shots goes to the builder's next plan.

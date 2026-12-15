@@ -38,10 +38,29 @@ narrations of 2026-12-09 to 2026-12-15. A script no legal plan can hold is refus
 When the script passes, the kit's real validator (`validate.mjs`, every frame) checks plans built on estimated word
 times at the usual pace, then at a fast read (0.9) and a slow read (1.1), one validation after another and never side by
 side (`beforeVoiceProblems`). At each pace it sees the first 4 plans of the same list the build after the voice uses
-(`builderPlans`, 12 asked for), so it can't accept a plan the build wouldn't make. A pace with no plan the kit accepts
+(`builderPlans`, 12 asked for), behind the same filter: a plan code refuses (`builtPlanProblems`: the shot rules and the
+edit rules) never reaches the kit, and counts as refused. So it can't accept a plan the build wouldn't make. The kit is
+asked about one plan at a time and a pace is done at its first accepted plan. A pace with no plan the kit accepts
 goes back to the writer in the writer's terms (`kitToWriter`): how many words the advice scene needs, how many words a
 limit text must lose, which warning scene's limits to change. A word the voice can't read doesn't switch this check off.
 Each refused try's reasons are saved beside it (`try-N-refused.json`).
+
+A validator that never finished is not a refusal. That is exit 2, a "FAILED" line (the kit or its browser crashed), a
+run stopped at its time limit, or exit 1 with no "PROBLEM" line (`kitAnswer`). It is run once more. If it still doesn't
+finish, the step pauses with the reason `tool` and the next run checks the same try again: no writer call is made, and
+nothing is saved against the try. The same holds for the build after the voice, where the script and the paid voice
+stay. The pause keeps its start counted, so a check that can never finish stops the piece at the step's start limit.
+What the validator printed is kept in the piece's private folder (`logs/validate-down.txt`).
+
+A rule that pulls both ways reaches the writer as one message with both ends (`wordWindow`): the fewest and the most
+words that fit a fast and a slow read, or how many letters longer the same words may be when the window is narrower
+than one word. This covers the advice shot (from the builder's own rule and from the kit's bright time) and a warning
+or urgent scene's one shot.
+
+What it costs in time: a draft that passes takes 3 validations, and a refused one at most 12 (4 plans at each of 3
+paces, when the first two paces pass only on their fourth plan). On the build PC one validation took 3 to 4 s (51
+validations of 14 real drafts, 2026-12-15), so a try's check took 10 to 25 s there and at most about 50 s. This hasn't
+been measured on the cloud runner.
 
 What this check does not cover:
 
@@ -81,8 +100,11 @@ How a piece stops at shots:
 - **No plan the kit accepts:** `shots: builder: ...` with the rule. The same script and voice would build the same plans
   again, so the slot's next attempt keeps the topic and writes a fresh script.
 - **The kit accepts a plan and only the music refuses every peak:** `shots: the music's peak check found no strong enough
-  peak ...`. The script and the paid voice aren't at fault, so the slot's next attempt keeps them. That attempt builds
-  the same plans, so it passes only if the music or the mixer has changed since.
+  peak ...`. The same script and voice build the same plans, and the mixer answers the same for them: on a real
+  narration it gave the same exit code at each of 15 peak times under the first attempt's piece id and the next two
+  attempts' ids (the id seeds the order of the music's phrases, and the two ids play the same set). So the slot's next
+  attempt keeps the topic and writes a fresh script, as after a `builder:` stop. The AI planner's pieces keep their
+  script and voice after this stop, because its next plan may differ.
 - **The final checks find a fault in the shots:** the one fix round builds again with the faulted plan left out
   (`shots-faulted.json`), whatever its peak, and takes the next plan the kit and the music accept. With no other plan
   the piece stops at `shots: builder: ...`. No shot planner call is made for a builder Short.
@@ -130,7 +152,7 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
 
 - The advice shot has a narrow window. The advice line must be fully bright for 3.5 s at a fast read, and the shot may
   last at most 6.5 s at a slow one. A calm sentence of 10 to 12 words usually fits both, and a draft can need a try to
-  get there.
+  get there. A refusal names the fewest and the most words that fit, in one message.
 - A warning or urgent scene that brings new limits, straight after a scene with other limits, fails the kit's cause rule
   at a fast read. The writer is told to give it the same limits as the scene before, or none.
 

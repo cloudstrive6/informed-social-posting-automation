@@ -1486,10 +1486,10 @@ for (const what of ["voice", "render", "mix", "finish", "cover", "hear"]) await 
 for (const [what, file] of [["voice", "timing.json"], ["voice", "narration.wav"], ["render", "hits.json"], ["finish", "finish.json"], ["cover", "cover.json"]]) await blocks(`${what} doesn't make ${file}`, w => { w.tool[what] = p => { rmSync(p.path(file)); }; }, /didn't make|ENOENT|missing/);
 await blocks("the voice says other words", w => { w.tool.voice = p => { const t = p.json<any>("timing.json"); t.scenes[0].words[0].w = "If"; p.write("timing.json", t); }; }, /words aren't the script's/);
 // 2026-12-15: a fix that leaves exactly the same problems is no progress, so the piece stops before another paid try
-await blocks("shots the kit keeps refusing", w => { w.tool.validate = () => 1; }, /no progress after 1 fix, the same problems twice: shot a1: the kit refused it/, w => assert.deepEqual([w.counts["flat-shots"], w.counts.render], [2, undefined], "one fix, then no more"));
+await blocks("shots the kit keeps refusing", w => { w.tool.validate = () => 1; }, /no progress after 1 fix, the same problems twice: PROBLEM shot a1: the kit refused it/, w => assert.deepEqual([w.counts["flat-shots"], w.counts.render], [2, undefined], "one fix, then no more"));
 await allows("shots the kit refuses once", w => { w.tool.validate = (_p, _a, n) => (n === 0 ? 1 : 0); }, w => {
   assert.equal(w.counts["flat-shots"], 2);
-  assert.deepEqual((w.tasks.filter(t => t.name === "flat-shots")[1].input as any).problems_to_fix, ["shot a1: the kit refused it"]);
+  assert.deepEqual((w.tasks.filter(t => t.name === "flat-shots")[1].input as any).problems_to_fix, ["PROBLEM shot a1: the kit refused it"]);
 });
 // ---------- 2026-12-15: shot fixes spend Claude only where it can still help ----------
 await test("shot fixes: the same problems twice (numbers aside) is no progress; fewer or different ones is", () => {

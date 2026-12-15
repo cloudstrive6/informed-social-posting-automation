@@ -10,10 +10,10 @@ import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
 import { cleanEnv } from "./agent.js";
 import { VOICE_STOPS } from "./settings.js";
-import { fileSha, hashOf, loadJson, Skip, writeWhole, type Piece } from "./state.js";
+import { fileSha, hashOf, loadJson, Pause, Skip, writeWhole, type Piece } from "./state.js";
 import type { Catalogue, VoiceChange } from "./words.js";
 
-export interface Ran { code: number; out: Buffer; err: string }
+export interface Ran { code: number; out: Buffer; err: string; /** it ran past its time limit and was stopped */ timedOut?: boolean }
 export interface ExecOptions { keys?: RegExp; env?: Record<string, string>; minutes?: number }
 /** Replaced in the tests. A program gets the plain variables plus the keys named here, and nothing else. */
 export type Exec = (cmd: string, args: string[], o?: ExecOptions) => Promise<Ran>;
@@ -22,12 +22,12 @@ export const exec: Exec = (cmd, args, o = {}) => new Promise((resolve, reject) =
   const p = spawn(cmd, args, { cwd: ROOT, shell: false, env: { ...cleanEnv(process.env, o.keys), ...o.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   const out: Buffer[] = []; let err = "";
   // first ask it to stop, so it can finish cleanly. After a minute, force it to stop.
-  let force: NodeJS.Timeout | undefined;
-  const timer = setTimeout(() => { p.kill("SIGTERM"); force = setTimeout(() => p.kill("SIGKILL"), 60_000); }, (o.minutes ?? 10) * 60_000);
+  let force: NodeJS.Timeout | undefined, late = false;
+  const timer = setTimeout(() => { late = true; p.kill("SIGTERM"); force = setTimeout(() => p.kill("SIGKILL"), 60_000); }, (o.minutes ?? 10) * 60_000);
   p.stdout.on("data", d => out.push(d));
   p.stderr.on("data", d => { err = (err + d).slice(-4_000_000); });
   p.on("error", () => { clearTimeout(timer); reject(new Error(`${cmd.split(/[\\/]/).pop()} couldn't start`)); });
-  p.on("close", code => { clearTimeout(timer); clearTimeout(force); resolve({ code: code ?? 1, out: Buffer.concat(out), err }); });
+  p.on("close", code => { clearTimeout(timer); clearTimeout(force); resolve({ code: code ?? 1, out: Buffer.concat(out), err, ...(late ? { timedOut: true } : {}) }); });
 });
 
 export const python = () => process.env.PYTHON || "python";
@@ -151,18 +151,16 @@ export const commands = {
     try { const rep = loadJson<{ problems?: unknown }>(p.path("peak-report.json")); problems = Array.isArray(rep.problems) ? rep.problems.filter((x): x is string => typeof x === "string").slice(0, 3) : []; } catch { /* no report */ }
     return { code: r.code, problems };
   },
-  /** Returns the kit's error list for the shot planner, or "" if the shots are valid. */
-  validate: async (run: Exec, p: Piece, shots: string): Promise<string> => {
-    const r = await run(NODE, [`${KIT}/validate.mjs`, p.path("script.json"), p.path("timing.json"), p.path(shots), "--recent", recentFile(p)]);
-    const said = `${r.out.toString("utf8")}\n${r.err}`.trim().slice(0, 6000);
-    return r.code === 0 ? "" : said || "the shots aren't valid";
-  },
-  /** The same validator on a script and timing that aren't the piece's own yet: the check before the voice, with estimated word times. */
-  validateFiles: async (run: Exec, p: Piece, script: string, timing: string, shots: string): Promise<string> => {
-    const r = await run(NODE, [`${KIT}/validate.mjs`, p.path(script), p.path(timing), p.path(shots), "--recent", recentFile(p)]);
-    const said = `${r.out.toString("utf8")}\n${r.err}`.trim().slice(0, 6000);
-    return r.code === 0 ? "" : said || "the shots aren't valid";
-  },
+  /**
+   * Returns the kit's error list for the shot planner, or "" if the shots are valid. With `sure` (the builder's plans, which
+   * no AI can fix), a validator that never finished is never read as a refusal: it is run once more, then throws KitDown.
+   */
+  validate: (run: Exec, p: Piece, shots: string, sure = false): Promise<string> => kitCheck(run, p, ["script.json", "timing.json", shots], sure),
+  /**
+   * The same validator on a script and timing that aren't the piece's own yet: the check before the voice, with estimated
+   * word times. A validator that never finished is run once more, then throws KitDown: it is never the writer's fault.
+   */
+  validateFiles: (run: Exec, p: Piece, script: string, timing: string, shots: string): Promise<string> => kitCheck(run, p, [script, timing, shots], true),
   render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
     "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p)], { minutes: 200 }),
   /** The mixer also needs --script, for each scene's care value. */
@@ -212,6 +210,39 @@ export const PEAK_EXITS = { ok: 0, move: [3, 4] as number[], why: { 2: "an input
 const mixInputs = (p: Piece, mood: string) => ["--narration", p.path("narration.wav"), "--timing", p.path("timing.json"), "--script", p.path("script.json"), "--kind", p.state.kind, "--mood", mood];
 export const mixArgs = (p: Piece, mood: string) => ["python/flat_mix.py", ...mixInputs(p, mood), "--hits", p.path("hits.json"), "--out", p.path("mix.wav"), "--report", p.path("mix.json")];
 export const peakCheckArgs = (p: Piece, mood: string) => ["python/flat_mix.py", "--peak-check", ...mixInputs(p, mood), "--hits", p.path("peak-hits.json"), "--report", p.path("peak-report.json")];
+
+/**
+ * The kit's validator never finished its check: it crashed or its browser did (it prints "FAILED"), it was called wrongly
+ * (exit 2), it ran out of time, or it stopped without a problem list. That says nothing for or against the shots or the
+ * script, so it is never a refusal. The step pauses, and a later run checks the same work again: no writer try is spent, and
+ * the script, its tries and the voice stay as they are.
+ */
+export class KitDown extends Pause { constructor() { super("tool"); } }
+
+/**
+ * How one run of the validator ended: "" when it passed, its problem list when it refused the shots, and undefined when it
+ * never finished. A refusal is exit 1 with at least one "PROBLEM" line and no "FAILED" line, as validate.mjs prints them.
+ */
+export function kitAnswer(r: Ran): string | undefined {
+  const said = `${r.out.toString("utf8")}\n${r.err}`.trim(), lines = said.split("\n").map(x => x.trim());
+  if (r.timedOut) return undefined;
+  if (r.code === 0) return "";
+  if (r.code !== 1 || lines.some(x => /^FAILED\b/.test(x)) || !lines.some(x => /^PROBLEM /.test(x))) return undefined;
+  return said.slice(0, 6000);
+}
+
+async function kitCheck(run: Exec, p: Piece, files: [string, string, string], sure: boolean): Promise<string> {
+  const args = [`${KIT}/validate.mjs`, ...files.map(f => p.path(f)), "--recent", recentFile(p)];
+  for (let n = 0; ; n++) {
+    const r = await run(NODE, args), said = `${r.out.toString("utf8")}\n${r.err}`.trim();
+    if (!sure) return r.code === 0 ? "" : said.slice(0, 6000) || "the shots aren't valid";
+    const answer = kitAnswer(r);
+    if (answer !== undefined) return answer;
+    // what it printed can hold private text, so it stays in the piece's private folder
+    writeWhole(p.path("logs/validate-down.txt"), Buffer.from(`exit ${r.code}${r.timedOut ? ", stopped at its time limit" : ""}\n${said.slice(0, 6000)}\n`));
+    if (n === 1) throw new KitDown();
+  }
+}
 
 /** Until the mixer on main has --peak-check, the peak isn't checked against the music, and the piece records that. */
 export const peakCheckReady = (file = join(ROOT, "python", "flat_mix.py")) => existsSync(file) && readFileSync(file, "utf8").includes("--peak-check");

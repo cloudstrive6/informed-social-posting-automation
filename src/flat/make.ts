@@ -8,12 +8,12 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ADVICE_MARGIN, BEFORE_PACES, BEFORE_PLANS, builderPlans, builderProblems, estimateTiming, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ADVICE_MARGIN, adviceWindow, BEFORE_PACES, BEFORE_PLANS, builderPlans, builderProblems, estimateTiming, LINE_WORDS, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
-import { ADVICE, FRAMEWORKS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
+import { ADVICE, FRAMEWORKS, SAME_PLANS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
 import { hashOf, loadJson, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
@@ -131,7 +131,11 @@ async function script(p: Piece, d: Deps) {
   const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? draftFromLines(x as unknown as ShortDraft) : x);
   const kitBefore = (x: Draft): Promise<string[]> => {
     p.write("script-try.json", scriptFile(p.state.id, kind, x));
-    return beforeVoiceProblems(x, L.fps, t => builderPlans(x, t, catalogue.raw, L, recent), (plan, t) => {
+    return beforeVoiceProblems(x, L.fps, t => builderPlans(x, t, catalogue.raw, L, recent), async (plan, t) => {
+      // the same filter as the build after the voice (builtShots): a plan code refuses never reaches the kit, and what code
+      // found is that plan's refusal. So this check can't pass on a plan the build would leave out (2026-12-15 review)
+      const local = builtPlanProblems(plan, x, t, catalogue, L).problems;
+      if (local.length) return local.join("\n");
       p.write("timing-est.json", t); p.write("shots-est.json", plan);
       return commands.validateFiles(d.exec, p, "script-try.json", "timing-est.json", "shots-est.json");
     });
@@ -257,10 +261,12 @@ export function keepOtherScenes(before: Draft, now: Draft, listed: string[]): Dr
   return { ...before, hook_text: listed.includes(before.scenes[0]?.id ?? "") ? now.hook_text : before.hook_text, key_warning: now.key_warning, settled: now.settled, scenes, lines, audit: { ...(now.audit ?? before.audit!), sentences: lines.length, scenes: scenes.length } };
 }
 
+/** The advice shot's shortest and longest length in a Short, in seconds: the kit's own (catalogue.json, parts.advice.shortSeconds; the builder's self-test keeps them equal). */
+export const ADVICE_SECONDS = [4.1, 6.5] as const;
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
 export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
-  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words, so the advice shot lasts ${(4.1 + ADVICE_MARGIN).toFixed(2)} to 6.5 s`,
+  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words, so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s`,
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
   last_scene: "one line of 5 to 13 words, with no limits, whose first picture has a subject", pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
 });
@@ -322,9 +328,19 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     if (/^reward: /.test(x)) return `${x}${where(x)}. Give the last line's first picture one subject that can fill the frame (an organ in organ-space, or one object in space), and leave the subject out of the other shot it names`;
     const end = /^change: nothing useful changes from [\d.]+ to ([\d.]+) s/.exec(x);
     if (end && Number(end[1]) > duration - 0.5) return `last line: its last caption would stay up for more than 2 s at the end of the video. End the last line with a short final phrase, 2 to 4 words after a comma`;
-    // the advice line needs its time fully bright whatever the pace: say how many more words its scene needs
+    // the advice line needs its time fully bright whatever the pace, and its shot has a longest length too: one message holds
+    // both ends, as the fewest and the most words of its calm sentence (2026-12-15 review: "more words" on one try and
+    // "too long" on the next)
     const bright = /^advice: fully bright for only ([\d.]+) s, and it needs ([\d.]+) s/.exec(x);
-    if (bright) { const short = Number(bright[2]) - Number(bright[1]), more = Math.max(1, Math.ceil(short / per)); return `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot. The advice scene needs about ${more} more ${more === 1 ? "word" : "words"} to stay on screen long enough: make its calm sentence longer (12 words at most), or use longer words in it`; }
+    if (bright) {
+      const short = Number(bright[2]) - Number(bright[1]), more = Math.max(1, Math.ceil(short / per)), start = `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot`;
+      // what the change from the shot before takes of this shot, here: the shot's length less its bright time. The fast read
+      // must leave the bright time after it
+      const shot = o.timing && shotTimes(s, o.timing).find(y => s.shots.find(z => z.id === y.id)?.part === "advice"), most = ADVICE_SECONDS[1];
+      if (!o.timing || !shot) return `${start}. The advice scene needs about ${more} more ${more === 1 ? "word" : "words"}: make its calm sentence longer, but its shot can last ${most} s at most`;
+      const taken = shot.end - shot.start - Number(bright[1]), w = adviceWindow(d, o.timing.fps, Math.max(ADVICE_SECONDS[0] + ADVICE_MARGIN, Number(bright[2]) + taken), most)!;
+      return `${start}, while at a slow read the advice shot must still end within ${most} s. ${windowSay(w, "the calm sentence after the advice line")}${w.fewest > w.most && w.letters[0] > w.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : ""}`;
+    }
     // an on-screen limit text needs time to be read: fewer words in it, or more spoken words while it shows
     const limit = /^read-time: shot - limit([\d.]+): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
     if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / per)), fewer = Math.max(1, Math.ceil(short / 0.23)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }
@@ -798,7 +814,8 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     if (peaks.get(key) === "move") continue;
     const local = builtPlanProblems(plan, draft, timing, catalogue, L).problems;
     p.write("shots-try.json", plan);
-    const said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json");
+    // a validator that never finished is not a refusal: the step pauses (KitDown), and the script and the paid voice stay
+    const said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json", true);
     if (said) { refused.push(said.split("\n").filter(Boolean).slice(0, 3).join(" | ").slice(0, 600)); tried.push({ ...plan.peak, result: "kit refused" }); continue; }
     if (quotaVoice(p)) return save(plan, notes, { checked: false, note: "Claude quota fallback: narration only", tried });
     if (!d.peakCheckReady()) {
@@ -824,11 +841,12 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     return save(plan, notes, { checked: true, note: "", tried });
   }
   p.write("peak-check.json", { checked: true, note: "no plan passed", tried } satisfies PeakRecord);
-  // The kit accepted a plan and only the music refused every peak: the script and the paid voice are not at fault, so this
-  // stop keeps the message it had before the builder, and the slot's next attempt keeps the script and voice (reuseOf).
-  // "builder:" is only for a script no plan can hold (2026-12-15 review)
+  // The kit accepted a plan and only the music refused every peak: this stop names the music, and "builder:" stays for a
+  // script no plan can hold (2026-12-15 review). The slot's next attempt keeps the topic and writes a fresh script
+  // (reuseOf, by SAME_PLANS): with the same script and voice the builder makes the same plans, and the mixer gave the same
+  // answer at every peak time under the next attempts' piece ids (2026-12-15: 15 peak times on a real narration, 3 ids)
   const music = tried.filter(x => x.result !== "kit refused");
-  if (music.length) throw new Skip(`the music's peak check found no strong enough peak in ${music.length} places (${music.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})${levels ? `: ${levels}` : ""}`);
+  if (music.length) throw new Skip(`the music's peak check found no strong enough peak in ${music.length} places (${music.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ").slice(0, 700)})${levels ? `: ${levels.slice(0, 300)}` : ""}. ${SAME_PLANS}`);
   throw new Skip(`builder: none of its ${built.plans.length} plans passed the kit and the music's peak check: ${refused[0] ?? `${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")}${levels ? ` (${levels})` : ""}`}`);
 }
 
