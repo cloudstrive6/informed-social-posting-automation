@@ -147,7 +147,7 @@ export const adviceWpmLeast = (lo: number, hi: number) => SCENE_SLOW.advice * vo
 export function adviceNoFitCause(d: { scenes: { id: string; text: string }[] }, fps: number, lo: number, hi: number): string {
   const wpm = paceBand(d, fps).wpm, least = adviceWpmLeast(lo, hi);
   if (wpm >= least) return "";
-  return `. The cause is the whole script's pace: it reads at about ${Math.round(wpm)} words a minute, and below about ${Math.round(least)} no advice scene fits both reads, because the slowest read times the advice scene at ${SCENE_SLOW.advice} of its estimate whatever the script's pace. Make the whole script read faster: plainer, shorter words where a long one isn't needed, and fewer full stops (about 4 to 5 letters a spoken word, never under ${SHORT_WORDS_LEAST}, the short-word rule's floor). Then set the calm sentence`;
+  return `. The cause is the whole script's pace: it reads at about ${Math.round(wpm)} words a minute, and below about ${Math.round(least)} no advice scene fits both reads, because the slowest read times the advice scene at ${SCENE_SLOW.advice} of its estimate whatever the script's pace. Make the whole script read faster: plainer, shorter words where a long one isn't needed, and fewer full stops (about 4 to 5 letters a spoken word, never under ${SHORT_WORDS_LEAST}, the short-word rule's floor). Then give the calm sentence the number of words the next message names`;
 }
 /**
  * The paces one script can really be delivered at. The voice step refuses a take outside its speed gate (voiceGate, 185

@@ -435,6 +435,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const said = build.builderProblems(slow, raw, L).find(x => x.startsWith("advice-time"))!;
     assert.match(said, /No length of the calm sentence after the advice line fits both a fast and a slow read here\. The cause is the whole script's pace: it reads at about 1\d\d words a minute, and below about 189 no advice scene fits both reads/);
     assert.match(said, /about 4 to 5 letters a spoken word, never under 3\.75, the short-word rule's floor\)/);
+    // the whole message, every sentence finished (2026-12-16 review: it ended "Then set the calm sentence" and ran into the next one)
+    const cause = `The cause is the whole script's pace: it reads at about 1\\d\\d words a minute, and below about 189 no advice scene fits both reads, because the slowest read times the advice scene at 1\\.15 of its estimate whatever the script's pace\\. Make the whole script read faster: plainer, shorter words where a long one isn't needed, and fewer full stops \\(about 4 to 5 letters a spoken word, never under 3\\.75, the short-word rule's floor\\)\\. Then give the calm sentence the number of words the next message names`;
+    assert.match(said, new RegExp(`^advice-time s8: the advice shot must last 4\\.55 to 6\\.5 s at every pace the voice may take\\. To the next scene it lasts [\\d.]+ s at the fast pace and [\\d.]+ s at the slow one, and with the rest of the video on it [\\d.]+ to [\\d.]+ s\\. No length of the calm sentence after the advice line fits both a fast and a slow read here\\. ${cause}\\. Keep the last line to 8 short words or fewer$`));
     // a script at the usual pace that needs a longer calm sentence hears nothing of its pace
     const short = changed(r => { r.lines[8].text = "They can help."; }, false);
     assert.ok(!build.builderProblems(short, raw, L).some(x => /The cause is the whole script's pace/.test(x)));
