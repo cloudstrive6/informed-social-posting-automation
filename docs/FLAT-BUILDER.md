@@ -261,10 +261,11 @@ plan from the same script and voice, met the same refusal and gave the slot up.
 
 The render step (`render` in `src/flat/make.ts`) now reads the refusal from what the render printed (`renderRefusal`:
 every `PROBLEM pixel-...` line with a time, once a second), maps each second to the shots on screen then (`onScreen`:
-every shot within 0.5 s of it, so both sides of a change), and saves the refused plan with them in `render-faults.json`,
+every shot within 0.5 s of the refused stretch, so both sides of a change; a whole-video line such as `pixel-dull` or
+`pixel-frozen` covers its whole stretch, from its start for its frame count, not only its start), and saves the refused plan with them in `render-faults.json`,
 one entry a second, before anything else. Only a refusal made of pixel lines alone takes this path: when any `PROBLEM`
 line is another check, or a pixel line has no time, another plan would answer only part of it, so the piece stops as
-for any other render failure (2026-12-16 review, which also found that only the first pixel second was kept). It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
+for any other render failure (2026-12-16 review, which also found that only the first pixel second was kept). The guard leans on the kit's own order: `render.mjs` prints at most 30 `PROBLEM` lines and pushes its frame, film and palette lines before the whole-video pixel lines, so a line of another check is always among those printed (a self-test pins that order). It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
 a refused second, so the builder's next plan with another camera move or another picture there is taken, checked by
 the kit and the music as always, and rendered. How plans are chosen and ordered is unchanged (`builderPlans`).
 

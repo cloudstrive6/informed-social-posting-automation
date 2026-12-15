@@ -884,7 +884,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
   await test("builder: the render's refusal is read from what it printed, and mapped to the shots on screen at that second", () => {
     const d = good(), t = build.estimateTiming(d.scenes, 1, 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t);
     // 2026-12-16, a local run: the kit's own lines
-    assert.deepEqual(renderRefusal("ok: 14 shots\nFAILED a pop\nPROBLEM pixel-pop: 18 patches flash for one frame, near 80, 1680 (1 frames, from 5.33 s)\n"), [{ at: 5.33, why: "pixel-pop: 18 patches flash for one frame, near 80, 1680 (1 frames, from 5.33 s)" }]);
+    assert.deepEqual(renderRefusal("ok: 14 shots\nFAILED a pop\nPROBLEM pixel-pop: 18 patches flash for one frame, near 80, 1680 (1 frames, from 5.33 s)\n"), [{ at: 5.33, until: 5.347, why: "pixel-pop: 18 patches flash for one frame, near 80, 1680 (1 frames, from 5.33 s)" }]);
     // every refused second of one render, once each (2026-12-16 review: only the first was kept)
     assert.deepEqual(renderRefusal("FAILED a pop\nPROBLEM pixel-pop: 2 patches jump in one frame, near 440, 840 (1 frames, from 17.05 s)\nPROBLEM pixel-pop: again (1 frames, from 19 s)\nPROBLEM pixel-pop: more (2 frames, from 19 s)")?.map(x => x.at), [17.05, 19], "every refused frame");
     // a crash, a refusal with no time, or a check that isn't a pixel check is not one of these, and neither is a refusal
@@ -898,6 +898,20 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(onScreen(s, t, mid).map(x => x.id), [s.shots[k].id]);
     assert.deepEqual(onScreen(s, t, times[k].start + 0.1).map(x => x.id), [s.shots[k - 1].id, s.shots[k].id]);
     assert.equal(RENDER_FAULT_NEAR, 0.5);
+    // a whole-video line spans its whole stretch (2026-12-16 review: pixel-dull was mapped to half a second round its start)
+    const dull = renderRefusal(`PROBLEM pixel-dull: no clear change for 4.0 s (240 frames, from ${times[1].start.toFixed(2)} s)`)!;
+    assert.deepEqual(dull.map(x => [x.at, x.until]), [[Number(times[1].start.toFixed(2)), +(Number(times[1].start.toFixed(2)) + 4).toFixed(3)]]);
+    const spanned = onScreen(s, t, dull[0].at, dull[0].until).map(x => x.id);
+    assert.deepEqual(spanned, s.shots.filter((_, i) => times[i].start < dull[0].until + RENDER_FAULT_NEAR && times[i].end > dull[0].at - RENDER_FAULT_NEAR).map(x => x.id));
+    assert.ok(spanned.length > onScreen(s, t, dull[0].at).length, "more shots than the half second round its start");
+  });
+  await test("builder: the kit prints its other checks' lines before its whole-video pixel lines, as the render repair's guard needs", () => {
+    // renderRefusal takes the repair only when every printed PROBLEM line is a pixel line; the kit prints at most 30, so
+    // a line of another check must come first. This pins the order in the kit's own render.mjs and validate.mjs
+    const src = readFileSync(join(ROOT, "src/flat/kit/render.mjs"), "utf8"), at = (x: string) => { const i = src.indexOf(x); assert.ok(i >= 0, x); return i; };
+    assert.ok(at("bad.push(...counted.problems)") < at("const whole = wholeVideo(") && at("bad.push(...filmProblems(film)") < at("const whole = wholeVideo(") && at("bad.push(...paletteProblems(palette)") < at("const whole = wholeVideo("));
+    assert.ok(/for \(const p of list\.slice\(0, 30\)\) console\.error\("PROBLEM " \+ p\)/.test(src), "the kit prints its first 30 problems");
+    assert.ok(readFileSync(join(ROOT, "src/flat/kit/validate.mjs"), "utf8").includes("export const say = p => `${p.id}: ${p.msg} (${p.frames} frames, from ${(p.first / 60).toFixed(2)} s)`;"), "the line format renderRefusal reads");
   });
   /** a builder piece made up to its post text, with its plans, and a render that refuses what `refuses` says */
   const upToRender = async (refuses: (shots: Shots, t: Timing, plans: Shots[]) => number | number[] | undefined, extra = "") => {
