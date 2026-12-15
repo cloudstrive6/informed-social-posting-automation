@@ -8,7 +8,7 @@
  * the frame checks judge the fixture's.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
@@ -17,7 +17,7 @@ import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS } from "../src/flat/settings.js";
 import type { State } from "../src/flat/state.js";
-import { scriptProblems, words, type Timing } from "../src/flat/words.js";
+import { rewriteProblems, scriptProblems, words, type Timing } from "../src/flat/words.js";
 
 type Test = (name: string, fn: () => unknown) => Promise<void>;
 const clone = <T>(x: T): T => structuredClone(x);
@@ -313,6 +313,26 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual([kept.title, kept.rehook_scene, kept.scenes[5], kept.lines![5], kept.scenes[3]], [before.title, before.rehook_scene, before.scenes[5], before.lines![5], before.scenes[3]]);
     assert.deepEqual(kept.lines!.map(l => l.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     assert.deepEqual(build.lineProblems(kept, raw), []);
+    // 2026-12-15 review (M1) and the second writer batch: the rewording check compared `lines` and `audit` too, so no
+    // rewording in the builder format could ever pass
+    assert.deepEqual(rewriteProblems(before, kept, ["s3"]), [], "the kept rewording passes the rewording check");
+  });
+  await test("builder: the rewording check still refuses a changed line, picture or hook text outside the listed scenes", () => {
+    const before = good(), reworded = () => { const r = builderShort(); r.lines[2].text = "A gut hormone rises after you eat a meal."; return draftFromLines(r); };
+    const SAME = "a rewrite for the voice may only change the words of the listed scenes";
+    assert.deepEqual(rewriteProblems(before, reworded(), ["s3"]), []);
+    const text = reworded(); text.lines![5].text = "Slow meals give that signal time."; text.scenes[5].text = "Slow meals give that signal time.";
+    assert.ok(rewriteProblems(before, text, ["s3"]).includes(SAME), "another scene's words");
+    const line = reworded(); line.lines![5].text = "Slow meals give that signal time.";
+    assert.ok(rewriteProblems(before, line, ["s3"]).includes(SAME), "another scene's line alone");
+    const picture = reworded(); picture.lines![5].pictures = [{ world: "lab", subject: "" }];
+    assert.ok(rewriteProblems(before, picture, ["s3"]).includes(SAME), "another scene's picture");
+    const moved = reworded(); moved.lines![5].scene = "s7";
+    assert.ok(rewriteProblems(before, moved, ["s3"]).includes(SAME), "a line moved to another scene");
+    // the hook text follows scene 1 only: keepOtherScenes keeps it when scene 1 isn't listed
+    const hooked = builderShort(); hooked.hook_text = "Hunger can feel"; hooked.lines[2].text = "A gut hormone rises after you eat a meal.";
+    assert.equal(keepOtherScenes(before, draftFromLines(hooked), ["s3"]).hook_text, before.hook_text);
+    assert.equal(keepOtherScenes(before, draftFromLines(hooked), ["s1", "s3"]).hook_text, "Hunger can feel");
   });
   await test("builder: a slot whose builder refused keeps its topic and writes a fresh script, never the same script again", () => {
     const s = (reason: string) => ({ status: "skipped", reason, steps: { script: {} } } as unknown as State);
@@ -346,6 +366,29 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(shots)).problems, []);
     assert.deepEqual((p.json("shots-pace.json") as any).refused, []);
     assert.equal((p.json("peak-check.json") as any).tried.at(-1).result, "ok");
+  });
+  if (fixtures) await test("builder: a word the voice can't read is reworded in its own scene, and the rewording passes and reaches the fact check", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    const change = { scene: "s3", place: 3, word: "called", problem: "unknown word", rewrite: "Use a plain word." };
+    // the draft's own tries hear nothing wrong, then the voice's check before the fact check asks for one scene
+    w.tool.words = (_p: unknown, args: string[], n: number) => { const changes = n === 1 ? [change] : []; writeFileSync(join(args[args.indexOf("--work") + 1], "text_report.json"), JSON.stringify({ ok: !changes.length, changes })); return changes.length ? 2 : 0; };
+    w.answer["flat-writer"] = (_o: unknown, task: any, n: number) => {
+      const r = builderShort();
+      if (n === 1) {
+        assert.deepEqual(task.input.voice_changes, [change]);
+        r.lines[2].text = "A gut hormone named GLP-1 rises after you eat a meal.";
+        r.lines[5].pictures = [{ world: "lab", subject: "" }, { world: "space", subject: "clock" }];   // outside the listed scene: code puts it back
+      }
+      return { ...r, settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+    };
+    await fixtures.runJob(w, "script");
+    assert.deepEqual([w.counts["flat-writer"], p.has("draft.json")], [2, true], `${p.state.status}: ${p.state.reason}`);
+    const draft = p.json("draft.json") as Draft;
+    assert.equal(draft.scenes[2].text, "A gut hormone named GLP-1 rises after you eat a meal.");
+    assert.deepEqual(draft.lines![5].pictures, builderShort().lines[5].pictures);
+    assert.equal(w.counts["flat-fact-check"], 1);
   });
   if (fixtures) await test("builder: when the music refuses a peak, even for a level away from it, the next plan's peak is tried", async () => {
     const w = fixtures.world();

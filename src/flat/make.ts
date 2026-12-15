@@ -243,14 +243,15 @@ async function script(p: Piece, d: Deps) {
 /**
  * A builder-format rewrite of only the `listed` scenes: every other scene, its lines and its pictures stay exactly as they
  * were in `before`, and a listed scene keeps its limits, care and place. Only its words, its lines, and its cause and action
- * come from the new answer. The hook text, the key warning and the answers to findings may follow the new words.
+ * come from the new answer. The key warning and the answers to findings may follow the new words, and the hook text only
+ * when scene 1 is one of the listed scenes (it is copied from scene 1).
  */
 export function keepOtherScenes(before: Draft, now: Draft, listed: string[]): Draft {
   if (!before.lines?.length || !now.lines?.length) return now;
   const fresh = (id: string) => (listed.includes(id) ? now.scenes.find(s => s.id === id) : undefined);
   const scenes = before.scenes.map(s => { const n = fresh(s.id); return n ? { ...s, text: n.text, cause: n.cause, ...(n.action ? { action: n.action } : {}) } : s; });
   const lines = before.scenes.flatMap(s => ((fresh(s.id) ? now.lines! : before.lines!).filter(l => l.scene === s.id))).map((l, i) => ({ ...l, n: i + 1 }));
-  return { ...before, hook_text: now.hook_text, key_warning: now.key_warning, settled: now.settled, scenes, lines, audit: { ...(now.audit ?? before.audit!), sentences: lines.length, scenes: scenes.length } };
+  return { ...before, hook_text: listed.includes(before.scenes[0]?.id ?? "") ? now.hook_text : before.hook_text, key_warning: now.key_warning, settled: now.settled, scenes, lines, audit: { ...(now.audit ?? before.audit!), sentences: lines.length, scenes: scenes.length } };
 }
 
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
