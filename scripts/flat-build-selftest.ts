@@ -451,7 +451,15 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(build.insidePace(0.9), 0.95); assert.equal(build.insidePace(1.1), 1.05); assert.equal(build.insidePace(1), 1);
     for (const edge of [0.9, 1.1]) {
       const scales: number[] = [];
-      assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async (_p, _t, scale) => { scales.push(scale); return scale === edge ? no : ""; }), [], `refused at ${edge} only`);
+      const eased: unknown[] = [];
+      assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async (_p, _t, scale) => { scales.push(scale); return scale === edge ? no : ""; }, () => [], g => eased.push(g)), [], `refused at ${edge} only`);
+      // the grace is recorded: which pace, where it passed, and the refusal in the writer's terms
+      assert.equal(eased.length, 1);
+      assert.deepEqual([(eased[0] as any).pace, (eased[0] as any).passed_at], [edge, build.insidePace(edge)]);
+      assert.match((eased[0] as any).refused, edge < 1 ? /a fast read \(10% faster.*3\.48 s/ : /a slow read \(10% slower.*3\.48 s/);
+      const none: unknown[] = [];
+      assert.deepEqual(await beforeVoiceProblems(d, 60, plansOf, async () => "", () => [], g => none.push(g)), []);
+      assert.deepEqual(none, [], "a script the kit accepts at every pace has no grace");
       assert.ok(scales.includes(build.insidePace(edge)), "the kit was asked half way back");
       assert.ok(scales.includes(1.1), "and the slow read was still checked");
       // the kit refuses half way back too: the refusal stands, in the edge pace's own words
@@ -774,6 +782,44 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.notEqual(now.shots.at(-1)!.props.camera, first.at(-1)!.props.camera);
     assert.deepEqual(asked.slice(0, 2), [plans[0], JSON.stringify(now.shots)], "the kit saw the plan as built, then the one it accepted");
     assert.match((p.json("shots-pace.json") as any).built.join("\n"), /the last shot's camera move is /);
+  });
+  for (const after of ["accepted", "refused"] as const) if (fixtures) await test(`builder: a script that passed before the voice only by the grace is recorded, and the piece notes that the kit ${after} it after the voice`, async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    w.tool.voice = (_p: unknown, args: string[]) => { const script = JSON.parse(readFileSync(args[args.indexOf("--script") + 1], "utf8")); writeFileSync(args[args.indexOf("--timing") + 1], JSON.stringify(build.estimateTiming(script.scenes, 1, 60))); };
+    // before the voice the kit refuses every plan at exactly the fast read; after it, every plan or none
+    const keep = w.deps.exec, no = "PROBLEM advice: fully bright for only 3.48 s, and it needs 3.5 s on screen before the video ends or the next shot";
+    w.deps.exec = async (cmd: string, args: string[], o: unknown) => {
+      if (/validate\.mjs$/.test(args[0] ?? "")) {
+        const script = JSON.parse(readFileSync(args[1], "utf8")), t = JSON.parse(readFileSync(args[2], "utf8")) as Timing;
+        const fast = args[2].endsWith("timing-est.json") && Math.abs(t.duration - build.estimateTiming(script.scenes, 0.9, 60).duration) < 0.02;
+        if (fast || (after === "refused" && args[2].endsWith("timing.json"))) return { code: 1, out: Buffer.from(`${no}\n`), err: "" };
+      }
+      return keep(cmd, args, o);
+    };
+    await fixtures.runJob(w, "voice");
+    const rec = p.json("grace-try.json") as any;
+    assert.equal(rec.passed, true);
+    assert.deepEqual(rec.graces.map((g: any) => [g.pace, g.passed_at]), [[0.9, 0.95]]);
+    assert.match(rec.graces[0].refused, /a fast read \(10% faster.*3\.48 s/);
+    assert.ok(!(p.state.notes ?? []).some((x: string) => x.startsWith("graced script")), "no outcome before the build after the voice");
+    await fixtures.runJob(w, "shots");
+    const notes = (p.state.notes ?? []).filter((x: string) => x.startsWith("graced script: "));
+    assert.equal(notes.length, 1, JSON.stringify(p.state.notes));
+    assert.match(notes[0], new RegExp(`^graced script: ${after} by the kit after the voice.*Before the voice it passed only by the grace: the kit refused at pace 0\\.9 and accepted at 0\\.95: .*3\\.48 s`));
+    assert.equal(p.state.status, after === "accepted" ? "making" : "skipped", String(p.state.reason));
+  });
+  if (fixtures) await test("builder: a script the kit accepted at every pace before the voice gets no grace note", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    w.tool.voice = (_p: unknown, args: string[]) => { const script = JSON.parse(readFileSync(args[args.indexOf("--script") + 1], "utf8")); writeFileSync(args[args.indexOf("--timing") + 1], JSON.stringify(build.estimateTiming(script.scenes, 1, 60))); };
+    await fixtures.runJob(w, "shots");
+    assert.deepEqual((p.json("grace-try.json") as any).graces, []);
+    assert.ok(!(p.state.notes ?? []).some((x: string) => x.startsWith("graced script")));
   });
   const never: [string, { code: number; err: string; timedOut?: boolean }][] = [["it was called wrongly (exit 2)", { code: 2, err: "use: validate.mjs script.json timing.json shots.json --recent recent.json" }], ["its browser crashed", { code: 1, err: "FAILED page.goto: Timeout 30000ms exceeded" }],
     ["it ran out of time", { code: 1, err: "", timedOut: true }], ["it stopped with no problem list", { code: 1, err: "Error: Cannot find module" }]];

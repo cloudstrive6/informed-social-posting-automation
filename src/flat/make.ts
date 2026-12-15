@@ -129,16 +129,20 @@ async function script(p: Piece, d: Deps) {
   const builder = kind === "short" && L.builder.short;
   const recent = builder && p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
   const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? draftFromLines(x as unknown as ShortDraft) : x);
-  const kitBefore = (x: Draft): Promise<string[]> => {
+  const kitBefore = async (x: Draft): Promise<string[]> => {
     p.write("script-try.json", scriptFile(p.state.id, kind, x));
-    return beforeVoiceProblems(x, L.fps, t => builderPlans(x, t, catalogue.raw, L, recent), async (plan, t) => {
+    const graces: Grace[] = [];
+    const said = await beforeVoiceProblems(x, L.fps, t => builderPlans(x, t, catalogue.raw, L, recent), async (plan, t) => {
       // the same filter as the build after the voice (builtShots): a plan code refuses never reaches the kit, and what code
       // found is that plan's refusal. So this check can't pass on a plan the build would leave out (2026-12-15 review)
       const local = builtPlanProblems(plan, x, t, catalogue, L).problems;
       if (local.length) return local.join("\n");
       p.write("timing-est.json", t); p.write("shots-est.json", plan);
       return commands.validateFiles(d.exec, p, "script-try.json", "timing-est.json", "shots-est.json");
-    }, plan => endMoves(plan, catalogue.raw));
+    }, plan => endMoves(plan, catalogue.raw), g => graces.push(g));
+    // the record of this check: which paces passed only by the grace, and for which script
+    p.write(GRACE_FILE, { script: graceKey(x), passed: !said.length, graces });
+    return said;
   };
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
   // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
@@ -282,7 +286,7 @@ export const builderRules = (L: Limits) => ({
  * first BEFORE_PLANS plans of the same list the build after the voice uses. A pace with no plan, or none the kit accepts,
  * sends its reason to the writer, in the writer's terms.
  */
-export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, scale: number) => Promise<string>, others: (plan: Shots) => Shots[] = () => []): Promise<string[]> {
+export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, scale: number) => Promise<string>, others: (plan: Shots) => Shots[] = () => [], eased: (grace: Grace) => void = () => {}): Promise<string[]> {
   let unbuilt = false;
   const at = async (scale: number): Promise<string[]> => {
     const start = KIT_BEFORE[String(scale)] ?? KIT_BEFORE["1"], timing = estimateTiming(x.scenes, scale, fps), built = plansOf(timing);
@@ -303,9 +307,19 @@ export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Ti
     // a fast or a slow read: the kit's refusal stands only when the kit refuses half way back to the usual pace too
     // (EDGE_GRACE). The grace eases the kit's frame-exact answer alone: a pace the builder has no plan for always stands
     if (why.length && (scale === 1 || unbuilt || (await at(insidePace(scale))).length)) return why;
+    if (why.length) eased({ pace: scale, passed_at: insidePace(scale), refused: why.join(" | ").slice(0, 400) });
   }
   return [];
 }
+/**
+ * A pace that passed the check before the voice only by the grace: the kit refused at `pace` and accepted at `passed_at`.
+ * Each check writes its graces to the piece (GRACE_FILE) with the script they belong to, and the build after the voice
+ * notes in the piece's state what the kit then said of that script (GRACED), so the grace can be counted and revisited:
+ * docs/FLAT-BUILDER.md has the rule.
+ */
+export type Grace = { pace: number; passed_at: number; refused: string };
+export const GRACE_FILE = "grace-try.json", GRACED = "graced script";
+const graceKey = (x: { scenes: { text: string }[] }) => x.scenes.map(s => s.text).join("\n");
 /** The kit refused a plan only because nothing changes in the last seconds of the video: the one refusal another camera move for the last shot can answer. */
 export function endOnly(said: string, duration: number): boolean {
   const lines = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x));
@@ -823,7 +837,11 @@ export interface RawShots { choices_json: string; peak: Shots["peak"]; shots: { 
 async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, faulted?: Shots) {
   const { catalogue } = d.supported(), L = d.limits, recent = p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
   const all = builderPlans(draft, timing, catalogue.raw, L, recent);
-  if (!all.plans.length) throw new Skip(`builder: ${all.problems.slice(0, 4).join("; ")}`);
+  // a script that passed the check before the voice only by the grace: what the kit says of it now is noted, to be counted
+  const before = p.has(GRACE_FILE) ? p.json<{ script: string; passed: boolean; graces: Grace[] }>(GRACE_FILE) : undefined;
+  const graces = before?.passed && before.script === graceKey(draft) ? before.graces : [];
+  const graced = (kit: "accepted" | "refused", why = "") => { if (graces.length) notePiece(p, `${GRACED}: ${kit} by the kit after the voice${why ? ` (${why.slice(0, 200)})` : ""}. Before the voice it passed only by the grace: ${graces.map(g => `the kit refused at pace ${g.pace} and accepted at ${g.passed_at}: ${g.refused.slice(0, 200)}`).join("; ")}`); };
+  if (!all.plans.length) { graced("refused", `the builder: ${all.problems[0] ?? "no plan"}`); throw new Skip(`builder: ${all.problems.slice(0, 4).join("; ")}`); }
   // the final checks' one fix to the shots: the plan they faulted is left out, whatever its peak, and the next one is built.
   // With no other plan the script can't be shown any other way, so the piece stops and its slot writes a fresh script.
   const same = (x: Shots) => !!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots);
@@ -854,6 +872,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
       if (!(await commands.validate(d.exec, p, "shots-try.json", true))) { plan = other; said = ""; notes.push(`the last shot's camera move is ${String(other.shots.at(-1)?.props.camera)}: the first one left the end of the video without a change`); break; }
     }
     if (said) { refused.push(said.split("\n").filter(Boolean).slice(0, 3).join(" | ").slice(0, 600)); tried.push({ ...plan.peak, result: "kit refused" }); continue; }
+    graced("accepted");
     if (quotaVoice(p)) return save(plan, notes, { checked: false, note: "Claude quota fallback: narration only", tried });
     if (!d.peakCheckReady()) {
       const note = "the mixer has no --peak-check yet, so the peak wasn't checked against the music";
@@ -883,6 +902,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // (reuseOf, by SAME_PLANS): with the same script and voice the builder makes the same plans, and the mixer gave the same
   // answer at every peak time under the next attempts' piece ids (2026-12-15: 15 peak times on a real narration, 3 ids)
   const music = tried.filter(x => x.result !== "kit refused");
+  if (!music.length) graced("refused", refused[0] ?? "");
   if (music.length) throw new Skip(`the music's peak check found no strong enough peak in ${music.length} places (${music.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ").slice(0, 700)})${levels ? `: ${levels.slice(0, 300)}` : ""}. ${SAME_PLANS}`);
   throw new Skip(`builder: none of its ${built.plans.length} plans passed the kit and the music's peak check: ${refused[0] ?? `${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")}${levels ? ` (${levels})` : ""}`}`);
 }

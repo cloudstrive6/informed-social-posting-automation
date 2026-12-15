@@ -88,6 +88,15 @@ That is one refused script, so the figure is a first setting, to be moved when m
 tries it refuses only that Short's two. The word minimums no longer invite filler: the writer is told that one or two
 words over a minimum is enough, and to reach it by saying one more true thing.
 
+**Counting the grace.** Each check before the voice writes `grace-try.json` in the piece: the script, whether it
+passed, and every pace that passed only by the grace (the pace, where the kit accepted it, and the refusal in the
+writer's terms). When such a script reaches the build after the voice, the piece's state gets one note that starts
+`graced script: accepted by the kit after the voice` or `graced script: refused by the kit after the voice`, with the
+pace and the refused text, and the run report shows it with the piece's other notes. A script the kit accepted at every
+pace gets no note. The revisit rule: if 2 of the first 5 graced scripts are refused after the voice, go back to the
+strict check at 0.9 and 1.1 (set `EDGE_GRACE` to 0). The grace eases only the kit's own refusal: a pace the builder has
+no plan for always goes back to the writer.
+
 What it costs in time: a draft that passes takes 3 validations. The most one try can take is 50: a pace run shows the
 kit at most 4 plans and, for 2 of them, 3 other camera moves (4 + 2 x 3 = 10), and there are at most 5 pace runs (the
 usual pace, the fast read, half way back from it, the slow read, half way back from it). The build after the voice
