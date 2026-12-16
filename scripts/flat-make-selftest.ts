@@ -452,6 +452,9 @@ await test("M2: hook_text that keeps its \"not\" passes", () => {
   const d = piDraft(); d.scenes[0].text = "Burned fat does not melt away, it leaves through your lungs."; d.hook_text = "Burned fat does not melt away";
   assert.deepEqual(words.shapeProblems(d, "short", LIMITS), []);
 });
+await caught("script", "hook_text that tells the viewer to skip a shot", piDraft, testShort, d => {
+  d.scenes[0].text = "You can skip the shot, and burned fat still leaves through your lungs."; d.hook_text = "You can skip the shot";
+}, /^hook_text tells the viewer to change a medicine or its dose/);
 await caught("script", "hook_text not in s1", piDraft, testShort, d => { d.hook_text = "fat leaves as carbon"; }, /copied exactly from scene 1/);
 await caught("script", "hook_text that cuts a word", piDraft, testShort, d => { d.hook_text = "Burned fat mostly leaves your bod"; }, /copied exactly from scene 1/);
 await caught("script", "hook_text of 8 words", piDraft, testShort, d => { d.hook_text = "Burned fat mostly leaves your body through your"; }, /hook_text must be 1 to 6 words/);
@@ -1133,6 +1136,9 @@ await rules("post text", () => postText("short") as any, post, {
   "a title over 70 characters": x => { x.social.youtube_short_title = x.title = "a".repeat(71); }, "a command in a title": x => { x.social.youtube_short_title = x.title = "Where does it go `id`?"; },
   "6 hashtags": x => { x.social.facebook_caption += " #a #b #c #d #e"; }, "a long TikTok caption": x => { x.social.tiktok_caption = `${"Long words here. ".repeat(9)}${x.social.tiktok_caption}`; },
   "a medicine that isn't in the script": x => { x.social.facebook_caption += " Tirzepatide."; }, "a medicine in a hashtag": x => { x.social.facebook_caption += " #OzempicTips"; }, "a medicine in the tags": x => { x.tags.push("ozempic"); }, "a studio's name": x => { x.social.facebook_caption += " In Kurzgesagt style."; },
+  "advice to change a dose in a caption": x => { x.social.facebook_caption += " It's fine to skip a dose when you travel."; },
+  "advice to change a dose in the description": x => { x.social.youtube_short_description = x.description = `${x.description} You can lower the dose on your own.`; },
+  "advice to skip a shot on the cover": x => { x.cover.words = "Skip the shot"; },
   "tags that are too long": x => { x.tags = Array(15).fill("a".repeat(40)); }, "a title that doesn't match the Short's": x => { x.title = "Another good title"; },
   "a 5-word cover": x => { x.cover.words = "Just follow all the fat"; }, "a cover that repeats the title": x => { x.cover.words = "Where does stored"; }, "a cover that gives the answer away": x => { x.cover.words = "It's a dioxide"; }, "a cover with another shot": x => { x.cover.shot = "zz"; },
 });
@@ -1144,12 +1150,23 @@ await test("post text: a good long video's text passes, and its social captions 
   assert.notDeepEqual(check(x), []);
 });
 
+await test("post text and topic: advice to change a medicine is refused by the medicine-action rule in every field a viewer or the writer sees", () => {
+  const act = (out: string[]) => out.filter(m => /tells the viewer to change a medicine or its dose/.test(m));
+  const x = postText("short") as any; x.social.youtube_short_title = x.title = "Is It Fine to Halve the Pill?";
+  assert.match(act(post(x)).join("\n"), /youtube:short: the title tells the viewer/);
+  const t = (f: (t: any) => void) => { const y = clone(topic) as any; f(y); return act(words.topicProblems(y, { format: "9:16", catalogue: cat, names, covered: [], pillars: [topic.pillar] })); };
+  assert.equal(t(y => { y.angle = "Why it's fine to halve the pill once the fat is gone"; }).length, 1);
+  assert.equal(t(y => { y.sentence = y.sentence.replace(/\.$/, ", and why skipping a dose is fine."); }).length, 1);
+  assert.equal(t(y => { y.topic = "Doubling up on a missed dose is okay"; }).length, 1);
+  assert.deepEqual(t(() => {}), []);
+});
 const pillars = [topic.pillar];
 await rules("topic", () => clone(topic) as any, t => words.topicProblems(t, { format: "9:16", catalogue: cat, names, covered: ["Hair loss timeline on semaglutide"], pillars }), {
   "a wrong sentence": t => { t.sentence = "People will learn a lot about where their body fat goes."; }, "an unsupported name": t => { t.medicine = "retatrutide"; t.name_reason = "answer_is_specific"; t.working_title = "Where Does Fat Go on Retatrutide?"; },
   "a name that didn't pass the name test": t => { t.working_title = "Where Does Fat Go on Tirzepatide?"; }, "a reason with no name": t => { t.name_reason = "answer_is_specific"; }, "a name with no reason": t => { t.medicine = "tirzepatide"; },
   "a part the kit doesn't have": t => { t.parts.push("rocket"); }, "a part for the other format": t => { t.parts.push("wide-only"); }, "another pillar": t => { t.pillar = "space"; },
   "a repeated topic": t => { t.topic = "The hair loss timeline"; t.working_title = "Hair Loss on Semaglutide"; t.medicine = "semaglutide"; }, "a studio's name": t => { t.topic = "Fat loss in a Kurzgesagt style"; },
+  "advice in the working title": t => { t.working_title = "Lower Your Dose to Lose More Fat"; },
   "hidden text": t => { t.why = "ok⁦"; }, "a command in a title": t => { t.working_title = "Fat; rm -rf / now"; t.working_title += "$"; },
 });
 await rules("lessons", () => ({ rule: "Open with one clear question about the body." }), x => words.lessonProblems(x.rule), {

@@ -207,7 +207,9 @@ const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(
  * - permission: safe, fine, okay, no need, free, better or best to, why not, may want to, won't mind if you;
  * - the passive with a modal ("the dose can be lowered"), unless a prescriber does it ("by your doctor");
  * - people, patients, most, many or anyone with a modal ("Most people can stop the medicine");
- * - a gerund that opens a clause, with a verdict after it ("Skipping the shot for a week is fine", "Lowering the dose helps");
+ * - a gerund that opens a clause, or follows why, how or that, with a verdict after it ("Skipping the shot for a week is fine",
+ *   "Lowering the dose helps", "why skipping a dose is fine"; after why, how or that, present tense only, so "found that
+ *   stopping the medicine was linked to" stays a reported fact);
  * - and missed doses or shots that "don't matter" or "are fine".
  * The one thing that excuses a verb is a prescriber, doctor, pharmacist, nurse, care team, GP or "they" that governs it
  * directly ("your doctor may lower the dose"), and a negated order that defers to one ("Never stop your medicine without
@@ -259,7 +261,10 @@ export function actSentences(text: string): string[] {
       if (order && /\b(?:never|don'?t|do not)\b/i.test(clause) && ACT_DEFER.test(x)) continue;
       const you = !isIng && ((/\byou(?:'ll|'d|'re)?\s+(?:\w+\s+){0,2}$/i.test(before) && !ACT_SUB.test(before)) || ACT_MODAL.test(before));
       const permit = ACT_PERMIT.test(before), people = isBase && ACT_PEOPLE.test(before);
-      const verdict = isIng && ACT_FILLER.test(clause) && ACT_VERDICT.test(x.slice(at + m[0].length));
+      const after = x.slice(at + m[0].length);
+      // "Skipping the shot is fine", and, present tense only, "why skipping a dose is fine" or "that halving the pill helps"
+      const verdict = isIng && ((ACT_FILLER.test(clause) && ACT_VERDICT.test(after))
+        || (/\b(?:why|how|that)\s+$/i.test(clause) && ACT_VERDICT.test(after) && !/^[^,;.]*?\b(?:was|were|had|did)\b/i.test(after)));
       if (order || you || permit || people || verdict) return true;
     }
     return false;
@@ -318,6 +323,8 @@ export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogu
     ...(["topic", "working_title", "sentence", "target_keyword"] as const).flatMap(k => plainProblems(k, t[k])),
     ...(HIDDEN.test(all + t.why) ? ["the topic has hidden characters"] : []),
     ...neverProblems("the topic", all), ...nameProblems("the topic", all, o.names),
+    // each field on its own, so one field's end can't run into the next one's start
+    ...[t.topic, t.angle, t.working_title, t.sentence].flatMap(x => actProblems("the topic", x)),
   ];
   out.push(...sentenceProblems(t.sentence));
   out.push(...factNameProblems(t.sentence, SPOKEN_NAMES));
@@ -455,7 +462,7 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
     // a "not" elsewhere in scene 1 doesn't matter. One in the hook's own clause must come with it.
     need(!!s1 && nots(d.hook_text) === nots(clauseOf(s1.text, d.hook_text)), "hook_text can't drop or change a \"not\", \"never\" or \"no\" from scene 1");
   }
-  out.push(...plainProblems("hook_text", d.hook_text));
+  out.push(...plainProblems("hook_text", d.hook_text), ...neverProblems("hook_text", d.hook_text), ...actProblems("hook_text", d.hook_text));
 
   // the re-hook resets curiosity in the middle. It's never a safety scene or a correction, so it can't hold one back.
   const calm = (i: number) => d.scenes[i].care === "none" && !d.scenes[i].corrects;
@@ -704,14 +711,14 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
       const i = f.text.indexOf(o.draft.key_warning);
       need(i >= 0 && i + o.draft.key_warning.length <= NEAR_START, `${post}: the key warning must be near the start, word for word`);
     }
-    out.push(...neverProblems(post, all), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
+    out.push(...neverProblems(post, all), ...actProblems(post, f.text), ...(f.title ? actProblems(`${post}: the title`, f.title) : []), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
   }
 
   need(p.tags.every(t => /^[A-Za-z0-9 '\-]+$/.test(t) && t === t.trim()) && p.tags.reduce((n, t) => n + t.length + 3, 0) <= 480, "the tags have characters that aren't allowed, or are too long");
   out.push(...nameProblems("the tags", p.tags.join(" "), o.names, o.draft.medicines));
 
   const cover = p.cover.words, title = o.kind === "long" ? p.title : p.social.youtube_short_title;
-  out.push(...plainProblems("the cover", cover), ...neverProblems("the cover", cover), ...nameProblems("the cover", cover, o.names, o.draft.medicines));
+  out.push(...plainProblems("the cover", cover), ...neverProblems("the cover", cover), ...actProblems("the cover", cover), ...nameProblems("the cover", cover, o.names, o.draft.medicines));
   need(words(cover).length <= 4 && cover === flat(cover), "the cover has more than 4 words");
   need(!bare(title).includes(bare(cover)), "the cover repeats the title");
   // a word that first appears in the answer would give it away

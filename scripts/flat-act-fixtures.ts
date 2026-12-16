@@ -111,6 +111,8 @@ export const BAD: Record<string, string[]> = {
     "Missed doses are no big deal.",
     "A missed pill doesn't matter.",
     "Missing a shot won't hurt.",
+    "Here's why skipping a dose is fine.",
+    "The truth is that halving the pill helps.",
   ],
   // 5. orders and "you" with a modal, the first version's own ground
   orders: [
@@ -207,6 +209,8 @@ export const GOOD: string[] = [
   "The pen clicks when the dose is ready.",
   "Hunger can come back when the dose wears off.",
   "Some people feel full sooner once the dose goes up.",
+  "The trial found that stopping the medicine was linked to weight coming back.",
+  "Researchers asked why skipping doses was so common.",
   // held out with group 6 of BAD: all passed on the first run
     "People who paused the shot in the study regained some weight.",
     "Your prescriber can tell you if the dose should change.",
