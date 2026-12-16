@@ -2358,6 +2358,17 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   assert.match(lines[0].text, /^2026-12-09 S1: stopped for today at the slot's paid voice limit \(US\$1\.00, 2 pieces' voice\)\. This isn't a fault: no more AI or paid voice is started for this slot today\.$/);
   const long = report.findAlerts({ states: [{ ...capped, piece: "L11", kind: "long" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
   assert.match(long.find(a => a.cause === "voicecap-2026-12-09-L1")?.text ?? "", /US\$6\.00/);
+  // a slot the plan step stopped with no topic to save has no piece: its saved stop still gives the slot's line, once
+  const stop = { date: "2026-12-09", piece: "S41", kind: "short", why: "the slot's paid voice limit: ..." } as const;
+  const bare = report.findAlerts({ states: [], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), slotStops: [stop, { ...stop, piece: "S51" }] });
+  assert.deepEqual(bare.filter(a => a.cause.startsWith("voicecap-")).map(a => a.cause), ["voicecap-2026-12-09-S1"]);
+  const both = report.findAlerts({ states: [capped], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), slotStops: [stop] });
+  assert.equal(both.filter(a => a.cause.startsWith("voicecap-")).length, 1, "a saved piece and a saved stop for one slot: one line");
+  const cli2 = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8");
+  const planPart = cli2.slice(cli2.indexOf("\n  plan: async"), cli2.indexOf('\n  "plan-push": async'));
+  assert.ok(planPart.indexOf("f.slotStops = [") < planPart.indexOf("if (!s.topic) continue;"), "every stop is kept, with or without a topic");
+  assert.ok(cli2.includes("await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);"));
+  assert.ok(/readAll<SlotStop>\(store, "voice-slot-stops\/"\)[\s\S]*findAlerts\(\{[^}]*slotStops \}\)/.test(cli2), "the finish report reads them");
   const plan2 = [{ date: "2026-12-09", piece: "S21" }];
   assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "warn", "the limit working is not a fault, but it is a missed post");
   const queued2 = { ...capped, piece: "S2", status: "queued", reason: undefined }, failed2 = { ...capped, piece: "S3", reason: "gate: the checks failed" };

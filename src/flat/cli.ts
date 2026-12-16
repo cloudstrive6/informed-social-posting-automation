@@ -30,7 +30,7 @@ import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type
 import { coveredTopics, pickTopic, planDates, planWork, slotOf, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
-import { findAlerts, productionOutcome, sendAlerts } from "./report.js";
+import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
@@ -97,7 +97,7 @@ const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/"))
 
 /** A name a topic needed that the voice isn't approved for yet. The owner listens to these in a batch. */
 interface WaitingName { name: string; date: string; piece: string }
-interface PlanFile { states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[] }
+interface PlanFile { states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[]; slotStops?: SlotStop[] }
 const planFile = () => join(privateDir(), "plan.json");
 
 const commands: Record<string, () => Promise<void>> = {
@@ -122,6 +122,8 @@ const commands: Record<string, () => Promise<void>> = {
     const stops = await slotVoiceStops(work.fresh, f.states, mode, voiceStore());
     for (const s of stops) {
       log.warn(`${s.date} ${slotOf(s.piece)}: ${s.why}`);
+      // plan-push saves every stop, so the report says why the slot is empty even when no piece could be saved for it
+      f.slotStops = [...(f.slotStops ?? []), { date: s.date, piece: s.piece, kind: s.kind, why: s.why }];
       if (!s.topic) continue;
       skipPiece(Piece.create(pieces(), { date: s.date, piece: s.piece, kind: s.kind, mode, topic: s.topic }), `voice: ${s.why}`);
       f.made.push({ date: s.date, piece: s.piece });
@@ -188,6 +190,7 @@ const commands: Record<string, () => Promise<void>> = {
     }
     if (modeOf(env.FLAT_MODE) === "real") for (const n of f.failed) await putOnce(store, `none/${n.date}-${n.piece}.json`, n);
     // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
+    if (modeOf(env.FLAT_MODE) === "real") for (const s of f.slotStops ?? []) await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);
     for (const w of f.waiting ?? []) if (/^[a-z][a-z0-9-]{1,40}$/.test(w.name)) await putOnce(store, `names-waiting/${w.name}.json`, { ...w, mode: modeOf(env.FLAT_MODE) });
     emitPieces(f.pieces);
     if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `rejected=${f.failed.length}\n`);
@@ -253,7 +256,8 @@ const commands: Record<string, () => Promise<void>> = {
       log.info(`${name}: ${problems.some(x => x.piece === name) ? "not finished" : "finished"}`);
     }
     const states = await savedStates(store, "real", dates());
-    const alerts = findAlerts({ states, none: await noneFor(store), items: items(), finalize: problems, lessons, now: Date.now() });
+    const days = new Set(dates()), slotStops = (await readAll<SlotStop>(store, "voice-slot-stops/")).filter(s => days.has(s.date));
+    const alerts = findAlerts({ states, none: await noneFor(store), items: items(), finalize: problems, lessons, now: Date.now(), slotStops });
     log.info(`${await sendAlerts(store, alerts, notify, Date.now())} alerts sent`);
     // Always finalize and alert, even after a failed plan. Never credit older work to this run.
     if (env.FLAT_PLAN_RESULT !== "success") {
