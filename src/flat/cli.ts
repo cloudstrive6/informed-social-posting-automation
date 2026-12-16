@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { continueRetry, coveredTopics, pickTopic, planDates, planWork, slotOf, type NoTopic, type Ref } from "./plan.js";
+import { continueRetry, coveredTopics, finishOnlyRun, pickTopic, planDates, planWork, slotOf, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -113,7 +113,9 @@ const commands: Record<string, () => Promise<void>> = {
     const testKind: VideoKind | undefined = mode === "test" ? (env.TEST_KIND === "long" ? "long" : "short") : undefined;
     // until the posting check is connected, real runs make nothing: it couldn't be released, and would waste Claude usage
     const off = mode === "real" && !posting.connected;
-    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind });
+    const finishOnly = finishOnlyRun();
+    if (finishOnly) log.info("finish-only run: no topics or new pieces; only saved pieces with a paid voice and a finished video");
+    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly });
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
     f.pieces = [...work.resume];
     for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);

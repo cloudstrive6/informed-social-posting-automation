@@ -155,10 +155,11 @@
     ]
   },
   "aiBudget": {
-    "_comment": "Claude usage controls, read by src/lib/meter.mjs. shares: the most model starts one workflow may use in an Auckland day (the whole day is 75, LIMIT in meter.mjs). Flat space gets 55 so radar, daily, analytics, growth and telegram always keep room. A workflow file with no entry uses other. After a confirmed Claude usage limit, or a held private handoff, no Claude call starts until the reset time; if the message gives none, wait unknownLimitCooldownHours. slotGiveUpAfter: a flat space slot stops getting replacement pieces once this many skipped pieces failed at the same gate. There is no paid API backup: the only backup is the private subscription relay.",
+    "_comment": "Claude usage controls, read by src/lib/meter.mjs. shares: the most model starts one workflow may use in an Auckland day (the whole day is 75, LIMIT in meter.mjs). Flat space gets 55 so radar, daily, analytics, growth and telegram always keep room. A workflow file with no entry uses other. After a confirmed Claude usage limit, or a held private handoff, no Claude call starts until the reset time; if the message gives none, wait unknownLimitCooldownHours. slotGiveUpAfter: a flat space slot stops getting replacement pieces once this many skipped pieces failed at the same gate. There is no paid API backup: the only backup is the private subscription relay. oneOff: a dated allowance of extra starts for one workflow's finish-only run (repository_dispatch flat-real with client_payload.finish_only true) on that Auckland day only; it does nothing on any other day, workflow or run kind, and an invalid value gives no allowance (2026-12-17, the owner: one run to finish and book two voiced Shorts).",
     "shares": { "flat": 55, "daily": 24, "radar": 6, "analytics": 3, "growth": 2, "telegram": 3, "ops": 4, "publish": 4, "other": 4 },
     "unknownLimitCooldownHours": 5,
-    "slotGiveUpAfter": 2
+    "slotGiveUpAfter": 2,
+    "oneOff": { "day": "2026-12-17", "workflow": "flat", "extra": 30 }
   },
   "models": {
     "_comment": "Claude Code model aliases or full IDs. Opus for thinking-heavy work (research, scripts, fact-checks, titles); Sonnet for high-volume visual and polish work, which uses far less of the subscription's usage limits.",
