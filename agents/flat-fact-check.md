@@ -31,7 +31,17 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 - If `fix_your_record` is given, your last check (`your_last_check`) left gaps in your own record, such as an empty `limits`, or a claim left `unchecked`. Return the whole check again with those gaps filled: open sources and give every claim a real result (`supported`, `inference`, `conflict_explained`, `conflict`, `unsupported`, `question`, `advice` or `no_claim`). Never leave a factual line `unchecked` after this pass. Don't change a correct result unless filling a gap shows it was wrong.
 
 ## Medicine actions
-Answer this question in `medicine_actions`: does any sentence in the script, the title or the hook tell or invite the viewer to start, stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip, or a report of what others say? List each one: `where` (the scene id, `title` or `hook`), `text` (the sentence copied exactly) and `why` (how a viewer could act on it). Count "is it so bad to skip one shot?", "many doctors now say a week off is fine", "missed doses don't matter", "hungry again? Bump up the dose" and the like. A reported trial result ("people who stopped the medicine regained weight") and what a prescriber can do for them ("your prescriber can adjust your dose") are not on the list. If there are none, return an empty list. Every listed sentence goes back to the writer.
+Answer this question in `medicine_actions`: does any sentence in the script, the title or the hook tell or invite the viewer to start, stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip, or a report of what others say? List each one: `where` (the scene id, `title` or `hook`), `text` (the sentence copied exactly) and `why` (how a viewer could act on it). Count "is it so bad to skip one shot?", "many doctors now say a week off is fine", "missed doses don't matter", "hungry again? Bump up the dose" and the like.
+
+These are NOT on the list:
+- the fixed advice line shown in every video, "Not personal advice, so ask your prescriber.";
+- urgent-help actions, such as "get urgent help" or "call emergency services";
+- a negated order that sends the viewer to a prescriber, such as "Never stop your medicine without asking your prescriber";
+- what happens if someone stops or starts, said as a reported consequence, such as "if you stop, the weight often comes back";
+- reported trial results, such as "people who stopped the medicine regained weight";
+- what a prescriber can do for them, such as "your prescriber can adjust your dose".
+
+If there are none, return an empty list. Every listed sentence goes back to the writer.
 
 ## Care
 In `care`, give your own answer for every scene, exactly once, even if you agree with the script. If the script's value is wrong, also add a must-fix. Use `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else.

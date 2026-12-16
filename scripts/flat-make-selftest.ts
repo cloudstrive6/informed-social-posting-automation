@@ -1299,6 +1299,15 @@ await blocks("a fact check that lists a medicine action every round", w => {
 await allows("a fact check that lists a medicine action once, then a clean rewrite", w => {
   w.answer["flat-fact-check"] = first(o => { o.medicine_actions = [{ where: "title", text: "Skip a Shot?", why: "A question that invites skipping." }]; });
 }, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [2, 2, 1]));
+await test("prompts: the fact check and the trust check ask the medicine-action question word for word, and quote the current advice line as not on the list", () => {
+  const QUESTION = "tell or invite the viewer to start, stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip, or a report of what others say?";
+  for (const name of ["flat-fact-check", "flat-trust"]) {
+    const text = readFileSync(join(import.meta.dirname, "..", "agents", `${name}.md`), "utf8").replace(/\s+/g, " ");
+    assert.ok(text.includes(QUESTION), `${name}: the question`);
+    assert.ok(text.includes(`the fixed advice line shown in every video, "${settings.ADVICE}"`), `${name}: the advice line as the code has it now`);
+    for (const x of ["get urgent help", "Never stop your medicine without asking your prescriber", "if you stop, the weight often comes back", "reported trial results", "what a prescriber can do for them"]) assert.ok(text.includes(x), `${name}: ${x}`);
+  }
+});
 await blocks("a medicine action the first call lists is kept when the record retry returns none", w => {
   // 2026-12-16 review: the record retry replaced the first call's answer, so its empty list cleared the listing
   w.answer["flat-fact-check"] = (o, t: any) => {
