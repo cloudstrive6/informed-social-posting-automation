@@ -728,7 +728,9 @@ export function endMoves(plan: Shots, raw: unknown): Shots[] {
     .map((x, i) => ({ x, i, same: framing(x) === framing(moves[m - 1]) ? 1 : 0 })).sort((a, b) => a.same - b.same || a.i - b.i).slice(0, END_MOVES).map(o => o.x)
     .map(x => ({ ...plan, shots: plan.shots.map((s, i) => (i === m - 1 ? { ...s, props: { ...s.props, camera: x } } : s)) }));
 }
-export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = []): BuildResult => buildShots(d, t, raw, L, { recent, most: PLANS_MOST });
+/** The build's plans. `before`: the check before the voice (estimated times), where the advice scene's only shape is the cut. */
+export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = [], o: { before?: boolean } = {}): BuildResult =>
+  buildShots(d, t, raw, L, { recent, most: PLANS_MOST, before: o.before });
 
 /** Which numbered line each shot shows, for messages to the writer: {a: 1, b: 2, ...}. */
 export function shotLines(d: Draft, s: Shots): Record<string, number> {

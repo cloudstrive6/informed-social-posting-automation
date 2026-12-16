@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builderRules, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -280,6 +280,30 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(after.plans.at(-1)!.shots)).problems, [], "the kit's plan checks accept it");
     // before the voice the cut is the scene's one shape
     assert.ok(build.buildShots(d, t, raw, L, { most: 3, before: true }).plans.every(x => shape(x.shots) === "advice+look"));
+  });
+  await test("builder: the check before the voice (kitBefore's plans) never tries the advice scene's one-shot alternative", async () => {
+    // 2026-12-16 review: builderPlans had no "before" option, so the kit check before the voice could pass on a one-shot plan
+    // the voice might not leave room for. The same old-format draft as above, at the reads the check uses
+    const draftWith = (text: string) => changed(r => { r.lines[8].text = text; r.lines[8].pictures = [{ world: "desk", subject: "notebook" }, { world: "calendar-pages", subject: "" }]; });
+    const later = "the advice scene as one shot, a later alternative";
+    const run = async (d: Draft, plansOf: (t: Timing) => build.BuildResult) => {
+      const offered: string[][] = []; let tried = 0;
+      // the kit passes every plan (this draft's advice scene is too short at the fast read, so the check stops there); a read
+      // where the scene can't be cut has one advice shot, which is fine
+      await beforeVoiceProblems(d, 60, t => { const b = plansOf(t); offered.push(...b.plans.map(x => x.notes)); return b; }, async () => { tried++; return ""; });
+      return { alternatives: offered.filter(n => n.includes(later)).length, offered: offered.length, tried };
+    };
+    // an advice line whose length, at a read the check uses, both cuts and fits one shot: without "before" that read offers the alternative
+    const base = "They can help you choose what really fits your own health";
+    let d: Draft | undefined;
+    for (const more of ["", " today", " right now", " and your plans", " and your own plans", " over the coming months", " and the life you want to live"]) {
+      const x = draftWith(`${base}${more}.`);
+      if ((await run(x, t => build.builderPlans(x, t, raw, L))).alternatives > 0) { d = x; break; }
+    }
+    assert.ok(d, "an advice line whose read offers the one-shot alternative without \"before\"");
+    const now = await run(d!, plansBeforeVoice(d!, raw, L));
+    assert.ok(now.offered > 0 && now.tried > 0);
+    assert.equal(now.alternatives, 0, "no one-shot alternative is offered before the voice");
   });
   await test("builder: the fastest read before the voice has the shortest real pause before a warning or urgent scene", () => {
     // 2026-12-16: a stand-in voice with the pause before a warning at 0.85 of the estimate was refused "cause-first" after the
