@@ -7,6 +7,7 @@ import { contrast } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
 import { colourFrames } from "../lib/colours.mjs";
 import { validate } from "../validate.mjs";
+import { LOOK, splitLook } from "../lib/look.mjs";
 import { EVERY, FILM_LIMITS, filmProblems, measure, PALETTE_ALLOWED, paletteOf, paletteProblems } from "../lib/film.mjs";
 import { checkVideo, join, joinList, startEncoder } from "../lib/media.mjs";
 import { framesChecked, unlisted } from "../lib/onscreen.mjs";
@@ -81,7 +82,19 @@ export async function fileFaults({ result, runs, caught, plan, one, lineFor }) {
       const check = async c => (await validate(["script", "timing", "shots"].map(f => fileURLToPath(new URL(`./pops/${c}/${f}.json`, import.meta.url))), { workers: 2, recent })).problems;
       const one = await check("d12-1"), two = await check("c02-1");
       result(one.length === 1 && one[0].startsWith("film-colours: ") && two.length === 0, "film-colours: the validator refuses a saved Short of one colour and passes one of two", JSON.stringify({ one, two }));
+      // --look warn (the owner, 2026-12-16): the same one-colour Short passes, with the finding kept as a warning
+      const warned = await validate(["script", "timing", "shots"].map(f => fileURLToPath(new URL(`./pops/d12-1/${f}.json`, import.meta.url))), { workers: 2, recent, look: "warn" });
+      result(!warned.problems.length && warned.warnings.length === 1 && warned.warnings[0].startsWith("film-colours: "), "look: with --look warn a one-colour Short passes the validator, and film-colours is its warning", JSON.stringify(warned.problems.concat(warned.warnings)));
     } finally { fs.rmSync(recent, { force: true }); }
+  }
+
+  /* ---------- which checks only warn with --look warn (lib/look.mjs), as the owner ruled on 2026-12-16 */
+  if (runs("look")) {
+    const warn = ["pixel-pop", "pixel-glow", "pixel-frozen", "pixel-texture", "pixel-dull", "pixel-loop", "pixel-busy", ...Object.keys(FILM_LIMITS), "film-palette", "pop", "repeat", "transitions", "look", "one-note", "loop", "change", "camera", "no-rhythm", "even-fade", "headline", "frame0", "reward", "subject-size", "on-word", "in-frame"];
+    const block = ["pixel-blank", "pixel-contrast", "pixel-covered", "pixel-limits", "onscreen", "all-frames", "read-time", "under-label", "captions", "caption-clear", "cause-first", "text-cut", "text-size", "text-contrast", "text-overlap", "text-fits", "text-source", "text-shots", "wipe-label", "note-early", "limits", "advice", "correction", "medicine-still", "molecule", "molecule-overlap", "countable", "scale-note", "organ-cells", "co2-place", "vessel-entry", "wrong-place", "chart", "trend", "equal-pair", "banned", "panels", "full-screen", "blink", "joined", "hits"];
+    const line = id => `${id}: something (3 frames, from 1.00 s)`, split = splitLook([...warn, ...block].map(line), "warn");
+    result(warn.every(id => split.warnings.includes(line(id))) && block.every(id => split.problems.includes(line(id))), "look: each look-only check warns and every other check still refuses", JSON.stringify({ blocked: warn.filter(id => !split.warnings.includes(line(id))), warned: block.filter(id => !split.problems.includes(line(id))) }));
+    result(splitLook(warn.map(line), "block").problems.length === warn.length && [...LOOK].every(id => warn.includes(id)), "look: without --look warn everything refuses, and the list holds nothing else");
   }
 
   /* ---------- slideshow limits: a made-up 40 s film, then the same film with one fault. shot: a new place every 2.5 s */

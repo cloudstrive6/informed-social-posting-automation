@@ -184,14 +184,16 @@ export const commands = {
    * Returns the kit's error list for the shot planner, or "" if the shots are valid. With `sure` (the builder's plans, which
    * no AI can fix), a validator that never finished is never read as a refusal: it is run once more, then throws KitDown.
    */
-  validate: (run: Exec, p: Piece, shots: string, sure = false): Promise<string> => kitCheck(run, p, ["script.json", "timing.json", shots], sure),
+  /** After the voice, a look-only finding never refuses a plan (--look warn): the render records it as a warning. */
+  validate: (run: Exec, p: Piece, shots: string, sure = false): Promise<string> => kitCheck(run, p, ["script.json", "timing.json", shots], sure, "warn"),
   /**
    * The same validator on a script and timing that aren't the piece's own yet: the check before the voice, with estimated
    * word times. A validator that never finished is run once more, then throws KitDown: it is never the writer's fault.
    */
-  validateFiles: (run: Exec, p: Piece, script: string, timing: string, shots: string): Promise<string> => kitCheck(run, p, [script, timing, shots], true),
+  /** Before the voice: `look` "block" gives the writer its one try at a look-only finding, "warn" lets it pass. */
+  validateFiles: (run: Exec, p: Piece, script: string, timing: string, shots: string, look: Look = "warn"): Promise<string> => kitCheck(run, p, [script, timing, shots], true, look),
   render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
-    "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p)], { minutes: 200 }),
+    "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p), "--look", "warn"], { minutes: 200 }),
   /** The mixer also needs --script, for each scene's care value. */
   mix: (run: Exec, p: Piece, mood: string) => command(run, p, "mix", python(), mixArgs(p, mood), { minutes: 40 }),
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),
@@ -294,10 +296,15 @@ export function kitAnswer(r: Ran): string | undefined {
   return said.slice(0, 6000);
 }
 
-async function kitCheck(run: Exec, p: Piece, files: [string, string, string], sure: boolean): Promise<string> {
-  const args = [`${KIT}/validate.mjs`, ...files.map(f => p.path(f)), "--recent", recentFile(p)];
+export type Look = "warn" | "block";
+/** The look-only findings a render reported (kit.json warnings): check name and measured numbers, at most 30. */
+export function lookWarnings(file: string): string[] {
+  try { const w = loadJson<{ warnings?: unknown }>(file).warnings; return Array.isArray(w) ? w.filter((x): x is string => typeof x === "string").map(x => x.slice(0, 300)).slice(0, 30) : []; } catch { return []; }
+}
+async function kitCheck(run: Exec, p: Piece, files: [string, string, string], sure: boolean, look: Look = "block"): Promise<string> {
+  const args = [`${KIT}/validate.mjs`, ...files.map(f => p.path(f)), "--recent", recentFile(p), "--look", look];
   for (let n = 0; ; n++) {
-    const r = await run(NODE, args), said = `${r.out.toString("utf8")}\n${r.err}`.trim();
+    const ran = await run(NODE, args), r = { ...ran, out: Buffer.from(ran.out.toString("utf8").split("\n").filter(x => !x.startsWith("WARN ")).join("\n")) }, said = `${r.out.toString("utf8")}\n${r.err}`.trim();   // a look warning is never a refusal
     if (!sure) return r.code === 0 ? "" : said.slice(0, 6000) || "the shots aren't valid";
     const answer = kitAnswer(r);
     if (answer !== undefined) return answer;

@@ -16,11 +16,11 @@ import {
 import { ADVICE, FRAMEWORKS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type State, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
-import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
+import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, gateOf, slotOf, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, disclaimer, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -45,7 +45,7 @@ export type FlatStep = Step<Deps>;
  * saved first, so a stopped run doesn't get extra tries.
  */
 async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task,
-  check: (t: T) => string[] | Promise<string[]>, later?: (problem: string) => boolean, tidy: (t: T) => T = t => t,
+  check: (t: T, n: number) => string[] | Promise<string[]>, later?: (problem: string) => boolean, tidy: (t: T) => T = t => t,
   /** stop before another paid try when this round made no progress on the round before (sameProblems) */
   stuck?: (before: string[], now: string[]) => boolean): Promise<T> {
   let last: T | undefined, problems: string[] = [];
@@ -54,7 +54,7 @@ async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: 
     if (!p.has(file)) p.write(file, tidy((await d.agent<T>(task(last, problems))).out));
     last = p.json<T>(file);
     const before = problems;
-    problems = await check(last);
+    problems = await check(last, n);
     // why this try was refused, beside the try itself (2026-12-15: a batch's refusals had to be worked out again afterwards)
     if (problems.length) p.write(`${dir}/try-${n}-refused.json`, problems);
     if (!problems.length) return last;
@@ -133,7 +133,9 @@ async function script(p: Piece, d: Deps) {
   const builder = kind === "short" && L.builder.short;
   const recent = builder && p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
   const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? draftFromLines(x as unknown as ShortDraft) : x);
-  const kitBefore = async (x: Draft): Promise<string[]> => {
+  // a look-only finding of the kit (lib/look.mjs) gets the writer's first try only; after that it never refuses a draft,
+  // and the render records it as a warning (the owner, 2026-12-16: a Short posts on time while the look improves)
+  const kitBefore = async (x: Draft, look: Look): Promise<string[]> => {
     p.write("script-try.json", scriptFile(p.state.id, kind, x));
     return beforeVoiceProblems(x, L.fps, plansBeforeVoice(x, catalogue.raw, L, recent), async (plan, t) => {
       // the same filter as the build after the voice (builtShots): a plan code refuses never reaches the kit, and what code
@@ -141,7 +143,7 @@ async function script(p: Piece, d: Deps) {
       const local = builtPlanProblems(plan, x, t, catalogue, L).problems;
       if (local.length) return local.join("\n");
       p.write("timing-est.json", t); p.write("shots-est.json", plan);
-      return commands.validateFiles(d.exec, p, "script-try.json", "timing-est.json", "shots-est.json");
+      return commands.validateFiles(d.exec, p, "script-try.json", "timing-est.json", "shots-est.json", look);
     }, plan => endMoves(plan, catalogue.raw));
   };
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
@@ -169,12 +171,12 @@ async function script(p: Piece, d: Deps) {
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: builder && (last ?? from) ? linesFromDraft((last ?? from)!) : last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
-    }), async x => {
+    }), async (x, n) => {
       const found = [...rules(x), ...(await extra(x))];
       // the kit's check runs unless a problem this try must fix is open: a problem a later step also handles (a word the
       // voice can't read) never switches it off (2026-12-15 review: a last try with only such a problem skipped it)
       if (!builder || found.some(f => !later?.(f))) return found;
-      return [...found, ...(await kitBefore(x))];
+      return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
     }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)));
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
@@ -918,7 +920,12 @@ async function render(p: Piece, d: Deps) {
   const of = () => hashOf(shas(p, "script.json", "timing.json", "shots.json"));
   if (p.has(RENDER_OF) && p.json<{ of: string }>(RENDER_OF).of === of() && ["silent.mp4", "hits.json", "kit.json"].every(f => p.has(f))) return;
   for (let n = 0; ; n++) {
-    try { await commands.render(d.exec, p); if (n) p.write(RENDER_OF, { of: of() }); return; } catch (e) {
+    try {
+      await commands.render(d.exec, p); if (n) p.write(RENDER_OF, { of: of() });
+      // a look-only finding never refuses a render (--look warn): it goes on as a warning, check and number named
+      for (const w of lookWarnings(p.path("kit.json"))) warnPiece(p, "look", w);
+      return;
+    } catch (e) {
       const log = p.path("logs/render.txt"), refused = draft?.lines?.length && e instanceof Skip && existsSync(log) ? renderRefusal(readFileSync(log, "utf8")) : undefined;
       if (!refused || n >= PLANS_MOST) throw e;
       const plan = p.json<Shots>("shots.json"), timing = p.json<Timing>("timing.json"), basis = faultBasis(p);
@@ -1166,7 +1173,8 @@ async function post(p: Piece, d: Deps) {
   const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
   const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null])}`;
   const names = d.supported().names;
-  p.write("post.json", await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
+  const check = { kind, draft, shots: s, names, disclaimer: disclaimer() };
+  let text = await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
     name: "flat-post", schema: postSchema, tries: 2,
     input: {
       kind, title_idea: draft.title, script: draft.scenes.map(x => ({ scene: x.id, text: x.text, limits: x.limits })),
@@ -1176,12 +1184,24 @@ async function post(p: Piece, d: Deps) {
       problems_from_the_checks: fix.post ?? [], previous: last ?? (fix.post && p.has("post.json") ? p.json("post.json") : null), problems_to_fix: problems ?? [],
     },
   }), async x => {
-    const own = postProblems(x, { kind, draft, shots: s, names, disclaimer: disclaimer() });
+    const own = postProblems(x, check);
     if (own.length) return own;
     // the cover is drawn and checked now, so its rules are met before the render (2026-12-16, first real run). Its problems
     // are given back while there are tries, but never stop the last one: the cover step then draws a fixed-code cover
     return (await commands.coverTry(d.exec, p, { format: d.limits[kind].format, ...x.cover })).map(m => `${COVER_PROBLEM}${m}`);
-  }, x => x.startsWith(COVER_PROBLEM)));
+  }, coverPostProblem);   // the kit's cover problems and the post's packaging ones never stop the last try; safety ones do
+  // the last try kept a packaging rule broken on the cover alone: a fixed-code cover of the script's own words, with a warning.
+  // A cover that no fallback can mend still stops the piece (2026-12-16)
+  const left = postProblems(text, check).filter(coverPostProblem);
+  if (left.length) {
+    const mended = postCoverFallback(text, check);
+    if (!mended) throw new Skip(`the cover breaks the post rules after ${d.limits.postFixes} fixes, and no cover of the script's own words passes them: ${left.filter(x => SAFE_COVER_RULES.includes(x)).join("; ") || `${left.length} rules`}`);
+    const shown = left.filter(x => SAFE_COVER_RULES.includes(x)), hidden = left.length - shown.length;
+    warnPiece(p, "cover", `the post writer's cover broke the post rules (${[...shown, ...(hidden ? [`${hidden} more`] : [])].join("; ")}), so a fixed cover of ${mended.post.cover.words.split(/\s+/).length} words of the script on shot ${mended.post.cover.shot} was used`);
+    if (mended.soft.length) warnPiece(p, "cover", `the fixed cover's words break ${mended.soft.join(" and ")}: no choice of the script's own words that keeps every rule was found`);
+    text = mended.post;
+  }
+  p.write("post.json", text);
 }
 
 // ---------- render, mix and technical check ----------

@@ -11,17 +11,21 @@ import { habit, placeShares } from "./lib/plan.mjs";
 import { framesChecked, unlisted } from "./lib/onscreen.mjs";
 import { PopScan, flatProblems, makeGrid, wholeVideo, wordProblems, wordTrouble, worstContrast } from "./lib/pixels.mjs";
 import { say, validate } from "./validate.mjs";
+import { splitLook } from "./lib/look.mjs";
 
 /* evidence for later: the first frame the glow check refuses is kept as a PNG beside the report (never changes the result) */
 let glowKept = false; const glowFrame = (buf, i, W, H) => { if (glowKept) return; glowKept = true; try { const out = path.join(path.dirname(path.resolve(opt.report)), `pixel-glow-frame-${i}.png`); fs.mkdirSync(path.dirname(out), { recursive: true }); spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "-", "-frames:v", "1", out], { input: buf, timeout: 30000, killSignal: "SIGKILL" }); } catch {} };
 const SHARED = 4, TRIES = 3, STALL_MS = 120_000;   // the flat-look check reads every 12th settled frame: a scene change magnifies a place for a moment            // a frame gets one try and at most two more
 const args = process.argv.slice(2), opt = { workers: 4, batch: 240 }, files = [];
-const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json --recent recent.json [--workers 4] [--batch 240]"); process.exit(2); };
-for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch", "recent"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
+const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json --recent recent.json [--workers 4] [--batch 240] [--look warn]"); process.exit(2); };
+for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch", "recent", "look"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
 opt.workers = Number(opt.workers); opt.batch = Number(opt.batch);
+opt.look ??= "block"; if (!["warn", "block"].includes(opt.look)) usage();
 if (files.length !== 3 || !opt.out || !opt.hits || !opt.report || !(opt.workers >= 1 && opt.workers <= 8) || !(Number.isInteger(opt.batch) && opt.batch >= 30 && opt.batch <= 600)) usage();
 
-const t0 = Date.now(), secs = () => +((Date.now() - t0) / 1000).toFixed(1), report = { ok: false, problems: [] };
+const t0 = Date.now(), secs = () => +((Date.now() - t0) / 1000).toFixed(1), report = { ok: false, problems: [], warnings: [] };
+/* --look warn: a look-only finding (lib/look.mjs) is kept in report.warnings, and only the rest refuse */
+const keep = list => { const { warnings, problems } = splitLook(list, opt.look); for (const w of warnings) if (!report.warnings.includes(w) && report.warnings.length < 60) report.warnings.push(w); return problems; };
 const atomic = (f, data) => { fs.writeFileSync(f + ".part", data); fs.renameSync(f + ".part", f); };
 const finish = code => { report.seconds = secs(); fs.mkdirSync(path.dirname(path.resolve(opt.report)), { recursive: true }); atomic(opt.report, JSON.stringify(report, null, 1)); process.exit(code); };
 const fail = (msg, list = []) => { console.error("FAILED " + msg); for (const p of list.slice(0, 30)) console.error("PROBLEM " + p); report.failed = msg; report.problems = list; finish(1); };
@@ -29,7 +33,7 @@ let kit = null, encoder = null; const textBoxes = new Map();   // each glow-chec
 
 try {
   for (const f of [opt.out, opt.hits]) { fs.mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); fs.rmSync(f, { force: true }); }   // an old result never looks like a new one
-  const { problems, plan, info, hits, onscreen, frames: drawing, recentSkipped } = await validate(files, { workers: Math.min(opt.workers, 4), recent: opt.recent }); if (problems.length) fail("the checks before rendering", problems);
+  const { problems, warnings: before, plan, info, hits, onscreen, frames: drawing, recentSkipped } = await validate(files, { workers: Math.min(opt.workers, 4), recent: opt.recent, look: opt.look }); if (problems.length) fail("the checks before rendering", problems); keep(before ?? []);
   report.notes = plan.notes; report.places = placeShares(plan); report.habit = habit(plan); report.recentSkipped = recentSkipped; report.frames = plan.N; report.format = plan.format; report.checkSeconds = secs(); console.log(`checked ${plan.shots.length} shots and ${plan.N} frames in ${secs()} s`);
 
   /* the work folder's name is made from everything that decides the picture, so old work is never mixed in */
@@ -65,7 +69,7 @@ try {
             const c = await Promise.race([pages[w].evaluate(([i, u, s]) => K.send(i, u, s), [i, `${kit.frameUrl}?b=${b}`, true]), new Promise((_, no) => setTimeout(() => no(new Error("a frame took over 60 s")), 60_000).unref())]);
             if (!post.delete(`${b}/${i}`)) throw new Error("a frame wasn't saved");
             const missing = unlisted(onscreen, c.words, i); if (missing) throw Object.assign(new Error("words that aren't in the list"), { list: [`onscreen: frame ${i} draws ${missing} words or phrases that aren't in the list`] });   // every painted frame is checked, not only the dry run
-            const wrong = wordProblems(c.seen, contrast); if (wrong.length) throw Object.assign(new Error("words that can't be read"), { list: wrong.map(q => `${q.id}: ${q.msg} at ${(i / 60).toFixed(2)} s`) });   // before the frame is kept, so a resumed render can't skip this
+            const wrong = keep(wordProblems(c.seen, contrast).map(q => `${q.id}: ${q.msg} at ${(i / 60).toFixed(2)} s`)); if (wrong.length) throw Object.assign(new Error("words that can't be read"), { list: wrong });   // before the frame is kept, so a resumed render can't skip this
             fs.renameSync(newFrame(b, i), frameFile(b, i)); if (i % 12 === 0) textBoxes.set(i, c.boxes || []); const x = worstContrast(c.seen, contrast); if (x.ratio / x.need < low.ratio / low.need) low = { ...x, frame: i }; const w2 = wordTrouble(c.seen); if (w2.busy > words.busy) Object.assign(words, { busy: w2.busy, busyAt: i }); if (w2.limit < words.limit) Object.assign(words, { limit: w2.limit, limitAt: i });
             break;
           } catch (e) { if (e.list) throw e; retries++; await pages[w]?.context().close().catch(() => {}); pages[w] = null; if (n >= TRIES) throw new Error(`frame ${i} failed ${TRIES} times: ${brief(e)}`); }
@@ -80,13 +84,13 @@ try {
       const buf = await fs.promises.readFile(frameFile(b, i)); if (buf.length !== size) throw new Error("a saved frame is the wrong size"); bytes += buf.length;
       hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i >= from && i % 12 === 0 && !info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 + 0.05)) for (const q of flatProblems(buf, plan.W, plan.H, textBoxes.get(i))) { flat.push({ ...q, first: i, frames: 1 }); if (q.id === "pixel-glow") glowFrame(buf, i, plan.W, plan.H); } textBoxes.delete(i); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
     }
-    await encoder.end(); encoder = null; if (scan.problems.length) throw Object.assign(new Error("a pop"), { list: scan.problems.map(say) }); if (flat.length) throw Object.assign(new Error("not flat"), { list: flat.map(say) });
+    await encoder.end(); encoder = null; const pops = keep(scan.problems.map(say)), flats = keep(flat.map(say)), looked = report.warnings.slice(); if (pops.length) throw Object.assign(new Error("a pop"), { list: pops }); if (flats.length) throw Object.assign(new Error("not flat"), { list: flats });
     const bad = await checkVideo(tmp, { W: plan.W, H: plan.H, N: to - from, segment: true }); lastFrame = Date.now();
     const back = await run("ffmpeg", ["-v", "error", "-i", tmp, "-frames:v", "1", "-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgba", "-f", "rawvideo", "-"], { raw: true });   // the colours must survive
     let d = 0, n = 0; for (let p = 0; p < size; p += 4 * 97, n++) d += Math.abs(back[p] - head[p]) + Math.abs(back[p + 1] - head[p + 1]) + Math.abs(back[p + 2] - head[p + 2]); if (!(d / (3 * n) < 2.5)) bad.push("its colours changed");
     if (bad.length) throw Object.assign(new Error(`segment ${b}`), { list: bad });
     fs.renameSync(tmp, seg(b, "mp4")); const thumbs = scan.thumbs.slice(from - start); atomic(seg(b, "thumbs"), Buffer.concat(thumbs.map(t => Buffer.from(t.buffer, t.byteOffset, t.byteLength)))); atomic(seg(b, "looks"), Buffer.concat(scan.looks.filter(([i]) => i >= from).map(([, l]) => Buffer.from(l))));
-    const meta = { id, from, to, shared: hashes.slice(0, from - start), hashes: hashes.slice(from - start), sha: await sha256(seg(b, "mp4")), thumbs: await sha256(seg(b, "thumbs")), looks: await sha256(seg(b, "looks")), audited: to - from, contrast: low, words: { ...words } };
+    const meta = { id, from, to, shared: hashes.slice(0, from - start), hashes: hashes.slice(from - start), sha: await sha256(seg(b, "mp4")), thumbs: await sha256(seg(b, "thumbs")), looks: await sha256(seg(b, "looks")), audited: to - from, contrast: low, words: { ...words }, warnings: looked };
     peakDisk = Math.max(peakDisk, fs.readdirSync(work).reduce((s, f) => { try { return s + fs.statSync(path.join(work, f)).size; } catch { return s; } }, 0));
     atomic(seg(b, "json"), JSON.stringify(meta)); for (let i = start; i < to; i++) fs.rmSync(frameFile(b, i), { force: true });
     if (secs() - stamp > 30 || to === plan.N) { stamp = secs(); console.log(`${to} of ${plan.N} frames (${(drawn / ((Date.now() - t1) / 1000)).toFixed(1)} per second)`); }
@@ -112,7 +116,10 @@ try {
   const film = measure(looks, grid); report.film = film; bad.push(...filmProblems(film).map(say));
   const placeAt = f => { const t = f / 60; if (info.joins.some(j => t >= j.t0 - 0.05 && t <= j.t1 + 0.05)) return null; return info.visits.filter(v => v.t0 <= t + 1e-6).at(-1)?.name ?? null; };
   const palette = paletteOf(looks, grid, placeAt); report.palette = palette; bad.push(...paletteProblems(palette).map(say));
-  const whole = wholeVideo(thumbs, grid, { loop: plan.loop }); bad.push(...whole.problems.map(say)); if (bad.length) fail("the checks after rendering", bad);
+  const whole = wholeVideo(thumbs, grid, { loop: plan.loop }); bad.push(...whole.problems.map(say));
+  for (const m of metas) keep(Array.isArray(m.warnings) ? m.warnings : []);   // a reused batch's own look warnings too
+  const refused = keep(bad); if (refused.length) fail("the checks after rendering", refused);
+  for (const w of report.warnings) console.error("WARN " + w);
 
   fs.writeFileSync(path.join(work, "list.txt"), joinList(batches.map(x => ({ file: path.basename(seg(x.b, "mp4")), frames: x.to - x.from }))));
   const made = path.join(work, "joined.mp4"); await join(path.join(work, "list.txt"), made);

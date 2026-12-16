@@ -1707,6 +1707,28 @@ await allows("cover: the post step checks the cover before the render, and the p
   assert.deepEqual(posts[1].problems_to_fix, ["the cover: words: they aren't in the script, in this order"]);
   assert.equal(w.counts.cover, 1, "the cover step then draws it once");
 });
+// warn-only (the owner, 2026-12-16: "Yes, warn only"): a look-only finding never stops a piece. The kit is run with
+// --look warn after the voice, and before it on every writer try but the first (that one is tested in the builder's tests)
+const lookOf = (a: string[]) => a[a.indexOf("--look") + 1];
+const looks: string[] = [];
+await allows("look: a render with look-only findings goes on, and each is recorded with its check and number", w => {
+  w.tool.render = (_p, a) => { looks.push(`render ${lookOf(a)}`); const f = a[a.indexOf("--report") + 1], r = JSON.parse(readFileSync(f, "utf8")); writeFileSync(f, JSON.stringify({ ...r, warnings: ["pixel-pop: a pop at 3.20 s (2 frames, from 3.20 s)", "film-colours: the whole video is one colour, with no accents (1, but it must be at least 2) (1 frames, from 0.00 s)"] })); };
+}, (w, p) => {
+  assert.deepEqual(p.state.warnings, ["look: pixel-pop: a pop at 3.20 s (2 frames, from 3.20 s)", "look: film-colours: the whole video is one colour, with no accents (1, but it must be at least 2) (1 frames, from 0.00 s)"]);
+  assert.ok(looks.filter(x => x.startsWith("render")).every(x => x === "render warn") && looks.includes("render warn"), "the render runs with --look warn");
+});
+await blocks("look: a render with a look warning and a refusal still stops", w => {
+  w.tool.render = (_p, a) => { const f = a[a.indexOf("--report") + 1]; writeFileSync(f, JSON.stringify({ ok: false, problems: ["pixel-blank: a black frame"], warnings: ["pixel-pop: a pop at 3.20 s"] })); return 1; };
+}, /^render: /, (_w, p) => assert.equal(p.state.warnings, undefined, "a refused render records no warnings"));
+// a post writer whose cover keeps repeating the title: after its tries, a fixed cover of the script's own words and a warning
+await allows("cover: a post cover that keeps breaking the post rules gets a fixed cover of the script's words after the tries", w => {
+  w.answer["flat-post"] = (o: any) => { o.cover.words = o.title.split(" ").slice(0, 3).join(" "); };
+}, (w, p) => {
+  const post = p.json<any>("post.json"), draft = p.json<any>("draft.json");
+  assert.equal(w.tasks.filter(x => x.name === "flat-post").length, 1 + LIMITS.postFixes);
+  assert.ok(draft.scenes.some((sc: any) => sc.text.includes(post.cover.words.split(" ")[0])), "the words are the script's");
+  assert.ok(p.state.warnings?.some(x => /^cover: the post writer's cover broke the post rules \(the cover repeats the title\), so a fixed cover of \d words of the script on shot \w+ was used$/.test(x)), JSON.stringify(p.state.warnings));
+});
 // the owner (2026-12-16): a finished, voiced video must post. The post writer's last try may still have cover problems; the
 // cover step then draws a fixed-code cover of the script's own words, and the piece goes on with a recorded warning
 // the fake kit draws the first of the producer's fallback words (or, with "later", the first that only breaks a packaging rule)
@@ -1784,10 +1806,15 @@ await blocks("cover: a fixed cover whose words the post rules don't allow stops 
   w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
   w.tool.cover = fallbackCoverFrom("other");
 }, /the fixed cover's words aren't ones the post rules allow/);
-// the post writer's own rules (plain words, the title) still stop the post as before: only the cover's problems are handled later
-await blocks("cover: the post writer's cover rules that aren't the kit's still use up the tries", w => {
+// the post writer's own cover rules (over 4 words here) no longer stop a finished piece either: a fixed cover after the tries
+await allows("cover: a post cover of more than 4 words gets a fixed cover after the tries, with a warning", w => {
   w.answer["flat-post"] = (o: any) => { o.cover.words = "one two three four five"; };
-}, /^post: after \d+ fixes:/);
+}, (_w, p) => assert.ok(p.state.warnings?.some(x => x.startsWith("cover: the post writer's cover broke the post rules (the cover has more than 4 words")), JSON.stringify(p.state.warnings)));
+// the cover's safety rules are not mended: advice to act or a medicine name on the writer's cover still stops the piece
+await blocks("cover: a post cover with advice to act still uses up the tries and stops", w => { w.answer["flat-post"] = (o: any) => { o.cover.words = "Skip the shot"; }; },
+  /^post: after \d+ fixes:.*tells the viewer to change a medicine/, w => assert.equal(w.counts.cover, undefined, "no cover is drawn"));
+await blocks("cover: a post cover naming a medicine the voice doesn't support still stops", w => { w.answer["flat-post"] = (o: any) => { o.cover.words = "Ozempic works"; }; },
+  /^post: after \d+ fixes:.*names a medicine/);
 await blocks("cover: a cover still refused at the cover step says why in full", w => { w.tool.cover = coverRefuses(["the main subject is only 22% of the short side", "words: they don't stand out from what's behind them"]); },
   /cover failed \(exit 1\): the main subject is only 22% of the short side; words: they don't stand out from what's behind them/);
 for (const [what, file] of [["voice", "timing.json"], ["voice", "narration.wav"], ["render", "hits.json"], ["finish", "finish.json"], ["cover", "cover.json"]]) await blocks(`${what} doesn't make ${file}`, w => { w.tool[what] = p => { rmSync(p.path(file)); }; }, /didn't make|ENOENT|missing/);

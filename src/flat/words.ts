@@ -818,6 +818,30 @@ export function coverFallbackWords(p: PostText, o: PostCheck): { words: string[]
   return { words: words.slice(0, 40), later: later.slice(0, 40), soft };
 }
 
+/** The cover rules of postProblems whose text holds no words of the post, so they may go to the public log. */
+export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover repeats the title", "the cover gives the answer away", "the cover's shot doesn't exist"];
+/**
+ * A cover problem the post step may mend after the writer's tries (section 7a, the owner's ruling 2026-12-16): the kit's
+ * own ("the cover: ...") and the packaging rules of postProblems. The safety rules on the cover (plain words, never, act,
+ * a medicine name) are not among them, so they still use up the tries and stop the piece.
+ */
+export const coverPostProblem = (x: string) => x.startsWith("the cover: ") || SAFE_COVER_RULES.includes(x);
+/**
+ * A fixed-code cover when the post writer's tries ran out on mendable cover problems alone (the owner, 2026-12-16: a
+ * finished video always books). The words are coverFallbackWords' (every safety rule kept, packaging-only breaks last);
+ * the shot is one after the first in a plain scene, never a medicine, warning, advice or urgent-help part, the writer's own
+ * first. `soft` names the packaging rules the words still break (empty when none). Undefined when no words or shot qualify.
+ */
+export function postCoverFallback(p: PostText, o: PostCheck): { post: PostText; soft: string[] } | undefined {
+  const plain = o.draft.scenes.filter(s => s.care === "none" && !s.limits.length), got = coverFallbackWords(p, o);
+  const ok = o.shots.shots.filter((sh, i) => i > 0 && plain.some(s => s.id === sh.scene) && !["medicine", "warning", "advice", "urgent-help"].includes(sh.part));
+  const shot = ok.find(sh => sh.id === p.cover.shot) ?? ok[0];
+  const words = got.words[0] ?? got.later[0];
+  if (!shot || !words) return undefined;
+  const post = { ...p, cover: { ...p.cover, words, shot: shot.id } };
+  return postProblems(post, o).some(x => x.startsWith("the cover") && !SOFT_COVER_RULES.includes(x)) ? undefined : { post, soft: got.soft.get(words) ?? [] };
+}
+
 /** What people see before a platform cuts the text, so the checker can judge the short versions too. */
 export const cutVersions = (p: PostText, kind: VideoKind) => Object.fromEntries(Object.entries(postFields(p, kind)).map(([post, f]) =>
   [post, { title_40: f.title?.slice(0, 40) ?? "", title_60: f.title?.slice(0, 60) ?? "", text_80: f.text.slice(0, 80), text_125: f.text.slice(0, 125) }]));

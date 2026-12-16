@@ -977,6 +977,21 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual((p.json("shots-pace.json") as any).refused, []);
     assert.equal((p.json("peak-check.json") as any).tried.at(-1).result, "ok");
   });
+  // warn-only (the owner, 2026-12-16): a look-only finding of the kit before the voice gets the writer's first try only;
+  // after that the kit runs with --look warn and the draft goes on (the render records the finding as a warning)
+  if (fixtures) await test("builder: a look-only finding before the voice gets the writer's first try only, then the draft goes on", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w), looks: string[] = [];
+    w.tool.validate = (_p: unknown, a: string[]) => { const look = a[a.indexOf("--look") + 1]; if (a[2].endsWith("timing-est.json")) looks.push(look); return look === "block" ? 1 : undefined; };
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    assert.equal(w.counts["flat-writer"], 2, "one more try for the look finding, and no third");
+    // the first try's checks (each plan it tries) in block mode, every later one in warn mode
+    const first = looks.lastIndexOf("block");
+    assert.ok(first >= 0 && looks.length > first + 1 && looks.slice(0, first + 1).every(x => x === "block") && looks.slice(first + 1).every(x => x === "warn"), looks.join());
+  });
   if (fixtures) await test("builder: a script accepted before the voice is built after it at every deliverable pace, with each scene's own stray", async () => {
     // 2026-12-16: c02 and f09 passed before the voice and were refused after the stand-in voice at a pace the voice gate
     // accepts. The voice here reads the whole script at the gate's fastest and slowest pace, with the advice scene a further
