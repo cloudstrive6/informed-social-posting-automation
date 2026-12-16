@@ -2369,6 +2369,15 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   assert.ok(planPart.indexOf("f.slotStops = [") < planPart.indexOf("if (!s.topic) continue;"), "every stop is kept, with or without a topic");
   assert.ok(cli2.includes("await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);"));
   assert.ok(/readAll<SlotStop>\(store, "voice-slot-stops\/"\)[\s\S]*findAlerts\(\{[^}]*slotStops \}\)/.test(cli2), "the finish report reads them");
+  // the cap was raised mid-day and the slot then queued a piece: the stop's line would be stale, so there is none
+  const later = { ...capped, piece: "S31", status: "queued", reason: undefined };
+  const raised = report.findAlerts({ states: [capped, later], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), slotStops: [stop] });
+  assert.equal(raised.filter(a => a.cause.startsWith("voicecap-")).length, 0, "a slot that queued that day shows no voice-limit line");
+  assert.equal(report.findAlerts({ states: [capped, { ...later, status: "ready" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") }).filter(a => a.cause.startsWith("voicecap-")).length, 0, "nor one being released");
+  const fromQueue = report.findAlerts({ states: [], none: [], items: [{ id: "S31-x", date: "2026-12-09", kind: "short", status: "ready", posts: [] } as any], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), slotStops: [stop] });
+  assert.equal(fromQueue.filter(a => a.cause.startsWith("voicecap-")).length, 0, "nor one already in the queue");
+  const otherSlot = report.findAlerts({ states: [capped, { ...later, piece: "S2" }, { ...later, date: "2026-12-10" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
+  assert.equal(otherSlot.filter(a => a.cause.startsWith("voicecap-")).length, 1, "another slot or day queuing doesn't hide it");
   const plan2 = [{ date: "2026-12-09", piece: "S21" }];
   assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "warn", "the limit working is not a fault, but it is a missed post");
   const queued2 = { ...capped, piece: "S2", status: "queued", reason: undefined }, failed2 = { ...capped, piece: "S3", reason: "gate: the checks failed" };

@@ -67,9 +67,14 @@ export function findAlerts(o: ReportInput): Alert[] {
   const capped = new Set<string>();
   // the plan step's own record too: a slot it stopped with no topic to save has no piece, and would be empty with no reason
   const stopped = [...o.states.filter(x => x.mode === "real" && x.status === "skipped" && (x.reason ?? "").includes(SLOT_VOICE_STOP)), ...(o.slotStops ?? [])];
+  // a slot that queued a piece that day (the cap was raised, or a carried voice went on) isn't stopped: no stale line
+  const filled = new Set([
+    ...o.states.filter(x => x.mode === "real" && (x.status === "queued" || x.status === "ready")).map(x => `${x.date}-${slotOf(x.piece)}`),
+    ...o.items.map(i => `${i.date}-${slotOf(String(i.id).split("-")[0])}`),
+  ]);
   for (const s of stopped) {
     const slot = slotOf(s.piece), key = `${s.date}-${slot}`;
-    if (capped.has(key)) continue;
+    if (capped.has(key) || filled.has(key)) continue;
     capped.add(key);
     add(`voicecap-${key}`, `${s.date} ${slot}: stopped for today at the slot's paid voice limit (US$${(VOICE_SLOT_PIECES * VOICE_COST[s.kind].piece).toFixed(2)}, ${VOICE_SLOT_PIECES} pieces' voice). This isn't a fault: no more AI or paid voice is started for this slot today.`, false);
   }
