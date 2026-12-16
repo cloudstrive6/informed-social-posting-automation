@@ -48,6 +48,10 @@ async function command(run: Exec, p: Piece, name: string, cmd: string, args: str
 }
 
 const KIT = "src/flat/kit";
+/** a cover report's problems: plain strings only, at most 10 */
+function coverSaid(file: string): string[] {
+  try { const r = loadJson<{ problems?: unknown }>(file); return Array.isArray(r.problems) ? r.problems.filter((x): x is string => typeof x === "string").map(x => x.slice(0, 300)).slice(0, 10) : []; } catch { return []; }
+}
 /**
  * The recent videos' shots, for the kit's check that no background becomes fixed across videos. The kit requires it
  * (validate.mjs and render.mjs --recent). The pull step saves it from the private store, as an empty list before the
@@ -66,7 +70,27 @@ const VOICE_KEYS = /^GEMINI_TTS_API_KEY$/;
 
 /** The paid voice stopped. `code` is its exit code, so a stop that must never be retried can be recorded. */
 export class VoiceFailed extends Skip {
-  constructor(readonly code: number) { super(`voice failed (exit ${code}${VOICE_STOPS[code] ? `: ${VOICE_STOPS[code]}` : ""})`); }
+  constructor(readonly code: number, why = "") { super(`voice failed (exit ${code}${VOICE_STOPS[code] ? `: ${VOICE_STOPS[code]}` : ""})${why ? `: ${why}` : ""}`); }
+}
+
+/**
+ * Why the voice stopped with exit 6 (the finished narration or video failed), for the public log. Its reasons are rule
+ * names and numbers (python/flat_voice.py finish, flat_voice_text.compare "codes never hold words", flat_voice_timing), but
+ * only reasons of exactly those known shapes are shown; anything else is counted, never printed, since it could hold a
+ * script word (2026-12-16: S31 stopped with only "voice failed (exit 6)" in the log).
+ */
+const SHOWN_FINISH = [/^sharpness \d+(\.\d+)?$/, /^loudness -?\d+(\.\d+)? LUFS, true peak -?\d+(\.\d+)? dB$/, /^words \d\.\d{3}$/, /^medicine name \d+\/\d+$/, /^medical term$/,
+  /^(negative|turning word|number or unit) \d+\/\d+$/, /^(no words heard|a script word with no letters|no words matched|a whole chunk couldn't be found|a long pause that isn't between two words|words don't fit between two real pauses|a pause moved a word too far|a chunk with no sound|too many words couldn't be found in the sound|a word is too short or too long)$/,
+  /^(length isn't a whole number of frames, or the WAV's length is different|the words don't rebuild the script|scene times don't match their words|word times out of order, overlapping or outside the sound|a scene doesn't start and end with its sound)$/];
+export function voiceStopShown(out: string): string {
+  const line = out.split(/\r?\n/).reverse().find(l => l.startsWith("voice: STOP: "));
+  if (!line) return "";
+  const why = line.slice("voice: STOP: ".length).trim();
+  if (/^takes were still wrong after the finished sound was put together \d+ times$/.test(why) || why === "the saved WAV's length or format is wrong") return why;
+  const m = /^the finished narration failed: (.*)$/.exec(why);
+  if (!m) return "a reason the public log doesn't show (see the piece's private voice log)";
+  const parts = m[1].split("; "), shown = parts.filter(x => SHOWN_FINISH.some(r => r.test(x))), hidden = parts.length - shown.length;
+  return `the finished narration failed: ${[...shown, ...(hidden ? [`${hidden} more not shown`] : [])].join("; ")}`;
 }
 
 async function paidVoice(run: Exec, p: Piece) {
@@ -79,6 +103,11 @@ async function paidVoice(run: Exec, p: Piece) {
   // private record, so a stop names the exact words.
   const diffs = join(p.path("voice/take"), "word_diffs.json");
   if (existsSync(diffs)) writeWhole(p.path("logs/voice-words.json"), readFileSync(diffs));
+  if (r.code === 6) {
+    const why = voiceStopShown(r.out.toString("utf8"));
+    if (why) console.error(`[${p.state.piece}] voice: STOP (exit 6): ${why}`);
+    throw new VoiceFailed(r.code, why);
+  }
   if (r.code !== 0) throw new VoiceFailed(r.code);
 }
 
@@ -168,8 +197,42 @@ export const commands = {
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),
     "--out", p.path(p.video), "--report", p.path("finish.json")], { minutes: 30 }),
   /** Not in the contract yet: a cover drawn only from the kit's own art. */
-  cover: (run: Exec, p: Piece) => command(run, p, "cover", NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
-    "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json")], { minutes: 10 }),
+  cover: async (run: Exec, p: Piece): Promise<{ given: string[]; words: number; shot: string; used: string } | undefined> => {
+    try {
+      await command(run, p, "cover", NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
+        "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json"), "--fallback", p.path("cover-fallback.json")], { minutes: 10 });
+      // the spec it was given was refused and a fixed-code cover was drawn: its problems (rule texts) and what it used
+      // never a raw error here: its text holds the piece's private path. A missing report is refused by the step itself
+      let f: { given_problems?: unknown; used?: { words?: unknown; shot?: unknown } } | undefined;
+      try { f = loadJson<{ fallback?: typeof f }>(p.path("cover.json")).fallback; } catch { return undefined; }
+      if (!f) return undefined;
+      const given = Array.isArray(f.given_problems) ? f.given_problems.filter((x): x is string => typeof x === "string").map(x => x.slice(0, 300)).slice(0, 10) : [];
+      const used = typeof f.used?.words === "string" ? f.used.words : "";
+      return { given, words: used ? used.split(/\s+/).length : 0, shot: typeof f.used?.shot === "string" ? f.used.shot.replace(/[^\w-]/g, "").slice(0, 8) : "?", used };
+    } catch (e) {
+      // the cover's problems are its own rule texts and numbers, never the script's words, so they are shown in full in the
+      // public log (2026-12-16: two covers failed with only "cover failed (exit 1)" to go on)
+      const said = coverSaid(p.path("cover.json"));
+      for (const x of said) console.error(`[${p.state.piece}] cover: PROBLEM ${x}`);
+      if (e instanceof Skip && said.length) throw new Skip(`${e.message}: ${said.join("; ")}`);
+      throw e;
+    }
+  },
+  /**
+   * The same cover drawn and checked from a candidate spec before the post text is accepted, into files of its own: the
+   * post writer gets the cover's problems back to fix, instead of the piece stopping at the cover step after the render
+   * (2026-12-16: S1 and S3 were both skipped there). Returns [] when the cover passes. A run that left no problems to read
+   * returns [] too: the cover step itself still checks it.
+   */
+  coverTry: async (run: Exec, p: Piece, spec: object): Promise<string[]> => {
+    p.write("cover-spec-try.json", spec);
+    rmSync(p.path("cover-try.json"), { force: true });
+    const r = await run(NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
+      "--spec", p.path("cover-spec-try.json"), "--out", p.path("cover-try.jpg"), "--report", p.path("cover-try.json")], { minutes: 10 });
+    writeWhole(p.path("logs/cover-try.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+    rmSync(p.path("cover-try.jpg"), { force: true });
+    return r.code === 0 ? [] : coverSaid(p.path("cover-try.json"));
+  },
   /** Not in the contract yet: the voice part's Whisper check, run on the finished sound. It needs no key. */
   hear: (run: Exec, p: Piece) => command(run, p, "hear", voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"),
     "--report", p.path("heard.json")], { minutes: 60 }),

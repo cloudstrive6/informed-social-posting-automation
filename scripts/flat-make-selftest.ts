@@ -1677,6 +1677,98 @@ await allows("one fact check fix, and every finding stays on the record", w => {
 });
 
 for (const what of ["voice", "render", "mix", "finish", "cover", "hear"]) await blocks(`${what} fails`, w => { w.tool[what] = () => 1; }, new RegExp(`${what} failed`), w => assert.equal(w.counts[what], 1, "it isn't tried again"));
+// the first real run on main (2026-12-16): S31's voice stopped with exit 6 and the log said only "voice failed (exit 6)"
+await test("voice: an exit-6 stop shows its rule names and numbers in the log, and never anything else", () => {
+  const show = tools.voiceStopShown;
+  assert.equal(show("voice: round 1\nvoice: STOP: the finished narration failed: sharpness 0.81; loudness -15.2 LUFS, true peak -1.10 dB; words 0.912; negative 2/1; a scene doesn't start and end with its sound\n"),
+    "the finished narration failed: sharpness 0.81; loudness -15.2 LUFS, true peak -1.10 dB; words 0.912; negative 2/1; a scene doesn't start and end with its sound");
+  assert.equal(show(`voice: STOP: the finished narration failed: words 0.950; heard ${CANARY.script} instead`), "the finished narration failed: words 0.950; 1 more not shown");
+  assert.equal(show("voice: STOP: takes were still wrong after the finished sound was put together 3 times"), "takes were still wrong after the finished sound was put together 3 times");
+  assert.ok(!show(`voice: STOP: something ${CANARY.script}`).includes(CANARY.script));
+  assert.equal(show("no stop line"), "");
+  assert.match(new tools.VoiceFailed(6, "the finished narration failed: words 0.912").message, /^voice failed \(exit 6\): the finished narration failed: words 0\.912$/);
+});
+// the first real run on main (2026-12-16): S2 stopped after 2 fixes on "the whole video would be one colour", a rule the
+// writer only heard after its first draft. Its prompt now names every accent picture the builder's measure lists
+await test("writer: the prompt names every warmer-colour picture of the builder's measure (ACCENT_PICTURES), before any draft", async () => {
+  const prompt = readFileSync(join(REPO, "agents/flat-writer.md"), "utf8"), line = prompt.split("\n").find(l => l.includes("warmer colour")) ?? "";
+  const { ACCENT_PICTURES } = await import("../src/flat/build.js");
+  for (const pic of ACCENT_PICTURES) { const [world, subject] = pic.split("/"); assert.ok(line.includes(`\`${world}\``) && line.includes(`\`${subject}\``), `${pic} is named`); }
+});
+// the first real run on main (2026-12-16): S1 and S3 stopped at the cover after the render, with "cover failed (exit 1)"
+// and nothing more in the log. The post step now draws and checks the cover itself, and the writer gets its problems back
+const coverRefuses = (said: string[]) => (p: PieceT, a: string[]) => { writeFileSync(a[a.indexOf("--report") + 1], JSON.stringify({ ok: false, problems: said })); rmSync(a[a.indexOf("--out") + 1], { force: true }); return 1; };
+await allows("cover: the post step checks the cover before the render, and the post writer fixes what the kit refused", w => {
+  const refuse = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool["cover-try"] = (p, a, n) => (n === 0 ? refuse(p, a) : undefined);
+}, w => {
+  const posts = w.tasks.filter(x => x.name === "flat-post").map(x => x.input as any);
+  assert.equal(posts.length, 2, "one more post try");
+  assert.deepEqual(posts[1].problems_to_fix, ["the cover: words: they aren't in the script, in this order"]);
+  assert.equal(w.counts.cover, 1, "the cover step then draws it once");
+});
+// the owner (2026-12-16): a finished, voiced video must post. The post writer's last try may still have cover problems; the
+// cover step then draws a fixed-code cover of the script's own words, and the piece goes on with a recorded warning
+// the fake kit draws the first of the producer's fallback words (or, with "later", the first that only breaks a packaging rule)
+const fallbackCoverFrom = (tier: "words" | "later" | "other") => (p: PieceT, a: string[]) => {
+  const report = a[a.indexOf("--report") + 1], r = JSON.parse(readFileSync(report, "utf8")), given = JSON.parse(readFileSync(a[a.indexOf("--fallback") + 1], "utf8"));
+  const used = tier === "other" ? "Plain words" : given[tier][0];
+  writeFileSync(report, JSON.stringify({ ...r, fallback: { given_problems: ["words: they aren't in the script, in this order"], used: { words: used, shot: p.json<any>("shots.json").shots[1].id }, drawn: 2 } }));
+};
+const fallbackCover = fallbackCoverFrom("words");
+await allows("cover: the post writer's last try keeps a cover problem, and the cover step's fixed cover lets the piece go on with a warning", w => {
+  w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool.cover = fallbackCover;
+}, (w, p) => {
+  const posts = w.tasks.filter(x => x.name === "flat-post");
+  assert.equal(posts.length, 1 + LIMITS.postFixes, "every post try was used, and the last one didn't stop the piece");
+  const shot = p.json<any>("shots.json").shots[1].id;
+  const used = p.json<any>("cover-fallback.json").words[0] as string;
+  assert.deepEqual(p.state.warnings, [`cover: the post writer's cover was refused (words: they aren't in the script, in this order), so a fixed cover of ${used.split(" ").length} words of the script on shot ${shot} was used`]);
+  assert.deepEqual(make.postAsMade(p).cover, { ...p.json<any>("post.json").cover, words: used, shot }, "later checks read the cover that was drawn");
+  const trust = w.tasks.filter(x => x.name === "flat-trust").map(x => x.input as any).find(x => x.cover);
+  assert.ok(!trust || trust.cover.words === used, "the trust check sees the drawn cover's words");
+  assert.deepEqual(words.postProblems(make.postAsMade(p), { kind: "short", draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer() }), [], "the drawn cover keeps every post rule");
+});
+// 2026-12-16 review: a fixed cover's words go through the post's cover rules. The safety ones (plain words, never, act, a
+// medicine name) reject the words outright; repeating the title or giving the answer away only puts them last, with a warning
+await test("cover fallback words: never a medicine name or advice to act, and words that only repeat the title come last", () => {
+  const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
+  d.medicines = ["tirzepatide"]; d.scenes[at].text = "Tirzepatide slows your stomach down. Skip the shot on holidays and nothing changes.";
+  const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() });
+  const all = [...got.words, ...got.later];
+  assert.ok(all.length > 0);
+  assert.deepEqual(all.filter(w => /tirzepatide/i.test(w)), [], "no medicine name, even one the script declared");
+  assert.deepEqual(all.filter(w => /skip/i.test(w)), [], "no advice to act");
+  assert.ok(all.some(w => /stomach/i.test(w)), "the rest of the scene is still a choice");
+  for (const w of got.later) assert.ok(got.soft[w].length && got.soft[w].every(m => words.SOFT_COVER_RULES.includes(m)), `${w}: only packaging rules`);
+  for (const w of got.words) assert.deepEqual(words.postProblems({ ...x, cover: { ...x.cover, words: w } }, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).filter(m => m.startsWith("the cover")), [], w);
+  assert.deepEqual(all.filter(w => /\b(tells|slows|is|the|of|and)$/i.test(w)), [], "no phrase left hanging on a verb or a linking word");
+  // a script whose only plain words are the title's: every choice repeats it, so all are "later"
+  const t = draft() as any; for (const s of t.scenes) if (s.care === "none" && !s.limits.length) s.text = `${x.social.youtube_short_title.replace(/[?!.]$/, "")}.`;
+  const only = words.coverFallbackWords(x, { kind: "short", draft: t, shots: shots0(), names, disclaimer: disclaimer() });
+  assert.deepEqual(only.words, []); assert.ok(only.later.length > 0);
+});
+await allows("cover: when every fixed cover choice repeats the title, the best one is used and the piece books with a warning", w => {
+  w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool.cover = fallbackCoverFrom("later");
+}, (w, p) => {
+  const used = p.json<any>("cover-fallback.json").later[0] as string;
+  assert.ok(used, "the fixture has a choice that only breaks a packaging rule");
+  assert.equal(p.state.warnings?.length, 2);
+  assert.match(p.state.warnings![1], /^cover: the fixed cover's words break the cover (repeats the title|gives the answer away)/);
+  assert.equal(make.postAsMade(p).cover.words, used);
+});
+await blocks("cover: a fixed cover whose words the post rules don't allow stops the piece", w => {
+  w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool.cover = fallbackCoverFrom("other");
+}, /the fixed cover's words aren't ones the post rules allow/);
+// the post writer's own rules (plain words, the title) still stop the post as before: only the cover's problems are handled later
+await blocks("cover: the post writer's cover rules that aren't the kit's still use up the tries", w => {
+  w.answer["flat-post"] = (o: any) => { o.cover.words = "one two three four five"; };
+}, /^post: after \d+ fixes:/);
+await blocks("cover: a cover still refused at the cover step says why in full", w => { w.tool.cover = coverRefuses(["the main subject is only 22% of the short side", "words: they don't stand out from what's behind them"]); },
+  /cover failed \(exit 1\): the main subject is only 22% of the short side; words: they don't stand out from what's behind them/);
 for (const [what, file] of [["voice", "timing.json"], ["voice", "narration.wav"], ["render", "hits.json"], ["finish", "finish.json"], ["cover", "cover.json"]]) await blocks(`${what} doesn't make ${file}`, w => { w.tool[what] = p => { rmSync(p.path(file)); }; }, /didn't make|ENOENT|missing/);
 await blocks("the voice says other words", w => { w.tool.voice = p => { const t = p.json<any>("timing.json"); t.scenes[0].words[0].w = "If"; p.write("timing.json", t); }; }, /words aren't the script's/);
 // 2026-12-15: a fix that leaves exactly the same problems is no progress, so the piece stops before another paid try
@@ -2934,6 +3026,44 @@ await test("planning: an empty buffer gets the daily amount, two days ahead, and
   setVideos({ ...videos, format: "flat-vector" }); assert.deepEqual(work({ states: [state("S1", "paused")] }), { resume: [], fresh: [] }, "a paused format makes nothing and continues nothing");
   setVideos(clone(videos));
 });
+// the owner (2026-12-16): S1 and S3 were finished and voiced, then skipped at the cover. A piece skipped at the cover on
+// older code continues once on newer code, from the cover step, with nothing paid again; never twice on one code
+await test("retry: a piece skipped at the cover on older code continues once from the cover step, and gets no replacement beside it", () => {
+  const code = "new-code", skippedAt = (reason: string, more: object = {}) => state("S1", "skipped", { reason, code: "old-code", ...more });
+  const cover = skippedAt("cover: cover failed (exit 1): words: they aren't in the script, in this order");
+  assert.equal(plan.retryable(cover, code), true);
+  assert.deepEqual(work({ states: [cover], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [] }, "continued, and no replacement for its slot");
+  assert.equal(plan.retryable({ ...cover, code }, code), false, "a skip on the code that runs now isn't retried");
+  assert.equal(plan.retryable({ ...cover, retriedOn: code }, code), false, "once per code version");
+  assert.equal(plan.retryable({ ...cover, code: undefined }, code), false, "a skip with no recorded code isn't");
+  assert.deepEqual(work({ states: [{ ...cover, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its retry it's a failed slot as before");
+  for (const r of ["voice: voice failed (exit 6)", "script: after 2 fixes: x", "medical: a must-fix", "trust: a blocker", "technical: the video is 59 fps"]) assert.equal(plan.retryable(skippedAt(r), code), false, r);
+});
+await test("retry: the make job continues a retryable piece from the cover step, keeps its voice, and never twice on one code", async () => {
+  const w = world();
+  newPiece(w);
+  w.tool.cover = () => 1;
+  let p = await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^cover: /);
+  const voices = w.counts.voice, renders = w.counts.render, code = "new-code";
+  p.state.code = "old-code"; p.save();
+  delete w.tool.cover;
+  assert.equal(plan.continueRetry(p, code), true);
+  assert.equal(p.state.retriedOn, code);
+  beginRun(p);
+  p = await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.equal(w.counts.voice, voices, "no voice bought again"); assert.equal(w.counts.render, renders, "no render again");
+  p.state.status = "skipped"; p.state.reason = "cover: again"; p.state.code = "old-code"; p.save();
+  assert.equal(plan.continueRetry(p, code), false, "not twice on one code");
+});
+await test("report: a run where every piece queued, some with warnings, is a warn and says how many", () => {
+  const pl = [{ date: "2026-12-09", piece: "S1" }, { date: "2026-12-09", piece: "S2" }], q = (piece: string, warnings?: string[]): any => ({ date: "2026-12-09", piece, mode: "real", status: "queued", ...(warnings ? { warnings } : {}) });
+  assert.equal(report.productionOutcome(pl, 0, [q("S1"), q("S2")]).level, "info");
+  const o = report.productionOutcome(pl, 0, [q("S1", ["cover: the post writer's cover was refused"]), q("S2")]);
+  assert.equal(o.level, "warn"); assert.match(o.message, /Queued 2 of 2\..*Queued with warnings: 1\./);
+});
+
 await test("schedule: at most three long videos in any 7 days, for both planning and slots", () => {
   setVideos({ ...videos, longPerWeek: 3 });
   const long = (date: string): any => item("L1", date, slotTime(date, config.schedule.long[0], tz).toISOString(), { kind: "long", posts: [{ platform: "youtube", format: "long", slot: slotTime(date, config.schedule.long[0], tz).toISOString(), status: "published" }] });

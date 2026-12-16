@@ -55,24 +55,63 @@ export function checkCover(got, records, plan, shot, text) {
 }
 const objs = list => list.filter(o => o.a > 0.02);
 
+/** At most this many fallback covers are drawn before the fallback gives up. */
+export const FALLBACK_DRAWS = 12;
+/**
+ * The fixed-code covers to try, in order, when the spec it was given is refused (--fallback words.json: {words, later}, two
+ * tiers tried in turn). The words come
+ * from the producer, which keeps only words of the script that pass every safety rule of the post (src/flat/words.ts
+ * coverFallbackWords), best first; here they are paired with the shots that may be a cover, those with a subject first,
+ * spread over the word choices (word i with shot j in order of i + j), and a pair whose words name the shot's subject or
+ * world comes first. Only pairs that pass checkSpec are returned. 2026-12-16: two finished, voiced Shorts stopped at the
+ * cover over a made-up teaser and the first shot.
+ */
+export function fallbackSpecs(script, plan, onscreen, format, words) {
+  const shots = plan.shots.filter((x, i) => i > 0 && x.care === "none" && !x.form), ordered = [...shots.filter(x => x.props?.subject), ...shots.filter(x => !x.props?.subject)];
+  const pairs = [];
+  for (let k = 0; k < words.length + ordered.length; k++) for (let i = 0; i <= k; i++) { const j = k - i; if (i < words.length && j < ordered.length) pairs.push({ format, words: words[i], shot: ordered[j].id }); }
+  const names = sp => { const sh = plan.shots.find(x => x.id === sp.shot), t = tokens(sp.words); return [sh.props?.subject, ...String(sh.world).split("-")].some(n => typeof n === "string" && n.length > 2 && t.includes(n.toLowerCase())); };
+  return pairs.filter(sp => !checkSpec(sp, script, plan, onscreen).problems.length).sort((a, b) => Number(names(b)) - Number(names(a)));
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const args = process.argv.slice(2), files = [], opt = {}; for (let i = 0; i < args.length; i++) if (args[i].startsWith("--")) opt[args[i].slice(2)] = args[++i]; else files.push(args[i]);
-  if (files.length !== 3 || Object.keys(opt).sort().join() !== "out,report,spec" || Object.values(opt).some(v => !v)) { console.error("use: cover.mjs script.json timing.json shots.json --spec cover.json --out cover.jpg --report cover-report.json"); process.exit(2); }
+  if (files.length !== 3 || !["out,report,spec", "fallback,out,report,spec"].includes(Object.keys(opt).sort().join()) || Object.values(opt).some(v => !v)) { console.error("use: cover.mjs script.json timing.json shots.json --spec cover.json --out cover.jpg --report cover-report.json [--fallback words.json]"); process.exit(2); }
   const report = { ok: false, problems: [] }, part = opt.out + ".part"; let kit = null;
   const done = async code => { await kit?.close().catch(() => {}); fs.rmSync(part, { force: true }); if (code) fs.rmSync(opt.out, { force: true }); fs.mkdirSync(path.dirname(path.resolve(opt.report)), { recursive: true }); fs.writeFileSync(opt.report, JSON.stringify(report, null, 1)); for (const p of report.problems) console.error("PROBLEM " + p); process.exit(code); };
   try {
     fs.rmSync(opt.out, { force: true }); const [script, timing, shots] = files.map(readJson), spec = readJson(opt.spec), { problems, plan } = buildPlan(script, timing, shots);
     if (!plan) { report.problems = problems; await done(1); }
-    const { onscreen } = await dryRun(plan), { problems: wrong, shot, text } = checkSpec(spec, script, plan, onscreen); if (wrong.length) { report.problems = wrong; await done(1); }
-    kit = await openKit(); const page = await kit.page(), wide = plan.W > plan.H;
-    const r = await page.evaluate(async ([p, id, words, w, h]) => {
-      const load = K.load; await load(); const c = K.canvas(p); K.rec = []; const got = K.cover(p, id, words), records = K.rec; K.rec = null;
-      let out = c; if (w !== p.W) { out = document.createElement("canvas"); out.width = w; out.height = h; const g = out.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h); }
-      return { got, records, jpg: out.toDataURL("image/jpeg", 0.93).split(",")[1] };
-    }, [plan, shot.id, text, wide ? 1280 : 1080, wide ? 720 : 1920]);
-    if (kit.errors.length) throw new Error("page error: " + kit.errors[0]);
-    report.problems = checkCover(r.got, r.records, plan, shot, text); if (report.problems.length) await done(1);
-    fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true }); fs.writeFileSync(part, Buffer.from(r.jpg, "base64")); fs.renameSync(part, opt.out);
+    const { onscreen } = await dryRun(plan), wide = plan.W > plan.H;
+    const draw = async (sp) => {
+      const { problems: wrong, shot, text } = checkSpec(sp, script, plan, onscreen); if (wrong.length) return { problems: wrong };
+      if (!kit) kit = await openKit(); const page = await kit.page();
+      const r = await page.evaluate(async ([p, id, words, w, h]) => {
+        const load = K.load; await load(); const c = K.canvas(p); K.rec = []; const got = K.cover(p, id, words), records = K.rec; K.rec = null;
+        let out = c; if (w !== p.W) { out = document.createElement("canvas"); out.width = w; out.height = h; const g = out.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h); }
+        return { got, records, jpg: out.toDataURL("image/jpeg", 0.93).split(",")[1] };
+      }, [plan, shot.id, text, wide ? 1280 : 1080, wide ? 720 : 1920]);
+      await page.close().catch(() => {});
+      if (kit.errors.length) throw new Error("page error: " + kit.errors[0]);
+      return { problems: checkCover(r.got, r.records, plan, shot, text), jpg: r.jpg };
+    };
+    let got = await draw(spec);
+    // the spec it was given is refused: with --fallback, a cover of the script's own words on another shot, still held to
+    // every rule above. Its problems stay in the report, so the writer's lesson isn't lost
+    if (got.problems.length && opt.fallback) {
+      // two tiers of words, as the producer ranked them: those that keep every post rule first, then those that only repeat
+      // the title or give the answer away (the producer records a warning for those)
+      const given_words = readJson(opt.fallback), tier = k => (Array.isArray(given_words?.[k]) ? given_words[k].filter(w => typeof w === "string" && w.trim()).slice(0, 40) : []);
+      const given = got.problems; let draws = 0;
+      for (const sp of [...fallbackSpecs(script, plan, onscreen, plan.format, tier("words")), ...fallbackSpecs(script, plan, onscreen, plan.format, tier("later"))]) {
+        if (draws++ >= FALLBACK_DRAWS) break;
+        const next = await draw(sp); if (!next.problems.length) { got = next; report.fallback = { given_problems: given, used: sp, drawn: draws }; break; }
+      }
+      if (!report.fallback) got = { problems: [...given, `fallback: no cover of the script's own words passed in ${Math.min(draws, FALLBACK_DRAWS)} tries`] };
+      else console.error("FALLBACK the cover it was given was refused, so a cover of the script's own words was used: " + given.join("; "));
+    }
+    report.problems = got.problems; if (report.problems.length) await done(1);
+    fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true }); fs.writeFileSync(part, Buffer.from(got.jpg, "base64")); fs.renameSync(part, opt.out);
     report.ok = true; report.sha256 = await sha256(opt.out); console.log("ok: the cover is ready"); await done(0);
   } catch (e) { report.problems.push(brief(e)); await done(1); }
 }

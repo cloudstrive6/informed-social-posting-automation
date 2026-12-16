@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { coveredTopics, pickTopic, planDates, planWork, slotOf, type NoTopic, type Ref } from "./plan.js";
+import { continueRetry, coveredTopics, pickTopic, planDates, planWork, slotOf, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -205,6 +205,7 @@ const commands: Record<string, () => Promise<void>> = {
     const p = openPiece();
     // the steps without the store's keys (the final checks) read the voice's cost records from this copy
     await voiceStore().copyDays(mode, [date]);
+    continueRetry(p);
     beginRun(p);
     const lessons = await readAll<Parameters<typeof activeLessons>[0][number]>(store, "lessons/");
     saveJson(join(privateDir(), "lessons.json"), activeLessons(lessons, await readAll(store, "results/")));
