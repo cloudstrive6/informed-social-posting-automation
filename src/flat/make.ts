@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceC
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, gateOf, slotOf, type Work } from "./plan.js";
 import {
-  bare, disclaimer, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, disclaimer, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -1400,11 +1400,21 @@ export const makeSteps: FlatStep[] = [
     name: "cover", needs: "local", minutes: () => 10,
     in: (p, d) => [shas(p, "script.json", "timing.json", "shots.json"), d.limits[p.state.kind].format, p.json<PostText>("post.json").cover], out: p => [p.cover, "cover.json"],
     run: async (p, d) => {
-      p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...p.json<PostText>("post.json").cover });
+      const post = p.json<PostText>("post.json"), check = { kind: p.state.kind, draft: p.json<Draft>("draft.json"), shots: p.json<Shots>("shots.json"), names: d.supported().names, disclaimer: disclaimer() };
+      p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...post.cover });
+      // the words a fallback cover may use: every one passed the post's safety rules for a cover (coverFallbackWords)
+      const fallback = coverFallbackWords(post, check);
+      p.write("cover-fallback.json", { words: fallback.words, later: fallback.later });
       // a finished, voiced video never dies over its cover's words: a refused cover is replaced by a fixed-code one of the
       // script's own words, held to every cover rule. A piece with no cover that passes still stops (2026-12-16)
       const used = await commands.cover(d.exec, p);
-      if (used) warnPiece(p, "cover", `the post writer's cover was refused (${used.given.join("; ")}), so a fixed cover of ${used.words} words of the script on shot ${used.shot} was used`);
+      if (used) {
+        warnPiece(p, "cover", `the post writer's cover was refused (${used.given.join("; ")}), so a fixed cover of ${used.words} words of the script on shot ${used.shot} was used`);
+        // no choice kept every packaging rule: the one used only repeats the title or gives the answer away
+        const soft = fallback.soft[used.used];
+        if (soft?.length) warnPiece(p, "cover", `the fixed cover's words break ${soft.join(" and ")}: no choice of the script's own words that keeps every rule could be drawn`);
+        else if (!fallback.words.includes(used.used)) throw new Skip("the fixed cover's words aren't ones the post rules allow");
+      }
     },
   },
   {

@@ -768,6 +768,45 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
   return [...new Set(out)];
 }
 
+/** The post rules for a cover that are about packaging only (fixable, not false or unsafe; the owner, 2026-12-16). */
+export const SOFT_COVER_RULES = ["the cover repeats the title", "the cover gives the answer away"];
+/** never the last word of a fallback cover: a small linking word, or a verb or adverb that leaves the phrase hanging */
+const COVER_END = /^(a|an|the|of|to|and|or|but|so|your|my|our|their|its|his|her|is|isn't|are|aren't|was|were|be|been|that|this|these|those|with|for|in|on|at|by|from|into|after|before|during|while|how|when|if|about|only|can|may|will|would|should|could|might|it|you|they|we|has|have|had|does|do|did|than|as|like|more|less|most|both|each|every|all|some|any|one|too|very|not|no|also|still|then|there|here|here's|what|which|who|why|just|even|tells|tell|makes|make|helps|help|lowers|lower|raises|raise|releases|release|sends|send|slows|slow|binds|bind|says|say|gets|get|keeps|keep|works|work|starts|start|goes|go|comes|come|takes|take|gives|give|shows|show|leaves|leave|reaches|reach|builds|build|signals|rises|rise|drops|drop|falls|fall|needs|need|means|mean|feel|feels|sense|senses|lets|let|see|sees|think|thinks|stores|store|saves|save|uses|use|turns|turn|changes|change|stops|stop|fits|fit|runs|run|knows|know)$/i;
+/** never the first word of a fallback cover: a phrase that starts mid-thought ("When blood", "is teamwork") */
+const COVER_START = /^(a|an|when|if|is|isn't|are|aren't|was|and|or|but|so|between|as|than|of|to|for|with|from|in|on|at|by|about|into|after|before|during|while|how|that|those|these|this|which|who|what|think|here's|here|there|you|it|they|we|also|still|then|can|may|will|just|even|fast|slow|more|less|most)$/i;
+/**
+ * Words of the script for a fallback cover (the cover step's `cover.mjs --fallback`), checked here by every cover rule of
+ * the post (postProblems) with the post's own shot: any plain-words, never, act or name problem rejects the words, since
+ * those are safety rules. Every 2 to 4 word run of a plain scene's sentence (no limits, no care) is a choice, the hook
+ * text's and each sentence's start first, then the shortest; none ends on a linking word, a verb or an -ly word.
+ * `words`: those that keep every post rule; `later`: those that only repeat the title or give the answer away, which the
+ * cover step uses only when no `words` choice draws, with a warning. 2026-12-16 review of the first fallback.
+ */
+export function coverFallbackWords(p: PostText, o: PostCheck): { words: string[]; later: string[]; soft: Record<string, string[]> } {
+  const plain = o.draft.scenes.filter(s => s.care === "none" && !s.limits.length), seen = new Set<string>(), runs: { w: string; start: boolean; n: number; at: number }[] = [];
+  const add = (sentence: string, first: boolean) => {
+    const raw = sentence.split(/\s+/).filter(Boolean);
+    for (let i = 0; i < raw.length; i++) for (const n of [2, 3, 4]) {
+      if (i + n > raw.length) continue;
+      const w = raw.slice(i, i + n).join(" ").replace(/[.,;:!?]+$/, ""), last = w.split(" ").at(-1)!.replace(/[^\w']/g, "");
+      const lead = raw[i].replace(/[^\w']/g, "");
+      if (/[.,;:!?]/.test(raw.slice(i, i + n - 1).join(" ")) || COVER_END.test(last) || /ly$/i.test(last) || COVER_START.test(lead) || seen.has(w.toLowerCase())) continue;
+      seen.add(w.toLowerCase()); runs.push({ w, start: first && i === 0, n, at: runs.length });
+    }
+  };
+  if (o.draft.hook_text && plain.some(s => s.id === o.draft.scenes[0]?.id)) add(o.draft.hook_text, true);
+  for (const s of plain) for (const sentence of s.text.split(/(?<=[.!?])\s+/)) add(sentence, true);
+  runs.sort((a, b) => Number(b.start) - Number(a.start) || a.n - b.n || a.at - b.at);
+  const words: string[] = [], later: string[] = [], soft: Record<string, string[]> = {};
+  for (const { w } of runs) {
+    const left = postProblems({ ...p, cover: { ...p.cover, words: w } }, o).filter(x => x.startsWith("the cover") && x !== "the cover's shot doesn't exist");
+    // a safety rule, or any medicine name at all (even one the script declared): never used
+    if (left.some(x => !SOFT_COVER_RULES.includes(x)) || medicinesIn(w).length) continue;
+    if (left.length) { later.push(w); soft[w] = left; } else words.push(w);
+  }
+  return { words: words.slice(0, 40), later: later.slice(0, 40), soft };
+}
+
 /** What people see before a platform cuts the text, so the checker can judge the short versions too. */
 export const cutVersions = (p: PostText, kind: VideoKind) => Object.fromEntries(Object.entries(postFields(p, kind)).map(([post, f]) =>
   [post, { title_40: f.title?.slice(0, 40) ?? "", title_60: f.title?.slice(0, 60) ?? "", text_80: f.text.slice(0, 80), text_125: f.text.slice(0, 125) }]));

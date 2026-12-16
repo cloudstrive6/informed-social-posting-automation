@@ -363,10 +363,15 @@ pixel check. The tests use a stand-in render that refuses a given second.
 - The cover (2026-12-16, first real run on main: S1 and S3 stopped at the cover after their voice, render, mix and finish
   were made). The post writer chose cover words that weren't in the script, and once the first shot, and nothing checked
   them before the cover step. Now: the post step draws each candidate cover with the real `cover.mjs` and gives its
-  problems back to the writer while it has tries, but never stops on them; the cover step runs `cover.mjs --fallback yes`,
-  which, when the writer's cover is refused, draws a cover of the script's own words (2 to 4 in a row, never ending on a
-  small linking word, the hook text's first) on a shot that may be a cover, at most 12 tries, held to every cover rule.
-  The piece goes on with a warning that names the refused rules and the shot used; later checks, the release and the
+  problems back to the writer while it has tries, but never stops on them; the cover step runs
+  `cover.mjs --fallback cover-fallback.json`, which, when the writer's cover is refused, draws a cover of the script's own
+  words on a shot that may be a cover, at most 12 tries, held to every kit cover rule. The words come only from the
+  producer (`coverFallbackWords` in words.ts): 2 to 4 words in a row from a plain scene, never starting mid-thought or
+  ending on a linking word, a verb or an -ly word, each checked by the post's cover rules. A plain-words, never, act or
+  medicine-name problem (any medicine name, even a declared one) rejects the words outright. Words that only repeat the
+  title or give the answer away go in a second tier, tried only after the first, and are used with a second warning
+  (the owner's ruling: packaging, not false or unsafe). The kit spreads its 12 draws over the word choices and shots
+  (word i with shot j in order of i + j). The piece goes on with a warning that names the refused rules and the shot used; later checks, the release and the
   score read the cover actually drawn (`postAsMade`). A piece with no cover that passes still stops. A piece skipped at
   the cover on older code continues once on newer code from the cover step (`RETRY_GATES` and `retryable` in plan.ts,
   `continueRetry` in the make job's pull), with no voice bought and no render made again; never twice on one code. The

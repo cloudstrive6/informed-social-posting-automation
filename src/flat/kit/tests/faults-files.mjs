@@ -142,10 +142,18 @@ export async function fileFaults({ result, runs, caught, plan, one, lineFor }) {
       result(good.code === 0 && good.made && teaser.code === 1 && !teaser.made && /PROBLEM words: they aren't in the script, in this order/.test(teaser.said), "cover: on a real Short's plan, the script's own words pass and a made-up teaser is refused", JSON.stringify([good.code, teaser.code, teaser.said.slice(0, 200)]));
       /* --fallback (the producer's cover step): the same refused teaser on the first shot becomes a cover of the script's own
        * words on another shot, held to every rule; the report keeps what was refused and what was used */
-      const fb = run({ format: "9:16", words: "Muscle or fat?", shot: "a" }, "fallback", ["--fallback", "yes"]), used = fb.report?.fallback?.used;
+      // the words come only from the producer's list, which passed the post's cover rules (2026-12-16 review): the kit pairs them
+      // with shots, tries the first tier before the second, and never makes up words of its own
+      const words = (tag, w) => { const f = at(`words-${tag}.json`); fs.writeFileSync(f, JSON.stringify(w)); return ["--fallback", f]; };
+      const fb = run({ format: "9:16", words: "Muscle or fat?", shot: "a" }, "fallback", words("one", { words: ["lean mass"], later: ["Muscle or fat"] })), used = fb.report?.fallback?.used;
       const again = used && run(used, "again");
       result(fb.code === 0 && fb.made && fb.report.ok === true && used?.shot !== "a" && fb.report.fallback.given_problems.some(x => /aren't in the script/.test(x)) && fb.report.fallback.given_problems.some(x => /first shot/.test(x)) && again?.code === 0,
         "cover: --fallback turns a refused teaser on the first shot into a cover of the script's own words that passes on its own", JSON.stringify([fb.code, fb.report?.fallback, fb.said.slice(0, 200)]));
+      result(used?.words === "lean mass", "cover: --fallback uses the producer's first-tier words before the second", JSON.stringify(used));
+      const second = run({ format: "9:16", words: "Muscle or fat?", shot: "a" }, "second", words("two", { words: [], later: ["lean mass"] }));
+      result(second.code === 0 && second.report.fallback?.used?.words === "lean mass", "cover: --fallback falls back to the second tier when the first is empty", JSON.stringify([second.code, second.report.fallback?.used]));
+      const empty = run({ format: "9:16", words: "Muscle or fat?", shot: "a" }, "empty", words("none", { words: [], later: [] }));
+      result(empty.code === 1 && !empty.made && empty.report.problems.some(x => /no cover of the script's own words passed in 0 tries/.test(x)), "cover: --fallback with no allowed words makes no cover of its own", JSON.stringify([empty.code, empty.report.problems]));
       const none = run({ format: "9:16", words: "Muscle or fat?", shot: "a" }, "nofallback");
       result(none.code === 1 && !none.made && !none.report.fallback, "cover: without --fallback a refused cover is still refused", JSON.stringify([none.code])); fs.rmSync(tmp, { recursive: true, force: true }); }
   }

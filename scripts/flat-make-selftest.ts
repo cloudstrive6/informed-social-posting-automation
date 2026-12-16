@@ -1709,7 +1709,13 @@ await allows("cover: the post step checks the cover before the render, and the p
 });
 // the owner (2026-12-16): a finished, voiced video must post. The post writer's last try may still have cover problems; the
 // cover step then draws a fixed-code cover of the script's own words, and the piece goes on with a recorded warning
-const fallbackCover = (p: PieceT, a: string[]) => { const r = JSON.parse(readFileSync(a[a.indexOf("--report") + 1], "utf8")); writeFileSync(a[a.indexOf("--report") + 1], JSON.stringify({ ...r, fallback: { given_problems: ["words: they aren't in the script, in this order"], used: { words: "Plain words", shot: p.json<any>("shots.json").shots[1].id }, drawn: 2 } })); };
+// the fake kit draws the first of the producer's fallback words (or, with "later", the first that only breaks a packaging rule)
+const fallbackCoverFrom = (tier: "words" | "later" | "other") => (p: PieceT, a: string[]) => {
+  const report = a[a.indexOf("--report") + 1], r = JSON.parse(readFileSync(report, "utf8")), given = JSON.parse(readFileSync(a[a.indexOf("--fallback") + 1], "utf8"));
+  const used = tier === "other" ? "Plain words" : given[tier][0];
+  writeFileSync(report, JSON.stringify({ ...r, fallback: { given_problems: ["words: they aren't in the script, in this order"], used: { words: used, shot: p.json<any>("shots.json").shots[1].id }, drawn: 2 } }));
+};
+const fallbackCover = fallbackCoverFrom("words");
 await allows("cover: the post writer's last try keeps a cover problem, and the cover step's fixed cover lets the piece go on with a warning", w => {
   w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
   w.tool.cover = fallbackCover;
@@ -1717,11 +1723,46 @@ await allows("cover: the post writer's last try keeps a cover problem, and the c
   const posts = w.tasks.filter(x => x.name === "flat-post");
   assert.equal(posts.length, 1 + LIMITS.postFixes, "every post try was used, and the last one didn't stop the piece");
   const shot = p.json<any>("shots.json").shots[1].id;
-  assert.deepEqual(p.state.warnings, [`cover: the post writer's cover was refused (words: they aren't in the script, in this order), so a fixed cover of 2 words of the script on shot ${shot} was used`]);
-  assert.deepEqual(make.postAsMade(p).cover, { ...p.json<any>("post.json").cover, words: "Plain words", shot }, "later checks read the cover that was drawn");
+  const used = p.json<any>("cover-fallback.json").words[0] as string;
+  assert.deepEqual(p.state.warnings, [`cover: the post writer's cover was refused (words: they aren't in the script, in this order), so a fixed cover of ${used.split(" ").length} words of the script on shot ${shot} was used`]);
+  assert.deepEqual(make.postAsMade(p).cover, { ...p.json<any>("post.json").cover, words: used, shot }, "later checks read the cover that was drawn");
   const trust = w.tasks.filter(x => x.name === "flat-trust").map(x => x.input as any).find(x => x.cover);
-  assert.ok(!trust || trust.cover.words === "Plain words", "the trust check sees the drawn cover's words");
+  assert.ok(!trust || trust.cover.words === used, "the trust check sees the drawn cover's words");
+  assert.deepEqual(words.postProblems(make.postAsMade(p), { kind: "short", draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer() }), [], "the drawn cover keeps every post rule");
 });
+// 2026-12-16 review: a fixed cover's words go through the post's cover rules. The safety ones (plain words, never, act, a
+// medicine name) reject the words outright; repeating the title or giving the answer away only puts them last, with a warning
+await test("cover fallback words: never a medicine name or advice to act, and words that only repeat the title come last", () => {
+  const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
+  d.medicines = ["tirzepatide"]; d.scenes[at].text = "Tirzepatide slows your stomach down. Skip the shot on holidays and nothing changes.";
+  const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() });
+  const all = [...got.words, ...got.later];
+  assert.ok(all.length > 0);
+  assert.deepEqual(all.filter(w => /tirzepatide/i.test(w)), [], "no medicine name, even one the script declared");
+  assert.deepEqual(all.filter(w => /skip/i.test(w)), [], "no advice to act");
+  assert.ok(all.some(w => /stomach/i.test(w)), "the rest of the scene is still a choice");
+  for (const w of got.later) assert.ok(got.soft[w].length && got.soft[w].every(m => words.SOFT_COVER_RULES.includes(m)), `${w}: only packaging rules`);
+  for (const w of got.words) assert.deepEqual(words.postProblems({ ...x, cover: { ...x.cover, words: w } }, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).filter(m => m.startsWith("the cover")), [], w);
+  assert.deepEqual(all.filter(w => /\b(tells|slows|is|the|of|and)$/i.test(w)), [], "no phrase left hanging on a verb or a linking word");
+  // a script whose only plain words are the title's: every choice repeats it, so all are "later"
+  const t = draft() as any; for (const s of t.scenes) if (s.care === "none" && !s.limits.length) s.text = `${x.social.youtube_short_title.replace(/[?!.]$/, "")}.`;
+  const only = words.coverFallbackWords(x, { kind: "short", draft: t, shots: shots0(), names, disclaimer: disclaimer() });
+  assert.deepEqual(only.words, []); assert.ok(only.later.length > 0);
+});
+await allows("cover: when every fixed cover choice repeats the title, the best one is used and the piece books with a warning", w => {
+  w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool.cover = fallbackCoverFrom("later");
+}, (w, p) => {
+  const used = p.json<any>("cover-fallback.json").later[0] as string;
+  assert.ok(used, "the fixture has a choice that only breaks a packaging rule");
+  assert.equal(p.state.warnings?.length, 2);
+  assert.match(p.state.warnings![1], /^cover: the fixed cover's words break the cover (repeats the title|gives the answer away)/);
+  assert.equal(make.postAsMade(p).cover.words, used);
+});
+await blocks("cover: a fixed cover whose words the post rules don't allow stops the piece", w => {
+  w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool.cover = fallbackCoverFrom("other");
+}, /the fixed cover's words aren't ones the post rules allow/);
 // the post writer's own rules (plain words, the title) still stop the post as before: only the cover's problems are handled later
 await blocks("cover: the post writer's cover rules that aren't the kit's still use up the tries", w => {
   w.answer["flat-post"] = (o: any) => { o.cover.words = "one two three four five"; };
