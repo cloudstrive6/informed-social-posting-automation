@@ -728,7 +728,9 @@ export function endMoves(plan: Shots, raw: unknown): Shots[] {
     .map((x, i) => ({ x, i, same: framing(x) === framing(moves[m - 1]) ? 1 : 0 })).sort((a, b) => a.same - b.same || a.i - b.i).slice(0, END_MOVES).map(o => o.x)
     .map(x => ({ ...plan, shots: plan.shots.map((s, i) => (i === m - 1 ? { ...s, props: { ...s.props, camera: x } } : s)) }));
 }
-export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = []): BuildResult => buildShots(d, t, raw, L, { recent, most: PLANS_MOST });
+/** The build's plans. `before`: the check before the voice (estimated times), where the advice scene's only shape is the cut. */
+export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = [], o: { before?: boolean } = {}): BuildResult =>
+  buildShots(d, t, raw, L, { recent, most: PLANS_MOST, before: o.before });
 
 /** Which numbered line each shot shows, for messages to the writer: {a: 1, b: 2, ...}. */
 export function shotLines(d: Draft, s: Shots): Record<string, number> {
@@ -781,6 +783,8 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
   if (format.length) return format;
   const out = new Map<string, string>(), band = paceBand(d, L.fps);
   const paces = { fast: readPaces(d, "fast", L.fps, band), usual: readPaces(d, "usual", L.fps, band), slow: readPaces(d, "slow", L.fps, band) };
+  // Only the fast read gets the shortest real pause before a warning or urgent scene (shortWarningPauses, as readTiming does
+  // for the check before the voice): the usual and slow reads, the plain end reads and the sweeps below keep the estimate's pauses
   const reads = { fast: shortWarningPauses(d, estimateTiming(d.scenes, paces.fast, L.fps)), usual: estimateTiming(d.scenes, paces.usual, L.fps), slow: estimateTiming(d.scenes, paces.slow, L.fps) };
   // The advice shot has two legal ways to end: at the next scene, or at the end of the video with the last line on it. One
   // of them must hold at every pace. Each holding at a different pace isn't enough: between the two there can be a pace

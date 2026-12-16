@@ -131,7 +131,7 @@ async function script(p: Piece, d: Deps) {
   const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? draftFromLines(x as unknown as ShortDraft) : x);
   const kitBefore = async (x: Draft): Promise<string[]> => {
     p.write("script-try.json", scriptFile(p.state.id, kind, x));
-    return beforeVoiceProblems(x, L.fps, t => builderPlans(x, t, catalogue.raw, L, recent), async (plan, t) => {
+    return beforeVoiceProblems(x, L.fps, plansBeforeVoice(x, catalogue.raw, L, recent), async (plan, t) => {
       // the same filter as the build after the voice (builtShots): a plan code refuses never reaches the kit, and what code
       // found is that plan's refusal. So this check can't pass on a plan the build would leave out (2026-12-15 review)
       const local = builtPlanProblems(plan, x, t, catalogue, L).problems;
@@ -286,6 +286,8 @@ export const builderRules = (L: Limits) => ({
  * plan, or none the kit accepts, sends its reason to the writer, in the writer's terms. There is no grace: every read is
  * one the voice can deliver, so a refusal at any of them stands (paceBand has the evidence).
  */
+/** The plans the check before the voice tries (kitBefore): the build's, with the advice scene cut, never the one-shot alternative the build after the voice adds. */
+export const plansBeforeVoice = (x: Draft, raw: unknown, L: Limits, recent: Shots[] = []) => (t: Timing) => builderPlans(x, t, raw, L, recent, { before: true });
 export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, read: Read) => Promise<string>, others: (plan: Shots) => Shots[] = () => []): Promise<string[]> {
   const band = paceBand(x, fps);
   for (const read of READS) {
