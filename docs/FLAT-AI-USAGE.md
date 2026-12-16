@@ -59,6 +59,16 @@ and the radar's daily reuse and the "nothing new" skips are live since 40270b18.
 - A slot's next attempt starts from the skipped attempt's approved script, fact check and voice when it stopped at shots,
   or render. Never after a voice failure, since those mostly depend on the words. A script is reused once, and the
   give-up rule still ends a slot.
+- A post text that runs out of tries keeps everything made before it too (script, fact check, voice, shots, and the
+  render, mix and finished video when a fix round reran the post after them): only a fresh post text is written, so a
+  post refusal never costs a paid voice (2026-12-16).
+- Advice to change a medicine or a dose: the gate is one more field in calls that already run, never an extra call. The
+  fact check answers `medicine_actions` (does any sentence in the script, title or hook tell or invite the viewer to
+  start, stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip or a report of
+  what others say?), and every listed sentence goes back to the writer by name before the voice; the trust check answers
+  the same question for the post texts, titles, cover, tags and spoken words after the render. A missing or broken answer
+  fails closed. The regex `actProblems` in words.ts is only a cheap first pass, not a safety gate: on 47 fresh sentences
+  a reviewer wrote it refused 6 (2026-12-16).
 - The give-up rule counts only skips made on the code that runs now (`flatCodeHash`): the flat-space code, prompts and
   voice files, and since 2026-12-16 the privately fetched scoring kit by the hash the run pins (`FLAT_KIT_SHA256`), so a
   new kit reopens a slot as a code fix does. The plan job's topic step and the make job both get that variable, so the

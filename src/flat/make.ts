@@ -2,8 +2,8 @@
  * Makes one piece: script with its fact check, voice, shots, render, mix, post text, cover and the technical check.
  * Every step writes files, and the next steps read only those. See state.ts for how a run continues safely.
  */
-import { copyFileSync, existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
@@ -14,10 +14,11 @@ import {
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
 import { ADVICE, FRAMEWORKS, SAME_PLANS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
-import { hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type Step } from "./state.js";
+import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
+import { gateOf } from "./plan.js";
 import {
   bare, disclaimer, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
@@ -214,8 +215,12 @@ async function script(p: Piece, d: Deps) {
       checked = `${dir}/fact-${round}-record.json`;
       if (!p.has(checked)) {
         const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
-        // pages opened in the first check still count: code saw them open, in the same check of the same script
-        p.write(checked, { out: r.out, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
+        // pages opened in the first check still count: code saw them open, in the same check of the same script. So do the
+        // first check's medicine-action listings: a retry that fills record gaps never clears a sentence the first call
+        // listed (2026-12-16 review)
+        const listed = [...(Array.isArray(fact.out.medicine_actions) ? fact.out.medicine_actions : []), ...r.out.medicine_actions];
+        const medicine_actions = listed.filter((x, i) => listed.findIndex(y => y.where === x.where && bare(y.text) === bare(x.text)) === i);
+        p.write(checked, { out: { ...r.out, medicine_actions }, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
       }
       fact = p.json<FactFile>(checked);
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
@@ -1240,6 +1245,15 @@ export async function narrationOnly(p: Piece, run: Exec) {
     audio: "narration-only", quota: p.state.quotaNarration });
 }
 
+/** Why the paid voice may not run again for this piece, or undefined when one more run fits. The voice step and the final gate (a fix to the script's words) both ask this. */
+export async function voiceRefusal(p: Piece, d: Deps): Promise<string | undefined> {
+  const cost = VOICE_COST[p.state.kind], before = await d.voiceRecords.read(p.state);
+  const stop = before.find(r => r.result === "stopped");
+  if (stop) return `the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`;
+  const spent = voiceSpent(before);
+  if (spent + cost.job > cost.piece + 1e-9) return `this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${cost.piece.toFixed(2)} limit`;
+  return undefined;
+}
 export const makeSteps: FlatStep[] = [
   {
     name: "script", needs: "claude", minutes: p => (p.state.kind === "short" ? 60 : 120),
@@ -1253,11 +1267,8 @@ export const makeSteps: FlatStep[] = [
       // A stop for no good takes, the cost cap or Gemini is final: nothing starts the voice again by itself, whatever
       // the words. Every run counts against the piece's own limit, at its full cap unless it finished with its real cost.
       if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON), so the paid voice can't start");
-      const cost = VOICE_COST[p.state.kind], before = await d.voiceRecords.read(p.state);
-      const stop = before.find(r => r.result === "stopped");
-      if (stop) throw new Skip(`the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`);
-      const spent = voiceSpent(before);
-      if (spent + cost.job > cost.piece + 1e-9) throw new Skip(`this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${cost.piece.toFixed(2)} limit`);
+      const cost = VOICE_COST[p.state.kind], refused = await voiceRefusal(p, d);
+      if (refused) throw new Skip(refused);
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
       // never starts again by itself.
       if (!(await d.claimVoice(p))) throw new Skip("this voice was already started once, and may have been paid for, so it isn't started again");
@@ -1335,12 +1346,12 @@ export const makeSteps: FlatStep[] = [
  * so nextStep checks them as it checks any finished step: a changed input still makes that step run again. Returns the
  * steps that were carried over. Only for the same topic, kind and date, and only a script that had no fix round.
  */
-export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeSteps): string[] {
+export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeSteps, d?: Deps): string[] {
   const a = src.state, b = dst.state, done: string[] = [];
   if (a.date !== b.date || a.kind !== b.kind || a.mode !== b.mode || hashOf(a.topic) !== hashOf(b.topic) || a.fix.script || b.fix.script) return done;
   const at = new Date().toISOString(), record = (name: string) => {
     const step = steps.find(x => x.name === name)!;
-    b.steps[name] = { in: hashOf(step.in(dst, undefined as unknown as Deps)), out: Object.fromEntries(step.out(dst).map(f => [f, dst.sha(f)])), at };
+    b.steps[name] = { in: hashOf(step.in(dst, d as Deps)), out: Object.fromEntries(step.out(dst).map(f => [f, dst.sha(f)])), at };
     done.push(name);
   };
   const ok = (name: string) => { const r = a.steps[name]; return !!r && Object.entries(r.out).every(([f, sha]) => src.sha(f) === sha); };
@@ -1352,6 +1363,23 @@ export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeStep
   if (ok("voice") && ok("timing") && a.steps.voice.in === hashOf(spokenWords(src))) {
     for (const f of ["narration.wav", "timing.json", "timing-check.json"]) copyFileSync(src.path(f), dst.path(f));
     record("voice"); record("timing");
+    // after a post text that ran out of tries, everything after the voice that was done before the post is kept too: the
+    // shots and, when a fix round reran the post after them, the render, mix and finished video. Each only when its record
+    // is current in the skipped attempt (its files and its inputs there, with the same kit, unchanged since it ran), so a
+    // step whose input changed runs again. The inputs differ only by script.json, written again above for the new id. The
+    // post itself and everything that reads it (the cover, the checks) are always made afresh
+    // The render, mix and finished video only when they were made on the code that runs now (a skip records it), and never
+    // a mix made as narration only after a quota stop (quotaNarration): the new piece has its own music (2026-12-16 review).
+    const sameCode = (() => { try { return !!a.code && a.code === flatCodeHash(); } catch { return false; } })();
+    if (d && gateOf(a) === "post") for (const name of ["shots", "render", "mix", "finish"]) {
+      const step = steps.find(x => x.name === name)!;
+      if (name !== "shots" && !sameCode) break;
+      if (name === "mix" && quotaVoice(src)) break;
+      if (!ok(name) || a.steps[name].in !== hashOf(step.in(src, d))) break;
+      const to = step.out(dst);
+      step.out(src).forEach((f, i) => { mkdirSync(dirname(dst.path(to[i])), { recursive: true }); copyFileSync(src.path(f), dst.path(to[i])); });
+      record(name);
+    }
   }
   b.reusedFrom = { date: a.date, piece: a.piece, keeps: "work" };
   dst.save();

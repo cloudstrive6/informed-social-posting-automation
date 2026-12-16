@@ -177,8 +177,17 @@ export interface ClaimCheck {
   explained: string;
   limits: string; wrong_readings: string;
 }
+/**
+ * The answer to the one medicine-action question (2026-12-16): every sentence that tells or invites the viewer to start,
+ * stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip or a report of what
+ * others say. `where`: a scene id, "title" or "hook" in the fact check; a post name, "title", "cover", "tags" or "spoken" in
+ * the trust check. An empty list means none. This, not the regex in words.ts, is the gate.
+ */
+export interface MedicineAction { where: string; text: string; why: string }
+export const medicineActions = list(obj({ where: text(2, 40), text: text(2, 600), why: text(5, 600) }), 0, 40);
 export interface FactResult {
   verdict: "PASS" | "REVISE" | "HOLD"; claims: ClaimCheck[]; care: { scene: string; care: Care }[];
+  medicine_actions: MedicineAction[];
   /** one for each scene reworded for the voice */
   rewordings: { scene: string; meaning: "same" | "changed"; why: string }[];
   findings: Omit<Finding, "id" | "from">[]; settled: Settled[];
@@ -193,6 +202,7 @@ export const factSchema = obj({
     against: str, explained: str, limits: str, wrong_readings: str,
   }), 1, 400),
   care: careList,
+  medicine_actions: medicineActions,
   rewordings: list(obj({ scene: text(2, 5), meaning: oneOf("same", "changed"), why: text(10, 800) }), 0, 140),
   findings: list(obj({ line: text(2, 400), severity, problem: text(5, 1500), fix: text(3, 1500) }), 0, 60),
   settled,
@@ -286,12 +296,13 @@ export interface TrustResult {
   /** one entry for each numbered rule in the private trust gate */
   gate: { rule: number; result: string; evidence: string }[];
   answers: Answer[]; issues: Issue[];
+  medicine_actions: MedicineAction[];
 }
 const answers = list(obj({ issue: text(2, 12), decision: oneOf("no_problem", "note", "blocker"), why: text(10, 1500) }), 0, 400);
 export const trustSchema = obj({
   lines: list(obj({ line: oneOf(...TRUST_LINES), result: passFail, evidence: text(10, 1500) }), TRUST_LINES.length, TRUST_LINES.length),
   gate: list(obj({ rule: num(1, 40), result: passFail, evidence: text(10, 1500) }), 1, 40),
-  answers, issues,
+  answers, issues, medicine_actions: medicineActions,
 });
 export const followupSchema = obj({ answers });
 

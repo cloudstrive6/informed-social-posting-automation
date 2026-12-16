@@ -104,8 +104,10 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)
+  // a post text that ran out of tries keeps everything made before it too, the paid voice first: only a fresh post text is
+  // written (2026-12-16 review: a post refusal must never cost a paid voice)
   const gate = gateOf(s);
-  return gate === "shots" || gate === "render" ? "work" : undefined;
+  return gate === "shots" || gate === "render" || gate === "post" ? "work" : undefined;
 }
 
 export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind; /** start from this skipped attempt's script (keep "work"), or only its topic (keep "topic") */ from?: Ref; keep?: "work" | "topic" }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }

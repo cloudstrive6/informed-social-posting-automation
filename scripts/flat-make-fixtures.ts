@@ -226,7 +226,7 @@ export function world(o: { real?: boolean } = {}): World {
     switch (t.name) {
       case "flat-writer": return { ...draft(i.kind), settled: i.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
       case "flat-fact-check": return {
-        verdict: "PASS", findings: [], care: i.scenes.map((s: any) => ({ scene: s.id, care: s.care })),
+        verdict: "PASS", findings: [], care: i.scenes.map((s: any) => ({ scene: s.id, care: s.care })), medicine_actions: [],
         rewordings: i.reworded_for_the_voice.map((r: any) => ({ scene: r.scene, meaning: "same", why: "It says the same thing." })),
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "The line was rewritten." })),
         claims: i.lines_to_check.map((l: any) => ({
@@ -258,7 +258,7 @@ export function world(o: { real?: boolean } = {}): World {
         if (i.only) return { answers };
         return {
           lines: schema.TRUST_LINES.map(line => ({ line, result: "pass", evidence: "Checked against the words." })),
-          gate: i.trust_rules.map((r: any) => ({ rule: r.rule, result: "pass", evidence: "Not in this video." })), answers, issues: [],
+          gate: i.trust_rules.map((r: any) => ({ rule: r.rule, result: "pass", evidence: "Not in this video." })), answers, issues: [], medicine_actions: [],
         };
       }
       case "flat-predict": return { band: "median", p: { under: 0.3, median: 0.4, over: 0.2, breakout: 0.2 }, bet: "It does about as well as usual." };

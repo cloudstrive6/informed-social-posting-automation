@@ -165,7 +165,7 @@ const commands: Record<string, () => Promise<void>> = {
       if (r.from) {
         // never stops the plan: without the saved work, the piece writes its own script for the same approved topic
         try {
-          const kept = (await restorePiece(store, pieces(), modeOf(env.FLAT_MODE), r.from.date, r.from.piece)) ? inheritWork(Piece.open(pieces(), r.from.date, r.from.piece), p) : [];
+          const kept = (await restorePiece(store, pieces(), modeOf(env.FLAT_MODE), r.from.date, r.from.piece)) ? inheritWork(Piece.open(pieces(), r.from.date, r.from.piece), p, makeSteps, deps(p)) : [];
           log.info(`${r.date} ${r.piece}: starts from ${r.from.piece}'s approved work (${kept.join(", ") || "none was reusable, so it writes its own script"})`);
         } catch (e) { log.warn(`${r.date} ${r.piece}: ${r.from.piece}'s saved work couldn't be read (${(e as Error).name}), so it writes its own script`); }
       }

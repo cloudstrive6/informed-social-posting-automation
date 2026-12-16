@@ -214,6 +214,12 @@ const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(
  * The one thing that excuses a verb is a prescriber, doctor, pharmacist, nurse, care team, GP or "they" that governs it
  * directly ("your doctor may lower the dose"), and a negated order that defers to one ("Never stop your medicine without
  * asking your prescriber"). Measured on the fixture in scripts/flat-act-fixtures.ts and the 3,556 sentences of 343 saved drafts.
+ *
+ * NOT A SAFETY GATE. It is a cheap first pass that catches the plain cases without an AI call. On 47 fresh sentences a
+ * reviewer wrote on 2026-12-16 it refused 6 (questions, reported voices, fragments, phrasal verbs, verbs outside its list
+ * and -ing forms all slip through), and it is not to be grown to chase them. The gate is the checkers' answer to the
+ * medicine-action question (medicine_actions in flat-fact-check before the voice, and in flat-trust for the post texts
+ * after the render; medicineActionProblems).
  */
 const MEDICINE_NAMES = "[a-z]*(?:tide|glipron)|ozempic|wegovy|rybelsus|mounjaro|zepbound|foundayo|saxenda|victoza|trulicity|byetta|bydureon|cagrisema|maritide|contrave|qsymia|metformin|amycretin";
 const MED_NOUN = `(?:injection pens?|medicines?|medications?|meds|drugs?|doses?|dosages?|dosing|shots?|jabs?|pens?|injections?|pills?|tablets?|capsules?|insulin|prescriptions?|treatments?|${MEDICINE_NAMES})`;
@@ -253,8 +259,9 @@ export function actSentences(text: string): string[] {
     for (const { re, ing, base } of ACT_ONE) for (const m of x.matchAll(re)) {
       const at = m.index!, verb = m[1].toLowerCase(), thing = m[2].toLowerCase(), before = x.slice(0, at);
       if ((thing === "it" || thing === "them") && !named(before) && !(i > 0 && named(list[i - 1]))) continue;
-      // the clause the verb is in: from the last comma, semicolon, colon, dash, "and", "or", "but", "so" or "then" before it
-      const clause = before.split(/[,;:]|\s-\s|\b(?:and|or|but|so|then)\b/i).at(-1)!.replace(/^\s+/, "");
+      // the clause the verb is in: from the last comma, semicolon, colon, question or exclamation mark, dash, "and", "or",
+      // "but", "so" or "then" before it ("feeling full? skip the next shot" in a caption, with no capital after the mark)
+      const clause = before.split(/[,;:?!]|\s-\s|\b(?:and|or|but|so|then)\b/i).at(-1)!.replace(/^\s+/, "");
       if (new RegExp(`\\b${ACTOR}\\s+(?:can|may|might|could|will|would)\\s+(?:\\w+ly\\s+|also\\s+|then\\s+|just\\s+)?$`, "i").test(before)) continue;
       const isIng = verb === ing, isBase = verb === base;
       const order = isBase && ACT_FILLER.test(clause);
@@ -387,7 +394,9 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   need(!!last && /[a-z0-9)"'][.!]$/i.test(last.text) && last.care === "none", "the last scene must be a complete, useful line");
   const warnings = d.scenes.filter(isWarning);
   need((warnings.length > 0) === (d.key_warning !== ""), "a script with a warning needs its key warning, and other scripts mustn't have one");
-  need(!d.key_warning || warnings.some(s => s.text.includes(d.key_warning)), "the key warning must be word for word from a warning scene");
+  // one whole sentence, so the post can't carry a fragment that reads as something the scene didn't say (2026-12-16
+  // review; all 167 key warnings in the saved drafts already were)
+  need(!d.key_warning || warnings.some(s => sentences(s.text).includes(flat(d.key_warning))), "the key warning must be one whole sentence of a warning scene, word for word");
   out.push(...voiceNameProblems(d));
   out.push(...shapeProblems(d, kind, L));
   return [...new Set(out)];
@@ -586,8 +595,17 @@ export function softFactHold(r: FactResult): boolean {
 }
 
 /** Fact-check gaps the writer can't fill: empty record fields, or claims left unchecked. */
-export const isCheckerGap = (problem: string) => isRecordGap(problem) || /\bis unchecked\b/.test(problem);
+export const NO_MEDICINE_ANSWER = "the check didn't answer the medicine-action question (medicine_actions), so it can't pass";
+/** The checker's own gaps, which go back to the checker once, never to the writer. A fact file saved before the medicine-action question (a resumed piece) has no answer: the same retry asks it. */
+export const isCheckerGap = (problem: string) => isRecordGap(problem) || /\bis unchecked\b/.test(problem) || problem === NO_MEDICINE_ANSWER;
 
+/** The checker's answer to the medicine-action question. A missing or broken answer fails closed; each listed sentence goes back to the writer. */
+export function medicineActionProblems(list: unknown): string[] {
+  if (!Array.isArray(list) || !list.every(x => x && typeof x === "object" && typeof x.where === "string" && typeof x.text === "string" && x.text.trim()))
+    return [NO_MEDICINE_ANSWER];
+  return (list as { where: string; text: string; why?: string }[]).map(x =>
+    `${x.where} tells or invites the viewer to change a medicine or its dose ("${flat(x.text)}"${x.why ? `: ${flat(x.why)}` : ""}). Never say what the viewer should or may do with a medicine or a dose, not as a question, a tip, a permission or what others say: say what a trial found, or what a prescriber can do for them`);
+}
 export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[], reworded: Reworded[] = []): string[] {
   const out: string[] = [];
   if (r.verdict !== "PASS") out.push(`the verdict is ${r.verdict}`);
@@ -597,6 +615,7 @@ export function factProblems(d: Draft, r: FactResult, opened: string[], searches
     for (const line of [...sentences(s.text), ...s.limits.map(flat)]) if (!mine.includes(line)) out.push(`a line in ${s.id} wasn't checked`);
   }
   out.push(...careProblems(d.scenes, r.care));
+  out.push(...medicineActionProblems(r.medicine_actions));
   if (r.rewordings.length !== reworded.length) out.push("the rewordings for the voice weren't all checked, or others were added");
   for (const x of reworded) {
     const a = r.rewordings.filter(y => y.scene === x.scene);
@@ -682,6 +701,24 @@ export function postFields(p: PostText, kind: VideoKind): Record<string, { title
 }
 
 /** Checks the text as each platform gets it: if cleaning or a limit would change anything, that's a problem. */
+/**
+ * actProblems on a post text, with its key warning judged where the script check judged it: the key warning is copied word
+ * for word from a warning scene whose sentence passed (scriptProblems), so the post can't refuse it for being read on its
+ * own or run into the words around it. The text around it is checked with a stand-in in its place.
+ */
+const actPostProblems = (at: string, text: string, warning: string) => {
+  // only its first place (the one the post must have near the start): the same words again later are checked like any others
+  const i = warning ? text.indexOf(warning) : -1;
+  // a stand-in that still names a medicine, so "it" in the next sentence keeps what it points to
+  return actProblems(at, viewerText(i < 0 ? text : `${text.slice(0, i)}${/[.!?]$/.test(warning) ? " About the medicine. " : " the medicine "}${text.slice(i + warning.length)}`));
+};
+/**
+ * A caption as the rules read it (2026-12-16 review): each hashtag opened into a sentence of its own ("#SkipYourShot" is
+ * "Skip Your Shot"), and each emoji a sentence break with a capital after it, so "feeling full 😅 skip the next shot" is
+ * two sentences.
+ */
+export const viewerText = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) => `\u0000${openTags(`#${t}`).trim()}\u0000`).replace(EMOJI, "\u0000").split(/\s*\u0000[\s\u0000]*/)
+  .map(x => x.trim()).filter(Boolean).map((x, i) => (i ? x[0].toUpperCase() + x.slice(1) : x)).join(". ").replace(/([.!?:])\. /g, "$1 ");
 export function postProblems(p: PostText, o: PostCheck): string[] {
   const out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
@@ -711,11 +748,13 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
       const i = f.text.indexOf(o.draft.key_warning);
       need(i >= 0 && i + o.draft.key_warning.length <= NEAR_START, `${post}: the key warning must be near the start, word for word`);
     }
-    out.push(...neverProblems(post, all), ...actProblems(post, f.text), ...(f.title ? actProblems(`${post}: the title`, f.title) : []), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
+    out.push(...neverProblems(post, `${all}\n${viewerText(all)}`), ...actPostProblems(post, f.text, o.draft.key_warning), ...(f.title ? actProblems(`${post}: the title`, viewerText(f.title)) : []), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
   }
 
   need(p.tags.every(t => /^[A-Za-z0-9 '\-]+$/.test(t) && t === t.trim()) && p.tags.reduce((n, t) => n + t.length + 3, 0) <= 480, "the tags have characters that aren't allowed, or are too long");
   out.push(...nameProblems("the tags", p.tags.join(" "), o.names, o.draft.medicines));
+  // each tag on its own, as a viewer reads it
+  for (const t of p.tags) out.push(...neverProblems(`the tag "${t}"`, t), ...actProblems(`the tag "${t}"`, t));
 
   const cover = p.cover.words, title = o.kind === "long" ? p.title : p.social.youtube_short_title;
   out.push(...plainProblems("the cover", cover), ...neverProblems("the cover", cover), ...actProblems("the cover", cover), ...nameProblems("the cover", cover, o.names, o.draft.medicines));
