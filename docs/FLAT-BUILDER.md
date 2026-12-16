@@ -76,13 +76,31 @@ voiced Shorts of the builder format were read at 205 to 219 words a minute, 1.00
 
 One scene can stray from the whole read. On those 6 Shorts the advice scene ran 0.83 to 1.15 of its estimate and the
 last line 0.87 to 1.22, with the whole read inside the gate. These two scenes carry the narrowest rules, so they alone
-get a margin (`SCENE_SLOW`): at the slow read the advice scene is checked at 1.15 of its estimate and the last line at
-1.22, whenever the band's own slow read is less. At the fast read the margin is the seconds the rules already add
-(0.45 s on the advice shot, 0.25 s on a scene with a shortest length): an advice scene of 5.2 s at 0.83 is 0.44 s
-shorter than at a fast read of 0.915. The strays are not put on top of the band's extremes, and the whole read is not
-widened: the advice shot may last 4.55 to 6.5 s (a ratio of 1.43), the band alone is 1.27 wide, and with 0.83 to 1.15
-on top no advice scene would fit. When to look again: no narration has been at the gate's edge yet, so the first voiced
-Short whose build after the voice refuses a scene that passed here is the case to measure this margin against.
+get a margin. Since 2026-12-16 the advice scene is checked at its stray on top of the band (`SCENE_STRAY`: 0.83 of the
+fast read, 1.15 of the slow read), and the last line at 1.22 at the slow read whenever the band's own slow read is less
+(`SCENE_SLOW`). This is possible only because the advice scene is now two shots (below): one shot of 4.55 to 6.5 s
+could not take a ratio of about 1.8 between its fastest and slowest read. The check before the voice also builds at
+the plain fast and slow reads and at 11 whole paces between them, because a plan's world shares move with its cuts: a
+random script built at both ends and not at 0.864 of 0.847 to 1.077.
+
+**The advice scene in two shots (2026-12-16).** The advice shot is cut at the first word start at least 4.55 s into
+the scene that leaves 1.45 to 6 s before the next scene, and the rest of the calm words show on a calm `look` shot
+(`adviceSplit`, `adviceCut`). The advice shot stays 4.55 to 6.5 s and shows the advice line by identity; the look shot
+shows the first picture of the calm sentence the cut falls in that is not `consult` or `space` (the advice part's own
+worlds), with no new text. A scene the builder can cut is always cut. After a warning or urgent scene the cut is the last legal word instead of
+the first, because the change from that scene takes more of the advice shot (a stand-in voice found the advice line
+bright for 3.15 s of 3.5 on the first legal cut after a warning; with the last one, that script built at all 8 paces). The check before the voice asks, over 13 paces
+of the advice scene from the fast read at 0.83 to the slow read at 1.15, that each has a legal shape: the advice shot
+alone (with the last line's fit when the next scene is last) or a cut, and the same function decides after the voice.
+The writer gives the advice line and then about 16 to 18 calm words in one or two sentences (about 7 to 9 s of scene
+at the usual pace), with pictures by the usual rules, never in `consult` or `space`. Old drafts with one calm sentence
+of 10 or 11 words in `consult` still build as one advice shot when that fits: they can't be cut (no other picture), and
+are judged by the one-shot rule alone. The 189 words a minute floor (`adviceWpmLeast`) is gone with the one-shot rule.
+
+The kit's real validator (plan checks and every frame) on a fixture with 18 calm words, the advice scene's pace varied
+and nothing else: at 0.72 and 0.8 (5.30 and 5.89 s) one shot; at 0.9 to 1.47 (6.63 to 10.83 s) the advice shot 4.62 to
+4.89 s and the look shot 2.01 to 5.93 s, all accepted on the first plan. The kit's change, read-time and text rules
+accept a look shot of up to 6 s with its camera move.
 
 What the strict band costs, measured on 2026-12-16 with the real validator and nothing paid:
 
@@ -99,8 +117,8 @@ What the strict band costs, measured on 2026-12-16 with the real validator and n
   calm sentence set to the word count that refusal names, and nothing else changed, 25 tries pass and 16 of 25 drafts
   have a passing try (under the old band and its grace: 31 tries, 22 drafts). The other refusals: a warning scene's
   length (6), a limit text's reading time (5), the advice line's bright time at the fastest read (2), the last line
-  (2), and rules that don't depend on pace. The writer's word counts were moved to fit the new band (10 or 11 words for
-  the calm sentence, 14 to 21 for a warning, 17 or more for an urgent scene, 11 or more with new limits), from the
+  (2), and rules that don't depend on pace. The writer's word counts were moved to fit the new band (then 10 or 11 words for
+  the calm sentence, since replaced by the two-shot advice scene, 14 to 21 for a warning, 17 or more for an urgent scene, 11 or more with new limits), from the
   windows these tries gave.
 - A writer batch on the new counts (2026-12-16, local, the real writer, writer only, nothing paid; 6 saved topics, 16
   writer calls): 5 of 6 accepted within 3 calls (1 try and 2 fixes), in 1, 2, 2, 3 and 3 calls; the sixth used its 3
@@ -261,10 +279,11 @@ plan from the same script and voice, met the same refusal and gave the slot up.
 
 The render step (`render` in `src/flat/make.ts`) now reads the refusal from what the render printed (`renderRefusal`:
 every `PROBLEM pixel-...` line with a time, once a second), maps each second to the shots on screen then (`onScreen`:
-every shot within 0.5 s of it, so both sides of a change), and saves the refused plan with them in `render-faults.json`,
+every shot within 0.5 s of the refused stretch, so both sides of a change; a whole-video line such as `pixel-dull` or
+`pixel-frozen` covers its whole stretch, from its start for its frame count, not only its start), and saves the refused plan with them in `render-faults.json`,
 one entry a second, before anything else. Only a refusal made of pixel lines alone takes this path: when any `PROBLEM`
 line is another check, or a pixel line has no time, another plan would answer only part of it, so the piece stops as
-for any other render failure (2026-12-16 review, which also found that only the first pixel second was kept). It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
+for any other render failure (2026-12-16 review, which also found that only the first pixel second was kept). The guard leans on the kit's own order: `render.mjs` prints at most 30 `PROBLEM` lines and pushes its frame, film and palette lines before the whole-video pixel lines, so a line of another check is always among those printed (a self-test pins that order). It then builds again, in the same step: `builtShots` leaves out every plan that shows the same shots at
 a refused second, so the builder's next plan with another camera move or another picture there is taken, checked by
 the kit and the music as always, and rendered. How plans are chosen and ordered is unchanged (`builderPlans`).
 
@@ -292,18 +311,9 @@ pixel check. The tests use a stand-in render that refuses a given second.
 
 ## Known limits
 
-- The advice shot has a narrow window. The advice line must be fully bright for 3.5 s at a fast read, and the shot may
-  last at most 6.5 s at a slow one. Since 2026-12-16 both reads are the voice gate's own extremes for the script, which
-  are further apart than 0.9 and 1.1 were: a calm sentence of 10 or 11 words usually fits both (11 after a warning or
-  urgent scene, a word or two fewer in a script of short words), and a draft can need a try to get there. A refusal names the fewest and the most words that fit, in one message.
-- The window exists only for a script of about 189 estimated words a minute or more (`adviceWpmLeast`): the advice
-  scene's time scales with its pace, the fast read is wpm / 235 and the slow read is at least 1.15, so slow / fast is at
-  most 6.5 / 4.55 only when wpm >= 1.15 x 235 x 4.55 / 6.5 = 189.2. When that is why no length fits, the message says
-  so and asks for a faster script (plainer words, fewer full stops, about 4 to 5 letters a spoken word and never under
-  the short-word rule's 3.75), and the writer's prompt says it once. Measured on the 70 saved tries of 2026-12-15 and
-  2026-12-16: all were 3.81 to 4.88 letters a spoken word and 203 to 248 words a minute, and all had a window.
-  Lengthening their words closed it at 186.6 to 190.1 words a minute, which was 5.21 to 6.6 letters a spoken word, so
-  the usable range is about 3.75 to 5.2 letters a spoken word; the pace, not the letters, decides.
+- The advice scene's window, two shots since 2026-12-16: on the 6 accepted scripts of 2026-12-16 the calm words that fit
+  ran 11 to 28, and 15 to 22 fitted all six, so the writer is asked for 16 to 18. A refusal gives that script's own
+  window in one message.
 - A warning or urgent scene that brings new limits, straight after a scene with other limits, fails the kit's cause rule
   at a fast read. The writer is told to give it the same limits as the scene before, or none.
 
@@ -316,9 +326,9 @@ pixel check. The tests use a stand-in render that refuses a given second.
   voice. Read from the kit's own list of changes on 4 refused scripts. An earlier note here said the last caption card
   was the change, and the writer was told to end on a short phrase after a comma: that changed nothing.
 - When a warning or urgent scene comes straight before the advice scene, the change between them starts only after the
-  warning's last caption, and takes about 0.9 s more of the advice shot. The writer is told to make the calm sentence 11
-  words there. Putting both scenes in one world removes that change (the advice refusal went away in a test at every
-  pace), but the pair then filled over 34% of the video with one world in both scripts tried, so the builder doesn't do
-  it.
+  warning's last caption, and takes about 0.9 s more of the advice shot. When the kit then finds the advice line too
+  briefly bright on a cut advice shot, more calm words change nothing, and the writer is told to put a calm scene
+  between them. Putting both scenes in one world removes that change, but the pair then filled over 34% of the video
+  with one world in both scripts tried, so the builder doesn't do it.
 - A warning's cause must be fully bright before its first caption. When the voice leaves almost no pause before a
   warning scene, the kit refuses it.

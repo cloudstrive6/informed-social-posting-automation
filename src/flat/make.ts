@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_MARGIN, adviceNoFitCause, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -266,7 +266,7 @@ export const ADVICE_SECONDS = [4.1, 6.5] as const;
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
 export const builderRules = (L: Limits) => ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
-  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then one calm sentence of 10 or 11 words (11 when a warning or urgent scene comes straight before the advice scene: the change from it takes longer; a word or two fewer when the script's words are short), so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s at the fastest and at the slowest read the voice may give`,
+  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then about ${ADVICE_CALM_WORDS[0]} to ${ADVICE_CALM_WORDS[1]} calm words in one or two sentences about what your prescriber can do for you (no dose, and no advice to start, stop or change a medicine), about 7 to 9 s of scene at the usual pace. Code cuts the advice shot (${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s) at a word start and shows the rest of the calm words on their own picture (${ADVICE_REST[0]} to ${ADVICE_REST[1]} s), at the fastest and the slowest read the voice may give. Give each calm sentence its pictures by the usual rules, never in consult or space`,
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 11 words or more", warning_scene: `3.45 to ${WARNING_MOST} s: 14 to 21 words (it is one shot, and the picture needs something new every few seconds)`, urgent_scene: `4.25 s or more: 17 words or more, with its action said last (at most ${URGENT_AFTER_ACTION} s from the action's first word to the next scene: nothing new shows after it)`,
   word_minimums: `a minimum counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words: the voice reads a script of very short words too fast (it needs ${SHORT_WORDS_LEAST} letters or more a spoken word, where a letter name or a digit is a word of its own)`,
   last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
@@ -359,20 +359,20 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
       const from = o.timing?.scenes.at(-1)?.words[0]?.start, lasts = from === undefined ? 0 : duration - from, n = (d.scenes.at(-1)?.text ?? "").split(/\s+/).filter(Boolean).length, fewer = Math.max(1, Math.ceil((lasts - END_LINE_SECONDS) / perIn(last)));
       return `last line: ${read}the end of the video would hold still for more than 2 s. The last line is one shot, and the picture can't change during it${lasts ? `, so at ${lasts.toFixed(2)} s it is too long` : ""}. Make the last line ${lasts ? `about ${fewer} ${fewer === 1 ? "word" : "words"} shorter (it has ${n})` : "shorter"}: ${LAST_LINE_WORDS} short words or fewer always fit`;
     }
-    // the advice line needs its time fully bright whatever the pace, and its shot has a longest length too: one message holds
-    // both ends, as the fewest and the most words of its calm sentence (2026-12-15 review: "more words" on one try and
-    // "too long" on the next)
+    // the advice line needs its time fully bright. Since 2026-12-16 the builder cuts the advice shot at the first word at
+    // least ADVICE_MARGIN past the part's shortest length (adviceCut), whatever the pace, so more calm words don't move the
+    // cut: what is short is what the change from the scene before takes of the shot
     const bright = /^advice: fully bright for only ([\d.]+) s, and it needs ([\d.]+) s/.exec(x);
     if (bright) {
-      const short = Number(bright[2]) - Number(bright[1]), more = Math.max(1, Math.ceil(short / perIn(d.scenes.find(c => c.care === "advice")?.id))), start = `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot`;
-      // what the change from the shot before takes of this shot, here: the shot's length less its bright time. The fast read
-      // must leave the bright time after it
-      const shot = o.timing && shotTimes(s, o.timing).find(y => s.shots.find(z => z.id === y.id)?.part === "advice"), most = ADVICE_SECONDS[1];
-      if (!o.timing || !shot) return `${start}. The advice scene needs about ${more} more ${more === 1 ? "word" : "words"}: make its calm sentence longer, but its shot can last ${most} s at most`;
-      const taken = shot.end - shot.start - Number(bright[1]), w = adviceWindow(d, o.timing.fps, Math.max(ADVICE_SECONDS[0] + ADVICE_MARGIN, Number(bright[2]) + taken), most)!;
-      // no length fits: the script's slow pace when that alone closes the window, else the change from the scene before
-      const pace = w.fewest > w.most && w.letters[0] > w.letters[1] ? adviceNoFitCause(d, o.timing.fps, ADVICE_SECONDS[0] + ADVICE_MARGIN, most) : "";
-      return `${start}, while at a slow read the advice shot must still end within ${most} s. ${windowSay(w, "the calm sentence after the advice line")}${pace || (w.fewest > w.most && w.letters[0] > w.letters[1] ? `: the change from the scene before takes ${taken.toFixed(2)} s of the advice shot, so change the scene before the advice scene` : "")}`;
+      const start = `advice ${advice}: ${read}the advice line is fully bright on screen for ${bright[1]} s, and it needs ${bright[2]} s before the next shot`;
+      const times = o.timing && shotTimes(s, o.timing), k = s.shots.findIndex(z => z.part === "advice"), shot = times?.[k], cutIn = k >= 0 && s.shots[k + 1]?.scene === s.shots[k].scene;
+      if (!o.timing || !shot) return `${start}. ${ADVICE_SAY}`;
+      const taken = shot.end - shot.start - Number(bright[1]);
+      // one shot at this pace: the scene is too short to cut, so more calm words lengthen the shot, and past about 6 s the
+      // builder cuts it in two. The window: the shot's bright time and what the change takes at the fast read, up to the
+      // longest two-shot scene at the slow read
+      if (!cutIn) return `${start}. At this pace the advice scene is one shot of ${(shot.end - shot.start).toFixed(2)} s, and the change from the scene before takes ${taken.toFixed(2)} s of it. ${windowSay(adviceWindow(d, o.timing.fps, Math.max(ADVICE_SECONDS[0] + ADVICE_MARGIN, Number(bright[2]) + taken), ADVICE_SECONDS[1])!, "the calm words after the advice line")}`;
+      return `${start}. The advice shot lasts ${(shot.end - shot.start).toFixed(2)} s, up to where its calm words begin, and the change from the scene before takes ${taken.toFixed(2)} s of it. Change the scene before the advice scene: a warning or urgent scene straight before it takes longest, so put a calm scene between them`;
     }
     // an on-screen limit text needs time to be read: fewer words in it, or more spoken words while it shows
     const limit = /^read-time: shot - limit([\d.]+): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
@@ -833,28 +833,32 @@ async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Tim
 export const RENDER_FAULTS = "render-faults.json", RENDER_OF = "render-of.json", RENDER_FAULTED = "the render's pixel check refused";
 /** A change between two shots shows both, so the shots within this many seconds of the refused frame count as on screen. */
 export const RENDER_FAULT_NEAR = 0.5;
-export interface RenderFault { /** the script and voice the plan was built from */ basis: string; at: number; why: string; /** ids of the shots on screen then */ shots: string[]; plan: Shots }
+export interface RenderFault { /** the script and voice the plan was built from */ basis: string; at: number; /** the end of the refused stretch: a whole-video line spans seconds (none in faults kept before 2026-12-16) */ until?: number; why: string; /** ids of the shots on screen then */ shots: string[]; plan: Shots }
 /**
  * Every second the render's pixel check refused, from what render.mjs printed: each one's second and the kit's own line,
  * in the order printed, one entry a second. Only a refusal made of pixel lines alone is one: when any PROBLEM line is
  * another check (or a pixel line with no time), another plan answers only part of it, so the piece stops as before
  * (2026-12-16 review). A render that printed no PROBLEM line at all (a crash, a timeout) is not one either.
  */
-export function renderRefusal(printed: string): { at: number; why: string }[] | undefined {
-  const lines = printed.split("\n").map(x => x.trim()).filter(x => /^PROBLEM /.test(x)), out: { at: number; why: string }[] = [];
+export function renderRefusal(printed: string): { at: number; until: number; why: string }[] | undefined {
+  // The guard leans on the kit's order (src/flat/kit/render.mjs): it prints at most 30 PROBLEM lines, and pushes its other
+  // checks (frames, film, palette) before the whole-video pixel lines, so any line of another check is among those printed.
+  const lines = printed.split("\n").map(x => x.trim()).filter(x => /^PROBLEM /.test(x)), out: { at: number; until: number; why: string }[] = [];
   for (const line of lines) {
-    const m = /^PROBLEM (pixel-[a-z-]+: .*\(\d+ frames?, from (\d+(?:\.\d+)?) s\))$/.exec(line);
+    const m = /^PROBLEM (pixel-[a-z-]+: .*\((\d+) frames?, from (\d+(?:\.\d+)?) s\))$/.exec(line);
     if (!m) return undefined;
-    if (!out.some(x => x.at === Number(m[2]))) out.push({ at: Number(m[2]), why: m[1] });
+    // the whole refused stretch: a whole-video line (pixel-dull, pixel-frozen) spans seconds, a frame line one frame
+    const at = Number(m[3]), until = +(at + Number(m[2]) / 60).toFixed(3), had = out.find(x => x.at === at);
+    if (had) had.until = Math.max(had.until, until); else out.push({ at, until, why: m[1] });
   }
   return out.length ? out : undefined;
 }
 /** The shots on screen at a second of the video, as the plan has them, with no ids: two plans show the same there when these match. */
-export function onScreen(s: Shots, t: Timing, at: number): Shots["shots"] {
+export function onScreen(s: Shots, t: Timing, at: number, until = at): Shots["shots"] {
   const times = shotTimes(s, t);
-  return s.shots.filter((_, i) => times[i].start < at + RENDER_FAULT_NEAR && times[i].end > at - RENDER_FAULT_NEAR);
+  return s.shots.filter((_, i) => times[i].start < until + RENDER_FAULT_NEAR && times[i].end > at - RENDER_FAULT_NEAR);
 }
-const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number) => JSON.stringify(onScreen(a, t, at).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at).map(({ id: _id, ...x }) => x));
+const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number, until = at) => JSON.stringify(onScreen(a, t, at, until).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at, until).map(({ id: _id, ...x }) => x));
 const faultBasis = (p: Piece) => hashOf(shas(p, "script.json", "timing.json"));
 /** The piece's render faults for the script and voice it has now. Faults of an earlier script or voice say nothing of these plans. */
 function renderFaults(p: Piece): RenderFault[] {
@@ -879,7 +883,7 @@ async function render(p: Piece, d: Deps) {
       const plan = p.json<Shots>("shots.json"), timing = p.json<Timing>("timing.json"), basis = faultBasis(p);
       // every refused second of this render, each with the shots on screen then: a plan that shows the same at any of them
       // is left out. Kept before anything else, so a run that is lost here still leaves the refused plan out
-      const found = refused.map(r => ({ basis, ...r, shots: onScreen(plan, timing, r.at).map(x => x.id), plan } satisfies RenderFault));
+      const found = refused.map(r => ({ basis, ...r, shots: onScreen(plan, timing, r.at, r.until).map(x => x.id), plan } satisfies RenderFault));
       p.write(RENDER_FAULTS, [...renderFaults(p), ...found]);
       const on = [...new Set(found.flatMap(f => f.shots))];
       notePiece(p, `${RENDER_FAULTED} the plan at ${found.map(f => `${f.at.toFixed(2)}`).join(", ")} s, with ${on.length === 1 ? "shot" : "shots"} ${on.join(" and ")} on screen (${found[0].why.slice(0, 160)}). The builder's next plan that differs there is taken`);
@@ -910,7 +914,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // the final checks' one fix to the shots: the plan they faulted is left out, whatever its peak, and the next one is built.
   // With no other plan the script can't be shown any other way, so the piece stops and its slot writes a fresh script.
   // The render's pixel check leaves plans out too: every plan that shows, at the second it refused, what a refused plan showed
-  const faults = renderFaults(p), again = (x: Shots) => faults.some(f => sameOnScreen(x, f.plan, timing, f.at));
+  const faults = renderFaults(p), again = (x: Shots) => faults.some(f => sameOnScreen(x, f.plan, timing, f.at, f.until ?? f.at));
   const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x);
   const built = { ...all, plans: all.plans.filter(x => !same(x.shots)) };
   if (!built.plans.length && faults.length && all.plans.some(x => again(x.shots))) {

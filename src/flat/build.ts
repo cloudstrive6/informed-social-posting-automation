@@ -120,35 +120,17 @@ export type Read = typeof READS[number];
  * 2026-12-11 (whole reads 205 to 219 words a minute, 1.00 to 1.11 of the estimate) the advice scene ran 0.83 to 1.15 of
  * its estimate and the last line 0.87 to 1.22. These two scenes carry the rules with the narrowest windows (the advice
  * shot's length and bright time, the end of the video), so they alone get a margin, each at its own end:
- * - Long: at the slow read the advice scene is checked at 1.15 of its estimate and the last line at 1.22, when the band's
- *   own slow read is less (a script under 213 or 226 estimated words a minute). So every scene time measured so far is
- *   inside what is checked.
- * - Short: the seconds the rules already add at the fast read (ADVICE_MARGIN 0.45 s, BEFORE_MARGIN 0.25 s). An advice
- *   scene of 5.2 s at 0.83 of its estimate is 0.44 s shorter than at the usual fast read of 0.915, and a last line of
- *   2.3 s at 0.87 is 0.1 s shorter.
- * Why not more: the strays aren't put on top of the band's extremes, and the whole read isn't widened. The advice shot may
- * last 4.55 to 6.5 s, a ratio of 1.43. The band alone is 235 / 185 = 1.27 wide, so a stray of 0.83 to 1.15 on top (1.39)
- * would leave no length of advice scene that fits, and a wider whole read would ask every scene and the answer deadline
- * for a pace the voice gate never lets through. No narration has yet been at the gate's edge, so what a scene does there
- * isn't measured: docs/FLAT-BUILDER.md says when to look again.
+ * - The last line, long: at the slow read it is checked at 1.22 of its estimate when the band's own slow read is less.
+ *   Short: BEFORE_MARGIN (0.25 s) at the fast read; a last line of 2.3 s at 0.87 is 0.1 s shorter than at 0.915.
+ * - The advice scene, both ends on top of the band (SCENE_STRAY): at the fast read at 0.83 of the band's fast pace, and
+ *   at the slow read at 1.15 of its slow pace. That was impossible while the advice shot was the whole scene (4.55 to
+ *   6.5 s, a ratio of 1.43, against 1.27 x 1.39 = 1.76); since 2026-12-16 the scene is two shots (adviceCut), and fits
+ *   from about 6 to 12.5 s.
+ * A wider whole read would ask every scene and the answer deadline for a pace the voice gate never lets through. No
+ * narration has yet been at the gate's edge, so what a scene does there isn't measured: docs/FLAT-BUILDER.md says when
+ * to look again.
  */
-export const SCENE_SLOW = { advice: 1.15, last: 1.22 } as const;
-/**
- * The slowest script, in estimated words a minute, whose advice scene has a length that fits both reads. The advice scene's
- * time to the next scene scales with its pace, so it fits only when slow / fast <= hi / lo, where the fast read is
- * wpm / 235 and the slow one max(wpm / 185, SCENE_SLOW.advice). Above 212.75 words a minute the ratio is 235 / 185 = 1.27
- * and always fits; below, it is 1.15 x 235 / wpm, so wpm >= 1.15 x 235 x 4.55 / 6.5 = 189.2 (2026-12-16 review). Words
- * a minute come mostly from word length: on the 70 saved tries of 2026-12-15 and 2026-12-16, lengthening the words closed
- * the window at 186.6 to 190.1 words a minute, which was 5.21 to 6.6 letters a spoken word (more sentence and scene breaks,
- * fewer letters). The tries themselves were 3.81 to 4.88 letters and 203 to 248 words a minute, and all had a window.
- */
-export const adviceWpmLeast = (lo: number, hi: number) => SCENE_SLOW.advice * voiceGate()[1] * lo / hi;
-/** Why no length of the advice scene fits, when it is the script's slow pace: for the writer, or "" when that isn't the cause. */
-export function adviceNoFitCause(d: { scenes: { id: string; text: string }[] }, fps: number, lo: number, hi: number): string {
-  const wpm = paceBand(d, fps).wpm, least = adviceWpmLeast(lo, hi);
-  if (wpm >= least) return "";
-  return `. The cause is the whole script's pace: it reads at about ${Math.round(wpm)} words a minute, and below about ${Math.round(least)} no advice scene fits both reads, because the slowest read times the advice scene at ${SCENE_SLOW.advice} of its estimate whatever the script's pace. Make the whole script read faster: plainer, shorter words where a long one isn't needed, and fewer full stops (about 4 to 5 letters a spoken word, never under ${SHORT_WORDS_LEAST}, the short-word rule's floor). Then set the calm sentence`;
-}
+export const SCENE_SLOW = { last: 1.22 } as const;
 /**
  * The paces one script can really be delivered at. The voice step refuses a take outside its speed gate (voiceGate, 185
  * to 235 words a minute), counted its way: the larger of the written and the spoken word count, over the time from the
@@ -166,10 +148,10 @@ export function paceBand(d: { scenes: { id: string; text: string }[] }, fps = 60
   const wpm = 60 * count / span, fast = Math.floor(1000 * wpm / most) / 1000, slow = Math.ceil(1000 * wpm / least) / 1000;
   return { wpm, fast, usual: Math.min(slow, Math.max(fast, 1)), slow };
 }
-/** Each scene's pace at a read: the band's, but for the advice scene and the last line at the slow read (SCENE_SLOW). */
+/** Each scene's pace at a read: the band's, but the advice scene at its own stray on top (SCENE_STRAY), and the last line at the slow read at SCENE_SLOW. */
 export function readPaces(d: { scenes: { id: string; text: string; care?: string }[] }, read: Read, fps = 60, band = paceBand(d, fps)): number[] {
-  if (read !== "slow") return d.scenes.map(() => band[read]);
-  return d.scenes.map((s, i) => Math.max(band.slow, s.care === "advice" ? SCENE_SLOW.advice : i === d.scenes.length - 1 ? SCENE_SLOW.last : 0));
+  const stray = read === "fast" ? SCENE_STRAY.advice[0] : read === "slow" ? SCENE_STRAY.advice[1] : 1;
+  return d.scenes.map((s, i) => (s.care === "advice" ? +(band[read] * stray).toFixed(4) : read === "slow" && i === d.scenes.length - 1 ? Math.max(band.slow, SCENE_SLOW.last) : band[read]));
 }
 /** The estimated word times of a script at one read of its pace band. */
 export const readTiming = (d: { scenes: { id: string; text: string; care?: string }[] }, read: Read, fps = 60): Timing => estimateTiming(d.scenes, readPaces(d, read, fps), fps);
@@ -230,6 +212,61 @@ export const CELL_WORLDS = ["cell-surface", "fat"];
  * scene before had other limits, so the builder asks for 4.55 s.
  */
 export const ADVICE_MARGIN = 0.45;
+/**
+ * The advice scene in two shots (2026-12-16): the advice shot, then one calm `look` shot for the rest of the scene. The
+ * advice shot used to be the whole scene, so the scene itself had to last 4.55 to 6.5 s, a ratio of 1.43, at every pace
+ * the voice may take. The band alone is 1.27 wide, and on top of it one scene strays 0.83 to 1.15 from the whole read
+ * (SCENE_STRAY), 1.76 in all: in a writer batch 2 of 6 accepted scripts were then refused after a stand-in voice. Now the
+ * builder cuts the advice shot at a word start (adviceCut), so the scene may last from 6 s to 12.5 s.
+ * ADVICE_REST is the calm shot's length: the look part's own shortest (1.2 s) with BEFORE_MARGIN, and its longest.
+ */
+export const ADVICE_REST: readonly [number, number] = [1.45, 6];
+/** How far the advice scene's own pace strays from the whole read's, at each end: measured 0.83 to 1.15 (SCENE_SLOW's note), put on top of the band. */
+export const SCENE_STRAY = { advice: [0.83, 1.15] } as const;
+/** How many paces between the fast read and the slow one the advice scene is checked at, the two ends included, plus one. */
+export const ADVICE_SWEEP = 12;
+/** The calm words the writer is asked for after the advice line, about 7 to 9 s of scene at the usual pace. */
+export const ADVICE_CALM_WORDS = [16, 18] as const;
+/** The advice scene's format, as every message to the writer states it. */
+export const ADVICE_SAY = `Give the advice scene the advice line plus about ${ADVICE_CALM_WORDS[0]} to ${ADVICE_CALM_WORDS[1]} calm words (one or two sentences), about 7 to 9 s of scene at the usual pace: the advice shot is cut at a word ${ADVICE_REST[0]} to ${ADVICE_REST[1]} s before the next scene, and the calm words show on their own picture after it`;
+/**
+ * Where an advice scene's advice shot ends and its calm look shot starts: the first word, after the advice line's own
+ * `lead` words, that starts at least advice[0] and at most advice[1] seconds into the scene and leaves rest[0] to rest[1]
+ * seconds to `end` (the next scene's first word, or the video's end). -1 when no word does. The one rule for the check
+ * before the voice and the build after it.
+ */
+export function adviceCut(words: readonly { start: number }[], end: number, lead: number, advice: readonly [number, number], rest: readonly [number, number], late = false): number {
+  const s0 = words[0]?.start ?? 0;
+  let found = -1;
+  for (let k = Math.max(1, lead); k < words.length; k++) {
+    const into = words[k].start - s0, left = end - words[k].start;
+    if (into < advice[0] - 1e-6) continue;
+    if (into > advice[1] + 1e-6 || left < rest[0] - 1e-6) break;
+    if (left <= rest[1] + 1e-6) { found = k; if (!late) return k; }
+  }
+  return found;
+}
+/**
+ * Each advice scene's cut (adviceCut). After a warning or urgent scene the cut is the last legal word, not the first: the
+ * change from that scene takes more of the advice shot (2026-12-16, a stand-in voice: the advice line bright for 3.15 s of
+ * 3.5 on the shortest legal advice shot after a warning), so the advice shot is made as long as its rules allow.
+ * Then, as its scene index, the word it falls on and the picture its calm shot shows: the
+ * first picture of the line the cut falls in that the catalogue allows for the scene and that isn't in one of the advice
+ * shot's own places (consult or space), so the calm shot is always a new place. A scene whose words or pictures don't allow
+ * a cut is left out, and keeps the one-shot advice scene of before (old drafts in flight build as they always did).
+ */
+export function adviceSplit(d: Draft, t: Timing, raw: unknown, advice: readonly [number, number], rest: readonly [number, number] = ADVICE_REST): Map<number, { at: number; picture: Picture }> {
+  const out = new Map<number, { at: number; picture: Picture }>(), spans = sentenceSpans(d), lead = split(ADVICE).length, own = cat(raw).parts.advice?.props?.world?.values ?? [];
+  for (const [si, s] of d.scenes.entries()) {
+    if (s.care !== "advice" || si === d.scenes.length - 1 || sentences(s.text)[0] !== ADVICE) continue;
+    const late = si > 0 && ["warning", "urgent"].includes(String(d.scenes[si - 1].care));
+    const ws = t.scenes[si]?.words ?? [], at = adviceCut(ws, t.scenes[si + 1]?.words[0]?.start ?? t.duration, lead, advice, rest, late);
+    if (at < 0) continue;
+    const line = spans.findLastIndex(x => x.si === si && x.at <= at), picture = d.lines?.[line]?.pictures.find(p => !own.includes(p.world) && !pictureProblem(p, s.text, raw));
+    if (picture) out.set(si, { at, picture });
+  }
+  return out;
+}
 const isOrgan = (raw: unknown, subject: string) => !!subject && subject !== "cell" && cat(raw).subjects[subject]?.group === "anatomy";
 /** The longest phrases the kit's safety parts can show, in characters (the catalogue's `max` for each prop). */
 const partMax = (raw: unknown, part: string, prop: string, fallback: number) => ((cat(raw).parts[part]?.props?.[prop] as { max?: number } | undefined)?.max ?? fallback);
@@ -252,7 +289,8 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = []): stri
     const i = spans.findIndex((s, k) => s.text !== lines[k]?.text || s.scene !== lines[k]?.scene);
     return [`line ${lines[Math.min(i < 0 ? spans.length : i, lines.length - 1)].n}: each line is exactly one sentence: it starts with a capital letter or a digit and ends with a full stop, question mark or exclamation mark, with no colon or other sentence end inside it. The checks read ${spans.length} sentences in these ${lines.length} lines`];
   }
-  const care = (i: number) => d.scenes[order[i]].care, calm = (i: number) => care(i) === "none" || care(i) === "breathing";
+  // the advice scene's calm words have a picture of their own since 2026-12-16 (adviceSplit), so they keep the picture rules
+  const care = (i: number) => d.scenes[order[i]].care, calm = (i: number) => care(i) === "none" || care(i) === "breathing" || (care(i) === "advice" && lines[i].text !== ADVICE);
   // the advice shot starts with its scene and shows the advice line, so that line is the scene's first, word for word
   for (const s of d.scenes) if (s.care === "advice" && lines.find(l => l.scene === s.id)?.text !== ADVICE) out.push(`advice-line ${s.id}: the advice scene's first line must be exactly "${ADVICE}", and its calm sentence comes after it`);
   for (const [i, l] of lines.entries()) {
@@ -263,6 +301,7 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = []): stri
     if (new Set(l.pictures.map(p => p.world)).size !== l.pictures.length) out.push(`line ${l.n}: its pictures must be in different worlds`);
     if (n >= TWO_PICTURES && l.pictures.length < 2 && i < lines.length - 1) out.push(`line ${l.n}: a sentence of ${TWO_PICTURES} words or more is shown in two shots, so it needs 2 pictures in different worlds (it has ${n} words and 1 picture)`);
     for (const [k, p] of l.pictures.entries()) { const why = pictureProblem(p, scene.text, raw); if (why) out.push(`line ${l.n} picture ${k + 1}: ${why}`); }
+    { const own = c.parts.advice?.props?.world?.values ?? []; if (care(i) === "advice" && l.pictures.some(p => own.includes(p.world))) out.push(`line ${l.n}: the advice scene's calm words get a picture of their own after the advice shot, so it can't be in ${own.join(" or ")}, the advice shot's own places. Choose another world`); }
     const before = lines.slice(0, i).findLast((_, k) => calm(k)), beforeAt = before ? lines.indexOf(before) : -1;
     // only a neighbour with no warning, urgent or advice shot between them: those shots break a run
     if (before && beforeAt === i - 1) {
@@ -296,7 +335,7 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = []): stri
     if (s.care === "urgent") {
       if (s.cause.length > partMax(raw, "urgent-help", "sign", 150)) out.push(`${s.id}: the urgent sign has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "urgent-help", "sign", 150)}`);
       const a = s.action ?? "";
-      if (!a || !s.text.includes(a) || split(a).length < 2 || a.length > partMax(raw, "urgent-help", "action", 110)) out.push(`${s.id}: an urgent scene needs "action": the exact words of what to do, copied from its text, at most ${partMax(raw, "urgent-help", "action", 110)} characters`);
+      if (!a || actionWord(s.text, a) < 0 || split(a).length < 2 || a.length > partMax(raw, "urgent-help", "action", 110)) out.push(`${s.id}: an urgent scene needs "action": the exact words of what to do, copied from its text as whole words, at most ${partMax(raw, "urgent-help", "action", 110)} characters`);
       else if (s.cause.includes(a) || a.includes(s.cause)) out.push(`${s.id}: "action" and "cause" must be different parts of the sentence: the sign in "cause", and what to do in "action"`);
     } else if (s.action && s.care !== "warning") out.push(`${s.id}: only a warning or urgent scene has an "action"`);
     else if (s.action && (!s.text.includes(s.action) || s.action.length > partMax(raw, "warning", "action", 70) || s.cause.includes(s.action))) out.push(`${s.id}: a warning's "action" is copied exactly from its text, apart from its cause, at most ${partMax(raw, "warning", "action", 70)} characters, or left empty`);
@@ -362,6 +401,8 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   const secs = (part: string) => c.parts[part]?.shortSeconds ?? c.parts[part]?.seconds ?? [1.2, 6];
   const calmLo = Math.max(secs("look")[0], secs("open")[0]), calmHi = Math.min(secs("look")[1], secs("open")[1]);
   const adviceLo = secs("advice")[0] + ADVICE_MARGIN;
+  // the advice scene in two shots: where each one's advice shot is cut (adviceSplit), as a word of W
+  const cuts2 = adviceSplit(d, t, raw, [adviceLo, secs("advice")[1]]), cutAt = (si: number) => (cuts2.has(si) ? W.findIndex(w => w.si === si) + cuts2.get(si)!.at : -1);
   const partOf = (si: number) => ({ advice: "advice", warning: "warning", urgent: "urgent-help" } as Record<string, string>)[S[si].care] ?? "look";
   const count = (si: number) => t.scenes[si].words.length, lastWordEnd = W[n - 1].end;
   const sceneSpan = (si: number) => time(si + 1 < nS ? first(si + 1) : n) - time(first(si));
@@ -377,18 +418,24 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
 
   /** one shot from word p to word q (n is the end): its cost, or null when the kit would refuse it */
   const shot = (p: number, q: number, block: (k: number) => boolean, ending: Ending = "any"): number | null => {
-    const sp = W[p].si, sq = q < n ? W[q].si : nS, part = partOf(sp), care = S[sp].care;
+    const sp = W[p].si, sq = q < n ? W[q].si : nS, care = S[sp].care;
+    // the advice scene in two shots: the advice shot ends at its cut, and the calm look shot runs from there to the next scene
+    const calmRest = care === "advice" && W[p].at !== 0, adviceEnd = care === "advice" && q < n && sq === sp, part = calmRest ? "look" : partOf(sp);
+    if (calmRest && (p !== cutAt(sp) || q !== (sp + 1 < nS ? first(sp + 1) : n))) return null;
+    if (part === "advice" && cutAt(sp) >= 0 && q !== cutAt(sp)) return null;   // a scene the builder can cut is always cut: one shape, a new place for the calm words
+    if (adviceEnd && !calmRest && q !== cutAt(sp)) return null;
     if (q < n && W[q].at !== 0 && sq !== sp) return null;   // the first shot in a scene starts at its first word
     if (q < n && block(q)) return null;
     const lastIn = q < n && sq === sp ? sp : sq - 1;
-    if (part !== "look" && (W[p].at !== 0 || lastIn < sp || (q < n && sq === sp))) return null;   // a safety part is its scene's one shot
+    if (part !== "look" && (W[p].at !== 0 || lastIn < sp || (q < n && sq === sp && !adviceEnd))) return null;   // a safety part is its scene's one shot
     if ((part === "warning" || part === "urgent-help") && lastIn !== sp) return null;
     for (let si = sp + 1; si <= lastIn; si++) if (!rides(sp, si) || S[si].id === d.rehook_scene) return null;   // the re-hook starts its own shot
     if (q >= n && sp !== nS - 1 && (part !== "advice" || ending === "own")) return null;   // the last line has its own shot, or stays on the advice
     if (ending === "ride" && part === "advice" && q < n) return null;
     if (sp === nS - 1 && (W[p].at !== 0 || q < n)) return null;      // the reward is one shot for its whole line
-    const len = time(q) - time(p), [lo, hi] = part === "look" ? [calmLo, calmHi] : part === "advice" ? [adviceLo, secs(part)[1]] : secs(part);
+    const len = time(q) - time(p), [lo, hi] = calmRest ? ADVICE_REST : part === "look" ? [calmLo, calmHi] : part === "advice" ? [adviceLo, secs(part)[1]] : secs(part);
     if (len < lo - 1e-6 || len > hi + 1e-6) return null;
+    if (calmRest) return 0;
     const fresh = p > 0 && W[p].at === 0 && brings(sp);
     if (fresh && len < (q < n && has(sq) && key(sq) !== key(sp) ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone) - 1e-6) return null;
     let cost = 0;
@@ -431,9 +478,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
     if (part === "advice") {
       const ends = [...Array(nS - si).keys()].map(k => si + 1 + k).filter(k => { for (let x = si + 1; x < k; x++) if (!rides(si, x)) return false; return true; });
       const lens = ends.map(k => ({ k, len: time(k < nS ? first(k) : n) - time(first(si)) }));
-      if (!lens.some(x => x.len >= lo - 1e-6 && x.len <= hi + 1e-6)) {
+      if (!cuts2.has(si) && !lens.some(x => x.len >= lo - 1e-6 && x.len <= hi + 1e-6)) {
         const alone = lens[0]?.len ?? span, whole = lens.find(x => x.k === nS)?.len;
-        problems.push(`advice-time ${S[si].id}: the advice shot must last ${lo} to ${hi} s. Here it lasts ${fmt(alone)} s to the next scene${whole !== undefined ? `, or ${fmt(whole)} s when the rest of the video stays on it` : ` (the scenes after it have limits or a care value of their own, so they can't stay on it)`}. Give the advice scene the advice line plus one calm sentence of 10 to 12 words, so the scene itself lasts about 5.5 s`);
+        problems.push(`advice-time ${S[si].id}: the advice shot must last ${lo} to ${hi} s. Here it lasts ${fmt(alone)} s to the next scene${whole !== undefined ? `, or ${fmt(whole)} s when the rest of the video stays on it` : ` (the scenes after it have limits or a care value of their own, so they can't stay on it)`}. ${ADVICE_SAY}`);
       }
     }
     if (part === "look" && brings(si)) {
@@ -501,10 +548,11 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
     const shots: Shot[] = [], meta: { si: number; care: string; fore: boolean; world: string; subject: string; line: number }[] = [];
     for (const [i, p] of cuts.entries()) {
       const w = W[p], care = S[w.si].care, isFore = i > 0 && i <= fore, id = i < 26 ? String.fromCharCode(97 + i) : `${String.fromCharCode(97 + Math.floor(i / 26) - 1)}${String.fromCharCode(97 + (i % 26))}`;
-      let part = partOf(w.si), props: Record<string, unknown> = {}, world = "", subject = "";
+      const calmRest = care === "advice" && w.at !== 0;   // the advice scene's calm look shot, after its cut (adviceSplit)
+      let part = calmRest ? "look" : partOf(w.si), props: Record<string, unknown> = {}, world = "", subject = "";
       if (isFore) { const x = targets[i - 1].picture; world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}), foreshadow: true }; }
       else if (part === "look") {
-        const l = lines[w.line], k = lineShot.get(w.line) ?? 0, x = l.pictures[k % l.pictures.length];
+        const l = lines[w.line], k = lineShot.get(w.line) ?? 0, x = calmRest ? cuts2.get(w.si)!.picture : l.pictures[k % l.pictures.length];
         lineShot.set(w.line, k + 1);
         world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}) };
       } else if (part === "advice") {
@@ -682,16 +730,18 @@ export function windowSay(w: ReturnType<typeof wordWindow>, what: string): strin
   return `No length of ${what} fits both a fast and a slow read here`;
 }
 /**
- * The calm sentence after the advice line: how many words keep the advice shot, to the next scene, inside its window at a
- * fast and a slow read. `lo` is the shortest the shot may be at the fast read: the part's own shortest length with
- * ADVICE_MARGIN, or more when the kit said how long the advice line was fully bright.
+ * The calm words after the advice line: how many let the builder cut the advice scene (adviceCut) at a fast and a slow
+ * read, each with the advice scene at its own stray. `lo` and `hi` are the advice shot's shortest and longest; the scene
+ * then needs at least lo at the fast read (one shot) and at most hi + ADVICE_REST[1] at the slow one (two shots), with one
+ * word to spare there so a word start falls inside the cut's window. An estimate for the writer: the check is adviceCut.
  */
-export function adviceWindow(d: Draft, fps: number, lo: number, hi: number): ReturnType<typeof wordWindow> | undefined {
+export function adviceWindow(d: Draft, fps: number, lo: number, hi: number): (ReturnType<typeof wordWindow> & { scene: [number, number]; need: [number, number] }) | undefined {
   const a = d.scenes.findIndex(s => s.care === "advice");
   if (a < 0) return undefined;
   const band = paceBand(d, fps), paces = [readPaces(d, "fast", fps, band), readPaces(d, "slow", fps, band)];
   const [fast, slow] = paces.map(p => { const t = estimateTiming(d.scenes, p, fps); return (t.scenes[a + 1]?.words[0].start ?? t.duration) - t.scenes[a].words[0].start; });
-  return wordWindow(Math.max(0, split(d.scenes[a].text).length - split(ADVICE).length), fast, slow, lo, hi, [paces[0][a], paces[1][a]]);
+  const need: [number, number] = [lo, hi + ADVICE_REST[1] - wordSeconds(paces[1][a])];
+  return { ...wordWindow(Math.max(0, split(d.scenes[a].text).length - split(ADVICE).length), fast, slow, need[0], need[1], [paces[0][a], paces[1][a]]), scene: [fast, slow], need };
 }
 
 export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots[] = []): string[] {
@@ -703,14 +753,25 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
   // The advice shot has two legal ways to end: at the next scene, or at the end of the video with the last line on it. One
   // of them must hold at every pace. Each holding at a different pace isn't enough: between the two there can be a pace
   // where neither does (a random script in the self-test built at 0.9, 1 and 1.1 of the pace and not at 1.016).
-  // At the slow read both are measured with the advice scene and the last line at their own wider factor (SCENE_SLOW).
+  // Or, since 2026-12-16, the builder cuts the advice scene in two (adviceSplit) at every read: the same rule it builds by.
+  // Each read has the advice scene at its own stray on top of the band (SCENE_STRAY).
   const a = d.scenes.findIndex(s => s.care === "advice"), partSecs = cat(raw).parts.advice?.shortSeconds ?? [4.1, 6.5], calmSecs = cat(raw).parts.open?.shortSeconds ?? [1.2, 5.5];
   if (a >= 0 && a < d.scenes.length - 1) {
-    const at = [reads.fast, reads.usual, reads.slow].map(t => { return { alone: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start, whole: t.duration - t.scenes[a].words[0].start, last: t.duration - t.scenes.at(-1)!.words[0].start }; });
-    const fits = (x: number) => x >= partSecs[0] + ADVICE_MARGIN - 1e-6 && x <= partSecs[1] + 1e-6, rest = d.scenes.slice(a + 1);
-    const alone = at.every(x => fits(x.alone)) && (a + 1 < d.scenes.length - 1 || at.every(x => x.last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && x.last <= calmSecs[1] + 1e-6));
+    const lo = partSecs[0] + ADVICE_MARGIN, hi = partSecs[1], fits = (x: number) => x >= lo - 1e-6 && x <= hi + 1e-6, rest = d.scenes.slice(a + 1);
+    const at = [reads.fast, reads.usual, reads.slow].map(t => ({ alone: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start, whole: t.duration - t.scenes[a].words[0].start }));
     const whole = rest.every(s => s.care === "none" && !s.limits.length) && !rest.some(s => s.id === d.rehook_scene) && at.every(x => fits(x.whole));
-    if (!alone && !whole) out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice shot must last ${(partSecs[0] + ADVICE_MARGIN).toFixed(2)} to ${partSecs[1]} s at every pace the voice may take. To the next scene it lasts ${at[0].alone.toFixed(2)} s at the fast pace and ${at[2].alone.toFixed(2)} s at the slow one${rest.every(s => s.care === "none" && !s.limits.length) ? `, and with the rest of the video on it ${at[0].whole.toFixed(2)} to ${at[2].whole.toFixed(2)} s` : ""}. ${((w: ReturnType<typeof wordWindow>) => `${windowSay(w, "the calm sentence after the advice line")}${w.fewest > w.most && w.letters[0] > w.letters[1] ? adviceNoFitCause(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1]) : ""}`)(adviceWindow(d, L.fps, partSecs[0] + ADVICE_MARGIN, partSecs[1])!)}. Keep the last line to ${LAST_LINE_WORDS} short words or fewer`);
+    // one shot to the next scene (with a last line that fits its own shot), or two shots cut by adviceSplit: one of them at
+    // every pace from the fast read to the slow one, the reads between included, since the two meet without a gap only
+    // when a word start falls in the cut's window where the one shot stops fitting
+    const oneWay = (t: Timing) => {
+      const alone = t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start, last = t.duration - t.scenes.at(-1)!.words[0].start;
+      return (fits(alone) && (a + 1 < d.scenes.length - 1 || (last >= calmSecs[0] + BEFORE_MARGIN - 1e-6 && last <= calmSecs[1] + 1e-6))) || adviceSplit(d, t, raw, [lo, hi]).has(a);
+    };
+    const between = [...Array(ADVICE_SWEEP + 1).keys()].map(k => estimateTiming(d.scenes, paces.fast.map((f, i) => f + (paces.slow[i] - f) * k / ADVICE_SWEEP), L.fps));
+    if (!whole && !between.every(oneWay)) {
+      const w = adviceWindow(d, L.fps, lo, hi)!;
+      out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice scene is the advice shot (${lo.toFixed(2)} to ${hi} s) alone, or that shot and then a calm shot of its last words (${ADVICE_REST[0]} to ${ADVICE_REST[1]} s) cut at a word start, at every pace the voice may take. From its first word to the next scene it lasts ${w.scene[0].toFixed(2)} s at the fast pace and ${w.scene[1].toFixed(2)} s at the slow one, and it needs ${w.need[0].toFixed(2)} s or more at the fast pace and about ${w.need[1].toFixed(2)} s or less at the slow one. ${windowSay(w, "the calm words after the advice line")}. ${ADVICE_SAY}. Keep the last line to ${LAST_LINE_WORDS} short words or fewer`);
+    }
   }
   // a warning or urgent scene is one shot for the whole scene, with a shortest and a longest length: both ends in one message
   const starts = [reads.fast, reads.slow];
@@ -723,7 +784,7 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     // action's first word to the next scene instead of the whole scene (URGENT_AFTER_ACTION)
     if (part === "urgent-help" && fast >= lo - 1e-6 && slow <= most + 1e-6) {
       const at = actionWord(s.text, s.action ?? ""), t = reads.slow;
-      const after = at < 0 ? 0 : (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[at].start;
+      const after = (t.scenes[i + 1]?.words[0].start ?? t.duration) - t.scenes[i].words[Math.max(0, at)].start;   // fails closed: an action not found counts from the first word
       if (after > URGENT_AFTER_ACTION + 1e-6) out.set(`${part}-time ${s.id}`, `${part}-time ${s.id}: in an urgent scene the picture shows nothing new after the action ("${s.action}") starts, and the kit wants something new at least every 6.6 s. At the slow pace ${after.toFixed(2)} s pass from the action's first word to the next scene, and at most ${URGENT_AFTER_ACTION} s may. Say the action last in the scene, or say less after it (about ${Math.max(1, Math.ceil((after - URGENT_AFTER_ACTION) / wordSeconds(paces.slow[i])))} ${Math.ceil((after - URGENT_AFTER_ACTION) / wordSeconds(paces.slow[i])) <= 1 ? "word" : "words"} fewer)`);
       continue;
     }
@@ -734,7 +795,15 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     const t = reads[read], built = buildShots(d, t, raw, L, { recent, most: 1, before: true });
     for (const p of built.problems) { const k = p.split(":")[0]; if (!out.has(k)) out.set(k, `${p} (worked out at the voice's ${read} pace)`); }
     const answer = t.scenes.find(s => s.id === d.answer_scene);
+    // the read's own whole pace with the advice scene at it too: its stray is a margin, so the plain read must build as well
+    if (read !== "usual") for (const p of buildShots(d, estimateTiming(d.scenes, band[read], L.fps), raw, L, { recent, most: 1, before: true }).problems) { const k = p.split(":")[0]; if (!out.has(k)) out.set(k, `${p} (worked out at the voice's ${read} pace)`); }
     if (read === "slow" && answer && answer.end > L.short.answerBy + ANSWER_GRACE) out.set("answer-time", `answer-time ${d.answer_scene}: at the voice's slow pace the answer ends at about ${answer.end.toFixed(1)} s, and it must end by ${L.short.answerBy} s. Say the answer in fewer words, or earlier`);
+  }
+  // and the whole paces between the band's ends: a plan's world shares and pace move with the cuts, so a script can build at
+  // both ends and not at a pace between them (2026-12-16, the property self-test: one at 0.864 of 0.847 to 1.077)
+  if (!out.size) for (let k = 1; k < ADVICE_SWEEP; k++) {
+    const pace = band.fast + (band.slow - band.fast) * k / ADVICE_SWEEP;
+    for (const p of buildShots(d, estimateTiming(d.scenes, pace, L.fps), raw, L, { recent, most: 1, before: true }).problems) { const key = p.split(":")[0]; if (!out.has(key)) out.set(key, `${p} (worked out at ${pace.toFixed(3)} of the usual pace, between the fastest and the slowest read)`); }
   }
   return [...out.values()];
 }
