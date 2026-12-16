@@ -1184,6 +1184,18 @@ await test("paid work: a post text that ran out of tries in the fix round keeps 
   assert.equal(done.state.status, "ready", String(done.state.reason));
   for (const name of ["voice", "flat-shots", "render", "mix"]) assert.equal(w.counts[name], before[name], `${name} isn't run again`);
 });
+await test("post text: captions are read with hashtags opened into sentences, emoji as sentence breaks, each tag on its own, and clauses split at ? and !", () => {
+  // 2026-12-16 review: captions with hashtags and emoji slipped past the rules
+  const act = (f: (x: any) => void) => { const x = postText("short") as any; f(x); return post(x).filter(m => /tells the viewer to change a medicine/.test(m)); };
+  assert.deepEqual(act(() => {}), [], "the good post text passes");
+  assert.match(act(x => { x.social.facebook_caption += " #SkipYourShot"; }).join("\n"), /^facebook:reel tells the viewer .*"Skip Your Shot"/);
+  assert.match(act(x => { x.social.instagram_caption += " Feeling full 😅 skip the next shot."; }).join("\n"), /^instagram:reel tells the viewer .*"Skip the next shot\."/);
+  assert.match(act(x => { x.social.facebook_caption += " Feeling full? skip the next shot."; }).join("\n"), /^facebook:reel tells the viewer .*"Feeling full\? skip the next shot\."/);
+  assert.match(act(x => { x.tags.push("skip your shot"); }).join("\n"), /^the tag "skip your shot" tells the viewer/);
+  assert.match(act(x => { x.social.youtube_short_title = x.title = "Fat Facts #SkipYourShot"; }).join("\n"), /^youtube:short: the title tells the viewer/);
+  // hashtags and emoji that tell nothing still pass
+  assert.deepEqual(act(x => { x.social.facebook_caption += " Big news 🎉 the trial is out! #Health #GLP1"; }), []);
+});
 await test("post text and topic: advice to change a medicine is refused by the medicine-action rule in every field a viewer or the writer sees", () => {
   const act = (out: string[]) => out.filter(m => /tells the viewer to change a medicine or its dose/.test(m));
   const x = postText("short") as any; x.social.youtube_short_title = x.title = "Is It Fine to Halve the Pill?";

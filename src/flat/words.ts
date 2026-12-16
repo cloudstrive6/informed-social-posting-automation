@@ -259,8 +259,9 @@ export function actSentences(text: string): string[] {
     for (const { re, ing, base } of ACT_ONE) for (const m of x.matchAll(re)) {
       const at = m.index!, verb = m[1].toLowerCase(), thing = m[2].toLowerCase(), before = x.slice(0, at);
       if ((thing === "it" || thing === "them") && !named(before) && !(i > 0 && named(list[i - 1]))) continue;
-      // the clause the verb is in: from the last comma, semicolon, colon, dash, "and", "or", "but", "so" or "then" before it
-      const clause = before.split(/[,;:]|\s-\s|\b(?:and|or|but|so|then)\b/i).at(-1)!.replace(/^\s+/, "");
+      // the clause the verb is in: from the last comma, semicolon, colon, question or exclamation mark, dash, "and", "or",
+      // "but", "so" or "then" before it ("feeling full? skip the next shot" in a caption, with no capital after the mark)
+      const clause = before.split(/[,;:?!]|\s-\s|\b(?:and|or|but|so|then)\b/i).at(-1)!.replace(/^\s+/, "");
       if (new RegExp(`\\b${ACTOR}\\s+(?:can|may|might|could|will|would)\\s+(?:\\w+ly\\s+|also\\s+|then\\s+|just\\s+)?$`, "i").test(before)) continue;
       const isIng = verb === ing, isBase = verb === base;
       const order = isBase && ACT_FILLER.test(clause);
@@ -703,7 +704,14 @@ export function postFields(p: PostText, kind: VideoKind): Record<string, { title
  */
 const actPostProblems = (at: string, text: string, warning: string) =>
   // a stand-in that still names a medicine, so "it" in the next sentence keeps what it points to
-  actProblems(at, warning ? text.split(warning).join(/[.!?]$/.test(warning) ? " About the medicine. " : " the medicine ") : text);
+  actProblems(at, viewerText(warning ? text.split(warning).join(/[.!?]$/.test(warning) ? " About the medicine. " : " the medicine ") : text));
+/**
+ * A caption as the rules read it (2026-12-16 review): each hashtag opened into a sentence of its own ("#SkipYourShot" is
+ * "Skip Your Shot"), and each emoji a sentence break with a capital after it, so "feeling full 😅 skip the next shot" is
+ * two sentences.
+ */
+export const viewerText = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) => `\u0000${openTags(`#${t}`).trim()}\u0000`).replace(EMOJI, "\u0000").split(/\s*\u0000[\s\u0000]*/)
+  .map(x => x.trim()).filter(Boolean).map((x, i) => (i ? x[0].toUpperCase() + x.slice(1) : x)).join(". ").replace(/([.!?:])\. /g, "$1 ");
 export function postProblems(p: PostText, o: PostCheck): string[] {
   const out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
@@ -733,11 +741,13 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
       const i = f.text.indexOf(o.draft.key_warning);
       need(i >= 0 && i + o.draft.key_warning.length <= NEAR_START, `${post}: the key warning must be near the start, word for word`);
     }
-    out.push(...neverProblems(post, all), ...actPostProblems(post, f.text, o.draft.key_warning), ...(f.title ? actProblems(`${post}: the title`, f.title) : []), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
+    out.push(...neverProblems(post, `${all}\n${viewerText(all)}`), ...actPostProblems(post, f.text, o.draft.key_warning), ...(f.title ? actProblems(`${post}: the title`, viewerText(f.title)) : []), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
   }
 
   need(p.tags.every(t => /^[A-Za-z0-9 '\-]+$/.test(t) && t === t.trim()) && p.tags.reduce((n, t) => n + t.length + 3, 0) <= 480, "the tags have characters that aren't allowed, or are too long");
   out.push(...nameProblems("the tags", p.tags.join(" "), o.names, o.draft.medicines));
+  // each tag on its own, as a viewer reads it
+  for (const t of p.tags) out.push(...neverProblems(`the tag "${t}"`, t), ...actProblems(`the tag "${t}"`, t));
 
   const cover = p.cover.words, title = o.kind === "long" ? p.title : p.social.youtube_short_title;
   out.push(...plainProblems("the cover", cover), ...neverProblems("the cover", cover), ...actProblems("the cover", cover), ...nameProblems("the cover", cover, o.names, o.draft.medicines));
