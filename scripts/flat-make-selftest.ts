@@ -1878,6 +1878,8 @@ await blocks("flat-trust: a medicine action in a caption, every time", w => { w.
   /after the one fix.*tells or invites the viewer to change a medicine/, w => assert.equal(w.counts["flat-post"], 2, "the one fix is a fresh post text"));
 await allows("flat-trust: a medicine action in a caption once, fixed by a fresh post text", w => { w.answer["flat-trust"] = first(o => { o.medicine_actions = [{ where: "facebook:reel", text: "Missed shots don't matter.", why: "It says missed doses don't matter." }]; }); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["new tag"]; }; },
   (w, p) => { assert.deepEqual([p.state.fixRound, Object.keys(p.state.fix), w.counts["flat-post"], w.counts.voice], [1, ["post"], 2, 1]); assert.match(JSON.stringify(p.state.fix.post), /Missed shots don't matter/); });
+await blocks("flat-trust: a medicine action in a place it can't name gets the post fix, then stops, and never buys a voice", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "the video", text: "If you skip a week, you'll feel fine.", why: "It makes skipping sound harmless." }]; }; },
+  /after the one fix.*tells or invites the viewer to change a medicine/, (w, p) => assert.deepEqual([Object.keys(p.state.fix), w.counts["flat-post"], w.counts["flat-writer"], w.counts.voice], [["post"], 2, 1, 1]));
 await badCheck("flat-trust", "no answer to the medicine-action question", o => { delete o.medicine_actions; }, /medicine_actions/);
 await badCheck("flat-trust", "a broken medicine-action answer", o => { o.medicine_actions = [{ text: "x" }]; }, /medicine_actions/);
 await badCheck("flat-medical", "PASS with a failed part", o => { o.looked_at[2].result = "fail"; }, /on_screen_words didn't pass/);
@@ -2219,10 +2221,14 @@ await test("gate: a check that wants the script's words changed, when the voice 
   assert.match(p.state.reason ?? "", /^gate: the checks want the script's words changed, which needs a new voice, and this piece's voice may have cost up to \$0\.40/);
   assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1], "no rewrite and no fact check were spent");
 });
-await test("trust: a medicine action in an unknown place is fixed in the script, never in a fresh post text", () => {
+await test("trust: a medicine action goes to the script only for an explicit spoken or on-screen place, and anything else to a fresh post text", () => {
   const where = (x: string) => checks.medicineIssues({ medicine_actions: [{ where: x, text: "Skip a shot.", why: "An order to skip." }] } as any)[0].target;
-  for (const x of ["instagram:reel", "youtube:short", "facebook:reel", "tiktok:short", "title", "cover", "tags", "description", "youtube:short: the title"]) assert.equal(where(x), "post", x);
-  for (const x of ["spoken", "on_screen", "s3", "hook", "narration at 0:05", "the caption card at 4 s", "somewhere"]) assert.equal(where(x), "script", x);
+  for (const x of ["instagram:reel", "youtube:short", "facebook:reel", "tiktok:short", "title", "cover", "tags", "description", "youtube:short: the title",
+    "the facebook caption", "Instagram Reel caption", "TikTok", "the YouTube description", "post text"]) assert.equal(where(x), "post", x);
+  // only an explicit spoken or on-screen place buys a new voice
+  for (const x of ["spoken", "on_screen", "on screen", "s3", "s12: the second sentence", "hook"]) assert.equal(where(x), "script", x);
+  // a place it can't name gets the post fix (one fix round: if that doesn't clear it, the piece stops), never only the voice path
+  for (const x of ["narration at 0:05", "somewhere", "the video", "spoken in the Instagram caption", ""]) assert.equal(where(x), "post", x);
 });
 await test("voice: the one script fix may voice again within the limit, and lost runs that use the limit block another", async () => {
   const w = world(), { p } = newPiece(w);
