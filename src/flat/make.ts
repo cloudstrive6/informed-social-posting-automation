@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -287,7 +287,7 @@ export const builderRules = (L: Limits) => ({
 export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, read: Read) => Promise<string>, others: (plan: Shots) => Shots[] = () => []): Promise<string[]> {
   const band = paceBand(x, fps);
   for (const read of READS) {
-    const paces = readPaces(x, read, fps, band), timing = estimateTiming(x.scenes, paces, fps), built = plansOf(timing), start = KIT_BEFORE[read];
+    const paces = readPaces(x, read, fps, band), timing = readTiming(x, read, fps, band), built = plansOf(timing), start = KIT_BEFORE[read];
     if (!built.plans.length) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
     let first: string[] = [], ends = 0, passed = false;
     plans: for (const plan of built.plans.slice(0, BEFORE_PLANS)) {

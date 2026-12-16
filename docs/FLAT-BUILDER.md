@@ -331,4 +331,8 @@ pixel check. The tests use a stand-in render that refuses a given second.
   between them. Putting both scenes in one world removes that change, but the pair then filled over 34% of the video
   with one world in both scripts tried, so the builder doesn't do it.
 - A warning's cause must be fully bright before its first caption. When the voice leaves almost no pause before a
-  warning scene, the kit refuses it.
+  warning scene, the kit refuses it. Since 2026-12-16 the fastest read before the voice has the pause before each warning or urgent
+  scene at 0.36 s (`WARNING_PAUSE_LEAST`), the shortest of the 6 such pauses in 17 saved real narrations (0.36 to
+  0.875 s; the estimate gives 0.47 s at the usual pace). On the 6 scripts of the 2026-12-16 writer batch it refused one,
+  c02, the one script a stand-in voice then refused "cause-first" after the voice at a pace the gate accepts; the other 5
+  were still accepted.

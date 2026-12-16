@@ -276,6 +276,21 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     // before the voice the cut is the scene's one shape
     assert.ok(build.buildShots(d, t, raw, L, { most: 3, before: true }).plans.every(x => shape(x.shots) === "advice+look"));
   });
+  await test("builder: the fastest read before the voice has the shortest real pause before a warning or urgent scene", () => {
+    // 2026-12-16: a stand-in voice with the pause before a warning at 0.85 of the estimate was refused "cause-first" after the
+    // voice; the real narrations' shortest pause before one is 0.36 s
+    const d = changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset your stomach and leave you feeling quite sick for several hours afterwards."; r.key_warning = r.lines[6].text; });
+    const w = d.scenes.findIndex(x => x.care === "warning"), gap = (t: Timing, i: number) => t.scenes[i].words[0].start - t.scenes[i - 1].words.at(-1)!.end;
+    assert.equal(build.WARNING_PAUSE_LEAST, 0.36);
+    const band = build.paceBand(d, 60), plain = build.estimateTiming(d.scenes, build.readPaces(d, "fast", 60), 60), fast = build.readTiming(d, "fast", 60);
+    assert.ok(gap(plain, w) > 0.36 + 0.02, `the estimate's own pause is ${gap(plain, w).toFixed(3)} s`);
+    assert.ok(Math.abs(gap(fast, w) - 0.36) < 0.002, `${gap(fast, w)}`);
+    for (let i = 1; i < d.scenes.length; i++) if (i !== w) assert.ok(Math.abs(gap(fast, i) - gap(plain, i)) < 0.002, `scene ${i}'s pause is unchanged`);
+    assert.ok(Math.abs((plain.duration - fast.duration) - (gap(plain, w) - 0.36)) < 1 / 60 + 1e-6, "everything after it comes earlier");
+    // the usual and slow reads keep the estimate's pause, and so does the build after the voice
+    assert.deepEqual(build.readTiming(d, "slow", 60), build.estimateTiming(d.scenes, build.readPaces(d, "slow", 60), 60));
+    assert.ok(band.fast < 1);
+  });
   await test("builder: an old-format advice scene (one short calm sentence) that fits one shot still builds the old way", () => {
     // drafts written before 2026-12-16, with one calm sentence of 10 or 11 words in consult, build as one advice shot
     const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "consult", subject: "" }]; });
