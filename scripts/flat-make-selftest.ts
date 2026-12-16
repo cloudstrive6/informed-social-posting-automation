@@ -440,6 +440,7 @@ await test("voice names: a little word before a name without a \"t\" sound is fi
   assert.deepEqual(testShort(d), []);
 });
 // M2: the on-screen hook text never shows a myth, or a claim with its "not" taken away
+await caught("script", "a key warning that is only part of a warning sentence", d0, testShort, d => { d.key_warning = "Forcing extra breathing"; }, /the key warning must be one whole sentence of a warning scene/);
 await caught("script", "M2: hook_text from a myth scene", d0, testShort, d => { d.hook_text = "burned fat turns into heat"; }, /hook_text must be empty when scene 1 is a myth/);
 await caught("script", "M2: hook_text from a line that's corrected later", piDraft, testShort, d => { d.scenes[1].corrects = "s1"; }, /hook_text must be empty when scene 1 is a myth or is corrected later/);
 await caught("script", "M2: hook_text that drops a \"not\" (probe C1)", piDraft, testShort, d => {
@@ -1166,6 +1167,9 @@ await test("post text: the key warning keeps the script check's verdict, and the
   assert.deepEqual(act(x), []);
   const y = clone(x); y.social.facebook_caption = y.social.facebook_caption.replace(kw, `${kw} Then skip it on holidays.`);
   assert.deepEqual(act(y).length, 1, "a sentence after it that points back at the medicine is still refused");
+  // only its first place stands in: the same words again later in the post are checked like any others
+  const z = clone(x); z.social.facebook_caption += ` ${kw}`;
+  assert.deepEqual(act(z).length, 1, "a later repeat of the key warning's words is still checked");
 });
 await test("paid work: a post text that ran out of tries in the fix round keeps the rendered and mixed video too", async () => {
   const w = world(), { dir } = newPiece(w);

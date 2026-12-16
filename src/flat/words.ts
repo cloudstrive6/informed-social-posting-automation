@@ -394,7 +394,9 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   need(!!last && /[a-z0-9)"'][.!]$/i.test(last.text) && last.care === "none", "the last scene must be a complete, useful line");
   const warnings = d.scenes.filter(isWarning);
   need((warnings.length > 0) === (d.key_warning !== ""), "a script with a warning needs its key warning, and other scripts mustn't have one");
-  need(!d.key_warning || warnings.some(s => s.text.includes(d.key_warning)), "the key warning must be word for word from a warning scene");
+  // one whole sentence, so the post can't carry a fragment that reads as something the scene didn't say (2026-12-16
+  // review; all 167 key warnings in the saved drafts already were)
+  need(!d.key_warning || warnings.some(s => sentences(s.text).includes(flat(d.key_warning))), "the key warning must be one whole sentence of a warning scene, word for word");
   out.push(...voiceNameProblems(d));
   out.push(...shapeProblems(d, kind, L));
   return [...new Set(out)];
@@ -704,9 +706,12 @@ export function postFields(p: PostText, kind: VideoKind): Record<string, { title
  * for word from a warning scene whose sentence passed (scriptProblems), so the post can't refuse it for being read on its
  * own or run into the words around it. The text around it is checked with a stand-in in its place.
  */
-const actPostProblems = (at: string, text: string, warning: string) =>
+const actPostProblems = (at: string, text: string, warning: string) => {
+  // only its first place (the one the post must have near the start): the same words again later are checked like any others
+  const i = warning ? text.indexOf(warning) : -1;
   // a stand-in that still names a medicine, so "it" in the next sentence keeps what it points to
-  actProblems(at, viewerText(warning ? text.split(warning).join(/[.!?]$/.test(warning) ? " About the medicine. " : " the medicine ") : text));
+  return actProblems(at, viewerText(i < 0 ? text : `${text.slice(0, i)}${/[.!?]$/.test(warning) ? " About the medicine. " : " the medicine "}${text.slice(i + warning.length)}`));
+};
 /**
  * A caption as the rules read it (2026-12-16 review): each hashtag opened into a sentence of its own ("#SkipYourShot" is
  * "Skip Your Shot"), and each emoji a sentence break with a capital after it, so "feeling full 😅 skip the next shot" is
