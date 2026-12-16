@@ -18,7 +18,8 @@ import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS, SAME_PLANS } from "../src/flat/settings.js";
 import type { State } from "../src/flat/state.js";
-import { rewriteProblems, scriptProblems, SHORT_WORDS_LEAST, shortWordProblems, spokenWords, voiceGate, words, type Timing } from "../src/flat/words.js";
+import { actSentences, rewriteProblems, scriptProblems, SHORT_WORDS_LEAST, shortWordProblems, spokenWords, voiceGate, words, type Timing } from "../src/flat/words.js";
+import * as ACT from "./flat-act-fixtures.js";
 
 type Test = (name: string, fn: () => unknown) => Promise<void>;
 const clone = <T>(x: T): T => structuredClone(x);
@@ -245,18 +246,22 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(cutOf(d) > cutOf(good()), `${cutOf(d)} after a warning, ${cutOf(good())} after a calm scene`);
   });
   await test("script: advice to change a medicine or its dose is refused in any scene, and reported facts and a prescriber's part are not", () => {
-    // 2026-12-16 review: the calm words grew to about 17, and the fixed list caught only "5 mg" and "stop taking your medicine"
-    const orders = ["Raise your dose if hunger comes back.", "Never skip your shot.", "You can lower the dose on your own.", "If you feel sick, halve the tablet.", "You should increase your dosage slowly.", "Skipping a dose now and then is fine.", "Skip a dose when you feel full.", "Check your dose before a big meal.", "It is fine if you miss a shot once.", "Lowering your dose can ease the nausea."];
-    const facts = ["The trial used the highest dose.", "Most reports of nausea came while the dose was being raised.", "Your prescriber can adjust your dose if side effects build up.", "They can explain whether to change your dose.", "Adults had about 14% lower risk on the pill than placebo.", "The dose is raised slowly over weeks.", "Doses start low and rise every four weeks.", "Your doctor may lower the dose for a while.", "In the trial, people who missed doses lost less weight."];
-    for (const [i, line] of [[8, "advice"], [4, "a calm scene"]] as const) {
-      for (const x of orders) {
-        const d = changed(r => { r.lines[i].text = i === 8 ? x : `${x}`; }, false), said = scriptProblems(d, "short", [], L).filter(m => /tells the viewer to change a medicine/.test(m));
-        assert.equal(said.length, 1, `${line}: ${x}`);
-        assert.equal(said[0], `${d.scenes[i === 8 ? 7 : 4].id} tells the viewer to change a medicine or its dose ("${x}"). Never say what the viewer should do with a medicine or a dose: say what a trial found, or what a prescriber can do for them`);
-      }
-      for (const x of facts) assert.deepEqual(scriptProblems(changed(r => { r.lines[i].text = x; }, false), "short", [], L).filter(m => /tells the viewer/.test(m)), [], `${line}: ${x}`);
+    // 2026-12-16 review: a reviewer's 72 such sentences, 62 passed the first version. The fixture (scripts/flat-act-fixtures.ts)
+    // is the measure: at least 95% of BAD refused, every escape listed, and every GOOD sentence passes
+    let refused = 0, all = 0;
+    const escapes: string[] = [];
+    for (const [group, list] of Object.entries(ACT.BAD)) for (const x of list) { all++; if (actSentences(x).length) refused++; else escapes.push(x); }
+    assert.ok(all >= 100 && refused / all >= 0.95, `${refused} of ${all}`);
+    assert.deepEqual(escapes, Object.keys(ACT.ESCAPES), "every escape is listed with why");
+    assert.ok(ACT.GOOD.length >= 40);
+    assert.deepEqual(ACT.GOOD.filter(x => actSentences(x).length), [], "no needed sentence is refused");
+    // through scriptProblems, in the advice scene, a calm scene, a limit text and the title, with the writer's message
+    const x = "You can lower the dose on your own.";
+    for (const i of [8, 4]) {
+      const d = changed(r => { r.lines[i].text = x; }, false), said = scriptProblems(d, "short", [], L).filter(m => /tells the viewer to change a medicine/.test(m));
+      assert.deepEqual(said, [`${d.scenes[i === 8 ? 7 : 4].id} tells the viewer to change a medicine or its dose ("${x}"). Never say what the viewer should do with a medicine or a dose, not even that it is fine or safe: say what a trial found, or what a prescriber can do for them`]);
     }
-    // a limit text and the title are read too
+    for (const g of ACT.GOOD.slice(0, 12)) assert.deepEqual(scriptProblems(changed(r => { r.lines[4].text = g; }, false), "short", [], L).filter(m => /tells the viewer/.test(m)), [], g);
     assert.ok(scriptProblems(changed(r => { r.scenes[3].limits = ["Skip a dose if you feel sick"]; }, false), "short", [], L).some(m => /^s4 tells the viewer/.test(m)));
     assert.ok(scriptProblems(changed(r => { r.title = "Never Skip Your Shot"; }, false), "short", [], L).some(m => /^the title tells the viewer/.test(m)));
   });

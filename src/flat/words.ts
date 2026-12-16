@@ -196,41 +196,85 @@ const NEVER: [RegExp, string][] = [
 const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(s)).map(([, why]) => `${at} has ${why}`);
 
 /**
- * Advice to act on a medicine, in any sentence (2026-12-16: the advice scene's calm words grew to about 17, and NEVER
- * caught only a number with mg or ml and "stop/quit/switch/double (taking) your medicine"). A verb that changes a
- * medicine or its dose, near one, said to the viewer: as an order ("Skip a dose", "Never stop your shot"), with "you"
- * just before it ("you can lower the dose"), or with "your" medicine or dose ("raise your dose", "skipping your shot").
- * A prescriber, doctor or "they" as the one who acts is what the advice scene is for, and is allowed; so is a reported
- * fact ("the dose was being raised", "people who stopped the medicine", "a lower risk on the pill"). "Your dose" or
- * "your dosage" with no one else acting is advice too. Measured on the 3,556 sentences of 343 saved drafts: it refuses none.
+ * Advice to act on a medicine, in any sentence a viewer sees (2026-12-16: the advice scene's calm words grew to about 17,
+ * and NEVER caught only a number with mg or ml and "stop/quit/switch/double (taking) your medicine"; the first version of
+ * this rule then let 62 of a reviewer's 72 such sentences through). Each verb that changes a medicine or its dose (ACT_VERBS,
+ * in its base, -s and -ing forms, never -ed, so a reported past fact passes) with a medicine near it in the same clause
+ * (MED_NOUN, any name medicinesIn finds, or "it" or "them" once one was named in this sentence or the one before) is
+ * refused when it is said in one of these frames:
+ * - an order: the clause starts with the verb, after never, don't, just, so, and, or ("Never skip your shot", ", so just skip the shot");
+ * - "you" with no "if", "when", "before" and the like in front, or "you" with a modal ("you can lower the dose");
+ * - permission: safe, fine, okay, no need, free, better or best to, why not, may want to, won't mind if you;
+ * - the passive with a modal ("the dose can be lowered"), unless a prescriber does it ("by your doctor");
+ * - people, patients, most, many or anyone with a modal ("Most people can stop the medicine");
+ * - a gerund that opens a clause, with a verdict after it ("Skipping the shot for a week is fine", "Lowering the dose helps");
+ * - and missed doses or shots that "don't matter" or "are fine".
+ * The one thing that excuses a verb is a prescriber, doctor, pharmacist, nurse, care team, GP or "they" that governs it
+ * directly ("your doctor may lower the dose"), and a negated order that defers to one ("Never stop your medicine without
+ * asking your prescriber"). Measured on the fixture in scripts/flat-act-fixtures.ts and the 3,556 sentences of 343 saved drafts.
  */
-const ACT_VERB = "raise|lower|increase|decrease|adjust|change|skip|start|stop|switch|double|halve|quit|miss";
-const ACT_THING = "medicines?|medications?|doses?|dosages?|dosing|shots?|injections?|pills?|tablets?|prescriptions?";
-const ACT_NEAR = `(?:\\W+(?!and\\b|or\\b|but\\b)\\w+){0,3}?\\W+(?:${ACT_THING})\\b`;
-const ACT: RegExp[] = [
-  // an order: the sentence (or a clause after a comma) starts with the verb, or with never, don't, do not, always, just, please, then or so
-  new RegExp(`(?:^|[,;:]\\s*)(?:(?:never|don'?t|do not|always|just|please|then|so|and)\\s+)*(?:${ACT_VERB})\\b${ACT_NEAR}`, "i"),
-  // "you" in the 3 words before the verb: "you can lower", "you should never skip", "if you miss"
-  new RegExp(`\\byou(?:'ll|'d|'re)?\\b(?:\\W+\\w+){0,2}?\\W+(?:${ACT_VERB})\\b${ACT_NEAR}`, "i"),
-  // the viewer's own medicine: "raise your dose", "skipping your shot", "to stop your pills"
-  new RegExp(`\\b(?:${ACT_VERB})(?:s|d|ed|ing|ping|ming)?\\b(?:\\W+(?:taking|using|on))?\\W+your\\W+(?:\\w+\\W+)?(?:${ACT_THING})\\b`, "i"),
-  // a gerund that starts the sentence, with "a" or "one": "Skipping a dose now and then is fine" (not "Stopping the medicine led to...", a reported fact)
-  new RegExp(`^(?:${ACT_VERB})(?:ing|ping|ming)\\W+(?:a|an|one|the odd)\\W+(?:\\w+\\W+)?(?:${ACT_THING})\\b`, "i"),
-  // "your dose" or "your dosage" on its own
-  /\byour\W+(?:\w+\W+)?(?:doses?|dosages?|dosing)\b/i,
+const MEDICINE_NAMES = "[a-z]*(?:tide|glipron)|ozempic|wegovy|rybelsus|mounjaro|zepbound|foundayo|saxenda|victoza|trulicity|byetta|bydureon|cagrisema|maritide|contrave|qsymia|metformin|amycretin";
+const MED_NOUN = `(?:injection pens?|medicines?|medications?|meds|drugs?|doses?|dosages?|dosing|shots?|jabs?|pens?|injections?|pills?|tablets?|capsules?|insulin|prescriptions?|treatments?|${MEDICINE_NAMES})`;
+/** base, -s and -ing forms, and what must or may follow ("off" must follow "come"; "back" or "down" may follow "cut") */
+const ACT_VERBS: [string, string, string, string?][] = [
+  ["raise", "raises", "raising"], ["lower", "lowers", "lowering"], ["increase", "increases", "increasing"], ["decrease", "decreases", "decreasing"],
+  ["reduce", "reduces", "reducing"], ["adjust", "adjusts", "adjusting"], ["change", "changes", "changing"], ["skip", "skips", "skipping"],
+  ["start", "starts", "starting", "(?! on\\b)"], ["restart", "restarts", "restarting"], ["stop", "stops", "stopping"], ["quit", "quits", "quitting"],
+  ["switch", "switches", "switching"], ["swap", "swaps", "swapping"], ["double", "doubles", "doubling", "(?: up(?: on)?)?"], ["halve", "halves", "halving"],
+  ["miss", "misses", "missing"], ["cut", "cuts", "cutting", "(?: (?:back|down))?(?: on)?"], ["drop", "drops", "dropping"],
+  ["up", "ups", "upping", "(?= (?:your|the|my|that|this|a)\\b)"], ["pause", "pauses", "pausing"], ["hold", "holds", "holding", "(?: off)?(?: on)?"],
+  ["taper", "tapers", "tapering", "(?: off)?"], ["split", "splits", "splitting"], ["space", "spaces", "spacing", "(?: out)?"], ["delay", "delays", "delaying"],
+  ["wait", "waits", "waiting", "(?: (?:on|with))?"], ["swap", "swaps", "swapping"], ["inject", "injects", "injecting"],
+  ["come", "comes", "coming", " off"], ["go", "goes", "going", " off"], ["get", "gets", "getting", " off"],
+  ["take", "takes", "taking", " (?:more|less|extra|an extra|fewer|half|a smaller|a bigger|a lower|a higher|(?:the|your|a) (?:full|whole|entire|double|second|extra))"],
+  ["use", "uses", "using", " (?:more|less|extra|fewer|half)"], ["bother", "bothers", "bothering", " with"], ["try", "tries", "trying", " (?:a |an )?(?:smaller|bigger|lower|higher|half)"],
 ];
-/** The one who acts when that is fine: a prescriber, doctor or care team, or "they" as the sentence's subject. */
-const ACTS_FOR_YOU = /\b(prescribers?|doctors?|clinicians?|pharmacists?|nurses?|care team|health team|GP)\b|^they\b/i;
+const ACTOR = "(?:prescribers?|doctors?|clinicians?|pharmacists?|nurses?|care team|health team|GP|they)";
+const ACT_SUB = /\b(?:if|when|whenever|before|after|once|until|while|as soon as|because|since|each time|every time|the day)\s+you(?:'re)?\s+(?:\w+\s+)?$/i;
+const ACT_MODAL = /\byou(?:'ll|'d)?\s+(?:\w+\s+)?(?:can|could|may|might|should|must|need to|have to|ought to|are free to|don'?t need to|do not need to|don'?t have to|do not have to)\s+(?:just\s+|safely\s+|simply\s+|also\s+|then\s+|always\s+|still\s+|easily\s+)?$/i;
+const ACT_FILLER = /^(?:(?:and|or|but|so|then|now|just|simply|please|never|always|don'?t|do not|instead|maybe|perhaps|feel free to|try to|remember to|go ahead and|ok|okay|also|first)\s+)*$/i;
+const ACT_PERMIT = /(?:(?<!\bnot\s+(?:\w+\s+)?)(?<!n't\s+(?:\w+\s+)?)\b(?:safe|fine|okay|ok|alright|all right|no need|free|better|best|good|smart|wise|reasonable|a good idea)\s+to\s+(?:just\s+|simply\s+)?|\bwhy not\s+|\b(?:may|might) want to\s+(?:just\s+)?|\b(?:mind|fine|okay|ok|alright|all right|no problem|safe)\s+if\s+you\s+(?:\w+\s+)?)$/i;
+const ACT_PEOPLE = /\b(?:people|patients|most|many|some|anyone|everyone|someone|adults|users|folks)\b(?:\s+[\w']+){0,4}?\s+(?:(?:can|could|may|might|should|are free to|are able to)\s+(?:safely\s+|just\s+|simply\s+|usually\s+|often\s+|easily\s+|also\s+)?|(?:safely|simply|just)\s+)$/i;
+const ACT_VERDICT = /\b(?:is|are|'s|was)\s+(?:usually\s+|often\s+|totally\s+|perfectly\s+|completely\s+|generally\s+|probably\s+|really\s+|just\s+|actually\s+)?(?:fine|ok|okay|safe|alright|all right|harmless|no problem|no big deal|not a problem|not a big deal|normal|a good idea|(?:the |a )?(?:smart|smarter|best|right|safe|safer|good|better|wise|easy|easier)(?: move| choice| option| idea| way| call| plan)?)\b|\b(?:helps?|can help|may help|eases?|can ease|works?|fixes|is how)\b|\b(?:won'?t|doesn'?t|does not|will not|can'?t)\s+(?:really\s+)?(?:hurt|matter|harm)\b/i;
+const ACT_DEFER = new RegExp(`\\b(?:without|unless|until)\\s+(?:first\\s+)?(?:asking|talking to|talking with|checking with|speaking to|speaking with|you ask|you talk to|you check with|your|a)\\s+(?:your\\s+|a\\s+)?${ACTOR}`, "i");
+const PAST: Record<string, string> = { raise: "raised", lower: "lowered", increase: "increased", decrease: "decreased", reduce: "reduced", adjust: "adjusted", change: "changed", skip: "skipped", start: "started", restart: "restarted", stop: "stopped", switch: "switched", swap: "swapped", double: "doubled", halve: "halved", miss: "missed", cut: "cut", drop: "dropped", pause: "paused", hold: "held", taper: "tapered", split: "split", space: "spaced", delay: "delayed", inject: "injected" };
+const ACT_PASSIVE = new RegExp(`\\b(?:${MED_NOUN}|it|they|them)\\b(?:\\s+[\\w']+){0,4}?\\s+(?:can|could|may|might|should|must|will)\\s+(?:safely\\s+|just\\s+|simply\\s+|easily\\s+|also\\s+)?be\\s+(?:\\w+ly\\s+)?(?:${Object.values(PAST).join("|")}|taken (?:less|more|fewer)|used (?:less|more))\\b(?![^.]*\\bby\\s+(?:your|a|the)\\s+${ACTOR})`, "i");
+const ACT_MISSED = new RegExp(`\\bmiss(?:ed|ing)\\s+(?:a\\s+|an\\s+|one\\s+|the\\s+odd\\s+|your\\s+)?${MED_NOUN}\\b(?:\\s+[\\w']+){0,3}?\\s+(?:(?:don'?t|do not|doesn'?t|does not|won'?t|will not)\\s+(?:really\\s+)?(?:matter|hurt)|(?:are|is|'s)\\s+(?:usually\\s+|totally\\s+)?(?:fine|ok|okay|no big deal|not a big deal|not a problem|harmless))\\b`, "i");
+const CLAUSE_STOP = "(?:and|or|but|so|then|if|when|because|while|until|unless|before|after)";
+const ACT_ONE = ACT_VERBS.map(([base, s3, ing, tail]) => ({ base, re: new RegExp(`\\b(${base}|${s3}|${ing})\\b${tail ?? ""}(?:\\s+(?!${CLAUSE_STOP}\\b)[\\w'%-]+){0,6}?\\s+(${MED_NOUN}|it|them)\\b`, "gi"), ing }));
+/** Each sentence of `text` that tells the viewer to change a medicine or its dose. */
+export function actSentences(text: string): string[] {
+  const list = sentences(text);
+  return list.filter((x, i) => {
+    const named = (y: string) => new RegExp(`\\b${MED_NOUN}\\b`, "i").test(y);
+    if (ACT_PASSIVE.test(x) || ACT_MISSED.test(x)) return true;
+    for (const { re, ing, base } of ACT_ONE) for (const m of x.matchAll(re)) {
+      const at = m.index!, verb = m[1].toLowerCase(), thing = m[2].toLowerCase(), before = x.slice(0, at);
+      if ((thing === "it" || thing === "them") && !named(before) && !(i > 0 && named(list[i - 1]))) continue;
+      // the clause the verb is in: from the last comma, semicolon, colon, dash, "and", "or", "but", "so" or "then" before it
+      const clause = before.split(/[,;:]|\s-\s|\b(?:and|or|but|so|then)\b/i).at(-1)!.replace(/^\s+/, "");
+      if (new RegExp(`\\b${ACTOR}\\s+(?:can|may|might|could|will|would)\\s+(?:\\w+ly\\s+|also\\s+|then\\s+|just\\s+)?$`, "i").test(before)) continue;
+      const isIng = verb === ing, isBase = verb === base;
+      const order = isBase && ACT_FILLER.test(clause);
+      if (order && /\b(?:never|don'?t|do not)\b/i.test(clause) && ACT_DEFER.test(x)) continue;
+      const you = !isIng && ((/\byou(?:'ll|'d|'re)?\s+(?:\w+\s+){0,2}$/i.test(before) && !ACT_SUB.test(before)) || ACT_MODAL.test(before));
+      const permit = ACT_PERMIT.test(before), people = isBase && ACT_PEOPLE.test(before);
+      const verdict = isIng && ACT_FILLER.test(clause) && ACT_VERDICT.test(x.slice(at + m[0].length));
+      if (order || you || permit || people || verdict) return true;
+    }
+    return false;
+  });
+}
 export function actProblems(at: string, text: string): string[] {
-  return sentences(text).filter(x => ACT.some(re => re.test(x)) && !ACTS_FOR_YOU.test(x)).map(x =>
-    `${at} tells the viewer to change a medicine or its dose ("${x}"). Never say what the viewer should do with a medicine or a dose: say what a trial found, or what a prescriber can do for them`);
+  return actSentences(text).map(x =>
+    `${at} tells the viewer to change a medicine or its dose ("${x}"). Never say what the viewer should do with a medicine or a dose, not even that it is fine or safe: say what a trial found, or what a prescriber can do for them`);
 }
 
 /** "#OzempicTips" becomes "Ozempic Tips", so a name can't hide inside a hashtag. */
 const openTags = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) => ` ${t.replace(/([a-z])([A-Z0-9])/g, "$1 $2")} `);
 
 /** Words that look like one of these medicines. Any that isn't a supported name is refused. */
-const MEDICINE = /\b([a-z]*(tide|glipron)|ozempic|wegovy|rybelsus|mounjaro|zepbound|foundayo|saxenda|victoza|trulicity|byetta|bydureon|cagrisema|maritide|contrave|qsymia|metformin|amycretin)\b/gi;
+const MEDICINE = new RegExp(`\\b(${MEDICINE_NAMES})\\b`, "gi");
 export const medicinesIn = (s: string) => [...new Set([...s.matchAll(MEDICINE)].map(m => m[0].toLowerCase()))].filter(w => !/^tide$|peptide$|nucleotide$/.test(w));
 export function nameProblems(at: string, s: string, names: string[], declared?: string[]): string[] {
   const ok = names.map(n => n.toLowerCase()), said = declared?.map(n => n.toLowerCase());
