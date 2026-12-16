@@ -154,6 +154,14 @@ export const CLAIM_BEATS = ["myth", "bust", "reversal-hook", "interrupt"];
  * its full `job` cap, or at what it reported if that's more, so an overspend shows and is never hidden.
  */
 export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, piece: 3.0 } } as const;
+/**
+ * The most one posting slot (its date and slot: the first piece and every replacement) may spend on paid voice, in
+ * pieces' limits: 2 x `piece`, so US$1.00 for a Short slot and US$6.00 for a long one. When the next paid run could pass
+ * it, the slot stops for the day before any more AI is spent on it (the owner, 2026-12-16: no wasted credits in loops).
+ */
+export const VOICE_SLOT_PIECES = 2;
+/** Every stop at a slot's voice limit says this, so the planner, the report and the run's outcome know it. */
+export const SLOT_VOICE_STOP = "the slot's paid voice limit";
 /** The voice's exit codes that stop a piece's voice for good: it's never started again automatically after these. */
 export const VOICE_STOPS: Record<number, string> = { 3: "no good takes", 4: "the cost cap", 5: "Gemini or its key" };
 

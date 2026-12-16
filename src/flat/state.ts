@@ -181,6 +181,9 @@ export function nextStep<D>(p: Piece, steps: Step<D>[], d: D): { step: Step<D>; 
 
 export interface RunDeps { now: () => number; deadline: number; limits: { starts: number; steps: number } }
 
+/** Stop a piece before any step runs (the plan step's slot voice stop), recorded like any skip. */
+export const skipPiece = (p: Piece, reason: string) => stop(p, "skipped", reason);
+
 function stop(p: Piece, status: Status, reason?: string) {
   p.state.status = status; p.state.reason = reason;
   // which code the skip was made on. A hash that can't be worked out is left out, and the skip then counts as before

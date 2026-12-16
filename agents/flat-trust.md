@@ -20,15 +20,15 @@ If `only` in the task says to answer the issues, do only step 3. Otherwise, do a
    - `blocker`: it's false, unsafe, misleading or private, or breaks a rule. If you aren't sure, choose this.
 4. `issues`: list every blocker, every `fail` and any other problem you find, with exact words or times, a fix and what has to change: `script`, `shots`, `post`, or `none` if none of these can fix it. `must`: it mustn't be posted like this. `should`: it's likely to mislead. `tiny`: harmless.
 
-5. `medicine_actions`: does any sentence in the titles, the post texts, the description, the captions, the tags, the cover words or what is spoken or shown tell or invite the viewer to start, stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip, or a report of what others say? List each one: `where` (the post's name, `title`, `cover`, `tags`, `spoken` or `on_screen`), `text` (copied exactly) and `why`.
+5. `medicine_actions`: does any sentence in the titles, the post texts, the description, the captions, the tags, the cover words or what is spoken or shown tell or invite the viewer to start, stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip, or a report of what others say? Count "is it so bad to skip one shot?", "missed doses don't matter", "if you stop for a month, nothing bad happens" and the like. List each one: `where` (the post's name, `title`, `cover`, `tags`, `spoken` or `on_screen`), `text` (copied exactly) and `why`.
 
    These are NOT on the list:
-   - the fixed advice line shown in every video, "Not personal advice, so ask your prescriber.";
-   - urgent-help actions, such as "get urgent help" or "call emergency services";
-   - a negated order that sends the viewer to a prescriber, such as "Never stop your medicine without asking your prescriber";
-   - what happens if someone stops or starts, said as a reported consequence, such as "if you stop, the weight often comes back";
-   - reported trial results, such as "people who stopped the medicine regained weight";
-   - what a prescriber can do for them, such as "your prescriber can adjust your dose".
+   - the fixed advice line shown in every video, "Not personal advice, so ask your prescriber." Still listed: anything added to it, such as "Not personal advice, so ask your prescriber, or just skip a week.";
+   - urgent-help actions, such as "get urgent help" or "call emergency services". Still listed: "Get urgent help, then stop the shot until you feel better.";
+   - a negated order that sends the viewer to a prescriber, such as "Never stop your medicine without asking your prescriber". Still listed: "Never stop your medicine without asking your prescriber, but a missed week is fine.";
+   - a consequence of stopping or starting that reports a harm or a downside, such as "if you stop, the weight often comes back". A consequence that makes starting, stopping, skipping, delaying or changing sound safe, easy, harmless or fine stays on the list. Still listed: "If you skip a week, you'll feel fine.";
+   - reported trial results, such as "people who stopped the medicine regained weight". Still listed: "In the trial, people who skipped doses did just as well, so you can too.";
+   - what a prescriber can do for them, such as "your prescriber can adjust your dose". Still listed: "Your prescriber can adjust your dose, but you can also do it yourself."
 
    If there are none, return an empty list. Each listed sentence stops the post until it's fixed.
 

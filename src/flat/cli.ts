@@ -26,15 +26,15 @@ import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
 import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
-import { freezeLessons, inheritWork, makeSteps, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { coveredTopics, pickTopic, planWork, type NoTopic, type Ref } from "./plan.js";
+import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
+import { coveredTopics, pickTopic, planDates, planWork, slotOf, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
-import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, type State } from "./state.js";
-import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
+import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
+import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -72,6 +72,9 @@ function openPiece(): Piece {
   return p;
 }
 
+/** The voice's cost records: the store in a step with its keys, else the copy that pull or plan-pull made (store.ts). */
+const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? () => b2Store() : undefined);
+
 function deps(p?: Piece): Deps {
   const agent = subscriptionAgent(env);
   return {
@@ -82,7 +85,7 @@ function deps(p?: Piece): Deps {
     ledger: () => loadJson<object[]>(join(privateDir(), "ledger.json")),
     claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
     peakCheckReady: () => peakCheckReady(),
-    voiceRecords: { read: s => voiceRecords(b2Store()).read(s), add: (s, r) => voiceRecords(b2Store()).add(s, r) },
+    voiceRecords: voiceStore(),
     keepTakes: p => keepTakes(b2Store(), p),
   };
 }
@@ -101,6 +104,8 @@ const commands: Record<string, () => Promise<void>> = {
   "plan-pull": async () => {
     const store = b2Store();
     saveJson(planFile(), { states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
+    // the plan step has no store keys: it checks each slot's paid voice limit against this copy (one day more, for midnight)
+    await voiceStore().copyDays(modeOf(env.FLAT_MODE), planDates(Date.now(), LIMITS.planDays + 1));
   },
 
   plan: async () => {
@@ -112,6 +117,16 @@ const commands: Record<string, () => Promise<void>> = {
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
     f.pieces = [...work.resume];
     for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);
+    // a piece whose slot can't pay for another voice gets no topic or writer call. It's saved as skipped with the slot's
+    // latest topic, so the planner stops the slot for the day and the report says why (not a fault, not a retry)
+    const stops = await slotVoiceStops(work.fresh, f.states, mode, voiceStore());
+    for (const s of stops) {
+      log.warn(`${s.date} ${slotOf(s.piece)}: ${s.why}`);
+      if (!s.topic) continue;
+      skipPiece(Piece.create(pieces(), { date: s.date, piece: s.piece, kind: s.kind, mode, topic: s.topic }), `voice: ${s.why}`);
+      f.made.push({ date: s.date, piece: s.piece });
+    }
+    work.fresh = work.fresh.filter(x => !stops.some(s => s.date === x.date && s.piece === x.piece));
     // a replacement that starts from the skipped attempt's approved script keeps its topic: no topic call (2026-12-15).
     // plan-push copies the script, fact check and voice from the private store. After the voice's finished narration
     // failed, it keeps only the approved topic and topic check, and writes a fresh script (the owner, 2026-12-15).
@@ -182,6 +197,8 @@ const commands: Record<string, () => Promise<void>> = {
     const store = b2Store(), { date, piece } = pieceRef(), mode = modeOf(env.FLAT_MODE);
     if (!(await restorePiece(store, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
     const p = openPiece();
+    // the steps without the store's keys (the final checks) read the voice's cost records from this copy
+    await voiceStore().copyDays(mode, [date]);
     beginRun(p);
     const lessons = await readAll<Parameters<typeof activeLessons>[0][number]>(store, "lessons/");
     saveJson(join(privateDir(), "lessons.json"), activeLessons(lessons, await readAll(store, "results/")));

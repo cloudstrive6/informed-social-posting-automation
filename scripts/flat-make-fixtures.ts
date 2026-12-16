@@ -464,9 +464,9 @@ export function world(o: { real?: boolean } = {}): World {
 
 let made = 0;
 /** A new piece in its own folder. */
-export function newPiece(w: World, o: { kind?: "short" | "long"; mode?: "real" | "test"; lessons?: object[] } = {}) {
+export function newPiece(w: World, o: { kind?: "short" | "long"; mode?: "real" | "test"; lessons?: object[]; piece?: string } = {}) {
   const dir = join(base, "pieces", String(++made)), kind = o.kind ?? "short";
-  const p = Piece.create(dir, { date: "2026-12-03", piece: kind === "short" ? "S1" : "L1", kind, mode: o.mode ?? "real", topic: structuredClone(topic) });
+  const p = Piece.create(dir, { date: "2026-12-03", piece: o.piece ?? (kind === "short" ? "S1" : "L1"), kind, mode: o.mode ?? "real", topic: structuredClone(topic) });
   p.write("lessons-in.json", o.lessons ?? []);
   // what the pull step saves: the recent videos' shots, an empty list before the first video
   p.write("recent-in.json", []);

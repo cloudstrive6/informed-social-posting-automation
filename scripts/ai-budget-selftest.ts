@@ -449,6 +449,20 @@ await test("flat slot: a replacement starts from a skipped attempt's approved sc
   assert.match(cli, /inheritWork\(Piece\.open\(pieces\(\), r\.from\.date, r\.from\.piece\), p, makeSteps, deps\(p\)\)/);
 });
 
+await test("flat slot: a slot stopped at its paid voice limit gets no replacement that day (the owner, 2026-12-16)", () => {
+  const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");
+  const st = (piece: string, reason: string, date = D): any => ({ date, piece, kind: "short", mode: "real", status: "skipped", topic: {}, id: `${piece}-x`, reason, steps: {} });
+  const fresh = (states: any[]) => plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] }).fresh.map((x: any) => x.piece);
+  assert.ok(fresh([st("S1", "script: a")]).includes("S11"), "an ordinary skip gets its replacement");
+  // different gates, so the give-up rule alone would not end the slot
+  const capped = [st("S1", "render: a"), st("S11", "script: the slot's paid voice limit: the pieces for ...")];
+  assert.ok(!fresh(capped).some((p: string) => ["S21", "S31", "S41", "S51"].includes(p)), "no replacement for the stopped slot");
+  assert.ok(!fresh([st("S1", "script: a"), st("S11", "voice: the slot's paid voice limit: ...")]).includes("S21"), "nor after the plan step's own stop");
+  assert.ok(!(plan.planWork({ mode: "real", now, states: capped, none: [], items: [], dates: [D] }).givenUp ?? []).length, "not a give-up: its own report line says why");
+  assert.ok(fresh([st("S2", "script: a"), ...capped]).includes("S12"), "other slots go on");
+  assert.deepEqual(["S1", "S11", "S21", "S51", "L1", "L11", "S10", "S20"].map(plan.slotOf), ["S1", "S1", "S1", "S1", "L1", "L1", "S10", "S10"]);
+});
+
 await test("flat slot: after the voice's finished narration fails (exit 6), the next attempt keeps the approved topic and writes a fresh script (the owner, 2026-12-15)", () => {
   const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");
   const st = (piece: string, reason: string, more: object = { steps: { script: { in: "x", out: {}, at: "" } } }): any => ({ date: D, piece, kind: "short", mode: "real", status: "skipped", topic: {}, id: `${piece}-x`, reason, ...more });

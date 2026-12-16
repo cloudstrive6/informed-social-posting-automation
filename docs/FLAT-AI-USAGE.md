@@ -59,6 +59,17 @@ and the radar's daily reuse and the "nothing new" skips are live since 40270b18.
 - A slot's next attempt starts from the skipped attempt's approved script, fact check and voice when it stopped at shots,
   or render. Never after a voice failure, since those mostly depend on the words. A script is reused once, and the
   give-up rule still ends a slot.
+- The paid voice has two limits. Per piece (`VOICE_COST`): a Short's run is capped at $0.25 and the piece at $0.50; a long
+  video's at $1.50 and $3.00, kept by piece id (`voiceFolder`). Per posting slot (date and slot, the first piece and every
+  replacement together): at most `VOICE_SLOT_PIECES` = 2 piece limits, so the hard bound is $1.00 for a Short slot and
+  $6.00 for a long one, however many attempts the slot has. It is counted from the same durable cost records (every run
+  at its full cap), so a crash or a second run that day can't reset it. When the next paid run could pass it, the slot
+  stops for the day: a replacement that would need a new voice is refused before its topic or writer call (in the plan
+  step, or at the start of the script step), the planner gives that slot no more replacements, and the finish report
+  says so once, as the limit working, not a fault. A replacement that carries the skipped attempt's voice (a skip at
+  shots, render or post) pays nothing and still runs. A piece that can't pay for another voice run stops at the final gate
+  rather than rewriting its script (2026-12-16). Steps without the private store's keys (the plan step, the final checks)
+  read a copy of the day's records that plan-pull and pull make.
 - A post text that runs out of tries keeps everything made before it too (script, fact check, voice, shots, and the
   render, mix and finished video when a fix round reran the post after them): only a fresh post text is written, so a
   post refusal never costs a paid voice (2026-12-16).

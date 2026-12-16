@@ -360,10 +360,18 @@ export function answerProblems(list: Raised[], answers: Answer[]): string[] {
 /** Each sentence the trust check found that tells the viewer to change a medicine, as a must-fix the one fix round can answer: the post text when it was in a post, the script when it was spoken or on screen. */
 export const medicineIssues = (r: TrustResult): Issue[] => (Array.isArray(r.medicine_actions) ? r.medicine_actions : []).map(x => ({
   line: `${x.where}: ${x.text}`.slice(0, 400), severity: "must" as const, problem: `It tells or invites the viewer to change a medicine or its dose: ${x.why}`.slice(0, 1500),
-  fix: "Remove it, or say what a trial found or what a prescriber can do for them.", target: POST_PLACE.test(x.where.trim()) ? "post" as const : "script" as const,
+  fix: "Remove it, or say what a trial found or what a prescriber can do for them.", target: placeOf(x.where),
 }));
-/** Where a sentence is in the post text. Anything else, unknown places included, is treated as the script's words (2026-12-16 review): routing spoken words to a fresh post text would leave them in the video. */
-const POST_PLACE = /^(?:(?:youtube|instagram|tiktok|facebook)(?:[:_ -]\w+)?|title|cover(?: words)?|tags?|description|captions?|post(?: text)?)(?::.*)?$/i;
+/**
+ * Which fix answers a medicine action the trust check found (2026-12-16 review). The script, and so a new paid voice, only
+ * for an explicit spoken or on-screen place (spoken, on_screen, a scene id such as s3, or hook) with no platform or post word
+ * in it. Everything else goes to a fresh post text: a platform or post word anywhere ("the facebook caption", "Instagram Reel
+ * caption"), and any place it can't name. There is one fix round, so an unknown place gets the post fix only: if the recheck
+ * still lists the sentence, the piece stops after the one fix. It is never sent only to the path that can buy a voice.
+ */
+const POST_WORD = /\b(?:youtube|instagram|tiktok|facebook|reels?|shorts?|posts?|captions?|descriptions?|titles?|covers?|tags?|hashtags?)\b/i;
+const SCRIPT_PLACE = /^(?:spoken|on[_ -]?screen|s\d+|hook)\b/i;
+export const placeOf = (where: string): "script" | "post" => (SCRIPT_PLACE.test(where.trim()) && !POST_WORD.test(where) ? "script" : "post");
 export function trustProblems(r: TrustResult, rules: number, list: Raised[]): string[] {
   const out: string[] = [];
   times(out, "the fixed list", r.lines.map(x => x.line), TRUST_LINES);
