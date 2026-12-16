@@ -783,6 +783,8 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
   if (format.length) return format;
   const out = new Map<string, string>(), band = paceBand(d, L.fps);
   const paces = { fast: readPaces(d, "fast", L.fps, band), usual: readPaces(d, "usual", L.fps, band), slow: readPaces(d, "slow", L.fps, band) };
+  // Only the fast read gets the shortest real pause before a warning or urgent scene (shortWarningPauses, as readTiming does
+  // for the check before the voice): the usual and slow reads, the plain end reads and the sweeps below keep the estimate's pauses
   const reads = { fast: shortWarningPauses(d, estimateTiming(d.scenes, paces.fast, L.fps)), usual: estimateTiming(d.scenes, paces.usual, L.fps), slow: estimateTiming(d.scenes, paces.slow, L.fps) };
   // The advice shot has two legal ways to end: at the next scene, or at the end of the video with the last line on it. One
   // of them must hold at every pace. Each holding at a different pace isn't enough: between the two there can be a pace
