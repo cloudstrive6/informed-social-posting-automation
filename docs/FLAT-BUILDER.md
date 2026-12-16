@@ -202,7 +202,10 @@ always give the same plans.
   cut is legal only if the kit would accept it: each part's shortest and longest time, a first shot in every scene at
   its first word, 2 s (or 2.4 s) for a shot that brings new limits, one shot for a whole warning, urgent or advice scene,
   one shot for the whole last line, and the peak's word 0.4 s after its shot starts and 1.2 s before it ends. The cost
-  prefers one shot per sentence, a split on a new clause, and a change at least every 2 s.
+  prefers one shot per sentence, a split on a new clause, and a change at least every 2 s. A sentence whose one picture
+  has no subject is never cut in two, and two shots in a row in one place, neither with a subject, are refused
+  (`same-place`): the kit's film shows them as one place, and the camera jumps to the new move in one frame, which the
+  render's pixel check refuses and the validator can't see (2026-12-15, the same rule as for long videos).
 - **The hook set.** The first shot is the money shot (`open`, a fast move). When scene 1's words leave room and a later
   line's picture can be shown under scene 1's limits, 1 or 2 quick foreshadow shots of 0.6 to 1.2 s follow it.
 - **Parts.** `open` for the first shot and the start of a new beat, `look` for the rest, never 4 `look` or 3 `open` in a
@@ -210,7 +213,8 @@ always give the same plans.
   with its whole cause, `urgent-help` with its whole sign and action. They are never split, dropped or emptied.
 - **Camera.** Each beat has its own short list of moves from the catalogue. No move twice in a row, no move on more shots
   than 30% of them rounded up (and never fewer than 2 allowed), never 4 close or 4 wide in a row, the re-hook changes the
-  framing, breathing scenes get steady moves only, and a slow push or zoom is never offered.
+  framing, breathing scenes get steady moves only, and a slow push or zoom is never offered. A shot beside another in its
+  own place never takes the hand-held move: the kit's film starts and stops its sway in one frame.
 - **Plans.** The builder is asked for 12 plans, best first, and stops adding after the peak that reaches 12; one peak
   adds up to 4, so up to 15 can come back. They differ only in where the music's peak is, in leaving out the foreshadow
   shots, or in whether the last line has its own shot or stays on the advice shot.
@@ -232,6 +236,46 @@ How a piece stops at shots:
   (`shots-faulted.json`), whatever its peak, and takes the next plan the kit and the music accept. With no other plan
   the piece stops at `shots: builder: ...`. No shot planner call is made for a builder Short.
 
+## Colours (2026-12-16)
+
+Two of the render's look checks judge the whole video's colour, and both refused Shorts whose every frame had passed
+(the 2026-12-15 survey: S13 at the usual pace, t12 at the usual and the slow pace). Both are now answered before a frame
+is rendered.
+
+- **Places outside the palette (`film-palette`).** The kit picks one of 3 palette variants from the video's id, and some
+  places are drawn in a colour family more than two steps from the rest of the video in some variant.
+  `src/flat/kit/tests/palette-places.mjs` measures it with the kit's own drawing and checks: for every variant, backdrop
+  and two framings, a test video visits every place in turn, and a second set visits every place with each subject it
+  holds. A place the check refuses in any of them is in `OFF_PALETTE_PLACES` (`src/flat/build.ts`): since 2026-12-16
+  only `drifting-cells` (variant 1 on the fat-cells backdrop, family 3: it takes the backdrop's colour). A Short's
+  builder never uses it, the writer isn't offered it, and a picture that names it gets the reason in the writer's terms.
+  The numbers are saved in `src/flat/kit/tests/palette-places.json`.
+  - The owner approves places as they are drawn, after seeing their frames, on the check's own exception list
+    (`PALETTE_ALLOWED` in `src/flat/kit/lib/film.mjs`), which exempts that place's own settled shots and nothing else
+    (an approved place never sets the video's main family): `muscle-fibres` (2026-12-15) and, in Shorts, `fat`,
+    `inside-stomach` and `liver-tissue` (2026-12-16, "for now"). Before that the measure refused `inside-stomach`
+    (variant 0, every backdrop, family 9 against the video's 6), `liver-tissue` (variant 0 every backdrop, and variant 2 in
+    one framing, families 9 and 10) and `fat` (variant 1, family 11). `drifting-cells` on the fat-cells backdrop was not
+    approved. Another place is approved by adding its name there and measuring again.
+  - Topics that lose a picture: every topic loses the drifting cells, the neutral place that suited any topic.
+- **One colour all the way through (`film-colours`).** The check reads one frame every 2 s and needs a second group of
+  colour beside the ink-teal and blue. Whether a plan has it depends on how long its warmer pictures stay on screen and
+  in which variant, so no list of places predicts it: on the survey's saved plans, a passing Short (t02) had no picture
+  that lifts a cool video by itself, and a refused one (t12) had two pictures with some warm colour. So the kit's check
+  (`validate.mjs`) now draws those same frames, about 15 to 20, and measures them with the render's code
+  (`src/flat/kit/lib/colours.mjs`), in about 1 s. After the voice a plan it refuses is skipped and the builder's next plan
+  is taken; before the voice, with no plan left, the writer is told: `colours: the whole video would be one colour ...`
+  with the pictures that carry the most colour outside the ink-teal and blue (`ACCENT_PICTURES`, measured by the same
+  tool: at least 40 patches a settled look outside hue families 4 to 8 in at least two variants; a first setting):
+  kitchen fruit, hot drink, jug, meal, small cup, soup, toast and water, and organ-space
+  brain and gut.
+- **Kept current.** The builder's self-test checks that both lists in `build.ts` equal `palette-places.json`, and when
+  any file the measure rests on has changed since (the page, the font, the catalogue, the film checks, the tool), it
+  fails at once until the file is saved again with `node src/flat/kit/tests/palette-places.mjs --save` (about 35
+  minutes); `FLAT_REMEASURE=1` makes the self-test measure instead.
+- **Long videos** (reported only, their builder doesn't read this yet): on the 16:9 frame the same measure (one framing) refuses `inside-gut` in every
+  variant and `drifting-cells` on the fat-cells backdrop in variant 2.
+
 ## What the builder leaves out
 
 It uses 5 of the catalogue's parts: `open`, `look`, `advice`, `warning` and `urgent-help`. In the 53 saved plans of the AI
@@ -241,7 +285,7 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
 
 ## Proof
 
-- `scripts/flat-build-selftest.ts` (part of `flat-make-selftest.ts`): the format, 24 planted format faults and 6 planted
+- `scripts/flat-build-selftest.ts` (part of `flat-make-selftest.ts`): the format, 25 planted format faults and 6 planted
   timing faults each refused with its rule, the whole producer with the builder on (final checks, both fix rounds, a
   voice rewording, the quota fallback), 60 random scripts inside the bounds that all build a plan the kit's plan
   checks accept at any steady pace in the range (240 builds), and the same with every word and pause up to 6% uneven.
@@ -259,6 +303,11 @@ captions and the safety phrases; the AI planner put a phrase on 32 of 710 `look`
     with new limits, two warnings in a row), and 1 passed that check and was then refused by the kit's end-of-video
     change rule by 0.08 s. So of the 10 scripts the check before the voice accepted then, 9 built. These 17 scripts were
     altered by `--bounds`, and that check ran the kit at the usual pace only, so the figure says little about new scripts.
+- `node src/flat/kit/tests/pops-replay.mjs [filter] [--keep <dir>]` renders in full, one after another, the 7 saved Short
+  plans (`src/flat/kit/tests/pops/`, stand-in word times, from the 2026-12-15 survey) that the render's pixel check once
+  refused, each with `why.txt`. A plan passes when it renders clean, or, with `expect.txt`, when its only refusals are
+  exactly those lines: 2 plans of t12 are now refused by the validator's colour check before any frame is rendered
+  (see Colours), and that is their only refusal. On 2026-12-16 all 7 passed, b13-1 clean with the muscle exception. About 3 minutes a plan; run it by hand before a kit change goes for review.
 - One real piece (2026-12-09 S23, with its real narration) was built, chosen by the kit's validator and the mixer's peak
   check as the pipeline does, rendered in full (2,310 of 2,310 frames checked), mixed and finished with no problems.
 
@@ -311,6 +360,22 @@ pixel check. The tests use a stand-in render that refuses a given second.
 
 ## Known limits
 
+- Look changes in the wide frame only, which the owner hasn't seen (long posting is off, so they block nothing yet; ask
+  before long videos post): a wide place with no subject circles 6 px so the camera never rests (ce946a1c); a vessel's
+  near cells wrap round over a wider span (f72225a6); the cells that cover a held change take 1.8 s (8c109912); a gliding
+  ring starts nearer and settles later (dd35192c); in a door change, what stands nearer than the door shows only while
+  the camera is slow (5b40a34e). The look changes that Shorts show too (flat bands in the hills, lab bench and lab
+  track; the calendar page's slow turn; the vessel's near cells less blurred; lamps, pins and receptors mixed unlocked;
+  one soft limit for a subject's room) were put to the owner as before and after frames on 2026-12-16, not yet answered.
+- A caption over a very bright shape in a long video once read as 3.0% soft glow at 267.20 s (the letters' halo and the
+  caption's shade together; the shade alone the page draws measures 0). It is not exempted on the Shorts branch: the
+  pixel-glow check is main's. It is to be handled on the long-video branch with a saved frame; a render the glow check
+  refuses now keeps its first refused frame as `pixel-glow-frame-<n>.png` beside its report.
+- Two faults of the AI usage controls are short races, not broken settings: "concurrent accounting updates" (several
+  workflows wrote the day's ledger at once and every retry lost) and "date changed during reservation" (the UTC day turned
+  while a call was being booked). Each stops the piece with reason "usage", which turns the run red, though the next run
+  usually books the call. They stay faults on purpose: telling a race from a broken ledger needs more than the message,
+  and a wrong "waiting" would hide a real fault.
 - The advice scene's window, two shots since 2026-12-16: on the 6 accepted scripts of 2026-12-16 the calm words that fit
   ran 11 to 28, and 15 to 22 fitted all six, so the writer is asked for 16 to 18. A refusal gives that script's own
   window in one message.

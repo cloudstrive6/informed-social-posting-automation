@@ -18,20 +18,26 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
   const expected = new Set(plan.map(key));
   const saved = new Map(states.filter(s => s.mode === "real").map(s => [key(s), s]));
   // a stop at a slot's paid voice limit is the limit working, not a fault
-  let queued = 0, paused = 0, quota = 0, missing = 0, capped = 0;
+  let queued = 0, paused = 0, quota = 0, budget = 0, fault = 0, missing = 0, capped = 0;
   for (const id of expected) {
     const s = saved.get(id);
     if (!s) missing++;
     else if (s.status === "queued") queued++;
-    else if (s.status === "paused") { paused++; if (s.reason === "claude") quota++; }
+    else if (s.status === "paused") { paused++; if (s.reason === "claude") quota++; else if (s.reason === "budget") budget++; else if (s.reason === "usage") fault++; }
     else if (s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP)) capped++;
   }
   const total = expected.size + rejected;
-  // a slot stopped at its voice limit is still a missed post, so never "info"; when it's the only gap, it's a "warn",
-  // not an "error", since the limit worked (2026-12-16 review)
-  const level = total === queued ? "info" : total - capped === queued ? "warn" : queued === 0 ? "error" : "warn";
+  // A fault of the AI usage controls themselves (settings or accounting, reason "usage") is not waiting: it fails the run
+  // whatever else was queued (2026-12-16 review). A slot stopped at its voice limit is still a missed post, so never
+  // "info"; when it's the only gap, with no fault, it's a "warn", since the limit worked (2026-12-16 review). A piece the owner's own AI usage
+  // controls paused (a spend hold) is waiting, as planned, and a later run continues it: when that is all that is
+  // unfinished, the run did what it was allowed to do, so it warns and doesn't fail (2026-12-15: a run failed on one such
+  // piece, and its line read "Claude limit: 0").
+  // A capped slot and a spend wait are the only gaps that make a run that queued nothing a "warn"; a failed piece beside
+  // them is still an "error".
+  const level = fault ? "error" : total === queued ? "info" : total - capped === queued + budget ? "warn" : queued === 0 ? "error" : "warn";
   const message = total === 0 ? "No videos due in this plan." :
-    `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}). No topic: ${rejected}. Missing state: ${missing}. Stopped at a slot's voice limit: ${capped}. Other unfinished: ${total - queued - paused - rejected - missing - capped}.`;
+    `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}, AI usage controls: ${budget}, AI usage controls failing: ${fault}). No topic: ${rejected}. Missing state: ${missing}. Stopped at a slot's voice limit: ${capped}. Other unfinished: ${total - queued - paused - rejected - missing - capped}.`;
   return { level, message };
 }
 
@@ -47,7 +53,8 @@ export function findAlerts(o: ReportInput): Alert[] {
   for (const s of o.states.filter(x => x.mode === "real")) {
     const name = `${s.date} ${s.piece} "${s.topic.working_title}"`, key = `${s.date}-${s.piece}`;
     if (s.status === "skipped") add(`skipped-${key}`, `${name} was skipped. ${s.reason ?? "No reason was saved."} Its slot stays empty unless a finished video can use it.`, false);
-    if (s.status === "paused") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: ${s.reason === "claude" ? "the Claude usage limit was reached" : s.reason === "budget" ? "the AI usage controls paused this task" : s.reason === "tool" ? "a checking tool didn't finish, so nothing was decided about the work" : "the job ran out of time"}. The next run continues it. No paid key was used.`);
+    if (s.status === "paused" && s.reason === "usage") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: the AI usage controls failed (their settings or accounting), so nothing ran. This is a fault, not a wait: its work is kept, and a later run meets the same fault until it is fixed. No paid key was used.`);
+    else if (s.status === "paused") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: ${s.reason === "claude" ? "the Claude usage limit was reached" : s.reason === "budget" ? "the AI usage controls paused this task" : s.reason === "tool" ? "a checking tool didn't finish, so nothing was decided about the work" : "the job ran out of time"}. The next run continues it. No paid key was used.`);
     if (s.status === "making") add(`lost-${key}`, `${name}: its runner stopped without finishing. The next run continues from the last save.`);
     if (s.notes?.length) add(`notes-${key}`, `${name}: some checks didn't run: ${s.notes.join("; ")}.`, false);
   }

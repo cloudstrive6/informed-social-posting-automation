@@ -1,0 +1,69 @@
+{
+  "id": "S1-is-weight-lost-on-wegovy-all-fat-the-ste",
+  "kind": "short",
+  "scenes": [
+    {
+      "id": "s1",
+      "text": "Some fear weight loss on Wegovy is mostly muscle.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s2",
+      "text": "On average, scans of adults with excess weight showed mostly fat loss.",
+      "limits": [
+        "STEP 1 trial body scan substudy, 68 weeks, with diet and activity advice.",
+        "Adults with obesity, or overweight plus a weight-related health problem."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s3",
+      "text": "Lean mass fell too, and there are simple ways to support muscle.",
+      "limits": [
+        "STEP 1 trial body scan substudy, 68 weeks, with diet and activity advice.",
+        "Adults with obesity, or overweight plus a weight-related health problem."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s4",
+      "text": "In adults with obesity or overweight, fat mass fell much more than lean mass, on average.",
+      "limits": [
+        "STEP 1 trial body scan substudy, 68 weeks, with diet and activity advice.",
+        "Adults with obesity, or overweight plus a weight-related health problem."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s5",
+      "text": "You see, lean mass is more than muscle. It also includes organs and body water.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s6",
+      "text": "Any big weight loss usually takes some lean mass with it.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s7",
+      "text": "Eating enough protein and doing strength training can help support your muscle.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s8",
+      "text": "Not personal advice, so ask your prescriber. They can talk through whether it's right for you and your goals.",
+      "limits": [],
+      "care": "advice"
+    },
+    {
+      "id": "s9",
+      "text": "Strength training can build muscle at any age.",
+      "limits": [],
+      "care": "none"
+    }
+  ]
+}

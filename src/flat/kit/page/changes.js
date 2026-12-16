@@ -92,13 +92,13 @@ function door(sc, cam, z, outer, inner, kind) {
   const W = K.W, H = K.H, d = sc.door, Zp = d.Z || 1, diag = Math.hypot(W, H) / 2, e = sm(z) * 0.55 + z * z * 0.45; let sx, sy, r, move;
   if (sc.tunnel) { sx = W / 2 + d.x * 1.05 * (1 - e); sy = H / 2 + d.y * 1.05 * (1 - e); r = 34 * (diag * 1.3 / 34) ** e * sm(z / 0.3); move = { go: 9 * e * e }; } else {
     const k0 = Zp / (Zp - cam.z), k1 = diag * (kind === "arch" ? 2.3 : 1.32) / d.r, k = k0 * (k1 / k0) ** e, g = sm(Math.min(1, e * 1.7)), x = lerp(cam.x, d.x * Zp, g), y = lerp(cam.y, d.y * Zp, g);
-    sx = W / 2 + (d.x - x / Zp) * k; sy = H / 2 + (d.y - y / Zp) * k; r = d.r * k * sm(z / 0.34); move = { set: { x, y, z: Zp - Zp / k, r: cam.r * (1 - e) } };
+    sx = W / 2 + (d.x - x / Zp) * k; sy = H / 2 + (d.y - y / Zp) * k; r = d.r * k * sm(z / 0.34); move = { set: { x, y, z: Zp - Zp / k, r: cam.r * (1 - e), ...(W > H ? { near: 1 - sm(z / 0.2), nearZ: Zp - 0.01 } : {}) } };   /* near: in the wide frame, what stands nearer than the door is there only while the camera is slow, at the start of the way in and the end of the way out. Seen from so close it changes size by a tenth or more each frame: a near bed crossed the frame at 200 to 390 px a frame while still half there (2026-12-15, a long render at 335.98 s, 12 patches), and a chair came back at over 100 px a frame (another draft, 18.40 s, 7 patches). The pop scan can follow 120 px */
   }
   opening(kind, sx, sy, r, d.col, outer, inner, move, { z: -0.24 * (1 - e) });
 }
 /* glides in from one side and grows. The next place can be seen inside it from the start */
 function glide(j, u, drawA, drawB, kind) {
-  const W = K.W, H = K.H, diag = Math.hypot(W, H) / 2, e = sm(u), g = sm(u * 1.25), r = Math.min(W, H) * 0.2 + (diag * 1.45 - Math.min(W, H) * 0.2) * (0.3 * e + 0.7 * e ** 2.2), x0 = j.dir > 0 ? -W * 0.34 - 60 : W * 1.34 + 60, y0 = H * (0.36 + 0.28 * ((j.seed % 10) / 10));
+  const W = K.W, H = K.H, wide = W > H, diag = Math.hypot(W, H) / 2, e = sm(u), g = sm(u * (wide ? 1.1 : 1.25)), r = Math.min(W, H) * 0.2 + (diag * (wide ? 1.3 : 1.45) - Math.min(W, H) * 0.2) * (0.3 * e + 0.7 * e ** 2.2), far = wide ? 0.16 : 0.34,   /* the wide frame: it starts nearer, grows a little less and settles later, so its rim crosses at about 100 px a frame. At 120 px a frame the pop scan could no longer follow the rim, and saw a flash where it left the frame (2026-12-15, a long render at 166.92 s, 4 patches) */ x0 = j.dir > 0 ? -W * far - 60 : W * (1 + far) + 60, y0 = H * (0.36 + 0.28 * ((j.seed % 10) / 10));
   opening(kind, lerp(x0, W / 2, g), lerp(y0, H / 2, g) + 40 * Math.sin(u * 3) * (1 - u), r, j.cols[1], drawA, drawB, { x: -j.dir * 90 * e, z: -0.04 * e }, { x: -j.dir * 120 * (1 - e), z: -0.2 * (1 - e) });
 }
 /** the one meaningful object a change carries: the outgoing shot's main subject, else its place's own door, else the middle of its picture */

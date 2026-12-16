@@ -2,7 +2,7 @@
 // Checks everything first, then renders in batches: draw, check, encode, check the segment, delete only that batch's frames.
 // Each batch draws the last 4 frames of the one before again. They must be identical, and the pop check runs across the join.
 // Finished batches are kept, so a stopped job carries on from there. Exits 0 only on success.
-import { createHash } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { spawnSync } from "node:child_process"; import { createHash } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { KIT, PAGES, REPO, openKit } from "./lib/browser.mjs";
 import { contrast } from "./lib/checks.mjs";
 import { filmProblems, measure, paletteOf, paletteProblems } from "./lib/film.mjs";
@@ -12,6 +12,8 @@ import { framesChecked, unlisted } from "./lib/onscreen.mjs";
 import { PopScan, flatProblems, makeGrid, wholeVideo, wordProblems, wordTrouble, worstContrast } from "./lib/pixels.mjs";
 import { say, validate } from "./validate.mjs";
 
+/* evidence for later: the first frame the glow check refuses is kept as a PNG beside the report (never changes the result) */
+let glowKept = false; const glowFrame = (buf, i, W, H) => { if (glowKept) return; glowKept = true; try { const out = path.join(path.dirname(path.resolve(opt.report)), `pixel-glow-frame-${i}.png`); fs.mkdirSync(path.dirname(out), { recursive: true }); spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-i", "-", "-frames:v", "1", out], { input: buf, timeout: 30000, killSignal: "SIGKILL" }); } catch {} };
 const SHARED = 4, TRIES = 3, STALL_MS = 120_000;   // the flat-look check reads every 12th settled frame: a scene change magnifies a place for a moment            // a frame gets one try and at most two more
 const args = process.argv.slice(2), opt = { workers: 4, batch: 240 }, files = [];
 const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json --recent recent.json [--workers 4] [--batch 240]"); process.exit(2); };
@@ -76,7 +78,7 @@ try {
     const scan = new PopScan(grid, i => info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 - 0.02)), flat = [], hashes = [], tmp = seg(b, "part.mp4"); encoder = startEncoder(tmp, plan.W, plan.H); let bytes = 0, head = null;
     for (let i = start; i < to; i++) {
       const buf = await fs.promises.readFile(frameFile(b, i)); if (buf.length !== size) throw new Error("a saved frame is the wrong size"); bytes += buf.length;
-      hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i >= from && i % 12 === 0 && !info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 + 0.05)) for (const q of flatProblems(buf, plan.W, plan.H, textBoxes.get(i))) flat.push({ ...q, first: i, frames: 1 }); textBoxes.delete(i); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
+      hashes.push([i, createHash("sha256").update(buf).digest("hex")]); scan.push(i, buf); if (i >= from && i % 12 === 0 && !info.joins.some(j => i / 60 >= j.t0 - 0.05 && i / 60 <= j.t1 + 0.05)) for (const q of flatProblems(buf, plan.W, plan.H, textBoxes.get(i))) { flat.push({ ...q, first: i, frames: 1 }); if (q.id === "pixel-glow") glowFrame(buf, i, plan.W, plan.H); } textBoxes.delete(i); if (i === from) head = buf; if (i >= from) await encoder.write(buf); lastFrame = Date.now();
     }
     await encoder.end(); encoder = null; if (scan.problems.length) throw Object.assign(new Error("a pop"), { list: scan.problems.map(say) }); if (flat.length) throw Object.assign(new Error("not flat"), { list: flat.map(say) });
     const bad = await checkVideo(tmp, { W: plan.W, H: plan.H, N: to - from, segment: true }); lastFrame = Date.now();

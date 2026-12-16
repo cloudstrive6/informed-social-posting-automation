@@ -91,6 +91,17 @@ export type PrivateVerifier = (request: { name: FlatAgent; system: string; input
 /** Only a trusted private host may inject this capability. No login, command or URL comes from a task. */
 class ConfirmedQuota extends Pause { constructor(readonly limitMessage?: unknown) { super("claude"); } }
 
+/**
+ * The AI usage controls' holds that are waits (src/lib/meter.mjs): the day's limit or this workflow's share of it is
+ * spent, or Claude and the backup, or this same task, are cooling down. The day turns or the cooldown ends, so a later run
+ * continues the piece. Every other hold (settings unreadable or invalid, accounting unavailable or failing, a wrong
+ * accounting repository, an outcome that couldn't be recorded, a task that needs corrected input or was already retried)
+ * is a fault that a later run would meet again: the piece stops as "usage", keeping its work, and the run fails (2026-12-16
+ * review: every hold paused as a wait and the run exited green).
+ */
+export const SPEND_HOLDS: readonly string[] = ["daily AI limit reached", "workflow share of the daily AI limit used", "Claude and the private backup are cooling down", "identical task cooling down"];
+export const spendHold = (e: unknown): boolean => e instanceof UsageHold && SPEND_HOLDS.includes(e.message);
+
 export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = process.env, verifier?: PrivateVerifier): Agent {
   return async <T>(task: Task): Promise<Reply<T>> => {
     const web = (WEB as readonly string[]).includes(task.name);
@@ -176,7 +187,8 @@ export function makeAgent(run: typeof query = query, env: NodeJS.ProcessEnv = pr
       } catch (e) {
         const cooling = e instanceof CoolingLimit;
         // A held cooldown (Claude and the private backup both unavailable) or a spent share pauses the piece; no call starts.
-        if (e instanceof UsageHold && !cooling) { log.warn(e.message); throw new Pause("budget"); }
+        // Only a true spend hold waits; any other hold is a fault in the controls themselves, and fails the run (2026-12-16 review)
+        if (e instanceof UsageHold && !cooling) { log.warn(e.message); throw new Pause(spendHold(e) ? "budget" : "usage"); }
         // A confirmed limit is cooling down: Claude is not started again, only the private backup may answer.
         if (cooling && !verifier) throw new Pause("claude");
         if ((e instanceof ConfirmedQuota || cooling) && verifier) {

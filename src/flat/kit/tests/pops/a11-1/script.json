@@ -1,0 +1,63 @@
+{
+  "id": "S1-your-brain-makes-its-own-glp-1-besides-g",
+  "kind": "short",
+  "hook_text": "Your brain makes its own GLP-1",
+  "scenes": [
+    {
+      "id": "s1",
+      "text": "Your brain makes its own GLP-1. A small group of brainstem nerve cells makes it.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s2",
+      "text": "Stay to see what they share with your gut.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s3",
+      "text": "It's easy to think GLP-1 only comes from your gut.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s4",
+      "text": "That makes sense, because cells in your gut lining make it.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s5",
+      "text": "You see, your gut isn't the only source.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s6",
+      "text": "Much of what we know about the brain's version comes from animal studies.",
+      "limits": [
+        "Its role in people is still being studied."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s7",
+      "text": "In your brain and gut, it's built from the same starting protein.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s8",
+      "text": "Not personal advice, so ask your prescriber. Your prescriber can talk through any questions about your own health.",
+      "limits": [],
+      "care": "advice"
+    },
+    {
+      "id": "s9",
+      "text": "Gut and brain both make this hormone.",
+      "limits": [],
+      "care": "none"
+    }
+  ]
+}

@@ -64,9 +64,11 @@ export function flatCodeHash(root = fileURLToPath(new URL("../../", import.meta.
 export class Skip extends Error {}
 /**
  * Stop cleanly and continue in a later run: "claude" (usage limit), "time" (not enough time left in the job), "budget" (the
- * AI usage controls), or "tool" (a checking tool never finished, so it found nothing for or against the work).
+ * AI usage controls' spend holds: the day's limit or a cooldown), or "tool" (a checking tool never finished, so it found
+ * nothing for or against the work). "usage" keeps the work too, but it is a fault of the AI usage controls themselves
+ * (settings or accounting): the run fails, and a later run meets it again until it is fixed.
  */
-export class Pause extends Error { constructor(readonly why: "claude" | "time" | "budget" | "tool") { super(why); } }
+export class Pause extends Error { constructor(readonly why: "claude" | "time" | "budget" | "tool" | "usage") { super(why); } }
 
 /** The private relay itself failed (it didn't start, was unreachable or refused). Only this lets a "held" cooldown be recorded. */
 export class RelayDown extends Pause { constructor() { super("claude"); } }

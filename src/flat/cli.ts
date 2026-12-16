@@ -155,7 +155,7 @@ const commands: Record<string, () => Promise<void>> = {
       for (const x of fresh) {
         const result = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) })
           .catch((e: unknown) => {
-            if (!(e instanceof Pause) || e.why === "time" || (e.why !== "budget" && !f.pieces.length)) throw e;
+            if (!(e instanceof Pause) || e.why === "time" || e.why === "usage" || (e.why !== "budget" && !f.pieces.length)) throw e;
             log.warn("Topic planning paused. Unused slots remain available and saved work can continue.");
             return undefined;
           });
@@ -308,7 +308,7 @@ if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathTo
   if (!cmd) { log.error("unknown command"); process.exit(1); }
   cmd().catch(e => {
     // an error can hold private text, so only its kind is printed. The details are in the piece's private folder.
-    if (e instanceof Pause) log.error(e.why === "claude" ? "Paused at Claude usage limit" : e.why === "budget" ? "Paused by AI usage controls" : "Paused at job deadline");
+    if (e instanceof Pause) log.error(e.why === "claude" ? "Paused at Claude usage limit" : e.why === "budget" ? "Paused by AI usage controls" : e.why === "usage" ? "Stopped: the AI usage controls failed (a fault, not a wait)" : "Paused at job deadline");
     else log.error(`${name} failed (${(e as Error).name})`);
     try { saveJson(join(privateDir(), `error-${name}.json`), { message: (e as Error).message, stack: (e as Error).stack }); } catch { /* nowhere private to save it */ }
     process.exitCode = 1;

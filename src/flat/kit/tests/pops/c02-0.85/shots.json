@@ -1,0 +1,128 @@
+{
+  "backdrop": "red-blood-cells",
+  "format": "9:16",
+  "peak": {
+    "scene": "s6",
+    "at": 8
+  },
+  "rehook": "s5",
+  "shots": [
+    {
+      "id": "a",
+      "scene": "s1",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "organ-space",
+        "subject": "pancreas",
+        "camera": "fast-push"
+      }
+    },
+    {
+      "id": "b",
+      "scene": "s1",
+      "at": 10,
+      "part": "look",
+      "props": {
+        "world": "pancreas-cells",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "c",
+      "scene": "s2",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "landmark",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "d",
+      "scene": "s2",
+      "at": 7,
+      "part": "look",
+      "props": {
+        "world": "drifting-cells",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "e",
+      "scene": "s3",
+      "at": 0,
+      "part": "warning",
+      "props": {
+        "world": "consult",
+        "cause": "Taking GLP-1 with certain other diabetes medicines",
+        "effect": "can push blood sugar too low",
+        "camera": "crane"
+      }
+    },
+    {
+      "id": "f",
+      "scene": "s4",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "calendar-pages",
+        "camera": "truck"
+      }
+    },
+    {
+      "id": "g",
+      "scene": "s5",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "landmark",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "h",
+      "scene": "s6",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "pancreas-cells",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "i",
+      "scene": "s6",
+      "at": 14,
+      "part": "look",
+      "props": {
+        "world": "lab",
+        "subject": "study",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "j",
+      "scene": "s7",
+      "at": 0,
+      "part": "advice",
+      "props": {
+        "world": "space",
+        "subject": "talk",
+        "text": "Not personal advice, so ask your prescriber.",
+        "camera": "crane"
+      }
+    },
+    {
+      "id": "k",
+      "scene": "s8",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "space",
+        "subject": "bulb",
+        "camera": "truck"
+      }
+    }
+  ]
+}

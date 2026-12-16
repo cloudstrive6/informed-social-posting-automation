@@ -64,10 +64,15 @@ const good = () => draftFromLines(builderShort());
 /** change the fixture in its own format, then read it as the checks do */
 const changed = (f: (r: ShortDraft) => void, renumber = true) => { const r = builderShort(); f(r); if (renumber) { r.lines.forEach((l, i) => { l.n = i + 1; }); r.audit.sentences = r.lines.length; r.audit.scenes = r.scenes.length; } return draftFromLines(r); };
 
+/** every timing the check before the voice builds a script at: the three reads and the whole paces between the band's ends */
+const sweep = (d: Draft): { name: string; t: Timing }[] => {
+  const band = build.paceBand(d, 60);
+  return [...build.READS.map(r => ({ name: r, t: build.readTiming(d, r, 60) })), ...[...Array(build.ADVICE_SWEEP + 1).keys()].map(k => { const pace = band.fast + (band.slow - band.fast) * k / build.ADVICE_SWEEP; return { name: pace.toFixed(3), t: build.estimateTiming(d.scenes, pace, 60) }; })];
+};
 /** a small seeded random number generator, so a failure can be run again */
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const WORDS = "your body makes this signal after each meal and the brain reads it slowly over time while cells answer with small steady changes that people rarely notice until later".split(" ");
-const POOL: Picture[] = [{ world: "lab", subject: "" }, { world: "path", subject: "" }, { world: "landmark", subject: "" }, { world: "calendar-pages", subject: "" }, { world: "bedroom", subject: "" }, { world: "drifting-cells", subject: "" }, { world: "space", subject: "bulb" }, { world: "desk", subject: "notebook" }, { world: "space", subject: "home" }, { world: "desk", subject: "book" }, { world: "consult", subject: "" }];
+const POOL: Picture[] = [{ world: "lab", subject: "" }, { world: "path", subject: "" }, { world: "landmark", subject: "" }, { world: "calendar-pages", subject: "" }, { world: "bedroom", subject: "" }, { world: "space", subject: "bulb" }, { world: "desk", subject: "notebook" }, { world: "space", subject: "home" }, { world: "desk", subject: "book" }, { world: "consult", subject: "" }];
 
 /** A random script in the builder format. Only some keep every bound; builderProblems says which. */
 function randomScript(r: () => number): Draft {
@@ -132,7 +137,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
   });
   await test("builder: the schema's worlds and subjects are the catalogue's own, and a name outside them is refused", () => {
     const s = shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw)), bad = builderShort();
-    assert.ok(build.pictureWorlds(raw).length >= 20 && !build.pictureWorlds(raw).includes("help") && !build.pictureWorlds(raw).includes("shelf"));
+    const all = (raw as { parts: { look: { props: { world: { values: string[] } } } } }).parts.look.props.world.values;
+    assert.deepEqual(build.pictureWorlds(raw), all.filter(w => !build.OFF_PALETTE_PLACES.includes(w)), "the catalogue's look worlds less the places a Short can't use");
+    assert.ok(build.pictureWorlds(raw).length >= 16 && !build.pictureWorlds(raw).includes("help") && !build.pictureWorlds(raw).includes("shelf"));
     assert.ok(build.pictureSubjects(raw).includes("brain") && !build.pictureSubjects(raw).includes("phone"));
     bad.lines[0].pictures[0].world = "the-moon";
     assert.match(schemaProblems(bad, s).join("; "), /isn't one of the allowed values/);
@@ -146,11 +153,12 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["a line of 23 words", r => { r.lines[2].text = `${Array(22).fill("meal").join(" ")} meal.`.replace(/^m/, "M"); }, /^line 3: it has 23 words, and one sentence may have at most 22/],
     ["an 11-word line with one picture", r => { r.lines[1].pictures.pop(); }, /^line 2: a sentence of 8 words or more is shown in two shots, so it needs 2 pictures/],
     ["two pictures in one world", r => { r.lines[1].pictures[1] = { world: "space", subject: "" }; }, /^line 2: its pictures must be in different worlds/],
-    ["a body world its scene doesn't name", r => { r.lines[5].pictures[1] = { world: "liver-tissue", subject: "" }; }, /^line 6 picture 2: the world "liver-tissue" shows one part of the body, so its scene must say one of: liver/],
+    ["a body world its scene doesn't name", r => { r.lines[5].pictures[1] = { world: "kidney", subject: "" }; }, /^line 6 picture 2: the world "kidney" shows one part of the body, so its scene must say one of: kidney/],
     ["a subject its scene doesn't name", r => { r.lines[5].pictures[0] = { world: "space", subject: "heart" }; }, /^line 6 picture 1: the subject "heart" needs its scene to say one of: heart/],
     ["a subject in a world that holds none", r => { r.lines[3].pictures[0] = { world: "cell-surface", subject: "cell" }; }, /^line 4 picture 1: the world "cell-surface" can't hold the subject "cell"/],
     ["a world that needs a subject, without one", r => { r.lines[4].pictures[1] = { world: "desk", subject: "" }; }, /^line 5 picture 2: the world "desk" needs a subject/],
-    ["an organ in a world made of its own parts", r => { r.lines[0].pictures[1] = { world: "inside-stomach", subject: "" }; r.lines[0].pictures[0] = { world: "inside-stomach", subject: "stomach" }; }, /can't hold the subject "stomach"/],
+    ["an organ in a world made of its own parts", r => { r.lines[1].pictures[1] = { world: "pancreas-cells", subject: "" }; r.lines[1].pictures[0] = { world: "pancreas-cells", subject: "pancreas" }; r.lines[1].text = "Your brain and pancreas help set it, through areas that track fullness."; }, /can't hold the subject "pancreas"/],
+    ["a place the palette check refuses", r => { r.lines[0].pictures[1] = { world: "drifting-cells", subject: "" }; }, /^line 1 picture 2: the world "drifting-cells" can't be used in a Short: its colours fall outside the channel's palette/],
     ["two lines in a row in one world", r => { r.lines[2].pictures[1] = { world: "path", subject: "" }; }, /^line 3: it uses the world "path", and so does line 2 just before it/],
     ["two lines in a row with one subject", r => { r.lines[1].pictures[0] = { world: "space", subject: "stomach" }; r.lines[1].text = "Your stomach and brain help set it too, through areas that track fullness."; }, /^line 2: it uses the subject "stomach", and so does line 1/],
     ["an organ next to a world full of cells", r => { r.lines[2].pictures[1] = { world: "cell-surface", subject: "" }; r.lines[2].text = "A gut hormone called GLP-1 reaches cells after you eat a meal."; r.lines[3].pictures[0] = { world: "landmark", subject: "" }; }, /^line 3: it uses a world full of cells \(cell-surface or fat\), next to line 2, which shows an organ/],
@@ -378,6 +386,43 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const d = good(), t = build.estimateTiming(d.scenes, 1, 60);
     assert.equal(JSON.stringify(build.buildShots(d, t, raw, L)), JSON.stringify(build.buildShots(clone(d), clone(t), raw, L)));
   });
+  // what the render's pixel check refused on 2026-12-15, and the validator can't see: no jump inside one place
+  const noJumps = (shots: Shots, where: string) => {
+    for (const [i, x] of shots.shots.entries()) {
+      const y = shots.shots[i - 1], z = shots.shots[i + 1], calm = (q?: typeof x) => !!q && (q.part === "look" || q.part === "open") && !q.props.foreshadow;
+      if (y && calm(x) && calm(y) && x.props.world === y.props.world) assert.ok(x.props.subject || y.props.subject, `${where}: shots ${y.id} and ${x.id} both show "${x.props.world}" with no subject`);
+      if (x.props.camera === build.SWAY) assert.ok(x.props.world !== y?.props.world && x.props.world !== z?.props.world, `${where}: shot ${x.id} sways beside a shot in its own place, "${x.props.world}"`);
+    }
+  };
+  await test("builder: a sentence whose one picture has no subject is never cut in two, at any pace", () => {
+    // line 2 has 11 words and a comma: at every pace the builder would split it on its clause, into two shots of one place
+    const d = changed(r => { r.lines[1].pictures = [{ world: "path", subject: "" }]; });
+    for (const { name: scale, t } of sweep(d)) {
+      const built = build.builderPlans(d, t, raw, L);
+      assert.ok(built.plans.length, `pace ${scale}: ${built.problems.join("; ").slice(0, 300)}`);
+      for (const { shots } of built.plans) { noJumps(shots, `pace ${scale}`); assert.equal(shots.shots.filter(x => x.scene === "s2").length, 1, `pace ${scale}: line 2 is one shot`); }
+    }
+  });
+  await test("builder: two sentences in a row in one place with no subject are refused as same-place, with the line to change", () => {
+    const d = changed(r => { r.lines[1].pictures = [{ world: "path", subject: "" }]; r.lines[2].pictures = [{ world: "path", subject: "" }, { world: "landmark", subject: "" }]; });
+    for (const { name: scale, t } of sweep(d)) {
+      const built = build.builderPlans(d, t, raw, L);
+      assert.equal(built.plans.length, 0, `pace ${scale}: a plan was built`);
+      assert.match(built.problems.join(" | "), /^same-place s3: two shots in a row show "path" with no subject \(line 3\)/);
+    }
+  });
+  await test("builder: a shot beside another in its own place never takes the hand-held move, whose sway starts and stops in one frame", () => {
+    // line 2's second picture lends its world to line 3's first: two shots in a row in the kitchen, each with its own
+    // subject. Without the rule the builder gives line 3's shot the hand-held move at every pace (2026-12-16)
+    const d = changed(r => { r.lines[1].pictures[1] = { world: "kitchen", subject: "jug" }; });
+    let pairs = 0;
+    for (const { name: scale, t } of sweep(d)) {
+      const built = build.builderPlans(d, t, raw, L);
+      assert.ok(built.plans.length, `pace ${scale}: ${built.problems.join("; ").slice(0, 300)}`);
+      for (const { shots } of built.plans) { noJumps(shots, `pace ${scale}`); pairs += shots.shots.filter((x, i) => i > 0 && x.props.world === shots.shots[i - 1].props.world).length; }
+    }
+    assert.ok(pairs >= 3, `only ${pairs} shots follow one in their own place`);
+  });
   await test("builder: a warning keeps its whole cause, an urgent scene its whole sign and action, and neither is ever split or dropped", () => {
     const d = changed(r => {
       r.scenes.splice(7, 0, { id: "s8", beat: "fix", care: "warning", limits: [], cause: "Eating very fast after a long fast", corrects: "", action: "" }, { id: "s9", beat: "fix", care: "urgent", limits: [], cause: "Severe stomach pain that keeps getting worse", corrects: "", action: "call your local emergency number right away" });
@@ -478,6 +523,73 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     }
     assert.ok(paced > 0, "taking a shot away breaks the pace somewhere");
     for (const move of raw.cameras as string[]) assert.ok(!/slow|ken[-_ ]?burns|creep/i.test(move) || !build.buildShots(d, t, raw, L).plans.some(x => x.shots.shots.some(y => y.props.camera === move)), `${move} is never chosen`);
+  });
+
+  // ---- the two colour checks of the finished video (film-palette and film-colours), answered before any frame is drawn ----
+  await test("builder: a place the palette check refuses is never offered to the writer nor built, and naming it gets the reason", () => {
+    assert.ok(build.OFF_PALETTE_PLACES.length > 0, "the measured list has places");
+    const schema = JSON.stringify(shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw))), t = build.estimateTiming(good().scenes, 1, 60);
+    for (const w of build.OFF_PALETTE_PLACES) {
+      assert.ok(raw.parts.look.props.world.values.includes(w), `${w} is a catalogue world`);
+      assert.ok(!build.pictureWorlds(raw).includes(w) && !schema.includes(`"${w}"`), `${w} isn't offered to the writer`);
+      assert.match(build.pictureProblem({ world: w, subject: "" }, "Here the muscle, the liver, the fat and the stomach are shown.", raw), new RegExp(`^the world "${w}" can't be used in a Short: its colours fall outside the channel's palette`));
+      // a line that offers it and another world is built with the other one, at every pace
+      const two = changed(r => { r.lines[3].pictures = [{ world: w, subject: "" }, { world: "lab", subject: "" }]; });
+      for (const { name: scale, t: tt } of sweep(two)) for (const x of build.buildShots(two, tt, raw, L).plans) assert.ok(x.shots.shots.every(y => y.props.world !== w), `pace ${scale}: ${w} is never built`);
+      // a line that offers only it can't be built, and the builder says why
+      const one = changed(r => { r.lines[3].pictures = [{ world: w, subject: "" }]; }), r = build.buildShots(one, t, raw, L);
+      assert.equal(r.plans.length, 0);
+      assert.match(r.problems.join("\n"), new RegExp(`^palette line 4: every picture it offers is in a place a Short can't use, because the finished video's colour check refuses its colours \\(${w}\\)`));
+    }
+  });
+
+  await test("builder: the advice scene's calm look shot never shows a place the palette check refuses", () => {
+    // the advice scene in two shots (adviceSplit): its calm picture is the first one the line offers that the scene allows,
+    // so an off-palette place offered first is passed over, at every timing the check before the voice builds
+    for (const w of build.OFF_PALETTE_PLACES) {
+      const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: w, subject: "" }, { world: "desk", subject: "notebook" }]; });
+      const a = d.scenes.findIndex(x => x.care === "advice"), lenAt = (pace: number) => build.estimateTiming(d.scenes, d.scenes.map((_, i) => (i === a ? pace : 1)), 60);
+      const cut = [...Array(60).keys()].map(k => lenAt(0.9 + k * 0.01)).find(t => build.adviceSplit(d, t, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).has(a));
+      assert.ok(cut, `${w}: a pace where the advice scene is cut in two`);
+      assert.equal(build.adviceSplit(d, cut!, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).get(a)!.picture.world, "desk", `${w}: the calm picture is the next one offered`);
+      let looks = 0;
+      for (const { name, t } of [{ name: "cut", t: cut! }, ...sweep(d)]) for (const x of build.buildShots(d, t, raw, L).plans) {
+        assert.ok(x.shots.shots.every(y => y.props.world !== w), `${name}: ${w} is never built`);
+        looks += x.shots.shots.filter(y => y.scene === d.scenes[a].id && y.part === "look").length;
+      }
+      assert.ok(looks > 0, `${w}: some plan has the calm look shot`);
+    }
+  });
+
+  await test("producer: the kit's colour refusal (film-colours) reaches the writer with the pictures that carry a second colour", () => {
+    const d = good(), t = build.estimateTiming(d.scenes, 1, 60), plan = build.buildShots(d, t, raw, L).plans[0].shots;
+    const said = kitToWriter("PROBLEM film-colours: the whole video is one colour, with no accents (1, but it must be at least 2) (1 frames, from 0.00 s)\n1 problems", d, plan, t.duration, { timing: t });
+    // a colour refusal is not one the render repair answers with another plan: it isn't a pixel line
+    const colour = "PROBLEM film-colours: the whole video is one colour, with no accents (1, but it must be at least 2) (1 frames, from 0.00 s)";
+    assert.equal(renderRefusal(`${colour}\n1 problems`), undefined);
+    assert.equal(renderRefusal(`PROBLEM pixel-pop: 38 patches jump in one frame, near 800, 1800 (1 frames, from 9.82 s)\n${colour}`), undefined);
+    assert.deepEqual(renderRefusal("PROBLEM pixel-pop: 38 patches jump in one frame, near 800, 1800 (1 frames, from 9.82 s)"), [{ at: 9.82, until: 9.837, why: "pixel-pop: 38 patches jump in one frame, near 800, 1800 (1 frames, from 9.82 s)" }]);
+    assert.equal(said.length, 1);
+    assert.equal(said[0], `the visuals kit, with the voice's pace estimated: colours: the whole video would be one colour, the ink-teal and blue, and the finished video's colour check needs a second colour for a few seconds. Give two or three lines, for longer, one of these pictures in a warmer colour (a world with that subject): ${build.ACCENT_PICTURES.join(", ")}`);
+    assert.ok(build.ACCENT_PICTURES.length > 0 && build.ACCENT_PICTURES.every(x => build.pictureWorlds(raw).includes(x.split("/")[0]) && (!x.includes("/") || build.pictureSubjects(raw).includes(x.split("/")[1]))), "every accent picture is one a Short may use");
+  });
+
+  await test("builder: its two colour lists are the kit's own measure (palette-places.json), and a changed kit fails at once until it is measured again", async () => {
+    const pp = await import(pathToFileURL(join(ROOT, "src/flat/kit/tests/palette-places.mjs")).href), saved = JSON.parse(readFileSync(pp.SAVED, "utf8"));
+    const lists = (m: { short: { refused: string[]; accents: string[]; accentLeast: number } }) => ({ refused: m.short.refused, accents: m.short.accents, least: m.short.accentLeast });
+    assert.deepEqual({ refused: [...build.OFF_PALETTE_PLACES].sort(), accents: [...build.ACCENT_PICTURES], least: build.ACCENT_LEAST }, lists(saved), "build.ts holds the lists palette-places.json measured");
+    const variants = /K\.VARIANTS = \[(.*)\];/.exec(readFileSync(join(ROOT, "src/flat/kit/page/paint.js"), "utf8"))?.[1] ?? "";
+    assert.equal(variants.split("{").length - 1, pp.VARIANTS, "the measure covers every palette variant the kit has");
+    const now = pp.fingerprint();
+    if (now === saved.fingerprint) return;
+    // the kit's drawing, catalogue, font or checks changed since the lists were measured. Measuring again takes about 35
+    // minutes, so it runs only when asked (FLAT_REMEASURE=1); otherwise this fails at once with the command that does it
+    const save = "node src/flat/kit/tests/palette-places.mjs --save";
+    if (process.env.FLAT_REMEASURE !== "1") assert.fail(`the kit changed since palette-places.json was measured (${saved.fingerprint} -> ${now}): run ${save} (about 35 minutes), copy any changed lists into build.ts, and commit both. FLAT_REMEASURE=1 measures here instead`);
+    console.log(`  the kit changed since palette-places.json (${saved.fingerprint} -> ${now}): measuring again`);
+    const m = await pp.measureAll();
+    assert.deepEqual(lists(m), lists(saved), `the kit now measures other lists: run ${save} and copy its lists into build.ts`);
+    assert.fail(`the lists still hold on the changed kit: run ${save} to record its fingerprint (${now})`);
   });
 
   // ---- what the builder copies from the kit stays equal to the kit ----

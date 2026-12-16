@@ -30,7 +30,7 @@ const arg = (name: string) => { const i = process.argv.indexOf(`--${name}`); ret
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
 const NEUTRAL: Picture[] = [
-  { world: "drifting-cells", subject: "" }, { world: "lab", subject: "" }, { world: "path", subject: "" }, { world: "landmark", subject: "" },
+  { world: "lab", subject: "" }, { world: "path", subject: "" }, { world: "landmark", subject: "" },
   { world: "space", subject: "bulb" }, { world: "calendar-pages", subject: "" }, { world: "consult", subject: "" }, { world: "desk", subject: "notebook" }, { world: "bedroom", subject: "" },
 ];
 

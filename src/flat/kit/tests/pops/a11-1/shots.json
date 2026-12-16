@@ -1,0 +1,137 @@
+{
+  "backdrop": "mixed-cells",
+  "format": "9:16",
+  "peak": {
+    "scene": "s7",
+    "at": 6
+  },
+  "rehook": "s5",
+  "shots": [
+    {
+      "id": "a",
+      "scene": "s1",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "organ-space",
+        "subject": "brain",
+        "camera": "fast-push"
+      }
+    },
+    {
+      "id": "b",
+      "scene": "s1",
+      "at": 11,
+      "part": "look",
+      "props": {
+        "world": "nerves",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "c",
+      "scene": "s2",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "inside-gut",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "d",
+      "scene": "s3",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "consult",
+        "subject": "bulb",
+        "camera": "rack-focus"
+      }
+    },
+    {
+      "id": "e",
+      "scene": "s3",
+      "at": 6,
+      "part": "open",
+      "props": {
+        "world": "path",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "f",
+      "scene": "s4",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "inside-gut",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "g",
+      "scene": "s4",
+      "at": 5,
+      "part": "look",
+      "props": {
+        "world": "cell-surface",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "h",
+      "scene": "s5",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "landmark",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "i",
+      "scene": "s6",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "lab",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "j",
+      "scene": "s7",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "organ-space",
+        "subject": "brain",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "k",
+      "scene": "s8",
+      "at": 0,
+      "part": "advice",
+      "props": {
+        "world": "space",
+        "subject": "talk",
+        "text": "Not personal advice, so ask your prescriber.",
+        "camera": "crane"
+      }
+    },
+    {
+      "id": "l",
+      "scene": "s9",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "organ-space",
+        "subject": "brain",
+        "camera": "rack-focus"
+      }
+    }
+  ]
+}

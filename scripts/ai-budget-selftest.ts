@@ -152,6 +152,20 @@ await test("cooldown: noteLimit and claudeCooling use the real ledger code, neve
   assert.equal(await meter.coolingNow(process.env), undefined); assert.equal(await meter.noteLimit("limit", undefined), undefined);
   globalThis.fetch = keep;
 });
+await test("the AI usage controls: only a spend hold is a wait; every other hold is a fault", async () => {
+  const { SPEND_HOLDS, spendHold } = await import("../src/flat/agent.js");
+  // every hold the controls can raise is classified here, so a new one must be decided on
+  const all = [...readFileSync(join(process.cwd(), "src/lib/meter.mjs"), "utf8").matchAll(/hold\((['"])(.+?)\1\)/g)].map(m => m[2]);
+  assert.ok(all.length >= 20, `${all.length} holds found`);
+  for (const w of SPEND_HOLDS) assert.ok(all.includes(w), `${w} is one of the controls' holds`);
+  assert.deepEqual([...SPEND_HOLDS].sort(), ["Claude and the private backup are cooling down", "daily AI limit reached", "identical task cooling down", "workflow share of the daily AI limit used"]);
+  for (const w of all) assert.equal(spendHold(new meter.UsageHold(w)), SPEND_HOLDS.includes(w), w);
+  for (const w of ["AI budget settings unreadable", "AI budget settings invalid", "AI accounting unavailable", "accounting unavailable", "accounting read failed", "accounting update failed", "wrong accounting repository", "could not record outcome", "unchanged task needs corrected input", "identical task already retried"]) {
+    assert.ok(all.includes(w), w); assert.equal(spendHold(new meter.UsageHold(w)), false, `${w} is a fault`);
+  }
+  assert.equal(spendHold(new Error("daily AI limit reached")), false, "only the controls' own holds");
+});
+
 await test("no retry storm: during a cooldown runAgent never reserves or starts Claude, and a held backup stops everything", async () => {
   const fixture = { agent: "trend-scout", web: true, schema: { type: "object" }, input: { x: 1 } } as any;
   const { query } = await import("@anthropic-ai/claude-agent-sdk");
@@ -188,6 +202,12 @@ await test("no retry storm: flat space steps pause cleanly, and use only the pri
   resetLedger({ v: 1, day: meter.dayOf(Date.now()), carry: 0, entries: [], cool: { until: Date.now() + 2 * HOUR, kind: "held" } });
   await assert.rejects(makeAgent(query, env, verifier as any)(task), (e: any) => e instanceof Pause && e.why === "budget");
   assert.equal(asked, 1); assert.equal(puts, 0);
+  // a fault of the controls themselves (a broken accounting record): the step stops as "usage", never as a wait, and no call starts
+  for (const [what, broken] of [["an invalid carry", { v: 1, day: meter.dayOf(Date.now()), carry: "x", entries: [] }], ["an unknown record", { v: 9 }]] as const) {
+    resetLedger(broken);
+    await assert.rejects(makeAgent(query, env, verifier as any)(task), (e: any) => e instanceof Pause && e.why === "usage", what);
+    assert.equal(asked, 1, what); assert.equal(puts, 0, what);
+  }
   // the backup is down: the cooldown becomes held
   resetLedger({ v: 1, day: meter.dayOf(Date.now()), carry: 0, entries: [], cool: { until: Date.now() + 2 * HOUR, kind: "limit" } });
   await assert.rejects(makeAgent(query, env, (async () => { throw new Error("evidence rejected"); }) as any)(task), (e: any) => e instanceof Pause && e.why === "claude");

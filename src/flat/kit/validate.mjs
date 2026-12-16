@@ -1,7 +1,9 @@
 // node src/flat/kit/validate.mjs script.json timing.json shots.json [--workers 2] [--recent habits.json]
-// Checks the choices, then checks what every frame would draw. Exits 0 only when there are no problems.
+// Checks the choices, then checks what every frame would draw, and the video's colours on the frames film-colours reads
+// (lib/colours.mjs). Exits 0 only when there are no problems.
 import fs from "node:fs"; import { pathToFileURL } from "node:url";
 import { buildPlan, habitProblems, readRecent } from "./lib/plan.mjs";
+import { colourProblems } from "./lib/colours.mjs";
 import { dryRun } from "./lib/dry.mjs";
 import { brief } from "./lib/media.mjs";
 import { checkHits, makeHits } from "./lib/music.mjs";
@@ -12,8 +14,8 @@ export async function validate(files, opts = {}) {
   const { problems, plan } = buildPlan(...files.map(readJson)); if (!plan) return { problems, plan: null };
   if (!opts.recent) return { problems: ["recent: --recent is required (the earlier videos' shots.json or habits, or an empty list for a first video)"], plan: null };
   const recent = readJson(opts.recent), same = habitProblems(plan, recent), recentSkipped = readRecent(recent).skipped; if (same.length) return { problems: same, plan: null };
-  const dry = await dryRun(plan, opts), hits = makeHits(plan, dry.info);
-  return { problems: [...checkHits(plan, hits), ...dry.problems.map(say)], plan, info: dry.info, hits, onscreen: dry.onscreen, frames: dry.frames, recentSkipped };
+  const dry = await dryRun(plan, opts), hits = makeHits(plan, dry.info), colours = await colourProblems(plan);
+  return { problems: [...checkHits(plan, hits), ...dry.problems.map(say), ...colours.map(say)], plan, info: dry.info, hits, onscreen: dry.onscreen, frames: dry.frames, recentSkipped };
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const a = process.argv.slice(2), w = a.indexOf("--workers"), workers = w >= 0 ? Number(a.splice(w, 2)[1]) : 2, h = a.indexOf("--recent"), recent = h >= 0 ? a.splice(h, 2)[1] : null;

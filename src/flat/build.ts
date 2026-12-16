@@ -35,8 +35,26 @@ export const tokensOf = (s: string) => String(s).split(/\s+/).map(cleanWord).fil
 export const sceneTokens = (text: string) => new Set([...tokensOf(text), ...tokensOf(text.replace(/-/g, " "))]);
 const says = (have: Set<string>, need: string[] | undefined) => !need?.length || need.some(w => have.has(w));
 
-/** The worlds a sentence's picture may use: the ones the `look` part offers (the `open` part offers the same). */
-export const pictureWorlds = (raw: unknown): string[] => cat(raw).parts.look?.props?.world?.values ?? [];
+/**
+ * Places the render's palette check (film-palette) refuses: in at least one test video, in some palette variant, their
+ * colour family was more than two steps from the video's own. A Short's builder never uses them, and the writer isn't
+ * offered them. Measured by the kit itself (src/flat/kit/tests/palette-places.mjs, saved in palette-places.json); the
+ * builder's self-test keeps this list equal to that file, and fails when the kit's files have changed until it is
+ * measured again. A place the owner approves as drawn (PALETTE_ALLOWED in src/flat/kit/lib/film.mjs: muscle-fibres,
+ * fat, inside-stomach, liver-tissue) is never refused, so it isn't here.
+ */
+export const OFF_PALETTE_PLACES: readonly string[] = ["drifting-cells"];
+/**
+ * Pictures with a colour outside the ink-teal and blue, named to the writer when the kit's check finds a Short all one
+ * colour (film-colours, which the kit's check runs on the frames it reads; kitToWriter in make.ts): each has at least
+ * ACCENT_LEAST patches a settled look in a hue family outside 4 to 8, in at least two of the three palette variants.
+ * A first setting, measured with the list above (palette-places.json) and kept equal to it by the same test.
+ */
+export const ACCENT_PICTURES: readonly string[] = ["kitchen/fruit", "kitchen/hot-drink", "kitchen/jug", "kitchen/meal", "kitchen/small-cup", "kitchen/soup", "kitchen/toast", "kitchen/water", "organ-space/brain", "organ-space/gut"];
+export const ACCENT_LEAST = 40;
+
+/** The worlds a sentence's picture may use: the ones the `look` part offers (the `open` part offers the same), less the places the palette check refuses. */
+export const pictureWorlds = (raw: unknown): string[] => (cat(raw).parts.look?.props?.world?.values ?? []).filter(w => !OFF_PALETTE_PLACES.includes(w));
 /** The subjects a picture may hold: everything some world can hold. "" is no subject. */
 export const pictureSubjects = (raw: unknown): string[] => {
   const c = cat(raw), groups = new Set(pictureWorlds(raw).flatMap(w => c.worldGuide[w]?.holds ?? []));
@@ -46,6 +64,7 @@ export const pictureSubjects = (raw: unknown): string[] => {
 /** Why this picture can't show this scene, by the catalogue's own rules (plan.mjs checks the same), or "". */
 export function pictureProblem(p: Picture, sceneText: string, raw: unknown): string {
   const c = cat(raw), have = sceneTokens(sceneText), w = c.worldGuide[p.world];
+  if (OFF_PALETTE_PLACES.includes(p.world)) return `the world "${p.world}" can't be used in a Short: its colours fall outside the channel's palette, and the finished video's colour check refuses it. Show this sentence in another world`;
   if (!pictureWorlds(raw).includes(p.world) || !w) return `"${p.world}" isn't a world a picture can use`;
   if (!says(have, w.needs)) return `the world "${p.world}" shows one part of the body, so its scene must say one of: ${w.needs!.slice(0, 6).join(", ")}. Use a neutral world, or one the scene names`;
   if (!p.subject) return w.must ? `the world "${p.world}" needs a subject` : "";
@@ -372,6 +391,8 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = []): stri
 // ---------- the builder ----------
 
 type Ending = "any" | "own" | "ride";
+/** the hand-held move: the kit's film adds its sway for that shot only */
+export const SWAY = "handheld-drift";
 interface Word { si: number; at: number; start: number; end: number; w: string; line: number; lineStart: boolean; clause: boolean }
 export interface Built { shots: Shots; notes: string[] }
 export interface BuildResult { plans: Built[]; problems: string[] }
@@ -411,8 +432,10 @@ const titleNeed = (hook: string) => (hook ? Math.max(2.15, 1.15 + 0.23 * split(h
  */
 export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { recent?: Shots[]; most?: number; /** the check before the voice: estimated times, so shortest lengths get BEFORE_MARGIN */ before?: boolean } = {}): BuildResult {
   const c = cat(raw), S = d.scenes, nS = S.length, problems: string[] = [];
-  const lines = d.lines ?? [], spans = sentenceSpans(d);
+  // a picture in a place the palette check refuses is never used, even in a draft saved before that place was left out
+  const lines = (d.lines ?? []).map(l => ({ ...l, pictures: l.pictures.filter(p => !OFF_PALETTE_PLACES.includes(p.world)) })), spans = sentenceSpans(d);
   if (lines.length !== spans.length) return { plans: [], problems: ["lines: the script isn't in the builder format (its lines don't match its sentences)"] };
+  { const bare = lines.findIndex((l, i) => !l.pictures.length && !!d.lines?.[i].pictures.length); if (bare >= 0) return { plans: [], problems: [`palette line ${lines[bare].n}: every picture it offers is in a place a Short can't use, because the finished video's colour check refuses its colours (${d.lines![bare].pictures.map(p => p.world).join(", ")}). Show it in another world`] }; }
   if (t.scenes.length !== nS || t.scenes.some((x, i) => x.words.length !== split(S[i].text).length)) return { plans: [], problems: ["timing: the voice's word times don't match the script"] };
   const W: Word[] = [];
   { let line = -1; for (const [si, s] of t.scenes.entries()) { const starts = new Set(spans.filter(x => x.si === si).map(x => x.at)); s.words.forEach((w, at) => { if (starts.has(at)) line++; W.push({ si, at, start: w.start, end: w.end, w: w.w, line, lineStart: starts.has(at), clause: at > 0 && /[,;:]$/.test(s.words[at - 1].w) }); }); } }
@@ -449,6 +472,8 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
     if (adviceEnd && !calmRest && q !== cutAt(sp)) return null;
     if (q < n && W[q].at !== 0 && sq !== sp) return null;   // the first shot in a scene starts at its first word
     if (q < n && block(q)) return null;
+    // no cut inside a sentence whose one picture has no subject: both halves would show the same place (see "same-place")
+    if (q < n && !W[q].lineStart && part === "look" && lines[W[q].line].pictures.length === 1 && !lines[W[q].line].pictures[0].subject) return null;
     const lastIn = q < n && sq === sp ? sp : sq - 1;
     if (part !== "look" && (W[p].at !== 0 || lastIn < sp || (q < n && sq === sp && !adviceEnd))) return null;   // a safety part is its scene's one shot
     if ((part === "warning" || part === "urgent-help") && lastIn !== sp) return null;
@@ -627,6 +652,11 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
       if (rehook && shots[i].part === shots[i - 1].part) return "rehook: its shot can't change to a different part from the shot before";
       if (calm(i) && run(i, shots[i].part) >= (shots[i].part === "look" ? 3 : 2)) return `parts: too many ${shots[i].part} shots in a row`;
       if (rehook && meta[i].world === meta[i - 1].world) return `rehook ${S[meta[i].si].id}: the re-hook's first picture is in "${meta[i].world}", the same world as the shot before it. Give the re-hook a world the sentence before doesn't use`;
+      // Two shots in a row in one world, neither with a subject, share one place in the kit's film, and there the camera
+      // cuts to the new move's first framing in one frame. The render's pixel check refuses that jump (2026-12-15: a real
+      // long draft, at 17.30 s, 189 patches). The validator's frame checks can't see it, so it is refused here.
+      if (!meta[i].subject && !meta[i - 1].subject && meta[i].world === meta[i - 1].world && !meta[i].fore && !meta[i - 1].fore && partOf(meta[i].si) === "look" && partOf(meta[i - 1].si) === "look")
+        return `same-place ${S[meta[i].si].id}: two shots in a row show "${meta[i].world}" with no subject (line ${lines[meta[i].line]?.n ?? "?"}), and the picture jumps where they meet. Give line ${lines[meta[i].line]?.n ?? "?"} a subject, or a second picture in another world`;
       if (i > 2 && [1, 2, 3].every(q => meta[i - q].world === meta[i].world)) return `worlds ${S[meta[i].si].id}: four shots in a row are in "${meta[i].world}". Give the sentences around line ${lines[meta[i].line]?.n ?? "?"} different worlds`;
       if (i > 2 && meta[i].subject && [1, 2, 3].every(q => meta[i - q].subject === meta[i].subject)) return `subjects ${S[meta[i].si].id}: one subject, "${meta[i].subject}", four shots in a row`;
       if ((isOrgan(raw, meta[i].subject) && CELL_WORLDS.includes(meta[i - 1].world)) || (isOrgan(raw, meta[i - 1].subject) && CELL_WORLDS.includes(meta[i].world))) return `organ-cells ${S[meta[i].si].id}: a shot that shows an organ is next to one in a world full of cells (${CELL_WORLDS.join(" or ")}). Give line ${lines[meta[CELL_WORLDS.includes(meta[i].world) ? i : i - 1].line]?.n ?? "?"} another world`;
@@ -645,6 +675,12 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
       let v = (c.parts[s.part]?.props?.camera?.values ?? []).filter(x => x !== "static-locked" && !SLOW_MOVE.test(x));
       if (meta[i].care === "breathing" || meta[i].subject === "lungs") v = v.filter(x => STEADY_MOVES.includes(x));
       if (i === 0) v = v.filter(x => FIRST_MOVES.includes(x));
+      // The kit's film adds the hand-held sway the moment a shot with that move starts, and drops it the moment the next
+      // shot starts. Between two places the change hides it. Inside one place the picture jumps in one frame, and the
+      // render's pixel check refuses the video (2026-12-15: a long draft at 2.37 s, and a Short whose two shots of one
+      // jug met at 20.05 s, 152 patches; the validator's frame checks can't see it). So a shot beside another in the
+      // same world never takes that move.
+      if ((i > 0 && meta[i - 1].world === meta[i].world) || (i < m - 1 && meta[i + 1].world === meta[i].world)) { const rest = v.filter(x => x !== SWAY); if (rest.length) v = rest; }
       const kind = i === 0 ? "hook" : meta[i].fore ? "fore" : meta[i].care !== "none" ? "calm" : BEAT_KIND[beatOf(meta[i].si)] ?? "setup";
       const liked = BEAT_MOVES[kind].filter(x => v.includes(x)), r = liked.length ? i % liked.length : 0;
       return [...liked.slice(r), ...liked.slice(0, r), ...v.filter(x => !liked.includes(x))];

@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -386,6 +386,9 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
       if (!cutIn) return `${start}. At this pace the advice scene is one shot of ${(shot.end - shot.start).toFixed(2)} s, and the change from the scene before takes ${taken.toFixed(2)} s of it. ${windowSay(adviceWindow(d, o.timing.fps, Math.max(ADVICE_SECONDS[0] + ADVICE_MARGIN, Number(bright[2]) + taken), ADVICE_SECONDS[1])!, "the calm words after the advice line")}`;
       return `${start}. The advice shot lasts ${(shot.end - shot.start).toFixed(2)} s, up to where its calm words begin, and the change from the scene before takes ${taken.toFixed(2)} s of it. Change the scene before the advice scene: a warning or urgent scene straight before it takes longest, so put a calm scene between them`;
     }
+    // the finished video's colour check, which the kit's check now runs on the frames it reads (2026-12-16: a Short of only
+    // cool places passed every frame and was refused there): the writer is told which pictures carry an accent colour
+    if (/^film-colours: /.test(x)) return `colours: the whole video would be one colour, the ink-teal and blue, and the finished video's colour check needs a second colour for a few seconds. Give two or three lines, for longer, one of these pictures in a warmer colour (a world with that subject): ${ACCENT_PICTURES.join(", ")}`;
     // an on-screen limit text needs time to be read: fewer words in it, or more spoken words while it shows
     const limit = /^read-time: shot - limit([\d.]+): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
     if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / perIn(sc))), fewer = Math.max(1, Math.ceil(short / 0.23)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }

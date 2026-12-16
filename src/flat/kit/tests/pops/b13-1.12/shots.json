@@ -1,0 +1,201 @@
+{
+  "backdrop": "fat-cells",
+  "format": "9:16",
+  "peak": {
+    "scene": "s7",
+    "at": 6
+  },
+  "rehook": "s5",
+  "shots": [
+    {
+      "id": "a",
+      "scene": "s1",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "space",
+        "subject": "dumbbell",
+        "camera": "fast-push"
+      }
+    },
+    {
+      "id": "b",
+      "scene": "s1",
+      "at": 5,
+      "part": "look",
+      "props": {
+        "world": "bedroom",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "c",
+      "scene": "s2",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "lab",
+        "subject": "study",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "d",
+      "scene": "s3",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "path",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "e",
+      "scene": "s3",
+      "at": 7,
+      "part": "open",
+      "props": {
+        "world": "desk",
+        "subject": "bulb",
+        "camera": "rack-focus"
+      }
+    },
+    {
+      "id": "f",
+      "scene": "s4",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "landmark",
+        "camera": "truck"
+      }
+    },
+    {
+      "id": "g",
+      "scene": "s4",
+      "at": 6,
+      "part": "look",
+      "props": {
+        "world": "lab",
+        "subject": "study",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "h",
+      "scene": "s4",
+      "at": 12,
+      "part": "look",
+      "props": {
+        "world": "landmark",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "i",
+      "scene": "s5",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "muscle-fibres",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "j",
+      "scene": "s5",
+      "at": 5,
+      "part": "look",
+      "props": {
+        "world": "drifting-cells",
+        "camera": "rack-focus"
+      }
+    },
+    {
+      "id": "k",
+      "scene": "s5",
+      "at": 8,
+      "part": "look",
+      "props": {
+        "world": "kitchen",
+        "subject": "jug",
+        "camera": "truck"
+      }
+    },
+    {
+      "id": "l",
+      "scene": "s5",
+      "at": 12,
+      "part": "look",
+      "props": {
+        "world": "kitchen",
+        "subject": "jug",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "m",
+      "scene": "s6",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "consult",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "n",
+      "scene": "s6",
+      "at": 6,
+      "part": "look",
+      "props": {
+        "world": "path",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "o",
+      "scene": "s7",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "kitchen",
+        "subject": "meal",
+        "camera": "rack-focus"
+      }
+    },
+    {
+      "id": "p",
+      "scene": "s7",
+      "at": 4,
+      "part": "look",
+      "props": {
+        "world": "muscle-fibres",
+        "camera": "truck"
+      }
+    },
+    {
+      "id": "q",
+      "scene": "s8",
+      "at": 0,
+      "part": "advice",
+      "props": {
+        "world": "consult",
+        "subject": "talk",
+        "text": "Not personal advice, so ask your prescriber.",
+        "camera": "tilt-reveal"
+      }
+    },
+    {
+      "id": "r",
+      "scene": "s9",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "space",
+        "subject": "dumbbell",
+        "camera": "dolly-out"
+      }
+    }
+  ]
+}

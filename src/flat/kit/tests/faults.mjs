@@ -1,7 +1,7 @@
 // Planted-fault tests: every check must catch its fault, and clean videos must pass.
 //   node tests/faults.mjs [part of a test's name]
 // This file tests the shot choices, the catalogue, the drawing and the hits. faults-files.mjs tests the pixels, words, covers and files.
-import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process"; import { readFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
 import { DrawChecks, CHECKS } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
 import { FILM_LIMITS } from "../lib/film.mjs";
@@ -292,6 +292,10 @@ const kinds = async (name, f, setup, want) => { if (!runs(`transitions: ${name}`
 await kinds("a carry beside a warning, the other changes varied", build("short", { lines: [A, ...lineFor("warning"), B, FILL[3]] }), "const n = r.joins.findIndex(j => j.calm && !j.hold), k = ['carry', 'out'].find(x => x !== r.joins[n - 1]?.kind && x !== r.joins[n + 1]?.kind); r.joins[n].kind = k", /stay gentle/);
 await kinds("a whip between the opening's quick shots", GALLERIES.fast(), "r.joins.forEach(j => { if (j.quick) j.kind = 'whip'; })", /ring or iris/);
 /* new limits wait for every scene before them, even one with no shot of its own, and a shot that brings them is long enough */
+if (runs("transitions: a hold")) {   /* a hold change keeps its full length (its sweep and its limit notes are timed from it), and a visit's camera beats stay in order (2026-12-16 review: a Short's 1.3 s hold became 1.11 s) */
+  const dir = new URL("./pops/d12-1/", import.meta.url), r = n => JSON.parse(readFileSync(new URL(n, dir), "utf8")), p = buildPlan(r("script.json"), r("timing.json"), r("shots.json")).plan, info = p && (await dryRun(p, { workers: 2 })).info;
+  const holds = info ? info.joins.filter(j => j.hold) : [], short = holds.filter(j => Math.abs(j.t1 - j.t0 - 1.3) > 1e-6), order = info ? info.visits.filter(v => v.beats.some((t, i) => i && t < v.beats[i - 1])).map(v => v.name) : [];
+  result(holds.length > 0 && !short.length && !order.length, "transitions: a hold change keeps its full length, and the camera's beats stay in order", JSON.stringify({ holds: holds.length, short: short.map(j => [j.t0, j.t1]), order })); }
 if (runs("note-early: new limits after a scene with no shot")) { const f = build("short", { lines: [L("Here is one plain line about your visits.", "look", { world: "space", subject: "book" }), { text: "That part is short.", shots: [] }, L("Your notes help each visit go well.", "look", { world: "desk", subject: "notebook" }, { limits: ["Made-up example for testing only."] }), ...lineFor("items", "notes", "source")] }); const p = plan(f); const got = p.plan ? (await dryRun(p.plan, { workers: 2 })).problems : p.problems.map(msg => ({ id: "plan", msg })); result(p.plan && !got.some(q => q.id === "note-early" || q.id === "limits"), "note-early: new limits after a scene with no shot wait for that scene too", got.filter(q => q.id === "note-early" || q.id === "limits").slice(0, 3).map(q => `${q.id}: ${q.msg}`).join("; ")); }
 if (runs("note-early: a short shot")) { const p = plan(build("short", { lines: [A, L("Rest a moment now.", "look", { world: "space" }, { limits: ["Made-up example for testing only."] }), FILL[2]] })); result(p.problems.some(m => /brings new limits, so it needs at least 2 s/.test(m)), "note-early: a shot too short to bring new limits is refused", p.problems.slice(0, 2).join("; ")); }
 await kinds("an opening question, then a warning", build("short", { lines: [L("Where does lost fat go?", "open", { world: "path", subject: "fat-store", title: "Where does lost fat go?" }), ...lineFor("warning", "items")] }));

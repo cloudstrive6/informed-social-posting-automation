@@ -1,0 +1,57 @@
+{
+  "id": "S1-why-glp-1-raises-insulin-mainly-when-blo",
+  "kind": "short",
+  "hook_text": "Your pancreas reads your blood sugar",
+  "scenes": [
+    {
+      "id": "s1",
+      "text": "Your pancreas reads your blood sugar. GLP-1 boosts its sugar-lowering hormone mainly when blood sugar is raised.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s2",
+      "text": "That's largely why it rarely pushes blood sugar too low on its own.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s3",
+      "text": "Taking GLP-1 with certain other diabetes medicines can push blood sugar too low. That means the sugar-lowering hormone, or pills that boost its release.",
+      "limits": [],
+      "care": "warning"
+    },
+    {
+      "id": "s4",
+      "text": "It's easy to picture that boost running all day.",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s5",
+      "text": "So what makes the boost ease off at normal sugar?",
+      "limits": [],
+      "care": "none"
+    },
+    {
+      "id": "s6",
+      "text": "Rising blood sugar makes your pancreas release more sugar-lowering hormone. GLP-1 mainly strengthens that, so its boost fades as sugar nears normal.",
+      "limits": [
+        "Simplified. Based on small human studies from the 1990s."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s7",
+      "text": "Not personal advice, so ask your prescriber. They can explain how each of your diabetes medicines works.",
+      "limits": [],
+      "care": "advice"
+    },
+    {
+      "id": "s8",
+      "text": "The boost follows your blood sugar.",
+      "limits": [],
+      "care": "none"
+    }
+  ]
+}

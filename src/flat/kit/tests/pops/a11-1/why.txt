@@ -1,0 +1,2 @@
+S11 topic, pace 1.0: 38 patches jump near 800, 1800 at 9.82 s; outer cells of the inside-gut place changed colour in one frame
+Stand-in voice word times; the plan is the builder's own of 2026-12-15, kept as it was when the render refused it.

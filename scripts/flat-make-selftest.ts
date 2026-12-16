@@ -2380,6 +2380,14 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   assert.equal(report.productionOutcome(plan2, 0, [gateCapped]).level, "warn", "a piece that failed its checks and then met the slot's limit never reads as info");
   assert.match(report.productionOutcome(plan2, 0, [capped]).message, /Stopped at a slot's voice limit: 1\. Other unfinished: 0\./);
   assert.equal(report.productionOutcome(plan2, 0, [{ ...capped, reason: "script: something else" }]).level, "error");
+  // with the AI usage controls (2026-12-16 review): a capped slot and a spend wait are both waiting, so warn; a fault of the
+  // controls beside a capped slot, or beside queued pieces, fails the run
+  const capPlan = [...plan2, { date: "2026-12-09", piece: "S2" }], spend = { ...capped, piece: "S2", status: "paused", reason: "budget" };
+  assert.equal(report.productionOutcome(capPlan, 0, [capped, spend]).level, "warn", "a capped slot and a spend wait");
+  assert.equal(report.productionOutcome(capPlan, 0, [capped, { ...spend, reason: "usage" }]).level, "error", "a capped slot and a fault of the controls");
+  assert.equal(report.productionOutcome(capPlan, 0, [capped, { ...capped, piece: "S2" }]).level, "warn", "every slot capped");
+  assert.equal(report.productionOutcome(capPlan, 0, [queued2, { ...spend, piece: "S21", reason: "usage" }]).level, "error", "a fault beside a queued piece");
+  assert.match(report.productionOutcome(capPlan, 0, [capped, spend]).message, /AI usage controls: 1, AI usage controls failing: 0\)\. No topic: 0\. Missing state: 0\. Stopped at a slot's voice limit: 1\. Other unfinished: 0\./);
   const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8"), planStep = cliText.slice(cliText.indexOf("\n  plan: async"), cliText.indexOf('\n  "plan-push": async'));
   assert.ok(planStep.indexOf("await slotVoiceStops(work.fresh") > 0 && planStep.indexOf("await slotVoiceStops(work.fresh") < planStep.indexOf("const fresh = work.fresh.filter"), "before any reused or fresh piece is made");
   assert.ok(planStep.indexOf("work.fresh = work.fresh.filter(x => !stops.some") < planStep.indexOf("await pickTopic"), "before any topic call");
@@ -2512,6 +2520,20 @@ await test("production outcome: Run 9 and unrelated queued pieces cannot yield a
   const result = report.productionOutcome(plan, 0, [...paused, { ...queued, date: "2026-12-09" }, { ...queued, mode: "test" }]);
   assert.equal(result.level, "error");
   assert.match(result.message, /Queued 0 of 3.*Claude limit: 3/);
+  // paused by the owner's AI usage controls only: named in the line, and the run doesn't fail
+  const held = paused.map(x => ({ ...x, reason: "budget" }));
+  const waiting = report.productionOutcome(plan, 0, held);
+  assert.equal(waiting.level, "warn");
+  assert.match(waiting.message, /Queued 0 of 3\. Paused: 3 \(Claude limit: 0, AI usage controls: 3, AI usage controls failing: 0\)/);
+  // a fault of the controls themselves is not waiting: it fails the run, even beside queued pieces and spend holds
+  const failing = report.productionOutcome(plan, 0, [queued, held[1], { ...held[2], reason: "usage" }]);
+  assert.equal(failing.level, "error");
+  assert.match(failing.message, /AI usage controls: 1, AI usage controls failing: 1\)/);
+  assert.equal(report.productionOutcome(plan, 0, held.map(x => ({ ...x, reason: "usage" }))).level, "error");
+  assert.equal(report.productionOutcome(plan, 0, [queued, ...held.slice(1)]).level, "warn");
+  assert.equal(report.productionOutcome(plan, 0, [paused[0], ...held.slice(1)]).level, "error", "one Claude limit pause among them still fails a run that queued nothing");
+  assert.equal(report.productionOutcome(plan, 1, held).level, "error", "a rejected topic is not waiting");
+  assert.equal(report.productionOutcome(plan, 0, held.slice(1)).level, "error", "a missing state is not waiting");
   assert.equal(report.productionOutcome([], 0, paused).level, "info");
   assert.equal(report.productionOutcome([], 3, []).level, "error");
   assert.equal(report.productionOutcome(plan, 0, [queued]).level, "warn");
@@ -3108,6 +3130,11 @@ await test("alerts: every cause is found, with its plain reason", () => {
   const text = (o: object) => report.findAlerts(input(o)).map(a => a.text).join("\n");
   assert.match(text({ states: [state("S1", "skipped", { reason: "medical: wrong" })] }), /was skipped\. medical: wrong/);
   assert.match(text({ states: [state("S1", "paused", { reason: "claude", step: "picture" })] }), /picture: the Claude usage limit.*No paid key/s);
+  // a spend hold waits, and the next run continues it; a fault of the controls doesn't say so (2026-12-16 review)
+  assert.match(text({ states: [state("S1", "paused", { reason: "budget", step: "script" })] }), /script: the AI usage controls paused this task\. The next run continues it/);
+  const fault = text({ states: [state("S1", "paused", { reason: "usage", step: "script" })] });
+  assert.match(fault, /script: the AI usage controls failed \(their settings or accounting\), so nothing ran\. This is a fault, not a wait/);
+  assert.doesNotMatch(fault, /next run continues/);
   assert.match(text({ states: [state("S1", "making")] }), /runner stopped/);
   assert.match(text({ none: [{ date: "2026-12-03", piece: "S1", reason: "r" }] }), /no topic passed/);
   assert.match(text({ finalize: [{ piece: "S1", problem: "refused" }] }), /refused/);

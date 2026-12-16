@@ -1,0 +1,171 @@
+{
+  "backdrop": "mixed-cells",
+  "format": "9:16",
+  "peak": {
+    "scene": "s6",
+    "at": 4
+  },
+  "rehook": "s6",
+  "shots": [
+    {
+      "id": "a",
+      "scene": "s1",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "bedroom",
+        "camera": "fast-push"
+      }
+    },
+    {
+      "id": "b",
+      "scene": "s1",
+      "at": 10,
+      "part": "look",
+      "props": {
+        "world": "lab",
+        "subject": "study",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "c",
+      "scene": "s1",
+      "at": 16,
+      "part": "look",
+      "props": {
+        "world": "bedroom",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "d",
+      "scene": "s2",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "landmark",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "e",
+      "scene": "s3",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "space",
+        "subject": "home",
+        "camera": "rack-focus"
+      }
+    },
+    {
+      "id": "f",
+      "scene": "s4",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "drifting-cells",
+        "camera": "truck"
+      }
+    },
+    {
+      "id": "g",
+      "scene": "s4",
+      "at": 5,
+      "part": "look",
+      "props": {
+        "world": "path",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "h",
+      "scene": "s5",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "landmark",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "i",
+      "scene": "s5",
+      "at": 15,
+      "part": "look",
+      "props": {
+        "world": "lab",
+        "subject": "study",
+        "camera": "orbit"
+      }
+    },
+    {
+      "id": "j",
+      "scene": "s6",
+      "at": 0,
+      "part": "open",
+      "props": {
+        "world": "bedroom",
+        "camera": "truck"
+      }
+    },
+    {
+      "id": "k",
+      "scene": "s7",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "consult",
+        "subject": "clipboard",
+        "camera": "handheld-drift"
+      }
+    },
+    {
+      "id": "l",
+      "scene": "s7",
+      "at": 7,
+      "part": "look",
+      "props": {
+        "world": "desk",
+        "subject": "notebook",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "m",
+      "scene": "s8",
+      "at": 0,
+      "part": "warning",
+      "props": {
+        "world": "consult",
+        "cause": "Taking the weekly shot",
+        "effect": "can cause stomach side effects, which were the most common kind",
+        "camera": "tilt-reveal"
+      }
+    },
+    {
+      "id": "n",
+      "scene": "s9",
+      "at": 0,
+      "part": "advice",
+      "props": {
+        "world": "space",
+        "subject": "talk",
+        "text": "Not personal advice, so ask your prescriber.",
+        "camera": "dolly-out"
+      }
+    },
+    {
+      "id": "o",
+      "scene": "s10",
+      "at": 0,
+      "part": "look",
+      "props": {
+        "world": "space",
+        "subject": "talk",
+        "camera": "rack-focus"
+      }
+    }
+  ]
+}

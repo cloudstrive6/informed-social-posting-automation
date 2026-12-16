@@ -14,7 +14,7 @@ export function look(a, g) {
   return out;
 }
 const part = (list, f) => list.filter(f).length / Math.max(1, list.length), at = (list, p) => { const s = [...list].sort((a, b) => a - b); return s[Math.floor(p * (s.length - 1))] ?? 0; };
-function areas(g) {                                        // patches that aren't behind the captions or the logo
+export function areas(g) {                                        // patches that aren't behind the captions or the logo
   const tall = g.H > g.W, cellW = g.W / g.gx, cellH = g.H / g.gy, out = [];
   for (let k = 0; k < g.n; k++) { const x = (k % g.gx + 0.5) * cellW, y = (Math.floor(k / g.gx) + 0.5) * cellH; if (!(tall ? (y > 1340 && y < 1580) || (y < 210 && x > 360 && x < 720) : (y > 910 && x > 260 && x < 1660) || (y < 110 && x < 290))) out.push(k); }
   return out;
@@ -25,13 +25,19 @@ const moved = (a, b, use) => part(use, k => apart(a, b, k) > 14);
 /** the frame's main colour family, 0 to 11 round the colour wheel */
 function family(a, use) { let x = 0, y = 0; for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; x += r - (g + b) / 2; y += (g - b) * 0.866; } return Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * 12); }
 
-/** how many separate groups of colour the video's vivid patches use (families of at least 2% of them; neighbouring families are one group). One palette still has its accents: coral or gold apart from the ink-teal and blue */
-function accents(pick, use) {
-  const count = new Map(); let vivid = 0;
-  for (const a of pick) for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue; vivid++; const f = Math.floor(((Math.atan2((g - b) * 0.866, r - (g + b) / 2) / (2 * Math.PI) + 1) % 1) * 12); count.set(f, (count.get(f) || 0) + 1); }
-  const on = Array.from({ length: 12 }, (_, f) => (count.get(f) || 0) >= 0.02 * vivid), n = on.filter(Boolean).length;   // neighbouring families are one group of colour
+/** each hue family's count of vivid patches (a spread of 40 or more) in these looks, and how many were vivid */
+export function hueCounts(looks, use) {
+  const count = new Array(12).fill(0); let vivid = 0;
+  for (const a of looks) for (const k of use) { const r = a[k * 4], g = a[k * 4 + 1], b = a[k * 4 + 2]; if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue; vivid++; count[Math.floor(((Math.atan2((g - b) * 0.866, r - (g + b) / 2) / (2 * Math.PI) + 1) % 1) * 12)]++; }
+  return { count, vivid };
+}
+/** the groups of colour in a hue count: families with at least `least` of the vivid patches, neighbouring families one group */
+export function groupsOf(count, vivid, least = 0.02) {
+  const on = Array.from({ length: 12 }, (_, f) => (count[f] || 0) >= least * vivid), n = on.filter(Boolean).length;
   return n === 12 ? 12 : on.filter((v, f) => v && !on[(f + 11) % 12]).length;   // the whole wheel: every colour
 }
+/** how many separate groups of colour the video's vivid patches use (families of at least 2% of them; neighbouring families are one group). One palette still has its accents: coral or gold apart from the ink-teal and blue */
+function accents(pick, use) { const { count, vivid } = hueCounts(pick, use); return groupsOf(count, vivid); }
 /** looks: one Uint8Array for each 0.25 s, in order */
 export function measure(looks, g) {
   const use = areas(g), N = looks.length, fill = looks.map(a => part(use, k => a[k * 4 + 3] >= 16)), move = [], change = [], pick = [], round = v => +v.toFixed(3);   // detail of 4 or more
@@ -49,18 +55,25 @@ export function measure(looks, g) {
   };
 }
 
+/** Places whose own drawn colour the owner approved as an exception to film-palette: the check doesn't refuse their own settled
+ * shots, and they don't set the video's main family. Nothing else about the check changes. Approved one by one after seeing
+ * their frames; this list is the only place the exception lives. 2026-12-15, muscle-fibres: "Allow them as is."
+ * 2026-12-16, fat, inside-stomach and liver-tissue in Shorts, as drawn: "Yes, should be alright for now" (drifting-cells,
+ * which takes the fat-cells backdrop's colour, was not approved). */
+export const PALETTE_ALLOWED = ["muscle-fibres", "fat", "inside-stomach", "liver-tissue"];
 /** One palette for the whole video: each place's colour family, from the looks taken while it is settled (none during a scene change).
  * looks: one per EVERY frames, in order. placeAt(frame): the place's name, or null during a change. Returns {main, places: {name: family}} */
 export function paletteOf(looks, g, placeAt) {
   const use = areas(g), by = new Map(), mode = list => { const c = new Map(); for (const v of list) c.set(v, (c.get(v) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0]; };
   looks.forEach((a, k) => { const p = placeAt(k * EVERY); if (p) { if (!by.has(p)) by.set(p, []); by.get(p).push(family(a, use)); } });
-  const places = Object.fromEntries([...by].map(([p, f]) => [p, mode(f)])), all = []; for (const [p, f] of by) for (let i = 0; i < f.length; i++) all.push(places[p]);
+  const places = Object.fromEntries([...by].map(([p, f]) => [p, mode(f)])), all = [], own = [...by].filter(([p]) => !PALETTE_ALLOWED.includes(p));
+  for (const [p, f] of own.length ? own : [...by]) for (let i = 0; i < f.length; i++) all.push(places[p]);
   return { main: mode(all) ?? null, places };
 }
 /** a place whose family is more than two steps (60 degrees) round the colour wheel from the video's main family is a change of palette */
 export function paletteProblems(p) {
   const far = (a, b) => Math.min(Math.abs(a - b), 12 - Math.abs(a - b));
-  return Object.entries(p.places).filter(([, f]) => far(f, p.main) > 2).map(([name, f]) => ({ id: "film-palette", msg: `'${name}' is in another colour family (${f}) from the rest of the video (${p.main}), so the palette changes within the video`, first: 0, frames: 1 }));
+  return Object.entries(p.places).filter(([name, f]) => far(f, p.main) > 2 && !PALETTE_ALLOWED.includes(name)).map(([name, f]) => ({ id: "film-palette", msg: `'${name}' is in another colour family (${f}) from the rest of the video (${p.main}), so the palette changes within the video`, first: 0, frames: 1 }));
 }
 
 /** [limit, whether the value must be at least it, what it means, shortest video in seconds].

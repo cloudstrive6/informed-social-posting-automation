@@ -24,6 +24,10 @@ const floaters = (o, n, cols, Z, seed, size) => { const f = P.motes(n, o.hw * 1.
 /* ---------- rings of wall that run away to a bright far end. travel moves through them */
 function tunnel(o, q) {
   const { lay, hw, hh } = o, reach = Math.hypot(hw, hh), ratio = q.ratio || 1.17, n = q.n || 19, seed = o.seed % 97;
+  /* its colours are put on the palette once, and every shade in between is mixed from those: locked one by one, a ring's colour crossing a hue boundary of the palette flipped a whole region to another colour in one frame */
+  let made = null, key = null; return (t, cam) => { const k = K.LOCK.variant; if (key !== k) { const L = v => K.lock(v, 0.66); made = tunnelIn(o, { ...q, cols: q.cols.map(L), lift: L(q.lift), edge: L(q.edge), shade: L(q.shade), light: L(q.light) }, reach, ratio, n, seed); key = k; } return K.unlocked(() => made(t, cam)); };
+}
+function tunnelIn(o, q, reach, ratio, n, seed) { const { lay, hw, hh } = o;
   return (t, cam) => {
     const c = K.ctx; if (c.dry) return;
     const go = seed + q.speed * t + (cam.go || 0) + cam.z * 2.2, f = go - Math.floor(go), first = Math.floor(go), vx = lay.hx * 1.05 - cam.x * 0.22, vy = lay.hy * 1.05 - cam.y * 0.22;
@@ -125,12 +129,12 @@ W["inside-vessel"] = o => {
       K.log({ k: "set", id: "red-cells", n, cut, a: 1 });
     }, { free: true, logs: true }), floaters(o, 18, ["#ffd9a0", "#ffb59b"], 0.9, o.seed)], door: { ...o.door, rim: "vessel", col: c.cols[2] }, tone: c.cols[0], tunnel: true };
   }
-  const lane = (Z, n, k, y, v, blur, a = 1) => { const q = range(n, i => ({ u: (i + 0.6 * R()) / n, y: y + (R() - 0.5) * 2 * (o.wide ? 210 : 330), p: R() * 9, w: 0.2 + 0.4 * R(), k: k * (0.85 + 0.3 * R()) })); return L(Z, (t, cam) => { for (const z of q) { const span = 2 * (hw * Z + 420), x = (((z.u + (v * t + (cam.go || 0) * 0.12)) % 1) + 1) % 1 * span - span / 2; P.stamp(redCell(Math.floor(z.p) % 4, blur), x, z.y + 20 * Math.sin(t * z.w + z.p), z.k, z.p + t * z.w * 0.5, a); } }); };
+  const lane = (Z, n, k, y, v, blur, a = 1) => { const was = 2 * (hw * Z + 420), span = o.wide && Z < 1 ? 2 * (hw * 1.5 + 420) : was;   /* in the wide frame a near lane is seen about 1,100 px to each side, more than its old half span of 1,015, so its cells wrapped round in view; the wider span keeps their speed and spacing */ v *= was / span; n = Math.round(n * span / was); const q = range(n, i => ({ u: (i + 0.6 * R()) / n, y: y + (R() - 0.5) * 2 * (o.wide ? 210 : 330), p: R() * 9, w: 0.2 + 0.4 * R(), k: k * (0.85 + 0.3 * R()) })); return L(Z, (t, cam) => { for (const z of q) { const x0 = (((z.u + (v * t + (cam.go || 0) * 0.12)) % 1) + 1) % 1 * span - span / 2, x = x0 + span * Math.round(((cam.x || 0) / Z - x0) / span);   /* each cell wraps round on the side away from the camera: when the camera trucked sideways, the wrap point came into view and a cell appeared in one frame */ P.stamp(redCell(Math.floor(z.p) % 4, blur), x, z.y + 20 * Math.sin(t * z.w + z.p), z.k, z.p + t * z.w * 0.5, a); } }); };
   const wallY = s => range(9, i => [(i / 4 - 1) * 1.6 * hw, lay.hy + s * ((o.wide ? 350 : 520) + 26 * Math.sin(i * 1.7 + s))]);
   const wall = (Z, push, cols) => S(Z, (w, h) => { for (const s of [-1, 1]) { const pts = range(13, i => [(i / 6 - 1) * w, lay.hy + s * ((o.wide ? 330 : 500) + push + 30 * Math.sin(i * 1.15 + s * 2))]); form(P.ground(pts, s * h * 1.1), cols[0], cols[1], 26 * s, [-w, s > 0 ? 0 : -h, 2 * w, h]); curve(pts.map(([x, y]) => [x, y + s * 12]), 20, cols[2]); for (let i = 0; i < 22; i++) { const x = ((i + 0.5) / 22 - 0.5) * 2 * w; fill(oval(x, lay.hy + s * ((o.wide ? 330 : 500) + push + 70 + 30 * Math.sin((x / w + 1) * 6 * 1.15 + s * 2)), 44, 13, 0.1 * Math.sin(i)), cols[1], 0.6); } } });
   return { base: c.cols[1], ground: wallY, layers: [
     S(8, (w, h) => { K.ctx.fillStyle = P.lin(-w, -h, w, h, [c.cols[1], c.cols[2], c.cols[1]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); glow(lay.hx, lay.hy, 700, c.light, 0.6); }),
-    lane(5, 44, 0.42, lay.hy, 0.035, 0, 0.5), lane(2.8, 30, 0.6, lay.hy, 0.045, 0, 0.85), wall(1.7, 20, [mix(c.cols[2], c.cols[3], 0.45), c.cols[1], c.cols[3]]), lane(1.35, 14, 0.95, lay.hy, 0.06, 0), wall(0.85, 130, [c.cols[1], c.cols[0], c.cols[2]]), lane(0.62, 3, 1.1, lay.hy + (o.wide ? 330 : 620), 0.09, 9, 0.9),
+    lane(5, 44, 0.42, lay.hy, 0.035, 0, 0.5), lane(2.8, 30, 0.6, lay.hy, 0.045, 0, 0.85), wall(1.7, 20, [mix(c.cols[2], c.cols[3], 0.45), c.cols[1], c.cols[3]]), lane(1.35, 14, 0.95, lay.hy, 0.06, 0), wall(0.85, 130, [c.cols[1], c.cols[0], c.cols[2]]), lane(0.62, 3, 1.1, lay.hy + (o.wide ? 330 : 620), 0.09, 3, 0.9),
   ], door: { ...o.door, rim: "vessel", col: c.cols[2] }, tone: c.cols[0] };
 };
 
@@ -138,11 +142,12 @@ W["inside-vessel"] = o => {
 W["cell-surface"] = o => {
   const c = pick(o, { sky: ["#0a1f4d", "#1d5c8c", "#63c9c4"], in: ["#0f6a70", "#073b4d"], head: ["#a9e2cf", "#4fa596"], tail: "#2c8c8a", rec: ["#f0925f", "#8a4030", "#ffd0a0"], light: "#c8fff0", far: "#2a78a0" }, { sky: ["#1b1747", "#4d3f94", "#b98fd8"], in: ["#3c3c8f", "#1c1c52"], head: ["#b9d8ff", "#5f77c9"], tail: "#4a58b0", rec: ["#f4b04f", "#8f5a20", "#ffe2a0"], light: "#ffe3f4", far: "#6a56ad" });
   const { hw, hh, lay } = o, base = lay.hy + lay.hr * 0.42, arc = x => base + (x - lay.hx) ** 2 / (o.wide ? 5200 : 3600);
-  const receptor = (k, lit = 0) => {                       // seven bundles through the membrane with a round pocket on top
-    const dark = c.rec[1], col = mix(c.rec[0], c.rec[2], lit * 0.7); K.ctx.save(); K.ctx.scale(k, k);
+  const receptor = (k, lit = 0) => K.unlocked(() => receptorNow(k, lit));   /* it lights by mixing palette colours, drawn unlocked: a mix put on the palette rose in visible steps */
+  const receptorNow = (k, lit = 0) => {                       // seven bundles through the membrane with a round pocket on top
+    const L = K.lock, dark = L(c.rec[1]), col = mix(L(c.rec[0]), L(c.rec[2]), lit * 0.7); K.ctx.save(); K.ctx.scale(k, k);
     for (const i of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) K.shaded(P.rr(i * 34 - 17, -24, 34, 168, 17), i % 1 && Math.floor(i) % 2 ? col : mix(col, dark, 0.16), dark, 7, 6, 0.5, 0.2);
     const cup = [[-96, -20], [-118, -62], [-112, -112], [-84, -128], [-62, -108], [-48, -74], [0, -56], [48, -74], [62, -108], [84, -128], [112, -112], [118, -62], [96, -20], [0, 6]];
-    form(blob(cup), mix(col, "#ffffff", 0.06), dark, 13, [-118, -128, 236, 140], { n: 500 }); A(0.45, () => curve([[-100, -58], [-97, -92], [-84, -108]], 9, "#ffffff")); K.ctx.restore();
+    form(blob(cup), mix(col, L("#ffffff"), 0.06), dark, 13, [-118, -128, 236, 140], { n: 500 }); A(0.45, () => curve([[-100, -58], [-97, -92], [-84, -108]], 9, L("#ffffff"))); K.ctx.restore();
   };
   const rowOf = (yOff, n, spread, rad) => range(n, i => { const x = ((i + 0.5) / n - 0.5) * 2 * spread; return [x, arc(x) + yOff, i, rad]; });
   const heads = rowOf(0, o.wide ? 64 : 46, hw * 1.45, 25), feet = rowOf(112, o.wide ? 64 : 46, hw * 1.45, 24);

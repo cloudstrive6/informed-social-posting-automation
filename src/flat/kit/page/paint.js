@@ -39,6 +39,8 @@ P.pipe = (pts, w, base, dark, hi = 0.3, o = {}) => {
 
 const stops = (g, list) => { list.forEach((s, i) => (Array.isArray(s) ? g.addColorStop(s[0], s[1]) : g.addColorStop(i / (list.length - 1), s))); return g; };
 P.lin = (x0, y0, x1, y1, list) => stops(K.ctx.createLinearGradient(x0, y0, x1, y1), list);
+/* the same colours in n flat bands: a lit surface in the flat look, with no smooth falloff (hex colours only) */
+P.steps = (x0, y0, x1, y1, list, n = 5) => { const g = K.ctx.createLinearGradient(x0, y0, x1, y1), at = u => { const f = u * (list.length - 1), i = Math.min(list.length - 2, Math.floor(f)); return P.mix(list[i], list[i + 1], f - i); }; for (let k = 0; k < n; k++) { const col = at(k / (n - 1)); g.addColorStop(k / n, col); g.addColorStop((k + 1) / n, col); } return g; };
 P.rad = (x, y, r0, r1, list) => stops(K.ctx.createRadialGradient(x, y, r0, x, y, r1), list);
 P.glow = (x, y, r, col, a) => { return;   /* the look card: flat shapes, no glow */
   const c = K.ctx; if (c.dry || a <= 0.003) return;

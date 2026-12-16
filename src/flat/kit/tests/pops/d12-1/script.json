@@ -1,0 +1,82 @@
+{
+  "id": "S1-tirzepatide-and-obstructive-sleep-apnea",
+  "kind": "short",
+  "hook_text": "A weekly shot cut breathing pauses",
+  "scenes": [
+    {
+      "id": "s1",
+      "text": "A weekly shot cut breathing pauses far more than placebo, in adults with obesity and moderate to severe sleep apnea.",
+      "limits": [
+        "Two 52-week randomized trials, compared with placebo."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s2",
+      "text": "Here's the number, and its limits.",
+      "limits": [
+        "Two 52-week randomized trials, compared with placebo."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s3",
+      "text": "Snoring can seem harmless.",
+      "limits": [
+        "Two 52-week randomized trials, compared with placebo."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s4",
+      "text": "Sleep apnea means repeated pauses and shallow breaths.",
+      "limits": [
+        "Two 52-week randomized trials, compared with placebo."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s5",
+      "text": "On average, adults with obesity and moderate to severe apnea had about twenty-five to twenty-nine fewer an hour with the shot.",
+      "limits": [
+        "Average fall in pauses and shallow breaths per hour, at 52 weeks.",
+        "Placebo groups: about 5 fewer an hour."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s6",
+      "text": "You see, the drop held with or without a pressure mask.",
+      "limits": [
+        "One trial with a PAP mask such as CPAP, one without."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s7",
+      "text": "The shot isn't a cure, and doesn't replace that mask.",
+      "limits": [
+        "One trial with a PAP mask such as CPAP, one without."
+      ],
+      "care": "none"
+    },
+    {
+      "id": "s8",
+      "text": "Taking the weekly shot can cause stomach side effects, which were the most common kind.",
+      "limits": [],
+      "care": "warning"
+    },
+    {
+      "id": "s9",
+      "text": "Not personal advice, so ask your prescriber. They know your health and can say whether this shot suits you.",
+      "limits": [],
+      "care": "advice"
+    },
+    {
+      "id": "s10",
+      "text": "One more option worth discussing.",
+      "limits": [],
+      "care": "none"
+    }
+  ]
+}

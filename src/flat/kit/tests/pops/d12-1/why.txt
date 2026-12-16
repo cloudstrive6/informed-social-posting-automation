@@ -1,0 +1,2 @@
+t12, pace 1.0: 18 patches flash near 80, 1680 at 5.33 s
+Stand-in voice word times; the plan is the builder's own of 2026-12-15, kept as it was when the render refused it.

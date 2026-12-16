@@ -1,11 +1,13 @@
 // Planted-fault tests for the finished pixels, the slideshow limits, the words really painted, covers, files and sound. faults.mjs runs them.
-import { execFileSync } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { execFileSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { checkCover, checkSpec } from "../cover.mjs";
 import { levels, lineUp, samePicture } from "../finish.mjs";
 import { KIT, openKit } from "../lib/browser.mjs";
 import { contrast } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
-import { EVERY, FILM_LIMITS, filmProblems, measure, paletteOf, paletteProblems } from "../lib/film.mjs";
+import { colourFrames } from "../lib/colours.mjs";
+import { validate } from "../validate.mjs";
+import { EVERY, FILM_LIMITS, filmProblems, measure, PALETTE_ALLOWED, paletteOf, paletteProblems } from "../lib/film.mjs";
 import { checkVideo, join, joinList, startEncoder } from "../lib/media.mjs";
 import { framesChecked, unlisted } from "../lib/onscreen.mjs";
 import { PopScan, flatProblems, makeGrid, wholeVideo, wordProblems } from "../lib/pixels.mjs";
@@ -53,15 +55,45 @@ export async function fileFaults({ result, runs, caught, plan, one, lineFor }) {
     const tint = rgb => { const a = new Uint8Array(g.n * 4); for (let k = 0; k < g.n; k++) { const j = (k % 7) * 3; a[k * 4] = rgb[0] + j; a[k * 4 + 1] = rgb[1] + j; a[k * 4 + 2] = rgb[2] + j; a[k * 4 + 3] = 30; } return a; };
     const film = second => Array.from({ length: 40 }, (_, n) => tint(n < 20 ? [12, 60, 82] : second)), at = f => (f / EVERY < 20 ? "space" : "inside-gut"), ids = second => paletteProblems(paletteOf(film(second), g, at)).map(p => p.id);
     caught.add("film-palette"); result(!ids([14, 70, 88]).length, "palette: two places in the ink-teal family pass", ids([14, 70, 88]).join()); result(ids([210, 92, 84]).join() === "film-palette", "film-palette: one place in crimson", ids([210, 92, 84]).join());
+    // the owner's exception (PALETTE_ALLOWED): an approved place in another family passes, in its own shots only; the same
+    // colour in any other place still fails, and the list in film.mjs is the only one
+    const as = (name, second, main = "space") => paletteProblems(paletteOf(film(second), g, f => (f / EVERY < 20 ? main : name)));
+    result(PALETTE_ALLOWED.join() === "muscle-fibres,fat,inside-stomach,liver-tissue", "film-palette: the owner's exception holds the four places approved (muscle-fibres 2026-12-15; fat, inside-stomach, liver-tissue 2026-12-16)", PALETTE_ALLOWED.join());
+    for (const n of PALETTE_ALLOWED) result(!as(n, [210, 92, 84]).length, `film-palette: ${n} in crimson passes (approved by the owner)`, JSON.stringify(as(n, [210, 92, 84])));
+    const others = ["inside-gut", "drifting-cells", "cell-surface", "kitchen"].filter(n => as(n, [210, 92, 84]).map(p => p.id).join() !== "film-palette");
+    result(!others.length, "film-palette: the same crimson in any place not on the list still fails", others.join());
+    const sole = paletteOf(film([210, 92, 84]), g, f => (f / EVERY < 10 ? "space" : "muscle-fibres"));
+    result(sole.main === sole.places.space && !paletteProblems(sole).length, "film-palette: an approved place never sets the video's main family, even when it fills most of it", JSON.stringify(sole));
+    const lists = fs.readdirSync(new URL("../", import.meta.url), { recursive: true }).filter(f => /\.(m?js)$/.test(f) && !/node_modules/.test(f) && /PALETTE_ALLOWED\s*=/.test(fs.readFileSync(new URL(`../${f.replace(/\\/g, "/")}`, import.meta.url), "utf8")));
+    result(lists.length === 1 && /film\.mjs$/.test(lists[0]), "film-palette: the exception list is defined once, in lib/film.mjs", lists.join());
+  }
+
+  /* ---------- the colour check before the render reads the same frames as film-colours: a made-up 40 s film that is
+   * teal except on those frames, where half of each picture is crimson, has 2 groups; moved by one look, it has 1 */
+  if (runs("film-colours", "colours")) {
+    const N = 2400, n = Math.ceil(N / EVERY), paint = (k, red) => { const a = new Uint8Array(g.n * 4); for (let q = 0; q < g.n; q++) { const c = red && q % 2 ? [200, 40, 60] : [12, 60, 82]; a[q * 4] = c[0]; a[q * 4 + 1] = c[1]; a[q * 4 + 2] = c[2]; a[q * 4 + 3] = 30; } return a; };
+    const at = new Set(colourFrames(N).map(i => i / EVERY)), film = shift => Array.from({ length: n }, (_, k) => paint(k, at.has(k - shift))), on = measure(film(0), g).colours, off = measure(film(1), g).colours;
+    result(on === 2 && off === 1 && colourFrames(N).every(i => i % EVERY === 0), "film-colours: the check before the render reads the frames film-colours reads", JSON.stringify({ on, off, frames: colourFrames(N).length }));
+    // and the validator runs it: two saved Short plans (tests/pops, from the 2026-12-15 survey) that the render refused
+    // for one colour (t12) and passed (t02)
+    const recent = path.join(os.tmpdir(), `colours-recent-${process.pid}.json`); fs.writeFileSync(recent, "[]");
+    try {
+      const check = async c => (await validate(["script", "timing", "shots"].map(f => fileURLToPath(new URL(`./pops/${c}/${f}.json`, import.meta.url))), { workers: 2, recent })).problems;
+      const one = await check("d12-1"), two = await check("c02-1");
+      result(one.length === 1 && one[0].startsWith("film-colours: ") && two.length === 0, "film-colours: the validator refuses a saved Short of one colour and passes one of two", JSON.stringify({ one, two }));
+    } finally { fs.rmSync(recent, { force: true }); }
   }
 
   /* ---------- slideshow limits: a made-up 40 s film, then the same film with one fault. shot: a new place every 2.5 s */
   if (runs("film")) {
     const rnd = (a, b, c) => { const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x); }, hue = h => [0, 4, 2].map(k => 90 + 80 * Math.cos((h + k * 60) * Math.PI / 180));
-    const film = (change = () => {}) => Array.from({ length: 160 }, (_, n) => { const a = new Uint8Array(g.n * 4), shot = Math.floor(n / 10), o = { n, shot, hue: shot * 95, live: 0.6, detail: 60, at: n }; change(o); for (let k = 0; k < g.n; k++) { const c = o.fixed && rnd(k, 1, 2) < 0.7 ? [30, 90, 100] : hue(o.hue).map((v, q) => v + 70 * (rnd(k, o.shot, q) - 0.5) + (rnd(k, 3, 4) < o.live ? 30 * Math.sin(o.at * 1.3 + k) : 0)); for (let q = 0; q < 3; q++) a[k * 4 + q] = Math.max(0, Math.min(255, c[q])); a[k * 4 + 3] = rnd(k, 5, 6) < (o.empty ?? 0) ? 0 : o.detail; } return a; });
+    const film = (change = () => {}, looks = 160) => Array.from({ length: looks }, (_, n) => { const a = new Uint8Array(g.n * 4), shot = Math.floor(n / 10), o = { n, shot, hue: shot * 95, live: 0.6, detail: 60, at: n }; change(o); for (let k = 0; k < g.n; k++) { const c = o.fixed && rnd(k, 1, 2) < 0.7 ? [30, 90, 100] : hue(o.hue).map((v, q) => v + 70 * (rnd(k, o.shot, q) - 0.5) + (rnd(k, 3, 4) < o.live ? 30 * Math.sin(o.at * 1.3 + k) : 0)); for (let q = 0; q < 3; q++) a[k * 4 + q] = Math.max(0, Math.min(255, c[q])); a[k * 4 + 3] = rnd(k, 5, 6) < (o.empty ?? 0) ? 0 : o.detail; } return a; });
     const ids = change => filmProblems(measure(film(change), g)).map(p => p.id), good = ids(); result(!good.length, "film: a made-up film passes", good.join());
     for (const [id, name, change] of [["film-fixed", "the same background in every shot", o => { o.fixed = true; }], ["film-still", "pictures that hold still", o => { o.at = 0; }], ["film-fill", "most of each frame is plain", o => { o.empty = 0.6; }], ["film-empty", "some frames are nearly empty", o => { if (o.n % 20 < 2) o.empty = 0.9; }],
       ["film-move", "only a small part moves", o => { o.live = 0.05; }], ["film-change", "one picture that never changes", o => { o.shot = 0; o.hue = 0; o.live = 0.2; }], ["film-fresh", "two pictures that take turns", o => { o.shot %= 2; o.hue = o.shot * 95; }], ["film-colours", "one colour all the way through", o => { o.hue = 180; }]]) { caught.add(id); const got = ids(change); result(got.includes(id), `${id}: ${name}`, got.join()); }
+    // a long video that comes back to its places minutes later still repeats itself: every earlier picture counts, not only
+    // those within 90 s (an unapproved loosening, reverted 2026-12-16)
+    { const back = filmProblems(measure(film(o => { o.shot %= 72; o.hue = o.shot * 95; }, 2400), g)).map(p => p.id); result(back.includes("film-fresh"), "film-fresh: a 10-minute video that comes back to its places 3 minutes later repeats itself", back.join()); }
     result(Object.keys(FILM_LIMITS).every(id => caught.has(id)), "film: every limit is tested");
   }
 
