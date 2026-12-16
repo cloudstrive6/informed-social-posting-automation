@@ -59,6 +59,13 @@ and the radar's daily reuse and the "nothing new" skips are live since 40270b18.
 - A slot's next attempt starts from the skipped attempt's approved script, fact check and voice when it stopped at shots,
   or render. Never after a voice failure, since those mostly depend on the words. A script is reused once, and the
   give-up rule still ends a slot.
+- The paid voice's limit is per piece (`VOICE_COST`: a Short's run is capped at $0.25 and the piece at $0.50; a long
+  video's at $1.50 and $3.00), kept by piece id (`voiceFolder`). A replacement piece in the same slot is a new piece and
+  starts again at $0. A slot can have up to 6 pieces (the first and `REPLACEMENTS` = 5 replacements), so the hard bound
+  per slot is 6 piece limits ($3.00 for a Short, $18.00 for a long video). In practice it is lower: a replacement that
+  keeps the work (a skip at shots, render or post) reuses the voice without paying, most skips come before the voice, and
+  the give-up rule ends a slot after 2 skips at the same gate. A piece that can't pay for another voice run stops at the
+  final gate rather than rewriting its script (2026-12-16).
 - A post text that runs out of tries keeps everything made before it too (script, fact check, voice, shots, and the
   render, mix and finished video when a fix round reran the post after them): only a fresh post text is written, so a
   post refusal never costs a paid voice (2026-12-16).
