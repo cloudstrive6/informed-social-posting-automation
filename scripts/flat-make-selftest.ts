@@ -2378,6 +2378,18 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   assert.equal(report.productionOutcome(three, 0, [capped, queued2, failed2]).level, "warn");
   const gateCapped = { ...capped, reason: "gate: the checks want the script's words changed, which needs a new voice, and the slot's paid voice limit: ..." };
   assert.equal(report.productionOutcome(plan2, 0, [gateCapped]).level, "warn", "a piece that failed its checks and then met the slot's limit never reads as info");
+  // a slot the plan step stopped before any piece was saved is in no job list: the plan's own "stopped" output counts it
+  const allQueued = [queued2, { ...queued2, piece: "S3" }], twoQueued = [{ date: "2026-12-09", piece: "S2" }, { date: "2026-12-09", piece: "S3" }];
+  const lone = [{ date: "2026-12-09", piece: "S41" }];
+  assert.equal(report.productionOutcome(twoQueued, 0, allQueued).level, "info");
+  assert.equal(report.productionOutcome(twoQueued, 0, allQueued, lone).level, "warn", "every piece queued, and one slot stopped with no piece: warn, never info");
+  assert.match(report.productionOutcome(twoQueued, 0, allQueued, lone).message, /^Queued 2 of 3\..*Stopped at a slot's voice limit: 1\./);
+  assert.equal(report.productionOutcome(twoQueued, 0, [queued2, { ...queued2, piece: "S3", status: "paused", reason: "usage" }], lone).level, "error", "a fault is still an error");
+  assert.equal(report.productionOutcome([], 0, [], lone).level, "warn", "a run that only stopped a slot");
+  assert.equal(report.productionOutcome(twoQueued, 0, allQueued, [...lone, ...lone, twoQueued[0]]).message.match(/of (\d+)/)![1], "3", "a stop is counted once, and never on top of its own planned piece");
+  const wfText = readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8"), cliOut = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8");
+  assert.ok(wfText.includes("stopped: ${{ steps.push.outputs.stopped }}") && wfText.includes("FLAT_STOPPED: ${{ needs.plan.outputs.stopped }}"));
+  assert.ok(cliOut.includes("`stopped=${JSON.stringify(stopped)}\\n`") && cliOut.includes('states, JSON.parse(env.FLAT_STOPPED || "[]"));'));
   assert.match(report.productionOutcome(plan2, 0, [capped]).message, /Stopped at a slot's voice limit: 1\. Other unfinished: 0\./);
   assert.equal(report.productionOutcome(plan2, 0, [{ ...capped, reason: "script: something else" }]).level, "error");
   // with the AI usage controls (2026-12-16 review): a capped slot and a spend wait are both waiting, so warn; a fault of the

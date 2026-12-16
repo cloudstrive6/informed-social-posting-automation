@@ -60,6 +60,7 @@ jobs:
     outputs:
       pieces: ${{ steps.push.outputs.pieces }}
       rejected: ${{ steps.push.outputs.rejected }}
+      stopped: ${{ steps.push.outputs.stopped }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with: { persist-credentials: false }
@@ -279,6 +280,7 @@ jobs:
         env:
           FLAT_PLANNED: ${{ needs.plan.outputs.pieces }}
           FLAT_REJECTED: ${{ needs.plan.outputs.rejected }}
+          FLAT_STOPPED: ${{ needs.plan.outputs.stopped }}
           FLAT_PLAN_RESULT: ${{ needs.plan.result }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}

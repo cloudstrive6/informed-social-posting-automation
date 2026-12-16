@@ -194,6 +194,9 @@ const commands: Record<string, () => Promise<void>> = {
     for (const w of f.waiting ?? []) if (/^[a-z][a-z0-9-]{1,40}$/.test(w.name)) await putOnce(store, `names-waiting/${w.name}.json`, { ...w, mode: modeOf(env.FLAT_MODE) });
     emitPieces(f.pieces);
     if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `rejected=${f.failed.length}\n`);
+    // the slots this plan stopped at their voice limit, so the run's outcome counts them (they're never in the job list)
+    const stopped = (f.slotStops ?? []).map(({ date, piece }) => { assertContentDate(date); assertPieceId(piece); return { date, piece }; });
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `stopped=${JSON.stringify(stopped)}\n`);
   },
 
   pull: async () => {
@@ -265,7 +268,7 @@ const commands: Record<string, () => Promise<void>> = {
       process.exitCode = 1;
       return;
     }
-    const result = productionOutcome(JSON.parse(env.FLAT_PLANNED ?? ""), Number(env.FLAT_REJECTED || "invalid"), states);
+    const result = productionOutcome(JSON.parse(env.FLAT_PLANNED ?? ""), Number(env.FLAT_REJECTED || "invalid"), states, JSON.parse(env.FLAT_STOPPED || "[]"));
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, result.message + "\n");
     if (result.level === "error") { log.error(result.message); process.exitCode = 1; }
     else if (result.level === "warn") log.warn(result.message);

@@ -12,10 +12,14 @@ import { sha256, type State } from "./state.js";
 import { putOnce, type Store } from "./store.js";
 
 /** Only count this plan. A previous queued piece, even one with the same ID, cannot mask a failure. */
-export function productionOutcome(plan: Ref[], rejected: number, states: Pick<State, "date" | "piece" | "mode" | "status" | "reason">[]) {
-  if (!Array.isArray(plan) || !Number.isSafeInteger(rejected) || rejected < 0) throw new Error("Invalid plan totals");
+/**
+ * `stopped`: the pieces this run's plan step stopped at their slot's paid voice limit (plan-push's "stopped" output). They
+ * never reach the plan's job list, saved piece or not, so without them a run whose only gap is such a slot read "info".
+ */
+export function productionOutcome(plan: Ref[], rejected: number, states: Pick<State, "date" | "piece" | "mode" | "status" | "reason">[], stopped: Ref[] = []) {
+  if (!Array.isArray(plan) || !Array.isArray(stopped) || !Number.isSafeInteger(rejected) || rejected < 0) throw new Error("Invalid plan totals");
   const key = (r: Ref) => JSON.stringify([r.date, r.piece]);
-  const expected = new Set(plan.map(key));
+  const expected = new Set(plan.map(key)), stops = new Set(stopped.map(key).filter(k => !expected.has(k)));
   const saved = new Map(states.filter(s => s.mode === "real").map(s => [key(s), s]));
   // a stop at a slot's paid voice limit is the limit working, not a fault
   let queued = 0, paused = 0, quota = 0, budget = 0, fault = 0, missing = 0, capped = 0;
@@ -26,7 +30,8 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
     else if (s.status === "paused") { paused++; if (s.reason === "claude") quota++; else if (s.reason === "budget") budget++; else if (s.reason === "usage") fault++; }
     else if (s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP)) capped++;
   }
-  const total = expected.size + rejected;
+  capped += stops.size;
+  const total = expected.size + rejected + stops.size;
   // A fault of the AI usage controls themselves (settings or accounting, reason "usage") is not waiting: it fails the run
   // whatever else was queued (2026-12-16 review). A slot stopped at its voice limit is still a missed post, so never
   // "info"; when it's the only gap, with no fault, it's a "warn", since the limit worked (2026-12-16 review). A piece the owner's own AI usage
