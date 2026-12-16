@@ -2358,8 +2358,26 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   assert.match(lines[0].text, /^2026-12-09 S1: stopped for today at the slot's paid voice limit \(US\$1\.00, 2 pieces' voice\)\. This isn't a fault: no more AI or paid voice is started for this slot today\.$/);
   const long = report.findAlerts({ states: [{ ...capped, piece: "L11", kind: "long" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
   assert.match(long.find(a => a.cause === "voicecap-2026-12-09-L1")?.text ?? "", /US\$6\.00/);
+  // a slot the plan step stopped with no topic to save has no piece: its saved stop still gives the slot's line, once
+  const stop = { date: "2026-12-09", piece: "S41", kind: "short", why: "the slot's paid voice limit: ..." } as const;
+  const bare = report.findAlerts({ states: [], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), slotStops: [stop, { ...stop, piece: "S51" }] });
+  assert.deepEqual(bare.filter(a => a.cause.startsWith("voicecap-")).map(a => a.cause), ["voicecap-2026-12-09-S1"]);
+  const both = report.findAlerts({ states: [capped], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), slotStops: [stop] });
+  assert.equal(both.filter(a => a.cause.startsWith("voicecap-")).length, 1, "a saved piece and a saved stop for one slot: one line");
+  const cli2 = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8");
+  const planPart = cli2.slice(cli2.indexOf("\n  plan: async"), cli2.indexOf('\n  "plan-push": async'));
+  assert.ok(planPart.indexOf("f.slotStops = [") < planPart.indexOf("if (!s.topic) continue;"), "every stop is kept, with or without a topic");
+  assert.ok(cli2.includes("await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);"));
+  assert.ok(/readAll<SlotStop>\(store, "voice-slot-stops\/"\)[\s\S]*findAlerts\(\{[^}]*slotStops \}\)/.test(cli2), "the finish report reads them");
   const plan2 = [{ date: "2026-12-09", piece: "S21" }];
-  assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "info", "the limit working is not a fault");
+  assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "warn", "the limit working is not a fault, but it is a missed post");
+  const queued2 = { ...capped, piece: "S2", status: "queued", reason: undefined }, failed2 = { ...capped, piece: "S3", reason: "gate: the checks failed" };
+  const three = [...plan2, { date: "2026-12-09", piece: "S2" }, { date: "2026-12-09", piece: "S3" }];
+  assert.equal(report.productionOutcome(plan2.concat({ date: "2026-12-09", piece: "S2" }), 0, [capped, queued2]).level, "warn", "a capped slot beside a queued one is never info");
+  assert.equal(report.productionOutcome([...plan2, { date: "2026-12-09", piece: "S3" }], 0, [capped, failed2]).level, "error", "a failed piece next to a capped one is still an error");
+  assert.equal(report.productionOutcome(three, 0, [capped, queued2, failed2]).level, "warn");
+  const gateCapped = { ...capped, reason: "gate: the checks want the script's words changed, which needs a new voice, and the slot's paid voice limit: ..." };
+  assert.equal(report.productionOutcome(plan2, 0, [gateCapped]).level, "warn", "a piece that failed its checks and then met the slot's limit never reads as info");
   assert.match(report.productionOutcome(plan2, 0, [capped]).message, /Stopped at a slot's voice limit: 1\. Other unfinished: 0\./);
   assert.equal(report.productionOutcome(plan2, 0, [{ ...capped, reason: "script: something else" }]).level, "error");
   const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8"), planStep = cliText.slice(cliText.indexOf("\n  plan: async"), cliText.indexOf('\n  "plan-push": async'));
@@ -2368,6 +2386,84 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   assert.ok(planStep.includes("skipPiece(Piece.create(pieces(), { date: s.date, piece: s.piece, kind: s.kind, mode, topic: s.topic }), `voice: ${s.why}`);"));
   const pullStep = cliText.slice(cliText.indexOf('  "plan-pull": async'), cliText.indexOf("\n  plan: async"));
   assert.ok(pullStep.includes("await voiceStore().copyDays(modeOf(env.FLAT_MODE), planDates(Date.now(), LIMITS.planDays + 1));"));
+});
+await test("workflow: every flat.yml step that reaches the private store has its keys, or reads a copy a keyed step made earlier in its job", async () => {
+  // lesson, 2026-12-16: the final checks read the voice's cost records from the store, and in flat.yml they ran without its
+  // keys, so every script-fix round would have stopped with "B2_KEY_ID is missing". The fake store in these tests hid it.
+  const { runSteps } = await import("../src/flat/state.js");
+  const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8");
+  // 1. only cli.ts reaches the store: no step or module under src/flat builds a store client or imports the archive's
+  for (const file of readdirSync(join(REPO, "src/flat")).filter(x => x.endsWith(".ts") && x !== "store.ts" && x !== "cli.ts")) {
+    const text = readFileSync(join(REPO, "src/flat", file), "utf8");
+    assert.ok(!/b2Store\(|S3Client|publish\/b2/.test(text), `${file} reaches the private store itself: only cli.ts may, through deps()`);
+  }
+  // 2. from the code: which deps() members use the store with its keys, and which read the copy
+  const depsBody = cliText.slice(cliText.indexOf("function deps("), cliText.indexOf("\n}\n", cliText.indexOf("function deps(")));
+  const members = [...depsBody.matchAll(/^ {4}(\w+): (.*)$/gm)];
+  const keyed = members.filter(m => /b2Store\(/.test(m[2])).map(m => m[1]), copied = members.filter(m => /voiceStore\(\)/.test(m[2])).map(m => m[1]);
+  assert.ok(keyed.includes("claimVoice") && [...keyed, ...copied].includes("voiceRecords"), JSON.stringify({ keyed, copied }));
+  // and what each command does: the store itself, the copy, making the copy, or the steps (worked out below)
+  const names = [...cliText.matchAll(/^ {2}"?([a-z-]+)"?: async \(\) => \{$/gm)];
+  const body = (i: number) => cliText.slice(names[i].index!, i + 1 < names.length ? names[i + 1].index! : cliText.indexOf("\n};", names[i].index!));
+  const command = Object.fromEntries(names.map((m, i) => {
+    const b = body(i);
+    return [m[1], {
+      store: /b2Store\(|publish\/b2|readAll\(|putOnce\(|claimOnce\(/.test(b) || keyed.some(k => b.includes(`.${k}(`)),
+      copy: /voiceStore\(\)\.(read|add)|slotVoiceStops\(/.test(b) || copied.some(k => b.includes(`.${k}.`)),
+      makesCopy: /\.copyDays\(/.test(b), steps: /runSteps\(/.test(b),
+    }];
+  }));
+  assert.ok(command.plan.copy && !command.plan.store && command.run.steps, JSON.stringify(command));
+  // 3. by running the steps: which store members each key's steps reach (a full job, its fix round, and the gate's refusal)
+  const reached = new Map<string, Set<string>>();
+  const scenarios: ((w: World) => void)[] = [
+    () => {},
+    w => { w.answer["flat-medical"] = first(o => fail(o, "script")); w.answer["flat-writer"] = (o, _t, n) => { if (n > 0) o.scenes[3].text = "You see, your blood then carries the carbon there."; }; },
+    w => { w.tool.voice = q => { writeFileSync(q.path("voice/take/voice.json"), JSON.stringify({ cost_usd: 0.4, cap_usd: 0.25 })); };
+      w.answer["flat-trust"] = first(o => { if (o.issues) o.medicine_actions = [{ where: "spoken", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose." }]; }); },
+  ];
+  for (const set of scenarios) {
+    const w = world(), { p } = newPiece(w); set(w);
+    let now = "";
+    const seen = (member: string) => { const s = reached.get(now) ?? new Set<string>(); s.add(member); reached.set(now, s); };
+    const d: any = { ...w.deps };
+    for (const k of [...keyed, ...copied]) {
+      const v = (w.deps as any)[k];
+      if (typeof v === "function") d[k] = (...a: unknown[]) => { seen(k); return v(...a); };
+      else if (v) d[k] = Object.fromEntries(Object.entries(v).map(([n, fn]) => [n, (...a: unknown[]) => { seen(k); return (fn as any)(...a); }]));
+    }
+    for (const needs of ["claude", "voice", "claude", "local", "claude", "voice", "claude", "local", "claude"] as const) { now = needs; await runSteps(p, steps, d, needs); }
+  }
+  assert.ok(reached.get("voice")?.has("claimVoice") && reached.get("claude")?.has("voiceRecords"), "the scenarios reach the store: " + JSON.stringify([...reached].map(([k, v]) => [k, [...v]])));
+  // 4. the workflow: each job's steps in order, with or without the keys
+  const wf = readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8");
+  const jobsAt = wf.indexOf("\njobs:\n");
+  assert.ok(!/B2_KEY_ID|B2_APPLICATION_KEY/.test(wf.slice(0, jobsAt)), "the store keys are never set for the whole workflow");
+  const jobs = wf.slice(jobsAt).split(/\n(?= {2}[a-z-]+:\n)/).slice(1);
+  let checked = 0;
+  for (const job of jobs) {
+    const name = job.slice(0, job.indexOf(":")).trim(), head = job.slice(0, job.indexOf("\n    steps:"));
+    assert.ok(!/B2_KEY_ID/.test(head), `${name}: the store keys are never set for a whole job`);
+    let copyMade = false;
+    for (const step of job.split(/\n(?= {6}- )/)) {
+      const run = /run: npx tsx src\/flat\/cli\.ts ([a-z-]+)(?: ([a-z]+))?/.exec(step);
+      if (!run) continue;
+      checked++;
+      const [, cmd, needs] = run, c = command[cmd], keys = /B2_KEY_ID:/.test(step) && /B2_APPLICATION_KEY:/.test(step), where = `${name}: cli.ts ${cmd}${needs ? ` ${needs}` : ""}`;
+      assert.ok(c, `${where}: not a command in cli.ts`);
+      const uses = c.steps ? [...(reached.get(needs) ?? [])] : [];
+      if (!keys) {
+        assert.ok(!c.store && !c.makesCopy, `${where} reaches the private store without its keys`);
+        for (const k of uses.filter(u => keyed.includes(u))) assert.fail(`${where}: its steps use ${k}, which needs the store's keys`);
+        if (c.copy || uses.some(u => copied.includes(u))) assert.ok(copyMade, `${where} reads the voice's cost records without the store's keys, and no step before it in this job copied them`);
+      }
+      if (keys && c.makesCopy) copyMade = true;
+    }
+  }
+  assert.ok(checked >= 15 && checked === (wf.match(/run: npx tsx src\/flat\/cli\.ts /g) ?? []).length, `${checked} cli steps were read, of the ones in flat.yml`);
+  // what this can't catch: a store member reached only on a path these scenarios don't run; a copy made for the wrong
+  // dates (the readers throw on that at run time); a step whose keys are set but empty, or skipped by an "if:"; other
+  // workflow files; and the store reached by code outside src/flat that a cli command imports (only publish/b2 is known)
 });
 await test("nit: without the locked Python environment the paid voice never starts, and nothing is claimed", async () => {
   const keep = process.env.FLAT_VOICE_PYTHON;

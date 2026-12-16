@@ -27,7 +27,9 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
     else if (s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP)) capped++;
   }
   const total = expected.size + rejected;
-  const level = total - capped === queued ? "info" : queued === 0 ? "error" : "warn";
+  // a slot stopped at its voice limit is still a missed post, so never "info"; when it's the only gap, it's a "warn",
+  // not an "error", since the limit worked (2026-12-16 review)
+  const level = total === queued ? "info" : total - capped === queued ? "warn" : queued === 0 ? "error" : "warn";
   const message = total === 0 ? "No videos due in this plan." :
     `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}). No topic: ${rejected}. Missing state: ${missing}. Stopped at a slot's voice limit: ${capped}. Other unfinished: ${total - queued - paused - rejected - missing - capped}.`;
   return { level, message };
@@ -35,7 +37,9 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
 
 export interface Alert { cause: string; text: string; /** tell the owner again on another day */ daily: boolean }
 
-export interface ReportInput { states: State[]; none: NoTopic[]; items: ContentItem[]; finalize: { piece: string; problem: string }[]; lessons: { piece: string; file: LessonFile }[]; now: number }
+/** A slot the plan step stopped at its paid voice limit (voice-slot-stops/ in the private store), saved piece or not. */
+export interface SlotStop { date: string; piece: string; kind: State["kind"]; why: string }
+export interface ReportInput { states: State[]; none: NoTopic[]; items: ContentItem[]; finalize: { piece: string; problem: string }[]; lessons: { piece: string; file: LessonFile }[]; now: number; slotStops?: SlotStop[] }
 
 export function findAlerts(o: ReportInput): Alert[] {
   const out: Alert[] = [];
@@ -49,7 +53,9 @@ export function findAlerts(o: ReportInput): Alert[] {
   }
   // a slot that reached its paid voice limit stops for the day: the limit working, so it says so once, not as a fault
   const capped = new Set<string>();
-  for (const s of o.states.filter(x => x.mode === "real" && x.status === "skipped" && (x.reason ?? "").includes(SLOT_VOICE_STOP))) {
+  // the plan step's own record too: a slot it stopped with no topic to save has no piece, and would be empty with no reason
+  const stopped = [...o.states.filter(x => x.mode === "real" && x.status === "skipped" && (x.reason ?? "").includes(SLOT_VOICE_STOP)), ...(o.slotStops ?? [])];
+  for (const s of stopped) {
     const slot = slotOf(s.piece), key = `${s.date}-${slot}`;
     if (capped.has(key)) continue;
     capped.add(key);
