@@ -154,7 +154,28 @@ export function readPaces(d: { scenes: { id: string; text: string; care?: string
   return d.scenes.map((s, i) => (s.care === "advice" ? +(band[read] * stray).toFixed(4) : read === "slow" && i === d.scenes.length - 1 ? Math.max(band.slow, SCENE_SLOW.last) : band[read]));
 }
 /** The estimated word times of a script at one read of its pace band. */
-export const readTiming = (d: { scenes: { id: string; text: string; care?: string }[] }, read: Read, fps = 60): Timing => estimateTiming(d.scenes, readPaces(d, read, fps), fps);
+/**
+ * The shortest pause before a warning or urgent scene in the saved real narrations (17 Shorts of 2026-12-09 to
+ * 2026-12-15: 0.36 to 0.875 s, the estimate 0.47 s at the usual pace). The kit wants a warning's cause whole on screen
+ * before its first caption, and a short pause leaves it less time (2026-12-16: a stand-in voice with that pause at 0.85 of
+ * the estimate was refused "cause-first" after the voice, at a pace the gate accepts).
+ */
+export const WARNING_PAUSE_LEAST = 0.36;
+/** A read's word times: each scene at its read pace, and at the fast read the pause before a warning or urgent scene at its shortest. */
+export const readTiming = (d: { scenes: { id: string; text: string; care?: string }[] }, read: Read, fps = 60, band = paceBand(d, fps)): Timing =>
+  read === "fast" ? shortWarningPauses(d, estimateTiming(d.scenes, readPaces(d, read, fps, band), fps)) : estimateTiming(d.scenes, readPaces(d, read, fps, band), fps);
+/** The same word times with each pause before a warning or urgent scene cut to WARNING_PAUSE_LEAST, and everything after it earlier. */
+export function shortWarningPauses(d: { scenes: { care?: string }[] }, t: Timing): Timing {
+  const fps = t.fps;
+  let shift = 0;
+  const scenes = t.scenes.map((s, i) => {
+    const gap = i > 0 ? s.words[0].start - t.scenes[i - 1].words.at(-1)!.end : 0;
+    if (i > 0 && ["warning", "urgent"].includes(String(d.scenes[i].care)) && gap > WARNING_PAUSE_LEAST) shift += gap - WARNING_PAUSE_LEAST;
+    const by = (x: number) => +(x - shift).toFixed(3);
+    return { ...s, start: by(s.start), end: by(s.end), words: s.words.map(w => ({ ...w, start: by(w.start), end: by(w.end) })) };
+  });
+  return { ...t, duration: Math.ceil((t.duration - shift) * fps) / fps, scenes };
+}
 /** The check before the voice and the build after it try the last shot's other camera moves on this many plans at most. */
 export const END_PLANS = 2;
 /**
@@ -402,7 +423,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   const calmLo = Math.max(secs("look")[0], secs("open")[0]), calmHi = Math.min(secs("look")[1], secs("open")[1]);
   const adviceLo = secs("advice")[0] + ADVICE_MARGIN;
   // the advice scene in two shots: where each one's advice shot is cut (adviceSplit), as a word of W
-  const cuts2 = adviceSplit(d, t, raw, [adviceLo, secs("advice")[1]]), cutAt = (si: number) => (cuts2.has(si) ? W.findIndex(w => w.si === si) + cuts2.get(si)!.at : -1);
+  // splitOn false: the one-shot advice plan, kept after the voice as a later alternative when it fits (see the plans below)
+  let splitOn = true;
+  const cuts2 = adviceSplit(d, t, raw, [adviceLo, secs("advice")[1]]), cutAt = (si: number) => (splitOn && cuts2.has(si) ? W.findIndex(w => w.si === si) + cuts2.get(si)!.at : -1);
   const partOf = (si: number) => ({ advice: "advice", warning: "warning", urgent: "urgent-help" } as Record<string, string>)[S[si].care] ?? "look";
   const count = (si: number) => t.scenes[si].words.length, lastWordEnd = W[n - 1].end;
   const sceneSpan = (si: number) => time(si + 1 < nS ? first(si + 1) : n) - time(first(si));
@@ -657,8 +680,15 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   // ---- plans, best first: each clear word as the peak, with the hook set and then without it ----
   const plans: Built[] = [], why: string[] = [];
   let reach = -1;
+  // After the voice, an advice scene that is cut also keeps its one-shot plan when the scene fits one advice shot: one more
+  // plan after the cut ones, so a piece already voiced never loses a plan that would pass (2026-12-16 review). Before the
+  // voice only the cut plans are checked, as the scene's one shape
+  const ways = !o.before && cuts2.size ? [true, false] : [true];
+  for (const way of ways) {
+  splitOn = way;
+  const room = way ? (o.most ?? 6) : plans.length + 1, had = plans.length;
   for (const { w } of peaks) {
-    if (plans.length >= (o.most ?? 6)) break;
+    if (plans.length >= room) break;
     const block = (k: number) => k > 0 && W[k].start > w.start - PEAK_ROOM.inShot[0] + 1e-6 && W[k].start < w.start + PEAK_ROOM.inShot[1] - 1e-6;
     // the hook set, then without it, and for the first peak the other ways the video can end (the last line on its own shot, or on the advice shot)
     for (const [hookSet, ending] of ([[withFore, "any"], [null, "any"], ...(w === peaks[0].w ? [[null, "own"], [null, "ride"]] : [])] as [number[] | null, Ending][])) {
@@ -671,6 +701,8 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
       made.notes.push(`cost ${rest.cost.toFixed(1)}, ${over} shots longer than the pace`);
       if (!plans.some(x => JSON.stringify(x.shots) === JSON.stringify(made.shots))) plans.push(made);
     }
+  }
+  if (!way) for (const x of plans.slice(had)) x.notes.push("the advice scene as one shot, a later alternative");
   }
   if (plans.length) return { plans, problems: [] };
   if (why.length) return { plans: [], problems: [...new Set(why)].slice(0, 4) };
@@ -749,7 +781,7 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
   if (format.length) return format;
   const out = new Map<string, string>(), band = paceBand(d, L.fps);
   const paces = { fast: readPaces(d, "fast", L.fps, band), usual: readPaces(d, "usual", L.fps, band), slow: readPaces(d, "slow", L.fps, band) };
-  const reads = { fast: estimateTiming(d.scenes, paces.fast, L.fps), usual: estimateTiming(d.scenes, paces.usual, L.fps), slow: estimateTiming(d.scenes, paces.slow, L.fps) };
+  const reads = { fast: shortWarningPauses(d, estimateTiming(d.scenes, paces.fast, L.fps)), usual: estimateTiming(d.scenes, paces.usual, L.fps), slow: estimateTiming(d.scenes, paces.slow, L.fps) };
   // The advice shot has two legal ways to end: at the next scene, or at the end of the video with the last line on it. One
   // of them must hold at every pace. Each holding at a different pace isn't enough: between the two there can be a pace
   // where neither does (a random script in the self-test built at 0.9, 1 and 1.1 of the pace and not at 1.016).

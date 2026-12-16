@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, LINE_WORDS, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, pictureSubjects, pictureWorlds, shotLines, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -279,7 +279,9 @@ export const builderRules = (L: Limits) => ({
 /**
  * The check before the paid voice: the kit's real validator on plans built from estimated word times, at each read of
  * the script's own pace band (READS: the usual pace, then the fastest and the slowest read the voice step's speed gate
- * accepts, with the advice scene and the last line at their own wider factor), one after another and never side by side.
+ * accepts, with the advice scene at its own stray on top of each read (SCENE_STRAY), the last line at 1.22 at the slow
+ * read (SCENE_SLOW), and at the fast read the pause before a warning or urgent scene at its shortest (readTiming)), one
+ * after another and never side by side.
  * At each read the kit sees the first BEFORE_PLANS plans of the same list the build after the voice uses. A read with no
  * plan, or none the kit accepts, sends its reason to the writer, in the writer's terms. There is no grace: every read is
  * one the voice can deliver, so a refusal at any of them stands (paceBand has the evidence).
@@ -287,7 +289,7 @@ export const builderRules = (L: Limits) => ({
 export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, read: Read) => Promise<string>, others: (plan: Shots) => Shots[] = () => []): Promise<string[]> {
   const band = paceBand(x, fps);
   for (const read of READS) {
-    const paces = readPaces(x, read, fps, band), timing = estimateTiming(x.scenes, paces, fps), built = plansOf(timing), start = KIT_BEFORE[read];
+    const paces = readPaces(x, read, fps, band), timing = readTiming(x, read, fps, band), built = plansOf(timing), start = KIT_BEFORE[read];
     if (!built.plans.length) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
     let first: string[] = [], ends = 0, passed = false;
     plans: for (const plan of built.plans.slice(0, BEFORE_PLANS)) {
@@ -322,7 +324,7 @@ export const KIT_BEFORE: Record<Read, string> = {
 };
 /**
  * `scale` is the read's pace for the whole script, and `paces` each scene's pace at that read when they differ (readPaces:
- * at the slow read the advice scene and the last line are timed at SCENE_SLOW). A message's word counts use the pace its
+ * the advice scene at its stray on top of the read, SCENE_STRAY, and at the slow read the last line at SCENE_SLOW). A message's word counts use the pace its
  * scene was really timed at (2026-12-16 review: they used the band's slow read for the last line too).
  */
 export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, o: { read?: Read; scale?: number; paces?: number[]; timing?: Timing } = {}): string[] {

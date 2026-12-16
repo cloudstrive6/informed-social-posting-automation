@@ -244,6 +244,53 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const t = build.estimateTiming(d.scenes, 1, 60), a = d.scenes.findIndex(x => x.care === "advice"), cutOf = (x: Draft) => build.adviceSplit(x, t, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).get(a)!.at;
     assert.ok(cutOf(d) > cutOf(good()), `${cutOf(d)} after a warning, ${cutOf(good())} after a calm scene`);
   });
+  await test("script: advice to change a medicine or its dose is refused in any scene, and reported facts and a prescriber's part are not", () => {
+    // 2026-12-16 review: the calm words grew to about 17, and the fixed list caught only "5 mg" and "stop taking your medicine"
+    const orders = ["Raise your dose if hunger comes back.", "Never skip your shot.", "You can lower the dose on your own.", "If you feel sick, halve the tablet.", "You should increase your dosage slowly.", "Skipping a dose now and then is fine.", "Skip a dose when you feel full.", "Check your dose before a big meal.", "It is fine if you miss a shot once.", "Lowering your dose can ease the nausea."];
+    const facts = ["The trial used the highest dose.", "Most reports of nausea came while the dose was being raised.", "Your prescriber can adjust your dose if side effects build up.", "They can explain whether to change your dose.", "Adults had about 14% lower risk on the pill than placebo.", "The dose is raised slowly over weeks.", "Doses start low and rise every four weeks.", "Your doctor may lower the dose for a while.", "In the trial, people who missed doses lost less weight."];
+    for (const [i, line] of [[8, "advice"], [4, "a calm scene"]] as const) {
+      for (const x of orders) {
+        const d = changed(r => { r.lines[i].text = i === 8 ? x : `${x}`; }, false), said = scriptProblems(d, "short", [], L).filter(m => /tells the viewer to change a medicine/.test(m));
+        assert.equal(said.length, 1, `${line}: ${x}`);
+        assert.equal(said[0], `${d.scenes[i === 8 ? 7 : 4].id} tells the viewer to change a medicine or its dose ("${x}"). Never say what the viewer should do with a medicine or a dose: say what a trial found, or what a prescriber can do for them`);
+      }
+      for (const x of facts) assert.deepEqual(scriptProblems(changed(r => { r.lines[i].text = x; }, false), "short", [], L).filter(m => /tells the viewer/.test(m)), [], `${line}: ${x}`);
+    }
+    // a limit text and the title are read too
+    assert.ok(scriptProblems(changed(r => { r.scenes[3].limits = ["Skip a dose if you feel sick"]; }, false), "short", [], L).some(m => /^s4 tells the viewer/.test(m)));
+    assert.ok(scriptProblems(changed(r => { r.title = "Never Skip Your Shot"; }, false), "short", [], L).some(m => /^the title tells the viewer/.test(m)));
+  });
+  await test("builder: after the voice a cut advice scene keeps its one-shot plan as a later alternative when it fits one shot", () => {
+    // 2026-12-16 review: an old-format draft with its calm picture outside consult, voiced so the scene fits both shapes
+    const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "desk", subject: "notebook" }, { world: "calendar-pages", subject: "" }]; });
+    const a = d.scenes.findIndex(x => x.care === "advice"), lenAt = (pace: number) => { const t = build.estimateTiming(d.scenes, d.scenes.map((_, i) => (i === a ? pace : 1)), 60); return { t, len: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start }; };
+    const pace = [...Array(60).keys()].map(k => 0.9 + k * 0.01).find(x => { const { t, len } = lenAt(x); return len >= 6.05 && len <= 6.45 && build.adviceSplit(d, t, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).has(a); });
+    assert.ok(pace, "a pace where the scene can be cut and also fits one advice shot");
+    const { t } = lenAt(pace!), shape = (x: Shots) => x.shots.filter(y => y.scene === d.scenes[a].id).map(y => y.part).join("+");
+    const after = build.buildShots(d, t, raw, L, { most: 3 });
+    assert.ok(after.plans.length >= 2, after.problems.join(" | "));
+    const shapes = after.plans.map(x => shape(x.shots)).join(", ");
+    assert.match(shapes, /^(advice\+look, )+advice(, advice)*$/, "the cut plans first, then the one-shot plans");
+    for (const x of after.plans) assert.equal(x.notes.includes("the advice scene as one shot, a later alternative"), shape(x.shots) === "advice");
+    assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(after.plans.at(-1)!.shots)).problems, [], "the kit's plan checks accept it");
+    // before the voice the cut is the scene's one shape
+    assert.ok(build.buildShots(d, t, raw, L, { most: 3, before: true }).plans.every(x => shape(x.shots) === "advice+look"));
+  });
+  await test("builder: the fastest read before the voice has the shortest real pause before a warning or urgent scene", () => {
+    // 2026-12-16: a stand-in voice with the pause before a warning at 0.85 of the estimate was refused "cause-first" after the
+    // voice; the real narrations' shortest pause before one is 0.36 s
+    const d = changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset your stomach and leave you feeling quite sick for several hours afterwards."; r.key_warning = r.lines[6].text; });
+    const w = d.scenes.findIndex(x => x.care === "warning"), gap = (t: Timing, i: number) => t.scenes[i].words[0].start - t.scenes[i - 1].words.at(-1)!.end;
+    assert.equal(build.WARNING_PAUSE_LEAST, 0.36);
+    const band = build.paceBand(d, 60), plain = build.estimateTiming(d.scenes, build.readPaces(d, "fast", 60), 60), fast = build.readTiming(d, "fast", 60);
+    assert.ok(gap(plain, w) > 0.36 + 0.02, `the estimate's own pause is ${gap(plain, w).toFixed(3)} s`);
+    assert.ok(Math.abs(gap(fast, w) - 0.36) < 0.002, `${gap(fast, w)}`);
+    for (let i = 1; i < d.scenes.length; i++) if (i !== w) assert.ok(Math.abs(gap(fast, i) - gap(plain, i)) < 0.002, `scene ${i}'s pause is unchanged`);
+    assert.ok(Math.abs((plain.duration - fast.duration) - (gap(plain, w) - 0.36)) < 1 / 60 + 1e-6, "everything after it comes earlier");
+    // the usual and slow reads keep the estimate's pause, and so does the build after the voice
+    assert.deepEqual(build.readTiming(d, "slow", 60), build.estimateTiming(d.scenes, build.readPaces(d, "slow", 60), 60));
+    assert.ok(band.fast < 1);
+  });
   await test("builder: an old-format advice scene (one short calm sentence) that fits one shot still builds the old way", () => {
     // drafts written before 2026-12-16, with one calm sentence of 10 or 11 words in consult, build as one advice shot
     const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "consult", subject: "" }]; });

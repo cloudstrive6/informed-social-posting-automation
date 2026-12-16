@@ -195,6 +195,37 @@ const NEVER: [RegExp, string][] = [
 ];
 const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(s)).map(([, why]) => `${at} has ${why}`);
 
+/**
+ * Advice to act on a medicine, in any sentence (2026-12-16: the advice scene's calm words grew to about 17, and NEVER
+ * caught only a number with mg or ml and "stop/quit/switch/double (taking) your medicine"). A verb that changes a
+ * medicine or its dose, near one, said to the viewer: as an order ("Skip a dose", "Never stop your shot"), with "you"
+ * just before it ("you can lower the dose"), or with "your" medicine or dose ("raise your dose", "skipping your shot").
+ * A prescriber, doctor or "they" as the one who acts is what the advice scene is for, and is allowed; so is a reported
+ * fact ("the dose was being raised", "people who stopped the medicine", "a lower risk on the pill"). "Your dose" or
+ * "your dosage" with no one else acting is advice too. Measured on the 3,556 sentences of 343 saved drafts: it refuses none.
+ */
+const ACT_VERB = "raise|lower|increase|decrease|adjust|change|skip|start|stop|switch|double|halve|quit|miss";
+const ACT_THING = "medicines?|medications?|doses?|dosages?|dosing|shots?|injections?|pills?|tablets?|prescriptions?";
+const ACT_NEAR = `(?:\\W+(?!and\\b|or\\b|but\\b)\\w+){0,3}?\\W+(?:${ACT_THING})\\b`;
+const ACT: RegExp[] = [
+  // an order: the sentence (or a clause after a comma) starts with the verb, or with never, don't, do not, always, just, please, then or so
+  new RegExp(`(?:^|[,;:]\\s*)(?:(?:never|don'?t|do not|always|just|please|then|so|and)\\s+)*(?:${ACT_VERB})\\b${ACT_NEAR}`, "i"),
+  // "you" in the 3 words before the verb: "you can lower", "you should never skip", "if you miss"
+  new RegExp(`\\byou(?:'ll|'d|'re)?\\b(?:\\W+\\w+){0,2}?\\W+(?:${ACT_VERB})\\b${ACT_NEAR}`, "i"),
+  // the viewer's own medicine: "raise your dose", "skipping your shot", "to stop your pills"
+  new RegExp(`\\b(?:${ACT_VERB})(?:s|d|ed|ing|ping|ming)?\\b(?:\\W+(?:taking|using|on))?\\W+your\\W+(?:\\w+\\W+)?(?:${ACT_THING})\\b`, "i"),
+  // a gerund that starts the sentence, with "a" or "one": "Skipping a dose now and then is fine" (not "Stopping the medicine led to...", a reported fact)
+  new RegExp(`^(?:${ACT_VERB})(?:ing|ping|ming)\\W+(?:a|an|one|the odd)\\W+(?:\\w+\\W+)?(?:${ACT_THING})\\b`, "i"),
+  // "your dose" or "your dosage" on its own
+  /\byour\W+(?:\w+\W+)?(?:doses?|dosages?|dosing)\b/i,
+];
+/** The one who acts when that is fine: a prescriber, doctor or care team, or "they" as the sentence's subject. */
+const ACTS_FOR_YOU = /\b(prescribers?|doctors?|clinicians?|pharmacists?|nurses?|care team|health team|GP)\b|^they\b/i;
+export function actProblems(at: string, text: string): string[] {
+  return sentences(text).filter(x => ACT.some(re => re.test(x)) && !ACTS_FOR_YOU.test(x)).map(x =>
+    `${at} tells the viewer to change a medicine or its dose ("${x}"). Never say what the viewer should do with a medicine or a dose: say what a trial found, or what a prescriber can do for them`);
+}
+
 /** "#OzempicTips" becomes "Ozempic Tips", so a name can't hide inside a hashtag. */
 const openTags = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) => ` ${t.replace(/([a-z])([A-Z0-9])/g, "$1 $2")} `);
 
@@ -283,13 +314,13 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   } else need(total >= l.words[0] && total <= l.words[1], `it needs ${l.words[0]} to ${l.words[1]} words, not ${total}`);
   out.push(...sentenceProblems(d.sentence));
   for (const m of d.medicines) need(names.some(n => n.toLowerCase() === m.toLowerCase()), "it declares a medicine the voice doesn't support");
-  out.push(...plainProblems("the title", d.title), ...neverProblems("the title", d.title), ...nameProblems("the title", d.title, names, d.medicines));
+  out.push(...plainProblems("the title", d.title), ...neverProblems("the title", d.title), ...actProblems("the title", d.title), ...nameProblems("the title", d.title, names, d.medicines));
 
   for (const [i, s] of d.scenes.entries()) {
     need(words(s.text).length <= L.sceneWords, `${s.id} has more than ${L.sceneWords} words`);
     need(s.text === flat(s.text), `${s.id} has extra spaces`);
     need(/[.!?]$/.test(s.text), `${s.id} doesn't end as a complete line`);
-    for (const t of [s.text, ...s.limits]) out.push(...plainProblems(s.id, t), ...neverProblems(s.id, t), ...nameProblems(s.id, t, names, d.medicines));
+    for (const t of [s.text, ...s.limits]) out.push(...plainProblems(s.id, t), ...neverProblems(s.id, t), ...actProblems(s.id, t), ...nameProblems(s.id, t, names, d.medicines));
     need(isWarning(s) === (s.cause !== ""), `${s.id}: a warning needs its cause, and nothing else may have one`);
     need(!s.cause || (flat(s.text).includes(s.cause) && words(s.cause).length >= 2), `${s.id}: the warning must name its whole cause, word for word`);
     need(!s.corrects || (i > 0 && s.corrects === d.scenes[i - 1].id), `${s.id}: a correction must come straight after the line it corrects`);
