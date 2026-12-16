@@ -1411,7 +1411,7 @@ export const makeSteps: FlatStep[] = [
       if (used) {
         warnPiece(p, "cover", `the post writer's cover was refused (${used.given.join("; ")}), so a fixed cover of ${used.words} words of the script on shot ${used.shot} was used`);
         // no choice kept every packaging rule: the one used only repeats the title or gives the answer away
-        const soft = fallback.soft[used.used];
+        const soft = fallback.soft.get(used.used);
         if (soft?.length) warnPiece(p, "cover", `the fixed cover's words break ${soft.join(" and ")}: no choice of the script's own words that keeps every rule could be drawn`);
         else if (!fallback.words.includes(used.used)) throw new Skip("the fixed cover's words aren't ones the post rules allow");
       }

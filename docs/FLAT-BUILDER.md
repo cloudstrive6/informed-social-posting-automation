@@ -367,8 +367,10 @@ pixel check. The tests use a stand-in render that refuses a given second.
   `cover.mjs --fallback cover-fallback.json`, which, when the writer's cover is refused, draws a cover of the script's own
   words on a shot that may be a cover, at most 12 tries, held to every kit cover rule. The words come only from the
   producer (`coverFallbackWords` in words.ts): 2 to 4 words in a row from a plain scene, never starting mid-thought or
-  ending on a linking word, a verb or an -ly word, each checked by the post's cover rules. A plain-words, never, act or
-  medicine-name problem (any medicine name, even a declared one) rejects the words outright. Words that only repeat the
+  ending on a linking word, a verb or an -ly word, each checked by the post's cover rules. A run from mid-sentence must
+  be a noun phrase (no verb), so a claim is never cut from its subject; only a sentence's or the hook's own start may
+  hold a verb. A plain-words, never, act or medicine-name problem (any medicine name, even a declared one, and any drug
+  class or receptor name such as GLP-1) rejects the words outright. Words that only repeat the
   title or give the answer away go in a second tier, tried only after the first, and are used with a second warning
   (the owner's ruling: packaging, not false or unsafe). The kit spreads its 12 draws over the word choices and shots
   (word i with shot j in order of i + j). The piece goes on with a warning that names the refused rules and the shot used; later checks, the release and the

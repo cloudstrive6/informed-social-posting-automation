@@ -1741,13 +1741,34 @@ await test("cover fallback words: never a medicine name or advice to act, and wo
   assert.deepEqual(all.filter(w => /tirzepatide/i.test(w)), [], "no medicine name, even one the script declared");
   assert.deepEqual(all.filter(w => /skip/i.test(w)), [], "no advice to act");
   assert.ok(all.some(w => /stomach/i.test(w)), "the rest of the scene is still a choice");
-  for (const w of got.later) assert.ok(got.soft[w].length && got.soft[w].every(m => words.SOFT_COVER_RULES.includes(m)), `${w}: only packaging rules`);
+  for (const w of got.later) assert.ok(got.soft.get(w)?.length && got.soft.get(w)!.every(m => words.SOFT_COVER_RULES.includes(m)), `${w}: only packaging rules`);
   for (const w of got.words) assert.deepEqual(words.postProblems({ ...x, cover: { ...x.cover, words: w } }, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).filter(m => m.startsWith("the cover")), [], w);
   assert.deepEqual(all.filter(w => /\b(tells|slows|is|the|of|and)$/i.test(w)), [], "no phrase left hanging on a verb or a linking word");
   // a script whose only plain words are the title's: every choice repeats it, so all are "later"
   const t = draft() as any; for (const s of t.scenes) if (s.care === "none" && !s.limits.length) s.text = `${x.social.youtube_short_title.replace(/[?!.]$/, "")}.`;
   const only = words.coverFallbackWords(x, { kind: "short", draft: t, shots: shots0(), names, disclaimer: disclaimer() });
   assert.deepEqual(only.words, []); assert.ok(only.later.length > 0);
+});
+// 2026-12-16 review of real S1 (a video about glucagon): runs cut from mid-sentence lost their subject and read as false
+await test("cover fallback words: a run from mid-sentence is a noun phrase, never a claim cut from its subject", () => {
+  const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
+  d.scenes[at].text = "So one pancreas hormone lowers blood sugar, and another raises it.";
+  const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }), all = [...got.words, ...got.later];
+  for (const bad of ["lowers blood", "hormone lowers blood sugar", "pancreas hormone lowers blood"]) assert.ok(!all.includes(bad), bad);
+  assert.deepEqual(all.filter(w => /\b(lowers|raises)\b/.test(w)), [], "no cut-off claim at all");
+  assert.ok(all.includes("pancreas hormone") || all.includes("blood sugar"), "its noun phrases are still choices");
+  // a run that starts on "only" or "not" has lost what came before it ("isn't only about stomach stretch")
+  d.scenes[at].text = "Fullness isn't only about stomach stretch.";
+  assert.deepEqual(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).later.concat(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).words).filter(w => /^only/i.test(w)), []);
+  // a sentence's own start keeps its subject, so it may hold a verb
+  d.scenes[at].text = "Your liver saves sugar for later.";
+  assert.ok(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).words.includes("Your liver saves sugar"));
+});
+await test("cover fallback words: never a drug class or receptor name (GLP-1 and the like)", () => {
+  const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
+  d.scenes[at].text = "Gut GLP-1 builds as a meal goes on. GIP and SGLT2 inhibitors differ.";
+  const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() });
+  assert.deepEqual([...got.words, ...got.later].filter(w => /glp|gip|sglt|inhibitor/i.test(w)), []);
 });
 await allows("cover: when every fixed cover choice repeats the title, the best one is used and the piece books with a warning", w => {
   w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
