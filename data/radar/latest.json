@@ -1,235 +1,255 @@
 {
-  "at": "2026-12-15T19:36:40.329Z",
-  "summary": "I checked the top candidates on 2026-12-15. The best opening is a fast-turn on the FDA's 11 December approval of Foundayo (orforglipron) for type 2 diabetes. It's a newly approved named drug with \"foundayo\" search demand, and I found no strong YouTube coverage aimed at patients. The 48-hour window has passed, but this is still the first choice under the playbook. Script it only from the updated US label and check the label's new revision date. The second strongest is tirzepatide real-world results. A study in eClinicalMedicine followed 135,072 people across six University of California health systems: average loss was 8% at one year among people still taking it, and only 31% were still on it at one year. A 12-month claims study in Diabetes Obes Metab adds to it. This topic sits next to our Stopping and Results videos. Retatrutide beating Zepbound in TRIUMPH-5 (25.7% vs 20.3%, a randomized trial) is the new result against tirzepatide. It has been out since 7 December, so it is peaking: use the \"already on Zepbound?\" angle and keep switching advice out. Christmas is the seasonal driver, with holiday-meal moments and surveys saying 1 in 6 to 1 in 10 users plan to pause their GLP-1. Cover pausing only through \"what the evidence says, talk to your prescriber\". The required search-demand formats are refreshed: nausea, hair shedding, pen use and injection sites, the vision (NAION) label change, and low blood sugar (more relevant now that Foundayo can be used in type 2 diabetes). On safety: CagriSema still has no FDA decision, so hold it until the FDA or the label confirms one. The tirzepatide infection-death news is a re-run of an August BMJ observational study. The \"hidden risk\" story (people on Wegovy/Mounjaro eating about 58% of their energy needs) has only 14 people and should support an under-eating angle, not be the headline. The Wernicke (vitamin B1) death story needs a calm, careful frame. Compounded-tirzepatide price releases and black-market items are rejected.",
+  "at": "2026-12-16T21:09:23.883Z",
+  "summary": "Scan for 16 Dec 2026, GLP-1 focus. The best fast-turn is Foundayo (orforglipron). Lilly says the European Commission approved it on 16 Dec (Lilly/PR Newswire), which came days after the FDA added type 2 diabetes to its US label (Healio 11 Dec; Medscape and Drug Topics 14 Dec). One open check: my search only confirmed the October EU advisory opinion (CHMP), so confirm the EC approval from the Lilly release before scripting the EU news. \"Foundayo\" is our best search lane (ssb7Zcs3KSY: 10% CTR, 150 of 161 views from search), so a second \"what to expect\" long video is top priority. I verified the next most valuable items: - TRIUMPH-5 (7 Dec): retatrutide vs Zepbound, 25.7% vs 20.3% weight loss at 80 weeks, with more people stopping because of side effects (7.9% vs 3.9%). It's a new randomized head-to-head against tirzepatide, which our rules allow. - The 25 mg Ozempic pill, FDA-approved 2 Dec, launching January 2027. - CagriSema: still no FDA decision, expected by 31 Dec. Keep the 48-hour fast-turn ready. Seasonal Lane A items are at their peak this week: Christmas dinner on tirzepatide, and the GP 'alcohol at Christmas' advice for people on Wegovy or Mounjaro. A new Wernicke encephalopathy death story (NY Post 15 Dec) makes \"Mounjaro vomiting: when it's not normal\" a responsible felt-symptom video. It needs a calm, label-led framing. Also from this scan: a new real-world tirzepatide year-one study for 'tirzepatide results' and a metabolism/lean-mass meta-analysis for the strength lane. The required evergreen formats are carried forward: pen how-to, NAION label change, hair loss and nausea. Rejected: compounded or price-index press releases (Ozari, Ondra, Mornie), \"best online provider\" lists, \"natural GLP-1\" patches, medspa specials, unverified retatrutide products and peptide vials.",
   "candidates": [
     {
-      "topic": "Foundayo (orforglipron) now FDA-approved for type 2 diabetes (11 Dec 2026): what to expect when you start it for blood sugar",
-      "angle": "Fast-turn 'what to expect' long video built from the updated US label only. Exp K opener: first practical step and what week 1 usually feels like. Chapter 2: the ACHIEVE program (6,000+ adults; ACHIEVE-3 beat oral semaglutide 7/14 mg on A1C). Cover low blood sugar if used with insulin or a sulfonylurea, per the label. Link to and from ssb7Zcs3KSY. Watch-next: Side Effects. No dosing amounts.",
+      "topic": "Foundayo (orforglipron) for type 2 diabetes: what to expect when you start, now that the FDA has added type 2 diabetes (11 Dec) and Lilly reports European Commission approval for weight management and type 2 diabetes (16 Dec)",
+      "angle": "A second practical Foundayo long video, built only on the US label: what the first week usually feels like (stomach side effects are most common early and when the dose goes up), how the daily pill fits into a routine, and who it's approved for. The EU/UK approval gives our UK audience a reason to click. Linked both ways with ssb7Zcs3KSY. The trial headline goes in chapter 2 (Exp K). Close with 'talk to your prescriber'.",
       "keywords": [
+        "foundayo",
         "foundayo type 2 diabetes",
-        "foundayo diabetes",
-        "orforglipron type 2 diabetes",
         "foundayo pill review",
         "foundayo what to expect",
-        "foundayo vs rybelsus"
+        "orforglipron approved",
+        "foundayo uk",
+        "foundayo europe"
       ],
       "stage": "emerging",
-      "momentum": 92,
-      "predicted_peak": "now to 10 days (insurance coverage and first diabetes prescriptions in January)",
-      "why_now": "The FDA expanded the label on 11 Dec. Medscape, STAT, Fierce, Healio, HCPLive and Everyday Health have covered it, but patient-facing YouTube coverage is thin. Our Foundayo cluster gets about 90% search traffic and 9% CTR. This is the playbook's first-choice format (what to expect for a newly approved named drug).",
+      "momentum": 94,
+      "predicted_peak": "2–10 days (EU and UK launch news, then January new-starter searches)",
+      "why_now": "Two regulatory events in 5 days: the FDA expanded the label to type 2 diabetes, and Lilly's PR Newswire release (16 Dec) says the European Commission approved Foundayo. Time, WSJ and Everyday Health have covered it, but creators haven't made practical type 2 diabetes videos yet. 'foundayo' is our proven search phrase. Open check: my search confirmed the FDA expansion and the October EU advisory opinion (CHMP), but not the EC decision itself, so confirm the EC approval from the Lilly release before scripting the EU angle.",
       "competition": "low",
       "evidence": [
         {
+          "source": "Eli Lilly / PR Newswire",
+          "signal": "European Commission approves Foundayo for weight management and type 2 diabetes (16 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMiswJBVV95cUxPaWc5emxhb2VieGo1NXpNQzZiRWg5WnBZLXI0aVFrNGlFNTd3aW44LTN1QjhiQjhGTEJicUQ2d29Cc196SFljX0puWHZLN1VvRlNxajhZOVhDNFZqZ0dtVmo5c2ZxRC1IQzJPNkZDZ0gwZ3JXR0wyN1AxSmkxV0pkZUVNZmhjT0FCR3VpcjVfZmlidXctOUNsN1BaM3BZTWotNFo0Zjk2WlZ1bGxtU29aVjFydjJ5eFJBSmp2SHlKeXdZZ295dmV3dTRGWjR6SnJLVU1HU0hHNWN6Y09raVNKYXNkR1BSSzlIMEFkMmd6Q0djdFZWYzBfME5GaExGOFUwWHY2ZG41OXQxdEhYdWhTRF9pRkFfbXVVOEpfcWdwRDZNa2ExNkdfTHh6aVlJMTJicUpV?oc=5"
+        },
+        {
           "source": "Healio",
-          "signal": "Foundayo approved for type 2 diabetes, 11 Dec 2026",
+          "signal": "Foundayo approved for treatment of type 2 diabetes (11 Dec)",
           "url": "https://www.healio.com/news/endocrinology/20261211/foundayo-approved-for-treatment-of-type-2-diabetes"
         },
         {
-          "source": "HCPLive",
-          "signal": "FDA approves oral orforglipron for glycaemic control in T2D; ACHIEVE program",
-          "url": "https://www.hcplive.com/view/fda-approves-oral-orforglipron-for-glycemic-control-in-t2d"
+          "source": "UK government (MHRA)",
+          "signal": "UK first in Europe to authorise orforglipron for weight management and type 2 diabetes",
+          "url": "https://www.gov.uk/government/news/uk-first-in-europe-to-authorise-orforglipron-for-weight-management-and-type-2-diabetes"
         },
         {
-          "source": "FDA GovDelivery",
-          "signal": "FDA bulletin on the approval",
-          "url": "https://content.govdelivery.com/accounts/USFDA/bulletins/4361427"
+          "source": "Time",
+          "signal": "What to know about the latest GLP-1 pill for type 2 diabetes (15 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMimwFBVV95cUxQbzNUMEVGTzNTb1dWSTNyUEtpUFdyaDZfUVNTejBHUndhX2lQN1dtQldobWQ1eXdIUnE1eTNUc0xQTDdkZkdBNXEzUVFDUHFlTEtQdEZZdGpoOWJuLWFJTkhGOGZvai1sMFdMMjNiT3lDRFhvV2hycTJYbXJCSTJUVGE4b3dDREZvd3lZa2sxTlVYY1M4TWVBNXFSWQ?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Christmas dinner on tirzepatide (Mounjaro, Zepbound): full after a few bites, rich food and reflux, and the queasy morning after",
+      "angle": "A calm 'is this normal?' moment: feeling full after a few bites is the drug slowing your stomach, which the label describes. Two practical moves (smaller plate, slow down, go easy on the richest dishes) and when stomach symptoms mean call your clinician. As a Lane A long video, it's 'Mounjaro over the holidays: what to eat, what to expect'.",
+      "keywords": [
+        "mounjaro christmas dinner",
+        "tirzepatide holiday eating",
+        "full after a few bites mounjaro",
+        "mounjaro reflux",
+        "zepbound christmas"
+      ],
+      "stage": "rising",
+      "momentum": 88,
+      "predicted_peak": "3–9 days (peaks 24–26 Dec)",
+      "why_now": "Seen in 5 snapshots with momentum rising from 70 to 84. CBS (16 Dec) and KTVN are running GLP-1 holiday segments now. Our Thanksgiving pill and stuffing Shorts were winners (1,080 and 318 views).",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "CBS News",
+          "signal": "How GLP-1 users can navigate the holidays (16 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMihwFBVV95cUxPM3ZwNElZRy1TWW41dWRFd25FM2J4MGRMM094TzdFSFVObXBUZmFvLURrZDF3NGVfNlk4dHhKVDlZcHJNTTVIX01IaDJEQndXU1laci1WbC1ldWtDSV9TR1R5LUdKT0QwMTdyY3pXQmYtZEI0V09GZ2EweXZIRlZrM29RbHY5S3M?oc=5"
+        },
+        {
+          "source": "KTVN",
+          "signal": "Navigating the holidays with GLP-1 medications (16 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMivwFBVV95cUxOOWxpYjhtTk9wOXVEUjdUdkRzOUlHSFRJbTFXNEZyLUdNOHF4eFEtUjZzdElGZTFMTE5KY0x1RUUxd3JGTmgwRldDVlp3Tmp4ZTNlbmlJbnIyT0FwdUpnT01xMm4xMnlXcll2S1RUa25FTlpzSFVWR1FYWUg2akJLWXV4Sk16WER0Q3hRbXhqQnN3VVNxOFlraXRTWXRfbkRrUUM4ZmhkOVlPbzFpYjF4OHpUbG9KaFhmQkFNLXVUaw?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "long"
+      ]
+    },
+    {
+      "topic": "Tirzepatide (Mounjaro) vomiting: when it's a normal side effect and when you can't keep food or fluids down (refreshed by the Wernicke encephalopathy death report)",
+      "angle": "Calm and practical, never scary. Vomiting is a known, usually temporary side effect, most common when the dose goes up. The label warns about dehydration and kidney problems from losing fluids. Explain why days of being unable to keep food or fluids down need a clinician, and mention briefly that very rare case reports link this to vitamin B1 (thiamine) deficiency. No fear framing, and one clear 'call your doctor if…' card.",
+      "keywords": [
+        "mounjaro vomiting",
+        "tirzepatide vomiting",
+        "can't keep food down mounjaro",
+        "mounjaro throwing up",
+        "wernicke mounjaro"
+      ],
+      "stage": "emerging",
+      "momentum": 82,
+      "predicted_peak": "3–7 days",
+      "why_now": "NY Post (15 Dec) and Korean outlets covered a 69-year-old man who died after months of severe vomiting and Wernicke encephalopathy. A Clinical Nutrition pharmacovigilance study found 15 cases with GLP-1 drugs. 'Mounjaro vomiting' is a high-demand felt-symptom search, and it fits the Side Effects cluster.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "New York Post",
+          "signal": "69-year-old dies with severe neurological damage, likely a rare GLP-1 complication (15 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMikAFBVV95cUxPalRRSjZxWG1HRmh1QWFqN080UDFyX0FkT05JSENLTTBGM2ZPT3ZmT3JCV2hHbm9pOF9KanNZbWpwdGdkNEdzZHl2d0pDakludUpKWkxWWG11RXZOQ3FtbnFPdWFUQlZDcFR0NVQ4dlhkR28xMlRhY0tyUjZYM19ManF2TWk1X0I5TkRuX21EWXU?oc=5"
+        },
+        {
+          "source": "Fox News",
+          "signal": "Pharmacovigilance study: 15 Wernicke encephalopathy cases with GLP-1 drugs",
+          "url": "https://www.foxnews.com/health/popular-glp-1-weight-loss-drugs-linked-potentially-deadly-brain-disorder.amp"
+        },
+        {
+          "source": "Karger case report",
+          "signal": "Nutritional neuropathy in the setting of GLP-1 therapy",
+          "url": "https://karger.com/crn/article/doi/10.1159/000552961/950924/Acute-Nutritional-Axonal-Neuropathy-in-the-Setting"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Retatrutide vs Zepbound (tirzepatide): TRIUMPH-5, the first phase 3 head-to-head to beat tirzepatide (25.7% vs 20.3% at 80 weeks)",
+      "angle": "'I'm on Zepbound. Should I care?' Lead with the drug people already take: what the new randomized result does and doesn't mean for them. More people stopped retatrutide because of side effects (7.9% vs 3.9%). Retatrutide isn't approved, so frame it as 'what's coming' and never as a source, and never mention peptide sellers. Watch-next target: Zepbound vs Wegovy.",
+      "keywords": [
+        "retatrutide vs tirzepatide",
+        "retatrutide vs zepbound",
+        "triumph-5",
+        "retatrutide results",
+        "zepbound vs retatrutide"
+      ],
+      "stage": "peaking",
+      "momentum": 78,
+      "predicted_peak": "0–5 days (echo coverage ongoing)",
+      "why_now": "Lilly topline on 7 Dec. FirstWord physician views (16 Dec) and Pluang keep the story alive. A new randomized head-to-head against tirzepatide is the only kind our rules allow. It also searches like EloraTZP, which is our breakout.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "Endocrinology Advisor",
+          "signal": "TRIUMPH-5: retatrutide superior to tirzepatide",
+          "url": "https://www.endocrinologyadvisor.com/news/retatrutide-superior-weight-loss-vs-tirzepatide-triumph-5-phase-3/"
+        },
+        {
+          "source": "AJMC",
+          "signal": "25.7% vs 20.3%; stopped because of adverse events 7.9% vs 3.9%",
+          "url": "https://www.ajmc.com/view/retatrutide-beats-tirzepatide-on-weight-loss-in-head-to-head-trial"
         },
         {
           "source": "Lilly investor release",
-          "signal": "ACHIEVE-3: superior A1C reduction vs oral semaglutide",
-          "url": "https://investor.lilly.com/node/55426"
+          "signal": "Phase 3 head-to-head topline",
+          "url": "https://investor.lilly.com/node/55396/pdf"
         }
       ],
-      "safety": "ok",
+      "safety": "caution",
       "formats": [
-        "long",
-        "short"
+        "long"
       ]
     },
     {
-      "topic": "Tirzepatide real-world results vs the trials: 135,072 people, about 8% weight loss at 1 year, and only 31% still taking it (eClinicalMedicine, Dec 2026)",
-      "angle": "Lane A 'tirzepatide results' explainer, encouraging and honest. Why real life differs from SURMOUNT: 31% still on it at one year, only 14% reached the top dose, plus cost, coverage and side effects. What the people who did well had in common (staying on it with their prescriber, protein, strength training, handling side effects). Add the 12-month US claims study (Diabetes Obes Metab, 10 Dec). Watch-next: Stopping. No dosing talk: say 'staying on treatment', not 'take the top dose'.",
+      "topic": "Wine at Christmas on Wegovy or Mounjaro: why some people want less alcohol or feel it differently, and what the GP advice says",
+      "angle": "A felt moment: 'Half a glass and I'm done. Is that normal?' Explain the reward-system research carefully (early, not proven). The label points to two practical risks: low blood sugar if you also take insulin or a sulfonylurea, and dehydration when you have stomach side effects. Never a drinking guide, and always 'ask your prescriber'.",
+      "keywords": [
+        "mounjaro alcohol",
+        "wegovy alcohol christmas",
+        "can you drink on mounjaro",
+        "tirzepatide alcohol",
+        "drinking less on ozempic"
+      ],
+      "stage": "rising",
+      "momentum": 76,
+      "predicted_peak": "3–10 days (through New Year's Eve)",
+      "why_now": "The Mirror ran the GP's 'alcohol at Christmas' message (15 Dec), and a new JAIDS study on semaglutide and alcohol use came out (10 Dec). This is a high-volume seasonal search phrase in the UK and US.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "The Mirror",
+          "signal": "GP issues 'alcohol at Christmas' message to people on Wegovy or Mounjaro",
+          "url": "https://news.google.com/rss/articles/CBMiiAFBVV95cUxOamhBdU5MSzIyd3daLWVCb2Nybl9XYk1UMU81THp1NjRqTU9VdWxpRjMzV21xV0RScjVSQ3dDdGN2bUVxS2xoREUtWUZVcDN4d0FoOWFxNzZEWUd0VVVJTVhnMGlkbjRra052SkFGdXE2dGNNMWJpRWhuNFZLSEkwZ3QyeTBCLVJp0gGOAUFVX3lxTE85cHpTbTRWTjBLMHhSVEdJSHUwUHRDSVNVUTk4UVNRNU94S1dQMzdJR18xQWlyS09iZVVZaDFjRllMRURRLXo1WnhGSUJObXROa1NUZThVTl9zZWN0UWprYnpJQV9aa0tWVElLRDIyaXZkU2RsQXBWWVh4eS0tSXhBcW9VcFhXTFZNaXNzZ0E?oc=5"
+        },
+        {
+          "source": "PubMed / J Acquir Immune Defic Syndr",
+          "signal": "Semaglutide and alcohol use among people with HIV (10 Dec)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43162360/"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "short",
+        "long"
+      ]
+    },
+    {
+      "topic": "Tirzepatide results in real life: what year one looks like outside the trials (new 12-month US claims analysis of persistence and weight change)",
+      "angle": "'Why am I not losing as much as the trial?' Trial averages (SURMOUNT-1, placebo plus counseling) vs real-world numbers. Staying on treatment is the biggest difference. Encouraging takeaways: what's linked to better results (staying on it, protein, strength training). Lane A, next to Stopping and the Tirzepatide Boom video.",
       "keywords": [
         "tirzepatide results",
-        "mounjaro results real world",
-        "zepbound results 1 year",
-        "how much weight do you lose on mounjaro",
-        "mounjaro not working"
+        "mounjaro results 1 year",
+        "zepbound real world weight loss",
+        "why am i not losing weight on mounjaro",
+        "mounjaro results"
       ],
       "stage": "rising",
-      "momentum": 86,
-      "predicted_peak": "3–10 days, then evergreen",
-      "why_now": "Medical Xpress, News-Medical and UA.NEWS picked it up on 14–15 Dec, and a PubMed claims study (10 Dec) points the same way. 'tirzepatide results' is a proven title phrase for us, and the topic sits next to Stopping and What to Eat in suggestions.",
+      "momentum": 74,
+      "predicted_peak": "1–3 weeks (New Year resolution searches)",
+      "why_now": "DOM real-world claims study (10 Dec) and News-Medical's 'real-world users lose less' (15 Dec). 'tirzepatide results' is already one of our search phrases, and January brings a surge of resolution searches.",
       "competition": "medium",
       "evidence": [
-        {
-          "source": "Medical Xpress",
-          "signal": "UC Health EHR study: 135,072 adults; 8% at 1 yr, 9.8% at 2 yrs; 31% persistence at 1 yr",
-          "url": "https://medicalxpress.com/news/2026-12-glp-drug-shown-effective-real.html"
-        },
         {
           "source": "PubMed / Diabetes Obes Metab",
-          "signal": "12-month real-world claims study: tirzepatide persistence, weight and cardiometabolic changes",
+          "signal": "12-month real-world tirzepatide persistence and weight change",
           "url": "https://pubmed.ncbi.nlm.nih.gov/43168131/"
+        },
+        {
+          "source": "News-Medical",
+          "signal": "Real-world tirzepatide users lose less weight than trial participants",
+          "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxPdFlYZGIza1R0MmdtcDJoNWYzQTZLb1JoUDA0QVAxLS1zTW16bEQ4QzVqdnoyU3JOV1gyZ2t6VTN5T09VR3Y4WEpMMmQwUHVnTmxnVC1kOXVpZGlnbkZ6ZzBfQklEWTNOdlAtWkZwNVhsVklnSkI5T25LM2preE9xTmhhcHByVUMwcU91T0R3RTlUOHVqQVcwUUFtUTRBWTJOYUE0UWtqUjFjWk9TNy1WYTdtclpvLWVKU214bU5nNzZxVWV3?oc=5"
+        },
+        {
+          "source": "UCLA Health",
+          "signal": "Earlier real-world data: about 8% at 1 year, linked to stopping early and lower doses",
+          "url": "https://www.uclahealth.org/news/release/glp-1-tirzepatide-shown-be-less-effective-real-world"
         }
       ],
       "safety": "ok",
-      "formats": [
-        "long",
-        "short"
-      ]
-    },
-    {
-      "topic": "Retatrutide vs Zepbound (tirzepatide): TRIUMPH-5 phase 3 head-to-head, 25.7% vs 20.3% at 80 weeks in adults with BMI 35+",
-      "angle": "Not 'what is retatrutide'. Frame it as 'Already on Zepbound? What this trial does and doesn't mean for you': tirzepatide still gave about 20% weight loss, nausea rates were similar (34% vs 32%), and retatrutide isn't approved yet (Lilly plans to file early 2027). No switching advice. Topline press-release data only; mark it as not yet peer-reviewed.",
-      "keywords": [
-        "retatrutide vs zepbound",
-        "retatrutide vs tirzepatide",
-        "retatrutide vs mounjaro",
-        "triumph 5",
-        "retatrutide results"
-      ],
-      "stage": "peaking",
-      "momentum": 80,
-      "predicted_peak": "already peaking; another spike at the FDA filing and full publication",
-      "why_now": "It's a new randomized result against tirzepatide, and the first time any drug has beaten Zepbound in phase 3. Retatrutide gets some search for us (8 views). Coverage has been broad since 7 Dec, so we need the patient-reassurance angle to stand out.",
-      "competition": "high",
-      "evidence": [
-        {
-          "source": "HCPLive",
-          "signal": "TRIUMPH-5: retatrutide tops tirzepatide; 863 adults, BMI ≥35",
-          "url": "https://www.hcplive.com/view/triumph-5-retatrutide-tops-tirzepatide-on-weight-loss-in-obesity"
-        },
-        {
-          "source": "Healio",
-          "signal": "Retatrutide bests Zepbound for weight loss",
-          "url": "https://www.healio.com/news/endocrinology/20261207/retatrutide-bests-zepbound-for-weight-loss"
-        },
-        {
-          "source": "Pharmacy Times",
-          "signal": "Subgroups with and without diabetes; GI adverse event rates",
-          "url": "https://www.pharmacytimes.com/view/retatrutide-tops-tirzepatide-on-weight-loss-in-triumph-5"
-        }
-      ],
-      "safety": "caution",
       "formats": [
         "long"
       ]
     },
     {
-      "topic": "Christmas dinner on tirzepatide: full after a few bites, rich food and reflux, and the queasy morning after",
-      "angle": "Calm 'is this normal?' Shorts about felt moments: full after three bites, heartburn after a rich meal, the queasy morning after. Payoff in sentence 2, drawn from the label's GI section (slower stomach emptying). Practical: smaller plates, eat slowly, stop at the first sign of fullness. Short safety line about severe stomach pain.",
+      "topic": "CagriSema FDA decision (guided for Q4 2026): fast-turn 'what to expect' if approved",
+      "angle": "Watch item. If the FDA approves it, publish a 'What to Expect When You Start' video from the US label within 48 hours, drug first in the title. Until then, publish nothing about it as a pipeline drug.",
       "keywords": [
-        "mounjaro christmas dinner",
-        "full after few bites mounjaro",
-        "mounjaro heartburn",
-        "tirzepatide reflux",
-        "mounjaro nausea after big meal"
-      ],
-      "stage": "rising",
-      "momentum": 84,
-      "predicted_peak": "18–27 Dec",
-      "why_now": "Seen in 4 snapshots with momentum rising from 70 to 80. Our holiday-meal Shorts won (Thanksgiving pill 1,080; stuffing 318; diarrhea 100% average view), and Christmas is 10 days away.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "FoodNavigator",
-          "signal": "GLP-1 users and Christmas eating and pausing",
-          "url": "https://www.foodnavigator.com/Article/2026/11/18/glp-1-users-to-cut-back-on-christmas-food/"
-        },
-        {
-          "source": "The Mirror (via Google News)",
-          "signal": "GP Christmas messages to people on Wegovy/Mounjaro",
-          "url": "https://news.google.com/rss/articles/CBMiiAFBVV95cUxOamhBdU5MSzIyd3daLWVCb2Nybl9XYk1UMU81THp1NjRqTU9VdWxpRjMzV21xV0RScjVSQ3dDdGN2bUVxS2xoREUtWUZVcDN4d0FoOWFxNzZEWUd0VVVJTVhnMGlkbjRra052SkFGdXE2dGNNMWJpRWhuNFZLSEkwZ3QyeTBCLVJp0gGOAUFVX3lxTE85cHpTbTRWTjBLMHhSVEdJSHUwUHRDSVNVUTk4UVNRNU94S1dQMzdJR18xQWlyS09iZVVZaDFjRllMRURRLXo1WnhGSUJObXROa1NUZThVTl9zZWN0UWprYnpJQV9aa0tWVElLRDIyaXZkU2RsQXBWWVh4eS0tSXhBcW9VcFhXTFZNaXNzZ0E?oc=5"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short"
-      ]
-    },
-    {
-      "topic": "Thinking of pausing Mounjaro over Christmas? About 1 in 6 to 1 in 10 users plan to; what the evidence says happens when you stop, and why to talk to your prescriber first",
-      "angle": "Lane A, next to Stopping (our second-biggest earner). Explain SURMOUNT-4 (+14.0% average regain on placebo, still 9.9% below baseline), and that the label says side effects mostly happen during dose escalation. Encouraging close: plan the holidays with your prescriber; enjoy the meal while on treatment. Never tell anyone to pause, restart, or say how to restart.",
-      "keywords": [
-        "pausing mounjaro over christmas",
-        "stopping mounjaro for holidays",
-        "what happens when you stop mounjaro",
-        "mounjaro break",
-        "zepbound holiday break"
-      ],
-      "stage": "rising",
-      "momentum": 78,
-      "predicted_peak": "18–31 Dec",
-      "why_now": "FoodNavigator (15 Dec) and UK surveys (Chequp, Levity) put holiday pauses in the news, and January resolution searches follow. Stopping has 6,429 impressions from suggested-video adjacency.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "FoodNavigator / City AM roundup",
-          "signal": "About 1 in 10 Brits plan to drop GLP-1 jabs over Christmas; about 1 in 6 skip in another survey",
-          "url": "https://www.foodnavigator.com/Article/2026/11/18/glp-1-users-to-cut-back-on-christmas-food/"
-        },
-        {
-          "source": "Epocrates",
-          "signal": "Two in five GLP-1 users skip, delay or quit doses",
-          "url": "https://www.epocrates.com/online/article/skip-delay-quit-two-in-five-glp-1-users-bend-the-rx"
-        }
-      ],
-      "safety": "caution",
-      "formats": [
-        "long"
-      ]
-    },
-    {
-      "topic": "Tirzepatide nausea: why it happens and when it usually eases (label: mostly during dose escalation, decreasing over time)",
-      "angle": "Felt-symptom Short and evergreen search target, refreshed for the holidays: why the stomach slows down, when nausea usually eases, and two things that may help (smaller meals, stop at fullness). Safety line on vomiting that won't stop, which links to the B1 caution item.",
-      "keywords": [
-        "tirzepatide nausea",
-        "mounjaro nausea",
-        "zepbound nausea how long",
-        "mounjaro nausea relief"
-      ],
-      "stage": "evergreen",
-      "momentum": 78,
-      "predicted_peak": "steady; small lift over the holidays and into January",
-      "why_now": "Seen in 8 snapshots and a required format. The GI side-effect rates from TRIUMPH-5 (tirzepatide nausea 31.8%) give it fresh context.",
-      "competition": "high",
-      "evidence": [
-        {
-          "source": "Pharmacy Times (TRIUMPH-5)",
-          "signal": "Nausea 31.8% on tirzepatide in an 80-week phase 3",
-          "url": "https://www.pharmacytimes.com/view/retatrutide-tops-tirzepatide-on-weight-loss-in-triumph-5"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short"
-      ]
-    },
-    {
-      "topic": "Am I eating enough on Mounjaro or Wegovy? A small UK study found users ate about 58% of their energy needs, and most were short on fibre and vitamin D",
-      "angle": "A practical 'getting the most from it' angle: protein first, fibre, a simple day-of-eating check. The study is 14 people and observational, so it supports the video but isn't the topic. Positive framing; no calorie targets, no extreme-diet messaging. Watch-next: What to Eat.",
-      "keywords": [
-        "not eating enough on mounjaro",
-        "how much should i eat on mounjaro",
-        "protein on tirzepatide",
-        "mounjaro not hungry at all"
+        "cagrisema",
+        "cagrisema fda approval",
+        "cagrisema approved",
+        "wegovy plus",
+        "cagrisema vs zepbound"
       ],
       "stage": "emerging",
       "momentum": 72,
-      "predicted_peak": "5–14 days, and it peaks again with January resolutions",
-      "why_now": "ScienceDaily (13 Dec) ran it as a 'hidden risk' story that needs a calm, useful answer. It fits next to What to Eat (1,019 min in 28 days).",
-      "competition": "medium",
+      "predicted_peak": "Day of the decision (expected by 31 Dec)",
+      "why_now": "No FDA decision yet. Novo guided for Q4. Endpoints (15 Dec) reports a possible 'Wegovy Plus' brand. The fast-turn on a searched drug name is our only proven breakout format.",
+      "competition": "low",
       "evidence": [
         {
-          "source": "ScienceDaily",
-          "signal": "BMJ Nutrition, Prevention & Health: 14 users averaged 1,231 kcal; 3 under 800; most short on fibre and vitamin D",
-          "url": "https://www.sciencedaily.com/releases/2026/12/261213004700.htm"
+          "source": "Endpoints News",
+          "signal": "'Wegovy Plus'? Novo may lean on branding for CagriSema",
+          "url": "https://news.google.com/rss/articles/CBMijAFBVV95cUxQVnZ2SmVNdk1qelplWFVxbTZfa2JmTklZSnJVWF9lV1R6SzhtaWU1cWx2akk5dDFEeDlDWVh3V1RFclkyVHhsWWpBMGpYZXZ1WmpnR1V3VUpSSktWMXpPeEY1Q0VWYkM5TlVVb3pHWDBBRmRBanZFZVNfQTFXR2l6MWNHYjZ4TFVRdHpEaw?oc=5"
         },
         {
-          "source": "Oklahoma Farm Report (consumer research)",
-          "signal": "GLP-1 users put protein first",
-          "url": "https://news.google.com/rss/articles/CBMi1AFBVV95cUxNalFFUXlHb2NQYndsck5EbFVuNnUyVVFWemotY2tUeHFaSGpIaU5rQXRaSVBBY0J2UU5BUjhsVUQteGFCVG16V2dQRTRUYlNIUmpSdmRfOWZXbVVCcXl0dkdiQjdMcG5NSDhlZzFha29UQkVyMmNpb3hVSUFjM29wUkVaeW1NYUI5X2s1YXRLaU43dWtuYnJxQUtxS3dWLW0tQ2pVWHN5LWwwaDFqX0h1bkRhckZJblZ4N3JnbGpXVHYteXZHQ0lEdDVVNUpsWUlvc0JwTw?oc=5"
+          "source": "Healthline",
+          "signal": "CagriSema status: not approved; decision expected Q4 2026",
+          "url": "https://www.healthline.com/health/drugs/cagrisema-for-weight-loss"
         }
       ],
       "safety": "ok",
@@ -239,8 +259,8 @@
       ]
     },
     {
-      "topic": "Tirzepatide hair shedding: is it normal, why it's more common in women, and does it grow back?",
-      "angle": "Calm felt-symptom Short: shedding after fast weight loss (telogen effluvium), the women-vs-placebo difference in the label, and that it usually settles. Don't touch the live Hair Loss video before the Exp J readout on 22 Dec. Short target: Hair Loss.",
+      "topic": "Tirzepatide hair loss: is shedding normal, why it's more common in women (label 7.1% vs 1.3% on placebo in women), and does it grow back?",
+      "angle": "A calm 'is this normal?' moment. Shedding after fast weight loss usually passes. Cover what the label reports, protein, and when to see a doctor. Point to the Hair Loss long video (don't edit it before the 22 Dec Exp J readout).",
       "keywords": [
         "tirzepatide hair loss",
         "mounjaro hair loss",
@@ -249,14 +269,14 @@
       ],
       "stage": "evergreen",
       "momentum": 76,
-      "predicted_peak": "steady",
-      "why_now": "Required felt-symptom format. Our hair Short has 1,044 lifetime views. An SGS webinar (15 Dec) on GLP-1 skin and hair testing shows the industry is paying attention.",
+      "predicted_peak": "Steady; rises in January",
+      "why_now": "Seen in 6 snapshots. It's a felt symptom people search, and our research shows it beats the channel's usual views. A new review on GLP-1 hair loss and regrowth refreshes it.",
       "competition": "high",
       "evidence": [
         {
-          "source": "Bergen Record (SGS webinar)",
-          "signal": "Clinical testing for GLP-1-related skin and hair concerns",
-          "url": "https://news.google.com/rss/articles/CBMizwFBVV95cUxOUWhXRjBXQVpOSWp4NGhHMEFzRkcwR1FKTEw3YUdjSXVabHQ2RmFsQVd3MUdhUlRaaDcwaVMxYzNEaF9mWFA3SzEyOHQ5MTZiREZvQWZySXptUjlwUndmMFZGOFhrQkV4WWxseFozTHM4ZFhXWmVwNDFmczlKVHV2RDhlYklyblhCbEdOc0htUHVOZFBWbXNTT3BkZ2tMd1A3MU8yUkdya2h1aFgyOGVGMXVyT05DSXZQSTlIN1ltOERKSnlfRWhzZ2prQ2wxT0U?oc=5"
+          "source": "Zepbound label (FDA)",
+          "signal": "Hair loss 7.1% vs 1.3% on placebo in women",
+          "url": "https://pi.lilly.com/us/zepbound-uspi.pdf"
         }
       ],
       "safety": "ok",
@@ -265,25 +285,68 @@
       ]
     },
     {
-      "topic": "How to use the Mounjaro or Zepbound pen: injection sites, rotating sites, and a drop of blood or a red spot afterwards, per the Instructions for Use",
-      "angle": "Device how-to from the Instructions for Use only (no amounts): the three injection areas, rotating sites, what a small bleed or red spot means. Make a KwikPen version for UK, AU and CA. Pen Shorts point to the Pen how-to video.",
+      "topic": "How to use the Mounjaro or Zepbound pen: injection sites, rotation, and a drop of blood or a red spot (Instructions for Use)",
+      "angle": "A device how-to from the Instructions for Use only, with no amounts. The three sites, why to rotate, what a small drop of blood or a red spot usually means, and when to call. Every pen Short points to it.",
       "keywords": [
         "how to use mounjaro pen",
-        "mounjaro injection sites",
-        "zepbound pen how to use",
-        "mounjaro kwikpen how to use",
+        "zepbound injection sites",
+        "mounjaro injection site",
+        "zepbound pen how to",
         "bleeding after mounjaro injection"
       ],
       "stage": "evergreen",
       "momentum": 76,
-      "predicted_peak": "steady; lifts with January new starts",
-      "why_now": "Required device how-to format. Pen blood reached 3,433 on TikTok and the dropped-pen Short got 206. New starts from Christmas and New Year arrive in January.",
+      "predicted_peak": "Steady; January new-starter spike",
+      "why_now": "January brings a wave of new starters. GoodRx republished 'How to inject Wegovy' (15 Dec), which shows demand for injection how-tos. Device how-tos are a 10x–195x format in this niche.",
       "competition": "medium",
       "evidence": [
         {
-          "source": "Hims & Hers newsroom",
-          "signal": "Zepbound and Foundayo now available through a big telehealth platform, which means more first-time users",
-          "url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxNSWJlZFFWaEdvVFV2WFdxZUZ6d2JKUVFTc0pjc2dRajhyQjhYQ2x2cjVBYjdYVlFiclhvVlZ5eEFKbTBwaXNEQUZSMEEzMzRNSGFfV1BDNGttZ0syQURNM0prTEtjVC0yQ3ZIRmtvOXhGRlNLSVQ0blVncmZMY3J5Y0VGejRjamFaVlhHaFRHd3F4cXBGeU5KaVd4U1otU3pkUlc5Rlhtcw?oc=5"
+          "source": "GoodRx",
+          "signal": "How to inject Wegovy: 5 tips (15 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMiY0FVX3lxTE9LZnhvclNpTmpsRnFxNlUxSXo4NkljZmZJczB0dWNoUkEtcFJkaVdieV9Fejh6ekZFR3hKV2JxbEYyWGw0aXo2UlVlV1RMRWZVT1cwSXZ2T3RfRGx2RnNRWHNfYw?oc=5"
+        },
+        {
+          "source": "Zepbound label (FDA)",
+          "signal": "Injection-site reactions reported in the label",
+          "url": "https://pi.lilly.com/us/zepbound-uspi.pdf"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Not hungry at all on tirzepatide: eating enough protein and nutrients when appetite is tiny (14-person diary study found under 60% of calorie needs; 'are you overdoing protein?')",
+      "angle": "A felt moment: 'I forget to eat. Is that OK?' Two moves: protein first at each small meal, and don't skip whole food groups. Keep the evidence honest (the diary study had 14 people). No extreme-diet framing. Pairs with What to Eat and Strength.",
+      "keywords": [
+        "not hungry on mounjaro",
+        "how much protein on mounjaro",
+        "eating enough on tirzepatide",
+        "forget to eat zepbound",
+        "mounjaro nutrients"
+      ],
+      "stage": "rising",
+      "momentum": 72,
+      "predicted_peak": "1–2 weeks",
+      "why_now": "Three stories in 48 h: Medical Daily on the under-60% calorie diary study, News-Medical on missing nutrients despite protein, and Yahoo Health on 'overdoing protein' (16 Dec).",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Medical Daily",
+          "signal": "Wegovy and Mounjaro users averaged under 60% of calorie needs in a small 14-person food diary study",
+          "url": "https://news.google.com/rss/articles/CBMijgFBVV95cUxNendhdHdBbEFBei11Wk92LThrb0NyZUhJTW5JdjIwY096Q0ZCSFhJQTFLSDZ4MmtfUENZOE5ScDRwaDQ2UUUxdlRlLTlWdFVPZURSNi0yWVBsS0dBSFVrNVpYMXR4eTlMZXNUenRObXZyYUtENF9jMmlLSGxKNW1oQTMxMXoyRXcwaEdUc1l3?oc=5"
+        },
+        {
+          "source": "News-Medical",
+          "signal": "GLP-1 users may miss essential nutrients despite eating protein",
+          "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxOWlloLUpMMExnTmxSaExyT1ZKNEJGXzFHLVFxWE1UNjZVSmh6c0cwcHZkNWZhZU5ua1ZnSlpKUmlXYV9DUGpiVEk1Mm1fUFlRTzQzRWJUVjNrcngyUk9DVFpFSTJiVnd6YlNDNFBTSW9RZ2VMZ3Y4ZG03aWVCdGx6UW9wNzRkOVRGcTJ5YzNvR1RYd3NwRFN3am5SczFDaFR6UGxNSExTVTBHLXVnNy01Qw?oc=5"
+        },
+        {
+          "source": "Yahoo Health",
+          "signal": "Are you overdoing protein on a GLP-1? (16 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMihgJBVV95cUxQUWNUaHVTTmhfcEtjSW9xaDhhbUtvU19LQjJUY2JUSS1xU3BrdWMxckpoUS05RkJBcnY0VllsU2RZSWJycmlYU0R3a2ZKdTRVXzF2WDY3Rm5QY2NqdmpIYXJNVWZaaWpVVld5ckN2a2VZNHhlYkpkUUVGYXFVb2ZVNDZES194eWhxLUExUkZjY2tZM2tFVFpBamdRSkh0bW8wWmpyaEI5ZzJydlYyZXctdzU1M3M2RENSNVpHNi1XQlcwRmFiYnVWcnQxNlJxczBjMmYzckI0elYybVhkR0tNZmNYZC1TcnV0Nks1TnR6VXJhd3Z0dHNNZFJ6eDI4YXUtdWlMdzRB?oc=5"
         }
       ],
       "safety": "ok",
@@ -293,238 +356,202 @@
       ]
     },
     {
-      "topic": "Foundayo vs the Wegovy pill / Rybelsus (oral semaglutide): what the ACHIEVE-3 randomized head-to-head found in type 2 diabetes",
-      "angle": "An approved-drug head-to-head backed by a new label. ACHIEVE-3 compared Foundayo with oral semaglutide 7/14 mg on A1C and weight. Add how each pill is taken differently (Foundayo has no fasting rule; oral semaglutide is taken on an empty stomach with a little water), from each label. An indirect comparison (DOM, 9 Dec) adds context but is not randomized.",
+      "topic": "Does Mounjaro slow your metabolism? New meta-analysis of GLP-1 drugs and resting metabolic rate, plus a lean-tissue review",
+      "angle": "A Lane A strength follow-up: what happens to resting metabolism and lean mass as weight comes off, and why strength training and protein are the levers you control. Mention the T-REx randomized trial on resistance training. Watch-next target: Strength.",
       "keywords": [
-        "foundayo vs rybelsus",
-        "foundayo vs wegovy pill",
-        "orforglipron vs oral semaglutide",
-        "best glp-1 pill"
+        "does mounjaro slow metabolism",
+        "tirzepatide muscle loss",
+        "mounjaro metabolism",
+        "lifting weights on zepbound",
+        "glp-1 muscle loss"
+      ],
+      "stage": "rising",
+      "momentum": 70,
+      "predicted_peak": "2–4 weeks (January gym season)",
+      "why_now": "Int J Obes RMR meta-analysis (13 Dec), a lean-tissue review (14 Dec) and the trevogrumab muscle data with Wegovy (15 Dec). The New Year gym wave is coming.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "PubMed / Int J Obes",
+          "signal": "GLP-1 therapies and resting metabolic rate: systematic review and meta-analysis",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43181530/"
+        },
+        {
+          "source": "Bioengineer.org",
+          "signal": "Review: lean tissue falls during incretin weight loss; effects on muscle unclear",
+          "url": "https://news.google.com/rss/articles/CBMiqgFBVV95cUxQR0NVdzNXYmZjS242NFVQcFF3T1c2WEtTb0ZISEJncmEtOGQwSkkzMENmYmhPWkpMLU5sMWhRVWp4X0xaam5LRWVCSkwySTN3LTg1aVl4NEZIck5xNVB5OWtILWJlTHpDTDBmaTAyTk1mbFp0dG9sYjRXNDZkNGNjUGFTSURzZ2FNbEVZTjJMYmtMdnp1STFST2lGaHM4UnRyWWFMSzJfdTR2QQ?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Tirzepatide nausea: why it happens and when it usually eases (the label says mostly during dose increases)",
+      "angle": "Negation hook: 'Nausea on tirzepatide doesn't mean it isn't working.' Payoff in sentence 2: it's most common during dose increases and usually eases. Two practical helps, then the safety line. Watch-next target: Side Effects.",
+      "keywords": [
+        "tirzepatide nausea",
+        "mounjaro nausea",
+        "how long does mounjaro nausea last",
+        "zepbound nausea relief"
+      ],
+      "stage": "evergreen",
+      "momentum": 76,
+      "predicted_peak": "Steady; holiday-meal spike",
+      "why_now": "Seen in 4 snapshots, with momentum steady at 76–80. Holiday rich food raises searches. It's a felt symptom people search.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "Mounjaro label (FDA)",
+          "signal": "GI side effects mostly during dose escalation",
+          "url": "https://pi.lilly.com/us/mounjaro-uspi.pdf"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short"
+      ]
+    },
+    {
+      "topic": "Mounjaro, Zepbound and Ozempic vision warning (NAION): what the class-wide label change says and how rare it is, refreshed by Yale's eye-safety explainer and the 2026 FDA safety-actions roundups",
+      "angle": "A label-change explainer: what the new section says, how rare it is (FDA: 15 probable cases across 126 randomized trials, 134,253 patients) and the one eye symptom that means get help now. Reassuring and accurate.",
+      "keywords": [
+        "mounjaro vision warning",
+        "ozempic naion",
+        "zepbound eye side effects",
+        "glp-1 vision loss label"
+      ],
+      "stage": "peaking",
+      "momentum": 72,
+      "predicted_peak": "Ongoing; year-end roundups",
+      "why_now": "Yale School of Medicine (16 Dec), Becker's '6 GLP-1 safety actions the FDA took in 2026' (16 Dec) and HCPLive's Diabetes Dialogue on NAION (14 Dec) keep it alive. Label changes are a 10x+ format.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "Yale School of Medicine",
+          "signal": "How do GLP-1 therapies affect eye safety? (16 Dec)",
+          "url": "https://news.google.com/rss/articles/CBMihwFBVV95cUxNbzRSck14WGFERG1pcEdOTEpGREhCM29PLTYwQkZReGJTYXg4OXdLOGZ5b0Y1NlFqZHdQRHl3MXIwVDUwUnUtSUt4Y25VZVZEdmg4RlJqNkh5M09iRjZja1l5bzY4N2lMRElHQ3owQ2ZpWV9CMUNmSThhbnNRX21DUldMR0JVRU0?oc=5"
+        },
+        {
+          "source": "Becker's Hospital Review",
+          "signal": "6 GLP-1 safety actions the FDA took in 2026",
+          "url": "https://news.google.com/rss/articles/CBMikwFBVV95cUxNUzlLb3JkNEdxbVNCNGRBWTUtSGt1NEZrZVBlSmRXMC1KdDNITlVyazZGcUlfcmxOazRuTzlaRXNEMHYyZEhxNUJXRUtjeUJ4eFNnV21hWHdJTC03RFdLeWRLd2V5enZtenREU3d5clJXREdGM3JpczAtTTVYTFVETUw4R25RZHBvR2ZQVE5sSmZUY1E?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Ozempic pill 25 mg (approved 2 Dec for type 2 diabetes, in pharmacies January 2027) vs Foundayo: what to expect from each daily GLP-1 pill",
+      "angle": "A 'what to expect' video for a newly approved named drug, with Foundayo as the comparison our audience searches. Cover how each pill is taken per its label. ACHIEVE-3 is the randomized head-to-head; label that clearly as separate from the new indirect comparison. Semaglutide-led, so it counts toward the weekly cap of 2.",
+      "keywords": [
+        "ozempic pill",
+        "ozempic pill 25 mg",
+        "rybelsus 25 mg",
+        "foundayo vs ozempic pill",
+        "oral semaglutide vs orforglipron"
       ],
       "stage": "emerging",
-      "momentum": 74,
-      "predicted_peak": "1–3 weeks (Wegovy pill launches in Sweden and Australia late December)",
-      "why_now": "The 11 Dec approval rests partly on ACHIEVE-3. Pharmacists are facing a 'coverage maze as oral options expand' (Drug Topics). The Wegovy pill rollout was seen in previous snapshots.",
+      "momentum": 70,
+      "predicted_peak": "2–4 weeks (January pharmacy launch)",
+      "why_now": "The FDA approved it 2 Dec. Retail and Part D coverage start in January 2027. Rybelsus has been rebranded as the 'Ozempic pill'. A DOM indirect comparison with orforglipron came out 9 Dec.",
       "competition": "low",
       "evidence": [
         {
-          "source": "Lilly / Finviz",
-          "signal": "ACHIEVE-3: Foundayo superior A1C vs oral semaglutide 7 and 14 mg",
-          "url": "https://finviz.com/news/432839/fda-approves-lillys-foundayo-orforglipron-a-once-daily-glp-1-pill-for-adults-with-type-2-diabetes"
+          "source": "HCPLive",
+          "signal": "FDA approves oral semaglutide 25 mg (Ozempic pill) for type 2 diabetes",
+          "url": "https://www.hcplive.com/view/fda-approves-oral-semaglutide-25-mg-ozempic-pill-for-type-2-diabetes"
         },
         {
           "source": "PubMed / Diabetes Obes Metab",
-          "signal": "Indirect comparison of orforglipron vs oral semaglutide 25 mg",
+          "signal": "Orforglipron vs oral semaglutide 25 mg: indirect comparison",
           "url": "https://pubmed.ncbi.nlm.nih.gov/43156193/"
         }
       ],
       "safety": "ok",
       "formats": [
-        "long",
-        "short"
-      ]
-    },
-    {
-      "topic": "Shaky or sweaty on Mounjaro or Foundayo? Low blood sugar: who is actually at risk (mainly people also on insulin or a sulfonylurea)",
-      "angle": "Felt-symptom Short, refreshed because Foundayo is now used in type 2 diabetes alongside other diabetes medicines. What the labels say to watch for, and to tell your prescriber about other diabetes medicines. No changes to medication.",
-      "keywords": [
-        "low blood sugar on mounjaro",
-        "mounjaro shaky",
-        "foundayo hypoglycemia",
-        "tirzepatide hypoglycemia"
-      ],
-      "stage": "evergreen",
-      "momentum": 68,
-      "predicted_peak": "steady",
-      "why_now": "Seen in 8 snapshots, and the Foundayo diabetes approval adds a fresh hook.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "AJMC",
-          "signal": "FDA expands orforglipron approval to adults with T2D",
-          "url": "https://www.ajmc.com/view/fda-expands-orforglipron-approval-to-adults-with-type-2-diabetes"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short"
-      ]
-    },
-    {
-      "topic": "Mounjaro and Ozempic vision warning (NAION): the FDA's class-wide label change, why eye doctors say 'patient education, not routine screening', and the one symptom that means get help today",
-      "angle": "A label-change explainer refreshed by the Ophthalmology Times and Yale pieces (14–15 Dec). Calm and positive: rare, here's what to know, sudden vision loss in one eye means get help the same day. It's peaking, so the 'you don't need a routine eye scan' angle stands out.",
-      "keywords": [
-        "mounjaro eye warning",
-        "ozempic vision loss",
-        "naion glp-1",
-        "zepbound eye side effects"
-      ],
-      "stage": "peaking",
-      "momentum": 72,
-      "predicted_peak": "peaking; tail of 2–3 weeks",
-      "why_now": "Previous snapshots scored it 78–86. Yale (15 Dec), Ophthalmology Times and Medtruth keep the story going, and a new ocular cohort is on PubMed.",
-      "competition": "high",
-      "evidence": [
-        {
-          "source": "Ophthalmology Times",
-          "signal": "Class-wide NAION warning calls for patient education, not routine screening",
-          "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxOY3d5bDJiLVNRX0dNc3lFdjVfNVp6U29rVXFhYzk4MGdxcFUzRUJTNVVTMnEydXMwbng1d0lsX0FKSjg1SF9xa3FQUEpndTVUU05NaEs0M0hsX1hvREFGYUMyNGsxUmJfUUw3Rkg2dE5IWTktNDYzUERrZDRoN3NVcXF6dkx3TTdibUhpQllRZzVJdmNVMS1kR0RRQ3dLMkwwc1gwa1dCUFc3U1JBVHRldUl0OHlROUxmbzhWaVVtM0syLWFT?oc=5"
-        },
-        {
-          "source": "PubMed / Diabetol Metab Syndr",
-          "signal": "Ocular outcomes with tirzepatide vs GLP-1 RAs (retrospective cohort)",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43173493/"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "long",
-        "short"
-      ]
-    },
-    {
-      "topic": "Does Mounjaro slow your metabolism? A new meta-analysis of GLP-1 therapies and resting metabolic rate (Int J Obes, 13 Dec)",
-      "angle": "Myth vs evidence with body-curiosity appeal (Where Does Lost Fat Go worked). Explain that resting metabolic rate falls with weight and lean mass, what the meta-analysis found, and why strength training and protein matter (T-REx). Read the full paper before scripting.",
-      "keywords": [
-        "does mounjaro slow metabolism",
-        "ozempic metabolism",
-        "tirzepatide metabolic rate",
-        "glp-1 metabolism damage"
-      ],
-      "stage": "emerging",
-      "momentum": 66,
-      "predicted_peak": "2–4 weeks; January resolution season",
-      "why_now": "A brand-new systematic review with no mainstream pickup yet. Strength and mobility are trending (NutraIngredients, 15 Dec).",
-      "competition": "low",
-      "evidence": [
-        {
-          "source": "PubMed / Int J Obes",
-          "signal": "Meta-analysis: GLP-1 therapies and resting metabolic rate vs body composition",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43181530/"
-        },
-        {
-          "source": "NutraIngredients",
-          "signal": "Consumer focus shifting to strength and mobility",
-          "url": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxPM04weS1MemJYcm80MXl1bUpwWlZST0lFV1ZxWDRTOUJoQXpSQmp1M3E5ZjVXLUczbWRZZllPdXV4UzY1WjRRZ05sbjlWM2hpalZQZy0zellzd2JBRnN3RjdLZGNJcW9NcmVsRjRTNUpZc0lITWNCTFR6b09BaWl6d0haZy1yZGZKdE90QklaRTEyTEhxN1JtZFl0ZUdWc2xqc1BwRFhDbGhpN3l2SDFDd21mTnBxY1NXUmFmSlRHdzVFM19KdUVWTw?oc=5"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short",
         "long"
       ]
     },
     {
-      "topic": "'Ozempic breast': surgeons report breast volume changes after GLP-1 weight loss; what's really happening",
-      "angle": "Body-curiosity Short: it's a weight-loss effect, not a direct drug effect on breast tissue (fat loss and skin). Link to the RSNA breast-density/mammogram callback finding: tell your imaging team about recent weight loss. No body shaming, no surgery promotion.",
+      "topic": "Mounjaro stomach pain that spreads to your back: normal side effect or pancreatitis warning sign?",
+      "angle": "Most tummy discomfort is the usual GI side effect. The label says severe, ongoing pain that may spread to the back needs urgent care. A calm 2-item contrast. Watch-next target: Side Effects.",
       "keywords": [
-        "ozempic breast",
-        "mounjaro breast changes",
-        "glp-1 breast sagging",
-        "weight loss breast density mammogram"
+        "mounjaro stomach pain",
+        "mounjaro back pain",
+        "tirzepatide pancreatitis symptoms",
+        "zepbound stomach pain"
       ],
       "stage": "rising",
       "momentum": 70,
-      "predicted_peak": "3–7 days",
-      "why_now": "The Guardian (13 Dec), NewsNation, CW39 and FOX8 (15 Dec) all covered it. 'Ozempic X' names spread fast on TikTok. It connects to the RSNA mammogram story from earlier snapshots.",
+      "predicted_peak": "1–2 weeks (holiday meals)",
+      "why_now": "Seen in 2 snapshots. Our stomach pain Short (285) beat the median. Rich holiday food raises searches.",
       "competition": "medium",
       "evidence": [
         {
-          "source": "BritBrief (BAAPS survey)",
-          "signal": "Three in four cosmetic surgeons have treated 'Ozempic breast'",
-          "url": "https://britbrief.co.uk/health/public/three-in-four-surgeons-treat-ozempic-breast-cases.html"
-        },
-        {
-          "source": "National Geographic",
-          "signal": "GLP-1 weight loss and breast density on mammograms",
-          "url": "https://nationalgeographic.com/health/article/glp-1-ozempic-weight-loss-breast-density-mammogram"
-        }
-      ],
-      "safety": "caution",
-      "formats": [
-        "short"
-      ]
-    },
-    {
-      "topic": "When vomiting on Mounjaro or Wegovy isn't normal: rare vitamin B1 deficiency (Wernicke encephalopathy) reports, and the warning signs",
-      "angle": "Calm safety explainer, not fear: it's very rare (case series of 15), and the risk comes from days of vomiting or barely eating. Warning signs (confusion, unsteady walking, vision changes) mean urgent care. Pair it with practical eating tips. Don't open with the death story.",
-      "keywords": [
-        "mounjaro vomiting won't stop",
-        "wernicke glp-1",
-        "vitamin b1 ozempic",
-        "mounjaro confusion"
-      ],
-      "stage": "rising",
-      "momentum": 64,
-      "predicted_peak": "3–7 days",
-      "why_now": "NY Post (15 Dec) reported a death; Fox and MDLinx covered the case series. Scary coverage leaves room for a measured answer.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "MDLinx",
-          "signal": "Rare but serious neurologic complication with GLP-1 weight loss",
-          "url": "https://www.mdlinx.com/article/glp-1-weight-loss-can-come-with-a-rare-but-serious-neurologic-complication/4b3tvhvKDMwzMaHQmYBpDP"
-        },
-        {
-          "source": "Karger case report",
-          "signal": "Acute nutritional axonal neuropathy in the setting of GLP-1 therapy",
-          "url": "https://karger.com/crn/article/doi/10.1159/000552961"
-        }
-      ],
-      "safety": "caution",
-      "formats": [
-        "long",
-        "short"
-      ]
-    },
-    {
-      "topic": "Wegovy and menopause: semaglutide weight loss held across every menopause stage (new trial analyses), plus a review on HRT alongside GLP-1s",
-      "angle": "A women's-health question people ask: 'does it work after menopause?' The answer is positive across stages. The HRT review is context only (no medication changes). At most 2 semaglutide-led long videos a week; Shorts should lead with tirzepatide only if the evidence covers it.",
-      "keywords": [
-        "wegovy menopause",
-        "ozempic after menopause",
-        "glp-1 menopause weight loss",
-        "mounjaro menopause"
-      ],
-      "stage": "emerging",
-      "momentum": 58,
-      "predicted_peak": "1–3 weeks",
-      "why_now": "Novo's analyses (14–15 Dec) were covered in The Pharmacist and Yahoo Finance, and Int J Endocrinol published an HRT review on 9 Dec.",
-      "competition": "low",
-      "evidence": [
-        {
-          "source": "The Pharmacist",
-          "signal": "Wegovy gives 'substantial' weight loss regardless of menopausal status",
-          "url": "https://news.google.com/rss/articles/CBMi4AFBVV95cUxPRm9zb3BNYWNrc1pXdUtpM1pBSE9rU1M0MDJyMU9PaGtkM19jelh2cFpBdTVleUNrR2NQaGZtdXlKQ2lHTlZSQVVHSDhVSkxKamRSaENyRl91eGpGSXRUZ2N5NjRqMnJ4ZnVvaHNSbVNqZ01Pc3Nsbm5DdndjUEdMcS1VSVVIRkxJakx5YkZWTFpuWWIycUhOUUl0TDRjMFdVc3J2TFNTM3BFVFk2d00wNkpLWjdUNDd4T2tiX3NWaHY4UkZlSDE3SThUVHhodFMyZGE4N19iQVVlc2QwcGt1Qg?oc=5"
-        },
-        {
-          "source": "PubMed / Int J Endocrinol",
-          "signal": "Menopausal hormone therapy during incretin-based therapy",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43169382/"
+          "source": "Mounjaro label (FDA)",
+          "signal": "Acute pancreatitis warning: persistent severe abdominal pain, sometimes spreading to the back",
+          "url": "https://pi.lilly.com/us/mounjaro-uspi.pdf"
         }
       ],
       "safety": "ok",
       "formats": [
-        "long"
+        "short"
       ]
     },
     {
-      "topic": "Mounjaro and fewer serious infections: the BMJ claims study (tirzepatide vs sitagliptin) back in the news",
-      "angle": "Only a 'benefits beyond weight' segment inside a bigger video: observational, adults with type 2 diabetes, linked to fewer infection hospitalisations. Not a standalone topic and not a causal claim.",
+      "topic": "Shaky or sweaty on Mounjaro? Low blood sugar on tirzepatide: who is more at risk (people also taking insulin or a sulfonylurea) and the signs",
+      "angle": "Sentence 2 delivers the payoff: on its own, tirzepatide rarely causes lows; the risk rises with insulin or a sulfonylurea. Name the signs, then 'talk to your prescriber'. No changes to any medication.",
       "keywords": [
-        "mounjaro infection risk",
-        "tirzepatide infections study",
+        "mounjaro low blood sugar",
+        "tirzepatide hypoglycemia",
+        "shaky on mounjaro",
+        "sweaty on zepbound"
+      ],
+      "stage": "evergreen",
+      "momentum": 62,
+      "predicted_peak": "Steady",
+      "why_now": "Seen in 7 snapshots, with momentum slowly easing. The new type 2 diabetes indications for Foundayo and the Ozempic pill bring more people with diabetes into the audience.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Mounjaro label (FDA)",
+          "signal": "Hypoglycemia with insulin or a sulfonylurea",
+          "url": "https://pi.lilly.com/us/mounjaro-uspi.pdf"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short"
+      ]
+    },
+    {
+      "topic": "Mounjaro and infections: a BMJ claims study linked tirzepatide with 36% fewer infection hospitalizations and up to 60% fewer infection deaths than sitagliptin (adults 40+ with type 2 diabetes, obesity and heart disease)",
+      "angle": "A 'benefits beyond weight' segment with an exact scope: observational data that can't prove cause, and a specific population. Better as a chapter inside a long Mounjaro benefits video than as a standalone video. Not suitable for Shorts (observational).",
+      "keywords": [
+        "mounjaro infections",
+        "tirzepatide infection risk",
         "mounjaro benefits beyond weight loss"
       ],
       "stage": "rising",
-      "momentum": 50,
-      "predicted_peak": "1–5 days",
-      "why_now": "Medical Daily and Medical Dialogues re-ran it on 14–15 Dec, but the study dates from August 2026 and is observational.",
+      "momentum": 58,
+      "predicted_peak": "1–2 weeks",
+      "why_now": "Medical Dialogues and Medical Daily echo pieces (14–15 Dec) of the BMJ study.",
       "competition": "low",
       "evidence": [
         {
+          "source": "Medical Dialogues",
+          "signal": "Tirzepatide lowers infection-related deaths (14 Dec)",
+          "url": "https://medicaldialogues.in/medicine/news/tirzepatide-lowers-infection-related-deaths-beyond-weight-loss-and-glycaemic-control-finds-study-185273"
+        },
+        {
           "source": "TUM press release",
-          "signal": "BMJ, about 53,000 claims; infection-related death lower vs sitagliptin",
+          "signal": "Claims data, about 53,000 people, tirzepatide vs sitagliptin",
           "url": "https://www.tum.de/en/news-and-events/all-news/press-releases/details/obesity-drug-significantly-reduces-the-risk-of-serious-cardiovascular-events-and-infections"
         }
       ],
@@ -534,60 +561,58 @@
       ]
     },
     {
-      "topic": "CagriSema (Wegovy Plus?) FDA decision: watch item, not yet approved",
-      "angle": "Don't script yet. If the FDA approves it, fast-turn 'What to Expect When You Start CagriSema' from the US label within 48 hours. Endpoints reports Novo may brand it 'Wegovy Plus'.",
+      "topic": "'Ozempic breast' and mammogram callbacks after GLP-1 weight loss: is breast change normal, and what to tell your imaging team",
+      "angle": "Calm and respectful, with no body shaming. Breast tissue changes with weight loss. The RSNA 2026 study (107 women) found density rose and callbacks increased (the biopsies were benign). Tell your imaging team about recent weight loss.",
       "keywords": [
-        "cagrisema",
-        "cagrisema fda approval",
-        "wegovy plus",
-        "cagrisema vs zepbound"
+        "ozempic breast",
+        "glp-1 mammogram",
+        "mounjaro breast changes",
+        "weight loss breast density"
       ],
-      "stage": "emerging",
-      "momentum": 60,
-      "predicted_peak": "the day of the FDA decision (guided for Q4 2026, now any day)",
-      "why_now": "The NDA was filed 18 Dec 2025, so the Q4 decision window closes in about 2 weeks. 'Cagrisema' already brings us 12 search views.",
-      "competition": "low",
+      "stage": "rising",
+      "momentum": 62,
+      "predicted_peak": "1–2 weeks",
+      "why_now": "NewsNation and Fox 59 syndicated surgeon reports (15 Dec), following the RSNA study.",
+      "competition": "medium",
       "evidence": [
         {
-          "source": "Endpoints News",
-          "signal": "'Wegovy Plus' branding being considered for the GLP-1/amylin drug",
-          "url": "https://news.google.com/rss/articles/CBMijAFBVV95cUxQVnZ2SmVNdk1qelplWFVxbTZfa2JmTklZSnJVWF9lV1R6SzhtaWU1cWx2akk5dDFEeDlDWVh3V1RFclkyVHhsWWpBMGpYZXZ1WmpnR1V3VUpSSktWMXpPeEY1Q0VWYkM5TlVVb3pHWDBBRmRBanZFZVNfQTFXR2l6MWNHYjZ4TFVRdHpEaw?oc=5"
-        },
-        {
-          "source": "PharmExec",
-          "signal": "NDA submitted Dec 2025",
-          "url": "https://www.pharmexec.com/view/novo-nordisk-submits-nda-fda-cagrisema"
+          "source": "NewsNation",
+          "signal": "'Ozempic breast': surgeons report changes in GLP-1 patients",
+          "url": "https://news.google.com/rss/articles/CBMif0FVX3lxTE9mOXdWdU9RVFpMek5ya0JRWWl6M2NOdVhZZkVzaFFXUnlQQ2ZTbERjUWZ0THVQVE9KMkhwQmxlMEowcnN4Mk5jVURuVGM4VHV0cjBEem83NE9tUEpaVWZMcU90S1pYSk42cTlpeXMyUnc3LVBTZ3ZkZlRxOGlPam_SAYQBQVVfeXFMTjZJdUV1UXlfS0l0amtmSlV1Z3BjNUJNbmNsWXVvOFFjU3M2dkdydFEyT1c3TUlCUDdzOV8yMHlWbnNUTmhSU1Z1U0ZKdEI1aDdZVnEtNEdXLWhIa01FajduSFp2cHNEaHBGOV9URS0zUHpadU1DWnFENU0zWTdCQzQ5Ri1Q?oc=5"
         }
       ],
-      "safety": "ok",
+      "safety": "caution",
       "formats": [
         "long"
       ]
     },
     {
-      "topic": "REJECT: compounded tirzepatide and semaglutide price releases (Ozari $159/$139, Mornie Health, NexLife 'cheapest' index, Ondra renewal guide, USA Today '$99 head start'), black-market GLP-1 sales via WhatsApp, 'unapproved retatrutide' buyers",
-      "angle": "Do not cover. Promotes compounded, gray-market or unapproved sources.",
+      "topic": "REJECT: compounded tirzepatide/semaglutide pricing releases (Ozari Health $159/$139, Ondra Health, Mornie Health), 'best online tirzepatide providers' lists, 'natural GLP-1' patches, medspa holiday specials, South Florida retatrutide products, peptide vials, black-market jabs as anything other than a warning",
+      "angle": "Do not cover as topics. At most, one general line in other videos: get GLP-1 medicines only with a prescription from a licensed pharmacy.",
       "keywords": [
         "compounded tirzepatide price",
-        "cheap tirzepatide online",
-        "retatrutide buy"
+        "retatrutide peptide",
+        "glp-1 patch"
       ],
       "stage": "peaking",
       "momentum": 5,
       "predicted_peak": "n/a",
-      "why_now": "There are lots of these advertorials and sales stories in this snapshot; we list them so they aren't picked up by mistake.",
+      "why_now": "Many paid releases this window. They break the niche guardrails.",
       "competition": "high",
       "evidence": [
         {
           "source": "Becker's Hospital Review",
           "signal": "FDA warns of GLP-1 black market as safety reports top 2,000",
           "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxORlYybzJld2FVcWNMRkY3LWtXQTdWdEZWRzNTWkR4V0pIMDlFVjlPY0piV0dYUGYwWkJGMG9kTmstVmdlZlFJZmhTZkNoS21UTGlNVTZHUG01UDRUcm5XcmJ2eDNfRVN0M3BPUHJ0am5mVVpsWm9Pb2tQUHpCYjVTN0RGSXlZbUZKaGViSmtLOFJqZ0VUMVZLNHJXSVV2S1BHRDVHbmxsQ0Y?oc=5"
+        },
+        {
+          "source": "Medscape",
+          "signal": "Can weight-loss patches deliver on 'natural GLP-1' claims?",
+          "url": "https://news.google.com/rss/articles/CBMipAFBVV95cUxOYXp6Q3p5Q2ctS0RfT0dsUkV6c0wyNTF0X0pFWlpSYlJBVEdtcmdBbnBoY3NDTzQ1anhNTEtEcWNOdXpFdDR1Z1pXemF6aHBad3V4OVZ5S0Z4dGJmclh0dTBKMGRuRlhmNU1OVEliSTU4ZjZ4NnJ3dGZmYzlpTjk2V0ZJdzVFOHdydkpkTzcwQWlFSGZqU1Z3aEdUSk9WdEVPcTBkUw?oc=5"
         }
       ],
       "safety": "reject",
-      "formats": [
-        "short"
-      ]
+      "formats": []
     }
   ]
 }
