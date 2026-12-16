@@ -2181,6 +2181,21 @@ await test("voice: a second run that could pass the piece's limit is refused bef
   }
   assert.deepEqual(settings.VOICE_COST, { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, piece: 3.0 } });
 });
+await test("gate: a check that wants the script's words changed, when the voice may not run again, stops at the gate before any rewrite", async () => {
+  // 2026-12-16 review: the trust check listed spoken words; the fix round spent a rewrite and a fact check, then stopped at the voice
+  const w = world(), { p } = newPiece(w);
+  w.tool.voice = q => { writeFileSync(q.path("voice/take/voice.json"), JSON.stringify({ cost_usd: 0.4, cap_usd: 0.25 })); };
+  w.answer["flat-trust"] = first(o => { if (o.issues) o.medicine_actions = [{ where: "spoken", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose." }]; });
+  await runJob(w);
+  assert.equal(p.state.status, "skipped");
+  assert.match(p.state.reason ?? "", /^gate: the checks want the script's words changed, which needs a new voice, and this piece's voice may have cost up to \$0\.40/);
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1], "no rewrite and no fact check were spent");
+});
+await test("trust: a medicine action in an unknown place is fixed in the script, never in a fresh post text", () => {
+  const where = (x: string) => checks.medicineIssues({ medicine_actions: [{ where: x, text: "Skip a shot.", why: "An order to skip." }] } as any)[0].target;
+  for (const x of ["instagram:reel", "youtube:short", "facebook:reel", "tiktok:short", "title", "cover", "tags", "description", "youtube:short: the title"]) assert.equal(where(x), "post", x);
+  for (const x of ["spoken", "on_screen", "s3", "hook", "narration at 0:05", "the caption card at 4 s", "somewhere"]) assert.equal(where(x), "script", x);
+});
 await test("voice: the one script fix may voice again within the limit, and lost runs that use the limit block another", async () => {
   const w = world(), { p } = newPiece(w);
   w.answer["flat-medical"] = first(o => fail(o, "script"));

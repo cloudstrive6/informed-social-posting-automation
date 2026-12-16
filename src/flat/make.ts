@@ -1245,6 +1245,15 @@ export async function narrationOnly(p: Piece, run: Exec) {
     audio: "narration-only", quota: p.state.quotaNarration });
 }
 
+/** Why the paid voice may not run again for this piece, or undefined when one more run fits. The voice step and the final gate (a fix to the script's words) both ask this. */
+export async function voiceRefusal(p: Piece, d: Deps): Promise<string | undefined> {
+  const cost = VOICE_COST[p.state.kind], before = await d.voiceRecords.read(p.state);
+  const stop = before.find(r => r.result === "stopped");
+  if (stop) return `the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`;
+  const spent = voiceSpent(before);
+  if (spent + cost.job > cost.piece + 1e-9) return `this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${cost.piece.toFixed(2)} limit`;
+  return undefined;
+}
 export const makeSteps: FlatStep[] = [
   {
     name: "script", needs: "claude", minutes: p => (p.state.kind === "short" ? 60 : 120),
@@ -1258,11 +1267,8 @@ export const makeSteps: FlatStep[] = [
       // A stop for no good takes, the cost cap or Gemini is final: nothing starts the voice again by itself, whatever
       // the words. Every run counts against the piece's own limit, at its full cap unless it finished with its real cost.
       if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON), so the paid voice can't start");
-      const cost = VOICE_COST[p.state.kind], before = await d.voiceRecords.read(p.state);
-      const stop = before.find(r => r.result === "stopped");
-      if (stop) throw new Skip(`the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`);
-      const spent = voiceSpent(before);
-      if (spent + cost.job > cost.piece + 1e-9) throw new Skip(`this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${cost.piece.toFixed(2)} limit`);
+      const cost = VOICE_COST[p.state.kind], refused = await voiceRefusal(p, d);
+      if (refused) throw new Skip(refused);
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
       // never starts again by itself.
       if (!(await d.claimVoice(p))) throw new Skip("this voice was already started once, and may have been paid for, so it isn't started again");

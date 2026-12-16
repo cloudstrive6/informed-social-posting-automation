@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Picture, Reply, Task } from "./agent.js";
 import { clipName, foundAll, makeControl, type Planted } from "./faults.js";
-import { addFindings, findingsOf, shotTimes, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
+import { addFindings, findingsOf, shotTimes, voiceRefusal, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
 import { closeLook, glance, LOOK, loopStrip, medicalSpans, realClips, still } from "./media.js";
 import { buildItem } from "./release.js";
 import {
@@ -360,8 +360,10 @@ export function answerProblems(list: Raised[], answers: Answer[]): string[] {
 /** Each sentence the trust check found that tells the viewer to change a medicine, as a must-fix the one fix round can answer: the post text when it was in a post, the script when it was spoken or on screen. */
 export const medicineIssues = (r: TrustResult): Issue[] => (Array.isArray(r.medicine_actions) ? r.medicine_actions : []).map(x => ({
   line: `${x.where}: ${x.text}`.slice(0, 400), severity: "must" as const, problem: `It tells or invites the viewer to change a medicine or its dose: ${x.why}`.slice(0, 1500),
-  fix: "Remove it, or say what a trial found or what a prescriber can do for them.", target: /^(spoken|on[_ ]screen|s\d+|hook)\b/i.test(x.where) ? "script" as const : "post" as const,
+  fix: "Remove it, or say what a trial found or what a prescriber can do for them.", target: POST_PLACE.test(x.where.trim()) ? "post" as const : "script" as const,
 }));
+/** Where a sentence is in the post text. Anything else, unknown places included, is treated as the script's words (2026-12-16 review): routing spoken words to a fresh post text would leave them in the video. */
+const POST_PLACE = /^(?:(?:youtube|instagram|tiktok|facebook)(?:[:_ -]\w+)?|title|cover(?: words)?|tags?|description|captions?|post(?: text)?)(?::.*)?$/i;
 export function trustProblems(r: TrustResult, rules: number, list: Raised[]): string[] {
   const out: string[] = [];
   times(out, "the fixed list", r.lines.map(x => x.line), TRUST_LINES);
@@ -440,6 +442,10 @@ async function gate(p: Piece, d: Deps) {
   if (p.state.fixRound !== 0) throw new Skip(`still failing after the one fix: ${[...said, ...problems].slice(0, 5).join("; ")}`);
   const { fix, rerun, why } = planFix(files);
   if (why) throw new Skip(why);
+  // a fix to the script's words needs a new paid voice: when the voice may not run again for this piece (its limit or a
+  // stop), say so now, instead of spending a rewrite and a fact check that can only stop at the voice (2026-12-16 review)
+  const noVoice = fix.script?.length && p.state.steps.voice ? await voiceRefusal(p, d) : undefined;
+  if (noVoice) throw new Skip(`the checks want the script's words changed, which needs a new voice, and ${noVoice}: ${fix.script!.slice(0, 3).map(i => i.problem).join("; ")}`);
   if (!Object.keys(fix).length && !rerun.length) throw new Skip(problems.slice(0, 4).join("; "));
   for (const c of files) addFindings(p, `final-${c.check}`, c.issues.filter(i => i.target === "script"));
   // used now, before the fix starts. It's never given back.
