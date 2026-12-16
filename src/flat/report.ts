@@ -12,10 +12,14 @@ import { sha256, type State } from "./state.js";
 import { putOnce, type Store } from "./store.js";
 
 /** Only count this plan. A previous queued piece, even one with the same ID, cannot mask a failure. */
-export function productionOutcome(plan: Ref[], rejected: number, states: Pick<State, "date" | "piece" | "mode" | "status" | "reason">[]) {
-  if (!Array.isArray(plan) || !Number.isSafeInteger(rejected) || rejected < 0) throw new Error("Invalid plan totals");
+/**
+ * `stopped`: the pieces this run's plan step stopped at their slot's paid voice limit (plan-push's "stopped" output). They
+ * never reach the plan's job list, saved piece or not, so without them a run whose only gap is such a slot read "info".
+ */
+export function productionOutcome(plan: Ref[], rejected: number, states: Pick<State, "date" | "piece" | "mode" | "status" | "reason">[], stopped: Ref[] = []) {
+  if (!Array.isArray(plan) || !Array.isArray(stopped) || !Number.isSafeInteger(rejected) || rejected < 0) throw new Error("Invalid plan totals");
   const key = (r: Ref) => JSON.stringify([r.date, r.piece]);
-  const expected = new Set(plan.map(key));
+  const expected = new Set(plan.map(key)), stops = new Set(stopped.map(key).filter(k => !expected.has(k)));
   const saved = new Map(states.filter(s => s.mode === "real").map(s => [key(s), s]));
   // a stop at a slot's paid voice limit is the limit working, not a fault
   let queued = 0, paused = 0, quota = 0, budget = 0, fault = 0, missing = 0, capped = 0;
@@ -26,7 +30,8 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
     else if (s.status === "paused") { paused++; if (s.reason === "claude") quota++; else if (s.reason === "budget") budget++; else if (s.reason === "usage") fault++; }
     else if (s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP)) capped++;
   }
-  const total = expected.size + rejected;
+  capped += stops.size;
+  const total = expected.size + rejected + stops.size;
   // A fault of the AI usage controls themselves (settings or accounting, reason "usage") is not waiting: it fails the run
   // whatever else was queued (2026-12-16 review). A slot stopped at its voice limit is still a missed post, so never
   // "info"; when it's the only gap, with no fault, it's a "warn", since the limit worked (2026-12-16 review). A piece the owner's own AI usage
@@ -45,7 +50,7 @@ export interface Alert { cause: string; text: string; /** tell the owner again o
 
 /** A slot the plan step stopped at its paid voice limit (voice-slot-stops/ in the private store), saved piece or not. */
 export interface SlotStop { date: string; piece: string; kind: State["kind"]; why: string }
-export interface ReportInput { states: State[]; none: NoTopic[]; items: ContentItem[]; finalize: { piece: string; problem: string }[]; lessons: { piece: string; file: LessonFile }[]; now: number; slotStops?: SlotStop[] }
+export interface ReportInput { states: State[]; none: NoTopic[]; items: ContentItem[]; finalize: { piece: string; problem: string }[]; lessons: { piece: string; file: LessonFile }[]; now: number; slotStops?: SlotStop[]; /** something the report itself couldn't read */ warnings?: string[] }
 
 export function findAlerts(o: ReportInput): Alert[] {
   const out: Alert[] = [];
@@ -62,9 +67,14 @@ export function findAlerts(o: ReportInput): Alert[] {
   const capped = new Set<string>();
   // the plan step's own record too: a slot it stopped with no topic to save has no piece, and would be empty with no reason
   const stopped = [...o.states.filter(x => x.mode === "real" && x.status === "skipped" && (x.reason ?? "").includes(SLOT_VOICE_STOP)), ...(o.slotStops ?? [])];
+  // a slot that queued a piece that day (the cap was raised, or a carried voice went on) isn't stopped: no stale line
+  const filled = new Set([
+    ...o.states.filter(x => x.mode === "real" && (x.status === "queued" || x.status === "ready")).map(x => `${x.date}-${slotOf(x.piece)}`),
+    ...o.items.map(i => `${i.date}-${slotOf(String(i.id).split("-")[0])}`),
+  ]);
   for (const s of stopped) {
     const slot = slotOf(s.piece), key = `${s.date}-${slot}`;
-    if (capped.has(key)) continue;
+    if (capped.has(key) || filled.has(key)) continue;
     capped.add(key);
     add(`voicecap-${key}`, `${s.date} ${slot}: stopped for today at the slot's paid voice limit (US$${(VOICE_SLOT_PIECES * VOICE_COST[s.kind].piece).toFixed(2)}, ${VOICE_SLOT_PIECES} pieces' voice). This isn't a fault: no more AI or paid voice is started for this slot today.`, false);
   }
@@ -76,6 +86,7 @@ export function findAlerts(o: ReportInput): Alert[] {
     const gate = slotGiveUp(o.states.filter(x => x.mode === "real"), s.date, base);
     if (gate) { gaveUp.add(key); add(`giveup-${key}`, `${s.date} ${base}: gave up after ${slotGiveUpAfter()} skipped pieces failed at the same step (${gate}). No more AI is started for this slot today.`, false); }
   }
+  for (const w of o.warnings ?? []) add(`warning-${sha256(w).slice(0, 12)}`, w);
   for (const n of o.none) add(`topic-${n.date}-${n.piece}`, `${n.date} ${n.piece}: no topic passed, so nothing was made. ${n.reason}`, false);
   for (const f of o.finalize) add(`finalize-${f.piece}`, `${f.piece}: ${f.problem}`);
   for (const l of o.lessons.filter(x => x.file.failed)) add(`lessons-${l.piece}`, `${l.piece}: its lessons couldn't be made. The video wasn't held.`, false);
