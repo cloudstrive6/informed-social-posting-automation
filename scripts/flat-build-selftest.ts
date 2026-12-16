@@ -260,6 +260,22 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(scriptProblems(changed(r => { r.scenes[3].limits = ["Skip a dose if you feel sick"]; }, false), "short", [], L).some(m => /^s4 tells the viewer/.test(m)));
     assert.ok(scriptProblems(changed(r => { r.title = "Never Skip Your Shot"; }, false), "short", [], L).some(m => /^the title tells the viewer/.test(m)));
   });
+  await test("builder: after the voice a cut advice scene keeps its one-shot plan as a later alternative when it fits one shot", () => {
+    // 2026-12-16 review: an old-format draft with its calm picture outside consult, voiced so the scene fits both shapes
+    const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "desk", subject: "notebook" }, { world: "calendar-pages", subject: "" }]; });
+    const a = d.scenes.findIndex(x => x.care === "advice"), lenAt = (pace: number) => { const t = build.estimateTiming(d.scenes, d.scenes.map((_, i) => (i === a ? pace : 1)), 60); return { t, len: t.scenes[a + 1].words[0].start - t.scenes[a].words[0].start }; };
+    const pace = [...Array(60).keys()].map(k => 0.9 + k * 0.01).find(x => { const { t, len } = lenAt(x); return len >= 6.05 && len <= 6.45 && build.adviceSplit(d, t, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).has(a); });
+    assert.ok(pace, "a pace where the scene can be cut and also fits one advice shot");
+    const { t } = lenAt(pace!), shape = (x: Shots) => x.shots.filter(y => y.scene === d.scenes[a].id).map(y => y.part).join("+");
+    const after = build.buildShots(d, t, raw, L, { most: 3 });
+    assert.ok(after.plans.length >= 2, after.problems.join(" | "));
+    const shapes = after.plans.map(x => shape(x.shots)).join(", ");
+    assert.match(shapes, /^(advice\+look, )+advice(, advice)*$/, "the cut plans first, then the one-shot plans");
+    for (const x of after.plans) assert.equal(x.notes.includes("the advice scene as one shot, a later alternative"), shape(x.shots) === "advice");
+    assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(after.plans.at(-1)!.shots)).problems, [], "the kit's plan checks accept it");
+    // before the voice the cut is the scene's one shape
+    assert.ok(build.buildShots(d, t, raw, L, { most: 3, before: true }).plans.every(x => shape(x.shots) === "advice+look"));
+  });
   await test("builder: an old-format advice scene (one short calm sentence) that fits one shot still builds the old way", () => {
     // drafts written before 2026-12-16, with one calm sentence of 10 or 11 words in consult, build as one advice shot
     const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "consult", subject: "" }]; });

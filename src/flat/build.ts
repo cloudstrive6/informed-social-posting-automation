@@ -402,7 +402,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   const calmLo = Math.max(secs("look")[0], secs("open")[0]), calmHi = Math.min(secs("look")[1], secs("open")[1]);
   const adviceLo = secs("advice")[0] + ADVICE_MARGIN;
   // the advice scene in two shots: where each one's advice shot is cut (adviceSplit), as a word of W
-  const cuts2 = adviceSplit(d, t, raw, [adviceLo, secs("advice")[1]]), cutAt = (si: number) => (cuts2.has(si) ? W.findIndex(w => w.si === si) + cuts2.get(si)!.at : -1);
+  // splitOn false: the one-shot advice plan, kept after the voice as a later alternative when it fits (see the plans below)
+  let splitOn = true;
+  const cuts2 = adviceSplit(d, t, raw, [adviceLo, secs("advice")[1]]), cutAt = (si: number) => (splitOn && cuts2.has(si) ? W.findIndex(w => w.si === si) + cuts2.get(si)!.at : -1);
   const partOf = (si: number) => ({ advice: "advice", warning: "warning", urgent: "urgent-help" } as Record<string, string>)[S[si].care] ?? "look";
   const count = (si: number) => t.scenes[si].words.length, lastWordEnd = W[n - 1].end;
   const sceneSpan = (si: number) => time(si + 1 < nS ? first(si + 1) : n) - time(first(si));
@@ -657,8 +659,15 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
   // ---- plans, best first: each clear word as the peak, with the hook set and then without it ----
   const plans: Built[] = [], why: string[] = [];
   let reach = -1;
+  // After the voice, an advice scene that is cut also keeps its one-shot plan when the scene fits one advice shot: one more
+  // plan after the cut ones, so a piece already voiced never loses a plan that would pass (2026-12-16 review). Before the
+  // voice only the cut plans are checked, as the scene's one shape
+  const ways = !o.before && cuts2.size ? [true, false] : [true];
+  for (const way of ways) {
+  splitOn = way;
+  const room = way ? (o.most ?? 6) : plans.length + 1, had = plans.length;
   for (const { w } of peaks) {
-    if (plans.length >= (o.most ?? 6)) break;
+    if (plans.length >= room) break;
     const block = (k: number) => k > 0 && W[k].start > w.start - PEAK_ROOM.inShot[0] + 1e-6 && W[k].start < w.start + PEAK_ROOM.inShot[1] - 1e-6;
     // the hook set, then without it, and for the first peak the other ways the video can end (the last line on its own shot, or on the advice shot)
     for (const [hookSet, ending] of ([[withFore, "any"], [null, "any"], ...(w === peaks[0].w ? [[null, "own"], [null, "ride"]] : [])] as [number[] | null, Ending][])) {
@@ -671,6 +680,8 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { re
       made.notes.push(`cost ${rest.cost.toFixed(1)}, ${over} shots longer than the pace`);
       if (!plans.some(x => JSON.stringify(x.shots) === JSON.stringify(made.shots))) plans.push(made);
     }
+  }
+  if (!way) for (const x of plans.slice(had)) x.notes.push("the advice scene as one shot, a later alternative");
   }
   if (plans.length) return { plans, problems: [] };
   if (why.length) return { plans: [], problems: [...new Set(why)].slice(0, 4) };
