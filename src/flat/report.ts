@@ -4,10 +4,10 @@
  */
 import type { ContentItem } from "../lib/items.js";
 import { slotGiveUpAfter } from "../lib/aiBudget.js";
-import { REPLACES, slotGiveUp, type NoTopic, type Ref } from "./plan.js";
+import { slotGiveUp, slotOf, type NoTopic, type Ref } from "./plan.js";
 import { buffered } from "./release.js";
 import type { LessonFile } from "./score.js";
-import { flatQuota } from "./settings.js";
+import { flatQuota, SLOT_VOICE_STOP, VOICE_COST, VOICE_SLOT_PIECES } from "./settings.js";
 import { sha256, type State } from "./state.js";
 import { putOnce, type Store } from "./store.js";
 
@@ -17,17 +17,19 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
   const key = (r: Ref) => JSON.stringify([r.date, r.piece]);
   const expected = new Set(plan.map(key));
   const saved = new Map(states.filter(s => s.mode === "real").map(s => [key(s), s]));
-  let queued = 0, paused = 0, quota = 0, missing = 0;
+  // a stop at a slot's paid voice limit is the limit working, not a fault
+  let queued = 0, paused = 0, quota = 0, missing = 0, capped = 0;
   for (const id of expected) {
     const s = saved.get(id);
     if (!s) missing++;
     else if (s.status === "queued") queued++;
     else if (s.status === "paused") { paused++; if (s.reason === "claude") quota++; }
+    else if (s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP)) capped++;
   }
   const total = expected.size + rejected;
-  const level = total === queued ? "info" : queued === 0 ? "error" : "warn";
+  const level = total - capped === queued ? "info" : queued === 0 ? "error" : "warn";
   const message = total === 0 ? "No videos due in this plan." :
-    `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}). No topic: ${rejected}. Missing state: ${missing}. Other unfinished: ${total - queued - paused - rejected - missing}.`;
+    `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}). No topic: ${rejected}. Missing state: ${missing}. Stopped at a slot's voice limit: ${capped}. Other unfinished: ${total - queued - paused - rejected - missing - capped}.`;
   return { level, message };
 }
 
@@ -45,10 +47,18 @@ export function findAlerts(o: ReportInput): Alert[] {
     if (s.status === "making") add(`lost-${key}`, `${name}: its runner stopped without finishing. The next run continues from the last save.`);
     if (s.notes?.length) add(`notes-${key}`, `${name}: some checks didn't run: ${s.notes.join("; ")}.`, false);
   }
+  // a slot that reached its paid voice limit stops for the day: the limit working, so it says so once, not as a fault
+  const capped = new Set<string>();
+  for (const s of o.states.filter(x => x.mode === "real" && x.status === "skipped" && (x.reason ?? "").includes(SLOT_VOICE_STOP))) {
+    const slot = slotOf(s.piece), key = `${s.date}-${slot}`;
+    if (capped.has(key)) continue;
+    capped.add(key);
+    add(`voicecap-${key}`, `${s.date} ${slot}: stopped for today at the slot's paid voice limit (US$${(VOICE_SLOT_PIECES * VOICE_COST[s.kind].piece).toFixed(2)}, ${VOICE_SLOT_PIECES} pieces' voice). This isn't a fault: no more AI or paid voice is started for this slot today.`, false);
+  }
   // a slot that kept failing the same gate stops getting replacement pieces (no more Claude usage for it), so say why
   const gaveUp = new Set<string>();
   for (const s of o.states.filter(x => x.mode === "real" && x.status === "skipped")) {
-    const n = Number(s.piece.slice(1)), base = `${s.piece[0]}${n > REPLACES ? ((n - 1) % REPLACES) + 1 : n}`, key = `${s.date}-${base}`;
+    const base = slotOf(s.piece), key = `${s.date}-${base}`;
     if (gaveUp.has(key)) continue;
     const gate = slotGiveUp(o.states.filter(x => x.mode === "real"), s.date, base);
     if (gate) { gaveUp.add(key); add(`giveup-${key}`, `${s.date} ${base}: gave up after ${slotGiveUpAfter()} skipped pieces failed at the same step (${gate}). No more AI is started for this slot today.`, false); }

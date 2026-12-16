@@ -2277,6 +2277,98 @@ await test("voice records: a step without the store's keys reads a copy of whole
   assert.match(cliText, /voiceRecordsFor\(join\(privateDir\(\), "voice-records\.json"\), env\.B2_KEY_ID \? \(\) => b2Store\(\) : undefined\)/);
   assert.ok(pull.includes("await voiceStore().copyDays(mode, [date]);") && pull.indexOf("copyDays") < pull.indexOf("beginRun(p)"), "pull copies the date");
 });
+/** paid voice records for one piece, each run at the full job cap */
+const spend = (w: World, piece: string, runs: number, kind: "short" | "long" = "short") => {
+  for (let i = 0; i < runs; i++) w.voiceRecords.push({ folder: store.voiceFolder({ mode: "real", date: "2026-12-03", piece }), record: { claim: `${piece}-run-${i}`, result: "done", exit: 0, cost_usd: 0.1, cap_usd: settings.VOICE_COST[kind].job } });
+};
+await test("voice slot: the slot's third voiced piece is refused before any writer call, at US$1.00 for a Short slot and US$6.00 for a long one", async () => {
+  // the owner, 2026-12-16: no wasted credits in loops; a slot spends at most two pieces' voice limits
+  assert.equal(settings.VOICE_SLOT_PIECES, 2);
+  for (const kind of ["short", "long"] as const) {
+    const L = kind === "short" ? "S" : "L", cap = kind === "short" ? "1.00" : "6.00";
+    const w = world(); spend(w, `${L}1`, 2, kind); spend(w, `${L}11`, 2, kind);
+    const { p } = newPiece(w, { kind, piece: `${L}21` });
+    await runJob(w);
+    assert.equal(p.state.status, "skipped");
+    assert.match(p.state.reason ?? "", new RegExp(`^script: the slot's paid voice limit: the pieces for 2026-12-03 ${L}1 may have spent up to US\\$${cap} on paid voice, and another run .* could pass the slot's US\\$${cap} \\(2 pieces' voice limits\\), so the slot stops for today$`), String(p.state.reason));
+    assert.deepEqual([w.counts["flat-writer"], w.counts.voice, w.claims.size, w.tasks.length], [undefined, undefined, 0, 0], `${kind}: no writer call, no AI, nothing claimed or paid`);
+    // one job's room left (the second piece used one run): the third piece still runs, and its one voice fits exactly
+    const room = world(); spend(room, `${L}1`, 2, kind); spend(room, `${L}11`, 1, kind);
+    const q = newPiece(room, { kind, piece: `${L}21` }).p;
+    await runJob(room);
+    assert.equal(room.counts.voice, 1, `${kind}: ${q.state.status} ${q.state.reason}`);
+    assert.ok(store.voiceSpent(room.voiceRecords.map(x => x.record)) <= 2 * settings.VOICE_COST[kind].piece + 1e-9);
+  }
+});
+await test("voice slot: a replacement that carries its skipped attempt's voice pays nothing and still runs, and a fresh one in the full slot is stopped", async () => {
+  const w = world(), { dir } = newPiece(w);
+  w.answer["flat-trust"] = first(o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [must("post")]; } });
+  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
+  const a = await runJob(w);
+  assert.match(a.state.reason ?? "", /^post: /);
+  spend(w, "S1", 1); spend(w, "S11", 2); // the slot is now full: US$0.50 + US$0.50
+  const b = Piece.create(dir, { date: a.state.date, piece: "S21", kind: "short", mode: "real", topic: clone(a.state.topic) });
+  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  assert.ok(make.inheritWork(a, b, steps, w.deps).includes("voice"));
+  const before = { ...w.counts };
+  w.piece = b; delete w.answer["flat-post"]; delete w.answer["flat-trust"];
+  const done = await runJob(w);
+  assert.equal(done.state.status, "ready", String(done.state.reason));
+  assert.deepEqual([w.counts.voice, w.counts["flat-writer"]], [before.voice, before["flat-writer"]], "no new voice and no rewrite");
+  // planning: the carried one goes ahead; one that keeps only the topic, or starts fresh, is stopped before its topic or writer call
+  const r = { read: w.deps.voiceRecords.read, add: w.deps.voiceRecords.add };
+  const x = (keep?: "work" | "topic") => ({ date: a.state.date, piece: "S21", kind: "short" as const, ...(keep ? { from: { date: a.state.date, piece: "S1" }, keep } : {}) });
+  assert.deepEqual(await make.slotVoiceStops([x("work")], [a.state], "real", r), []);
+  for (const keep of ["topic", undefined] as const) {
+    const [s, ...more] = await make.slotVoiceStops([x(keep)], [a.state], "real", r);
+    assert.equal(more.length, 0);
+    assert.match(s.why, /^the slot's paid voice limit: /);
+    assert.deepEqual(s.topic, a.state.topic, "the slot's latest topic, so the stop can be saved as a skipped piece");
+  }
+  assert.deepEqual(await make.slotVoiceStops([{ ...x("work"), piece: "S31" }], [], "real", r).then(l => l.length), 1, "keeps work, but no saved attempt with a voice: it would need its own");
+  // and the voice step itself: a script fix on the carried piece would be a new paid run, past the slot's limit
+  assert.match(await make.voiceRefusal(done, w.deps) ?? "", /^the slot's paid voice limit: .*US\$1\.00 on paid voice/);
+});
+await test("voice slot: the count is kept in the durable records, so a crash or a new run the same day can't reset it", async () => {
+  const w = world(); spend(w, "S1", 2); spend(w, "S11", 2);
+  for (const piece of ["S21", "S31"]) {
+    const again = world(); again.voiceRecords = w.voiceRecords; // a new run, the same private store
+    const q = newPiece(again, { piece }).p;
+    await runJob(again);
+    assert.deepEqual([q.state.status, again.counts["flat-writer"], again.counts.voice], ["skipped", undefined, undefined], piece);
+    assert.match(q.state.reason ?? "", /^script: the slot's paid voice limit/);
+  }
+  // through the real record reader: what the store holds, and the copy a job without its keys reads
+  const at = join(base, "voice-slot", String(Math.random()).slice(2)), fs = store.folderStore(join(at, "store"));
+  const keyed = store.voiceRecordsFor(join(at, "a.json"), () => fs);
+  for (const piece of ["S1", "S11"]) for (const claim of ["one", "two"]) await keyed.add({ mode: "real", date: "2026-12-03", piece }, { claim, result: "started", exit: 0, cost_usd: 0.25, cap_usd: 0.25 });
+  const s21 = { mode: "real", date: "2026-12-03", piece: "S21", kind: "short" } as const;
+  assert.match(await make.slotVoiceRefusal(s21, { voiceRecords: keyed }) ?? "", /US\$1\.00 on paid voice/);
+  const later = store.voiceRecordsFor(join(at, "b.json"), () => fs);
+  await later.copyDays("real", ["2026-12-03"]);
+  assert.match(await make.slotVoiceRefusal(s21, { voiceRecords: store.voiceRecordsFor(join(at, "b.json")) }) ?? "", /US\$1\.00 on paid voice/, "a later job's copy");
+  assert.equal(await make.slotVoiceRefusal({ ...s21, date: "2026-12-04" }, { voiceRecords: keyed }), undefined, "another day's slot starts at US$0");
+  assert.equal(await make.slotVoiceRefusal({ ...s21, piece: "S22" }, { voiceRecords: keyed }), undefined, "another slot starts at US$0");
+});
+await test("voice slot: a stop at the limit is reported once per slot, is not a fault in the run's outcome, and the plan step checks it before any topic call", () => {
+  const capped = { date: "2026-12-09", piece: "S21", kind: "short", mode: "real", status: "skipped", topic: { working_title: "t" }, reason: "script: the slot's paid voice limit: the pieces ..." } as any;
+  const alerts = report.findAlerts({ states: [capped, { ...capped, piece: "S31" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
+  const lines = alerts.filter(a => a.cause.startsWith("voicecap-"));
+  assert.deepEqual(lines.map(a => [a.cause, a.daily]), [["voicecap-2026-12-09-S1", false]]);
+  assert.match(lines[0].text, /^2026-12-09 S1: stopped for today at the slot's paid voice limit \(US\$1\.00, 2 pieces' voice\)\. This isn't a fault: no more AI or paid voice is started for this slot today\.$/);
+  const long = report.findAlerts({ states: [{ ...capped, piece: "L11", kind: "long" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
+  assert.match(long.find(a => a.cause === "voicecap-2026-12-09-L1")?.text ?? "", /US\$6\.00/);
+  const plan2 = [{ date: "2026-12-09", piece: "S21" }];
+  assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "info", "the limit working is not a fault");
+  assert.match(report.productionOutcome(plan2, 0, [capped]).message, /Stopped at a slot's voice limit: 1\. Other unfinished: 0\./);
+  assert.equal(report.productionOutcome(plan2, 0, [{ ...capped, reason: "script: something else" }]).level, "error");
+  const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8"), planStep = cliText.slice(cliText.indexOf("\n  plan: async"), cliText.indexOf('\n  "plan-push": async'));
+  assert.ok(planStep.indexOf("await slotVoiceStops(work.fresh") > 0 && planStep.indexOf("await slotVoiceStops(work.fresh") < planStep.indexOf("const fresh = work.fresh.filter"), "before any reused or fresh piece is made");
+  assert.ok(planStep.indexOf("work.fresh = work.fresh.filter(x => !stops.some") < planStep.indexOf("await pickTopic"), "before any topic call");
+  assert.ok(planStep.includes("skipPiece(Piece.create(pieces(), { date: s.date, piece: s.piece, kind: s.kind, mode, topic: s.topic }), `voice: ${s.why}`);"));
+  const pullStep = cliText.slice(cliText.indexOf('  "plan-pull": async'), cliText.indexOf("\n  plan: async"));
+  assert.ok(pullStep.includes("await voiceStore().copyDays(modeOf(env.FLAT_MODE), planDates(Date.now(), LIMITS.planDays + 1));"));
+});
 await test("nit: without the locked Python environment the paid voice never starts, and nothing is claimed", async () => {
   const keep = process.env.FLAT_VOICE_PYTHON;
   delete process.env.FLAT_VOICE_PYTHON;

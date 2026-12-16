@@ -13,12 +13,12 @@ import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
-import { ADVICE, FRAMEWORKS, SAME_PLANS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
-import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type Step } from "./state.js";
+import { ADVICE, FRAMEWORKS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type State, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
-import { gateOf } from "./plan.js";
+import { attemptsAt, gateOf, slotOf, type Work } from "./plan.js";
 import {
   bare, disclaimer, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
@@ -32,7 +32,7 @@ export interface Deps extends RunDeps {
   /** Whether the mixer has its pre-render --peak-check yet (tools.peakCheckReady). */
   peakCheckReady: () => boolean;
   /** The piece's voice cost records in the private store, kept across jobs, re-runs and lost runners. */
-  voiceRecords: { read: (s: Piece["state"]) => Promise<VoiceRecord[]>; add: (s: Piece["state"], r: VoiceRecord) => Promise<void> };
+  voiceRecords: { read: (s: Pick<State, "mode" | "date" | "piece">) => Promise<VoiceRecord[]>; add: (s: Pick<State, "mode" | "date" | "piece">, r: VoiceRecord) => Promise<void> };
   /** the private ledger rows from earlier videos */
   ledger: () => object[];
   /** keeps every paid take's WAV and the word record privately for 14 days (store.keepTakes); a failure here never stops the piece */
@@ -117,6 +117,9 @@ export function addFindings(p: Piece, from: string, found: Omit<Finding, "id" | 
 export interface FactFile { evidenceDigests?: string[]; out: FactResult; opened: string[]; searches: number }
 
 async function script(p: Piece, d: Deps) {
+  // a piece with no voice yet will need a paid one: when its slot can't pay for another, it stops before any writer call
+  const full = p.state.steps.voice ? undefined : await slotVoiceRefusal(p.state, d);
+  if (full) throw new Skip(full);
   const { kind, topic, fix } = p.state, { names, catalogue } = d.supported(), L = d.limits;
   const dir = `script/${keyOf([topic, fix.script ?? null])}`;
   // the final checks' one fix is one rewrite and one full recheck, with no more tries
@@ -1252,7 +1255,39 @@ export async function voiceRefusal(p: Piece, d: Deps): Promise<string | undefine
   if (stop) return `the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`;
   const spent = voiceSpent(before);
   if (spent + cost.job > cost.piece + 1e-9) return `this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${cost.piece.toFixed(2)} limit`;
-  return undefined;
+  return slotVoiceRefusal(p.state, d);
+}
+
+/**
+ * Why a posting slot can't pay for another voice run, or undefined when one more fits. A slot (date and slot) may spend at
+ * most `VOICE_SLOT_PIECES` pieces' limits on paid voice, counted over its first piece and every replacement from the same
+ * records the per-piece limit reads, so a crash or a second run that day can't reset it. A carried voice is never a run.
+ */
+export async function slotVoiceRefusal(s: Pick<State, "mode" | "date" | "piece" | "kind">, d: Pick<Deps, "voiceRecords">): Promise<string | undefined> {
+  const cost = VOICE_COST[s.kind], cap = VOICE_SLOT_PIECES * cost.piece, slot = slotOf(s.piece);
+  let spent = 0;
+  for (const piece of new Set([...attemptsAt(slot), s.piece])) spent += voiceSpent(await d.voiceRecords.read({ mode: s.mode, date: s.date, piece }));
+  if (spent + cost.job <= cap + 1e-9) return undefined;
+  return `${SLOT_VOICE_STOP}: the pieces for ${s.date} ${slot} may have spent up to US$${spent.toFixed(2)} on paid voice, and another run (up to US$${cost.job.toFixed(2)}) could pass the slot's US$${cap.toFixed(2)} (${VOICE_SLOT_PIECES} pieces' voice limits), so the slot stops for today`;
+}
+
+/**
+ * The planned pieces whose slot can't pay for another voice, checked before any topic or writer call is spent on them. A
+ * replacement that carries its skipped attempt's voice (keeps "work") pays nothing and is never stopped. `topic` is the
+ * slot's latest saved topic, so the plan step can save the stop as a skipped piece that the planner and the report see.
+ */
+export async function slotVoiceStops(fresh: Work["fresh"], states: State[], mode: Mode, records: Deps["voiceRecords"]) {
+  const out: { date: string; piece: string; kind: VideoKind; why: string; topic?: State["topic"] }[] = [];
+  for (const x of fresh) {
+    const src = x.from && states.find(s => s.mode === mode && s.date === x.from!.date && s.piece === x.from!.piece);
+    if (x.keep === "work" && src && src.steps?.voice) continue;
+    const why = await slotVoiceRefusal({ mode, date: x.date, piece: x.piece, kind: x.kind }, { voiceRecords: records });
+    if (!why) continue;
+    const tries = attemptsAt(slotOf(x.piece)), last = states.filter(s => s.mode === mode && s.date === x.date && tries.includes(s.piece))
+      .sort((a, b) => tries.indexOf(b.piece) - tries.indexOf(a.piece))[0];
+    out.push({ date: x.date, piece: x.piece, kind: x.kind, why, ...(last ? { topic: structuredClone(last.topic) } : {}) });
+  }
+  return out;
 }
 export const makeSteps: FlatStep[] = [
   {

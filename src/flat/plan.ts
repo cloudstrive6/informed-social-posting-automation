@@ -12,7 +12,7 @@ import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, LIMITS, SAME_PLANS, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, LIMITS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
@@ -41,6 +41,8 @@ export const REPLACEMENTS = 5;
 /** the most new pieces of one kind one run may start, replacements included (3 Shorts; a long video's own count is 1) */
 export const NEW_PER_RUN = 3;
 export const replacementId = (piece: string) => `${piece[0]}${Number(piece.slice(1)) + REPLACES}`;
+/** the slot an attempt is for: S1 for S1, S11, S21, ... */
+export const slotOf = (piece: string) => { const n = Number(piece.slice(1)); return `${piece[0]}${n > REPLACES ? ((n - 1) % REPLACES) + 1 : n}`; };
 /** the attempts at one slot, in order: S1, S11, S21, S31, ... */
 export const attemptsAt = (piece: string) => Array.from({ length: REPLACEMENTS + 1 }, (_, k) => `${piece[0]}${Number(piece.slice(1)) + k * REPLACES}`);
 const letter = { short: "S", long: "L" } as const;
@@ -152,6 +154,8 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
     for (const id of [...used].filter(id => id[0] === letter[kind] && Number(id.slice(1)) <= REPLACES).sort()) {
       const tries = attemptsAt(id), next = tries.findIndex(x => !used.has(x) && !queued.has(x));
       const at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
+      // a slot that stopped at its paid voice limit stays stopped that day: no replacement, so no topic or writer call
+      if (next > 0 && states.some(s => s.date === date && tries.includes(s.piece) && s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP))) continue;
       const gate = next > 0 ? slotGiveUp(states, date, id) : undefined;
       if (gate) { gaveUp.push({ date, piece: id, gate }); continue; }
       if (next > 0 && failed(tries[next - 1]) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) {
