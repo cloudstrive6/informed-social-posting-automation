@@ -2350,7 +2350,7 @@ await test("voice slot: the count is kept in the durable records, so a crash or 
   assert.equal(await make.slotVoiceRefusal({ ...s21, date: "2026-12-04" }, { voiceRecords: keyed }), undefined, "another day's slot starts at US$0");
   assert.equal(await make.slotVoiceRefusal({ ...s21, piece: "S22" }, { voiceRecords: keyed }), undefined, "another slot starts at US$0");
 });
-await test("voice slot: a stop at the limit is reported once per slot, is not a fault in the run's outcome, and the plan step checks it before any topic call", () => {
+await test("voice slot: a stop at the limit is reported once per slot, is not a fault in the run's outcome, and the plan step checks it before any topic call", async () => {
   const capped = { date: "2026-12-09", piece: "S21", kind: "short", mode: "real", status: "skipped", topic: { working_title: "t" }, reason: "script: the slot's paid voice limit: the pieces ..." } as any;
   const alerts = report.findAlerts({ states: [capped, { ...capped, piece: "S31" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
   const lines = alerts.filter(a => a.cause.startsWith("voicecap-"));
@@ -2368,7 +2368,7 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   const planPart = cli2.slice(cli2.indexOf("\n  plan: async"), cli2.indexOf('\n  "plan-push": async'));
   assert.ok(planPart.indexOf("f.slotStops = [") < planPart.indexOf("if (!s.topic) continue;"), "every stop is kept, with or without a topic");
   assert.ok(cli2.includes("await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);"));
-  assert.ok(/readAll<SlotStop>\(store, "voice-slot-stops\/"\)[\s\S]*findAlerts\(\{[^}]*slotStops \}\)/.test(cli2), "the finish report reads them");
+  assert.ok(/readAll<SlotStop>\(store, "voice-slot-stops\/"\)/.test(cli2) && /findAlerts\(\{[^}]*slotStops, warnings/.test(cli2), "the finish report reads them");
   // the cap was raised mid-day and the slot then queued a piece: the stop's line would be stale, so there is none
   const later = { ...capped, piece: "S31", status: "queued", reason: undefined };
   const raised = report.findAlerts({ states: [capped, later], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), slotStops: [stop] });
@@ -2378,6 +2378,20 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   assert.equal(fromQueue.filter(a => a.cause.startsWith("voicecap-")).length, 0, "nor one already in the queue");
   const otherSlot = report.findAlerts({ states: [capped, { ...later, piece: "S2" }, { ...later, date: "2026-12-10" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
   assert.equal(otherSlot.filter(a => a.cause.startsWith("voicecap-")).length, 1, "another slot or day queuing doesn't hide it");
+  // the finish step reads the saved stops after booking the posts: a failed read must not fail it, and must show
+  const broken = { list: async () => { throw Object.assign(new Error("down"), { name: "ServiceUnavailable" }); } } as any;
+  const failedRead = await cli.slotStopsFor(broken, new Set(["2026-12-09"]));
+  assert.deepEqual(failedRead.stops, []);
+  assert.match(failedRead.warning ?? "", /^The saved voice-limit stops couldn't be read \(ServiceUnavailable\)/);
+  const shown = report.findAlerts({ states: [], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z"), warnings: [failedRead.warning!] });
+  assert.ok(shown.some(a => a.cause.startsWith("warning-") && a.text === failedRead.warning && a.daily), "the owner sees it");
+  const goodStore = store.folderStore(join(base, "slot-stops", String(Math.random()).slice(2)));
+  await goodStore.put("voice-slot-stops/2026-12-09-S1.json", Buffer.from(JSON.stringify(stop)));
+  await goodStore.put("voice-slot-stops/2026-11-01-S1.json", Buffer.from(JSON.stringify({ ...stop, date: "2026-11-01" })));
+  assert.deepEqual(await cli.slotStopsFor(goodStore, new Set(["2026-12-09"])), { stops: [stop] }, "only the report's dates, no warning");
+  const fin = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8"), finish = fin.slice(fin.indexOf("  finish: async"), fin.indexOf("\n};", fin.indexOf("  finish: async")));
+  assert.ok(finish.includes("await slotStopsFor(store, new Set(dates()))") && !finish.includes('readAll<SlotStop>(store, "voice-slot-stops/")'), "the finish step reads them only through the guarded reader");
+  assert.ok(finish.includes("warnings: warning ? [warning] : []"));
   const plan2 = [{ date: "2026-12-09", piece: "S21" }];
   assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "warn", "the limit working is not a fault, but it is a missed post");
   const queued2 = { ...capped, piece: "S2", status: "queued", reason: undefined }, failed2 = { ...capped, piece: "S3", reason: "gate: the checks failed" };

@@ -50,7 +50,7 @@ export interface Alert { cause: string; text: string; /** tell the owner again o
 
 /** A slot the plan step stopped at its paid voice limit (voice-slot-stops/ in the private store), saved piece or not. */
 export interface SlotStop { date: string; piece: string; kind: State["kind"]; why: string }
-export interface ReportInput { states: State[]; none: NoTopic[]; items: ContentItem[]; finalize: { piece: string; problem: string }[]; lessons: { piece: string; file: LessonFile }[]; now: number; slotStops?: SlotStop[] }
+export interface ReportInput { states: State[]; none: NoTopic[]; items: ContentItem[]; finalize: { piece: string; problem: string }[]; lessons: { piece: string; file: LessonFile }[]; now: number; slotStops?: SlotStop[]; /** something the report itself couldn't read */ warnings?: string[] }
 
 export function findAlerts(o: ReportInput): Alert[] {
   const out: Alert[] = [];
@@ -86,6 +86,7 @@ export function findAlerts(o: ReportInput): Alert[] {
     const gate = slotGiveUp(o.states.filter(x => x.mode === "real"), s.date, base);
     if (gate) { gaveUp.add(key); add(`giveup-${key}`, `${s.date} ${base}: gave up after ${slotGiveUpAfter()} skipped pieces failed at the same step (${gate}). No more AI is started for this slot today.`, false); }
   }
+  for (const w of o.warnings ?? []) add(`warning-${sha256(w).slice(0, 12)}`, w);
   for (const n of o.none) add(`topic-${n.date}-${n.piece}`, `${n.date} ${n.piece}: no topic passed, so nothing was made. ${n.reason}`, false);
   for (const f of o.finalize) add(`finalize-${f.piece}`, `${f.piece}: ${f.problem}`);
   for (const l of o.lessons.filter(x => x.file.failed)) add(`lessons-${l.piece}`, `${l.piece}: its lessons couldn't be made. The video wasn't held.`, false);

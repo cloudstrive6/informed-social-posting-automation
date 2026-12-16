@@ -259,8 +259,10 @@ const commands: Record<string, () => Promise<void>> = {
       log.info(`${name}: ${problems.some(x => x.piece === name) ? "not finished" : "finished"}`);
     }
     const states = await savedStates(store, "real", dates());
-    const days = new Set(dates()), slotStops = (await readAll<SlotStop>(store, "voice-slot-stops/")).filter(s => days.has(s.date));
-    const alerts = findAlerts({ states, none: await noneFor(store), items: items(), finalize: problems, lessons, now: Date.now(), slotStops });
+    // a failed read of the saved slot stops never fails this step (the posts are booked above): the report says so instead
+    const { stops: slotStops, warning } = await slotStopsFor(store, new Set(dates()));
+    if (warning) { log.warn(warning); if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, warning + "\n"); }
+    const alerts = findAlerts({ states, none: await noneFor(store), items: items(), finalize: problems, lessons, now: Date.now(), slotStops, warnings: warning ? [warning] : [] });
     log.info(`${await sendAlerts(store, alerts, notify, Date.now())} alerts sent`);
     // Always finalize and alert, even after a failed plan. Never credit older work to this run.
     if (env.FLAT_PLAN_RESULT !== "success") {
@@ -280,6 +282,12 @@ const commands: Record<string, () => Promise<void>> = {
  * The job list for GitHub. Code made every id and date, and both are checked again here. Long videos go first: they take
  * the longest, and the release waits for every job, so starting them first ends the run sooner.
  */
+/** The saved slot stops (plan-push) for these dates. A failed read gives a warning for the report, never a thrown error. */
+export async function slotStopsFor(store: Store, days: Set<string>): Promise<{ stops: SlotStop[]; warning?: string }> {
+  try { return { stops: (await readAll<SlotStop>(store, "voice-slot-stops/")).filter(s => days.has(s.date)) }; }
+  catch (e) { return { stops: [], warning: `The saved voice-limit stops couldn't be read (${(e as Error).name}), so a slot stopped at its paid voice limit may have no line in this report. Nothing else in the finish step was affected.` }; }
+}
+
 export function emitPieces(list: Ref[], out = env.GITHUB_OUTPUT) {
   for (const r of list) { assertPieceId(r.piece); assertContentDate(r.date); if (r.piece[0] === "C") throw new Error("carousels aren't made here"); }
   const order = [...list.filter(r => r.piece[0] === "L"), ...list.filter(r => r.piece[0] !== "L")];
