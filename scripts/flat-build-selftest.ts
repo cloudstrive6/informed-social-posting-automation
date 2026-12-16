@@ -244,6 +244,22 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const t = build.estimateTiming(d.scenes, 1, 60), a = d.scenes.findIndex(x => x.care === "advice"), cutOf = (x: Draft) => build.adviceSplit(x, t, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).get(a)!.at;
     assert.ok(cutOf(d) > cutOf(good()), `${cutOf(d)} after a warning, ${cutOf(good())} after a calm scene`);
   });
+  await test("script: advice to change a medicine or its dose is refused in any scene, and reported facts and a prescriber's part are not", () => {
+    // 2026-12-16 review: the calm words grew to about 17, and the fixed list caught only "5 mg" and "stop taking your medicine"
+    const orders = ["Raise your dose if hunger comes back.", "Never skip your shot.", "You can lower the dose on your own.", "If you feel sick, halve the tablet.", "You should increase your dosage slowly.", "Skipping a dose now and then is fine.", "Skip a dose when you feel full.", "Check your dose before a big meal.", "It is fine if you miss a shot once.", "Lowering your dose can ease the nausea."];
+    const facts = ["The trial used the highest dose.", "Most reports of nausea came while the dose was being raised.", "Your prescriber can adjust your dose if side effects build up.", "They can explain whether to change your dose.", "Adults had about 14% lower risk on the pill than placebo.", "The dose is raised slowly over weeks.", "Doses start low and rise every four weeks.", "Your doctor may lower the dose for a while.", "In the trial, people who missed doses lost less weight."];
+    for (const [i, line] of [[8, "advice"], [4, "a calm scene"]] as const) {
+      for (const x of orders) {
+        const d = changed(r => { r.lines[i].text = i === 8 ? x : `${x}`; }, false), said = scriptProblems(d, "short", [], L).filter(m => /tells the viewer to change a medicine/.test(m));
+        assert.equal(said.length, 1, `${line}: ${x}`);
+        assert.equal(said[0], `${d.scenes[i === 8 ? 7 : 4].id} tells the viewer to change a medicine or its dose ("${x}"). Never say what the viewer should do with a medicine or a dose: say what a trial found, or what a prescriber can do for them`);
+      }
+      for (const x of facts) assert.deepEqual(scriptProblems(changed(r => { r.lines[i].text = x; }, false), "short", [], L).filter(m => /tells the viewer/.test(m)), [], `${line}: ${x}`);
+    }
+    // a limit text and the title are read too
+    assert.ok(scriptProblems(changed(r => { r.scenes[3].limits = ["Skip a dose if you feel sick"]; }, false), "short", [], L).some(m => /^s4 tells the viewer/.test(m)));
+    assert.ok(scriptProblems(changed(r => { r.title = "Never Skip Your Shot"; }, false), "short", [], L).some(m => /^the title tells the viewer/.test(m)));
+  });
   await test("builder: an old-format advice scene (one short calm sentence) that fits one shot still builds the old way", () => {
     // drafts written before 2026-12-16, with one calm sentence of 10 or 11 words in consult, build as one advice shot
     const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "consult", subject: "" }]; });
