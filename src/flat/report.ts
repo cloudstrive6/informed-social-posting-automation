@@ -27,7 +27,9 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
     else if (s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP)) capped++;
   }
   const total = expected.size + rejected;
-  const level = total - capped === queued ? "info" : queued === 0 ? "error" : "warn";
+  // a slot stopped at its voice limit is still a missed post, so never "info"; when it's the only gap, it's a "warn",
+  // not an "error", since the limit worked (2026-12-16 review)
+  const level = total === queued ? "info" : total - capped === queued ? "warn" : queued === 0 ? "error" : "warn";
   const message = total === 0 ? "No videos due in this plan." :
     `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}). No topic: ${rejected}. Missing state: ${missing}. Stopped at a slot's voice limit: ${capped}. Other unfinished: ${total - queued - paused - rejected - missing - capped}.`;
   return { level, message };

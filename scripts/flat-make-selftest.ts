@@ -2359,7 +2359,14 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   const long = report.findAlerts({ states: [{ ...capped, piece: "L11", kind: "long" }], none: [], items: [], finalize: [], lessons: [], now: Date.parse("2026-12-09T00:00:00Z") });
   assert.match(long.find(a => a.cause === "voicecap-2026-12-09-L1")?.text ?? "", /US\$6\.00/);
   const plan2 = [{ date: "2026-12-09", piece: "S21" }];
-  assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "info", "the limit working is not a fault");
+  assert.equal(report.productionOutcome(plan2, 0, [capped]).level, "warn", "the limit working is not a fault, but it is a missed post");
+  const queued2 = { ...capped, piece: "S2", status: "queued", reason: undefined }, failed2 = { ...capped, piece: "S3", reason: "gate: the checks failed" };
+  const three = [...plan2, { date: "2026-12-09", piece: "S2" }, { date: "2026-12-09", piece: "S3" }];
+  assert.equal(report.productionOutcome(plan2.concat({ date: "2026-12-09", piece: "S2" }), 0, [capped, queued2]).level, "warn", "a capped slot beside a queued one is never info");
+  assert.equal(report.productionOutcome([...plan2, { date: "2026-12-09", piece: "S3" }], 0, [capped, failed2]).level, "error", "a failed piece next to a capped one is still an error");
+  assert.equal(report.productionOutcome(three, 0, [capped, queued2, failed2]).level, "warn");
+  const gateCapped = { ...capped, reason: "gate: the checks want the script's words changed, which needs a new voice, and the slot's paid voice limit: ..." };
+  assert.equal(report.productionOutcome(plan2, 0, [gateCapped]).level, "warn", "a piece that failed its checks and then met the slot's limit never reads as info");
   assert.match(report.productionOutcome(plan2, 0, [capped]).message, /Stopped at a slot's voice limit: 1\. Other unfinished: 0\./);
   assert.equal(report.productionOutcome(plan2, 0, [{ ...capped, reason: "script: something else" }]).level, "error");
   const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8"), planStep = cliText.slice(cliText.indexOf("\n  plan: async"), cliText.indexOf('\n  "plan-push": async'));
