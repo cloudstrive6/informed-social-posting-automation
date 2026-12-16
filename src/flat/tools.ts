@@ -70,7 +70,27 @@ const VOICE_KEYS = /^GEMINI_TTS_API_KEY$/;
 
 /** The paid voice stopped. `code` is its exit code, so a stop that must never be retried can be recorded. */
 export class VoiceFailed extends Skip {
-  constructor(readonly code: number) { super(`voice failed (exit ${code}${VOICE_STOPS[code] ? `: ${VOICE_STOPS[code]}` : ""})`); }
+  constructor(readonly code: number, why = "") { super(`voice failed (exit ${code}${VOICE_STOPS[code] ? `: ${VOICE_STOPS[code]}` : ""})${why ? `: ${why}` : ""}`); }
+}
+
+/**
+ * Why the voice stopped with exit 6 (the finished narration or video failed), for the public log. Its reasons are rule
+ * names and numbers (python/flat_voice.py finish, flat_voice_text.compare "codes never hold words", flat_voice_timing), but
+ * only reasons of exactly those known shapes are shown; anything else is counted, never printed, since it could hold a
+ * script word (2026-12-16: S31 stopped with only "voice failed (exit 6)" in the log).
+ */
+const SHOWN_FINISH = [/^sharpness \d+(\.\d+)?$/, /^loudness -?\d+(\.\d+)? LUFS, true peak -?\d+(\.\d+)? dB$/, /^words \d\.\d{3}$/, /^medicine name \d+\/\d+$/, /^medical term$/,
+  /^(negative|turning word|number or unit) \d+\/\d+$/, /^(no words heard|a script word with no letters|no words matched|a whole chunk couldn't be found|a long pause that isn't between two words|words don't fit between two real pauses|a pause moved a word too far|a chunk with no sound|too many words couldn't be found in the sound|a word is too short or too long)$/,
+  /^(length isn't a whole number of frames, or the WAV's length is different|the words don't rebuild the script|scene times don't match their words|word times out of order, overlapping or outside the sound|a scene doesn't start and end with its sound)$/];
+export function voiceStopShown(out: string): string {
+  const line = out.split(/\r?\n/).reverse().find(l => l.startsWith("voice: STOP: "));
+  if (!line) return "";
+  const why = line.slice("voice: STOP: ".length).trim();
+  if (/^takes were still wrong after the finished sound was put together \d+ times$/.test(why) || why === "the saved WAV's length or format is wrong") return why;
+  const m = /^the finished narration failed: (.*)$/.exec(why);
+  if (!m) return "a reason the public log doesn't show (see the piece's private voice log)";
+  const parts = m[1].split("; "), shown = parts.filter(x => SHOWN_FINISH.some(r => r.test(x))), hidden = parts.length - shown.length;
+  return `the finished narration failed: ${[...shown, ...(hidden ? [`${hidden} more not shown`] : [])].join("; ")}`;
 }
 
 async function paidVoice(run: Exec, p: Piece) {
@@ -83,6 +103,11 @@ async function paidVoice(run: Exec, p: Piece) {
   // private record, so a stop names the exact words.
   const diffs = join(p.path("voice/take"), "word_diffs.json");
   if (existsSync(diffs)) writeWhole(p.path("logs/voice-words.json"), readFileSync(diffs));
+  if (r.code === 6) {
+    const why = voiceStopShown(r.out.toString("utf8"));
+    if (why) console.error(`[${p.state.piece}] voice: STOP (exit 6): ${why}`);
+    throw new VoiceFailed(r.code, why);
+  }
   if (r.code !== 0) throw new VoiceFailed(r.code);
 }
 

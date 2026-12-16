@@ -1677,6 +1677,17 @@ await allows("one fact check fix, and every finding stays on the record", w => {
 });
 
 for (const what of ["voice", "render", "mix", "finish", "cover", "hear"]) await blocks(`${what} fails`, w => { w.tool[what] = () => 1; }, new RegExp(`${what} failed`), w => assert.equal(w.counts[what], 1, "it isn't tried again"));
+// the first real run on main (2026-12-16): S31's voice stopped with exit 6 and the log said only "voice failed (exit 6)"
+await test("voice: an exit-6 stop shows its rule names and numbers in the log, and never anything else", () => {
+  const show = tools.voiceStopShown;
+  assert.equal(show("voice: round 1\nvoice: STOP: the finished narration failed: sharpness 0.81; loudness -15.2 LUFS, true peak -1.10 dB; words 0.912; negative 2/1; a scene doesn't start and end with its sound\n"),
+    "the finished narration failed: sharpness 0.81; loudness -15.2 LUFS, true peak -1.10 dB; words 0.912; negative 2/1; a scene doesn't start and end with its sound");
+  assert.equal(show(`voice: STOP: the finished narration failed: words 0.950; heard ${CANARY.script} instead`), "the finished narration failed: words 0.950; 1 more not shown");
+  assert.equal(show("voice: STOP: takes were still wrong after the finished sound was put together 3 times"), "takes were still wrong after the finished sound was put together 3 times");
+  assert.ok(!show(`voice: STOP: something ${CANARY.script}`).includes(CANARY.script));
+  assert.equal(show("no stop line"), "");
+  assert.match(new tools.VoiceFailed(6, "the finished narration failed: words 0.912").message, /^voice failed \(exit 6\): the finished narration failed: words 0\.912$/);
+});
 // the first real run on main (2026-12-16): S2 stopped after 2 fixes on "the whole video would be one colour", a rule the
 // writer only heard after its first draft. Its prompt now names every accent picture the builder's measure lists
 await test("writer: the prompt names every warmer-colour picture of the builder's measure (ACCENT_PICTURES), before any draft", async () => {
