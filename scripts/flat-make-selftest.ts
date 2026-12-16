@@ -1677,6 +1677,13 @@ await allows("one fact check fix, and every finding stays on the record", w => {
 });
 
 for (const what of ["voice", "render", "mix", "finish", "cover", "hear"]) await blocks(`${what} fails`, w => { w.tool[what] = () => 1; }, new RegExp(`${what} failed`), w => assert.equal(w.counts[what], 1, "it isn't tried again"));
+// the first real run on main (2026-12-16): S2 stopped after 2 fixes on "the whole video would be one colour", a rule the
+// writer only heard after its first draft. Its prompt now names every accent picture the builder's measure lists
+await test("writer: the prompt names every warmer-colour picture of the builder's measure (ACCENT_PICTURES), before any draft", async () => {
+  const prompt = readFileSync(join(REPO, "agents/flat-writer.md"), "utf8"), line = prompt.split("\n").find(l => l.includes("warmer colour")) ?? "";
+  const { ACCENT_PICTURES } = await import("../src/flat/build.js");
+  for (const pic of ACCENT_PICTURES) { const [world, subject] = pic.split("/"); assert.ok(line.includes(`\`${world}\``) && line.includes(`\`${subject}\``), `${pic} is named`); }
+});
 // the first real run on main (2026-12-16): S1 and S3 stopped at the cover after the render, with "cover failed (exit 1)"
 // and nothing more in the log. The post step now draws and checks the cover itself, and the writer gets its problems back
 const coverRefuses = (said: string[]) => (p: PieceT, a: string[]) => { writeFileSync(a[a.indexOf("--report") + 1], JSON.stringify({ ok: false, problems: said })); rmSync(a[a.indexOf("--out") + 1], { force: true }); return 1; };
