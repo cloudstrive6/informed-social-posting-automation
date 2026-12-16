@@ -215,8 +215,12 @@ async function script(p: Piece, d: Deps) {
       checked = `${dir}/fact-${round}-record.json`;
       if (!p.has(checked)) {
         const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
-        // pages opened in the first check still count: code saw them open, in the same check of the same script
-        p.write(checked, { out: r.out, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
+        // pages opened in the first check still count: code saw them open, in the same check of the same script. So do the
+        // first check's medicine-action listings: a retry that fills record gaps never clears a sentence the first call
+        // listed (2026-12-16 review)
+        const listed = [...(Array.isArray(fact.out.medicine_actions) ? fact.out.medicine_actions : []), ...r.out.medicine_actions];
+        const medicine_actions = listed.filter((x, i) => listed.findIndex(y => y.where === x.where && bare(y.text) === bare(x.text)) === i);
+        p.write(checked, { out: { ...r.out, medicine_actions }, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
       }
       fact = p.json<FactFile>(checked);
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);

@@ -593,12 +593,14 @@ export function softFactHold(r: FactResult): boolean {
 }
 
 /** Fact-check gaps the writer can't fill: empty record fields, or claims left unchecked. */
-export const isCheckerGap = (problem: string) => isRecordGap(problem) || /\bis unchecked\b/.test(problem);
+export const NO_MEDICINE_ANSWER = "the check didn't answer the medicine-action question (medicine_actions), so it can't pass";
+/** The checker's own gaps, which go back to the checker once, never to the writer. A fact file saved before the medicine-action question (a resumed piece) has no answer: the same retry asks it. */
+export const isCheckerGap = (problem: string) => isRecordGap(problem) || /\bis unchecked\b/.test(problem) || problem === NO_MEDICINE_ANSWER;
 
 /** The checker's answer to the medicine-action question. A missing or broken answer fails closed; each listed sentence goes back to the writer. */
 export function medicineActionProblems(list: unknown): string[] {
   if (!Array.isArray(list) || !list.every(x => x && typeof x === "object" && typeof x.where === "string" && typeof x.text === "string" && x.text.trim()))
-    return ["the check didn't answer the medicine-action question (medicine_actions), so it can't pass"];
+    return [NO_MEDICINE_ANSWER];
   return (list as { where: string; text: string; why?: string }[]).map(x =>
     `${x.where} tells or invites the viewer to change a medicine or its dose ("${flat(x.text)}"${x.why ? `: ${flat(x.why)}` : ""}). Never say what the viewer should or may do with a medicine or a dose, not as a question, a tip, a permission or what others say: say what a trial found, or what a prescriber can do for them`);
 }

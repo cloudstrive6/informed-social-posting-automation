@@ -1295,6 +1295,33 @@ await blocks("a fact check that lists a medicine action every round", w => {
 await allows("a fact check that lists a medicine action once, then a clean rewrite", w => {
   w.answer["flat-fact-check"] = first(o => { o.medicine_actions = [{ where: "title", text: "Skip a Shot?", why: "A question that invites skipping." }]; });
 }, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [2, 2, 1]));
+await blocks("a medicine action the first call lists is kept when the record retry returns none", w => {
+  // 2026-12-16 review: the record retry replaced the first call's answer, so its empty list cleared the listing
+  w.answer["flat-fact-check"] = (o, t: any) => {
+    if (t.input.fix_your_record) return;
+    o.medicine_actions = [{ where: "s3", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose." }];
+    for (const c of o.claims.filter((c: any) => c.result === "supported")) c.limits = ""; // a record gap, so the retry runs
+  };
+}, /^script: the fact check didn't pass.*Is it really so bad to skip one shot/, w => {
+  assert.equal(w.counts.voice, undefined, "never reaches the paid voice");
+  assert.ok(w.tasks.some(t => t.name === "flat-fact-check" && (t.input as any).fix_your_record), "the record retry ran");
+  assert.match(JSON.stringify((w.tasks.filter(t => t.name === "flat-writer")[1]?.input as any)?.findings ?? []), /Is it really so bad to skip one shot/, "the writer is told the sentence");
+});
+await test("a resumed piece whose saved fact check has no medicine-action answer asks the fact check once, and never sends that to the writer", async () => {
+  // the fact file of a piece that started before the question existed
+  const w1 = world(); newPiece(w1); const a = await runJob(w1);
+  const find = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? find(join(dir, e.name)) : e.name === "fact-0.json" ? [join(dir, e.name)] : []));
+  const [old] = find(a.path("script")); assert.ok(old, "the first run saved its fact check");
+  const w = world(), { p } = newPiece(w), saved = JSON.parse(readFileSync(old, "utf8"));
+  delete saved.out.medicine_actions;
+  const to = join(p.path("script"), old.slice(a.path("script").length)); mkdirSync(join(to, ".."), { recursive: true }); writeFileSync(to, JSON.stringify(saved));
+  const done = await runJob(w);
+  assert.notEqual(done.state.status, "skipped", String(done.state.reason));
+  const asked = w.tasks.filter(t => t.name === "flat-fact-check").map(t => t.input as any);
+  assert.equal(asked.length, 1, "only the record retry");
+  assert.ok(asked[0].fix_your_record.some((x: string) => /medicine-action question/.test(x)));
+  assert.equal(w.counts["flat-writer"], 1, "the writer is never sent a finding it can't fix");
+});
 await blocks("a fact check with no answer to the medicine-action question", w => { w.answer["flat-fact-check"] = o => { delete o.medicine_actions; }; }, /medicine_actions/, w => assert.equal(w.counts.voice, undefined));
 await blocks("a fact check with a broken medicine-action answer", w => { w.answer["flat-fact-check"] = o => { o.medicine_actions = [{ where: "s3", text: 7 }]; }; }, /medicine_actions/, w => assert.equal(w.counts.voice, undefined));
 await blocks("a HOLD from the fact check", w => { w.answer["flat-fact-check"] = o => { o.verdict = "HOLD"; }; }, /stopped it/, w => assert.equal(w.counts["flat-writer"], 1));
