@@ -34,7 +34,7 @@ import { findAlerts, productionOutcome, sendAlerts } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, type State } from "./state.js";
-import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecords, type Store } from "./store.js";
+import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -72,6 +72,9 @@ function openPiece(): Piece {
   return p;
 }
 
+/** The voice's cost records: the store in a step with its keys, else the copy that pull or plan-pull made (store.ts). */
+const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? () => b2Store() : undefined);
+
 function deps(p?: Piece): Deps {
   const agent = subscriptionAgent(env);
   return {
@@ -82,7 +85,7 @@ function deps(p?: Piece): Deps {
     ledger: () => loadJson<object[]>(join(privateDir(), "ledger.json")),
     claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
     peakCheckReady: () => peakCheckReady(),
-    voiceRecords: { read: s => voiceRecords(b2Store()).read(s), add: (s, r) => voiceRecords(b2Store()).add(s, r) },
+    voiceRecords: voiceStore(),
     keepTakes: p => keepTakes(b2Store(), p),
   };
 }
@@ -182,6 +185,8 @@ const commands: Record<string, () => Promise<void>> = {
     const store = b2Store(), { date, piece } = pieceRef(), mode = modeOf(env.FLAT_MODE);
     if (!(await restorePiece(store, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
     const p = openPiece();
+    // the steps without the store's keys (the final checks) read the voice's cost records from this copy
+    await voiceStore().copyDays(mode, [date]);
     beginRun(p);
     const lessons = await readAll<Parameters<typeof activeLessons>[0][number]>(store, "lessons/");
     saveJson(join(privateDir(), "lessons.json"), activeLessons(lessons, await readAll(store, "results/")));

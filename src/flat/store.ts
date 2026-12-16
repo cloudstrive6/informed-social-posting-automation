@@ -20,7 +20,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Mode } from "./settings.js";
 import type { Shots } from "./schema.js";
-import { fileSha, loadJson, Piece, sha256, stable, type State } from "./state.js";
+import { fileSha, loadJson, Piece, saveJson, sha256, stable, type State } from "./state.js";
 
 export interface Store {
   /** undefined means it isn't there. Any other problem throws. */
@@ -225,6 +225,50 @@ export const voiceRecords = (store: Store) => ({
   read: (s: Pick<State, "mode" | "date" | "piece">) => readAll<VoiceRecord>(store, voiceFolder(s)),
   add: async (s: Pick<State, "mode" | "date" | "piece">, r: VoiceRecord) => { await putOnce(store, `${voiceFolder(s)}${r.claim}-${r.result}.json`, r); },
 });
+/** Every voice record of one posting date, by folder, from one list of the date's prefix. */
+export async function voiceRecordsOn(store: Store, mode: Mode, date: string): Promise<Record<string, VoiceRecord[]>> {
+  const out: Record<string, VoiceRecord[]> = {};
+  for (const key of await store.list(`voice/${mode}-${date}-`)) {
+    const data = await store.get(key);
+    if (!data) throw new Error("a private record is missing");
+    (out[key.slice(0, key.lastIndexOf("/") + 1)] ??= []).push(JSON.parse(data.toString("utf8")) as VoiceRecord);
+  }
+  return out;
+}
+/**
+ * The voice's cost records for every step of a job, with or without the private store's keys. A step with the keys
+ * (`store` given) reads and saves in the store itself. Steps without them (the final checks ask whether the voice may
+ * run again) read a copy that a step with the keys made of whole posting dates (`copyDays`, in pull and plan-pull), and
+ * that every save in this job adds to. A date that wasn't copied throws: an empty list would hide what was spent.
+ * 2026-12-16: the final checks read the store directly, and in the workflow they run without its keys.
+ */
+export function voiceRecordsFor(file: string, store?: () => Store) {
+  type Copy = Record<string, Record<string, VoiceRecord[]>>;
+  const copy = (): Copy => (existsSync(file) ? loadJson<Copy>(file) : {});
+  const day = (s: Pick<State, "mode" | "date">) => `${s.mode}-${s.date}`;
+  return {
+    async copyDays(mode: Mode, dates: string[]) {
+      if (!store) throw new Error("the voice's cost records can't be copied without the private store's keys");
+      const all = copy();
+      for (const date of dates) all[day({ mode, date })] = await voiceRecordsOn(store(), mode, date);
+      saveJson(file, all);
+    },
+    async read(s: Pick<State, "mode" | "date" | "piece">): Promise<VoiceRecord[]> {
+      if (store) return voiceRecords(store()).read(s);
+      const found = copy()[day(s)];
+      if (!found) throw new Error(`the voice's cost records for ${s.date} weren't copied at the start of this job`);
+      return structuredClone(found[voiceFolder(s)] ?? []);
+    },
+    async add(s: Pick<State, "mode" | "date" | "piece">, r: VoiceRecord) {
+      if (!store) throw new Error("the voice's cost records can't be saved without the private store's keys");
+      await voiceRecords(store()).add(s, r);
+      const all = copy(), found = all[day(s)];
+      if (!found) return;
+      const list = (found[voiceFolder(s)] ??= []);
+      if (!list.some(x => x.claim === r.claim && x.result === r.result)) { list.push(r); saveJson(file, all); }
+    },
+  };
+}
 
 // ---------- small private records ----------
 

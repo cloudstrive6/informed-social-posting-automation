@@ -2254,6 +2254,29 @@ await test("S6: a run that reports more than its cap is recorded as reported, an
   assert.equal(w.counts.voice, 1, "the fix round's voice didn't fit the piece's limit");
   assert.match(p.state.reason ?? "", /could pass its \$0\.50 limit/);
 });
+await test("voice records: a step without the store's keys reads a copy of whole posting dates, never an empty list, and saves keep it current", async () => {
+  // 2026-12-16: the final checks asked the store whether the voice may run again, and in flat.yml they run without its keys
+  const at = join(base, "voice-copy", String(Math.random()).slice(2)), fs = store.folderStore(join(at, "store")), file = join(at, "copy.json");
+  const s1 = { mode: "real", date: "2026-12-03", piece: "S1" } as const, s11 = { ...s1, piece: "S11" }, other = { ...s1, date: "2026-12-04" };
+  const r = (claim: string, result: "started" | "done") => ({ claim, result, exit: 0, cost_usd: 0.25, cap_usd: 0.25 });
+  const keyed = store.voiceRecordsFor(file, () => fs), keyless = store.voiceRecordsFor(file);
+  await keyed.add(s1, r("a", "started")); await keyed.add(other, r("x", "started"));
+  await assert.rejects(keyless.read(s1), /weren't copied/, "no copy yet: it throws, it never answers with nothing spent");
+  await keyed.copyDays("real", ["2026-12-03"]);
+  assert.deepEqual(await keyless.read(s1), [r("a", "started")]);
+  assert.deepEqual(await keyless.read(s11), [], "a copied date with nothing for this piece");
+  await assert.rejects(keyless.read(other), /weren't copied/, "only the copied dates");
+  await keyed.add(s11, r("b", "started")); await keyed.add(s11, r("b", "started"));
+  assert.deepEqual(await keyless.read(s11), [r("b", "started")], "a save in this job is in the copy, once");
+  assert.deepEqual(await keyed.read(s11), [r("b", "started")], "and in the store");
+  await assert.rejects(keyless.add(s1, r("c", "started")), /without the private store's keys/);
+  await assert.rejects(keyless.copyDays("real", ["2026-12-03"]), /without the private store's keys/);
+  // the workflow: every step reads through this reader, and the pull step copies the piece's date before anything runs
+  const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8"), pull = cliText.slice(cliText.indexOf("  pull: async"), cliText.indexOf("  run: async"));
+  assert.match(cliText, /voiceRecords: voiceStore\(\),/);
+  assert.match(cliText, /voiceRecordsFor\(join\(privateDir\(\), "voice-records\.json"\), env\.B2_KEY_ID \? \(\) => b2Store\(\) : undefined\)/);
+  assert.ok(pull.includes("await voiceStore().copyDays(mode, [date]);") && pull.indexOf("copyDays") < pull.indexOf("beginRun(p)"), "pull copies the date");
+});
 await test("nit: without the locked Python environment the paid voice never starts, and nothing is claimed", async () => {
   const keep = process.env.FLAT_VOICE_PYTHON;
   delete process.env.FLAT_VOICE_PYTHON;
