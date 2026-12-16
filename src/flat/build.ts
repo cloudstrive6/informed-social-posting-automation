@@ -235,18 +235,22 @@ export const ADVICE_SAY = `Give the advice scene the advice line plus about ${AD
  * seconds to `end` (the next scene's first word, or the video's end). -1 when no word does. The one rule for the check
  * before the voice and the build after it.
  */
-export function adviceCut(words: readonly { start: number }[], end: number, lead: number, advice: readonly [number, number], rest: readonly [number, number]): number {
+export function adviceCut(words: readonly { start: number }[], end: number, lead: number, advice: readonly [number, number], rest: readonly [number, number], late = false): number {
   const s0 = words[0]?.start ?? 0;
+  let found = -1;
   for (let k = Math.max(1, lead); k < words.length; k++) {
     const into = words[k].start - s0, left = end - words[k].start;
     if (into < advice[0] - 1e-6) continue;
     if (into > advice[1] + 1e-6 || left < rest[0] - 1e-6) break;
-    if (left <= rest[1] + 1e-6) return k;
+    if (left <= rest[1] + 1e-6) { found = k; if (!late) return k; }
   }
-  return -1;
+  return found;
 }
 /**
- * Each advice scene's cut (adviceCut), as its scene index, the word it falls on and the picture its calm shot shows: the
+ * Each advice scene's cut (adviceCut). After a warning or urgent scene the cut is the last legal word, not the first: the
+ * change from that scene takes more of the advice shot (2026-12-16, a stand-in voice: the advice line bright for 3.15 s of
+ * 3.5 on the shortest legal advice shot after a warning), so the advice shot is made as long as its rules allow.
+ * Then, as its scene index, the word it falls on and the picture its calm shot shows: the
  * first picture of the line the cut falls in that the catalogue allows for the scene and that isn't in one of the advice
  * shot's own places (consult or space), so the calm shot is always a new place. A scene whose words or pictures don't allow
  * a cut is left out, and keeps the one-shot advice scene of before (old drafts in flight build as they always did).
@@ -255,7 +259,8 @@ export function adviceSplit(d: Draft, t: Timing, raw: unknown, advice: readonly 
   const out = new Map<number, { at: number; picture: Picture }>(), spans = sentenceSpans(d), lead = split(ADVICE).length, own = cat(raw).parts.advice?.props?.world?.values ?? [];
   for (const [si, s] of d.scenes.entries()) {
     if (s.care !== "advice" || si === d.scenes.length - 1 || sentences(s.text)[0] !== ADVICE) continue;
-    const ws = t.scenes[si]?.words ?? [], at = adviceCut(ws, t.scenes[si + 1]?.words[0]?.start ?? t.duration, lead, advice, rest);
+    const late = si > 0 && ["warning", "urgent"].includes(String(d.scenes[si - 1].care));
+    const ws = t.scenes[si]?.words ?? [], at = adviceCut(ws, t.scenes[si + 1]?.words[0]?.start ?? t.duration, lead, advice, rest, late);
     if (at < 0) continue;
     const line = spans.findLastIndex(x => x.si === si && x.at <= at), picture = d.lines?.[line]?.pictures.find(p => !own.includes(p.world) && !pictureProblem(p, s.text, raw));
     if (picture) out.set(si, { at, picture });

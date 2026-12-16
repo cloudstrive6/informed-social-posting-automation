@@ -87,7 +87,9 @@ random script built at both ends and not at 0.864 of 0.847 to 1.077.
 the scene that leaves 1.45 to 6 s before the next scene, and the rest of the calm words show on a calm `look` shot
 (`adviceSplit`, `adviceCut`). The advice shot stays 4.55 to 6.5 s and shows the advice line by identity; the look shot
 shows the first picture of the calm sentence the cut falls in that is not `consult` or `space` (the advice part's own
-worlds), with no new text. A scene the builder can cut is always cut. The check before the voice asks, over 13 paces
+worlds), with no new text. A scene the builder can cut is always cut. After a warning or urgent scene the cut is the last legal word instead of
+the first, because the change from that scene takes more of the advice shot (a stand-in voice found the advice line
+bright for 3.15 s of 3.5 on the first legal cut after a warning; with the last one, that script built at all 8 paces). The check before the voice asks, over 13 paces
 of the advice scene from the fast read at 0.83 to the slow read at 1.15, that each has a legal shape: the advice shot
 alone (with the last line's fit when the next scene is last) or a cut, and the same function decides after the voice.
 The writer gives the advice line and then about 16 to 18 calm words in one or two sentences (about 7 to 9 s of scene

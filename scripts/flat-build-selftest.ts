@@ -235,6 +235,15 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     }
     assert.ok(cuts >= 30 && ones >= 3, `${cuts} cut, ${ones} one shot`);
   });
+  await test("builder: after a warning or urgent scene the advice shot is cut at the last legal word, as long as its rules allow", () => {
+    // 2026-12-16, a stand-in voice: after a warning the kit found the advice line bright for 3.15 s of 3.5 on the first legal cut
+    const ws = Array.from({ length: 30 }, (_, i) => ({ start: i * 0.3 })), adv = [4.55, 6.5] as const, rest = [1.45, 6] as const;
+    assert.equal(build.adviceCut(ws, 9, 4, adv, rest), 16, "the first word 4.55 s in");
+    assert.equal(build.adviceCut(ws, 9, 4, adv, rest, true), 21, "the last word that leaves 1.45 s");
+    const d = changed(r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset your stomach and leave you feeling quite sick for several hours afterwards."; r.key_warning = r.lines[6].text; });
+    const t = build.estimateTiming(d.scenes, 1, 60), a = d.scenes.findIndex(x => x.care === "advice"), cutOf = (x: Draft) => build.adviceSplit(x, t, raw, [ADVICE_SECONDS[0] + build.ADVICE_MARGIN, ADVICE_SECONDS[1]]).get(a)!.at;
+    assert.ok(cutOf(d) > cutOf(good()), `${cutOf(d)} after a warning, ${cutOf(good())} after a calm scene`);
+  });
   await test("builder: an old-format advice scene (one short calm sentence) that fits one shot still builds the old way", () => {
     // drafts written before 2026-12-16, with one calm sentence of 10 or 11 words in consult, build as one advice shot
     const d = changed(r => { r.lines[8].text = "They can help you choose what really fits your own health."; r.lines[8].pictures = [{ world: "consult", subject: "" }]; });
