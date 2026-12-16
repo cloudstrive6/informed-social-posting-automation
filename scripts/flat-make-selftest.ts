@@ -2387,6 +2387,84 @@ await test("voice slot: a stop at the limit is reported once per slot, is not a 
   const pullStep = cliText.slice(cliText.indexOf('  "plan-pull": async'), cliText.indexOf("\n  plan: async"));
   assert.ok(pullStep.includes("await voiceStore().copyDays(modeOf(env.FLAT_MODE), planDates(Date.now(), LIMITS.planDays + 1));"));
 });
+await test("workflow: every flat.yml step that reaches the private store has its keys, or reads a copy a keyed step made earlier in its job", async () => {
+  // lesson, 2026-12-16: the final checks read the voice's cost records from the store, and in flat.yml they ran without its
+  // keys, so every script-fix round would have stopped with "B2_KEY_ID is missing". The fake store in these tests hid it.
+  const { runSteps } = await import("../src/flat/state.js");
+  const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8");
+  // 1. only cli.ts reaches the store: no step or module under src/flat builds a store client or imports the archive's
+  for (const file of readdirSync(join(REPO, "src/flat")).filter(x => x.endsWith(".ts") && x !== "store.ts" && x !== "cli.ts")) {
+    const text = readFileSync(join(REPO, "src/flat", file), "utf8");
+    assert.ok(!/b2Store\(|S3Client|publish\/b2/.test(text), `${file} reaches the private store itself: only cli.ts may, through deps()`);
+  }
+  // 2. from the code: which deps() members use the store with its keys, and which read the copy
+  const depsBody = cliText.slice(cliText.indexOf("function deps("), cliText.indexOf("\n}\n", cliText.indexOf("function deps(")));
+  const members = [...depsBody.matchAll(/^ {4}(\w+): (.*)$/gm)];
+  const keyed = members.filter(m => /b2Store\(/.test(m[2])).map(m => m[1]), copied = members.filter(m => /voiceStore\(\)/.test(m[2])).map(m => m[1]);
+  assert.ok(keyed.includes("claimVoice") && [...keyed, ...copied].includes("voiceRecords"), JSON.stringify({ keyed, copied }));
+  // and what each command does: the store itself, the copy, making the copy, or the steps (worked out below)
+  const names = [...cliText.matchAll(/^ {2}"?([a-z-]+)"?: async \(\) => \{$/gm)];
+  const body = (i: number) => cliText.slice(names[i].index!, i + 1 < names.length ? names[i + 1].index! : cliText.indexOf("\n};", names[i].index!));
+  const command = Object.fromEntries(names.map((m, i) => {
+    const b = body(i);
+    return [m[1], {
+      store: /b2Store\(|publish\/b2|readAll\(|putOnce\(|claimOnce\(/.test(b) || keyed.some(k => b.includes(`.${k}(`)),
+      copy: /voiceStore\(\)\.(read|add)|slotVoiceStops\(/.test(b) || copied.some(k => b.includes(`.${k}.`)),
+      makesCopy: /\.copyDays\(/.test(b), steps: /runSteps\(/.test(b),
+    }];
+  }));
+  assert.ok(command.plan.copy && !command.plan.store && command.run.steps, JSON.stringify(command));
+  // 3. by running the steps: which store members each key's steps reach (a full job, its fix round, and the gate's refusal)
+  const reached = new Map<string, Set<string>>();
+  const scenarios: ((w: World) => void)[] = [
+    () => {},
+    w => { w.answer["flat-medical"] = first(o => fail(o, "script")); w.answer["flat-writer"] = (o, _t, n) => { if (n > 0) o.scenes[3].text = "You see, your blood then carries the carbon there."; }; },
+    w => { w.tool.voice = q => { writeFileSync(q.path("voice/take/voice.json"), JSON.stringify({ cost_usd: 0.4, cap_usd: 0.25 })); };
+      w.answer["flat-trust"] = first(o => { if (o.issues) o.medicine_actions = [{ where: "spoken", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose." }]; }); },
+  ];
+  for (const set of scenarios) {
+    const w = world(), { p } = newPiece(w); set(w);
+    let now = "";
+    const seen = (member: string) => { const s = reached.get(now) ?? new Set<string>(); s.add(member); reached.set(now, s); };
+    const d: any = { ...w.deps };
+    for (const k of [...keyed, ...copied]) {
+      const v = (w.deps as any)[k];
+      if (typeof v === "function") d[k] = (...a: unknown[]) => { seen(k); return v(...a); };
+      else if (v) d[k] = Object.fromEntries(Object.entries(v).map(([n, fn]) => [n, (...a: unknown[]) => { seen(k); return (fn as any)(...a); }]));
+    }
+    for (const needs of ["claude", "voice", "claude", "local", "claude", "voice", "claude", "local", "claude"] as const) { now = needs; await runSteps(p, steps, d, needs); }
+  }
+  assert.ok(reached.get("voice")?.has("claimVoice") && reached.get("claude")?.has("voiceRecords"), "the scenarios reach the store: " + JSON.stringify([...reached].map(([k, v]) => [k, [...v]])));
+  // 4. the workflow: each job's steps in order, with or without the keys
+  const wf = readFileSync(join(REPO, ".github/workflows/flat.yml"), "utf8");
+  const jobsAt = wf.indexOf("\njobs:\n");
+  assert.ok(!/B2_KEY_ID|B2_APPLICATION_KEY/.test(wf.slice(0, jobsAt)), "the store keys are never set for the whole workflow");
+  const jobs = wf.slice(jobsAt).split(/\n(?= {2}[a-z-]+:\n)/).slice(1);
+  let checked = 0;
+  for (const job of jobs) {
+    const name = job.slice(0, job.indexOf(":")).trim(), head = job.slice(0, job.indexOf("\n    steps:"));
+    assert.ok(!/B2_KEY_ID/.test(head), `${name}: the store keys are never set for a whole job`);
+    let copyMade = false;
+    for (const step of job.split(/\n(?= {6}- )/)) {
+      const run = /run: npx tsx src\/flat\/cli\.ts ([a-z-]+)(?: ([a-z]+))?/.exec(step);
+      if (!run) continue;
+      checked++;
+      const [, cmd, needs] = run, c = command[cmd], keys = /B2_KEY_ID:/.test(step) && /B2_APPLICATION_KEY:/.test(step), where = `${name}: cli.ts ${cmd}${needs ? ` ${needs}` : ""}`;
+      assert.ok(c, `${where}: not a command in cli.ts`);
+      const uses = c.steps ? [...(reached.get(needs) ?? [])] : [];
+      if (!keys) {
+        assert.ok(!c.store && !c.makesCopy, `${where} reaches the private store without its keys`);
+        for (const k of uses.filter(u => keyed.includes(u))) assert.fail(`${where}: its steps use ${k}, which needs the store's keys`);
+        if (c.copy || uses.some(u => copied.includes(u))) assert.ok(copyMade, `${where} reads the voice's cost records without the store's keys, and no step before it in this job copied them`);
+      }
+      if (keys && c.makesCopy) copyMade = true;
+    }
+  }
+  assert.ok(checked >= 15 && checked === (wf.match(/run: npx tsx src\/flat\/cli\.ts /g) ?? []).length, `${checked} cli steps were read, of the ones in flat.yml`);
+  // what this can't catch: a store member reached only on a path these scenarios don't run; a copy made for the wrong
+  // dates (the readers throw on that at run time); a step whose keys are set but empty, or skipped by an "if:"; other
+  // workflow files; and the store reached by code outside src/flat that a cli command imports (only publish/b2 is known)
+});
 await test("nit: without the locked Python environment the paid voice never starts, and nothing is claimed", async () => {
   const keep = process.env.FLAT_VOICE_PYTHON;
   delete process.env.FLAT_VOICE_PYTHON;
