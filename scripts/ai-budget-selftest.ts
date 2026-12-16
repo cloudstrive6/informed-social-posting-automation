@@ -446,7 +446,7 @@ await test("flat slot: a replacement starts from a skipped attempt's approved sc
   assert.equal(plan.planWork({ mode: "real", now, states: [st("S1", "shots: a"), st("S11", "shots: b")], none: [], items: [], dates: [D] }).fresh.some((x: any) => x.piece === "S21"), false, "the give-up rule still ends the slot");
   const cli = readFileSync(join(ROOT, "src/flat/cli.ts"), "utf8");
   assert.ok(cli.indexOf("work.fresh.filter(x => x.from)") < cli.indexOf("await claudeCooling()"), "a reused piece needs no topic call, and is made even while Claude cools down");
-  assert.match(cli, /inheritWork\(Piece\.open\(pieces\(\), r\.from\.date, r\.from\.piece\), p\)/);
+  assert.match(cli, /inheritWork\(Piece\.open\(pieces\(\), r\.from\.date, r\.from\.piece\), p, makeSteps, deps\(p\)\)/);
 });
 
 await test("flat slot: after the voice's finished narration fails (exit 6), the next attempt keeps the approved topic and writes a fresh script (the owner, 2026-12-15)", () => {

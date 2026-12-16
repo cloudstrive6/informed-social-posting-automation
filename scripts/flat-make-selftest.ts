@@ -1150,6 +1150,36 @@ await test("post text: a good long video's text passes, and its social captions 
   assert.notDeepEqual(check(x), []);
 });
 
+await test("post text: the key warning keeps the script check's verdict, and the words around it are still checked", () => {
+  // 2026-12-16 review: the key warning is copied word for word from a warning scene whose sentence passed ("Never stop the shot
+  // without asking your prescriber."); the post must carry the key warning, and read without the rest of its sentence it is an order
+  const d = draft() as any, kw = "Never stop the shot.", said = "Never stop the shot. Ask your prescriber first.";
+  d.key_warning = kw;
+  const act = (x: any) => words.postProblems(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).filter(m => /tells the viewer to change a medicine/.test(m));
+  const x = postText("short") as any;
+  each(x, t => t.replace("Forcing extra breathing can make you dizzy.", said));
+  assert.ok(x.social.facebook_caption.includes(said));
+  assert.deepEqual(act(x), []);
+  const y = clone(x); y.social.facebook_caption = y.social.facebook_caption.replace(kw, `${kw} Then skip it on holidays.`);
+  assert.deepEqual(act(y).length, 1, "a sentence after it that points back at the medicine is still refused");
+});
+await test("paid work: a post text that ran out of tries in the fix round keeps the rendered and mixed video too", async () => {
+  const w = world(), { dir } = newPiece(w);
+  w.answer["flat-trust"] = first(o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [must("post")]; } });
+  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
+  const a = await runJob(w);
+  assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^post: /); assert.equal(a.state.fixRound, 1);
+  assert.equal(plan.reuseOf(a.state), "work");
+  const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
+  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  assert.deepEqual(make.inheritWork(a, b, steps, w.deps), ["script", "voice", "timing", "shots", "render", "mix", "finish"]);
+  assert.equal(b.sha(b.video), a.sha(a.video));
+  const before = { ...w.counts };
+  w.piece = b; delete w.answer["flat-post"]; delete w.answer["flat-trust"];
+  const done = await runJob(w);
+  assert.equal(done.state.status, "ready", String(done.state.reason));
+  for (const name of ["voice", "flat-shots", "render", "mix"]) assert.equal(w.counts[name], before[name], `${name} isn't run again`);
+});
 await test("post text and topic: advice to change a medicine is refused by the medicine-action rule in every field a viewer or the writer sees", () => {
   const act = (out: string[]) => out.filter(m => /tells the viewer to change a medicine or its dose/.test(m));
   const x = postText("short") as any; x.social.youtube_short_title = x.title = "Is It Fine to Halve the Pill?";
@@ -1664,6 +1694,28 @@ await test("paid work: a new attempt starts from the skipped attempt's approved 
   // another topic, or a script with a fix round, starts again from the topic's own script
   const c = Piece.create(dir, { date: a.state.date, piece: "S21", kind: "short", mode: "real", topic: { ...clone(a.state.topic), topic: "Something else" } });
   assert.deepEqual(make.inheritWork(a, c), []);
+});
+await test("paid work: a post text that ran out of tries keeps the script, the voice and the shots, and only the post is written again", async () => {
+  // 2026-12-16 review: a post refusal must never cost a paid voice
+  const w = world(), { dir } = newPiece(w);
+  w.answer["flat-post"] = o => { o.social.facebook_caption += " Share this now."; };
+  const a = await runJob(w);
+  assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^post: /);
+  assert.equal(plan.reuseOf(a.state), "work");
+  const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
+  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  assert.deepEqual(make.inheritWork(a, b, steps, w.deps), ["script", "voice", "timing", "shots"]);
+  assert.equal(b.sha("shots.json"), a.sha("shots.json"));
+  assert.equal(nextStep(b, steps, w.deps)?.step.name, "post", "only the post text is made again");
+  const before = { ...w.counts };
+  w.piece = b; delete w.answer["flat-post"];
+  const done = await runJob(w);
+  assert.equal(done.state.status, "ready", String(done.state.reason));
+  for (const name of ["flat-writer", "flat-fact-check", "voice", "flat-shots"]) assert.equal(w.counts[name], before[name], `${name} isn't run again`);
+  assert.ok(w.counts["flat-post"] > before["flat-post"]);
+  // without the deps (an old caller), only the script and voice are kept, as before
+  const c = Piece.create(dir, { date: a.state.date, piece: "S21", kind: "short", mode: "real", topic: clone(a.state.topic) });
+  assert.deepEqual(make.inheritWork(a, c), ["script", "voice", "timing"]);
 });
 await blocks("shots with invented words", w => { w.answer["flat-shots"] = o => { o.shots[0].props_json = '{"label":"Melts fat"}'; }; }, /isn't in the catalogue/, w => assert.equal(w.counts.validate, undefined));
 await test("shots: choices_json can't replace a fixed field", async () => {

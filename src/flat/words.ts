@@ -682,6 +682,14 @@ export function postFields(p: PostText, kind: VideoKind): Record<string, { title
 }
 
 /** Checks the text as each platform gets it: if cleaning or a limit would change anything, that's a problem. */
+/**
+ * actProblems on a post text, with its key warning judged where the script check judged it: the key warning is copied word
+ * for word from a warning scene whose sentence passed (scriptProblems), so the post can't refuse it for being read on its
+ * own or run into the words around it. The text around it is checked with a stand-in in its place.
+ */
+const actPostProblems = (at: string, text: string, warning: string) =>
+  // a stand-in that still names a medicine, so "it" in the next sentence keeps what it points to
+  actProblems(at, warning ? text.split(warning).join(/[.!?]$/.test(warning) ? " About the medicine. " : " the medicine ") : text);
 export function postProblems(p: PostText, o: PostCheck): string[] {
   const out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
@@ -711,7 +719,7 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
       const i = f.text.indexOf(o.draft.key_warning);
       need(i >= 0 && i + o.draft.key_warning.length <= NEAR_START, `${post}: the key warning must be near the start, word for word`);
     }
-    out.push(...neverProblems(post, all), ...actProblems(post, f.text), ...(f.title ? actProblems(`${post}: the title`, f.title) : []), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
+    out.push(...neverProblems(post, all), ...actPostProblems(post, f.text, o.draft.key_warning), ...(f.title ? actProblems(`${post}: the title`, f.title) : []), ...nameProblems(post, `${all} ${openTags(all)}`, o.names, o.draft.medicines));
   }
 
   need(p.tags.every(t => /^[A-Za-z0-9 '\-]+$/.test(t) && t === t.trim()) && p.tags.reduce((n, t) => n + t.length + 3, 0) <= 480, "the tags have characters that aren't allowed, or are too long");

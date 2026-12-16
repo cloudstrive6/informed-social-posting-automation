@@ -2,8 +2,8 @@
  * Makes one piece: script with its fact check, voice, shots, render, mix, post text, cover and the technical check.
  * Every step writes files, and the next steps read only those. See state.ts for how a run continues safely.
  */
-import { copyFileSync, existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
@@ -18,6 +18,7 @@ import { hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type Step } fr
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
+import { gateOf } from "./plan.js";
 import {
   bare, disclaimer, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
@@ -1335,12 +1336,12 @@ export const makeSteps: FlatStep[] = [
  * so nextStep checks them as it checks any finished step: a changed input still makes that step run again. Returns the
  * steps that were carried over. Only for the same topic, kind and date, and only a script that had no fix round.
  */
-export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeSteps): string[] {
+export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeSteps, d?: Deps): string[] {
   const a = src.state, b = dst.state, done: string[] = [];
   if (a.date !== b.date || a.kind !== b.kind || a.mode !== b.mode || hashOf(a.topic) !== hashOf(b.topic) || a.fix.script || b.fix.script) return done;
   const at = new Date().toISOString(), record = (name: string) => {
     const step = steps.find(x => x.name === name)!;
-    b.steps[name] = { in: hashOf(step.in(dst, undefined as unknown as Deps)), out: Object.fromEntries(step.out(dst).map(f => [f, dst.sha(f)])), at };
+    b.steps[name] = { in: hashOf(step.in(dst, d as Deps)), out: Object.fromEntries(step.out(dst).map(f => [f, dst.sha(f)])), at };
     done.push(name);
   };
   const ok = (name: string) => { const r = a.steps[name]; return !!r && Object.entries(r.out).every(([f, sha]) => src.sha(f) === sha); };
@@ -1352,6 +1353,18 @@ export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeStep
   if (ok("voice") && ok("timing") && a.steps.voice.in === hashOf(spokenWords(src))) {
     for (const f of ["narration.wav", "timing.json", "timing-check.json"]) copyFileSync(src.path(f), dst.path(f));
     record("voice"); record("timing");
+    // after a post text that ran out of tries, everything after the voice that was done before the post is kept too: the
+    // shots and, when a fix round reran the post after them, the render, mix and finished video. Each only when its record
+    // is current in the skipped attempt (its files and its inputs there, with the same kit, unchanged since it ran), so a
+    // step whose input changed runs again. The inputs differ only by script.json, written again above for the new id. The
+    // post itself and everything that reads it (the cover, the checks) are always made afresh
+    if (d && gateOf(a) === "post") for (const name of ["shots", "render", "mix", "finish"]) {
+      const step = steps.find(x => x.name === name)!;
+      if (!ok(name) || a.steps[name].in !== hashOf(step.in(src, d))) break;
+      const to = step.out(dst);
+      step.out(src).forEach((f, i) => { mkdirSync(dirname(dst.path(to[i])), { recursive: true }); copyFileSync(src.path(f), dst.path(to[i])); });
+      record(name);
+    }
   }
   b.reusedFrom = { date: a.date, piece: a.piece, keeps: "work" };
   dst.save();
