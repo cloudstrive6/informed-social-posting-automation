@@ -14,7 +14,7 @@ import {
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
 import { ADVICE, FRAMEWORKS, SAME_PLANS, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_STOPS, type Limits, type VideoKind } from "./settings.js";
-import { hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type Step } from "./state.js";
+import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
@@ -1368,8 +1368,13 @@ export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeStep
     // is current in the skipped attempt (its files and its inputs there, with the same kit, unchanged since it ran), so a
     // step whose input changed runs again. The inputs differ only by script.json, written again above for the new id. The
     // post itself and everything that reads it (the cover, the checks) are always made afresh
+    // The render, mix and finished video only when they were made on the code that runs now (a skip records it), and never
+    // a mix made as narration only after a quota stop (quotaNarration): the new piece has its own music (2026-12-16 review).
+    const sameCode = (() => { try { return !!a.code && a.code === flatCodeHash(); } catch { return false; } })();
     if (d && gateOf(a) === "post") for (const name of ["shots", "render", "mix", "finish"]) {
       const step = steps.find(x => x.name === name)!;
+      if (name !== "shots" && !sameCode) break;
+      if (name === "mix" && quotaVoice(src)) break;
       if (!ok(name) || a.steps[name].in !== hashOf(step.in(src, d))) break;
       const to = step.out(dst);
       step.out(src).forEach((f, i) => { mkdirSync(dirname(dst.path(to[i])), { recursive: true }); copyFileSync(src.path(f), dst.path(to[i])); });

@@ -31,7 +31,7 @@ const tools = await import("../src/flat/tools.js");
 const cli = await import("../src/flat/cli.js");
 const posting = await import("../src/flat/posting.js");
 const pub = await import("../src/publish/release.js");
-const { nextStep, Pause } = await import("../src/flat/state.js");
+const { nextStep, Pause, hashOf: hashOfState } = await import("../src/flat/state.js");
 const { quotaFor } = await import("../src/plan/planDay.js");
 const { produceShort } = await import("../src/produce/short.js");
 const { produceLong } = await import("../src/produce/long.js");
@@ -1187,6 +1187,28 @@ await test("paid work: a post text that ran out of tries in the fix round keeps 
   const done = await runJob(w);
   assert.equal(done.state.status, "ready", String(done.state.reason));
   for (const name of ["voice", "flat-shots", "render", "mix"]) assert.equal(w.counts[name], before[name], `${name} isn't run again`);
+});
+await test("paid work: the render, mix and finished video are carried only on the same code, and never a narration-only mix", async () => {
+  // 2026-12-16 review
+  const w = world(), { dir } = newPiece(w);
+  w.answer["flat-trust"] = first(o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [must("post")]; } });
+  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
+  const a = await runJob(w);
+  assert.match(a.state.reason ?? "", /^post: /);
+  const fresh = (piece: string) => { const b = Piece.create(dir, { date: a.state.date, piece, kind: "short", mode: "real", topic: clone(a.state.topic) }); b.write("lessons-in.json", []); b.write("recent-in.json", []); return b; };
+  const code = a.state.code;
+  assert.ok(code, "a skip records its code");
+  a.state.code = "made-on-other-code";
+  assert.deepEqual(make.inheritWork(a, fresh("S11"), steps, w.deps), ["script", "voice", "timing", "shots"], "older code: the shots are kept, the render is made again");
+  a.state.code = code;
+  a.state.quotaNarration = { pieceId: a.state.id, stage: "post", role: "narrator" };
+  assert.equal(make.quotaVoice(a), true);
+  // as if the mix was made that way: its record is for the narration-only inputs
+  const mixIn = a.state.steps.mix.in;
+  a.state.steps.mix.in = hashOfState(steps.find(x => x.name === "mix")!.in(a, w.deps));
+  assert.deepEqual(make.inheritWork(a, fresh("S21"), steps, w.deps), ["script", "voice", "timing", "shots", "render"], "a narration-only mix isn't carried, nor what was made from it");
+  delete a.state.quotaNarration; a.state.steps.mix.in = mixIn;
+  assert.deepEqual(make.inheritWork(a, fresh("S31"), steps, w.deps), ["script", "voice", "timing", "shots", "render", "mix", "finish"]);
 });
 await test("post text: captions are read with hashtags opened into sentences, emoji as sentence breaks, each tag on its own, and clauses split at ? and !", () => {
   // 2026-12-16 review: captions with hashtags and emoji slipped past the rules
