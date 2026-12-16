@@ -279,7 +279,9 @@ export const builderRules = (L: Limits) => ({
 /**
  * The check before the paid voice: the kit's real validator on plans built from estimated word times, at each read of
  * the script's own pace band (READS: the usual pace, then the fastest and the slowest read the voice step's speed gate
- * accepts, with the advice scene and the last line at their own wider factor), one after another and never side by side.
+ * accepts, with the advice scene at its own stray on top of each read (SCENE_STRAY), the last line at 1.22 at the slow
+ * read (SCENE_SLOW), and at the fast read the pause before a warning or urgent scene at its shortest (readTiming)), one
+ * after another and never side by side.
  * At each read the kit sees the first BEFORE_PLANS plans of the same list the build after the voice uses. A read with no
  * plan, or none the kit accepts, sends its reason to the writer, in the writer's terms. There is no grace: every read is
  * one the voice can deliver, so a refusal at any of them stands (paceBand has the evidence).
@@ -322,7 +324,7 @@ export const KIT_BEFORE: Record<Read, string> = {
 };
 /**
  * `scale` is the read's pace for the whole script, and `paces` each scene's pace at that read when they differ (readPaces:
- * at the slow read the advice scene and the last line are timed at SCENE_SLOW). A message's word counts use the pace its
+ * the advice scene at its stray on top of the read, SCENE_STRAY, and at the slow read the last line at SCENE_SLOW). A message's word counts use the pace its
  * scene was really timed at (2026-12-16 review: they used the band's slow read for the last line too).
  */
 export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, o: { read?: Read; scale?: number; paces?: number[]; timing?: Timing } = {}): string[] {
