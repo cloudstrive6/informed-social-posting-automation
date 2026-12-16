@@ -358,8 +358,40 @@ post's input to the cover's own fields (shot id, scene and part) would avoid the
 a proposal, not built. Not measured: how often another plan passes the real
 pixel check. The tests use a stand-in render that refuses a given second.
 
+## Checks that warn and checks that block
+
+Since 2026-12-16 (the owner: "Yes, warn only", and "do not block production/publishing") a finding that is only about
+how a video looks never stops a piece. The list is `LOOK` in `src/flat/kit/lib/look.mjs`; `render.mjs` and `validate.mjs`
+take `--look warn`, which the producer passes after the voice and on every writer try but the first. A warning is saved
+with the piece (`state.warnings`, "look: <check>: <what was measured>"), printed as a WARN line, sent as an alert,
+counted in the run summary ("Queued with warnings", a "warn" run, never a failed one) and given to the next video's
+lessons.
+
+- Warn (how it looks): pixel-pop, pixel-glow, pixel-frozen, pixel-texture, pixel-dull, pixel-loop, pixel-busy; film-fixed,
+  film-still, film-fill, film-empty, film-move, film-change, film-fresh, film-colours, film-palette; pop, repeat,
+  transitions, look, one-note, loop, change, camera, no-rhythm, even-fade, headline, frame0, reward, subject-size,
+  on-word, in-frame. The cover: a cover the kit refuses, or one that after the post writer's tries still has more than
+  4 words, repeats the title, gives the answer away or names a shot that doesn't exist, is replaced by a fixed cover of
+  the script's own words (`postCoverFallback` in the post step, `cover.mjs --fallback` in the cover step), with a
+  warning. The render never refuses a plan for a look-only finding, so the builder's "no other plan" stop now comes only
+  from a blocking finding.
+- Block (false, unsafe, misleading, unreadable or broken): pixel-blank, pixel-contrast, pixel-covered, pixel-limits,
+  onscreen, all-frames, read-time, under-label, captions, caption-clear, cause-first, text-cut, text-size, text-contrast,
+  text-overlap, text-fits, text-source, text-shots, wipe-label, note-early, limits, advice, correction, medicine-still,
+  molecule, molecule-overlap, countable, scale-note, organ-cells, co2-place, vessel-entry, wrong-place, chart, trend,
+  equal-pair, banned, panels, full-screen, blink, joined, hits; the topic, fact, medical and trust checks; the voice's
+  words and timing; the file checks (frames, size, fps, length); no cover at all; a check that couldn't run; on the
+  cover, plain words, never, advice to act and a medicine name (any name, on a fixed cover). blink, joined, the music's
+  peak check ("no strong enough peak") and the final checks' fault in the shots ("no other plan") block until the owner
+  rules on them.
+
 ## Known limits
 
+- S31 (2026-12-16) stopped at the voice's finished-narration check, "a scene doesn't start and end with its sound": scene
+  s4 (10.805 to 14.755 s, ending on "meals") had no speech in its last 100 ms by the speech mask, though its last word's
+  time ran to 14.755 s; the next scene started at 15.08 s, and the other 9 scenes passed. It was one take, so no join was
+  involved. It looks like the word-time and speech-mask edges disagreeing on a soft final sound, but that isn't measured:
+  the kept take is private. The check is unchanged; the owner decides on measuring that take.
 - The cover (2026-12-16, first real run on main: S1 and S3 stopped at the cover after their voice, render, mix and finish
   were made). The post writer chose cover words that weren't in the script, and once the first shot, and nothing checked
   them before the cover step. Now: the post step draws each candidate cover with the real `cover.mjs` and gives its
@@ -367,8 +399,10 @@ pixel check. The tests use a stand-in render that refuses a given second.
   `cover.mjs --fallback cover-fallback.json`, which, when the writer's cover is refused, draws a cover of the script's own
   words on a shot that may be a cover, at most 12 tries, held to every kit cover rule. The words come only from the
   producer (`coverFallbackWords` in words.ts): 2 to 4 words in a row from a plain scene, never starting mid-thought or
-  ending on a linking word, a verb or an -ly word, each checked by the post's cover rules. A plain-words, never, act or
-  medicine-name problem (any medicine name, even a declared one) rejects the words outright. Words that only repeat the
+  ending on a linking word, a verb or an -ly word, each checked by the post's cover rules. A run from mid-sentence must
+  be a noun phrase (no verb), so a claim is never cut from its subject; only a sentence's or the hook's own start may
+  hold a verb. A plain-words, never, act or medicine-name problem (any medicine name, even a declared one, and any drug
+  class or receptor name such as GLP-1) rejects the words outright. Words that only repeat the
   title or give the answer away go in a second tier, tried only after the first, and are used with a second warning
   (the owner's ruling: packaging, not false or unsafe). The kit spreads its 12 draws over the word choices and shots
   (word i with shot j in order of i + j). The piece goes on with a warning that names the refused rules and the shot used; later checks, the release and the

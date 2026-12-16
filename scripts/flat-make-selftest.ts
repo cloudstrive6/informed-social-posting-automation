@@ -1707,6 +1707,28 @@ await allows("cover: the post step checks the cover before the render, and the p
   assert.deepEqual(posts[1].problems_to_fix, ["the cover: words: they aren't in the script, in this order"]);
   assert.equal(w.counts.cover, 1, "the cover step then draws it once");
 });
+// warn-only (the owner, 2026-12-16: "Yes, warn only"): a look-only finding never stops a piece. The kit is run with
+// --look warn after the voice, and before it on every writer try but the first (that one is tested in the builder's tests)
+const lookOf = (a: string[]) => a[a.indexOf("--look") + 1];
+const looks: string[] = [];
+await allows("look: a render with look-only findings goes on, and each is recorded with its check and number", w => {
+  w.tool.render = (_p, a) => { looks.push(`render ${lookOf(a)}`); const f = a[a.indexOf("--report") + 1], r = JSON.parse(readFileSync(f, "utf8")); writeFileSync(f, JSON.stringify({ ...r, warnings: ["pixel-pop: a pop at 3.20 s (2 frames, from 3.20 s)", "film-colours: the whole video is one colour, with no accents (1, but it must be at least 2) (1 frames, from 0.00 s)"] })); };
+}, (w, p) => {
+  assert.deepEqual(p.state.warnings, ["look: pixel-pop: a pop at 3.20 s (2 frames, from 3.20 s)", "look: film-colours: the whole video is one colour, with no accents (1, but it must be at least 2) (1 frames, from 0.00 s)"]);
+  assert.ok(looks.filter(x => x.startsWith("render")).every(x => x === "render warn") && looks.includes("render warn"), "the render runs with --look warn");
+});
+await blocks("look: a render with a look warning and a refusal still stops", w => {
+  w.tool.render = (_p, a) => { const f = a[a.indexOf("--report") + 1]; writeFileSync(f, JSON.stringify({ ok: false, problems: ["pixel-blank: a black frame"], warnings: ["pixel-pop: a pop at 3.20 s"] })); return 1; };
+}, /^render: /, (_w, p) => assert.equal(p.state.warnings, undefined, "a refused render records no warnings"));
+// a post writer whose cover keeps repeating the title: after its tries, a fixed cover of the script's own words and a warning
+await allows("cover: a post cover that keeps breaking the post rules gets a fixed cover of the script's words after the tries", w => {
+  w.answer["flat-post"] = (o: any) => { o.cover.words = o.title.split(" ").slice(0, 3).join(" "); };
+}, (w, p) => {
+  const post = p.json<any>("post.json"), draft = p.json<any>("draft.json");
+  assert.equal(w.tasks.filter(x => x.name === "flat-post").length, 1 + LIMITS.postFixes);
+  assert.ok(draft.scenes.some((sc: any) => sc.text.includes(post.cover.words.split(" ")[0])), "the words are the script's");
+  assert.ok(p.state.warnings?.some(x => /^cover: the post writer's cover broke the post rules \(the cover repeats the title\), so a fixed cover of \d words of the script on shot \w+ was used$/.test(x)), JSON.stringify(p.state.warnings));
+});
 // the owner (2026-12-16): a finished, voiced video must post. The post writer's last try may still have cover problems; the
 // cover step then draws a fixed-code cover of the script's own words, and the piece goes on with a recorded warning
 // the fake kit draws the first of the producer's fallback words (or, with "later", the first that only breaks a packaging rule)
@@ -1741,13 +1763,34 @@ await test("cover fallback words: never a medicine name or advice to act, and wo
   assert.deepEqual(all.filter(w => /tirzepatide/i.test(w)), [], "no medicine name, even one the script declared");
   assert.deepEqual(all.filter(w => /skip/i.test(w)), [], "no advice to act");
   assert.ok(all.some(w => /stomach/i.test(w)), "the rest of the scene is still a choice");
-  for (const w of got.later) assert.ok(got.soft[w].length && got.soft[w].every(m => words.SOFT_COVER_RULES.includes(m)), `${w}: only packaging rules`);
+  for (const w of got.later) assert.ok(got.soft.get(w)?.length && got.soft.get(w)!.every(m => words.SOFT_COVER_RULES.includes(m)), `${w}: only packaging rules`);
   for (const w of got.words) assert.deepEqual(words.postProblems({ ...x, cover: { ...x.cover, words: w } }, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).filter(m => m.startsWith("the cover")), [], w);
   assert.deepEqual(all.filter(w => /\b(tells|slows|is|the|of|and)$/i.test(w)), [], "no phrase left hanging on a verb or a linking word");
   // a script whose only plain words are the title's: every choice repeats it, so all are "later"
   const t = draft() as any; for (const s of t.scenes) if (s.care === "none" && !s.limits.length) s.text = `${x.social.youtube_short_title.replace(/[?!.]$/, "")}.`;
   const only = words.coverFallbackWords(x, { kind: "short", draft: t, shots: shots0(), names, disclaimer: disclaimer() });
   assert.deepEqual(only.words, []); assert.ok(only.later.length > 0);
+});
+// 2026-12-16 review of real S1 (a video about glucagon): runs cut from mid-sentence lost their subject and read as false
+await test("cover fallback words: a run from mid-sentence is a noun phrase, never a claim cut from its subject", () => {
+  const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
+  d.scenes[at].text = "So one pancreas hormone lowers blood sugar, and another raises it.";
+  const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }), all = [...got.words, ...got.later];
+  for (const bad of ["lowers blood", "hormone lowers blood sugar", "pancreas hormone lowers blood"]) assert.ok(!all.includes(bad), bad);
+  assert.deepEqual(all.filter(w => /\b(lowers|raises)\b/.test(w)), [], "no cut-off claim at all");
+  assert.ok(all.includes("pancreas hormone") || all.includes("blood sugar"), "its noun phrases are still choices");
+  // a run that starts on "only" or "not" has lost what came before it ("isn't only about stomach stretch")
+  d.scenes[at].text = "Fullness isn't only about stomach stretch.";
+  assert.deepEqual(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).later.concat(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).words).filter(w => /^only/i.test(w)), []);
+  // a sentence's own start keeps its subject, so it may hold a verb
+  d.scenes[at].text = "Your liver saves sugar for later.";
+  assert.ok(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).words.includes("Your liver saves sugar"));
+});
+await test("cover fallback words: never a drug class or receptor name (GLP-1 and the like)", () => {
+  const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
+  d.scenes[at].text = "Gut GLP-1 builds as a meal goes on. GIP and SGLT2 inhibitors differ.";
+  const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() });
+  assert.deepEqual([...got.words, ...got.later].filter(w => /glp|gip|sglt|inhibitor/i.test(w)), []);
 });
 await allows("cover: when every fixed cover choice repeats the title, the best one is used and the piece books with a warning", w => {
   w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
@@ -1763,10 +1806,15 @@ await blocks("cover: a fixed cover whose words the post rules don't allow stops 
   w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
   w.tool.cover = fallbackCoverFrom("other");
 }, /the fixed cover's words aren't ones the post rules allow/);
-// the post writer's own rules (plain words, the title) still stop the post as before: only the cover's problems are handled later
-await blocks("cover: the post writer's cover rules that aren't the kit's still use up the tries", w => {
+// the post writer's own cover rules (over 4 words here) no longer stop a finished piece either: a fixed cover after the tries
+await allows("cover: a post cover of more than 4 words gets a fixed cover after the tries, with a warning", w => {
   w.answer["flat-post"] = (o: any) => { o.cover.words = "one two three four five"; };
-}, /^post: after \d+ fixes:/);
+}, (_w, p) => assert.ok(p.state.warnings?.some(x => x.startsWith("cover: the post writer's cover broke the post rules (the cover has more than 4 words")), JSON.stringify(p.state.warnings)));
+// the cover's safety rules are not mended: advice to act or a medicine name on the writer's cover still stops the piece
+await blocks("cover: a post cover with advice to act still uses up the tries and stops", w => { w.answer["flat-post"] = (o: any) => { o.cover.words = "Skip the shot"; }; },
+  /^post: after \d+ fixes:.*tells the viewer to change a medicine/, w => assert.equal(w.counts.cover, undefined, "no cover is drawn"));
+await blocks("cover: a post cover naming a medicine the voice doesn't support still stops", w => { w.answer["flat-post"] = (o: any) => { o.cover.words = "Ozempic works"; }; },
+  /^post: after \d+ fixes:.*names a medicine/);
 await blocks("cover: a cover still refused at the cover step says why in full", w => { w.tool.cover = coverRefuses(["the main subject is only 22% of the short side", "words: they don't stand out from what's behind them"]); },
   /cover failed \(exit 1\): the main subject is only 22% of the short side; words: they don't stand out from what's behind them/);
 for (const [what, file] of [["voice", "timing.json"], ["voice", "narration.wav"], ["render", "hits.json"], ["finish", "finish.json"], ["cover", "cover.json"]]) await blocks(`${what} doesn't make ${file}`, w => { w.tool[what] = p => { rmSync(p.path(file)); }; }, /didn't make|ENOENT|missing/);
