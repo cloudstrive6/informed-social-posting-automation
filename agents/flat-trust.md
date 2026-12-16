@@ -20,4 +20,6 @@ If `only` in the task says to answer the issues, do only step 3. Otherwise, do a
    - `blocker`: it's false, unsafe, misleading or private, or breaks a rule. If you aren't sure, choose this.
 4. `issues`: list every blocker, every `fail` and any other problem you find, with exact words or times, a fix and what has to change: `script`, `shots`, `post`, or `none` if none of these can fix it. `must`: it mustn't be posted like this. `should`: it's likely to mislead. `tiny`: harmless.
 
+5. `medicine_actions`: does any sentence in the titles, the post texts, the description, the captions, the tags, the cover words or what is spoken or shown tell or invite the viewer to start, stop, skip, delay, change or resize a medicine or a dose, even as a question, a permission, a tip, or a report of what others say? List each one: `where` (the post's name, `title`, `cover`, `tags`, `spoken` or `on_screen`), `text` (copied exactly) and `why`. A reported trial result and what a prescriber can do for them are not on the list. If there are none, return an empty list. Each listed sentence stops the post until it's fixed.
+
 Use `pass` only if you have looked and can give evidence. If something you need is missing, use `fail`.

@@ -19,7 +19,7 @@ import {
 } from "./schema.js";
 import { hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
 import type { Kit } from "./store.js";
-import { careProblems, cutVersions, settledProblems, type Timing } from "./words.js";
+import { careProblems, cutVersions, medicineActionProblems, settledProblems, type Timing } from "./words.js";
 
 // ---------- what a check is for ----------
 
@@ -357,6 +357,11 @@ export function answerProblems(list: Raised[], answers: Answer[]): string[] {
   return out;
 }
 
+/** Each sentence the trust check found that tells the viewer to change a medicine, as a must-fix the one fix round can answer: the post text when it was in a post, the script when it was spoken or on screen. */
+export const medicineIssues = (r: TrustResult): Issue[] => (Array.isArray(r.medicine_actions) ? r.medicine_actions : []).map(x => ({
+  line: `${x.where}: ${x.text}`.slice(0, 400), severity: "must" as const, problem: `It tells or invites the viewer to change a medicine or its dose: ${x.why}`.slice(0, 1500),
+  fix: "Remove it, or say what a trial found or what a prescriber can do for them.", target: /^(spoken|on[_ ]screen|s\d+|hook)\b/i.test(x.where) ? "script" as const : "post" as const,
+}));
 export function trustProblems(r: TrustResult, rules: number, list: Raised[]): string[] {
   const out: string[] = [];
   times(out, "the fixed list", r.lines.map(x => x.line), TRUST_LINES);
@@ -364,6 +369,7 @@ export function trustProblems(r: TrustResult, rules: number, list: Raised[]): st
   for (const x of r.lines) if (x.result !== "pass") out.push(`${x.line} didn't pass`);
   for (const x of r.gate) if (x.result !== "pass") out.push(`trust rule ${x.rule} didn't pass`);
   for (const i of r.issues.filter(blocking)) out.push(`${i.severity}-fix: ${i.problem}`);
+  out.push(...medicineActionProblems(r.medicine_actions));
   return [...out, ...answerProblems(list, r.answers)];
 }
 
@@ -392,7 +398,7 @@ const trust = (p: Piece, d: Deps) => runCheck(p, d, "trust", async s => {
     const reply: Reply<TrustResult> = await d.agent<TrustResult>({ name: "flat-trust", schema: trustSchema, input: t.input, images: t.images } satisfies Task);
     return { out: reply.out, frames: t.frames, pictures: t.images.length };
   });
-  return { ...verdict([], trustProblems(r.out, trustRules(d.kit()).length, list)), issues: r.out.issues, looked: { frames: r.frames, pictures: r.pictures, of: total(p, d) } };
+  return { ...verdict([], trustProblems(r.out, trustRules(d.kit()).length, list)), issues: [...r.out.issues, ...medicineIssues(r.out)], looked: { frames: r.frames, pictures: r.pictures, of: total(p, d) } };
 });
 
 // ---------- the gate and the one fix round ----------

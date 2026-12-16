@@ -534,7 +534,7 @@ await rules("timing", () => timingFor(draft()), t => words.timingProblems(draft(
 });
 
 const factFor = (): any => ({
-  verdict: "PASS", findings: [], rewordings: [], settled: [{ finding: "F1", how: "fixed", why: "The line was rewritten." }], care: draft().scenes.map(s => ({ scene: s.id, care: s.care })),
+  verdict: "PASS", findings: [], rewordings: [], settled: [{ finding: "F1", how: "fixed", why: "The line was rewritten." }], care: draft().scenes.map(s => ({ scene: s.id, care: s.care })), medicine_actions: [],
   claims: draft().scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({
     scene: s.id, text, result: text.endsWith("?") ? "question" : text === ADVICE ? "advice" : "supported", sources: text.endsWith("?") || text === ADVICE ? [] : [{ title: "A trial", url: SOURCE, supports: "All of it." }],
     against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
@@ -555,12 +555,16 @@ await rules("fact check", factFor, r => { const out = words.factProblems(draft()
   "a fact hidden as \"no claim\"": r => { claim(r).result = "no_claim"; }, "a fact hidden as a question": r => { claim(r).result = "question"; }, "a fact hidden as advice": r => { claim(r).result = "advice"; },
   "a claim that isn't in the script": r => { claim(r).text = "Fat leaves as carbon dioxide."; }, "a different care value": r => { r.care[4].care = "none"; }, "a care value left out": r => { r.care.pop(); }, "two care values for one scene": r => { r.care.push({ scene: "s1", care: "none" }); }, "a rewording that never happened": r => { r.rewordings.push({ scene: "s1", meaning: "same", why: "It's the same." }); },
   "an earlier finding with no answer": r => { r.settled = []; }, "an earlier finding still open": r => { r.settled[0].how = "still_open"; }, "two answers to one finding": r => { r.settled.push({ ...r.settled[0], how: "still_open" }); },
+  "a sentence listed as a medicine action (planted yes)": r => { r.medicine_actions = [{ where: "s3", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose." }]; },
+  "no answer to the medicine-action question (planted missing)": r => { delete r.medicine_actions; },
+  "a broken answer to the medicine-action question (planted malformed)": r => { r.medicine_actions = [{ where: "s3" }]; },
+  "a medicine-action answer that isn't a list": r => { r.medicine_actions = "none"; },
   "a reward that isn't a checked claim": r => { const c = r.claims.find((x: any) => x.scene === "s8"); c.result = "no_claim"; c.sources = []; },
 });
 
 // M2 and M3: the hook text is its own claim, and myth, bust, reversal-hook and interrupt lines are never "no claim"
 const factOf = (d: any): any => ({
-  verdict: "PASS", findings: [], rewordings: [], settled: [], care: d.scenes.map((s: any) => ({ scene: s.id, care: s.care })),
+  verdict: "PASS", findings: [], rewordings: [], settled: [], care: d.scenes.map((s: any) => ({ scene: s.id, care: s.care })), medicine_actions: [],
   claims: [...d.scenes.flatMap((s: any) => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))), ...(d.hook_text ? [{ scene: "hook", text: d.hook_text }] : [])].map(l => ({
     ...l, result: l.text.endsWith("?") ? "question" : l.text === ADVICE ? "advice" : "supported", sources: l.text.endsWith("?") || l.text === ADVICE ? [] : [{ title: "A trial", url: SOURCE, supports: "All of it." }],
     against: "Searched for studies that disagree and found none.", explained: "", limits: "Adults only.", wrong_readings: "",
@@ -1258,6 +1262,29 @@ await test("fact check rounds: the open findings, by line and severity, measured
   assert.ok(make.sameProblems(["it rose 12 percent"], ["it rose 15 percent"]));
   assert.ok(!make.sameProblems(["a claim in s3 is unsupported"], ["a claim in s4 is unsupported"]));
 });
+await test("fact check: the medicine-action question; a listed sentence goes back to the writer by name, and no list means no pass", () => {
+  // 2026-12-16 review: the regex in words.ts is a cheap first pass; the checker's answer is the gate before the voice
+  const f = (x: any) => words.factProblems(draft(), x, [SOURCE], 1, earlier);
+  assert.deepEqual(f(factFor()), [], "planted no: an empty list passes");
+  const yes = factFor(); yes.medicine_actions = [{ where: "s3", text: "Many doctors now say skipping a week is fine.", why: "A report of what others say, as a permission." }];
+  assert.deepEqual(f(yes), ['s3 tells or invites the viewer to change a medicine or its dose ("Many doctors now say skipping a week is fine.": A report of what others say, as a permission.). Never say what the viewer should or may do with a medicine or a dose, not as a question, a tip, a permission or what others say: say what a trial found, or what a prescriber can do for them']);
+  for (const broken of [undefined, null, "none", [{ where: "s3" }], [{ where: "s3", text: " " }]]) {
+    const x = factFor(); if (broken === undefined) delete x.medicine_actions; else x.medicine_actions = broken;
+    assert.deepEqual(f(x), ["the check didn't answer the medicine-action question (medicine_actions), so it can't pass"], JSON.stringify(broken));
+  }
+});
+await blocks("a fact check that lists a medicine action every round", w => {
+  w.answer["flat-fact-check"] = o => { o.medicine_actions = [{ where: "s3", text: "One missed jab. No big deal.", why: "It says a missed dose doesn't matter." }]; };
+}, /^script: the fact check didn't pass.*tells or invites the viewer to change a medicine/, w => {
+  assert.equal(w.counts.voice, undefined, "never reaches the paid voice");
+  const second = w.tasks.filter(t => t.name === "flat-writer")[1]?.input as any;
+  assert.match(JSON.stringify(second?.findings ?? []), /One missed jab\. No big deal\./, "the writer is told the sentence");
+});
+await allows("a fact check that lists a medicine action once, then a clean rewrite", w => {
+  w.answer["flat-fact-check"] = first(o => { o.medicine_actions = [{ where: "title", text: "Skip a Shot?", why: "A question that invites skipping." }]; });
+}, w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [2, 2, 1]));
+await blocks("a fact check with no answer to the medicine-action question", w => { w.answer["flat-fact-check"] = o => { delete o.medicine_actions; }; }, /medicine_actions/, w => assert.equal(w.counts.voice, undefined));
+await blocks("a fact check with a broken medicine-action answer", w => { w.answer["flat-fact-check"] = o => { o.medicine_actions = [{ where: "s3", text: 7 }]; }; }, /medicine_actions/, w => assert.equal(w.counts.voice, undefined));
 await blocks("a HOLD from the fact check", w => { w.answer["flat-fact-check"] = o => { o.verdict = "HOLD"; }; }, /stopped it/, w => assert.equal(w.counts["flat-writer"], 1));
 await blocks("a soft HOLD with only unsupported claims is revised, not skipped", w => {
   w.answer["flat-fact-check"] = o => {
@@ -1765,6 +1792,13 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
 }
 const badCheck = (name: string, label: string, change: (o: any) => void, why: RegExp) => blocks(`${name}: ${label}`, w => { w.answer[name] = o => { if (o.issues || o.clips) change(o); }; }, why);
 await badCheck("flat-medical", "a HOLD", o => { o.verdict = "HOLD"; }, /gave no fix/);
+// the trust check asks the medicine-action question of the post texts, titles, cover and spoken words (2026-12-16 review)
+await blocks("flat-trust: a medicine action in a caption, every time", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "instagram:reel", text: "Hungry again? Bump up the dose.", why: "A tip to raise the dose." }]; }; },
+  /after the one fix.*tells or invites the viewer to change a medicine/, w => assert.equal(w.counts["flat-post"], 2, "the one fix is a fresh post text"));
+await allows("flat-trust: a medicine action in a caption once, fixed by a fresh post text", w => { w.answer["flat-trust"] = first(o => { o.medicine_actions = [{ where: "facebook:reel", text: "Missed shots don't matter.", why: "It says missed doses don't matter." }]; }); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["new tag"]; }; },
+  (w, p) => { assert.deepEqual([p.state.fixRound, Object.keys(p.state.fix), w.counts["flat-post"], w.counts.voice], [1, ["post"], 2, 1]); assert.match(JSON.stringify(p.state.fix.post), /Missed shots don't matter/); });
+await badCheck("flat-trust", "no answer to the medicine-action question", o => { delete o.medicine_actions; }, /medicine_actions/);
+await badCheck("flat-trust", "a broken medicine-action answer", o => { o.medicine_actions = [{ text: "x" }]; }, /medicine_actions/);
 await badCheck("flat-medical", "PASS with a failed part", o => { o.looked_at[2].result = "fail"; }, /on_screen_words didn't pass/);
 for (const problem of ["The background suggests a process that the script doesn't say.", "The action appears before its cause."]) {
   await blocks(`flat-medical: ${problem}`, w => { w.answer["flat-medical"] = o => { o.verdict = "REVISE"; o.looked_at[3].result = "fail"; o.issues = [must("none", problem)]; }; }, /can't be fixed/);

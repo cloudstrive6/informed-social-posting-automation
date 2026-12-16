@@ -214,6 +214,12 @@ const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(
  * The one thing that excuses a verb is a prescriber, doctor, pharmacist, nurse, care team, GP or "they" that governs it
  * directly ("your doctor may lower the dose"), and a negated order that defers to one ("Never stop your medicine without
  * asking your prescriber"). Measured on the fixture in scripts/flat-act-fixtures.ts and the 3,556 sentences of 343 saved drafts.
+ *
+ * NOT A SAFETY GATE. It is a cheap first pass that catches the plain cases without an AI call. On 47 fresh sentences a
+ * reviewer wrote on 2026-12-16 it refused 6 (questions, reported voices, fragments, phrasal verbs, verbs outside its list
+ * and -ing forms all slip through), and it is not to be grown to chase them. The gate is the checkers' answer to the
+ * medicine-action question (medicine_actions in flat-fact-check before the voice, and in flat-trust for the post texts
+ * after the render; medicineActionProblems).
  */
 const MEDICINE_NAMES = "[a-z]*(?:tide|glipron)|ozempic|wegovy|rybelsus|mounjaro|zepbound|foundayo|saxenda|victoza|trulicity|byetta|bydureon|cagrisema|maritide|contrave|qsymia|metformin|amycretin";
 const MED_NOUN = `(?:injection pens?|medicines?|medications?|meds|drugs?|doses?|dosages?|dosing|shots?|jabs?|pens?|injections?|pills?|tablets?|capsules?|insulin|prescriptions?|treatments?|${MEDICINE_NAMES})`;
@@ -588,6 +594,13 @@ export function softFactHold(r: FactResult): boolean {
 /** Fact-check gaps the writer can't fill: empty record fields, or claims left unchecked. */
 export const isCheckerGap = (problem: string) => isRecordGap(problem) || /\bis unchecked\b/.test(problem);
 
+/** The checker's answer to the medicine-action question. A missing or broken answer fails closed; each listed sentence goes back to the writer. */
+export function medicineActionProblems(list: unknown): string[] {
+  if (!Array.isArray(list) || !list.every(x => x && typeof x === "object" && typeof x.where === "string" && typeof x.text === "string" && x.text.trim()))
+    return ["the check didn't answer the medicine-action question (medicine_actions), so it can't pass"];
+  return (list as { where: string; text: string; why?: string }[]).map(x =>
+    `${x.where} tells or invites the viewer to change a medicine or its dose ("${flat(x.text)}"${x.why ? `: ${flat(x.why)}` : ""}). Never say what the viewer should or may do with a medicine or a dose, not as a question, a tip, a permission or what others say: say what a trial found, or what a prescriber can do for them`);
+}
 export function factProblems(d: Draft, r: FactResult, opened: string[], searches: number, earlier: Finding[], reworded: Reworded[] = []): string[] {
   const out: string[] = [];
   if (r.verdict !== "PASS") out.push(`the verdict is ${r.verdict}`);
@@ -597,6 +610,7 @@ export function factProblems(d: Draft, r: FactResult, opened: string[], searches
     for (const line of [...sentences(s.text), ...s.limits.map(flat)]) if (!mine.includes(line)) out.push(`a line in ${s.id} wasn't checked`);
   }
   out.push(...careProblems(d.scenes, r.care));
+  out.push(...medicineActionProblems(r.medicine_actions));
   if (r.rewordings.length !== reworded.length) out.push("the rewordings for the voice weren't all checked, or others were added");
   for (const x of reworded) {
     const a = r.rewordings.filter(y => y.scene === x.scene);
