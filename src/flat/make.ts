@@ -1147,7 +1147,12 @@ async function post(p: Piece, d: Deps) {
       shots_for_the_cover: s.shots.map(x => ({ shot: x.id, scene: x.scene, part: x.part })),
       problems_from_the_checks: fix.post ?? [], previous: last ?? (fix.post && p.has("post.json") ? p.json("post.json") : null), problems_to_fix: problems ?? [],
     },
-  }), x => postProblems(x, { kind, draft, shots: s, names, disclaimer: disclaimer() })));
+  }), async x => {
+    const own = postProblems(x, { kind, draft, shots: s, names, disclaimer: disclaimer() });
+    if (own.length) return own;
+    // the cover is drawn and checked now, so its rules are met before the render (2026-12-16, first real run)
+    return (await commands.coverTry(d.exec, p, { format: d.limits[kind].format, ...x.cover })).map(m => `the cover: ${m}`);
+  }));
 }
 
 // ---------- render, mix and technical check ----------

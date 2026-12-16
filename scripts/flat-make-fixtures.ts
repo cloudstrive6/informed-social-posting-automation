@@ -338,7 +338,7 @@ export function world(o: { real?: boolean } = {}): World {
     }
 
     const script = args.find(a => /\.(py|mjs)$/.test(a))!.split(/[\\/]/).pop()!;
-    const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : args.includes("--text-only") ? "words" : "voice") : script === "flat_mix.py" ? (args.includes("--peak-check") ? "peak" : "mix") : script === "score.py" ? args[2] : script.replace(/\.(py|mjs)$/, "");
+    const what = script === "flat_voice.py" ? (args.includes("--hear") ? "hear" : args.includes("--text-only") ? "words" : "voice") : script === "flat_mix.py" ? (args.includes("--peak-check") ? "peak" : "mix") : script === "score.py" ? args[2] : script === "cover.mjs" && arg(args, "--out").endsWith("cover-try.jpg") ? "cover-try" : script.replace(/\.(py|mjs)$/, "");
     const n = count(what);
     w.envs[what] = { ...cleanEnv({ ...process.env, GEMINI_TTS_API_KEY: CANARY.key, MODAL_TOKEN_ID: CANARY.key, B2_KEY_ID: CANARY.key, CLAUDE_CODE_OAUTH_TOKEN: CANARY.key }, opt.keys), ...opt.env };
     const report = (file: string, sha: string, more: object = {}) => writeFileSync(file, JSON.stringify({ ok: true, problems: [], sha256: sha, ...more }));
@@ -420,6 +420,7 @@ export function world(o: { real?: boolean } = {}): World {
         report(arg(args, "--report"), fileSha(to));
         break;
       }
+      case "cover-try": put(arg(args, "--out"), "cover try"); report(arg(args, "--report"), fileSha(arg(args, "--out"))); break;   // the post step's cover check, as the real cover passes it
       case "hear": report(arg(args, "--report"), fileSha(arg(args, "--hear"))); break;
       case "gates": {
         const file = args[2];

@@ -48,6 +48,10 @@ async function command(run: Exec, p: Piece, name: string, cmd: string, args: str
 }
 
 const KIT = "src/flat/kit";
+/** a cover report's problems: plain strings only, at most 10 */
+function coverSaid(file: string): string[] {
+  try { const r = loadJson<{ problems?: unknown }>(file); return Array.isArray(r.problems) ? r.problems.filter((x): x is string => typeof x === "string").map(x => x.slice(0, 300)).slice(0, 10) : []; } catch { return []; }
+}
 /**
  * The recent videos' shots, for the kit's check that no background becomes fixed across videos. The kit requires it
  * (validate.mjs and render.mjs --recent). The pull step saves it from the private store, as an empty list before the
@@ -168,8 +172,34 @@ export const commands = {
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),
     "--out", p.path(p.video), "--report", p.path("finish.json")], { minutes: 30 }),
   /** Not in the contract yet: a cover drawn only from the kit's own art. */
-  cover: (run: Exec, p: Piece) => command(run, p, "cover", NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
-    "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json")], { minutes: 10 }),
+  cover: async (run: Exec, p: Piece) => {
+    try {
+      await command(run, p, "cover", NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
+        "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json")], { minutes: 10 });
+    } catch (e) {
+      // the cover's problems are its own rule texts and numbers, never the script's words, so they are shown in full in the
+      // public log (2026-12-16: two covers failed with only "cover failed (exit 1)" to go on)
+      const said = coverSaid(p.path("cover.json"));
+      for (const x of said) console.error(`[${p.state.piece}] cover: PROBLEM ${x}`);
+      if (e instanceof Skip && said.length) throw new Skip(`${e.message}: ${said.join("; ")}`);
+      throw e;
+    }
+  },
+  /**
+   * The same cover drawn and checked from a candidate spec before the post text is accepted, into files of its own: the
+   * post writer gets the cover's problems back to fix, instead of the piece stopping at the cover step after the render
+   * (2026-12-16: S1 and S3 were both skipped there). Returns [] when the cover passes. A run that left no problems to read
+   * returns [] too: the cover step itself still checks it.
+   */
+  coverTry: async (run: Exec, p: Piece, spec: object): Promise<string[]> => {
+    p.write("cover-spec-try.json", spec);
+    rmSync(p.path("cover-try.json"), { force: true });
+    const r = await run(NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
+      "--spec", p.path("cover-spec-try.json"), "--out", p.path("cover-try.jpg"), "--report", p.path("cover-try.json")], { minutes: 10 });
+    writeWhole(p.path("logs/cover-try.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+    rmSync(p.path("cover-try.jpg"), { force: true });
+    return r.code === 0 ? [] : coverSaid(p.path("cover-try.json"));
+  },
   /** Not in the contract yet: the voice part's Whisper check, run on the finished sound. It needs no key. */
   hear: (run: Exec, p: Piece) => command(run, p, "hear", voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"),
     "--report", p.path("heard.json")], { minutes: 60 }),

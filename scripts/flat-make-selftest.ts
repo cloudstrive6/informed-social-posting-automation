@@ -1677,6 +1677,20 @@ await allows("one fact check fix, and every finding stays on the record", w => {
 });
 
 for (const what of ["voice", "render", "mix", "finish", "cover", "hear"]) await blocks(`${what} fails`, w => { w.tool[what] = () => 1; }, new RegExp(`${what} failed`), w => assert.equal(w.counts[what], 1, "it isn't tried again"));
+// the first real run on main (2026-12-16): S1 and S3 stopped at the cover after the render, with "cover failed (exit 1)"
+// and nothing more in the log. The post step now draws and checks the cover itself, and the writer gets its problems back
+const coverRefuses = (said: string[]) => (p: PieceT, a: string[]) => { writeFileSync(a[a.indexOf("--report") + 1], JSON.stringify({ ok: false, problems: said })); rmSync(a[a.indexOf("--out") + 1], { force: true }); return 1; };
+await allows("cover: the post step checks the cover before the render, and the post writer fixes what the kit refused", w => {
+  const refuse = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool["cover-try"] = (p, a, n) => (n === 0 ? refuse(p, a) : undefined);
+}, w => {
+  const posts = w.tasks.filter(x => x.name === "flat-post").map(x => x.input as any);
+  assert.equal(posts.length, 2, "one more post try");
+  assert.deepEqual(posts[1].problems_to_fix, ["the cover: words: they aren't in the script, in this order"]);
+  assert.equal(w.counts.cover, 1, "the cover step then draws it once");
+});
+await blocks("cover: a cover still refused at the cover step says why in full", w => { w.tool.cover = coverRefuses(["the main subject is only 22% of the short side", "words: they don't stand out from what's behind them"]); },
+  /cover failed \(exit 1\): the main subject is only 22% of the short side; words: they don't stand out from what's behind them/);
 for (const [what, file] of [["voice", "timing.json"], ["voice", "narration.wav"], ["render", "hits.json"], ["finish", "finish.json"], ["cover", "cover.json"]]) await blocks(`${what} doesn't make ${file}`, w => { w.tool[what] = p => { rmSync(p.path(file)); }; }, /didn't make|ENOENT|missing/);
 await blocks("the voice says other words", w => { w.tool.voice = p => { const t = p.json<any>("timing.json"); t.scenes[0].words[0].w = "If"; p.write("timing.json", t); }; }, /words aren't the script's/);
 // 2026-12-15: a fix that leaves exactly the same problems is no progress, so the piece stops before another paid try
