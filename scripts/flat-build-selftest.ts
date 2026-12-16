@@ -881,7 +881,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       const r = builderShort();
       // the advice line alone, before a last line too long to stay on its shot: no legal advice shot
       if (n === 0) { r.lines.splice(8, 1); r.lines[8].n = 9; r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; r.audit.sentences = 9; }
-      else assert.match(JSON.stringify(task.input.problems_to_fix), /advice-time s8: the advice shot must last 4\.55 to 6\.5 s/);
+      else assert.match(JSON.stringify(task.input.problems_to_fix), /advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot/);
       return { ...r, settled: [] };
     };
     await fixtures.runJob(w, "script");
@@ -889,7 +889,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(validated, [12, 12, 12], "the kit saw only the script that kept the bounds (a 12-word last line, not the 16-word one), once at each pace");
     // why the first try was refused is saved beside it
     const dir = join(p.path("script"), readdirSync(p.path("script"))[0], "draft-0");
-    assert.match(JSON.parse(readFileSync(join(dir, "try-0-refused.json"), "utf8")).join("\n"), /advice-time s8: the advice shot must last 4\.55 to 6\.5 s/);
+    assert.match(JSON.parse(readFileSync(join(dir, "try-0-refused.json"), "utf8")).join("\n"), /advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot/);
     assert.ok(existsSync(join(dir, "try-1.json")) && !existsSync(join(dir, "try-1-refused.json")), "the accepted try has no refusal file");
   });
   if (fixtures) await test("builder: a word the voice can't read on the last try never switches off the kit's check before the voice", async () => {
