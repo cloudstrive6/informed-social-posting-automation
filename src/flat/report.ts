@@ -16,17 +16,17 @@ import { putOnce, type Store } from "./store.js";
  * `stopped`: the pieces this run's plan step stopped at their slot's paid voice limit (plan-push's "stopped" output). They
  * never reach the plan's job list, saved piece or not, so without them a run whose only gap is such a slot read "info".
  */
-export function productionOutcome(plan: Ref[], rejected: number, states: Pick<State, "date" | "piece" | "mode" | "status" | "reason">[], stopped: Ref[] = []) {
+export function productionOutcome(plan: Ref[], rejected: number, states: Pick<State, "date" | "piece" | "mode" | "status" | "reason" | "warnings">[], stopped: Ref[] = []) {
   if (!Array.isArray(plan) || !Array.isArray(stopped) || !Number.isSafeInteger(rejected) || rejected < 0) throw new Error("Invalid plan totals");
   const key = (r: Ref) => JSON.stringify([r.date, r.piece]);
   const expected = new Set(plan.map(key)), stops = new Set(stopped.map(key).filter(k => !expected.has(k)));
   const saved = new Map(states.filter(s => s.mode === "real").map(s => [key(s), s]));
   // a stop at a slot's paid voice limit is the limit working, not a fault
-  let queued = 0, paused = 0, quota = 0, budget = 0, fault = 0, missing = 0, capped = 0;
+  let queued = 0, paused = 0, quota = 0, budget = 0, fault = 0, missing = 0, capped = 0, warned = 0;
   for (const id of expected) {
     const s = saved.get(id);
     if (!s) missing++;
-    else if (s.status === "queued") queued++;
+    else if (s.status === "queued") { queued++; if (s.warnings?.length) warned++; }
     else if (s.status === "paused") { paused++; if (s.reason === "claude") quota++; else if (s.reason === "budget") budget++; else if (s.reason === "usage") fault++; }
     else if (s.status === "skipped" && (s.reason ?? "").includes(SLOT_VOICE_STOP)) capped++;
   }
@@ -40,9 +40,10 @@ export function productionOutcome(plan: Ref[], rejected: number, states: Pick<St
   // piece, and its line read "Claude limit: 0").
   // A capped slot and a spend wait are the only gaps that make a run that queued nothing a "warn"; a failed piece beside
   // them is still an "error".
-  const level = fault ? "error" : total === queued ? "info" : total - capped === queued + budget ? "warn" : queued === 0 ? "error" : "warn";
+  // every piece queued, some with warnings (findings that never stop a piece): a "warn", never a failed run (2026-12-16)
+  const level = fault ? "error" : total === queued ? (warned ? "warn" : "info") : total - capped === queued + budget ? "warn" : queued === 0 ? "error" : "warn";
   const message = total === 0 ? "No videos due in this plan." :
-    `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}, AI usage controls: ${budget}, AI usage controls failing: ${fault}). No topic: ${rejected}. Missing state: ${missing}. Stopped at a slot's voice limit: ${capped}. Other unfinished: ${total - queued - paused - rejected - missing - capped}.`;
+    `Queued ${queued} of ${total}. Paused: ${paused} (Claude limit: ${quota}, AI usage controls: ${budget}, AI usage controls failing: ${fault}). No topic: ${rejected}. Missing state: ${missing}. Stopped at a slot's voice limit: ${capped}. Other unfinished: ${total - queued - paused - rejected - missing - capped}.${warned ? ` Queued with warnings: ${warned}.` : ""}`;
   return { level, message };
 }
 
@@ -62,6 +63,7 @@ export function findAlerts(o: ReportInput): Alert[] {
     else if (s.status === "paused") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: ${s.reason === "claude" ? "the Claude usage limit was reached" : s.reason === "budget" ? "the AI usage controls paused this task" : s.reason === "tool" ? "a checking tool didn't finish, so nothing was decided about the work" : "the job ran out of time"}. The next run continues it. No paid key was used.`);
     if (s.status === "making") add(`lost-${key}`, `${name}: its runner stopped without finishing. The next run continues from the last save.`);
     if (s.notes?.length) add(`notes-${key}`, `${name}: some checks didn't run: ${s.notes.join("; ")}.`, false);
+    if (s.warnings?.length) add(`warnings-${key}`, `${name}: went on with warnings, for the next video to fix: ${s.warnings.join("; ")}.`, false);
   }
   // a slot that reached its paid voice limit stops for the day: the limit working, so it says so once, not as a fault
   const capped = new Set<string>();

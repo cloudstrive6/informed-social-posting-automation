@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Picture, Reply, Task } from "./agent.js";
 import { clipName, foundAll, makeControl, type Planted } from "./faults.js";
-import { addFindings, findingsOf, shotTimes, voiceRefusal, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
+import { addFindings, findingsOf, postAsMade, shotTimes, voiceRefusal, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
 import { closeLook, glance, LOOK, loopStrip, medicalSpans, realClips, still } from "./media.js";
 import { buildItem } from "./release.js";
 import {
@@ -139,7 +139,7 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
         name: "flat-medical", schema: medicalSchema, images,
         input: {
           kind, these_pictures_cover: `${start.toFixed(1)} to ${end.toFixed(1)} s of ${duration} s. The text below is for the whole video.`,
-          title: p.json<PostText>("post.json").title, cover_words: p.json<PostText>("post.json").cover.words,
+          title: postAsMade(p).title, cover_words: postAsMade(p).cover.words,
           spoken: spoken(p), captions: onScreen.filter(x => x.kind === "caption"), on_screen_words: onScreen.filter(x => x.kind !== "caption"),
           claims_and_sources: claims(p), earlier_findings: earlier, posts: bodies(p, d),
         },
@@ -320,7 +320,7 @@ export function copyProblems(r: CopyResult, posts: string[]): string[] {
 }
 
 const copy = (p: Piece, d: Deps) => runCheck(p, d, "copy", async s => {
-  const dir = roundDir(p, "copy", s), text = p.json<PostText>("post.json"), images = await covers(p, d);
+  const dir = roundDir(p, "copy", s), text = postAsMade(p), images = await covers(p, d);
   const r = await once(p, `${dir}/answer.json`, async () => (await d.agent<CopyResult>({
     name: "flat-copy", schema: copySchema, images,
     input: {
@@ -389,7 +389,7 @@ export const viewerLook = (p: Piece, d: Deps, dir: string) =>
 
 /** Everything a trust question needs, apart from the issues. */
 export async function trustTask(p: Piece, d: Deps, dir: string, issues: Raised[]): Promise<{ input: object; images: Picture[]; frames: number }> {
-  const look = await viewerLook(p, d, dir), text = p.json<PostText>("post.json");
+  const look = await viewerLook(p, d, dir), text = postAsMade(p);
   return {
     images: [...(await covers(p, d)), ...look.pictures], frames: look.frames,
     input: {

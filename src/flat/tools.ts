@@ -197,10 +197,17 @@ export const commands = {
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),
     "--out", p.path(p.video), "--report", p.path("finish.json")], { minutes: 30 }),
   /** Not in the contract yet: a cover drawn only from the kit's own art. */
-  cover: async (run: Exec, p: Piece) => {
+  cover: async (run: Exec, p: Piece): Promise<{ given: string[]; words: number; shot: string } | undefined> => {
     try {
       await command(run, p, "cover", NODE, [`${KIT}/cover.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
-        "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json")], { minutes: 10 });
+        "--spec", p.path("cover-spec.json"), "--out", p.path(p.cover), "--report", p.path("cover.json"), "--fallback", "yes"], { minutes: 10 });
+      // the spec it was given was refused and a fixed-code cover was drawn: its problems (rule texts) and what it used
+      // never a raw error here: its text holds the piece's private path. A missing report is refused by the step itself
+      let f: { given_problems?: unknown; used?: { words?: unknown; shot?: unknown } } | undefined;
+      try { f = loadJson<{ fallback?: typeof f }>(p.path("cover.json")).fallback; } catch { return undefined; }
+      if (!f) return undefined;
+      const given = Array.isArray(f.given_problems) ? f.given_problems.filter((x): x is string => typeof x === "string").map(x => x.slice(0, 300)).slice(0, 10) : [];
+      return { given, words: typeof f.used?.words === "string" ? f.used.words.split(/\s+/).length : 0, shot: typeof f.used?.shot === "string" ? f.used.shot.replace(/[^\w-]/g, "").slice(0, 8) : "?" };
     } catch (e) {
       // the cover's problems are its own rule texts and numbers, never the script's words, so they are shown in full in the
       // public log (2026-12-16: two covers failed with only "cover failed (exit 1)" to go on)

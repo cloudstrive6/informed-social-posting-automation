@@ -790,6 +790,32 @@ export function peakCandidates(first: Shots["peak"], d: Draft, t: Timing, most: 
 
 export interface PeakRecord { checked: boolean; note: string; tried: { scene: string; at: number; result: "kit refused" | "place refused" | "too weak" | "stopped" | "ok"; exit?: number }[] }
 
+/**
+ * A finding that never stops the piece, recorded with it (state.warnings), logged as a warning, and given to the next
+ * video's lessons. `text` names what was measured, never the script's words, since the log is public.
+ */
+export function warnPiece(p: Piece, check: string, text: string) {
+  const w = `${check}: ${text}`.replace(/\s+/g, " ").slice(0, 400);
+  console.error(`[${p.state.piece}] WARN ${w}`);
+  const all = p.state.warnings ?? [];
+  if (!all.includes(w)) { p.state.warnings = [...all, w]; p.save(); }
+}
+
+/**
+ * The post text as it was made: the cover is the one actually drawn. When the post writer's cover was refused at the
+ * cover step, the kit drew a cover of the script's own words (cover.json's fallback), and every later check, the
+ * release and the score read that one.
+ */
+export function postAsMade(p: Piece): PostText {
+  const post = p.json<PostText>("post.json");
+  try {
+    const used = p.has("cover.json") ? loadJson<{ ok?: boolean; fallback?: { used?: { words?: unknown; shot?: unknown } } }>(p.path("cover.json")) : undefined;
+    const u = used?.ok === true ? used.fallback?.used : undefined;
+    if (u && typeof u.words === "string" && typeof u.shot === "string") return { ...post, cover: { ...post.cover, words: u.words, shot: u.shot } };
+  } catch { /* an unreadable report: the cover step's own check refuses it */ }
+  return post;
+}
+
 /** A check that couldn't run is recorded in the piece's state, so it reaches the owner's alerts, and logged. */
 export function notePiece(p: Piece, note: string) {
   log.warn(`${p.state.piece}: ${note}`);
@@ -1134,6 +1160,8 @@ export async function dropTexts(s: Shots, said: string[], d: Draft, local: (x: S
 
 // ---------- post text ----------
 
+const COVER_PROBLEM = "the cover: ";
+
 async function post(p: Piece, d: Deps) {
   const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
   const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null])}`;
@@ -1150,9 +1178,10 @@ async function post(p: Piece, d: Deps) {
   }), async x => {
     const own = postProblems(x, { kind, draft, shots: s, names, disclaimer: disclaimer() });
     if (own.length) return own;
-    // the cover is drawn and checked now, so its rules are met before the render (2026-12-16, first real run)
-    return (await commands.coverTry(d.exec, p, { format: d.limits[kind].format, ...x.cover })).map(m => `the cover: ${m}`);
-  }));
+    // the cover is drawn and checked now, so its rules are met before the render (2026-12-16, first real run). Its problems
+    // are given back while there are tries, but never stop the last one: the cover step then draws a fixed-code cover
+    return (await commands.coverTry(d.exec, p, { format: d.limits[kind].format, ...x.cover })).map(m => `${COVER_PROBLEM}${m}`);
+  }, x => x.startsWith(COVER_PROBLEM)));
 }
 
 // ---------- render, mix and technical check ----------
@@ -1372,7 +1401,10 @@ export const makeSteps: FlatStep[] = [
     in: (p, d) => [shas(p, "script.json", "timing.json", "shots.json"), d.limits[p.state.kind].format, p.json<PostText>("post.json").cover], out: p => [p.cover, "cover.json"],
     run: async (p, d) => {
       p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...p.json<PostText>("post.json").cover });
-      await commands.cover(d.exec, p);
+      // a finished, voiced video never dies over its cover's words: a refused cover is replaced by a fixed-code one of the
+      // script's own words, held to every cover rule. A piece with no cover that passes still stops (2026-12-16)
+      const used = await commands.cover(d.exec, p);
+      if (used) warnPiece(p, "cover", `the post writer's cover was refused (${used.given.join("; ")}), so a fixed cover of ${used.words} words of the script on shot ${used.shot} was used`);
     },
   },
   {

@@ -1707,6 +1707,25 @@ await allows("cover: the post step checks the cover before the render, and the p
   assert.deepEqual(posts[1].problems_to_fix, ["the cover: words: they aren't in the script, in this order"]);
   assert.equal(w.counts.cover, 1, "the cover step then draws it once");
 });
+// the owner (2026-12-16): a finished, voiced video must post. The post writer's last try may still have cover problems; the
+// cover step then draws a fixed-code cover of the script's own words, and the piece goes on with a recorded warning
+const fallbackCover = (p: PieceT, a: string[]) => { const r = JSON.parse(readFileSync(a[a.indexOf("--report") + 1], "utf8")); writeFileSync(a[a.indexOf("--report") + 1], JSON.stringify({ ...r, fallback: { given_problems: ["words: they aren't in the script, in this order"], used: { words: "Plain words", shot: p.json<any>("shots.json").shots[1].id }, drawn: 2 } })); };
+await allows("cover: the post writer's last try keeps a cover problem, and the cover step's fixed cover lets the piece go on with a warning", w => {
+  w.tool["cover-try"] = coverRefuses(["words: they aren't in the script, in this order"]);
+  w.tool.cover = fallbackCover;
+}, (w, p) => {
+  const posts = w.tasks.filter(x => x.name === "flat-post");
+  assert.equal(posts.length, 1 + LIMITS.postFixes, "every post try was used, and the last one didn't stop the piece");
+  const shot = p.json<any>("shots.json").shots[1].id;
+  assert.deepEqual(p.state.warnings, [`cover: the post writer's cover was refused (words: they aren't in the script, in this order), so a fixed cover of 2 words of the script on shot ${shot} was used`]);
+  assert.deepEqual(make.postAsMade(p).cover, { ...p.json<any>("post.json").cover, words: "Plain words", shot }, "later checks read the cover that was drawn");
+  const trust = w.tasks.filter(x => x.name === "flat-trust").map(x => x.input as any).find(x => x.cover);
+  assert.ok(!trust || trust.cover.words === "Plain words", "the trust check sees the drawn cover's words");
+});
+// the post writer's own rules (plain words, the title) still stop the post as before: only the cover's problems are handled later
+await blocks("cover: the post writer's cover rules that aren't the kit's still use up the tries", w => {
+  w.answer["flat-post"] = (o: any) => { o.cover.words = "one two three four five"; };
+}, /^post: after \d+ fixes:/);
 await blocks("cover: a cover still refused at the cover step says why in full", w => { w.tool.cover = coverRefuses(["the main subject is only 22% of the short side", "words: they don't stand out from what's behind them"]); },
   /cover failed \(exit 1\): the main subject is only 22% of the short side; words: they don't stand out from what's behind them/);
 for (const [what, file] of [["voice", "timing.json"], ["voice", "narration.wav"], ["render", "hits.json"], ["finish", "finish.json"], ["cover", "cover.json"]]) await blocks(`${what} doesn't make ${file}`, w => { w.tool[what] = p => { rmSync(p.path(file)); }; }, /didn't make|ENOENT|missing/);
@@ -2966,6 +2985,44 @@ await test("planning: an empty buffer gets the daily amount, two days ahead, and
   setVideos({ ...videos, format: "flat-vector" }); assert.deepEqual(work({ states: [state("S1", "paused")] }), { resume: [], fresh: [] }, "a paused format makes nothing and continues nothing");
   setVideos(clone(videos));
 });
+// the owner (2026-12-16): S1 and S3 were finished and voiced, then skipped at the cover. A piece skipped at the cover on
+// older code continues once on newer code, from the cover step, with nothing paid again; never twice on one code
+await test("retry: a piece skipped at the cover on older code continues once from the cover step, and gets no replacement beside it", () => {
+  const code = "new-code", skippedAt = (reason: string, more: object = {}) => state("S1", "skipped", { reason, code: "old-code", ...more });
+  const cover = skippedAt("cover: cover failed (exit 1): words: they aren't in the script, in this order");
+  assert.equal(plan.retryable(cover, code), true);
+  assert.deepEqual(work({ states: [cover], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [] }, "continued, and no replacement for its slot");
+  assert.equal(plan.retryable({ ...cover, code }, code), false, "a skip on the code that runs now isn't retried");
+  assert.equal(plan.retryable({ ...cover, retriedOn: code }, code), false, "once per code version");
+  assert.equal(plan.retryable({ ...cover, code: undefined }, code), false, "a skip with no recorded code isn't");
+  assert.deepEqual(work({ states: [{ ...cover, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its retry it's a failed slot as before");
+  for (const r of ["voice: voice failed (exit 6)", "script: after 2 fixes: x", "medical: a must-fix", "trust: a blocker", "technical: the video is 59 fps"]) assert.equal(plan.retryable(skippedAt(r), code), false, r);
+});
+await test("retry: the make job continues a retryable piece from the cover step, keeps its voice, and never twice on one code", async () => {
+  const w = world();
+  newPiece(w);
+  w.tool.cover = () => 1;
+  let p = await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^cover: /);
+  const voices = w.counts.voice, renders = w.counts.render, code = "new-code";
+  p.state.code = "old-code"; p.save();
+  delete w.tool.cover;
+  assert.equal(plan.continueRetry(p, code), true);
+  assert.equal(p.state.retriedOn, code);
+  beginRun(p);
+  p = await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.equal(w.counts.voice, voices, "no voice bought again"); assert.equal(w.counts.render, renders, "no render again");
+  p.state.status = "skipped"; p.state.reason = "cover: again"; p.state.code = "old-code"; p.save();
+  assert.equal(plan.continueRetry(p, code), false, "not twice on one code");
+});
+await test("report: a run where every piece queued, some with warnings, is a warn and says how many", () => {
+  const pl = [{ date: "2026-12-09", piece: "S1" }, { date: "2026-12-09", piece: "S2" }], q = (piece: string, warnings?: string[]): any => ({ date: "2026-12-09", piece, mode: "real", status: "queued", ...(warnings ? { warnings } : {}) });
+  assert.equal(report.productionOutcome(pl, 0, [q("S1"), q("S2")]).level, "info");
+  const o = report.productionOutcome(pl, 0, [q("S1", ["cover: the post writer's cover was refused"]), q("S2")]);
+  assert.equal(o.level, "warn"); assert.match(o.message, /Queued 2 of 2\..*Queued with warnings: 1\./);
+});
+
 await test("schedule: at most three long videos in any 7 days, for both planning and slots", () => {
   setVideos({ ...videos, longPerWeek: 3 });
   const long = (date: string): any => item("L1", date, slotTime(date, config.schedule.long[0], tz).toISOString(), { kind: "long", posts: [{ platform: "youtube", format: "long", slot: slotTime(date, config.schedule.long[0], tz).toISOString(), status: "published" }] });

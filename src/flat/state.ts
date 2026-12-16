@@ -97,6 +97,11 @@ export interface State {
   updated: string;
   /** checks that couldn't run yet, such as ones the kit or the mixer doesn't support. They reach the owner's alerts. */
   notes?: string[];
+  /**
+   * What a check found that never stops the piece (the owner, 2026-12-16: "do not block production/publishing"): each
+   * names its check and what it measured. They reach the run summary, the owner's alerts and the next video's lessons.
+   */
+  warnings?: string[];
   /** the skipped attempt at this slot whose approved script (and paid voice) this piece started from. A script is reused once. */
   reusedFrom?: { date: string; piece: string; /** "topic": only the approved topic and its check */ keeps?: "work" | "topic" };
   /**
@@ -104,6 +109,8 @@ export interface State {
    * 2026-12-16 has none, and counts for its slot's give-up rule as it always did.
    */
   code?: string;
+  /** the code (flatCodeHash) a piece skipped at a retryable step (plan.ts RETRY_GATES) was continued on, once per code */
+  retriedOn?: string;
 }
 
 const ID = /^[SL][1-9][0-9]?(-[a-z0-9]+)+$/;

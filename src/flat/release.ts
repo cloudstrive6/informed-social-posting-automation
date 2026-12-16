@@ -13,7 +13,7 @@ import { config } from "../lib/config.js";
 import { targetsFor, type ContentItem, type PostTarget } from "../lib/items.js";
 import { addDays, localDate } from "../lib/time.js";
 import { assertPassed } from "./checks.js";
-import { shotTimes, type Deps } from "./make.js";
+import { postAsMade, shotTimes, type Deps } from "./make.js";
 import type { PostText, Shots } from "./schema.js";
 import { FLAT, flatQuota, OVERRIDE_DATE, weekHasRoom, type VideoKind } from "./settings.js";
 import { fileSha, hashOf, stable, type Piece } from "./state.js";
@@ -61,7 +61,7 @@ export const notConnected: PostingCheck = {
 
 /** The public queue item. It holds no script, reports, scores or private paths. */
 export function buildItem(p: Piece, posts: PostTarget[] = targetsFor(p.state.kind, 0, p.state.date)): FlatItem {
-  const { id, date, kind, piece, topic: t } = p.state, post = p.json<PostText>("post.json"), timing = p.json<Timing>("timing.json");
+  const { id, date, kind, piece, topic: t } = p.state, post = postAsMade(p), timing = p.json<Timing>("timing.json");
   const shot = shotTimes(p.json<Shots>("shots.json"), timing).find(s => s.id === post.cover.shot);
   if (!shot) throw new Error("the cover's shot doesn't exist");
   return {

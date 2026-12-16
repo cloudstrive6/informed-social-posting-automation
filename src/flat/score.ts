@@ -9,7 +9,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { config } from "../lib/config.js";
 import { answerProblems, assertGate, rubric, subject, trustTask, viewerLook, type CheckFile, type FollowupFile, type Raised, type ScoreFile } from "./checks.js";
-import { lessonsFor, runGates, type Deps, type FlatStep, type Technical } from "./make.js";
+import { lessonsFor, postAsMade, runGates, type Deps, type FlatStep, type Technical } from "./make.js";
 import {
   followupSchema, lessonCheckSchema, lessonsSchema, panelSchema, predictionSchema, reviewSchema, visualSchema,
   type Answer, type Draft, type Lesson, type PostText, type Review,
@@ -68,7 +68,7 @@ async function score(p: Piece, d: Deps) {
   assertGate(p, d);
   const { kind, id } = p.state, video = p.sha(p.video), dir = `score/${video.slice(0, 16)}`, kit = d.kit();
   if (existsSync(p.path("score")) && readdirSync(p.path("score")).some(x => x !== video.slice(0, 16))) throw new Skip("another version of this video has already been scored");
-  const text = p.json<PostText>("post.json"), timing = p.json<Timing>("timing.json"), draft = p.json<Draft>("draft.json");
+  const text = postAsMade(p), timing = p.json<Timing>("timing.json"), draft = p.json<Draft>("draft.json");
   const transcript = draft.scenes.map((s, i) => ({ start: timing.scenes[i].start, end: timing.scenes[i].end, text: s.text }));
 
   // saved before anyone scores the video
@@ -186,7 +186,7 @@ async function lessons(p: Piece, d: Deps) {
   try {
     const picture = p.json<CheckFile>("check-picture.json").issues.map(i => i.problem);
     const made = (await d.agent<{ lessons: Pick<Lesson, "area" | "for" | "rule">[] }>({
-      name: "flat-lessons", schema: lessonsSchema(Object.keys(s.areas)), tries: 2, input: { reviewer_ideas: s.proposed, small_picture_faults: picture.slice(0, 30) },
+      name: "flat-lessons", schema: lessonsSchema(Object.keys(s.areas)), tries: 2, input: { reviewer_ideas: s.proposed, small_picture_faults: picture.slice(0, 30), warnings_this_video_went_on_with: (p.state.warnings ?? []).slice(0, 20) },
     })).out.lessons.filter(l => !lessonProblems(l.rule).length);
     const checks = made.length ? (await d.agent<{ checks: { n: number; keep: boolean }[] }>({ name: "flat-lessons-check", schema: lessonCheckSchema, tries: 2, input: { lessons: made.map((l, n) => ({ n, ...l })) } })).out.checks : [];
     out.made = made.filter((_l, n) => checks.filter(c => c.n === n).length === 1 && checks.find(c => c.n === n)!.keep)

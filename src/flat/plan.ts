@@ -13,7 +13,7 @@ import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
 import { flatQuota, LIMITS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
-import { flatCodeHash, type State } from "./state.js";
+import { flatCodeHash, type Piece, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
 
@@ -28,6 +28,35 @@ export const planDates = (now: number, days: number = LIMITS.planDays) =>
   Array.from({ length: days + 1 }, (_, i) => addDays(localDate(config.audience.timezone, new Date(now)), i));
 
 const unfinished = (s: State) => s.status === "making" || s.status === "paused";
+
+/**
+ * Steps after the paid voice whose skip a later code fix can answer without anything new being paid for: the cover (a
+ * fixed-code cover since 2026-12-16). Two finished, voiced Shorts were skipped there on 2026-12-16, and the owner wants
+ * them posted, not made again.
+ */
+export const RETRY_GATES: readonly string[] = ["cover"];
+/**
+ * May this skipped piece continue from where it stopped? Only when it was skipped at a RETRY_GATES step on other code than
+ * the code that runs now, and was never continued on this code: once per piece per code version, never a loop (and
+ * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
+ */
+export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
+  return !!s && s.status === "skipped" && RETRY_GATES.includes(gateOf(s) ?? "") && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+}
+
+/**
+ * Before a make job's run: a retryable piece continues from the step it stopped at. Every step it finished is kept (its
+ * paid voice first), and the code it continues on is saved first, so a crash can't retry it twice on this code. The old
+ * reason goes to the public log. Returns whether it continues.
+ */
+export function continueRetry(p: Piece, code = flatCodeHash()): boolean {
+  if (!retryable(p.state, code)) return false;
+  const was = gateOf(p.state);
+  console.error(`[${p.state.piece}] continues from the ${was} step once on new code: it was skipped there on older code (${(p.state.reason ?? "").slice(0, 200)})`);
+  p.state.retriedOn = code; p.state.status = "paused"; p.state.reason = `retry: was skipped at ${was} on older code`;
+  p.save();
+  return true;
+}
 
 /**
  * A failed slot's replacements: S11 replaces S1, then S21, S31, ... (L11 and L21 for L1). Real run 4 (2026-12-09) planned
@@ -118,10 +147,11 @@ export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kin
  * What this run should do, worked out by code. `testKind` is set only in a test run. `dates` are the posting dates a real
  * run may plan for (planDates); each kind gets pieces for the first of them that still has room.
  */
-export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[] }): Work {
-  const states = o.states.filter(s => s.mode === o.mode);
-  // a real piece isn't continued while its kind is switched off, or the owner has paused the format
-  const resume = states.filter(s => unfinished(s) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
+export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string }): Work {
+  const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
+  // a real piece isn't continued while its kind is switched off, or the owner has paused the format. A piece skipped at a
+  // retryable step on older code continues too, once (retryable)
+  const resume = states.filter(s => (unfinished(s) || retryable(s, code)) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
   const usedOn = (date: string) => new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
 
   if (o.mode === "test") {
@@ -150,7 +180,8 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
     const out: Work["fresh"] = [];
     // a slot whose latest attempt failed (skipped, or no topic) gets a replacement with a fresh topic, up to REPLACEMENTS,
     // while its posting time still leaves the lead and a safe make time. The failed pieces' records stay as they are.
-    const failed = (id: string) => states.some(s => s.date === date && s.piece === id && s.status === "skipped") || o.none.some(n => n.date === date && n.piece === id);
+    // a piece that continues (retryable) hasn't failed its slot: it gets no replacement beside it
+    const failed = (id: string) => states.some(s => s.date === date && s.piece === id && s.status === "skipped" && !retryable(s, code)) || o.none.some(n => n.date === date && n.piece === id);
     for (const id of [...used].filter(id => id[0] === letter[kind] && Number(id.slice(1)) <= REPLACES).sort()) {
       const tries = attemptsAt(id), next = tries.findIndex(x => !used.has(x) && !queued.has(x));
       const at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
