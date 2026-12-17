@@ -174,8 +174,8 @@ heard as "worsening". Measured on the saved Short drafts: each refuses only that
 check: a note naming one hormone was on screen over a caption describing another, so a viewer with the sound off would
 read the wrong name. Three earlier, cheaper checks now catch that class; the follow-up's own ruling is unchanged. Before
 the paid voice, the script step refuses a scene whose note (its limits, or the hook text over scene 1) names a hormone while
-its spoken words set another hormone apart ("another hormone", "unlike the hormone ...") without naming one the
-note names (`labelNameProblems`). A note naming only medicines is left out (words about a hormone under a medicine's name are accurate), and so are words
+its spoken words set another hormone apart ("another hormone", "unlike the hormone ...", and since review 19 "next to",
+"in addition to" or "plus" a hormone) without naming one the note names (`labelNameProblems`). A note naming only medicines is left out (words about a hormone under a medicine's name are accurate), and so are words
 about the same hormone the note names, which is often one that may not be spoken (a note giving its name over words
 that describe it). "With" and "and" don't set a hormone apart: a saved Short voiced with good takes used "with" for the
 same hormone its note named. A note naming two hormones over words about "another hormone" naming neither is refused, since a viewer can't

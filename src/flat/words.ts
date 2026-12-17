@@ -532,12 +532,13 @@ export const namedIn = (s: string) => [...new Set([...medicinesIn(s), ...hormone
 export const hormonesIn = (s: string) => [...new Set([...s.matchAll(HORMONES)].map(m => m[0].toLowerCase()))];
 /**
  * Spoken words that describe a second hormone without naming it: "another hormone", "the other hormone", "unlike the
- * hormone ...", "besides a hormone ...". Not "with" or "and": a saved Short voiced with good takes used "with" for the same
- * hormone its note named. Beside a note that names a hormone, a viewer with the sound off reads the note's name as this
- * second one. Words that describe a hormone with nothing that sets it apart ("this hormone", "the hormone ...") are about
- * the same one the note names, which is often a hormone that may not be spoken (agents/flat-writer.md), so they pass.
+ * hormone ...", "besides a hormone ...", "next to", "in addition to" or "plus" a hormone (review 19). Not "with" or "and": a
+ * saved Short voiced with good takes used "with" for the same hormone its note named. Beside a note that names a hormone,
+ * a viewer with the sound off reads the note's name as this second one. Words that describe a hormone with nothing that
+ * sets it apart ("this hormone", "the hormone ...") are about the same one the note names, which is often a hormone that
+ * may not be spoken (agents/flat-writer.md), so they pass.
  */
-const OTHER_HORMONE = /\b(?:another|other|second|different)\s+(?:[a-z-]+\s+){0,2}?hormones?\b|\b(?:alongside|besides|beside|unlike|than|as well as|along with|together with)\s+(?:the|a|an)\s+(?:[a-z-]+\s+){0,2}?hormones?\b/i;
+const OTHER_HORMONE = /\b(?:another|other|second|different)\s+(?:[a-z-]+\s+){0,2}?hormones?\b|\b(?:alongside|besides|beside|unlike|than|as well as|along with|together with|next to|in addition to|plus)\s+(?:the|a|an)\s+(?:[a-z-]+\s+){0,2}?hormones?\b/i;
 export const describedHormone = (text: string) => OTHER_HORMONE.test(text);
 export const LABEL_NAMES = "an on-screen note names a hormone while the spoken words describe another hormone without naming it";
 /**

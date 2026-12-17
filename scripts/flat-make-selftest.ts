@@ -1683,6 +1683,10 @@ await test("a note naming one hormone never sits beside spoken words describing 
   // a note naming two hormones over words about "another hormone" naming neither: refused, since a viewer can't tell which
   // name is the one described; naming one of them settles it
   assert.deepEqual([found("It teams up with another hormone.", ["Cortisol and adrenaline rise under stress."]), found("Cortisol teams up with another hormone.", ["Cortisol and adrenaline rise under stress."])], [1, 0]);
+  // review 19: "next to", "in addition to" and "plus" set a hormone apart too; the same words naming the note's own pass
+  assert.deepEqual([found("Next to the hormone from the thyroid, it seems small.", ["Its name is melatonin."]),
+    found("In addition to a hormone of the gut, it shapes hunger.", ["Cortisol peaks at dawn."]), found("It ranks plus a kidney hormone too.", ["Hello, cortisol."]),
+    found("Cortisol rises next to the hormone of the thyroid.", ["Hello, cortisol."]), found("It surpasses the hormone of the thyroid.", ["Hello, cortisol."]), found("The plus side of the hormone is rest.", ["Hello, cortisol."])], [1, 1, 1, 0, 0, 0]);
   // the hook text is over scene 1 only
   assert.equal(words.labelNameProblems({ hook_text: "Why cortisol spikes", scenes: [{ id: "s1", text: "Another hormone that the thyroid makes sets the pace.", limits: [] }, { id: "s2", text: "Another hormone that the thyroid makes sets the pace.", limits: [] }] }).length, 1);
   const said = words.labelNameProblems({ scenes: [sc("Late at night it works alongside the hormone of waking.", ["Its name is melatonin."])] })[0];
