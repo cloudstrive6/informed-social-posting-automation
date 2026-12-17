@@ -9,7 +9,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
 import { builderRules, builtPlanProblems, kitToWriter, pieceVoiceLimit, shotProblems, shotTimes } from "../src/flat/make.js";
-import { codeStarts } from "./flat-starts.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS, VOICE_COST } from "../src/flat/settings.js";
 import { scriptProblems, words, type Timing } from "../src/flat/words.js";
@@ -196,6 +195,7 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     has(changed(r => { r.lines[20].text = fourteen; }), /^line 21: a sentence of 14 words or more is shown in two shots, so it needs 2 pictures/);
     const rules = builderRules(L, "long", raw) as Record<string, unknown>;
     assert.deepEqual([rules.worlds_least, String(rules.last_scene).includes("notebook"), String(rules.pace).includes(`${L.long.seconds[0]} to ${L.long.seconds[1]} s`), String(rules.pictures_for_a_line).includes("14 words")], [9, true, true, true]);
+    assert.ok(String((builderRules(L) as Record<string, unknown>).pace).includes("a Short lasts"), "a Short's numbers are its own");
     // review 13: the long rules' advice scene says what the prompt and adviceSay say (16 to 18 calm words in one or two
     // sentences), with the long calm shot's own length, and that many words is what the check takes on the long fixture
     const longRest = build.adviceRest(raw, "long"), longAdvice = String(builderRules(L, "long", raw).advice_scene);
@@ -204,7 +204,6 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     assert.ok(!/10 to 12 words/.test(longAdvice), "no rule from before the advice split");
     const adv = build.partSeconds(raw, "advice", "long")!, win = build.adviceWindow(good(), 60, adv[0] + build.ADVICE_MARGIN, adv[1], longRest)!;
     assert.ok(win.fewest <= build.ADVICE_CALM_WORDS[0] && build.ADVICE_CALM_WORDS[1] <= win.most, `the check takes ${win.fewest} to ${win.most} calm words`);
-    assert.ok(String((builderRules(L) as Record<string, unknown>).pace).includes("a Short lasts"), "a Short's numbers are its own");
   });
 
   await test("long builder: a world that comes back too soon around a safety scene is refused by the build, with the line to change", () => {
@@ -286,7 +285,10 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     assert.deepEqual([pieceVoiceLimit({ mode: "real", kind: "long" }), pieceVoiceLimit({ mode: "test", kind: "short" }), pieceVoiceLimit({ mode: "real", kind: "short" })], [VOICE_COST.long.piece, VOICE_COST.short.piece, VOICE_COST.short.piece]);
   });
 
-  await test("long video: the Claude starts its final checks need, as the checks count them", () => {
+  await test("long video: the Claude starts its final checks need, as the checks count them", async () => {
+    // imported here, not at the top: flat-starts.ts imports this file for its fixture, and a cycle of top-level imports
+    // left `npx tsx scripts/flat-starts.ts` with no arguments waiting on itself (review 13)
+    const { codeStarts } = await import("./flat-starts.js");
     const d = good(), t = build.readTiming(d, "usual", 60), plan = build.builderPlans(d, t, raw, L, [], { kind: "long" }).plans.find(x => !builtPlanProblems(x.shots, d, t, catalogue, L, "long").problems.length);
     assert.ok(plan, "the fixture has a plan");
     const c = codeStarts("long", plan!.shots, t, raw);
