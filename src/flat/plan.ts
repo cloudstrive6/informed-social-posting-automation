@@ -36,12 +36,13 @@ const unfinished = (s: State) => s.status === "making" || s.status === "paused";
  */
 export const RETRY_GATES: readonly string[] = ["cover"];
 /**
- * May this skipped piece continue from where it stopped? Only when it was skipped at a RETRY_GATES step on other code than
+ * May this skipped piece continue from where it stopped? Only when it was skipped at a RETRY_GATES step, or after its paid
+ * voice and finished video (finishedVideo: it continues from its last finished set, 2026-12-17), on other code than
  * the code that runs now, and was never continued on this code: once per piece per code version, never a loop (and
  * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
  */
 export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
-  return !!s && s.status === "skipped" && RETRY_GATES.includes(gateOf(s) ?? "") && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
 }
 
 /**

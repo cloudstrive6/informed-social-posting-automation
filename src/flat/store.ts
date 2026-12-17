@@ -147,6 +147,51 @@ export async function restorePiece(store: Store, root: string, mode: Mode, date:
   return true;
 }
 
+/** The final checks whose results belong to the finished set they checked (checks.ts CHECKS). */
+const CHECK_FILES = ["medical", "picture", "anatomy", "copy", "trust"].map(n => [n, `check-${n}.json`] as const);
+const matches = (state: State, files: Record<string, string>, names = Object.keys(state.steps ?? {})) =>
+  names.every(n => { const r = state.steps?.[n]; return !!r && Object.entries(r.out).every(([f, sha]) => !keep(f) || files[f] === sha); });
+
+/**
+ * Bring back a piece's last finished set from its saved versions, when a fix round on older code wrote over it (2026-12-17,
+ * S3: the fix round's shots, post, render and mix replaced the finished ones, and its finish failed). The set is the newest
+ * save from before the fix round that has a finished video and matches its step records, with the final checks' results
+ * from the first save of the fix round (they checked exactly that set, before the fix round changed anything). Everything
+ * the piece has used since (its runs, starts, calls, the used fix round, its status) comes from the newest save, so no
+ * count goes back. Nothing is downloaded until a whole set is found; false means none was.
+ */
+export async function restoreFinishedSet(store: Store, root: string, mode: Mode, date: string, piece: string): Promise<boolean> {
+  const keys = await store.list(`${base(mode, date, piece)}/`), read = async (key: string) => JSON.parse((await store.get(key))!.toString("utf8")) as { files: Record<string, string> };
+  const stateOf = async (files: Record<string, string>) => JSON.parse((await store.get(`blobs/${files["state.json"]}`))!.toString("utf8")) as State;
+  if (!keys.length) return false;
+  const newest = await stateOf((await read(keys.at(-1)!)).files);
+  let before: { files: Record<string, string>; state: State } | undefined, checked: { files: Record<string, string>; state: State } | undefined;
+  for (const key of keys) {
+    const v = await read(key), s = await stateOf(v.files);
+    if (s.fixRound === 0 && s.steps?.voice && s.steps?.finish && matches(s, v.files)) { before = { files: v.files, state: s }; checked = undefined; }
+    else if (before && !checked && s.fixRound === 1) checked = { files: v.files, state: s };
+  }
+  if (!before || !checked || !matches(checked.state, checked.files, CHECK_FILES.map(([n]) => n))) return false;
+  const files = { ...before.files };
+  for (const [, f] of CHECK_FILES) files[f] = checked.files[f];
+  delete files["gate.json"];
+  const tmp = join(root, date, `${piece}.part`);
+  rmSync(tmp, { recursive: true, force: true });
+  for (const [f, sha] of Object.entries(files)) {
+    if (f === "state.json") continue;
+    if (!SAFE_FILE.test(f) || f.includes("..") || !/^[0-9a-f]{64}$/.test(sha)) throw new Error("a saved piece has an unsafe entry");
+    if (!(await store.download(`blobs/${sha}`, join(tmp, f))) || fileSha(join(tmp, f)) !== sha) throw new Error("a saved file is missing or damaged");
+  }
+  const steps = { ...before.state.steps, ...Object.fromEntries(CHECK_FILES.map(([n]) => [n, checked!.state.steps[n]])) };
+  // the finished set's records, with no fix to make: the one fix round stays used, and the gate judges the set as it stands
+  const state: State = { ...newest, steps, fix: {}, rerun: [], fixFailed: newest.fixFailed ?? "an older code's fix round, which wrote over the finished set" };
+  if (state.piece !== piece || state.date !== date || state.mode !== mode) throw new Error("the saved piece is for another id, date or mode");
+  saveJson(join(tmp, "state.json"), state);
+  for (const f of Piece.folders(root, date, piece)) rmSync(f, { recursive: true, force: true });
+  renameSync(tmp, Piece.folder(root, date, state.id));
+  return true;
+}
+
 /** The newest state of every piece saved for these dates. */
 export const savedStates = async (store: Store, mode: Mode, dates: string[]): Promise<State[]> => (await savedPieces(store, mode, dates)).map(x => x.state);
 
