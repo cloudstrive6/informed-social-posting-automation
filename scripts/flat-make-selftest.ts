@@ -3289,6 +3289,18 @@ await test("resume: a skipped piece with a voice and a finished video continues 
   assert.equal(plan.retryable({ ...s, steps: { voice: done.voice } }, code), false, "no finished video, nothing to continue from");
   assert.deepEqual(work({ states: [{ ...s, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its one resume it's a failed slot as before");
 });
+await test("test pieces: the read-only list is what a test dispatch continues first, of any kind, with no reasons", () => {
+  const t = (piece: string, status: string, more: object = {}) => ({ ...state(piece, status, more), mode: "test", reason: "private words" });
+  const states = [t("L99", "making", { step: "render" }), t("S98", "paused", { step: "medical" }), t("S97", "skipped"), t("L96", "ready"), state("S1", "making")];
+  assert.deepEqual(plan.testResumes(states, "new-code"), [
+    { date: "2026-12-03", piece: "L99", kind: "long", status: "making", step: "render" }, { date: "2026-12-03", piece: "S98", kind: "short", status: "paused", step: "medical" }]);
+  for (const testKind of ["short", "long"]) {
+    const w = plan.planWork({ mode: "test", now: NOW, states, none: [], items: [], testKind, code: "new-code" } as any);
+    assert.deepEqual(w.resume, plan.testResumes(states, "new-code").map(({ date, piece }) => ({ date, piece })), "the same pieces planWork continues");
+    assert.deepEqual(w.fresh, [], `a ${testKind} test dispatch starts nothing new while a test piece is unfinished`);
+  }
+  assert.deepEqual(plan.testResumes([t("L95", "skipped")], "new-code"), [], "a skip that can't continue isn't listed");
+});
 await test("finished first: a finished piece that continues on this code holds new planning for this run only", () => {
   const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
   const s = state("S1", "skipped", { reason: "gate: x", code: "old-code", steps: done });

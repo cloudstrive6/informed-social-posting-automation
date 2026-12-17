@@ -162,6 +162,12 @@ export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish
 /** The finished pieces that continue on this code (retryable), which a run plans nothing new beside. */
 export const finishedFirst = (states: State[], code: string): Ref[] =>
   states.filter(s => finishedVideo(s) && retryable(s, code)).map(s => ({ date: s.date, piece: s.piece }));
+/**
+ * The saved test pieces a test dispatch continues before it starts a new one (planWork's test resume list), of any kind.
+ * Read-only, for a check before a test dispatch: only ids, kind, status and step, never a reason (it can hold private text).
+ */
+export const testResumes = (states: State[], code = flatCodeHash()) =>
+  states.filter(s => s.mode === "test" && (unfinished(s) || retryable(s, code))).map(s => ({ date: s.date, piece: s.piece, kind: s.kind, status: s.status, step: s.step ?? null }));
 
 export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();

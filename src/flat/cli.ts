@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { continueRetry, coveredTopics, finishOnlyRun, pickTopic, planDates, planWork, slotOf, type NoTopic, type Ref } from "./plan.js";
+import { continueRetry, coveredTopics, finishOnlyRun, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -102,6 +102,11 @@ interface PlanFile { states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref
 const planFile = () => join(privateDir(), "plan.json");
 
 const commands: Record<string, () => Promise<void>> = {
+  // read-only, before a test dispatch: the saved test pieces it would continue first, of any kind (plan.ts testResumes).
+  // It reads the private store, so it needs the store keys; it writes nothing
+  "test-pieces": async () => {
+    console.log(JSON.stringify(testResumes(await savedStates(b2Store(), "test", dates())), null, 1));
+  },
   "plan-pull": async () => {
     const store = b2Store();
     saveJson(planFile(), { states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
