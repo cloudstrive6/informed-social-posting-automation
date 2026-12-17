@@ -35,7 +35,7 @@ import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } f
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
 import { oldFixRound, resumeOldFix } from "./kept.js";
-import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
+import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, planningHolds, putOnce, readAll, recentShots, recordHold, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -98,7 +98,7 @@ const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/"))
 
 /** A name a topic needed that the voice isn't approved for yet. The owner listens to these in a batch. */
 interface WaitingName { name: string; date: string; piece: string }
-interface PlanFile { states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[]; slotStops?: SlotStop[] }
+interface PlanFile { holds?: Ref[]; waitFor?: Ref[]; states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[]; slotStops?: SlotStop[] }
 const planFile = () => join(privateDir(), "plan.json");
 
 const commands: Record<string, () => Promise<void>> = {
@@ -109,7 +109,7 @@ const commands: Record<string, () => Promise<void>> = {
   },
   "plan-pull": async () => {
     const store = b2Store();
-    saveJson(planFile(), { states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
+    saveJson(planFile(), { holds: await planningHolds(store, modeOf(env.FLAT_MODE), dates()), states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
     // the plan step has no store keys: it checks each slot's paid voice limit against this copy (one day more, for midnight)
     await voiceStore().copyDays(modeOf(env.FLAT_MODE), planDates(Date.now(), LIMITS.planDays + 1));
   },
@@ -121,8 +121,9 @@ const commands: Record<string, () => Promise<void>> = {
     const off = mode === "real" && !posting.connected;
     const finishOnly = finishOnlyRun();
     if (finishOnly) log.info("finish-only run: no topics or new pieces; only saved pieces with a paid voice and a finished video");
-    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly });
+    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly, holds: f.holds ?? [] });
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
+    if (work.waitFor?.length) f.waitFor = work.waitFor;
     if (work.waitFor?.length) log.info(`${work.waitFor.length} finished piece(s) continue first, so this run plans no new pieces; new topics wait for the next run`);
     f.pieces = [...work.resume];
     for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);
@@ -197,6 +198,8 @@ const commands: Record<string, () => Promise<void>> = {
       }
       await savePiece(store, p, run());
     }
+    // each run a finished piece held planning is counted, so it holds it for at most HOLD_RUNS runs (plan.ts)
+    if (modeOf(env.FLAT_MODE) === "real") for (const r of f.waitFor ?? []) await recordHold(store, "real", r, run());
     if (modeOf(env.FLAT_MODE) === "real") for (const n of f.failed) await putOnce(store, `none/${n.date}-${n.piece}.json`, n);
     // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
     if (modeOf(env.FLAT_MODE) === "real") for (const s of f.slotStops ?? []) await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);

@@ -42,7 +42,7 @@ export const RETRY_GATES: readonly string[] = ["cover"];
  * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
  */
 export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
-  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || (finishedVideo(s) && canStillAct(s))) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
 }
 /**
  * The follow-up trust check ruled one of the viewers' issues a blocker: false, unsafe, misleading or private. That ruling is
@@ -50,6 +50,16 @@ export function retryable(s: State | undefined, code = flatCodeHash()): boolean 
  * would only stop it again, and it would take a make job from a fresh piece each time).
  */
 export const followupBlocker = (s: State) => /^followup: issue \S+ is a blocker/.test(s.reason ?? "");
+/**
+ * Can a skipped piece with a finished video still do something on new code (review 9, 2026-12-17)? Only when it never
+ * used its fix round, or when a fix round from older code is still there to continue (its fixes saved, it didn't fail on
+ * this code's fix round rules, and the gate didn't judge it). A piece the gate stopped after its one fix round, or whose
+ * fix round fell back to its finished set, stays stopped on every later code.
+ */
+export const canStillAct = (s: State) =>
+  (s.fixRound ?? 0) === 0 || (s.fixRound === 1 && Object.keys(s.fix ?? {}).length > 0 && !s.fixFailed && gateOf(s) !== "gate");
+/** How many runs a finished piece may hold new planning for (review 9): a pull that fails before it continues can't hold it for ever. */
+export const HOLD_RUNS = 2;
 
 /**
  * Before a make job's run: a retryable piece continues from the step it stopped at. Every step it finished is kept (its
@@ -170,8 +180,9 @@ export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_
 /** A saved piece that already has its paid voice and its finished video: what a finish-only run may continue. */
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
 /** The finished pieces that continue on this code (retryable), which a run plans nothing new beside. */
-export const finishedFirst = (states: State[], code: string): Ref[] =>
-  states.filter(s => finishedVideo(s) && retryable(s, code)).map(s => ({ date: s.date, piece: s.piece }));
+export const finishedFirst = (states: State[], code: string, holds: Ref[] = []): Ref[] =>
+  states.filter(s => finishedVideo(s) && retryable(s, code) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
+    .map(s => ({ date: s.date, piece: s.piece }));
 /**
  * The saved test pieces a test dispatch continues before it starts a new one (planWork's test resume list), of any kind.
  * Read-only, for a check before a test dispatch: only ids, kind, status and step, never a reason (it can hold private text).
@@ -179,7 +190,7 @@ export const finishedFirst = (states: State[], code: string): Ref[] =>
 export const testResumes = (states: State[], code = flatCodeHash()) =>
   states.filter(s => s.mode === "test" && (unfinished(s) || retryable(s, code))).map(s => ({ date: s.date, piece: s.piece, kind: s.kind, status: s.status, step: s.step ?? null }));
 
-export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean }): Work {
+export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean; /** the runs each finished piece already held planning for (store.ts planningHolds) */ holds?: Ref[] }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
   // a real piece isn't continued while its kind is switched off, or the owner has paused the format. A piece skipped at a
   // retryable step on older code continues too, once (retryable)
@@ -190,7 +201,7 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
   // (2026-12-17, so S3's one fix round isn't starved by topic planning). Only a piece that really continues now holds
   // planning (retryable: once per code), so one that stopped for good never holds it again. The planned "finished pieces
   // first" reserve inside the daily cap will replace this.
-  const waitFor = finishedFirst(states, code).filter(r => resume.some(x => x.date === r.date && x.piece === r.piece));
+  const waitFor = finishedFirst(states, code, o.holds).filter(r => resume.some(x => x.date === r.date && x.piece === r.piece));
   if (o.mode === "real" && waitFor.length) return { resume, fresh: [], waitFor };
   const usedOn = (date: string) => new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
 

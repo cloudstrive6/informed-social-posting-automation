@@ -18,6 +18,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync
 import { dirname, join, relative } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import type { Mode } from "./settings.js";
 import type { Shots } from "./schema.js";
 import { fileSha, loadJson, Piece, saveJson, sha256, skipPiece, stable, type State } from "./state.js";
@@ -332,6 +333,15 @@ export function voiceRecordsFor(file: string, store?: () => Store) {
 }
 
 // ---------- small private records ----------
+
+/** One record for each run a finished piece held new planning (plan.ts HOLD_RUNS): one file per piece and run. */
+export async function recordHold(store: Store, mode: Mode, r: { date: string; piece: string }, run: string): Promise<void> {
+  assertContentDate(r.date); assertPieceId(r.piece);
+  if (!/^[A-Za-z0-9-]{1,40}$/.test(run)) throw new Error("bad run name");
+  await putOnce(store, `planning-holds/${mode}/${r.date}-${r.piece}-${run}.json`, { date: r.date, piece: r.piece });
+}
+export const planningHolds = async (store: Store, mode: Mode, dates: string[]) =>
+  (await readAll<{ date: string; piece: string }>(store, `planning-holds/${mode}/`)).filter(h => dates.includes(h.date));
 
 export async function putOnce(store: Store, key: string, value: unknown): Promise<boolean> {
   if ((await store.list(key)).includes(key)) return false;

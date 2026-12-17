@@ -469,7 +469,12 @@ How the fix round works since then (`src/flat/kept.ts`, `src/flat/checks.ts` gat
   its script findings would block anyway, nothing more is spent.
 - While a piece with a finished video continues on new code (retryable), that run plans no new pieces
   (`src/flat/plan.ts` `finishedFirst`), so topic planning can't use the starts it needs; the planned "finished pieces
-  first" reserve inside the daily cap will replace this.
+  first" reserve inside the daily cap will replace this. Each run a piece holds planning is recorded
+  (`planning-holds/` in the private store), and a piece holds it for at most two runs (`HOLD_RUNS`), so a pull that
+  keeps failing before the piece continues can't stop new topics for ever.
+- A finished piece only continues on new code while it can still do something (`canStillAct`): it never used its fix
+  round, or a fix round from older code is still there to continue. Once the gate has stopped it after its one fix round,
+  or its fix round fell back to the finished set, it stays stopped on every later code and never holds planning.
 - The score card still says `trust_gate: "pass"` for a piece booked on a WARN gate: the private kit's scoring tool
   checks that value, so writing "warn" would need a kit change (not made).
 

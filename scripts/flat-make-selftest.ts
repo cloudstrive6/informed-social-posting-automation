@@ -3442,6 +3442,40 @@ await test("finished first: a finished piece that continues on this code holds n
   // a piece that continues without a finished video doesn't hold planning
   assert.ok(work({ states: [{ ...s, steps: { voice: done.voice } }], code }).fresh.length > 0);
 });
+// review 9: only a piece that can still do something resumes, and a piece holds new planning for at most HOLD_RUNS runs
+await test("resume: a finished piece resumes only while it can still do something: no fix round used, or an older fix round to continue", () => {
+  const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
+  const at = (more: object) => state("S1", "skipped", { code: "old-code", steps: done, ...more });
+  const shots = { shots: [{ severity: "must" }] };
+  assert.equal(plan.retryable(at({ reason: "gate: x", fixRound: 0, fix: {} }), code), true, "its fix round not used yet");
+  assert.equal(plan.retryable(at({ reason: "script: x", fixRound: 1, fix: shots }), code), true, "an older fix round to continue, stopped at the script");
+  assert.equal(plan.retryable(at({ reason: "finish: x", fixRound: 1, fix: shots }), code), true, "an older fix round to continue, stopped at the finish");
+  assert.equal(plan.retryable(at({ reason: "gate: still failing after the one fix: anatomy: must-fix: x", fixRound: 1, fix: shots }), code), false, "the gate stopped it after its one fix round");
+  assert.equal(plan.retryable(at({ reason: "gate: still failing after the one fix", fixRound: 1, fix: {}, fixFailed: "an older code's fix round, which wrote over the finished set" }), code), false, "its finished set was judged and it stopped");
+  assert.equal(plan.retryable(at({ reason: "shots: x", fixRound: 1, fix: shots, fixFailed: "shots" }), code), false, "its fix round fell back already");
+  assert.equal(plan.retryable(at({ reason: "gate: x", fixRound: 1, fix: shots }), "another-code"), false, "never on any later code either");
+  // a piece stopped for good never holds planning again
+  const stopped = at({ reason: "gate: still failing after the one fix: x", fixRound: 1, fix: shots });
+  const w = work({ states: [stopped], code });
+  assert.equal(w.waitFor, undefined); assert.equal(w.resume.length, 0); assert.ok(w.fresh.length > 0);
+});
+await test("finished first: a finished piece holds new planning for at most two runs, counted from the planning records", async () => {
+  const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
+  const s = state("S1", "skipped", { reason: "script: x", code: "old-code", steps: done, fixRound: 1, fix: { shots: [{ severity: "must" }] } });
+  const ref = { date: s.date, piece: "S1" };
+  assert.deepEqual(work({ states: [s], code, holds: [ref] }).waitFor, [ref], "one run held so far");
+  const twice = work({ states: [s], code, holds: [ref, ref] });
+  assert.equal(twice.waitFor, undefined, "after two holds, planning goes on as it would without the hold");
+  assert.deepEqual(twice.resume, [ref], "and the piece itself still continues");
+  assert.deepEqual(work({ states: [s], code, holds: [{ date: s.date, piece: "S3" }, { date: s.date, piece: "S3" }] }).waitFor, [ref], "only its own holds count");
+  // the records: one per piece and run, read back for the plan's dates
+  const st = store.folderStore(join(base, "fs-holds", String(Math.random()).slice(2)));
+  await store.recordHold(st, "real", ref, "11-1"); await store.recordHold(st, "real", ref, "11-1"); await store.recordHold(st, "real", ref, "12-1");
+  await store.recordHold(st, "test", ref, "13-1");
+  assert.deepEqual(await store.planningHolds(st, "real", [s.date]), [ref, ref], "the same run counts once; another mode doesn't count");
+  assert.deepEqual(await store.planningHolds(st, "real", ["2026-12-04"]), []);
+  await assert.rejects(store.recordHold(st, "real", { date: s.date, piece: "../x" }, "1-1"));
+});
 await test("resume: the last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
   const w = world(); newPiece(w);
   w.answer["flat-medical"] = o => { if (o.issues) shotsShould(o); };
