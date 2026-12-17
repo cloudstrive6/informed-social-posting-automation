@@ -1717,7 +1717,11 @@ await test("the public log's stop line carries no agent-written or quoted text (
   assert.equal(publicReason("voice: no take passed, and it isn't safe to retry"), "voice: no take passed, and it isn't safe to retry");
   assert.equal(publicReason('script: "blue moon" is a word form'), "script: [quoted] is a word form");
   assert.equal(publicReason("script: the words 'run on"), "script: the words [quoted]");
-  for (const r of [follow, gate]) assert.ok(!/sign|banner|speaker|picture|(?<![A-Za-z])'|"/.test(publicReason(r)), publicReason(r));
+  // review 19: a finding that can't be fixed ends in the checker's own words with no quotes, so the line stops there
+  const unfixable = "gate: the copy check found a problem that can't be fixed: The banner calls the moon a planet and the speaker agrees.";
+  assert.equal(publicReason(unfixable), "gate: the copy check found a problem that can't be fixed");
+  assert.equal(publicReason("gate: the copy check found a problem that can’t be fixed: The banner calls the moon a planet."), "gate: the copy check found a problem that can’t be fixed");
+  for (const r of [follow, gate, unfixable]) assert.ok(!/sign|banner|speaker|picture|moon|(?<![A-Za-z])'|"/.test(publicReason(r)), publicReason(r));
 });
 await test("a plan whose note stays up over another hormone's words is left out, and another plan is chosen when one avoids it (review 17)", () => {
   const draft = { hook_text: "", scenes: [{ id: "s1", text: "It starts in the gland.", limits: ["Hello, cortisol."] }, { id: "s2", text: "Other hormones wake the body.", limits: [] }] } as never;

@@ -261,13 +261,13 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
  * The part of a stop reason the public Actions log may show (review 17: a follow-up stop printed an on-screen label and the
  * spoken words). Agents write free text after a finding's id and kind, and may quote the script anywhere, so the line keeps
  * only the code-written start: a follow-up stop is cut to its issue id and kind ("followup: issue V1 is a blocker"), any
- * other reason is cut at its first must-, should- or tiny-fix, and quoted text is dropped. The full reason stays in the
- * piece's private state.
+ * other reason is cut at its first must-, should- or tiny-fix, or after "can't be fixed" (checks.ts puts the checker's own
+ * words after it, with no quotes; review 19), and quoted text is dropped. The full reason stays in the piece's private state.
  */
 export function publicReason(why: string): string {
   const follow = /^(followup: issue \S+ is an? \w+)/.exec(why);
   if (follow) return follow[1];
-  const fix = /\b(?:must|should|tiny)-fix\b/.exec(why);
+  const fix = /\b(?:must|should|tiny)-fix\b|\bcan['’]t be fixed\b/.exec(why);
   const head = fix ? why.slice(0, fix.index + fix[0].length) : why;
   // a single quote opens only where no letter is before it, so "can't" and "isn't" stay as they are
   return head.replace(/(?<![A-Za-z])'.*?'(?![A-Za-z])|"[^"]*"|‘[^’]*’|“[^”]*”/g, "[quoted]").replace(/(?<![A-Za-z])'[^']*$|"[^"]*$|‘[^’]*$|“[^”]*$/, "[quoted]").slice(0, 240);

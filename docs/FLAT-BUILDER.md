@@ -617,5 +617,6 @@ The same format, checks and builder, with the kind of video passed through (`lim
 **The public log never carries agent-written text (2026-12-17, review 17).** A follow-up stop printed an on-screen
 label, a caption and the spoken words in the public Actions log. The one-line stop pointers ("[S1] skipped at ...",
 "continues from the ... step") now print `publicReason`: a follow-up stop is cut to its issue id and kind
-("followup: issue V1 is a blocker"), any other reason is cut at its first must-, should- or tiny-fix, and quoted text is
+("followup: issue V1 is a blocker"), any other reason is cut at its first must-, should- or tiny-fix, or after "can't be
+fixed" (the checker's own words follow it with no quotes; review 19), and quoted text is
 dropped. The full reason stays in the piece's private state.
