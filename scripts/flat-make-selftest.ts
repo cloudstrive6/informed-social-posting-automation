@@ -1697,6 +1697,22 @@ await test("a note naming one hormone never sits beside spoken words describing 
     { kind: "caption", scene: "s2", text: "C", start: 4, end: 4.5 }, { kind: "caption", scene: "s3", text: "D", start: 5, end: 6 }];
   assert.deepEqual(checks.noteTimes(on as never), [2, 2.25, 4], "the note, and the two captions that start while it is up, not the one as it ends");
 });
+await test("a plan whose note stays up over another hormone's words is left out, and another plan is chosen when one avoids it (review 17)", () => {
+  const draft = { hook_text: "", scenes: [{ id: "s1", text: "It starts in the gland.", limits: ["Hello, cortisol."] }, { id: "s2", text: "Other hormones wake the body.", limits: [] }] } as never;
+  const t = { fps: 60, duration: 8, scenes: [
+    { id: "s1", start: 0, end: 3, words: "It starts in the gland.".split(" ").map((w, i) => ({ w, start: i * 0.6, end: i * 0.6 + 0.5 })) },
+    { id: "s2", start: 3.45, end: 6, words: "Other hormones wake the body.".split(" ").map((w, i) => ({ w, start: 3.45 + i * 0.5, end: 3.45 + i * 0.5 + 0.4 })) }] } as never;
+  const shot = (id: string, scene: string, at: number) => ({ id, scene, at, part: "look", props: {} });
+  const mk = (...shots: ReturnType<typeof shot>[]) => ({ format: "9:16", peak: { scene: "s2", at: 1 }, shots }) as never;
+  // s2's first shot starts on its third word, so s1's note is still up over "Other hormones"; the other plan cuts on its first
+  const late = mk(shot("a", "s1", 0), shot("b", "s2", 2)), onTime = mk(shot("a", "s1", 0), shot("b", "s2", 0));
+  assert.equal(make.planNoteProblems(late, draft, t).length, 1);
+  assert.deepEqual(make.planNoteProblems(onTime, draft, t), []);
+  assert.match(make.planNoteProblems(late, draft, t)[0], /^s1: /);
+  // a stop for it keeps the topic and writes a fresh script, like the other "every plan" stops
+  const st = ({ piece: "S1", status: "skipped", reason: `shots: builder: ${make.NOTE_OVER_WORDS} (the note of s1), and none of the 4 plans this script and voice build avoids it. ${settings.SAME_PLANS}`, steps: { script: { in: "", out: {}, at: "" } } }) as never;
+  assert.equal(plan.reuseOf(st), "topic");
+});
 await test("a medicine name that starts with a \"w\" never comes straight after \"know\" (2026-12-17, the measured case only)", () => {
   const joins = (text: string) => words.wNameJoins(text);
   assert.deepEqual(["Do you know Wegovy yet?", "Doctors know Wegovy too."].map(joins), [true, true]);

@@ -956,12 +956,14 @@ function renderFaults(p: Piece): RenderFault[] {
  * before. So does a Short the AI planner made.
  */
 /**
- * Each on-screen note that names a hormone or medicine, with the seconds the plan keeps it up: the kit draws a scene's
- * note over that scene's shots, so it stays until the last of them ends, which can be after the scene's own words
- * (2026-12-17: a note was still up into the next scene). The hook text is up over the first shot. Then labelTimeProblems.
+ * Each on-screen note that names a hormone, with the seconds a plan keeps it up: the kit draws a scene's note over that
+ * scene's shots, so it stays until the last of them ends, which can be after the scene's own words (2026-12-17: a note was
+ * still up into the next scene). The hook text is up over the first shot. Then labelTimeProblems. A plan with a problem
+ * here is left out by the builder (builtShots) and sent back to the AI planner, so another plan is chosen when one avoids it.
  */
-export function noteProblems(p: Piece): string[] {
-  const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), times = shotTimes(p.json<Shots>("shots.json"), timing);
+export const NOTE_OVER_WORDS = "every plan keeps a note naming a hormone on screen over spoken words that describe another";
+export function planNoteProblems(s: Shots, draft: Draft, timing: Timing): string[] {
+  const times = shotTimes(s, timing);
   const notes = draft.scenes.flatMap((sc, i) => {
     const mine = times.filter(x => x.scene === sc.id), names = hormonesIn([...(sc.limits ?? [])].join(" "));
     const hook = i === 0 && draft.hook_text ? hormonesIn(draft.hook_text) : [];
@@ -970,16 +972,17 @@ export function noteProblems(p: Piece): string[] {
   });
   return labelTimeProblems(notes, timing);
 }
+export const noteProblems = (p: Piece) => planNoteProblems(p.json<Shots>("shots.json"), p.json<Draft>("draft.json"), p.json<Timing>("timing.json"));
 async function render(p: Piece, d: Deps) {
   const kind = p.state.kind, draft = d.limits.builder[kind] ? p.json<Draft>("draft.json") : undefined;
   // A plan changed here makes the step's record stale (it names the plan the step started from), so the step is started
   // once more. The video it then asks for is the one already rendered from these same files: it isn't rendered twice.
   const of = () => hashOf(shas(p, "script.json", "timing.json", "shots.json"));
   if (p.has(RENDER_OF) && p.json<{ of: string }>(RENDER_OF).of === of() && ["silent.mp4", "hits.json", "kit.json"].every(f => p.has(f))) return;
-  // a note naming one hormone or medicine must never be up over spoken words describing another (2026-12-17): checked
-  // on the plan, before anything is rendered or any checker is asked
+  // a note naming a hormone must never be up over spoken words describing another (2026-12-17). The builder and the planner
+  // already leave such plans out (planNoteProblems); this is the last guard, before anything is rendered or checked
   const notes = noteProblems(p);
-  if (notes.length) throw new Skip(notes[0]);
+  if (notes.length) throw new Skip(`${NOTE_OVER_WORDS.replace(/^every plan keeps/, "the plan keeps")} (the note of ${notes[0].split(":")[0]})`);
   for (let n = 0; ; n++) {
     try {
       await commands.render(d.exec, p); if (n) p.write(RENDER_OF, { of: of() });
@@ -1029,7 +1032,12 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // was refused at the same seconds after another render and a round of check calls), so it's left out too
   const checked = faulted ? checkFaultSeconds(p.state.fix.shots ?? []) : [], shown = (x: Shots) => !!faulted && showsCheckFault(x, faulted, checked, timing);
   const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x) || shown(x);
-  const built = { ...all, plans: all.plans.filter(x => !same(x.shots)) };
+  // a plan that keeps a note naming a hormone up over words describing another is never built: another plan is chosen when
+  // one avoids it, and only when none does the piece stops here, before the post and the render (review 17)
+  const noted = (x: Shots) => planNoteProblems(x, draft, timing).length > 0;
+  const built = { ...all, plans: all.plans.filter(x => !same(x.shots) && !noted(x.shots)) };
+  if (!built.plans.length && all.plans.some(x => !same(x.shots) && noted(x.shots)))
+    throw new Skip(`builder: ${NOTE_OVER_WORDS} (the note of ${planNoteProblems(all.plans.find(x => !same(x.shots))!.shots, draft, timing)[0].split(":")[0]}), and none of the ${all.plans.length} plans this script and voice build avoids it. ${SAME_PLANS}`);
   if (!built.plans.length && checked.length && all.plans.some(x => shown(x.shots)))
     throw new Skip(`builder: ${CHECK_FAULTED} at ${checked.map(f => (f.until > f.at ? `${f.at.toFixed(2)} to ${f.until.toFixed(2)}` : f.at.toFixed(2))).join(", ")} s, and none of the ${all.plans.length} plans this script and voice build shows anything else there. ${SAME_PLANS}`);
   if (!built.plans.length && faults.length && all.plans.some(x => again(x.shots))) {
@@ -1151,7 +1159,7 @@ async function shots(p: Piece, d: Deps) {
     try { ({ shots: s, moved } = fixed(x)); } catch { return ["choices_json and every props_json must be a JSON object"]; }
     const edit = editProblems(s, draft, timing, catalogue.raw, kind, d.limits);
     skipped = edit.skipped;
-    const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems];
+    const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems, ...planNoteProblems(s, draft, timing)];
     if (problems.length) return problems;
     const said = await kitSays(s);
     if (!said.length) { best = { shots: s, moved }; return []; }

@@ -146,6 +146,8 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   if (/^(render|shots): builder: the render's pixel check refused/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
   // and when the final checks' must-fix to the shots named seconds where no other plan shows anything else (make.ts, CHECK_FAULTED)
   if (/^shots: builder: the final checks' must-fix to the shots names a picture/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
+  // and when every plan kept a note naming a hormone up over words describing another (make.ts, NOTE_OVER_WORDS)
+  if (/^shots: builder: every plan keeps a note naming a hormone/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)

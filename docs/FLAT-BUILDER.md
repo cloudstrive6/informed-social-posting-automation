@@ -179,9 +179,12 @@ note names (`labelNameProblems`). A note naming only medicines is left out (word
 about the same hormone the note names, which is often one that may not be spoken (a note giving its name over words
 that describe it). "With" and "and" don't set a hormone apart: a saved Short voiced with good takes used "with" for the
 same hormone its note named. A note naming two hormones over words about "another hormone" naming neither is refused, since a viewer can't
-tell which name is meant. Before the render, the plan is checked the same way over the seconds each note is up, which run
-to the end of its scene's last shot and so can reach the next scene's words (`noteProblems`, `labelTimeProblems`; that
-note was still up into the next scene). And the gate's trust check now gets a frame at each note's start and at each
+tell which name is meant. When the shots are chosen, each plan is checked the same way over the seconds each note is
+up, which run to the end of its scene's last shot and so can reach the next scene's words (`planNoteProblems`,
+`labelTimeProblems`; that note was still up into the next scene). The builder leaves such plans out and picks another;
+only when every plan has it does the shots step stop, before the post and the render, with SAME_PLANS (the slot keeps
+the topic and writes a fresh script). The AI planner gets it back as a problem to fix. The render step keeps the same
+check as a last guard (`noteProblems`). And the gate's trust check now gets a frame at each note's start and at each
 caption that starts while a note is up (`noteTimes`). Of the saved Short drafts, only that one is refused.
 
 **A must-fix to the shots that gives its seconds (2026-12-17).** The fix round's shots for a builder Short used to leave
