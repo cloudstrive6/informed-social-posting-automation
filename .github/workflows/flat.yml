@@ -50,8 +50,8 @@ concurrency:
 env:
   # A finish-only real run (the owner, 2026-12-17): repository_dispatch flat-real with client_payload.finish_only true.
   # It plans no topics or new pieces and continues only saved pieces with a paid voice and a finished video; only it can
-  # use aiBudget.oneOff in config/channel.json
-  FLAT_FINISH_ONLY: ${{ github.event_name == 'repository_dispatch' && github.event.action == 'flat-real' && github.event.client_payload.finish_only == true && 'true' || '' }}
+  # use aiBudget.oneOff in config/channel.json, and only on main
+  FLAT_FINISH_ONLY: ${{ github.event_name == 'repository_dispatch' && github.ref == 'refs/heads/main' && github.event.action == 'flat-real' && github.event.client_payload.finish_only == true && 'true' || '' }}
   FLAT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'flat-real')) && github.ref == 'refs/heads/main' && 'real' || 'test' }}
 
 jobs:

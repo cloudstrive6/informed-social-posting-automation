@@ -106,3 +106,54 @@ test('one-off allowance: an invalid or expired value gives nothing',()=>{
  assert.equal(oneOffExtra(b({day,workflow:'flat',extra:3}),'daily',day,true),0,'another workflow');
  for(const f of [false,undefined,'true',1])assert.equal(oneOffExtra(b({day,workflow:'flat',extra:3}),'flat',day,f),0,`run kind ${f}`);
 });
+// Review 5: starts above the normal limits are tagged x:1 and never take another workflow's room
+const realBudget=async()=>{const {readFileSync}=await import('node:fs');return JSON.parse(readFileSync(new URL('../../config/channel.json',import.meta.url),'utf8')).aiBudget};
+const today=(b,extra=30)=>({...b,oneOff:{day:dayOf(start),workflow:'flat',extra}});
+const kk=(n,p='f')=>(Buffer.from(p).toString('hex')+String(n).padStart(8,'0')).padEnd(64,'0');
+function seeded(rows){let value={v:1,day:dayOf(start),carry:0,entries:rows},sha=0;return {read:async()=>({sha,value}),write:async(s,v)=>{if(s!==sha)return false;sha++;value=v;return true}}}
+const rows=(w,n,p)=>Array.from({length:n},(_,i)=>({key:kk(i,p),id:p+i,at:start,w,outcome:'ok'}));
+const go=(db,k,w,b,finishOnly,at=start)=>reserve(db,k,()=>at,async()=>{},{workflow:w,budget:b,finishOnly});
+test('one-off: after the whole extra is used, other workflows keep their normal room and normal flat stays held at its share',async()=>{
+ const b=today(await realBudget());
+ assert.equal(b.shares.flat,55);
+ const db=seeded([...rows('flat',55,'a'),...rows('daily',3,'b')]);
+ for(let i=0;i<30;i++)await go(db,kk(i,'c'),'flat',b,true);
+ await assert.rejects(go(db,kk(99,'c'),'flat',b,true),/workflow share/,'the extra is 30, never more');
+ const v=(await db.read()).value;
+ assert.equal(v.entries.filter(e=>e.x===1).length,30,'every start above the share is tagged');
+ assert.ok(v.entries.filter(e=>e.x===1).every(e=>e.w==='flat'));
+ await assert.rejects(go(db,kk(1,'d'),'flat',b,false),/workflow share/,'a normal flat call is held at 55');
+ for(const [w,p] of [['daily','e'],['radar','g'],['telegram','h']])await go(db,kk(0,p),w,b,false);
+ for(let i=1;i<b.shares.radar;i++)await go(db,kk(i,'g'),'radar',b,false);
+ await assert.rejects(go(db,kk(98,'g'),'radar',b,false),/workflow share/,'radar gets exactly its normal share');
+ const room=75-(55+3+1+b.shares.radar+1);
+ for(let i=1;i<=room;i++)await go(db,kk(i,'e'),'daily',b,false);
+ await assert.rejects(go(db,kk(98,'e'),'daily',b,false),/daily AI limit/,'the day stops at 75 normal starts, not 75 minus the tagged ones');
+ const v2=(await db.read()).value;
+ assert.equal(v2.entries.filter(e=>!e.x).length,75,'the normal total is all 75'); assert.equal(v2.entries.length,105);
+});
+test('one-off: a finish-only run uses normal room first, and two finish-only runs get the extra once in total',async()=>{
+ const b=today(await realBudget());
+ const db=seeded([...rows('flat',50,'a'),...rows('daily',3,'b')]);
+ for(let i=0;i<5;i++)await go(db,kk(i,'c'),'flat',b,true);
+ assert.equal((await db.read()).value.entries.filter(e=>e.x===1).length,0,'within the share nothing is tagged');
+ for(let i=0;i<18;i++)await go(db,kk(i,'r'),'flat',b,true);
+ for(let i=0;i<12;i++)await go(db,kk(i,'s'),'flat',b,true);
+ await assert.rejects(go(db,kk(12,'s'),'flat',b,true),/workflow share/,'the second run stops when the two together used 30');
+ assert.equal((await db.read()).value.entries.filter(e=>e.x===1).length,30);
+});
+test('one-off: the day limit is also normal-only, and the next Auckland day carries nothing from tagged starts',async()=>{
+ const b=today({...(await realBudget()),shares:{...(await realBudget()).shares,flat:75}});
+ const db=seeded(rows('flat',75,'a'));
+ await assert.rejects(go(db,kk(0,'c'),'flat',b,false),/daily AI limit/);
+ for(let i=0;i<30;i++)await go(db,kk(i,'c'),'flat',b,true);
+ await assert.rejects(go(db,kk(30,'c'),'flat',b,true),/daily AI limit/);
+ const nb=await realBudget(),next=start+86400000;
+ for(let i=0;i<55;i++)assert.equal((await go(db,kk(i,'n'),'flat',nb,false,next)).used,i+1,'a fresh day starts at 0');
+ await assert.rejects(go(db,kk(55,'n'),'flat',nb,false,next),/workflow share/);
+ const v=(await db.read()).value;
+ assert.equal(v.carry,0); assert.equal(v.entries.filter(e=>e.x).length,0);
+});
+test('one-off: a tag other than 1 makes the record invalid',async()=>{
+ for(const x of [0,2,'1',true])await assert.rejects(go(seeded([{...rows('flat',1,'a')[0],x}]),kk(0,'c'),'flat',await realBudget(),false),/invalid accounting record/,String(x));
+});

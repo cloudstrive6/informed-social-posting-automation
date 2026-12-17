@@ -96,7 +96,7 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
     const {sha,value:s}=await store.read();
     const now=clock(),day=dayOf(now);
     if(!s||s.v!==1||!/^\d{4}-\d\d-\d\d$/.test(s.day)||s.day>day||!Array.isArray(s.entries)
-      ||s.entries.some(e=>!e||!Number.isSafeInteger(e.at)||!e.id||!/^[a-f0-9]{64}$/.test(e.key)||(e.w!==undefined&&typeof e.w!=='string'))
+      ||s.entries.some(e=>!e||!Number.isSafeInteger(e.at)||!e.id||!/^[a-f0-9]{64}$/.test(e.key)||(e.w!==undefined&&typeof e.w!=='string')||(e.x!==undefined&&e.x!==1))
       ||(s.cool!==undefined&&(!s.cool||!Number.isSafeInteger(s.cool.until)||!['limit','held'].includes(s.cool.kind))))hold('invalid accounting record');
     // A cooldown after a confirmed Claude limit outlives the day. Nothing is spent while it lasts.
     const cool=s.cool&&s.cool.until>now?s.cool:undefined;
@@ -109,15 +109,21 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
     if(!Number.isInteger(carry)||carry<0||carry>LIMIT)hold('invalid accounting carry');
     // One workflow can never use more than its share, so flat space cannot starve radar, daily, analytics or telegram.
     const w=ctx.workflow,cap=w&&ctx.budget?.shares?(ctx.budget.shares[w]??ctx.budget.shares.other):undefined;
+    // A start a finish-only run takes above the normal limits is tagged x:1. Every normal limit counts untagged starts
+    // only, so the one-off never takes another workflow's room; tagged starts count only against the one-off's extra.
+    const normal=entries.filter(e=>e.x!==1),tagged=entries.length-normal.length;
     const extra=cap!==undefined?oneOffExtra(ctx.budget,w,day,ctx.finishOnly):0;
-    if(entries.length+carry>=LIMIT+extra)hold('daily AI limit reached');
-    if(cap!==undefined&&entries.filter(e=>e.w===w).length>=cap+extra)hold('workflow share of the daily AI limit used');
+    const overDay=normal.length+carry>=LIMIT;
+    const overShare=cap!==undefined&&normal.filter(e=>e.w===w).length>=cap;
+    const above=(overDay||overShare)&&extra>0&&tagged<extra;
+    if(overDay&&!above)hold('daily AI limit reached');
+    if(overShare&&!above)hold('workflow share of the daily AI limit used');
     const prior=entries.filter(e=>e.key===key && e.outcome!=="ok");
     if(prior.length>=2)hold('identical task already retried');
     if(prior.length && prior[0].outcome!=="transient")hold("unchanged task needs corrected input");
     if(prior.length && now-prior.at(-1).at<3600000)hold('identical task cooling down');
     const reason=prior.length?'transient failure, one retry after 60 minute cooldown':'new input';
-    const next={v:1,day,carry,entries:[...entries,{key,id,at:now,...(w?{w}:{})}]};
+    const next={v:1,day,carry,entries:[...entries,{key,id,at:now,...(w?{w}:{}),...(above?{x:1}:{})}]};
     if(await store.write(sha,next)){
       if(dayOf(clock())!==day)hold('date changed during reservation');
       return {id,used:next.entries.length+carry,reason};
