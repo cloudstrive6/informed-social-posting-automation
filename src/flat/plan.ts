@@ -42,7 +42,7 @@ export const RETRY_GATES: readonly string[] = ["cover"];
  * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
  */
 export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
-  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || (finishedVideo(s) && canStillAct(s))) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || (finishedVideo(s) && (canStillAct(s) || regateOnly(s)))) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
 }
 /**
  * The follow-up trust check ruled one of the viewers' issues a blocker: false, unsafe, misleading or private. That ruling is
@@ -51,10 +51,17 @@ export function retryable(s: State | undefined, code = flatCodeHash()): boolean 
  */
 export const followupBlocker = (s: State) => /^followup: issue \S+ is a blocker/.test(s.reason ?? "");
 /**
- * Can a skipped piece with a finished video still do something on new code (review 9, 2026-12-17)? Only when it never
- * used its fix round, or when a fix round from older code is still there to continue (its fixes saved, it didn't fail on
- * this code's fix round rules, and the gate didn't judge it). A piece the gate stopped after its one fix round, or whose
- * fix round fell back to its finished set, stays stopped on every later code.
+ * A finished piece the gate stopped after its one fix round (review 14): its checks are all done and saved, so on new code
+ * it only goes back to the gate, which judges the saved results again with the rules that run now and starts no AI. It
+ * keeps its once-per-code retry, so a rule change can book it, but it never holds planning (finishedFirst): a re-judge
+ * costs nothing before the gate, and if the gate stops it again it stops for that code.
+ */
+export const regateOnly = (s: State) => finishedVideo(s) && s.fixRound === 1 && /^gate: still failing after the one fix\b/.test(s.reason ?? "");
+/**
+ * Can a skipped piece with a finished video still do AI work on new code (review 9, 2026-12-17)? Only when it never used
+ * its fix round, or when a fix round from older code is still there to continue (its fixes saved, it didn't fail on this
+ * code's fix round rules, and the gate didn't judge it). A piece whose fix round fell back to its finished set before the
+ * gate stays stopped; one the gate stopped after its fix round only goes back to the gate (regateOnly).
  */
 export const canStillAct = (s: State) =>
   (s.fixRound ?? 0) === 0 || (s.fixRound === 1 && Object.keys(s.fix ?? {}).length > 0 && !s.fixFailed && gateOf(s) !== "gate");
@@ -181,7 +188,7 @@ export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
 /** The finished pieces that continue on this code (retryable), which a run plans nothing new beside. */
 export const finishedFirst = (states: State[], code: string, holds: Ref[] = []): Ref[] =>
-  states.filter(s => finishedVideo(s) && (retryable(s, code) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
+  states.filter(s => finishedVideo(s) && ((retryable(s, code) && !regateOnly(s)) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
     .map(s => ({ date: s.date, piece: s.piece }));
 /**
  * A finished piece paused in the middle of its fix round (a usage hold, Claude's limit or time; review 10): its kept set

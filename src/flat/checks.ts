@@ -523,7 +523,7 @@ export function standing(p: Piece, d: Deps, mode: ShouldFindings = shouldFinding
  */
 export const TRUST_WARN_LINES: Readonly<Record<string, { targets: readonly FixTarget[]; place?: RegExp }>> = {
   title_matches: { targets: ["post"], place: /\btitles?\b/i },
-  cover_matches: { targets: ["post"], place: /\bcovers?\b/i },
+  cover_matches: { targets: ["post"], place: /\b(?:covers?|thumbnails?)\b/i },
   opening_matches: { targets: ["script", "shots"] },
 };
 /** Does this should-fix repeat what that failed trust line says? */
@@ -532,10 +532,11 @@ export const repeatsLine = (line: string, i: Pick<Issue, "severity" | "target" |
   return !!w && i.severity === "should" && w.targets.includes(i.target) && (!w.place || w.place.test(i.line ?? ""));
 };
 /**
- * Medical parts whose failure can't be paired with a should-fix about the same element from the data (review 12): the
- * claims and sources have no place of their own in a finding, so that part not passing always blocks.
+ * Medical parts that warn only beside a should-fix with one of these fix targets (review 14). The claims and sources have
+ * no place of their own in a finding, so the pair is by target: a claim is fixed in the spoken words ("script"), or the
+ * finding names no element to fix ("none"). Beside only a shots or post should-fix, or with no should-fix, it blocks.
  */
-export const MEDICAL_BLOCKING_PARTS: readonly string[] = ["sources_and_claims"];
+export const MEDICAL_PAIRED_PARTS: Readonly<Record<string, readonly FixTarget[]>> = { sources_and_claims: ["script", "none"] };
 function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: string }[], mode: ShouldFindings): "skip" | "block" | "warn" {
   const sev = /^(must|should|tiny)-fix(: | at )/.exec(x)?.[1];
   if (sev) return sev === "tiny" ? "skip" : sev === "must" || mode === "block" || !SHOULD_CHECKS.includes(c.check) ? "block" : "warn";
@@ -544,7 +545,9 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
   if (!onlyShould) return "block";
   if (c.check === "medical") {
     const part = /^([a-z_]+) didn't pass$/.exec(x)?.[1];
-    if (x === "the verdict is REVISE" || (part && !MEDICAL_BLOCKING_PARTS.includes(part))) return "warn";
+    const paired = part ? MEDICAL_PAIRED_PARTS[part] : undefined;
+    if (x === "the verdict is REVISE" || (part && !paired)) return "warn";
+    if (paired) return c.issues.some(i => i.severity === "should" && paired.includes(i.target)) ? "warn" : "block";
     const f = /^earlier finding (F\d+) is still open$/.exec(x);
     if (f) return earlier.find(e => e.id === f[1])?.severity === "should" ? "warn" : "block";
   }

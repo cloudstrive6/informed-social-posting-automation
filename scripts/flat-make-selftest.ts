@@ -3269,6 +3269,29 @@ await test("retry: the make job continues a retryable piece from the cover step,
   p.state.status = "skipped"; p.state.reason = "cover: again"; p.state.code = "old-code"; p.save();
   assert.equal(plan.continueRetry(p, code), false, "not twice on one code");
 });
+await test("resume: a piece the gate stopped after its fix round books after a rule change, judged again at the gate with no AI before it (review 14)", async () => {
+  setShould("block");
+  const w = world(); newPiece(w);
+  w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("post"), severity: "should" }]; } };
+  let p = await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix/);
+  assert.equal(p.state.fixRound, 1);
+  const code = "new-code"; p.state.code = "old-code"; p.save();
+  assert.deepEqual([plan.retryable(p.state, code), plan.regateOnly(p.state), plan.finishedFirst([p.state], code)], [true, true, []], "retried, but holds no planning");
+  setShould("warn");   // the rule change
+  const before = JSON.stringify(w.counts);
+  let atGate = "";
+  const gate = steps.find(x => x.name === "gate")!;
+  assert.ok(gate, "the gate step");
+  const run0 = gate.run; gate.run = async (q, d) => { atGate = JSON.stringify(w.counts); return run0(q, d); };
+  assert.equal(plan.continueRetry(p, code), true);
+  beginRun(p);
+  try { p = await runJob(w); } finally { gate.run = run0; }
+  assert.equal(atGate, before, "no voice, render or AI start before the gate");
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.ok((p.state.warnings ?? []).some(x => /^checks: medical: /.test(x)), JSON.stringify(p.state.warnings));
+  setShould(COMMITTED_SHOULD);
+});
 // ---------- fix rounds never damage the last finished set (2026-12-17, run 49955095501) ----------
 const shotsShould = (o: any) => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("shots"), severity: "should" }]; } };
 for (const mode of ["warn", "block"] as const) await test(`fix round (${mode}): a fix round that fails at the render puts the finished set back, byte for byte`, async () => {
@@ -3354,12 +3377,17 @@ await test("trust: a line pairs only with a should-fix about its own element", (
   assert.equal(checks.repeatsLine("title_matches", i("YouTube title: 'x'")), true);
   assert.equal(checks.repeatsLine("title_matches", i("a line")), false, "no place named: never a guess");
   assert.equal(checks.repeatsLine("title_matches", i("subtitle text")), false, "only the plain word");
+  assert.deepEqual([checks.repeatsLine("cover_matches", i("YouTube thumbnail")), checks.repeatsLine("cover_matches", i("the cover")), checks.repeatsLine("title_matches", i("YouTube thumbnail"))], [true, true, false], "the thumbnail is the cover's place (review 14)");
   assert.equal(checks.repeatsLine("title_matches", i("YouTube title", "shots")), false, "the wrong target");
   assert.equal(checks.repeatsLine("title_matches", i("YouTube title", "post", "must")), false, "only a should-fix");
   assert.equal(checks.repeatsLine("opening_matches", i("s1 0.0 to 2.0 s", "shots")), true);
   assert.equal(checks.repeatsLine("safety", i("anything")), false);
 });
-await blocks("medical: with \"warn\", sources_and_claims not passing blocks beside a should-fix (no finding names its element)", w => { setShould("warn"); w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("post"), severity: "should" }]; o.looked_at.find((x: any) => x.part === "sources_and_claims").result = "fail"; } }; }, /medical: sources_and_claims didn't pass/);
+// review 14: sources_and_claims warns only beside a medical should-fix to the spoken words or with no element ("none")
+for (const target of ["script", "none"] as const) await allows(`medical: with "warn", sources_and_claims not passing beside a ${target} should-fix warns`, w => { setShould("warn"); w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must(target), severity: "should" }]; o.looked_at.find((x: any) => x.part === "sources_and_claims").result = "fail"; } }; },
+  (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: medical: sources_and_claims didn't pass"), JSON.stringify(p.state.warnings)));
+await blocks("medical: with \"warn\", sources_and_claims not passing blocks beside a should-fix to the shots", w => { setShould("warn"); w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("shots"), severity: "should" }]; o.looked_at.find((x: any) => x.part === "sources_and_claims").result = "fail"; } }; }, /medical: sources_and_claims didn't pass/);
+await blocks("medical: with \"warn\", sources_and_claims not passing blocks beside a should-fix to the post (not paired)", w => { setShould("warn"); w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("post"), severity: "should" }]; o.looked_at.find((x: any) => x.part === "sources_and_claims").result = "fail"; } }; }, /medical: sources_and_claims didn't pass/);
 await allows("medical: with \"warn\", another part not passing beside a should-fix still warns", w => { setShould("warn"); w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("post"), severity: "should" }]; o.looked_at.find((x: any) => x.part === "post_text").result = "fail"; } }; },
   (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: medical: post_text didn't pass"), JSON.stringify(p.state.warnings)));
 await blocks("trust: with \"warn\", a failed title_matches line with no should-fix it could repeat blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, "title_matches", "shots"); }, /trust: title_matches didn't pass/);
@@ -3468,14 +3496,17 @@ await test("resume: a finished piece resumes only while it can still do somethin
   assert.equal(plan.retryable(at({ reason: "gate: x", fixRound: 0, fix: {} }), code), true, "its fix round not used yet");
   assert.equal(plan.retryable(at({ reason: "script: x", fixRound: 1, fix: shots }), code), true, "an older fix round to continue, stopped at the script");
   assert.equal(plan.retryable(at({ reason: "finish: x", fixRound: 1, fix: shots }), code), true, "an older fix round to continue, stopped at the finish");
-  assert.equal(plan.retryable(at({ reason: "gate: still failing after the one fix: anatomy: must-fix: x", fixRound: 1, fix: shots }), code), false, "the gate stopped it after its one fix round");
-  assert.equal(plan.retryable(at({ reason: "gate: still failing after the one fix", fixRound: 1, fix: {}, fixFailed: "an older code's fix round, which wrote over the finished set" }), code), false, "its finished set was judged and it stopped");
+  // review 14: the gate stopped it after its one fix round, so it only goes back to the gate (no AI), once per code
+  assert.equal(plan.retryable(at({ reason: "gate: still failing after the one fix: anatomy: must-fix: x", fixRound: 1, fix: shots }), code), true, "the gate stopped it after its one fix round");
+  assert.equal(plan.retryable(at({ reason: "gate: still failing after the one fix", fixRound: 1, fix: {}, fixFailed: "an older code's fix round, which wrote over the finished set" }), code), true, "its finished set was judged and it stopped");
+  assert.equal(plan.canStillAct(at({ reason: "gate: still failing after the one fix: x", fixRound: 1, fix: shots })), false, "no AI work left for it");
   assert.equal(plan.retryable(at({ reason: "shots: x", fixRound: 1, fix: shots, fixFailed: "shots" }), code), false, "its fix round fell back already");
   assert.equal(plan.retryable(at({ reason: "gate: x", fixRound: 1, fix: shots }), "another-code"), false, "never on any later code either");
-  // a piece stopped for good never holds planning again
+  // a piece the gate stopped re-judges once per code, but never holds planning
   const stopped = at({ reason: "gate: still failing after the one fix: x", fixRound: 1, fix: shots });
   const w = work({ states: [stopped], code });
-  assert.equal(w.waitFor, undefined); assert.equal(w.resume.length, 0); assert.ok(w.fresh.length > 0);
+  assert.equal(w.waitFor, undefined, "no hold: other slots are planned as usual"); assert.equal(w.resume.length, 1);
+  assert.deepEqual(work({ states: [{ ...stopped, retriedOn: code }], code }).resume, [], "once per code version");
 });
 await test("finished first: a finished piece holds new planning for at most two runs, counted from the planning records", async () => {
   const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
