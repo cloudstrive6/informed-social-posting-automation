@@ -214,6 +214,13 @@ export function lastDayStop(s: Pick<State, "status" | "date">, now: number): str
 export const testResumes = (states: State[], code = flatCodeHash()) =>
   states.filter(s => s.mode === "test" && (unfinished(s) || retryable(s, code))).map(s => ({ date: s.date, piece: s.piece, kind: s.kind, status: s.status, step: s.step ?? null }));
 
+/**
+ * The paused pieces on their last day in the planning window that this run gives no make job (their kind switched off, the
+ * format paused, a finish-only run, or no posting check): no save step would end them, so plan-push does, named (review 14).
+ */
+export const agedOut = (states: State[], jobs: Ref[], now: number): Ref[] =>
+  states.filter(s => lastDayStop(s, now) && !jobs.some(r => r.date === s.date && r.piece === s.piece)).map(s => ({ date: s.date, piece: s.piece }));
+
 export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean; /** the runs each finished piece already held planning for (store.ts planningHolds) */ holds?: Ref[] }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
   // a real piece isn't continued while its kind is switched off, or the owner has paused the format. A piece skipped at a

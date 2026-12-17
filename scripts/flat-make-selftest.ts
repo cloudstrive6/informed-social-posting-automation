@@ -3548,6 +3548,10 @@ await test("ageing out: a paused piece on its last day in the planning window en
   assert.equal(plan.lastDayStop(at(-plan.DAYS_BACK, "skipped"), NOW), undefined, "only a paused piece");
   assert.equal(plan.lastDayStop(at(-plan.DAYS_BACK, "ready"), NOW), undefined);
   assert.equal(plan.retryable({ ...state("S1", "skipped"), reason: plan.lastDayStop(at(-plan.DAYS_BACK), NOW), code: "old" } as any, "new"), false, "never resumed after");
+  // review 14: one that gets no make job this run (its kind off, the format paused, a finish-only run) is ended by plan-push
+  const old = { ...at(-plan.DAYS_BACK), piece: "S1" }, young = { ...at(-plan.DAYS_BACK + 1), piece: "S2" }, done = { ...at(-plan.DAYS_BACK, "skipped"), piece: "S3" };
+  assert.deepEqual(plan.agedOut([old, young, done], [], NOW), [{ date: old.date, piece: "S1" }]);
+  assert.deepEqual(plan.agedOut([old], [{ date: old.date, piece: "S1" }], NOW), [], "its make job's save step ends it");
 });
 await test("resume: the last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
   const w = world(); newPiece(w);

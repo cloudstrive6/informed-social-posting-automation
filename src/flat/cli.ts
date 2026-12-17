@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { continueRetry, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
+import { agedOut, continueRetry, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -98,7 +98,7 @@ const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/"))
 
 /** A name a topic needed that the voice isn't approved for yet. The owner listens to these in a batch. */
 interface WaitingName { name: string; date: string; piece: string }
-interface PlanFile { holds?: Ref[]; waitFor?: Ref[]; states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[]; slotStops?: SlotStop[] }
+interface PlanFile { holds?: Ref[]; waitFor?: Ref[]; states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[]; slotStops?: SlotStop[]; /** paused pieces that age out with no make job this run (agedOut) */ aged?: Ref[] }
 const planFile = () => join(privateDir(), "plan.json");
 
 const commands: Record<string, () => Promise<void>> = {
@@ -178,6 +178,9 @@ const commands: Record<string, () => Promise<void>> = {
         f.made.push({ date: x.date, piece: x.piece }); f.pieces.push({ date: x.date, piece: x.piece });
       }
     }
+    // a paused piece on its last day that gets no make job here is ended by plan-push, named, so none ages out unseen
+    const aged = agedOut(f.states.filter(s => s.mode === mode), f.pieces, now);
+    if (aged.length) f.aged = aged;
     saveJson(planFile(), f);
     log.info(`${work.resume.length} to continue, ${f.made.length} new, ${f.failed.length} without a topic`);
     if (!work.resume.length && !work.fresh.length && !f.failed.length) {
@@ -197,6 +200,16 @@ const commands: Record<string, () => Promise<void>> = {
         } catch (e) { log.warn(`${r.date} ${r.piece}: ${r.from.piece}'s saved work couldn't be read (${(e as Error).name}), so it writes its own script`); }
       }
       await savePiece(store, p, run());
+    }
+    for (const r of f.aged ?? []) {
+      // never stops the plan: a piece that can't be read is left for the next run, which tries again
+      try {
+        if (!(await restorePiece(store, pieces(), modeOf(env.FLAT_MODE), r.date, r.piece))) continue;
+        const p = Piece.open(pieces(), r.date, r.piece), end = lastDayStop(p.state, Date.now());
+        if (!end) continue;
+        log.warn(`${r.date} ${r.piece}: ${end}`); skipPiece(p, end);
+        await savePiece(store, p, run()); await saveRecords(store, p, Date.now());
+      } catch (e) { log.warn(`${r.date} ${r.piece}: couldn't be ended for ageing out (${(e as Error).name}); the next run tries again`); }
     }
     // each run a finished piece held planning is counted, so it holds it for at most HOLD_RUNS runs (plan.ts)
     if (modeOf(env.FLAT_MODE) === "real") for (const r of f.waitFor ?? []) await recordHold(store, "real", r, run());
