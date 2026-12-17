@@ -3205,9 +3205,16 @@ await allows("names: with \"warn\", a trust should-fix that asks for a forbidden
 await blocks("names: with \"block\", a trust should-fix that asks for a forbidden name stops at the gate, with no rewrite", w => { setShould("block"); w.answer["flat-trust"] = nameIt("should"); }, /^gate: a finding asks for a name the voice rules forbid: trust: should-fix/,
   w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1]));
 // trust warns with the same strictness as medical (the owner, 2026-12-17 NZ)
-const trustShould = (more: (o: any) => void = () => {}) => (o: any) => { if (o.issues) { o.issues = [{ ...must("post"), severity: "should" }]; o.lines[0].result = "fail"; more(o); } };
-await allows("trust: with \"warn\", a failed fixed-list line that only repeats a should-fix warns", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(); },
-  (_w, p) => assert.ok((p.state.warnings ?? []).some(x => x.startsWith(`checks: trust: ${p.json<any>("check-trust.json").problems.find((y: string) => / didn't pass$/.test(y))}`)) || (p.state.warnings ?? []).some(x => / didn't pass/.test(x)), JSON.stringify(p.state.warnings)));
+const trustShould = (more: (o: any) => void = () => {}, line = "title_matches", target = "post") => (o: any) => {
+  if (o.issues) { o.issues = [{ ...must(target), severity: "should" }]; o.lines.find((x: any) => x.line === line).result = "fail"; more(o); }
+};
+await allows("trust: with \"warn\", a failed title_matches line beside a should-fix to the post text warns", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(); },
+  (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: trust: title_matches didn't pass"), JSON.stringify(p.state.warnings)));
+await blocks("trust: with \"warn\", a failed title_matches line with no should-fix it could repeat blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, "title_matches", "shots"); }, /trust: title_matches didn't pass/);
+// review 11: only the misleading-level lines may warn; unsafe, copied, private, unlabelled and platform-rule failures always block
+for (const line of ["safety", "copied_work", "privacy", "ai_label", "platform_rules", "channel_never_list"]) {
+  await blocks(`trust: with "warn", a failed ${line} line beside a trust should-fix blocks`, w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, line); }, new RegExp(`trust: ${line} didn't pass`));
+}
 await blocks("trust: with \"warn\", a must-fix alone, with every line passing, still blocks after its one fix", w => { setShould("warn"); w.answer["flat-trust"] = o => { if (o.issues) o.issues = [must("post")]; }; }, /after the one fix.*trust: must-fix/,
   w => assert.equal(w.counts["flat-post"], 2, "its one fix"));
 await blocks("trust: with \"warn\", a must-fix beside a should-fix blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(o => o.issues.push(must("post"))); }, /must-fix/);

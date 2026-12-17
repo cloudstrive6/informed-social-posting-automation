@@ -506,6 +506,11 @@ export function standing(p: Piece, d: Deps, mode: ShouldFindings = shouldFinding
  * warns, but only when the check found should-fixes and no must-fix; anything else (trust rules, facts, the cover, a
  * check that couldn't run) blocks.
  */
+/**
+ * The trust check's fixed-list lines that may warn under "warn", with the fix targets of the should-fixes they can repeat:
+ * the title and cover are the post text's, the opening is the script's or the shots'. Every other line always blocks.
+ */
+export const TRUST_WARN_LINES: Readonly<Record<string, readonly FixTarget[]>> = { title_matches: ["post"], cover_matches: ["post"], opening_matches: ["script", "shots"] };
 function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: string }[], mode: ShouldFindings): "skip" | "block" | "warn" {
   const sev = /^(must|should|tiny)-fix(: | at )/.exec(x)?.[1];
   if (sev) return sev === "tiny" ? "skip" : sev === "must" || mode === "block" || !SHOULD_CHECKS.includes(c.check) ? "block" : "warn";
@@ -517,11 +522,13 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
     const f = /^earlier finding (F\d+) is still open$/.exec(x);
     if (f) return earlier.find(e => e.id === f[1])?.severity === "should" ? "warn" : "block";
   }
-  // a fixed-list line that failed only with should-fixes repeats them. A trust rule that didn't pass, a missing or repeated
-  // line or rule, a medicine action and an unanswered finding always block (the owner, 2026-12-17 NZ: "Yes, trust warns too")
+  // only the misleading-level lines may warn, and only when a should-fix that line could repeat is in the same result
+  // (review 11). Safety, copied work, privacy, the AI label, platform rules and the channel's never list always block, as
+  // do a trust rule that didn't pass, a missing or repeated line or rule, a medicine action and an unanswered finding
+  // (the owner, 2026-12-17 NZ: "Yes, trust warns too", for should-fixes likely to mislead)
   if (c.check === "trust") {
-    const line = /^([a-z_]+) didn't pass$/.exec(x)?.[1];
-    if (line && (TRUST_LINES as readonly string[]).includes(line)) return "warn";
+    const line = /^([a-z_]+) didn't pass$/.exec(x)?.[1], targets = line ? TRUST_WARN_LINES[line] : undefined;
+    if (targets && c.issues.some(i => i.severity === "should" && targets.includes(i.target))) return "warn";
   }
   return "block";
 }

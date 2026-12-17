@@ -401,8 +401,12 @@ that day, so a damaged value never loosens a check (`src/flat/settings.ts` `shou
 - `"warn"`: a should-level finding of the medical or trust check (`WARN_CHECKS` in `src/flat/kept.ts`) gets the one fix
   round when its fix needs no new voice (the shots or the post text). A should-fix to the spoken words never buys a
   voice. If the fix round can't clear it, or it needs a voice, it becomes a warning (`state.warnings`, "checks: ..."),
-  and the piece books from its finished set. A failed part or fixed-list line of that check that only repeats its
-  should-fixes warns too; a check result with a must-fix beside its should-fixes blocks. Warnings reach the owner's
+  and the piece books from its finished set. When that check's result has should-fixes and no must-fix, a
+  medical part that didn't pass warns, and so does a trust fixed-list line, but only title_matches, cover_matches or
+  opening_matches, and only when a should-fix with a target that line can repeat is in the same result (the post text for
+  the title and cover, the script or shots for the opening; `TRUST_WARN_LINES` in `src/flat/checks.ts`). Every other
+  failed trust line (safety, copied_work, privacy, ai_label, platform_rules, channel_never_list) always blocks, and a
+  check result with a must-fix beside its should-fixes blocks. Warnings reach the owner's
   alerts, the run summary and the next video's lessons; the gate writes `gate.json` with result `WARN`, which scoring
   and release accept only while nothing in it blocks under the setting of that time. The ruling is the owner's, on
   2026-12-17 NZ: first for the medical check ("Yes, warn and book"), then, asked whether the trust check's should-fixes
