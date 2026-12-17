@@ -3153,6 +3153,33 @@ for (const mode of ["warn", "block"] as const) await test(`fix round (${mode}): 
   else { assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at render.*should-fix/); }
   setShould(COMMITTED_SHOULD);
 });
+// review 9: a usage hold in a normal run's fix round waits with the fix round intact; it never counts as a failed fix
+for (const when of ["first", "middle"] as const) await test(`fix round: a usage hold at the ${when} AI start of the fix round pauses the piece with its kept set and fix round, and the next run finishes it`, async () => {
+  setShould("warn");
+  const w = world(); newPiece(w);
+  let fixing = false, held = 0;
+  const hold = () => { if (fixing && held === 0) { held++; throw new Pause("budget"); } };
+  // first: the fix round's own first AI start (the shots planner); middle: the first check after its render
+  w.answer["flat-medical"] = (o, t, n) => { if (when === "middle") hold(); first(shotsShould)(o, t, n); };
+  w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) { if (when === "first") { fixing = true; hold(); } newMoves(o); fixing = true; } };
+  const p = await runJob(w);
+  assert.deepEqual([p.state.status, p.state.reason, p.state.fixRound, kept.hasKept(p), p.state.fixFailed, Object.keys(p.state.fix)], ["paused", "budget", 1, true, undefined, ["shots"]], `${p.state.status} ${p.state.reason}`);
+  assert.equal(held, 1);
+  beginRun(p); await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.deepEqual([p.state.fixFailed, kept.hasKept(p), p.json<any>("gate.json").result], [undefined, false, "PASS"]);
+  setShould(COMMITTED_SHOULD);
+});
+await test("fix round: in a finish-only run a usage hold still puts the finished set back at once", async () => {
+  setShould("warn");
+  const w = world(); newPiece(w);
+  w.answer["flat-medical"] = shotsShould; w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) throw new Pause("budget"); };
+  const p = await runJob(w, "trust");
+  process.env.FLAT_FINISH_ONLY = "true";
+  try { await runJob(w); } finally { delete process.env.FLAT_FINISH_ONLY; }
+  assert.deepEqual([p.state.fixFailed, kept.hasKept(p), p.state.status], ["shots", false, "ready"], String(p.state.reason));
+  setShould(COMMITTED_SHOULD);
+});
 await test("fix round: a fix round that passes replaces the finished set, and the kept copy goes", async () => {
   const w = world(); newPiece(w);
   w.answer["flat-medical"] = first(shotsShould); w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); };

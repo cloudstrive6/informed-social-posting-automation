@@ -241,9 +241,11 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
         // Scheduled retries during a subscription outage must not consume the crash budget.
         if (e.why !== "time" && s.runs > 0) s.runs--;
         s.starts[step.name]--; s.total--;
-        // a fix round that can't be paid for ("budget": a finish-only run, a usage limit) falls back to the last finished set
-        // now, instead of waiting; a pause for time, Claude's limit or a tool waits and goes on with the fix round later
-        if (e.why === "budget" && onFixFailed(p, step.name, `${step.name}: it can't be paid for in this run`)) continue;
+        // a finish-only run can never pay for a fix round, so it falls back to the last finished set now. In any other run a
+        // usage hold ("budget": the day's limit or the workflow's share) only waits: the piece pauses with its kept set and its
+        // fix round as they are, and the next run goes on with them (2026-12-17, review 9: a hold mustn't count as a failed fix
+        // and stop the piece). A pause for time, Claude's limit or a tool waits too. (plan.ts finishOnlyRun)
+        if (e.why === "budget" && process.env.FLAT_FINISH_ONLY === "true" && onFixFailed(p, step.name, `${step.name}: it can't be paid for in this run`)) continue;
         return stop(p, "paused", e.why);
       }
       const why = `${step.name}: ${(e as Error).message}`.slice(0, 1500);
