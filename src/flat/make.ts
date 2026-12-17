@@ -18,7 +18,7 @@ import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, 
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
-import { attemptsAt, gateOf, slotOf, type Work } from "./plan.js";
+import { attemptsAt, finishOnlyRun, gateOf, slotOf, type Work } from "./plan.js";
 import {
   bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
@@ -1359,6 +1359,8 @@ export const makeSteps: FlatStep[] = [
       // A stop for no good takes, the cost cap or Gemini is final: nothing starts the voice again by itself, whatever
       // the words. Every run counts against the piece's own limit, at its full cap unless it finished with its real cost.
       if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON), so the paid voice can't start");
+      // a finish-only run never buys a voice: the piece waits for a normal run (the owner's one-off, 2026-12-17)
+      if (finishOnlyRun()) { notePiece(p, "a finish-only run never buys a voice, so this piece waits for a normal run"); throw new Pause("budget"); }
       const cost = VOICE_COST[p.state.kind], refused = await voiceRefusal(p, d);
       if (refused) throw new Skip(refused);
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it

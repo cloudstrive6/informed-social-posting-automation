@@ -2,13 +2,15 @@ export class UsageHold extends Error {}
 export class CoolingLimit extends UsageHold { until: number; constructor(until: number) }
 export type Receipt = (outcome:"ok"|"transient")=>Promise<void>;
 export interface Cooldown { until: number; kind: "limit" | "held" }
-export interface AiBudget { shares: Record<string, number>; unknownLimitCooldownHours: number; slotGiveUpAfter?: number }
+export interface AiBudget { shares: Record<string, number>; unknownLimitCooldownHours: number; slotGiveUpAfter?: number; oneOff?: unknown }
+export const ONE_OFF_MOST: number;
+export function oneOffExtra(budget:AiBudget|undefined,workflow:string|undefined,day:string,finishOnly:unknown):number;
 export const LIMIT: number;
 export function charge(provider:string,identity:unknown,env?:NodeJS.ProcessEnv):Promise<Receipt|undefined>;
 export function loadBudget(root?:string):AiBudget;
 export function workflowOf(env?:NodeJS.ProcessEnv,budget?:AiBudget):string;
 export function resetFrom(message:unknown,now:number,hours:number):number;
-export function reserve(store:unknown,key:string,clock?:()=>number,backoff?:(ms:number)=>Promise<unknown>,ctx?:{workflow?:string;budget?:AiBudget}):Promise<{id:string;used:number;reason:string}>;
+export function reserve(store:unknown,key:string,clock?:()=>number,backoff?:(ms:number)=>Promise<unknown>,ctx?:{workflow?:string;budget?:AiBudget;finishOnly?:boolean}):Promise<{id:string;used:number;reason:string}>;
 export function setCooldown(store:unknown,until:number,kind:"limit"|"held",clock?:()=>number,backoff?:(ms:number)=>Promise<unknown>):Promise<Cooldown>;
 export function currentCooldown(store:unknown,clock?:()=>number):Promise<Cooldown|undefined>;
 export function coolingNow(env?:NodeJS.ProcessEnv,request?:typeof fetch,clock?:()=>number):Promise<Cooldown|undefined>;

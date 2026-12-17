@@ -53,6 +53,19 @@ export function resetFrom(m,now,hours){
   }
   return fallback;
 }
+// A dated one-off allowance (aiBudget.oneOff: {day, workflow, extra}), for a finish-only run only: it adds extra starts to
+// that workflow's share and to the day's limit on that Auckland day. Any other day, workflow or run kind, or any value
+// that isn't exactly right, gives 0 and never a hold (the owner, 2026-12-17: one run to finish two voiced Shorts).
+export const ONE_OFF_MOST=40;
+export function oneOffExtra(budget,workflow,day,finishOnly){
+  const o=budget?.oneOff;
+  if(finishOnly!==true||!o||typeof o!=='object'||Array.isArray(o))return 0;
+  if(Object.keys(o).some(k=>!['day','workflow','extra'].includes(k)))return 0;
+  if(typeof o.day!=='string'||!/^\d{4}-\d\d-\d\d$/.test(o.day)||o.day!==day)return 0;
+  if(typeof o.workflow!=='string'||o.workflow==='other'||o.workflow!==workflow)return 0;
+  if(!Number.isInteger(o.extra)||o.extra<=0||o.extra>ONE_OFF_MOST)return 0;
+  return o.extra;
+}
 export function ledger(repo,token,request=fetch){
   if(!['cloudstrive6/informed-verifier','cloudstrive6/informed-social-posting-automation'].includes(repo)||!token)hold('accounting unavailable');
   const url='https://api.github.com/repos/'+repo+'/contents/informed-usage.json';
@@ -83,7 +96,7 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
     const {sha,value:s}=await store.read();
     const now=clock(),day=dayOf(now);
     if(!s||s.v!==1||!/^\d{4}-\d\d-\d\d$/.test(s.day)||s.day>day||!Array.isArray(s.entries)
-      ||s.entries.some(e=>!e||!Number.isSafeInteger(e.at)||!e.id||!/^[a-f0-9]{64}$/.test(e.key)||(e.w!==undefined&&typeof e.w!=='string'))
+      ||s.entries.some(e=>!e||!Number.isSafeInteger(e.at)||!e.id||!/^[a-f0-9]{64}$/.test(e.key)||(e.w!==undefined&&typeof e.w!=='string')||(e.x!==undefined&&e.x!==1))
       ||(s.cool!==undefined&&(!s.cool||!Number.isSafeInteger(s.cool.until)||!['limit','held'].includes(s.cool.kind))))hold('invalid accounting record');
     // A cooldown after a confirmed Claude limit outlives the day. Nothing is spent while it lasts.
     const cool=s.cool&&s.cool.until>now?s.cool:undefined;
@@ -94,16 +107,23 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
     const entries=s.day===day?s.entries:[];
     const carry=s.day===day?(s.carry??0):0;
     if(!Number.isInteger(carry)||carry<0||carry>LIMIT)hold('invalid accounting carry');
-    if(entries.length+carry>=LIMIT)hold('daily AI limit reached');
     // One workflow can never use more than its share, so flat space cannot starve radar, daily, analytics or telegram.
     const w=ctx.workflow,cap=w&&ctx.budget?.shares?(ctx.budget.shares[w]??ctx.budget.shares.other):undefined;
-    if(cap!==undefined&&entries.filter(e=>e.w===w).length>=cap)hold('workflow share of the daily AI limit used');
+    // A start a finish-only run takes above the normal limits is tagged x:1. Every normal limit counts untagged starts
+    // only, so the one-off never takes another workflow's room; tagged starts count only against the one-off's extra.
+    const normal=entries.filter(e=>e.x!==1),tagged=entries.length-normal.length;
+    const extra=cap!==undefined?oneOffExtra(ctx.budget,w,day,ctx.finishOnly):0;
+    const overDay=normal.length+carry>=LIMIT;
+    const overShare=cap!==undefined&&normal.filter(e=>e.w===w).length>=cap;
+    const above=(overDay||overShare)&&extra>0&&tagged<extra;
+    if(overDay&&!above)hold('daily AI limit reached');
+    if(overShare&&!above)hold('workflow share of the daily AI limit used');
     const prior=entries.filter(e=>e.key===key && e.outcome!=="ok");
     if(prior.length>=2)hold('identical task already retried');
     if(prior.length && prior[0].outcome!=="transient")hold("unchanged task needs corrected input");
     if(prior.length && now-prior.at(-1).at<3600000)hold('identical task cooling down');
     const reason=prior.length?'transient failure, one retry after 60 minute cooldown':'new input';
-    const next={v:1,day,carry,entries:[...entries,{key,id,at:now,...(w?{w}:{})}]};
+    const next={v:1,day,carry,entries:[...entries,{key,id,at:now,...(w?{w}:{}),...(above?{x:1}:{})}]};
     if(await store.write(sha,next)){
       if(dayOf(clock())!==day)hold('date changed during reservation');
       return {id,used:next.entries.length+carry,reason};
@@ -188,7 +208,7 @@ export async function charge(provider,identity,env=process.env){
     const key=createHmac('sha256',salt).update(JSON.stringify([provider,identity])).digest('hex');
     const store=ledger(repo,accountingToken || (provider==="claude" ? env.RELAY_SOURCE_TOKEN : undefined));
     const budget=provider==='claude'?loadBudget():undefined;
-    const result=await reserve(store,key,Date.now,sleep,{workflow:budget?workflowOf(env,budget):undefined,budget});
+    const result=await reserve(store,key,Date.now,sleep,{workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
     console.error('[AI usage] '+provider+' '+result.used+'/'+LIMIT+' '+result.reason);
     return async outcome=>{
       try{await record(store,result.id,outcome)}

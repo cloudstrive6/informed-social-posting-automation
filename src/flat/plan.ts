@@ -147,11 +147,18 @@ export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kin
  * What this run should do, worked out by code. `testKind` is set only in a test run. `dates` are the posting dates a real
  * run may plan for (planDates); each kind gets pieces for the first of them that still has room.
  */
-export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string }): Work {
+/** A finish-only run (repository_dispatch flat-real with client_payload.finish_only true, the owner, 2026-12-17). */
+export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_FINISH_ONLY === "true";
+/** A saved piece that already has its paid voice and its finished video: what a finish-only run may continue. */
+export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
+
+export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
   // a real piece isn't continued while its kind is switched off, or the owner has paused the format. A piece skipped at a
   // retryable step on older code continues too, once (retryable)
   const resume = states.filter(s => (unfinished(s) || retryable(s, code)) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
+  // a finish-only run: no topics, no replacements, no new pieces; only saved pieces past their voice and finished video
+  if (o.finishOnly) return { resume: resume.filter(r => finishedVideo(states.find(s => s.date === r.date && s.piece === r.piece)!)), fresh: [] };
   const usedOn = (date: string) => new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
 
   if (o.mode === "test") {

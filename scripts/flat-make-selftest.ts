@@ -3260,6 +3260,24 @@ await test("posting: a queue save writes the item and its topic once, and never 
   await assert.rejects(real.queue(item, covered), /can't be read/);
   assert.equal(main[path], undefined);
 });
+// 2026-12-17, the owner's one-off: a finish-only run plans no topic or new piece, and continues only saved pieces with
+// a paid voice and a finished video
+await test("planning: a finish-only run lists only finished pieces and plans nothing new", () => {
+  const D = "2026-12-17", now = Date.parse("2026-12-16T21:00:00Z");
+  const st = (piece: string, status: string, steps: string[], more: object = {}): any => ({ date: D, piece, kind: "short", mode: "real", status, topic: {}, id: `${piece}-x`, steps: Object.fromEntries(steps.map(n => [n, { in: "", out: {}, at: "" }])), ...more });
+  const states = [st("S1", "paused", ["script", "voice", "render", "finish", "cover"]), st("S3", "paused", ["script", "voice", "finish"]), st("S11", "paused", ["script"]), st("S2", "making", ["script", "voice"])];
+  const only = plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D], finishOnly: true });
+  assert.deepEqual(only, { resume: [{ date: D, piece: "S1" }, { date: D, piece: "S3" }], fresh: [] }, "no S11, no S2 without its video, no topics");
+  const normal = plan.planWork({ mode: "real", now, states, none: [], items: [], dates: [D] });
+  assert.deepEqual(normal.resume.map(r => r.piece), ["S1", "S3", "S11", "S2"], "a normal run is unchanged");
+  assert.ok(plan.finishOnlyRun({ FLAT_FINISH_ONLY: "true" }) && !plan.finishOnlyRun({}) && !plan.finishOnlyRun({ FLAT_FINISH_ONLY: "1" }));
+});
+await test("a finish-only run never buys a voice: the piece waits for a normal run", async () => {
+  const w = world(); newPiece(w);
+  process.env.FLAT_FINISH_ONLY = "true";
+  try { const p = await runJob(w); assert.equal(p.state.status, "paused"); assert.equal(p.state.reason, "budget"); assert.equal(w.counts.voice, undefined, "no voice"); }
+  finally { delete process.env.FLAT_FINISH_ONLY; }
+});
 await test("planning: a test run makes one test piece and never touches real ones", () => {
   const t = (o: object = {}) => work({ mode: "test", testKind: "long", ...o });
   assert.deepEqual(t({ states: [state("S1", "paused")] }), { resume: [], fresh: [{ date: "2026-12-03", piece: "L99", kind: "long" }] });
