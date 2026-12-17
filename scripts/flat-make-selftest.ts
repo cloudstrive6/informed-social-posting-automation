@@ -1616,6 +1616,14 @@ await test("short words: words are counted as the voice says them, a script unde
   // a figure just above the least passes, and just under it is refused
   const at = (n: number) => words.shortWordProblems({ scenes: [{ id: "s1", text: Array.from({ length: 100 }, (_, i) => (i < n ? "abcd" : "abc")).join(" ") }] }).length;
   assert.deepEqual([at(75), at(74)], [0, 1]);
+  // the other end (2026-12-17, a Short of very long words was read under the gate): over SHORT_WORDS_MOST goes back to the writer, named
+  assert.equal(words.SHORT_WORDS_MOST, 5.2);
+  const long = { scenes: [{ id: "s1", text: "Travelling musicians performed traditional compositions throughout autumn." }, { id: "s2", text: "Several harbour authorities announced considerable timetable alterations." }, { id: "s3", text: "The dog naps by the warm door." }] };
+  const slow = words.shortWordProblems(long);
+  assert.equal(slow.length, 1);
+  assert.match(slow[0], /^long words: the script is made of very long words \(\d\.\d\d letters a spoken word, and it may have at most 5\.2\), so the voice will read it too slowly and its takes will be refused\. The longest words are in s1 \(\d\.\d\d\), s2 \(\d\.\d\d\)\./);
+  const most = (n: number) => words.shortWordProblems({ scenes: [{ id: "s1", text: Array.from({ length: 100 }, (_, i) => (i < n ? "abcdef" : "abcde")).join(" ") }] }).length;
+  assert.deepEqual([most(20), most(21)], [0, 1], "the most passes, just over it is refused");
 });
 await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Often\", \"Seven\" and the middle of a sentence aren't", () => {
   const found = (text: string) => words.formProblems({ scenes: [{ id: "s1", text }] }).length;
@@ -1625,6 +1633,24 @@ await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Of
   // the example keeps the script's own noun: fat or muscle is never swapped for weight
   for (const noun of ["fat", "muscle", "Weight"]) assert.ok(words.formProblems({ scenes: [{ id: "s2", text: `Some of the ${noun} lost comes back.` }] })[0].includes(`(heard as "${noun} loss"). Say it another way, such as "the ${noun.toLowerCase()} you lose".`), noun);
   assert.match(words.formProblems({ scenes: [{ id: "s9", text: "Not all weight lost is fat." }] })[0], /^s9: "weight lost" is a word form the voice is often heard wrong on \(heard as "weight loss"\)\. Say it another way, such as "the weight you lose"/);
+  // 2026-12-17: "worse scarring" was heard as "worsening" in paid takes
+  assert.deepEqual([found("A burn may leave worse scarring on a knee."), found("Worse Scarring is rare in kids."), found("It was worse, scarring aside. Rain got worse. Scarring is old news.")], [1, 1, 0]);
+  assert.match(words.formProblems({ scenes: [{ id: "s4", text: "Cats rarely get worse scarring." }] })[0], /^s4: "worse scarring" is a word form the voice is often heard wrong on \(heard as "worsening"\)\. Say it another way, such as "more scarring"/);
+  // 2026-12-17: a possessive "'s" before an "s" word was lost in most paid takes. The message names the place only
+  assert.deepEqual([found("The cat's supper waits."), found("My aunt's zebra sleeps."), found("The town's centre opens.")], [1, 1, 1]);
+  // contractions, a possessive before another sound, a comma between them, and plain plurals (common in Shorts with good takes) pass
+  assert.deepEqual([found("It's sunny. What's said stays. There's soup."), found("The boat's mast leans."), found("The boat's, sadly, sinking."), found("Ducks swim south. Old boats sink slowly.")], [0, 0, 0, 0]);
+  assert.deepEqual(words.possessiveJoins("Half of the cat's supper and the dog's zest went."), [4, 8]);
+  const possessive = words.formProblems({ scenes: [{ id: "s9", text: "The cat's supper waits." }] })[0];
+  assert.match(possessive, /^s9: word 2 ends in a possessive "'s" straight before a word that starts with an "s" sound, a word form the voice is often heard wrong on/);
+  assert.ok(!possessive.includes("supper"), "the message never holds the script's words");
+});
+await test("a medicine name that starts with a \"w\" never comes straight after a word that ends in a \"w\" sound (2026-12-17)", () => {
+  const joins = (text: string) => words.wNameJoins(text);
+  assert.deepEqual(["Do you know Wegovy yet?", "A new Wegovy box came.", "Ask how Wegovy feels.", "Talk to Wegovy users."].map(joins), [true, true, true, true]);
+  assert.deepEqual(["We know that Wegovy helps some.", "You know, Wegovy is weekly.", "Someone on Wegovy may walk more.", "Cats know water well.", "Know Mounjaro first."].map(joins), [false, false, false, false, false]);
+  const d = { scenes: [{ id: "s1", text: "Start with a calm and plain line here.", limits: [], care: "none" as const }, { id: "s2", text: "Do you know Wegovy yet?", limits: [], care: "none" as const }] };
+  assert.ok(words.voiceNameProblems(d as never).some(x => /^s2: a word that ends in a "w" sound .* comes straight before a medicine name that starts with a "w"/.test(x)));
 });
 await test("a writer's curly quotes and apostrophes become straight before the checks; dashes stay refused", () => {
   assert.equal(words.straight("Your body’s “fuel”"), "Your body's \"fuel\"");

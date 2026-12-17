@@ -694,7 +694,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       r.lines[6].text = "Combining protein alongside wholegrain fibre at a meal encourages satisfaction considerably longer.";
       r.lines[8].text = "They can explain what fits your health, your other medicines, your daily routine, and the plans you have for living well.";
     }, false);
-    assert.ok(build.paceBand(slow, 60).wpm < 189 && shortWordProblems(slow).length === 0);
+    // since 2026-12-17 its very long words go back to the writer (SHORT_WORDS_MOST); the advice fit tested here is the builder's own
+    assert.ok(build.paceBand(slow, 60).wpm < 189 && !shortWordProblems(slow).some(x => x.startsWith("short words")));
+    assert.ok(shortWordProblems(slow).some(x => x.startsWith("long words")));
     assert.ok(!build.builderProblems(slow, raw, L).some(x => /^advice-time/.test(x)), build.builderProblems(slow, raw, L).join(" | "));
     for (const gone of ["adviceWpmLeast", "adviceNoFitCause"]) assert.ok(!(gone in build), `${gone} is gone`);
     const prompt = readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8");

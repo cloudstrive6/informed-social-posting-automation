@@ -162,6 +162,14 @@ That is one refused script, so the figure is a first setting, to be moved when m
 tries it refuses only that Short's two. The word minimums no longer invite filler: the writer is told that one or two
 words over a minimum is enough, and to reach it by saying one more true thing.
 
+**Very long words and sound-alike joins (2026-12-17).** A Short of very long words stopped with no good take: several
+paid takes were read under the gate's pace, and nearly all were heard wrong at three joins. So the script step now also
+refuses, before the paid voice: a Short over 5.2 letters a spoken word (`SHORT_WORDS_MOST`, about half way between the
+highest Short with passing takes and that one); a medicine name that starts with a "w" straight after a word that ends in
+a "w" sound (`wNameJoins`); a possessive "'s" straight before an "s" sound (`possessiveJoins`); and "worse scarring",
+heard as "worsening". Measured on the saved Short drafts: each refuses only that one script. A plain plural before an
+"s" word is common in Shorts voiced with good takes, so it isn't refused. The take checks are unchanged.
+
 **A warning scene's longest length (2026-12-16).** The catalogue lets a warning shot last 16 s, but the kit also wants
 new content at least every 6.6 s, and a warning is one shot whose only new content comes about a second in. In a local
 run a 24-word warning lasted 8.02 s at a read 10% slow: the kit refused it there, accepted it at 5% slow (7.66 s), and

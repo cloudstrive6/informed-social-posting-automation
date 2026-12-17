@@ -102,13 +102,31 @@ const FINE_START = new Set("even often seven eleven ten then when women children
  * were refused on that one word, in "Not all weight lost is fat", and the piece stopped with no good take.
  */
 const LOST = /\b(weight|fat|muscle) lost\b/i;
+/**
+ * "worse scarring" runs together into "worsening", a common word of its own: on 2026-12-17 paid takes were heard that way,
+ * and the piece stopped with no good take. The lesson of 2026-12-15 (a phrase that sounds like a commoner one is caught
+ * here, before the paid voice), seen a second time. Measured cases only.
+ */
+const WORSE_SCARRING = /\bworse scarring\b/i;
+/**
+ * A possessive "'s" straight before a word that starts with an "s" or "z" sound is lost in the join: on 2026-12-17 most
+ * paid takes of one were heard without it, and the take check tolerates one changed ending only when nothing else differs.
+ * Measured on the saved Short drafts: only that script has one. A plain plural before an "s" word is common in Shorts
+ * voiced with good takes, so plurals aren't refused. Contractions ("it's") are left alone. The message names the place,
+ * never the words.
+ */
+const POSSESSIVE_JOIN = /\b([A-Za-z]+)'s\s+(?=(?:s|z|c(?=[eiy]))[a-z])/gi;
+const CONTRACTED = new Set("it that here there what who he she let where how".split(" "));
+export const possessiveJoins = (text: string): number[] => [...text.matchAll(POSSESSIVE_JOIN)].filter(m => !CONTRACTED.has(m[1].toLowerCase())).map(m => text.slice(0, m.index).split(/\s+/).filter(Boolean).length + 1);
 export function formProblems(d: { scenes: { id: string; text: string }[] }): string[] {
   return d.scenes.flatMap(s => [...sentences(s.text).flatMap(line => {
     const w = /^[A-Za-z]+/.exec(line)?.[0] ?? "";
     return w.length > 4 && /en$/i.test(w) && !FINE_START.has(w.toLowerCase())
       ? [`${s.id}: a sentence starts with "${w}", ${RISKY_FORM} (such as "Eaten" heard as "Eating"). Start it another way, such as "Sugar you eat". Any scene may change to keep within the limits.`]
       : [];
-  }), ...(LOST.test(s.text) ? [`${s.id}: "${LOST.exec(s.text)![0]}" is ${RISKY_FORM} (heard as "${LOST.exec(s.text)![1]} loss"). Say it another way, such as "the ${LOST.exec(s.text)![1].toLowerCase()} you lose". Any scene may change to keep within the limits.`] : [])]);
+  }), ...(LOST.test(s.text) ? [`${s.id}: "${LOST.exec(s.text)![0]}" is ${RISKY_FORM} (heard as "${LOST.exec(s.text)![1]} loss"). Say it another way, such as "the ${LOST.exec(s.text)![1].toLowerCase()} you lose". Any scene may change to keep within the limits.`] : []),
+  ...(WORSE_SCARRING.test(s.text) ? [`${s.id}: "worse scarring" is ${RISKY_FORM} (heard as "worsening"). Say it another way, such as "more scarring". Any scene may change to keep within the limits.`] : []),
+  ...possessiveJoins(s.text).map(n => `${s.id}: word ${n} ends in a possessive "'s" straight before a word that starts with an "s" sound, ${RISKY_FORM} (the "'s" is lost in the join). Say it another way, such as "the bark of the dog" for "the dog's bark". Any scene may change to keep within the limits.`)]);
 }
 
 
@@ -166,8 +184,19 @@ export function spokenWords(text: string): string[] {
   });
 }
 export const lettersAWord = (text: string) => { const w = spokenWords(text); return w.length ? w.join("").length / w.length : 0; };
+/**
+ * The other end: a script of very long words is read too slowly. On 2026-12-17 a Short of very long words had several paid
+ * takes read under the gate's pace, and none passed. The most sits about half way between the highest Short with takes
+ * inside the gate and that one: one refused script, so a first setting, checked to refuse no saved Short that had good
+ * takes. The gate is unchanged.
+ */
+export const SHORT_WORDS_MOST = 5.2;
 export function shortWordProblems(d: { scenes: { id: string; text: string }[] }): string[] {
   const all = lettersAWord(d.scenes.map(s => s.text).join(" "));
+  if (all > SHORT_WORDS_MOST) {
+    const high = d.scenes.filter(s => spokenWords(s.text).length >= 6).map(s => ({ id: s.id, n: lettersAWord(s.text) })).sort((a, b) => b.n - a.n).filter((x, i) => i === 0 || x.n > SHORT_WORDS_MOST).slice(0, 3);
+    return [`long words: the script is made of very long words (${all.toFixed(2)} letters a spoken word, and it may have at most ${SHORT_WORDS_MOST}), so the voice will read it too slowly and its takes will be refused. The longest words are in ${high.map(x => `${x.id} (${x.n.toFixed(2)})`).join(", ")}. Use the everyday word where one exists ("use" for "utilise", "help" for "contribute to"), and say a long medical term fewer times, without making the script longer. Any scene may change to keep within the limits.`];
+  }
   if (all >= SHORT_WORDS_LEAST) return [];
   const low = d.scenes.filter(s => spokenWords(s.text).length >= 6).map(s => ({ id: s.id, n: lettersAWord(s.text) })).sort((a, b) => a.n - b.n).filter((x, i) => i === 0 || x.n < SHORT_WORDS_LEAST).slice(0, 3);   // the scenes that pull the figure down, never a usual one
   return [`short words: the script is made of very short words (${all.toFixed(2)} letters a spoken word, and it needs ${SHORT_WORDS_LEAST} or more), so the voice will read it too fast and every take will be refused. A letter name or a digit is a word of its own to the voice, so "GLP-1" is 4 very short words. The shortest words are in ${low.map(x => `${x.id} (${x.n.toFixed(2)})`).join(", ")}. Join choppy short sentences into one that flows, say a letter term fewer times, and use the fuller word where one exists ("medicine" for "drug", "because" for "as"), without making the script longer. Any scene may change to keep within the limits.`];
@@ -502,6 +531,16 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
  * name that starts with a "t" sound, anywhere in the spoken words. The title may still lead with the name.
  */
 const BEFORE_T_NAME = /\b(on|onto|to|at|in|for|with)\s+([A-Za-z]+)/gi;
+/**
+ * The same join for a name that starts with a "w": a word that ends in a "w" glide ("know", "new", "how", "to", "so")
+ * swallows it. On 2026-12-17 a "w" name straight after "know" was heard without its "w" in most paid takes, as none of
+ * its approved spellings, and the piece stopped with no good take. A comma or stop between them parts them.
+ */
+const W_GLIDE = /^(?:to|too|two|do|who|you|so|through)$|(?:ow|ew|oo|ue)$/i;
+export const wNameJoins = (text: string): boolean => {
+  const raw = text.split(/\s+/).filter(Boolean), ws = raw.map(w => w.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, ""));
+  return ws.some((w, i) => i > 0 && /^w/i.test(w) && medicinesIn(w).length > 0 && W_GLIDE.test(ws[i - 1]) && /[A-Za-z']$/.test(raw[i - 1]));
+};
 export function voiceNameProblems(d: Draft): string[] {
   const out: string[] = [], s1 = d.scenes[0];
   if (s1 && medicinesIn(words(s1.text).slice(0, 4).join(" ")).length) out.push("scene 1 names a medicine in its first 4 words, which the voice can't say cleanly: move the name later in the line");
@@ -509,6 +548,7 @@ export function voiceNameProblems(d: Draft): string[] {
     for (const m of s.text.matchAll(BEFORE_T_NAME)) {
       if (medicinesIn(m[2]).length && /^t/i.test(m[2])) out.push(`${s.id}: a word like "on", "to" or "with" comes straight before a medicine name that starts with a "t" sound, so the voice runs them together: say "taking" or "people on it" instead`);
     }
+    if (wNameJoins(s.text)) out.push(`${s.id}: a word that ends in a "w" sound (such as "know", "new", "how" or "to") comes straight before a medicine name that starts with a "w", so the voice runs them together and the name is heard wrong: put a word that ends in another sound between them, such as "know that" or "people on"`);
   }
   return [...new Set(out)];
 }
