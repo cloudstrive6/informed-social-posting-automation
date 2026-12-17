@@ -13,7 +13,7 @@ import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
 import { flatQuota, LIMITS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
-import { flatCodeHash, type Piece, type State } from "./state.js";
+import { flatCodeHash, publicReason, type Piece, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
 
@@ -59,7 +59,7 @@ export const followupBlocker = (s: State) => /^followup: issue \S+ is a blocker/
 export function continueRetry(p: Piece, code = flatCodeHash()): boolean {
   if (!retryable(p.state, code)) return false;
   const was = gateOf(p.state);
-  console.error(`[${p.state.piece}] continues from the ${was} step once on new code: it was skipped there on older code (${(p.state.reason ?? "").slice(0, 200)})`);
+  console.error(`[${p.state.piece}] continues from the ${was} step once on new code: it was skipped there on older code (${publicReason(p.state.reason ?? "")})`);
   p.state.retriedOn = code; p.state.status = "paused"; p.state.reason = `retry: was skipped at ${was} on older code`;
   p.save();
   return true;

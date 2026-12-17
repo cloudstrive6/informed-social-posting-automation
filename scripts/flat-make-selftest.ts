@@ -1701,6 +1701,20 @@ await test("a note naming one hormone never sits beside spoken words describing 
     { kind: "caption", scene: "s2", text: "C", start: 4, end: 4.5 }, { kind: "caption", scene: "s3", text: "D", start: 5, end: 6 }];
   assert.deepEqual(checks.noteTimes(on as never), [2, 2.25, 4], "the note, and the two captions that start while it is up, not the one as it ends");
 });
+await test("the public log's stop line carries no agent-written or quoted text (review 17)", async () => {
+  const { publicReason } = await import("../src/flat/state.js");
+  // invented reasons in the shapes agents write: the quoted words and what the checker saw never reach the public line
+  const follow = "followup: issue V7 is a blocker: Near 2 s a sign reading 'Zorbin' hangs over a banner 'TWO OF THEM', and the speaker says 'two of them'.";
+  assert.equal(publicReason(follow), "followup: issue V7 is a blocker");
+  assert.equal(publicReason("followup: issue V3 is a note: the words say 'x'"), "followup: issue V3 is a note");
+  const gate = "gate: still failing after the one fix: the fix round's set still has anatomy: must-fix: Over the line 'Some ducts', the picture is of a bone.";
+  assert.equal(publicReason(gate), "gate: still failing after the one fix: the fix round's set still has anatomy: must-fix");
+  // code-written reasons stay readable; any quoted words in them are dropped
+  assert.equal(publicReason("voice: no take passed, and it isn't safe to retry"), "voice: no take passed, and it isn't safe to retry");
+  assert.equal(publicReason('script: "blue moon" is a word form'), "script: [quoted] is a word form");
+  assert.equal(publicReason("script: the words 'run on"), "script: the words [quoted]");
+  for (const r of [follow, gate]) assert.ok(!/sign|banner|speaker|picture|(?<![A-Za-z])'|"/.test(publicReason(r)), publicReason(r));
+});
 await test("a plan whose note stays up over another hormone's words is left out, and another plan is chosen when one avoids it (review 17)", () => {
   const draft = { hook_text: "", scenes: [{ id: "s1", text: "It starts in the gland.", limits: ["Hello, cortisol."] }, { id: "s2", text: "Other hormones wake the body.", limits: [] }] } as never;
   const t = { fps: 60, duration: 8, scenes: [

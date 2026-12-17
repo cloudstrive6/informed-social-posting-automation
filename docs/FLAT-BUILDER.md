@@ -613,3 +613,9 @@ The same format, checks and builder, with the kind of video passed through (`lim
 - A test dispatch first continues any unfinished test piece of either kind, and starts nothing new while one is
   unfinished. Check the test store first: `npx tsx src/flat/cli.ts test-pieces` lists those pieces (date, id, kind,
   status, step), reading only. It needs the private store's keys.
+
+**The public log never carries agent-written text (2026-12-17, review 17).** A follow-up stop printed an on-screen
+label, a caption and the spoken words in the public Actions log. The one-line stop pointers ("[S1] skipped at ...",
+"continues from the ... step") now print `publicReason`: a follow-up stop is cut to its issue id and kind
+("followup: issue V1 is a blocker"), any other reason is cut at its first must-, should- or tiny-fix, and quoted text is
+dropped. The full reason stays in the piece's private state.
