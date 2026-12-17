@@ -190,7 +190,8 @@ caption that starts while a note is up (`noteTimes`). Of the saved Short drafts,
 **A must-fix to the shots that gives its seconds (2026-12-17).** The fix round's shots for a builder Short used to leave
 out only the faulted plan itself, so on 2026-12-17 the next plan moved only the music's peak, showed the same picture at
 the faulted seconds, and was refused again after more post calls, a render and a round of check calls. Now every plan
-that shows, at a must-fix's seconds (`checkFaultSeconds`: "frame at 1.35 s", "7.15-8.45 s"), what the faulted plan showed there is left out too
+that shows, at a must-fix's seconds (`checkFaultSeconds`: the finding's own time, a frame time such as "frame at 1.35 s", or an explicit range
+such as "7.15-8.45 s" or "between 7.15 and 8.45 s"; a length or a gap such as "the 4 s shot" gives nothing), what the faulted plan showed there is left out too
 (`showsCheckFault`, the same comparison as the render's pixel faults). When none is left, the shots step stops before any
 post, render or check call, with SAME_PLANS in its reason, so the slot keeps the topic and writes a fresh script. On a
 copy of that piece every plan showed the same at the faulted seconds, so it would have stopped there. Should-fixes leave

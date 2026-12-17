@@ -922,16 +922,22 @@ export function renderRefusal(printed: string): { at: number; until: number; why
 }
 export const CHECK_FAULTED = "the final checks' must-fix to the shots names a picture";
 /**
- * The seconds a must-fix to the shots names (its "line": "frame at 1.35 s", "7.15-8.45 s", "about 7.15 to 8.45 s"). A
- * should-fix or a tiny one leaves no plan out: it doesn't stop a piece. A must-fix with no seconds can't be placed, so it
- * leaves out only the faulted plan, as before.
+ * The seconds a must-fix to the shots names: its own numeric time (an anatomy finding's "at"), or in its "line" only a
+ * frame time ("frame at 1.35 s", "at 1.35 s") or an explicit range ("7.15-8.45 s", "7.15–8.45 s", "7.15 to 8.45 s", "between 7.15 and
+ * 8.45 s"). A length or a gap ("the 4 s shot", "2 s apart") gives nothing (review 17). A should-fix or a tiny one leaves no
+ * plan out: it doesn't stop a piece. A must-fix with no seconds can't be placed, so it leaves out only the faulted plan.
  */
-export function checkFaultSeconds(issues: { severity: string; line?: string }[]): { at: number; until: number }[] {
+const N = String.raw`(\d+(?:\.\d+)?)`;
+const FAULT_TIME = new RegExp(String.raw`\bbetween\s+${N}\s*(?:s\s+)?and\s+${N}\s*s\b|${N}\s*(?:s\s*)?(?:-|–|\bto\b)\s*${N}\s*s\b|\bat\s+${N}\s*s\b`, "gi");
+export function checkFaultSeconds(issues: { severity: string; line?: string; at?: unknown }[]): { at: number; until: number }[] {
   const out: { at: number; until: number }[] = [];
+  const add = (at: number, until: number) => { if (Number.isFinite(at) && Number.isFinite(until) && until >= at && !out.some(x => x.at === at && x.until === until)) out.push({ at, until }); };
   for (const i of issues.filter(x => x.severity === "must")) {
-    for (const m of (i.line ?? "").matchAll(/(\d+(?:\.\d+)?)\s*(?:s\b\s*)?(?:-|to|until)\s*(\d+(?:\.\d+)?)\s*s\b|(\d+(?:\.\d+)?)\s*s\b/g)) {
-      const at = Number(m[1] ?? m[3]), until = Number(m[2] ?? m[3]);
-      if (Number.isFinite(at) && until >= at && !out.some(x => x.at === at && x.until === until)) out.push({ at, until });
+    if (typeof i.at === "number") add(i.at, i.at);
+    for (const m of (i.line ?? "").matchAll(FAULT_TIME)) {
+      if (m[1] !== undefined) add(Number(m[1]), Number(m[2]));
+      else if (m[3] !== undefined) add(Number(m[3]), Number(m[4]));
+      else add(Number(m[5]), Number(m[5]));
     }
   }
   return out;

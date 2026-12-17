@@ -1649,6 +1649,10 @@ await test("a must-fix to the shots that gives its seconds leaves out every plan
   const must = (line: string, severity = "must") => ({ severity, line });
   assert.deepEqual(make.checkFaultSeconds([must("frame at 1.35 s, wrong colour"), must("frame at 6.85 s, wrong colour"), must("s5, about 7.15-8.45 s: a pan"), must("4.15 to 5.45 s: a smear"), must("frame at 1.35 s, again")]),
     [{ at: 1.35, until: 1.35 }, { at: 6.85, until: 6.85 }, { at: 7.15, until: 8.45 }, { at: 4.15, until: 5.45 }]);
+  // review 17: frame times and explicit ranges only, or the finding's own time; a length or a gap gives nothing
+  assert.deepEqual(make.checkFaultSeconds([must("s2, 3.05–4.35 s: a pan"), must("between 5.15 and 6.55 s, a blur"), must("between 7 s and 9 s, a blur")]), [{ at: 3.05, until: 4.35 }, { at: 5.15, until: 6.55 }, { at: 7, until: 9 }]);
+  assert.deepEqual(make.checkFaultSeconds([must("the 4 s shot of the boat"), must("two frames 2 s apart"), must("a 3 s pan, too quick"), must("teeth")]), [], "nothing to place: only the faulted plan is left out");
+  assert.deepEqual(make.checkFaultSeconds([{ severity: "must", line: "teeth", at: 2.65 }, { severity: "should", line: "teeth", at: 4 }]), [{ at: 2.65, until: 2.65 }]);
   // a should-fix or a tiny one stops nothing, and a must-fix with no seconds can't be placed
   assert.deepEqual(make.checkFaultSeconds([must("frame at 2 s, bones", "should"), must("frame at 3 s", "tiny"), must("teeth"), must("caption: a typo")]), []);
   const t = { fps: 60, duration: 10, scenes: [{ id: "s1", start: 0, end: 4, words: [0, 1, 2, 3].map(i => ({ w: "x", start: i, end: i + 0.95 })) }, { id: "s2", start: 4, end: 10, words: [4, 5, 6, 7, 8, 9].map(i => ({ w: "x", start: i, end: i + 0.95 })) }] };
