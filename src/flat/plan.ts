@@ -13,7 +13,7 @@ import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
 import { flatQuota, LIMITS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
-import { flatCodeHash, publicReason, type Piece, type State } from "./state.js";
+import { flatCodeHash, publicReason, skipPiece, type Piece, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
 
@@ -220,6 +220,25 @@ export const testResumes = (states: State[], code = flatCodeHash()) =>
  */
 export const agedOut = (states: State[], jobs: Ref[], now: number): Ref[] =>
   states.filter(s => lastDayStop(s, now) && !jobs.some(r => r.date === s.date && r.piece === s.piece)).map(s => ({ date: s.date, piece: s.piece }));
+
+/**
+ * plan-push's end for the pieces agedOut listed: each is restored from the private store, and if it is still paused on its
+ * last day it ends with the named "ageing out" skip and is saved. One that can't be read or saved is left for the next
+ * run, with a warning; it never stops the plan. Returns the pieces it ended.
+ */
+export async function endAgedPieces(refs: Ref[], d: { restore: (r: Ref) => Promise<boolean>; open: (r: Ref) => Piece; save: (p: Piece) => Promise<void>; warn: (m: string) => void }, now: number): Promise<Ref[]> {
+  const ended: Ref[] = [];
+  for (const r of refs) {
+    try {
+      if (!(await d.restore(r))) continue;
+      const p = d.open(r), end = lastDayStop(p.state, now);
+      if (!end) continue;
+      d.warn(`${r.date} ${r.piece}: ${end}`); skipPiece(p, end);
+      await d.save(p); ended.push(r);
+    } catch (e) { d.warn(`${r.date} ${r.piece}: couldn't be ended for ageing out (${(e as Error).name}); the next run tries again`); }
+  }
+  return ended;
+}
 
 export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean; /** the runs each finished piece already held planning for (store.ts planningHolds) */ holds?: Ref[] }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();

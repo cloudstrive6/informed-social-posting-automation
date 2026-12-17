@@ -3504,8 +3504,12 @@ await test("resume: a finished piece resumes only while it can still do somethin
   assert.equal(plan.retryable(at({ reason: "gate: x", fixRound: 1, fix: shots }), "another-code"), false, "never on any later code either");
   // a piece the gate stopped re-judges once per code, but never holds planning
   const stopped = at({ reason: "gate: still failing after the one fix: x", fixRound: 1, fix: shots });
+  // with a second Short slot that day, the other slot is planned as usual beside it (review 18)
+  setVideos({ ...videos, shortPerDay: 2 });
   const w = work({ states: [stopped], code });
-  assert.equal(w.waitFor, undefined, "no hold: other slots are planned as usual"); assert.equal(w.resume.length, 1);
+  setVideos(copyOf(videos));
+  assert.equal(w.waitFor, undefined, "no hold"); assert.equal(w.resume.length, 1);
+  assert.ok(w.fresh.length > 0, `other slots are planned as usual: ${JSON.stringify(w.fresh)}`);
   assert.deepEqual(work({ states: [{ ...stopped, retriedOn: code }], code }).resume, [], "once per code version");
 });
 await test("finished first: a finished piece holds new planning for at most two runs, counted from the planning records", async () => {
@@ -3552,6 +3556,25 @@ await test("ageing out: a paused piece on its last day in the planning window en
   const old = { ...at(-plan.DAYS_BACK), piece: "S1" }, young = { ...at(-plan.DAYS_BACK + 1), piece: "S2" }, done = { ...at(-plan.DAYS_BACK, "skipped"), piece: "S3" };
   assert.deepEqual(plan.agedOut([old, young, done], [], NOW), [{ date: old.date, piece: "S1" }]);
   assert.deepEqual(plan.agedOut([old], [{ date: old.date, piece: "S1" }], NOW), [], "its make job's save step ends it");
+});
+await test("ageing out: plan-push restores each listed piece, ends a still-paused one with the named skip and saves it, and never stops (review 18)", async () => {
+  const { addDays } = await import("../src/lib/time.js");
+  const w = world(); const { p } = newPiece(w);
+  p.state.status = "paused"; p.save();
+  const ref = { date: p.state.date, piece: p.state.piece }, gone = { date: p.state.date, piece: "S2" }, broken = { date: p.state.date, piece: "S3" };
+  const now = Date.parse(`${addDays(p.state.date, plan.DAYS_BACK + 1)}T12:00:00Z`), saved: string[] = [], warned: string[] = [];
+  const ended = await plan.endAgedPieces([ref, gone, broken], {
+    restore: async r => { if (r.piece === "S3") throw new Error("unreadable"); return r.piece === ref.piece; },
+    open: () => p, save: async q => { saved.push(q.state.piece); }, warn: m => warned.push(m),
+  }, now);
+  assert.deepEqual(ended, [ref]);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^ageing out: /);
+  assert.deepEqual(saved, [ref.piece], "saved once, with nothing for a piece that wasn't in the store");
+  assert.equal(warned.length, 2); assert.match(warned[1], /S3: couldn't be ended for ageing out \(Error\); the next run tries again$/);
+  // a piece that is no longer paused (it went on in another run) is left as it is
+  const { p: q } = newPiece(world());
+  assert.deepEqual(await plan.endAgedPieces([{ date: q.state.date, piece: q.state.piece }], { restore: async () => true, open: () => q, save: async () => { throw new Error("no save"); }, warn: () => {} }, now), []);
+  assert.notEqual(q.state.status, "skipped");
 });
 await test("resume: the last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
   const w = world(); newPiece(w);

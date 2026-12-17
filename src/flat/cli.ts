@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { agedOut, continueRetry, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
+import { agedOut, continueRetry, endAgedPieces, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -201,16 +201,11 @@ const commands: Record<string, () => Promise<void>> = {
       }
       await savePiece(store, p, run());
     }
-    for (const r of f.aged ?? []) {
-      // never stops the plan: a piece that can't be read is left for the next run, which tries again
-      try {
-        if (!(await restorePiece(store, pieces(), modeOf(env.FLAT_MODE), r.date, r.piece))) continue;
-        const p = Piece.open(pieces(), r.date, r.piece), end = lastDayStop(p.state, Date.now());
-        if (!end) continue;
-        log.warn(`${r.date} ${r.piece}: ${end}`); skipPiece(p, end);
-        await savePiece(store, p, run()); await saveRecords(store, p, Date.now());
-      } catch (e) { log.warn(`${r.date} ${r.piece}: couldn't be ended for ageing out (${(e as Error).name}); the next run tries again`); }
-    }
+    // never stops the plan: a piece that can't be read is left for the next run, which tries again (plan.ts endAgedPieces)
+    await endAgedPieces(f.aged ?? [], {
+      restore: r => restorePiece(store, pieces(), modeOf(env.FLAT_MODE), r.date, r.piece), open: r => Piece.open(pieces(), r.date, r.piece),
+      save: async p => { await savePiece(store, p, run()); await saveRecords(store, p, Date.now()); }, warn: m => log.warn(m),
+    }, Date.now());
     // each run a finished piece held planning is counted, so it holds it for at most HOLD_RUNS runs (plan.ts)
     if (modeOf(env.FLAT_MODE) === "real") for (const r of f.waitFor ?? []) await recordHold(store, "real", r, run());
     if (modeOf(env.FLAT_MODE) === "real") for (const n of f.failed) await putOnce(store, `none/${n.date}-${n.piece}.json`, n);
