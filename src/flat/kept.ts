@@ -70,11 +70,13 @@ export function dropKept(p: Piece) {
 }
 
 /**
- * The checks whose should-fixes may warn with "warn": the medical check only (review 7, 2026-12-17). The owner's ruling was
- * about should-fix medical findings ("likely to be misunderstood"); the trust and copy checks call a finding should-level
- * when it is likely to mislead, and misleading content always blocks. A constant: only the owner widens it.
+ * The checks whose should-fixes may warn with "warn": medical and trust. The owner ruled on medical first (2026-12-17 NZ),
+ * then, asked whether the trust check's should-fixes ("likely to mislead") should also warn and let a finished Short
+ * book, answered "Yes, trust warns too" (2026-12-17 NZ). The copy check's should-fixes still block. Must-fixes, the trust
+ * rules and fixed-list coverage, a check without a result, cover safety and technical faults always block. A constant:
+ * only the owner widens it.
  */
-export const WARN_CHECKS: readonly string[] = ["medical"];
+export const WARN_CHECKS: readonly string[] = ["medical", "trust"];
 /** Would this finding of this check block if it stays, whatever else happens (settings.ts shouldFindings)? A finding of an unknown check blocks. */
 export const blocksAnyway = (i: Pick<Issue, "severity">, check: string | undefined, mode = shouldFindings()) =>
   i.severity === "must" || (i.severity === "should" && (mode === "block" || !WARN_CHECKS.includes(check ?? "")));
