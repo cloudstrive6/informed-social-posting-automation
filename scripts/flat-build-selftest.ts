@@ -694,7 +694,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       r.lines[6].text = "Combining protein alongside wholegrain fibre at a meal encourages satisfaction considerably longer.";
       r.lines[8].text = "They can explain what fits your health, your other medicines, your daily routine, and the plans you have for living well.";
     }, false);
-    assert.ok(build.paceBand(slow, 60).wpm < 189 && shortWordProblems(slow).length === 0);
+    // since 2026-12-17 its very long words go back to the writer (SHORT_WORDS_MOST); the advice fit tested here is the builder's own
+    assert.ok(build.paceBand(slow, 60).wpm < 189 && !shortWordProblems(slow).some(x => x.startsWith("short words")));
+    assert.ok(shortWordProblems(slow).some(x => x.startsWith("long words")));
     assert.ok(!build.builderProblems(slow, raw, L).some(x => /^advice-time/.test(x)), build.builderProblems(slow, raw, L).join(" | "));
     for (const gone of ["adviceWpmLeast", "adviceNoFitCause"]) assert.ok(!(gone in build), `${gone} is gone`);
     const prompt = readFileSync(join(ROOT, "agents/flat-writer.md"), "utf8");
@@ -1422,6 +1424,18 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const faulted = p.json("shots-faulted.json") as Shots, now = p.json("shots.json") as Shots;
     assert.notEqual(JSON.stringify(now.shots), JSON.stringify(faulted.shots), "another plan, not the faulted one with a new peak");
     assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(now)).problems, []);
+  });
+  if (fixtures) await test("builder: a must-fix to the shots at a second every plan shows the same way stops at the shots, before any post, render or check call (2026-12-17)", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits); writes(w);
+    const { p } = fixtures.newPiece(w);
+    // the first shot is the same in every plan the builder makes: only the peak, the foreshadows and the end differ
+    w.answer["flat-anatomy"] = (o: any, t: any) => { anatomyMust(o, t); o.issues[0].at = 0.7; };
+    await fixtures.runJob(w);
+    assert.equal(p.state.status, "skipped");
+    assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at shots \(shots: builder: the final checks' must-fix to the shots names a picture at 0\.70 s, and none of the \d+ plans this script and voice build shows anything else there\. The builder makes the same plans/);
+    assert.deepEqual([w.counts.render, w.counts["flat-post"], w.counts["flat-anatomy"], w.counts["flat-shots"]], [1, 1, 1, undefined], "one render, one post, one round of checks: nothing spent on the doomed fix");
+    assert.equal(reuseOf(p.state), "topic", "the slot keeps the topic and writes a fresh script");
   });
   if (fixtures) await test("builder: a fault in the shots when no other plan can be built stops the piece for a fresh script, with no planner call", async () => {
     const w = fixtures.world();

@@ -13,7 +13,7 @@ import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
 import { flatQuota, LIMITS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
-import { flatCodeHash, type Piece, type State } from "./state.js";
+import { flatCodeHash, publicReason, type Piece, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
 
@@ -42,8 +42,14 @@ export const RETRY_GATES: readonly string[] = ["cover"];
  * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
  */
 export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
-  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
 }
+/**
+ * The follow-up trust check ruled one of the viewers' issues a blocker: false, unsafe, misleading or private. That ruling is
+ * about the finished video, not the code, so a new code version never continues it (2026-12-17: its cached answers
+ * would only stop it again, and it would take a make job from a fresh piece each time).
+ */
+export const followupBlocker = (s: State) => /^followup: issue \S+ is a blocker/.test(s.reason ?? "");
 
 /**
  * Before a make job's run: a retryable piece continues from the step it stopped at. Every step it finished is kept (its
@@ -53,7 +59,7 @@ export function retryable(s: State | undefined, code = flatCodeHash()): boolean 
 export function continueRetry(p: Piece, code = flatCodeHash()): boolean {
   if (!retryable(p.state, code)) return false;
   const was = gateOf(p.state);
-  console.error(`[${p.state.piece}] continues from the ${was} step once on new code: it was skipped there on older code (${(p.state.reason ?? "").slice(0, 200)})`);
+  console.error(`[${p.state.piece}] continues from the ${was} step once on new code: it was skipped there on older code (${publicReason(p.state.reason ?? "")})`);
   p.state.retriedOn = code; p.state.status = "paused"; p.state.reason = `retry: was skipped at ${was} on older code`;
   p.save();
   return true;
@@ -138,6 +144,10 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   // and when the render's pixel check refused every plan the builder has for the second it faulted (make.ts, RENDER_FAULTED):
   // found in the render step, or in the shots step of a run that continued after it
   if (/^(render|shots): builder: the render's pixel check refused/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
+  // and when the final checks' must-fix to the shots named seconds where no other plan shows anything else (make.ts, CHECK_FAULTED)
+  if (/^shots: builder: the final checks' must-fix to the shots names a picture/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
+  // and when every plan kept a note naming a hormone up over words describing another (make.ts, NOTE_OVER_WORDS)
+  if (/^shots: builder: every plan keeps a note naming a hormone/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)

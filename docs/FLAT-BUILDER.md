@@ -162,6 +162,41 @@ That is one refused script, so the figure is a first setting, to be moved when m
 tries it refuses only that Short's two. The word minimums no longer invite filler: the writer is told that one or two
 words over a minimum is enough, and to reach it by saying one more true thing.
 
+**Very long words and sound-alike joins (2026-12-17).** A Short of very long words stopped with no good take: several
+paid takes were read under the gate's pace, and nearly all were heard wrong at three joins. So the script step now also
+refuses, before the paid voice: a Short over 5.2 letters a spoken word (`SHORT_WORDS_MOST`, about half way between the
+highest Short with passing takes and that one); a medicine name that starts with a "w" straight after "know" (`wNameJoins`,
+the measured case only); a possessive "'s" straight before an "s" sound (`possessiveJoins`); and "worse scarring",
+heard as "worsening". Measured on the saved Short drafts: each refuses only that one script. A plain plural before an
+"s" word is common in Shorts voiced with good takes, so it isn't refused. The take checks are unchanged.
+
+**A note and the words beside it name one thing (2026-12-17).** A booked Short was stopped by the follow-up trust
+check: a note naming one hormone was on screen over a caption describing another, so a viewer with the sound off would
+read the wrong name. Three earlier, cheaper checks now catch that class; the follow-up's own ruling is unchanged. Before
+the paid voice, the script step refuses a scene whose note (its limits, or the hook text over scene 1) names a hormone while
+its spoken words set another hormone apart ("another hormone", "unlike the hormone ...", and since review 19 "next to",
+"in addition to" or "plus" a hormone) without naming one the note names (`labelNameProblems`). A note naming only medicines is left out (words about a hormone under a medicine's name are accurate), and so are words
+about the same hormone the note names, which is often one that may not be spoken (a note giving its name over words
+that describe it). "With" and "and" don't set a hormone apart: a saved Short voiced with good takes used "with" for the
+same hormone its note named. A note naming two hormones over words about "another hormone" naming neither is refused, since a viewer can't
+tell which name is meant. When the shots are chosen, each plan is checked the same way over the seconds each note is
+up, which run to the end of its scene's last shot and so can reach the next scene's words (`planNoteProblems`,
+`labelTimeProblems`; that note was still up into the next scene). The builder leaves such plans out and picks another;
+only when every plan has it does the shots step stop, before the post and the render, with SAME_PLANS (the slot keeps
+the topic and writes a fresh script). The AI planner gets it back as a problem to fix. The render step keeps the same
+check as a last guard (`noteProblems`). And the gate's trust check now gets a frame at each note's start and at each
+caption that starts while a note is up (`noteTimes`). Of the saved Short drafts, only that one is refused.
+
+**A must-fix to the shots that gives its seconds (2026-12-17).** The fix round's shots for a builder Short used to leave
+out only the faulted plan itself, so on 2026-12-17 the next plan moved only the music's peak, showed the same picture at
+the faulted seconds, and was refused again after more post calls, a render and a round of check calls. Now every plan
+that shows, at a must-fix's seconds (`checkFaultSeconds`: the finding's own time, a frame time such as "frame at 1.35 s", or an explicit range
+such as "7.15-8.45 s" or "between 7.15 and 8.45 s"; a length or a gap such as "the 4 s shot" gives nothing), what the faulted plan showed there is left out too
+(`showsCheckFault`, the same comparison as the render's pixel faults). When none is left, the shots step stops before any
+post, render or check call, with SAME_PLANS in its reason, so the slot keeps the topic and writes a fresh script. On a
+copy of that piece every plan showed the same at the faulted seconds, so it would have stopped there. Should-fixes leave
+nothing out.
+
 **A warning scene's longest length (2026-12-16).** The catalogue lets a warning shot last 16 s, but the kit also wants
 new content at least every 6.6 s, and a warning is one shot whose only new content comes about a second in. In a local
 run a 24-word warning lasted 8.02 s at a read 10% slow: the kit refused it there, accepted it at 5% slow (7.66 s), and
@@ -578,3 +613,10 @@ The same format, checks and builder, with the kind of video passed through (`lim
 - A test dispatch first continues any unfinished test piece of either kind, and starts nothing new while one is
   unfinished. Check the test store first: `npx tsx src/flat/cli.ts test-pieces` lists those pieces (date, id, kind,
   status, step), reading only. It needs the private store's keys.
+
+**The public log never carries agent-written text (2026-12-17, review 17).** A follow-up stop printed an on-screen
+label, a caption and the spoken words in the public Actions log. The one-line stop pointers ("[S1] skipped at ...",
+"continues from the ... step") now print `publicReason`: a follow-up stop is cut to its issue id and kind
+("followup: issue V1 is a blocker"), any other reason is cut at its first must-, should- or tiny-fix, or after "can't be
+fixed" (the checker's own words follow it with no quotes; review 19), and quoted text is
+dropped. The full reason stays in the piece's private state.

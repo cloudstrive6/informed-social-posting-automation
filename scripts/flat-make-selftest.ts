@@ -1616,6 +1616,14 @@ await test("short words: words are counted as the voice says them, a script unde
   // a figure just above the least passes, and just under it is refused
   const at = (n: number) => words.shortWordProblems({ scenes: [{ id: "s1", text: Array.from({ length: 100 }, (_, i) => (i < n ? "abcd" : "abc")).join(" ") }] }).length;
   assert.deepEqual([at(75), at(74)], [0, 1]);
+  // the other end (2026-12-17, a Short of very long words was read under the gate): over SHORT_WORDS_MOST goes back to the writer, named
+  assert.equal(words.SHORT_WORDS_MOST, 5.2);
+  const long = { scenes: [{ id: "s1", text: "Travelling musicians performed traditional compositions throughout autumn." }, { id: "s2", text: "Several harbour authorities announced considerable timetable alterations." }, { id: "s3", text: "The dog naps by the warm door." }] };
+  const slow = words.shortWordProblems(long);
+  assert.equal(slow.length, 1);
+  assert.match(slow[0], /^long words: the script is made of very long words \(\d\.\d\d letters a spoken word, and it may have at most 5\.2\), so the voice will read it too slowly and its takes will be refused\. The longest words are in s1 \(\d\.\d\d\), s2 \(\d\.\d\d\)\./);
+  const most = (n: number) => words.shortWordProblems({ scenes: [{ id: "s1", text: Array.from({ length: 100 }, (_, i) => (i < n ? "abcdef" : "abcde")).join(" ") }] }).length;
+  assert.deepEqual([most(20), most(21)], [0, 1], "the most passes, just over it is refused");
 });
 await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Often\", \"Seven\" and the middle of a sentence aren't", () => {
   const found = (text: string) => words.formProblems({ scenes: [{ id: "s1", text }] }).length;
@@ -1625,6 +1633,120 @@ await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Of
   // the example keeps the script's own noun: fat or muscle is never swapped for weight
   for (const noun of ["fat", "muscle", "Weight"]) assert.ok(words.formProblems({ scenes: [{ id: "s2", text: `Some of the ${noun} lost comes back.` }] })[0].includes(`(heard as "${noun} loss"). Say it another way, such as "the ${noun.toLowerCase()} you lose".`), noun);
   assert.match(words.formProblems({ scenes: [{ id: "s9", text: "Not all weight lost is fat." }] })[0], /^s9: "weight lost" is a word form the voice is often heard wrong on \(heard as "weight loss"\)\. Say it another way, such as "the weight you lose"/);
+  // 2026-12-17: "worse scarring" was heard as "worsening" in paid takes
+  assert.deepEqual([found("A burn may leave worse scarring on a knee."), found("Worse Scarring is rare in kids."), found("It was worse, scarring aside. Rain got worse. Scarring is old news.")], [1, 1, 0]);
+  assert.match(words.formProblems({ scenes: [{ id: "s4", text: "Cats rarely get worse scarring." }] })[0], /^s4: "worse scarring" is a word form the voice is often heard wrong on \(heard as "worsening"\)\. Say it another way, such as "more scarring"/);
+  // 2026-12-17: a possessive "'s" before an "s" word was lost in most paid takes. The message names the place only
+  assert.deepEqual([found("The cat's supper waits."), found("My aunt's zebra sleeps."), found("The town's centre opens.")], [1, 1, 1]);
+  // contractions, a possessive before another sound, a comma between them, and plain plurals (common in Shorts with good takes) pass
+  assert.deepEqual([found("It's sunny. What's said stays. There's soup."), found("The boat's mast leans."), found("The boat's, sadly, sinking."), found("Ducks swim south. Old boats sink slowly.")], [0, 0, 0, 0]);
+  assert.deepEqual(words.possessiveJoins("Half of the cat's supper and the dog's zest went."), [4, 8]);
+  const possessive = words.formProblems({ scenes: [{ id: "s9", text: "The cat's supper waits." }] })[0];
+  assert.match(possessive, /^s9: word 2 ends in a possessive "'s" straight before a word that starts with an "s" sound, a word form the voice is often heard wrong on/);
+  assert.ok(!possessive.includes("supper"), "the message never holds the script's words");
+});
+await test("a must-fix to the shots that gives its seconds leaves out every plan showing the same there (2026-12-17)", () => {
+  const must = (line: string, severity = "must") => ({ severity, line });
+  assert.deepEqual(make.checkFaultSeconds([must("frame at 1.35 s, wrong colour"), must("frame at 6.85 s, wrong colour"), must("s5, about 7.15-8.45 s: a pan"), must("4.15 to 5.45 s: a smear"), must("frame at 1.35 s, again")]),
+    [{ at: 1.35, until: 1.35 }, { at: 6.85, until: 6.85 }, { at: 7.15, until: 8.45 }, { at: 4.15, until: 5.45 }]);
+  // review 17: frame times and explicit ranges only, or the finding's own time; a length or a gap gives nothing
+  assert.deepEqual(make.checkFaultSeconds([must("s2, 3.05–4.35 s: a pan"), must("between 5.15 and 6.55 s, a blur"), must("between 7 s and 9 s, a blur")]), [{ at: 3.05, until: 4.35 }, { at: 5.15, until: 6.55 }, { at: 7, until: 9 }]);
+  assert.deepEqual(make.checkFaultSeconds([must("the 4 s shot of the boat"), must("two frames 2 s apart"), must("a 3 s pan, too quick"), must("teeth")]), [], "nothing to place: only the faulted plan is left out");
+  assert.deepEqual(make.checkFaultSeconds([{ severity: "must", line: "teeth", at: 2.65 }, { severity: "should", line: "teeth", at: 4 }]), [{ at: 2.65, until: 2.65 }]);
+  // a should-fix or a tiny one stops nothing, and a must-fix with no seconds can't be placed
+  assert.deepEqual(make.checkFaultSeconds([must("frame at 2 s, bones", "should"), must("frame at 3 s", "tiny"), must("teeth"), must("caption: a typo")]), []);
+  const t = { fps: 60, duration: 10, scenes: [{ id: "s1", start: 0, end: 4, words: [0, 1, 2, 3].map(i => ({ w: "x", start: i, end: i + 0.95 })) }, { id: "s2", start: 4, end: 10, words: [4, 5, 6, 7, 8, 9].map(i => ({ w: "x", start: i, end: i + 0.95 })) }] };
+  const shot = (id: string, scene: string, at: number, world: string, camera = "orbit") => ({ id, scene, at, part: "look", props: { world, camera } });
+  const plan = (...shots: ReturnType<typeof shot>[]) => ({ format: "9:16", peak: { scene: "s2", at: 2 }, shots }) as never;
+  const faulted = plan(shot("a", "s1", 0, "world-a"), shot("b", "s2", 0, "world-b"), shot("c", "s2", 4, "world-c"));
+  const onlyPeak = { ...(faulted as object), peak: { scene: "s2", at: 3 } } as never, otherPicture = plan(shot("a", "s1", 0, "world-a"), shot("b", "s2", 0, "world-d"), shot("c", "s2", 4, "world-c"));
+  const secs = [{ at: 5.85, until: 5.85 }];
+  assert.deepEqual([make.showsCheckFault(onlyPeak, faulted, secs, t as never), make.showsCheckFault(otherPicture, faulted, secs, t as never)], [true, false]);
+  // a plan that differs only elsewhere still shows the same at the faulted second
+  const otherEnd = plan(shot("a", "s1", 0, "world-a"), shot("b", "s2", 0, "world-b"), shot("c", "s2", 4, "world-e"));
+  assert.equal(make.showsCheckFault(otherEnd, faulted, secs, t as never), true);
+});
+await test("a note naming one hormone never sits beside spoken words describing a hormone without its name (2026-12-17)", () => {
+  const sc = (text: string, limits: string[] = []) => ({ id: "s4", text, limits });
+  const found = (text: string, limits: string[], hook = "") => words.labelNameProblems({ hook_text: hook, scenes: [sc(text, limits)] }).length;
+  // refused: the note names a hormone, and the words set another hormone apart without naming one the note names
+  assert.deepEqual([found("Late in the day it rises alongside the hormone of alertness.", ["Its name is melatonin."]),
+    found("A different hormone from the thyroid steps in.", ["Cortisol peaks at dawn."]), found("Beside the hormone of the thyroid, it fades.", ["Hello, cortisol."])], [1, 1, 1]);
+  // allowed: no note, a note that names nothing, words naming the note's own, or words about the same hormone ("with" and
+  // "and" don't set a hormone apart: a saved Short with good takes used "with" for the same hormone its note named)
+  assert.deepEqual([found("Runners who train with the stress hormone high may tire.", ["Cortisol, in short."]), found("It rises with the hormone that wakes you up.", []), found("It rises with the hormone that wakes you up.", ["Sleep varies."]),
+    found("Melatonin helps sleep arrive at night.", ["Melatonin comes from a small gland."]), found("This hormone climbs at night, and it calms the body.", ["Its name is melatonin."])], [0, 0, 0, 0, 0]);
+  // a note naming a hormone that may not be spoken, over words describing that same hormone: accurate, never refused
+  assert.deepEqual([found("A small gland makes a hormone that cools the body at night.", ["Its name is melatonin."]), found("The hormone behind this climbs after dark.", ["Its name is melatonin."])], [0, 0]);
+  // a note naming only medicines is left out: words about a hormone under a medicine's name are accurate
+  assert.deepEqual([found("These shots mimic a hormone the gut releases.", ["Ozempic, for example"]), found("It pairs up with another hormone in the blood.", ["Wegovy is a weekly shot."])], [0, 0]);
+  // a note naming two hormones over words about "another hormone" naming neither: refused, since a viewer can't tell which
+  // name is the one described; naming one of them settles it
+  assert.deepEqual([found("It teams up with another hormone.", ["Cortisol and adrenaline rise under stress."]), found("Cortisol teams up with another hormone.", ["Cortisol and adrenaline rise under stress."])], [1, 0]);
+  // review 19: "next to", "in addition to" and "plus" set a hormone apart too; the same words naming the note's own pass
+  assert.deepEqual([found("Next to the hormone from the thyroid, it seems small.", ["Its name is melatonin."]),
+    found("In addition to a hormone of the gut, it shapes hunger.", ["Cortisol peaks at dawn."]), found("It ranks plus a kidney hormone too.", ["Hello, cortisol."]),
+    found("Cortisol rises next to the hormone of the thyroid.", ["Hello, cortisol."]), found("It surpasses the hormone of the thyroid.", ["Hello, cortisol."]), found("The plus side of the hormone is rest.", ["Hello, cortisol."])], [1, 1, 1, 0, 0, 0]);
+  // the hook text is over scene 1 only
+  assert.equal(words.labelNameProblems({ hook_text: "Why cortisol spikes", scenes: [{ id: "s1", text: "Another hormone that the thyroid makes sets the pace.", limits: [] }, { id: "s2", text: "Another hormone that the thyroid makes sets the pace.", limits: [] }] }).length, 1);
+  const said = words.labelNameProblems({ scenes: [sc("Late at night it works alongside the hormone of waking.", ["Its name is melatonin."])] })[0];
+  assert.match(said, /^s4: an on-screen note names a hormone while the spoken words describe another hormone without naming it: its note names melatonin, so someone watching without sound reads that as the name of the hormone the words describe\./);
+  assert.ok(!said.includes("waking"), "only the scene and the note's name, never the spoken words");
+  // before the render: a note still up over the next scene's words is caught too, and one that ends before them isn't
+  const t: import("../src/flat/words.js").Timing = { fps: 60, duration: 8, scenes: [
+    { id: "s1", start: 0, end: 3, words: "It starts in the gland.".split(" ").map((w, i) => ({ w, start: i * 0.6, end: i * 0.6 + 0.5 })) },
+    { id: "s2", start: 3.45, end: 6, words: "A different hormone wakes the body up.".split(" ").map((w, i) => ({ w, start: 3.45 + i * 0.4, end: 3.45 + i * 0.4 + 0.33 })) }] };
+  const late = words.labelTimeProblems([{ scene: "s1", names: ["melatonin"], start: 0, end: 4.4 }], t);
+  assert.equal(late.length, 1);
+  assert.match(late[0], /^s1: .* the note naming melatonin is on screen from 0\.00 to 4\.40 s, over spoken words in s1 and s2 that describe another hormone without naming it$/);
+  assert.deepEqual(words.labelTimeProblems([{ scene: "s1", names: ["melatonin"], start: 0, end: 3.25 }], t), []);
+  // the trust check gets a frame at each note's start and at each caption that starts while a note is up
+  const on = [{ kind: "caption", scene: "s1", text: "A", start: 0.5, end: 1.45 }, { kind: "limit", scene: "s2", text: "N", start: 2, end: 5 }, { kind: "caption", scene: "s2", text: "B", start: 2.25, end: 3.55 },
+    { kind: "caption", scene: "s2", text: "C", start: 4, end: 4.5 }, { kind: "caption", scene: "s3", text: "D", start: 5, end: 6 }];
+  assert.deepEqual(checks.noteTimes(on as never), [2, 2.25, 4], "the note, and the two captions that start while it is up, not the one as it ends");
+});
+await test("the public log's stop line carries no agent-written or quoted text (review 17)", async () => {
+  const { publicReason } = await import("../src/flat/state.js");
+  // invented reasons in the shapes agents write: the quoted words and what the checker saw never reach the public line
+  const follow = "followup: issue V7 is a blocker: Near 2 s a sign reading 'Zorbin' hangs over a banner 'TWO OF THEM', and the speaker says 'two of them'.";
+  assert.equal(publicReason(follow), "followup: issue V7 is a blocker");
+  assert.equal(publicReason("followup: issue V3 is a note: the words say 'x'"), "followup: issue V3 is a note");
+  const gate = "gate: still failing after the one fix: the fix round's set still has anatomy: must-fix: Over the line 'Some ducts', the picture is of a bone.";
+  assert.equal(publicReason(gate), "gate: still failing after the one fix: the fix round's set still has anatomy: must-fix");
+  // code-written reasons stay readable; any quoted words in them are dropped
+  assert.equal(publicReason("voice: no take passed, and it isn't safe to retry"), "voice: no take passed, and it isn't safe to retry");
+  assert.equal(publicReason('script: "blue moon" is a word form'), "script: [quoted] is a word form");
+  assert.equal(publicReason("script: the words 'run on"), "script: the words [quoted]");
+  // review 19: a finding that can't be fixed ends in the checker's own words with no quotes, so the line stops there
+  const unfixable = "gate: the copy check found a problem that can't be fixed: The banner calls the moon a planet and the speaker agrees.";
+  assert.equal(publicReason(unfixable), "gate: the copy check found a problem that can't be fixed");
+  assert.equal(publicReason("gate: the copy check found a problem that can’t be fixed: The banner calls the moon a planet."), "gate: the copy check found a problem that can’t be fixed");
+  for (const r of [follow, gate, unfixable]) assert.ok(!/sign|banner|speaker|picture|moon|(?<![A-Za-z])'|"/.test(publicReason(r)), publicReason(r));
+});
+await test("a plan whose note stays up over another hormone's words is left out, and another plan is chosen when one avoids it (review 17)", () => {
+  const draft = { hook_text: "", scenes: [{ id: "s1", text: "It starts in the gland.", limits: ["Hello, cortisol."] }, { id: "s2", text: "Other hormones wake the body.", limits: [] }] } as never;
+  const t = { fps: 60, duration: 8, scenes: [
+    { id: "s1", start: 0, end: 3, words: "It starts in the gland.".split(" ").map((w, i) => ({ w, start: i * 0.6, end: i * 0.6 + 0.5 })) },
+    { id: "s2", start: 3.45, end: 6, words: "Other hormones wake the body.".split(" ").map((w, i) => ({ w, start: 3.45 + i * 0.5, end: 3.45 + i * 0.5 + 0.4 })) }] } as never;
+  const shot = (id: string, scene: string, at: number) => ({ id, scene, at, part: "look", props: {} });
+  const mk = (...shots: ReturnType<typeof shot>[]) => ({ format: "9:16", peak: { scene: "s2", at: 1 }, shots }) as never;
+  // s2's first shot starts on its third word, so s1's note is still up over "Other hormones"; the other plan cuts on its first
+  const late = mk(shot("a", "s1", 0), shot("b", "s2", 2)), onTime = mk(shot("a", "s1", 0), shot("b", "s2", 0));
+  assert.equal(make.planNoteProblems(late, draft, t).length, 1);
+  assert.deepEqual(make.planNoteProblems(onTime, draft, t), []);
+  assert.match(make.planNoteProblems(late, draft, t)[0], /^s1: /);
+  // a stop for it keeps the topic and writes a fresh script, like the other "every plan" stops
+  const st = ({ piece: "S1", status: "skipped", reason: `shots: builder: ${make.NOTE_OVER_WORDS} (the note of s1), and none of the 4 plans this script and voice build avoids it. ${settings.SAME_PLANS}`, steps: { script: { in: "", out: {}, at: "" } } }) as never;
+  assert.equal(plan.reuseOf(st), "topic");
+});
+await test("a medicine name that starts with a \"w\" never comes straight after \"know\" (2026-12-17, the measured case only)", () => {
+  const joins = (text: string) => words.wNameJoins(text);
+  assert.deepEqual(["Do you know Wegovy yet?", "Doctors know Wegovy too."].map(joins), [true, true]);
+  assert.deepEqual(["We know that Wegovy helps some.", "You know, Wegovy is weekly.", "Someone on Wegovy may walk more.", "Cats know water well.", "Know Mounjaro first."].map(joins), [false, false, false, false, false]);
+  // not measured yet, so not refused: other words that end in a "w" glide
+  assert.deepEqual(["A new Wegovy box came.", "Ask how Wegovy feels.", "Talk to Wegovy users."].map(joins), [false, false, false]);
+  const d = { scenes: [{ id: "s1", text: "Start with a calm and plain line here.", limits: [], care: "none" as const }, { id: "s2", text: "Do you know Wegovy yet?", limits: [], care: "none" as const }] };
+  assert.ok(words.voiceNameProblems(d as never).some(x => /^s2: "know" comes straight before a medicine name that starts with a "w"/.test(x)));
 });
 await test("a writer's curly quotes and apostrophes become straight before the checks; dashes stay refused", () => {
   assert.equal(words.straight("Your body’s “fuel”"), "Your body's \"fuel\"");
@@ -3287,6 +3409,11 @@ await test("resume: a skipped piece with a voice and a finished video continues 
   assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [], waitFor: [{ date: "2026-12-03", piece: "S1" }] });
   assert.equal(plan.retryable({ ...s, retriedOn: code }, code), false, "once per code version");
   assert.equal(plan.retryable({ ...s, steps: { voice: done.voice } }, code), false, "no finished video, nothing to continue from");
+  // a follow-up blocker is a ruling on the finished video, so no code version continues it (2026-12-17); its other stops still do
+  const blocked = { ...s, reason: "followup: issue V9 is a blocker: one frame pairs a sign with a banner about something else." };
+  assert.deepEqual([plan.retryable(blocked, code), plan.followupBlocker(blocked)], [false, true]);
+  assert.deepEqual(work({ states: [blocked], code }).resume, [], "never continued, so it holds no make job and no planning");
+  assert.equal(plan.retryable({ ...s, reason: "followup: a file changed during the trust check" }, code), true, "a technical stop at the follow-up still continues once");
   assert.deepEqual(work({ states: [{ ...s, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its one resume it's a failed slot as before");
 });
 await test("test pieces: the read-only list is what a test dispatch continues first, of any kind, with no reasons", () => {

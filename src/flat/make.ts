@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportPr
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -181,7 +181,7 @@ async function script(p: Piece, d: Deps) {
     }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)));
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
+      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
@@ -920,12 +920,36 @@ export function renderRefusal(printed: string): { at: number; until: number; why
   }
   return out.length ? out : undefined;
 }
+export const CHECK_FAULTED = "the final checks' must-fix to the shots names a picture";
+/**
+ * The seconds a must-fix to the shots names: its own numeric time (an anatomy finding's "at"), or in its "line" only a
+ * frame time ("frame at 1.35 s", "at 1.35 s") or an explicit range ("7.15-8.45 s", "7.15–8.45 s", "7.15 to 8.45 s", "between 7.15 and
+ * 8.45 s"). A length or a gap ("the 4 s shot", "2 s apart") gives nothing (review 17). A should-fix or a tiny one leaves no
+ * plan out: it doesn't stop a piece. A must-fix with no seconds can't be placed, so it leaves out only the faulted plan.
+ */
+const N = String.raw`(\d+(?:\.\d+)?)`;
+const FAULT_TIME = new RegExp(String.raw`\bbetween\s+${N}\s*(?:s\s+)?and\s+${N}\s*s\b|${N}\s*(?:s\s*)?(?:-|–|\bto\b)\s*${N}\s*s\b|\bat\s+${N}\s*s\b`, "gi");
+export function checkFaultSeconds(issues: { severity: string; line?: string; at?: unknown }[]): { at: number; until: number }[] {
+  const out: { at: number; until: number }[] = [];
+  const add = (at: number, until: number) => { if (Number.isFinite(at) && Number.isFinite(until) && until >= at && !out.some(x => x.at === at && x.until === until)) out.push({ at, until }); };
+  for (const i of issues.filter(x => x.severity === "must")) {
+    if (typeof i.at === "number") add(i.at, i.at);
+    for (const m of (i.line ?? "").matchAll(FAULT_TIME)) {
+      if (m[1] !== undefined) add(Number(m[1]), Number(m[2]));
+      else if (m[3] !== undefined) add(Number(m[3]), Number(m[4]));
+      else add(Number(m[5]), Number(m[5]));
+    }
+  }
+  return out;
+}
 /** The shots on screen at a second of the video, as the plan has them, with no ids: two plans show the same there when these match. */
 export function onScreen(s: Shots, t: Timing, at: number, until = at): Shots["shots"] {
   const times = shotTimes(s, t);
   return s.shots.filter((_, i) => times[i].start < until + RENDER_FAULT_NEAR && times[i].end > at - RENDER_FAULT_NEAR);
 }
 const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number, until = at) => JSON.stringify(onScreen(a, t, at, until).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at, until).map(({ id: _id, ...x }) => x));
+/** Does plan `x` show, at any of a must-fix's seconds, what the faulted plan showed there? */
+export const showsCheckFault = (x: Shots, faulted: Shots, seconds: { at: number; until: number }[], t: Timing) => seconds.some(f => sameOnScreen(x, faulted, t, f.at, f.until));
 const faultBasis = (p: Piece) => hashOf(shas(p, "script.json", "timing.json"));
 /** The piece's render faults for the script and voice it has now. Faults of an earlier script or voice say nothing of these plans. */
 function renderFaults(p: Piece): RenderFault[] {
@@ -937,12 +961,34 @@ function renderFaults(p: Piece): RenderFault[] {
  * need no key. A refusal with no pixel line and no time (the render crashed, or another check failed) stops the piece as
  * before. So does a Short the AI planner made.
  */
+/**
+ * Each on-screen note that names a hormone, with the seconds a plan keeps it up: the kit draws a scene's note over that
+ * scene's shots, so it stays until the last of them ends, which can be after the scene's own words (2026-12-17: a note was
+ * still up into the next scene). The hook text is up over the first shot. Then labelTimeProblems. A plan with a problem
+ * here is left out by the builder (builtShots) and sent back to the AI planner, so another plan is chosen when one avoids it.
+ */
+export const NOTE_OVER_WORDS = "every plan keeps a note naming a hormone on screen over spoken words that describe another";
+export function planNoteProblems(s: Shots, draft: Draft, timing: Timing): string[] {
+  const times = shotTimes(s, timing);
+  const notes = draft.scenes.flatMap((sc, i) => {
+    const mine = times.filter(x => x.scene === sc.id), names = hormonesIn([...(sc.limits ?? [])].join(" "));
+    const hook = i === 0 && draft.hook_text ? hormonesIn(draft.hook_text) : [];
+    return [...(names.length && mine.length ? [{ scene: sc.id, names, start: Math.min(...mine.map(x => x.start)), end: Math.max(...mine.map(x => x.end)) }] : []),
+      ...(hook.length && times.length ? [{ scene: sc.id, names: hook, start: 0, end: times[0].end }] : [])];
+  });
+  return labelTimeProblems(notes, timing);
+}
+export const noteProblems = (p: Piece) => planNoteProblems(p.json<Shots>("shots.json"), p.json<Draft>("draft.json"), p.json<Timing>("timing.json"));
 async function render(p: Piece, d: Deps) {
   const kind = p.state.kind, draft = d.limits.builder[kind] ? p.json<Draft>("draft.json") : undefined;
   // A plan changed here makes the step's record stale (it names the plan the step started from), so the step is started
   // once more. The video it then asks for is the one already rendered from these same files: it isn't rendered twice.
   const of = () => hashOf(shas(p, "script.json", "timing.json", "shots.json"));
   if (p.has(RENDER_OF) && p.json<{ of: string }>(RENDER_OF).of === of() && ["silent.mp4", "hits.json", "kit.json"].every(f => p.has(f))) return;
+  // a note naming a hormone must never be up over spoken words describing another (2026-12-17). The builder and the planner
+  // already leave such plans out (planNoteProblems); this is the last guard, before anything is rendered or checked
+  const notes = noteProblems(p);
+  if (notes.length) throw new Skip(`${NOTE_OVER_WORDS.replace(/^every plan keeps/, "the plan keeps")} (the note of ${notes[0].split(":")[0]})`);
   for (let n = 0; ; n++) {
     try {
       await commands.render(d.exec, p); if (n) p.write(RENDER_OF, { of: of() });
@@ -987,8 +1033,19 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // With no other plan the script can't be shown any other way, so the piece stops and its slot writes a fresh script.
   // The render's pixel check leaves plans out too: every plan that shows, at the second it refused, what a refused plan showed
   const faults = renderFaults(p), again = (x: Shots) => faults.some(f => sameOnScreen(x, f.plan, timing, f.at, f.until ?? f.at));
-  const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x);
-  const built = { ...all, plans: all.plans.filter(x => !same(x.shots)) };
+  // the final checks' must-fixes to the shots that give their seconds: a plan showing at those seconds what the faulted plan
+  // showed would only be faulted again (2026-12-17: the next plan moved only the music's peak, and the same picture
+  // was refused at the same seconds after another render and a round of check calls), so it's left out too
+  const checked = faulted ? checkFaultSeconds(p.state.fix.shots ?? []) : [], shown = (x: Shots) => !!faulted && showsCheckFault(x, faulted, checked, timing);
+  const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x) || shown(x);
+  // a plan that keeps a note naming a hormone up over words describing another is never built: another plan is chosen when
+  // one avoids it, and only when none does the piece stops here, before the post and the render (review 17)
+  const noted = (x: Shots) => planNoteProblems(x, draft, timing).length > 0;
+  const built = { ...all, plans: all.plans.filter(x => !same(x.shots) && !noted(x.shots)) };
+  if (!built.plans.length && all.plans.some(x => !same(x.shots) && noted(x.shots)))
+    throw new Skip(`builder: ${NOTE_OVER_WORDS} (the note of ${planNoteProblems(all.plans.find(x => !same(x.shots))!.shots, draft, timing)[0].split(":")[0]}), and none of the ${all.plans.length} plans this script and voice build avoids it. ${SAME_PLANS}`);
+  if (!built.plans.length && checked.length && all.plans.some(x => shown(x.shots)))
+    throw new Skip(`builder: ${CHECK_FAULTED} at ${checked.map(f => (f.until > f.at ? `${f.at.toFixed(2)} to ${f.until.toFixed(2)}` : f.at.toFixed(2))).join(", ")} s, and none of the ${all.plans.length} plans this script and voice build shows anything else there. ${SAME_PLANS}`);
   if (!built.plans.length && faults.length && all.plans.some(x => again(x.shots))) {
     // the last render's refusal: every second it refused, with the shots on screen at any of them
     const last = JSON.stringify(faults.at(-1)!.plan.shots), mine = faults.filter(f => JSON.stringify(f.plan.shots) === last), on = [...new Set(mine.flatMap(f => f.shots))];
@@ -1108,7 +1165,7 @@ async function shots(p: Piece, d: Deps) {
     try { ({ shots: s, moved } = fixed(x)); } catch { return ["choices_json and every props_json must be a JSON object"]; }
     const edit = editProblems(s, draft, timing, catalogue.raw, kind, d.limits);
     skipped = edit.skipped;
-    const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems];
+    const problems = [...shotProblems(s, draft, timing, catalogue, format), ...edit.problems, ...planNoteProblems(s, draft, timing)];
     if (problems.length) return problems;
     const said = await kitSays(s);
     if (!said.length) { best = { shots: s, moved }; return []; }
