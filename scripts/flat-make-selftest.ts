@@ -1665,24 +1665,32 @@ await test("a must-fix to the shots that gives its seconds leaves out every plan
 await test("a note naming one hormone never sits beside spoken words describing a hormone without its name (2026-12-17)", () => {
   const sc = (text: string, limits: string[] = []) => ({ id: "s4", text, limits });
   const found = (text: string, limits: string[], hook = "") => words.labelNameProblems({ hook_text: hook, scenes: [sc(text, limits)] }).length;
-  // refused: the note names one, the words describe a hormone and name none of the note's
-  assert.deepEqual([found("Late in the day it rises with the hormone that keeps you alert.", ["Its name is melatonin."]),
-    found("A different hormone from the thyroid steps in.", ["Cortisol peaks at dawn."]), found("A hormone from a gland in the neck helps.", ["Wegovy is a weekly shot."])], [1, 1, 1]);
-  // allowed: no note, a note that names nothing, words naming the note's own, or words that only say "it" or "this hormone"
-  assert.deepEqual([found("It rises with the hormone that wakes you up.", []), found("It rises with the hormone that wakes you up.", ["Sleep varies."]),
-    found("Melatonin helps sleep arrive at night.", ["Melatonin comes from a small gland."]), found("This hormone climbs at night, and it calms the body.", ["Its name is melatonin."])], [0, 0, 0, 0]);
+  // refused: the note names a hormone, and the words set another hormone apart without naming one the note names
+  assert.deepEqual([found("Late in the day it rises alongside the hormone of alertness.", ["Its name is melatonin."]),
+    found("A different hormone from the thyroid steps in.", ["Cortisol peaks at dawn."]), found("Beside the hormone of the thyroid, it fades.", ["Hello, cortisol."])], [1, 1, 1]);
+  // allowed: no note, a note that names nothing, words naming the note's own, or words about the same hormone ("with" and
+  // "and" don't set a hormone apart: a saved Short with good takes used "with" for the same hormone its note named)
+  assert.deepEqual([found("Runners who train with the stress hormone high may tire.", ["Cortisol, in short."]), found("It rises with the hormone that wakes you up.", []), found("It rises with the hormone that wakes you up.", ["Sleep varies."]),
+    found("Melatonin helps sleep arrive at night.", ["Melatonin comes from a small gland."]), found("This hormone climbs at night, and it calms the body.", ["Its name is melatonin."])], [0, 0, 0, 0, 0]);
+  // a note naming a hormone that may not be spoken, over words describing that same hormone: accurate, never refused
+  assert.deepEqual([found("A small gland makes a hormone that cools the body at night.", ["Its name is melatonin."]), found("The hormone behind this climbs after dark.", ["Its name is melatonin."])], [0, 0]);
+  // a note naming only medicines is left out: words about a hormone under a medicine's name are accurate
+  assert.deepEqual([found("These shots mimic a hormone the gut releases.", ["Ozempic, for example"]), found("It pairs up with another hormone in the blood.", ["Wegovy is a weekly shot."])], [0, 0]);
+  // a note naming two hormones over words about "another hormone" naming neither: refused, since a viewer can't tell which
+  // name is the one described; naming one of them settles it
+  assert.deepEqual([found("It teams up with another hormone.", ["Cortisol and adrenaline rise under stress."]), found("Cortisol teams up with another hormone.", ["Cortisol and adrenaline rise under stress."])], [1, 0]);
   // the hook text is over scene 1 only
-  assert.equal(words.labelNameProblems({ hook_text: "Why cortisol spikes", scenes: [{ id: "s1", text: "A hormone that the thyroid makes sets the pace.", limits: [] }, { id: "s2", text: "A hormone that the thyroid makes sets the pace.", limits: [] }] }).length, 1);
-  const said = words.labelNameProblems({ scenes: [sc("It rises with the hormone that wakes you up.", ["Its name is melatonin."])] })[0];
-  assert.match(said, /^s4: an on-screen note names one hormone or medicine while the spoken words describe a hormone without naming it: its note names melatonin, so someone watching without sound reads that as the name of the hormone the words describe\./);
+  assert.equal(words.labelNameProblems({ hook_text: "Why cortisol spikes", scenes: [{ id: "s1", text: "Another hormone that the thyroid makes sets the pace.", limits: [] }, { id: "s2", text: "Another hormone that the thyroid makes sets the pace.", limits: [] }] }).length, 1);
+  const said = words.labelNameProblems({ scenes: [sc("Late at night it works alongside the hormone of waking.", ["Its name is melatonin."])] })[0];
+  assert.match(said, /^s4: an on-screen note names a hormone while the spoken words describe another hormone without naming it: its note names melatonin, so someone watching without sound reads that as the name of the hormone the words describe\./);
   assert.ok(!said.includes("waking"), "only the scene and the note's name, never the spoken words");
   // before the render: a note still up over the next scene's words is caught too, and one that ends before them isn't
   const t: import("../src/flat/words.js").Timing = { fps: 60, duration: 8, scenes: [
     { id: "s1", start: 0, end: 3, words: "It starts in the gland.".split(" ").map((w, i) => ({ w, start: i * 0.6, end: i * 0.6 + 0.5 })) },
-    { id: "s2", start: 3.45, end: 6, words: "The hormone that wakes the body differs.".split(" ").map((w, i) => ({ w, start: 3.45 + i * 0.4, end: 3.45 + i * 0.4 + 0.33 })) }] };
+    { id: "s2", start: 3.45, end: 6, words: "A different hormone wakes the body up.".split(" ").map((w, i) => ({ w, start: 3.45 + i * 0.4, end: 3.45 + i * 0.4 + 0.33 })) }] };
   const late = words.labelTimeProblems([{ scene: "s1", names: ["melatonin"], start: 0, end: 4.4 }], t);
   assert.equal(late.length, 1);
-  assert.match(late[0], /^s1: .* the note naming melatonin is on screen from 0\.00 to 4\.40 s, over spoken words in s1 and s2 that describe a hormone without naming it$/);
+  assert.match(late[0], /^s1: .* the note naming melatonin is on screen from 0\.00 to 4\.40 s, over spoken words in s1 and s2 that describe another hormone without naming it$/);
   assert.deepEqual(words.labelTimeProblems([{ scene: "s1", names: ["melatonin"], start: 0, end: 3.25 }], t), []);
   // the trust check gets a frame at each note's start and at each caption that starts while a note is up
   const on = [{ kind: "caption", scene: "s1", text: "A", start: 0.5, end: 1.45 }, { kind: "limit", scene: "s2", text: "N", start: 2, end: 5 }, { kind: "caption", scene: "s2", text: "B", start: 2.25, end: 3.55 },

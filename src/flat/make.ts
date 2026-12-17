@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportPr
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, namedIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -963,8 +963,8 @@ function renderFaults(p: Piece): RenderFault[] {
 export function noteProblems(p: Piece): string[] {
   const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), times = shotTimes(p.json<Shots>("shots.json"), timing);
   const notes = draft.scenes.flatMap((sc, i) => {
-    const mine = times.filter(x => x.scene === sc.id), names = namedIn([...(sc.limits ?? [])].join(" "));
-    const hook = i === 0 && draft.hook_text ? namedIn(draft.hook_text) : [];
+    const mine = times.filter(x => x.scene === sc.id), names = hormonesIn([...(sc.limits ?? [])].join(" "));
+    const hook = i === 0 && draft.hook_text ? hormonesIn(draft.hook_text) : [];
     return [...(names.length && mine.length ? [{ scene: sc.id, names, start: Math.min(...mine.map(x => x.start)), end: Math.max(...mine.map(x => x.end)) }] : []),
       ...(hook.length && times.length ? [{ scene: sc.id, names: hook, start: 0, end: times[0].end }] : [])];
   });
