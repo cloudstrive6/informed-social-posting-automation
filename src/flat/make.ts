@@ -18,7 +18,7 @@ import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, 
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
-import { attemptsAt, finishOnlyRun, gateOf, slotOf, type Work } from "./plan.js";
+import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
   bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
@@ -1478,7 +1478,7 @@ export function inheritWork(src: Piece, dst: Piece, steps: FlatStep[] = makeStep
     // The render, mix and finished video only when they were made on the code that runs now (a skip records it), and never
     // a mix made as narration only after a quota stop (quotaNarration): the new piece has its own music (2026-12-16 review).
     const sameCode = (() => { try { return !!a.code && a.code === flatCodeHash(); } catch { return false; } })();
-    if (d && gateOf(a) === "post") for (const name of ["shots", "render", "mix", "finish"]) {
+    if (d && stoppedAt(a) === "post") for (const name of ["shots", "render", "mix", "finish"]) {
       const step = steps.find(x => x.name === name)!;
       if (name !== "shots" && !sameCode) break;
       if (name === "mix" && quotaVoice(src)) break;

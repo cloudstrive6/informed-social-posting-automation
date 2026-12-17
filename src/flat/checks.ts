@@ -17,9 +17,12 @@ import {
   ANATOMY_LINES, anatomySchema, type AnatomyResult, copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema,
   type Answer, type CopyResult, type Draft, type Fault, type FixTarget, type Issue, type MedicalResult, type PictureResult, type PostText, type Shots, type TrustResult,
 } from "./schema.js";
+import { blocksAnyway, dropKept, hasKept, keepFinished, restoreKept } from "./kept.js";
+import { finishOnlyRun } from "./plan.js";
+import { shouldFindings, SPOKEN_NAMES, type ShouldFindings } from "./settings.js";
 import { hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
 import type { Kit } from "./store.js";
-import { careProblems, cutVersions, medicineActionProblems, settledProblems, type Timing } from "./words.js";
+import { careProblems, cutVersions, medicineActionProblems, medicinesIn, settledProblems, type Timing } from "./words.js";
 
 // ---------- what a check is for ----------
 
@@ -443,29 +446,137 @@ export function planFix(files: CheckFile[]): { fix: Partial<Record<FixTarget, Is
   return { fix, rerun };
 }
 
+// ---------- what blocks, the last finished set and the fallback (2026-12-17) ----------
+
+/** The checks whose should-level findings follow the owner's setting (settings.ts shouldFindings). */
+const SHOULD_CHECKS: readonly CheckName[] = ["medical", "trust", "copy"];
+/** The gate's record: PASS, a fix round, or WARN (the set books with warnings; nothing in it blocks). */
+export interface GateFile { result: "PASS" | "FIX" | "WARN"; subject?: Subject; basis?: string; why?: string }
+const gateBasis = (p: Piece) => hashOf([CHECKS.map(n => p.sha(fileFor(n))), p.sha("technical.json")]);
+
+/**
+ * What stands against the finished set on disk now: what blocks it and what only warns, in the checks' own words (they
+ * stay in the piece's private state, the owner's alerts and the next video's lessons; the public log gets counts only).
+ * Always blocking: must-level findings (medical, trust, anatomy, picture and copy), the copy check's cover and fact rules,
+ * a check that gave no result or was for other files, and a technical fault. With "block", every check that didn't pass
+ * blocks, exactly as before the setting. With "warn", should-level findings of the medical, trust and copy checks, and
+ * the parts of a failed check that only repeat them, become warnings. Picture and anatomy should-fixes never fail a
+ * check, so they are warnings either way.
+ */
+export function standing(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings()): { blocking: string[]; warnings: string[] } {
+  const blocking: string[] = [], warnings: string[] = [], s = subject(p, d), words = wordsHash(p);
+  const t = p.json<Technical>("technical.json");
+  if (t.result !== "PASS" || t.problems.length) blocking.push("the technical check didn't pass");
+  if (t.video !== s.video || t.cover !== s.cover) blocking.push("the technical check was for other files");
+  const earlier = findingsOf(p);
+  for (const name of CHECKS) {
+    const c = p.json<CheckFile>(fileFor(name));
+    if (c.check !== name || scope(name, c.subject, c.words) !== scope(name, s, words)) { blocking.push(`the ${name} check was for other files or words`); continue; }
+    const failed = c.result !== "PASS" || c.failed !== false || c.problems.length > 0;
+    if (c.result === "NO_RESULT") blocking.push(`the ${name} check gave no result`);
+    // a check that passed: its should-fixes (picture and anatomy list them without failing) are warnings
+    if (!failed) { for (const i of c.issues) if (i.severity !== "tiny") warnings.push(`${name}: ${i.severity}-fix: ${i.problem}`); continue; }
+    // a must-fix always blocks, even if a check didn't list it as a problem line
+    for (const i of c.issues) if (i.severity === "must") blocking.push(`${name}: must-fix: ${i.problem}`);
+    for (const x of c.problems) {
+      const kind = problemKind(c, x, earlier, mode);
+      if (kind !== "skip") (kind === "block" ? blocking : warnings).push(`${name}: ${x}`);
+    }
+    // "block" is exactly the rule before the setting: any check that didn't pass stops the piece
+    if (mode === "block") blocking.push(`the ${name} check didn't pass`);
+  }
+  return { blocking: [...new Set(blocking)].map(x => x.slice(0, 400)), warnings: [...new Set(warnings)].map(x => x.slice(0, 400)) };
+}
+
+/**
+ * One problem line of a failed check. A line that names a finding blocks by its severity. With "warn", a line that only
+ * repeats should-fixes (a REVISE verdict, a medical part, a post's cuts or settings, an earlier should-fix still open)
+ * warns, but only when the check found should-fixes and no must-fix; anything else (trust rules, facts, the cover, a
+ * check that couldn't run) blocks.
+ */
+function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: string }[], mode: ShouldFindings): "skip" | "block" | "warn" {
+  const sev = /^(must|should|tiny)-fix(: | at )/.exec(x)?.[1];
+  if (sev) return sev === "tiny" ? "skip" : sev === "must" || mode === "block" || !SHOULD_CHECKS.includes(c.check) ? "block" : "warn";
+  if (mode === "block") return "block";
+  const onlyShould = c.result === "FAIL" && c.issues.some(i => i.severity === "should") && !c.issues.some(i => i.severity === "must");
+  if (!onlyShould) return "block";
+  if (c.check === "medical") {
+    if (x === "the verdict is REVISE" || /^[a-z_]+ didn't pass$/.test(x)) return "warn";
+    const f = /^earlier finding (F\d+) is still open$/.exec(x);
+    if (f) return earlier.find(e => e.id === f[1])?.severity === "should" ? "warn" : "block";
+  }
+  if (c.check === "copy" && /^[^:]{1,60}: (cuts|settings) didn't pass$/.test(x)) return "warn";
+  return "block";
+}
+
+/**
+ * The end of every fix round, and of a gate that can't start one. The fix round's own set books when nothing in it blocks;
+ * otherwise the last finished set comes back and books when nothing in it blocks; otherwise the piece stops, naming what
+ * blocks. Never leaves a piece worse off than its last finished set.
+ */
+function settle(p: Piece, d: Deps, why: string) {
+  let v = standing(p, d);
+  if (v.blocking.length && hasKept(p)) { restoreKept(p); v = standing(p, d); why = `${why}; the last finished set is back`; }
+  dropKept(p);
+  if (v.blocking.length) throw new Skip(`${why}: ${v.blocking.slice(0, 5).join("; ")}`);
+  const all = p.state.warnings ?? [];
+  p.state.warnings = [...new Set([...all, ...v.warnings.map(w => `checks: ${w}`)])].slice(0, 60);
+  p.save();
+  console.error(`[${p.state.piece}] books its finished set with ${v.warnings.length} warning(s) from the final checks`);
+  p.write("gate.json", { result: "WARN", subject: subject(p, d), basis: gateBasis(p), why: why.slice(0, 300) } satisfies GateFile);
+}
+
+/** Hormone and body-chemical names. The writer may never speak them unless they're reliable in speech (agents/flat-writer.md). */
+const HORMONES = /\b(insulin|glucagon|amylin|leptin|ghrelin|cortisol|melatonin|testosterone|o?estrogen|progesterone|thyroxine|adrenaline|epinephrine|noradrenaline|norepinephrine|somatostatin|cholecystokinin|secretin|gastrin)\b/gi;
+/**
+ * Why a script finding asks for something the writer's voice rules forbid, or undefined. A finding that asks for a name in
+ * the spoken lines that isn't reliable in speech (settings.ts SPOKEN_NAMES) can never be fixed by a rewrite: the writer must
+ * leave it out (run 49955095501: two paid rewrites and fact checks spent on "name the hormone"). Its fix names it.
+ */
+export function forbiddenName(i: Pick<Issue, "problem" | "fix" | "target">, reliable: string[] = SPOKEN_NAMES): string | undefined {
+  if (i.target !== "script" || !/\bnam(e|ed|es|ing)\b/i.test(`${i.problem} ${i.fix}`)) return undefined;
+  const ok = reliable.map(n => n.toLowerCase()), asked = [...medicinesIn(i.fix), ...[...i.fix.matchAll(HORMONES)].map(m => m[0].toLowerCase())];
+  const bad = [...new Set(asked.filter(n => !ok.includes(n)))];
+  return bad.length ? `it asks the spoken lines to name ${bad.length} name(s) the voice rules don't allow` : undefined;
+}
+
 async function gate(p: Piece, d: Deps) {
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
-  if (!problems.length) { p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
-  const said = files.flatMap(c => (c.result === "PASS" ? [] : c.problems.slice(0, 3).map(x => `${c.check}: ${x}`)));
-  if (p.state.fixRound !== 0) throw new Skip(`still failing after the one fix: ${[...said, ...problems].slice(0, 5).join("; ")}`);
+  if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
+  if (p.state.fixRound !== 0) return settle(p, d, p.state.fixFailed ? `still failing after the one fix: it stopped at ${p.state.fixFailed}` : "still failing after the one fix");
   const { fix, rerun, why } = planFix(files);
-  if (why) throw new Skip(why);
-  // a fix to the script's words needs a new paid voice: when the voice may not run again for this piece (its limit or a
-  // stop), say so now, instead of spending a rewrite and a fact check that can only stop at the voice (2026-12-16 review)
-  const noVoice = fix.script?.length && p.state.steps.voice ? await voiceRefusal(p, d) : undefined;
-  if (noVoice) throw new Skip(`the checks want the script's words changed, which needs a new voice, and ${noVoice}: ${fix.script!.slice(0, 3).map(i => i.problem).join("; ")}`);
-  if (!Object.keys(fix).length && !rerun.length) throw new Skip(problems.slice(0, 4).join("; "));
-  for (const c of files) addFindings(p, `final-${c.check}`, c.issues.filter(i => i.target === "script"));
+  if (why) return settle(p, d, why);
+  // a fix to the script's words needs a new paid voice. When none may be bought (a finish-only run, the voice's limit or a
+  // stop), or the finding asks for a name the voice rules forbid, that part can't be fixed: nothing is spent on it, and it is
+  // judged as it stands (2026-12-16 and 2026-12-17 reviews)
+  const script = fix.script ?? [];
+  const noVoice = script.length && p.state.steps.voice ? (finishOnlyRun() ? "a finish-only run never buys a voice" : await voiceRefusal(p, d)) : undefined;
+  // with "warn", a should-fix that needs a new voice is never bought: it stays as a warning (settings.ts shouldFindings)
+  const warnOnly = (i: Issue) => i.severity !== "must" && shouldFindings() === "warn";
+  const cant = script.filter(i => noVoice || forbiddenName(i) || warnOnly(i));
+  if (cant.length) {
+    p.state.unfixed = cant.map(i => ({ ...i, why: noVoice ? `the checks want the script's words changed, which needs a new voice, and ${noVoice}` : forbiddenName(i) ?? "a should-fix that needs a new voice is a warning" }));
+    const can = script.filter(i => !cant.includes(i));
+    if (can.length) fix.script = can; else delete fix.script;
+    if (cant.some(i => blocksAnyway(i))) return settle(p, d, noVoice ? `the checks want the script's words changed, which needs a new voice, and ${noVoice}` : `a finding asks for a name the voice rules forbid`);
+  }
+  if (!Object.keys(fix).length && !rerun.length) return settle(p, d, "the fix round has nothing it can change");
+  // the finished set is kept whole first, findings file included; the fix round works on the piece's own folder (kept.ts)
+  keepFinished(p);
+  for (const c of files) addFindings(p, `final-${c.check}`, c.issues.filter(i => i.target === "script" && !cant.includes(i) && !forbiddenName(i)));
   // used now, before the fix starts. It's never given back.
   p.state.fixRound = 1; p.state.fix = fix; p.state.rerun = rerun;
   p.save();
-  p.write("gate.json", { result: "FIX" });
+  p.write("gate.json", { result: "FIX" } satisfies GateFile);
 }
 
-/** For scoring and release: throws unless every check passes for the files on disk right now. */
+/** For scoring and release: throws unless every check passes for the files on disk right now, or the gate booked them with warnings. */
 export function assertGate(p: Piece, d: Deps) {
   const problems = checkProblems(p, d);
-  if (problems.length) throw new Skip(problems.slice(0, 4).join("; "));
+  if (!problems.length) return;
+  const g = p.has("gate.json") ? p.json<GateFile>("gate.json") : undefined;
+  if (g?.result === "WARN" && g.subject && hashOf(g.subject) === hashOf(subject(p, d)) && g.basis === gateBasis(p) && !standing(p, d).blocking.length) return;
+  throw new Skip(problems.slice(0, 4).join("; "));
 }
 
 export interface ScoreFile { result: "PASS" | "FAIL_SCORE_ONLY"; video: string }

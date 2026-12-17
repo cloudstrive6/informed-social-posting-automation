@@ -44,8 +44,9 @@
     "reason": "Owner paused the Flat vector health explainer format (all Shorts and long videos made by the HyperFrames pipeline) on 2026-12-01. Only the owner can un-pause it."
   },
   "flatSpace": {
-    "_comment": "automationMayApprove: true lets the automation approve flat-space releases. Only the owner may change it. Anything except exactly true means no.",
-    "automationMayApprove": true
+    "_comment": "automationMayApprove: true lets the automation approve flat-space releases. Only the owner may change it. Anything except exactly true means no. shouldFindings: what a should-level finding of the final medical, trust or copy check does when the one fix round can't clear it. \"block\" (today's rule): it stops the piece. \"warn\": it gets one fix attempt when that needs no new voice, and otherwise the finished video books with it as a warning for the next video. Anything except exactly \"warn\" means \"block\". Must-level findings, cover safety rules and broken files always block. The owner chose \"warn\" on 2026-12-17 NZ (docs/FLAT-BUILDER.md). Only the owner changes it (src/flat/settings.ts).",
+    "automationMayApprove": true,
+    "shouldFindings": "warn"
   },
   "cadence": {
     "longPerDay": 1,

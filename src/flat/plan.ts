@@ -78,6 +78,8 @@ const letter = { short: "S", long: "L" } as const;
 
 /** The step a skipped piece stopped at: its reason starts "<step>: ...". Anything else (too many runs) is its own gate. No reason, no gate. */
 export const gateOf = (s: State): string | undefined => (s.reason ?? "").split(":")[0].trim().slice(0, 60) || undefined;
+/** The step a skipped piece stopped at, counting a fix round that stopped at a step and fell back to its finished set. */
+export const stoppedAt = (s: State) => /^gate: still failing after the one fix: it stopped at ([a-z]+)\b/.exec(s.reason ?? "")?.[1] ?? gateOf(s);
 
 /**
  * A slot stops getting replacements once its last `slotGiveUpAfter()` (2) attempts were skipped at the same gate. Every
@@ -137,7 +139,9 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   // which depends on the words, and the state records only the exit code (2026-12-15 review)
   // a post text that ran out of tries keeps everything made before it too, the paid voice first: only a fresh post text is
   // written (2026-12-16 review: a post refusal must never cost a paid voice)
-  const gate = gateOf(s);
+  // a fix round that stopped at one of those steps now puts the finished set back and stops at the gate (checks.ts settle,
+  // 2026-12-17): it keeps the same work as a stop at that step did before
+  const gate = stoppedAt(s);
   return gate === "shots" || gate === "render" || gate === "post" ? "work" : undefined;
 }
 

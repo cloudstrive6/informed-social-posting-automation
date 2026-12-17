@@ -1,0 +1,113 @@
+/**
+ * The last finished set, kept whole while the one fix round runs (2026-12-17, run 49955095501: a fix round re-rendered a
+ * finished, voiced Short in place, its finish could never write over the earlier final, and the piece was lost).
+ *
+ * Before a fix round starts, every file of the finished piece (script, voice, timing, shots, post, silent picture, mix,
+ * final video, cover, finish report, check results) is copied to `kept/`, with the state's step records as they were. The
+ * fix round then works on the piece's own folder. The finished video and cover there are removed (their copies in `kept/`
+ * keep their bytes), so the fix round's finish writes a final of its own and the kit's rule that a final's bytes never
+ * change stays true for each final. Only a fix round that passes everything replaces the set; a fix round that fails, pauses
+ * or can't run puts the kept set back (restoreKept), so a fix round never leaves a piece worse off than before it.
+ */
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import type { Issue } from "./schema.js";
+import { shouldFindings } from "./settings.js";
+import { loadJson, saveJson, type Piece, type State } from "./state.js";
+
+export const KEPT = "kept";
+const STATE = "state.json";
+
+/** Files that belong to the set: everything but the state file, the kept copy itself and what is never saved (store.ts). */
+const own = (f: string) => f !== STATE && !f.startsWith(`${KEPT}/`) && !/^(look|voice)\/|\.work-[0-9a-f]+\/|\.part$/.test(f);
+function filesIn(dir: string, at = dir): string[] {
+  if (!existsSync(at)) return [];
+  return readdirSync(at, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? filesIn(dir, join(at, e.name)) : e.isFile() ? [relative(dir, join(at, e.name)).replaceAll("\\", "/")] : []));
+}
+const copy = (from: string, to: string) => { mkdirSync(dirname(to), { recursive: true }); copyFileSync(from, to); };
+
+/** What the kept copy holds besides its files: the step records and warnings the finished set had. */
+export interface KeptState { steps: State["steps"]; fix: State["fix"]; rerun: State["rerun"]; warnings?: string[]; notes?: string[]; at: string }
+
+export const hasKept = (p: Piece) => p.has(`${KEPT}/${STATE}`);
+
+/** Copy the finished set to kept/, then take its final video and cover out of the working folder. Never twice. */
+export function keepFinished(p: Piece, at = new Date().toISOString()) {
+  if (hasKept(p)) throw new Error("a finished set is already kept");
+  rmSync(p.path(KEPT), { recursive: true, force: true });
+  for (const f of filesIn(p.dir).filter(own)) copy(p.path(f), p.path(`${KEPT}/${f}`));
+  // written last: a kept copy without its state file doesn't count, so a lost runner can't leave half a copy that looks kept
+  saveJson(p.path(`${KEPT}/${STATE}`), { steps: structuredClone(p.state.steps), fix: structuredClone(p.state.fix), rerun: [...p.state.rerun], warnings: p.state.warnings, notes: p.state.notes, at } satisfies KeptState);
+  clearFinals(p);
+}
+
+/** The working folder's final video and cover go, so a fix round's finish and cover make their own. Their kept copies stay. */
+export function clearFinals(p: Piece) {
+  for (const f of [p.video, p.cover]) if (!p.has(`${KEPT}/${f}`) && p.has(f)) throw new Error("a final would be lost: it isn't kept");
+  for (const f of [p.video, p.cover]) rmSync(p.path(f), { force: true });
+}
+
+/**
+ * Put the kept set back as the piece's working set: its files exactly, and its step records. The piece's counters, its
+ * used fix round and its findings stay as they are now, so nothing is counted twice or given back. The kept copy stays
+ * until dropKept, so a fix round can go on with only its parts that need no voice (onFixFailed).
+ */
+export function restoreKept(p: Piece) {
+  if (!hasKept(p)) throw new Error("there's no kept finished set");
+  const k = loadJson<KeptState>(p.path(`${KEPT}/${STATE}`)), kept = filesIn(p.path(KEPT)).filter(f => f !== STATE);
+  for (const f of filesIn(p.dir).filter(own)) rmSync(p.path(f), { force: true });
+  for (const f of kept) copy(p.path(`${KEPT}/${f}`), p.path(f));
+  // the step records, and the fix and rerun lists they were made with, so no step of the kept set looks changed and runs again
+  p.state.steps = structuredClone(k.steps); p.state.fix = structuredClone(k.fix); p.state.rerun = [...k.rerun];
+  const warnings = [...new Set([...(k.warnings ?? []), ...(p.state.warnings ?? [])])];
+  if (warnings.length) p.state.warnings = warnings;
+  p.save();
+}
+
+/** The fix round is over: its set passed, or the kept set is back. Removes the kept copy. */
+export function dropKept(p: Piece) {
+  rmSync(p.path(KEPT), { recursive: true, force: true });
+}
+
+/** Would this finding block if it stays, whatever else happens (settings.ts shouldFindings)? */
+export const blocksAnyway = (i: Pick<Issue, "severity">, mode = shouldFindings()) => i.severity === "must" || (i.severity === "should" && mode === "block");
+
+/**
+ * A step of the fix round stopped (a skip, a start limit, or a voice that can't be paid for). The last finished set comes
+ * back, whole, and the gate then judges it (checks.ts settle): it books when nothing in it blocks, and stops otherwise.
+ * Returns whether the piece goes on (runSteps). A script fix can only fail here when its finding blocks anyway (a should-fix
+ * that needs a voice is never bought with "warn", and blocks with "block"), so nothing else is lost with it.
+ */
+export function onFixFailed(p: Piece, step: string): boolean {
+  if (p.state.fixRound !== 1 || !hasKept(p)) return false;
+  restoreKept(p);
+  dropKept(p);
+  p.state.fixFailed = step;
+  p.save();
+  console.error(`[${p.state.piece}] the fix round stopped at ${step}; the last finished set is back`);
+  return true;
+}
+
+/**
+ * A fix round started on older code has no kept copy, and works on the finished set in place: its finish can never write
+ * the final again, and a failure leaves a mixed set (2026-12-17, S1 and S3). Such a piece, once resumed, gets its last
+ * finished set back first (store.ts restoreFinishedSet). This says whether it needs that.
+ */
+export const oldFixRound = (p: Piece) => p.state.fixRound === 1 && !hasKept(p) && !!p.state.steps.finish && Object.keys(p.state.fix).length > 0
+  && p.has("gate.json") && loadJson<{ result?: string }>(p.path("gate.json")).result === "FIX";
+
+/**
+ * After its last finished set is back (store.ts restoreFinishedSet), an older fix round's own picture and post fixes go on,
+ * as the one fix round they were: a failed script fix never loses them (2026-12-17, S1 stopped at the writer before its
+ * shot fixes ran; S3's finish failed after them). The set is kept first, so they work on a copy. Its script fixes are
+ * never bought again: they stand as they are. Returns whether a fix goes on.
+ */
+export function resumeOldFix(p: Piece, was: State["fix"]): boolean {
+  const rest: State["fix"] = { ...(was.shots ? { shots: was.shots } : {}), ...(was.post ? { post: was.post } : {}) };
+  if (was.script?.length) p.state.unfixed = [...(p.state.unfixed ?? []), ...was.script.map(i => ({ ...i, why: "an older code's fix round couldn't change the script" }))];
+  if (!Object.keys(rest).length || p.state.fixRound !== 1 || Object.keys(p.state.fix).length || hasKept(p)) { p.save(); return false; }
+  keepFinished(p);
+  p.state.fix = rest; delete p.state.fixFailed;
+  p.save();
+  return true;
+}
