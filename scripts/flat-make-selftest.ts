@@ -3357,6 +3357,11 @@ await test("resume: a skipped piece with a voice and a finished video continues 
   assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [], waitFor: [{ date: "2026-12-03", piece: "S1" }] });
   assert.equal(plan.retryable({ ...s, retriedOn: code }, code), false, "once per code version");
   assert.equal(plan.retryable({ ...s, steps: { voice: done.voice } }, code), false, "no finished video, nothing to continue from");
+  // a follow-up blocker is a ruling on the finished video, so no code version continues it (2026-12-17); its other stops still do
+  const blocked = { ...s, reason: "followup: issue V9 is a blocker: one frame pairs a sign with a banner about something else." };
+  assert.deepEqual([plan.retryable(blocked, code), plan.followupBlocker(blocked)], [false, true]);
+  assert.deepEqual(work({ states: [blocked], code }).resume, [], "never continued, so it holds no make job and no planning");
+  assert.equal(plan.retryable({ ...s, reason: "followup: a file changed during the trust check" }, code), true, "a technical stop at the follow-up still continues once");
   assert.deepEqual(work({ states: [{ ...s, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its one resume it's a failed slot as before");
 });
 await test("test pieces: the read-only list is what a test dispatch continues first, of any kind, with no reasons", () => {

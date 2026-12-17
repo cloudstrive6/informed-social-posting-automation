@@ -42,8 +42,14 @@ export const RETRY_GATES: readonly string[] = ["cover"];
  * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
  */
 export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
-  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
 }
+/**
+ * The follow-up trust check ruled one of the viewers' issues a blocker: false, unsafe, misleading or private. That ruling is
+ * about the finished video, not the code, so a new code version never continues it (2026-12-17: its cached answers
+ * would only stop it again, and it would take a make job from a fresh piece each time).
+ */
+export const followupBlocker = (s: State) => /^followup: issue \S+ is a blocker/.test(s.reason ?? "");
 
 /**
  * Before a make job's run: a retryable piece continues from the step it stopped at. Every step it finished is kept (its
