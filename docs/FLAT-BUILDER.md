@@ -438,9 +438,12 @@ that day, so a damaged value never loosens a check (`src/flat/settings.ts` `shou
   round when its fix needs no new voice (the shots or the post text). A should-fix to the spoken words never buys a
   voice. If the fix round can't clear it, or it needs a voice, it becomes a warning (`state.warnings`, "checks: ..."),
   and the piece books from its finished set. When that check's result has should-fixes and no must-fix, a
-  medical part that didn't pass warns, and so does a trust fixed-list line, but only title_matches, cover_matches or
-  opening_matches, and only when a should-fix with a target that line can repeat is in the same result (the post text for
-  the title and cover, the script or shots for the opening; `TRUST_WARN_LINES` in `src/flat/checks.ts`). Every other
+  medical part that didn't pass warns, except sources_and_claims: no finding names the claim it is about, so it warns
+  only beside a medical should-fix whose target is the spoken words ("script") or no element ("none"), and otherwise
+  blocks (`MEDICAL_PAIRED_PARTS`, review 14). A trust fixed-list line warns only for title_matches, cover_matches or
+  opening_matches, and only beside a should-fix about the same element in the same result: for the title and cover, a
+  should-fix to the post text whose place ("line") names the title or the cover (or the thumbnail, the cover's place on YouTube) in a plain word; for the opening, one to
+  the script or shots (`TRUST_WARN_LINES` and `repeatsLine` in `src/flat/checks.ts`). Without that pair it blocks. Every other
   failed trust line (safety, copied_work, privacy, ai_label, platform_rules, channel_never_list) always blocks, and a
   check result with a must-fix beside its should-fixes blocks. Warnings reach the owner's
   alerts, the run summary and the next video's lessons; the gate writes `gate.json` with result `WARN`, which scoring
@@ -469,7 +472,19 @@ How the fix round works since then (`src/flat/kept.ts`, `src/flat/checks.ts` gat
   its script findings would block anyway, nothing more is spent.
 - While a piece with a finished video continues on new code (retryable), that run plans no new pieces
   (`src/flat/plan.ts` `finishedFirst`), so topic planning can't use the starts it needs; the planned "finished pieces
-  first" reserve inside the daily cap will replace this.
+  first" reserve inside the daily cap will replace this. Each run a piece holds planning is recorded
+  (`planning-holds/` in the private store), and a piece holds it for at most two runs (`HOLD_RUNS`), so a pull that
+  keeps failing before the piece continues can't stop new topics for ever. A finished piece paused in the middle of its
+  fix round (a usage hold, Claude's limit or time) holds planning the same way, within the same two runs (`midFixRound`).
+- A piece still paused at the end of a make job on its last day in the 14-day planning window (`DAYS_BACK`) ends with a
+  named skip ("ageing out: ..."), so it never just disappears from planning (`lastDayStop`, run by the save step). One
+  that gets no make job that run (its kind off, the format paused, a finish-only run) is ended the same way by plan-push
+  (`agedOut`, review 14).
+- A finished piece only continues on new code while it can still do something (`canStillAct`): it never used its fix
+  round, or a fix round from older code is still there to continue. A piece whose fix round fell back to the finished set
+  before the gate stays stopped. One the gate stopped after its fix round keeps its once-per-code retry, but only goes
+  back to the gate, which judges the saved check results with the rules that run now and starts no AI, so a rule change
+  can book it; it never holds planning (`regateOnly`, review 14).
 - The score card still says `trust_gate: "pass"` for a piece booked on a WARN gate: the private kit's scoring tool
   checks that value, so writing "warn" would need a kit change (not made).
 

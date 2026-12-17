@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { continueRetry, coveredTopics, finishOnlyRun, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
+import { agedOut, continueRetry, endAgedPieces, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -35,7 +35,7 @@ import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } f
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
 import { oldFixRound, resumeOldFix } from "./kept.js";
-import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
+import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, planningHolds, putOnce, readAll, recentShots, recordHold, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -92,13 +92,13 @@ function deps(p?: Piece): Deps {
 }
 
 /** Dates a piece could still be unfinished for, from two weeks ago to a few days ahead. */
-const dates = () => Array.from({ length: 19 }, (_, i) => addDays(localDate(config.audience.timezone), i - 14));
+const dates = () => Array.from({ length: DAYS_BACK + 5 }, (_, i) => addDays(localDate(config.audience.timezone), i - DAYS_BACK));
 
 const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/")).filter(n => dates().includes(n.date));
 
 /** A name a topic needed that the voice isn't approved for yet. The owner listens to these in a batch. */
 interface WaitingName { name: string; date: string; piece: string }
-interface PlanFile { states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[]; slotStops?: SlotStop[] }
+interface PlanFile { holds?: Ref[]; waitFor?: Ref[]; states: State[]; none: NoTopic[]; made: (Ref & { from?: Ref })[]; failed: NoTopic[]; pieces: Ref[]; waiting?: WaitingName[]; slotStops?: SlotStop[]; /** paused pieces that age out with no make job this run (agedOut) */ aged?: Ref[] }
 const planFile = () => join(privateDir(), "plan.json");
 
 const commands: Record<string, () => Promise<void>> = {
@@ -109,7 +109,7 @@ const commands: Record<string, () => Promise<void>> = {
   },
   "plan-pull": async () => {
     const store = b2Store();
-    saveJson(planFile(), { states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
+    saveJson(planFile(), { holds: await planningHolds(store, modeOf(env.FLAT_MODE), dates()), states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
     // the plan step has no store keys: it checks each slot's paid voice limit against this copy (one day more, for midnight)
     await voiceStore().copyDays(modeOf(env.FLAT_MODE), planDates(Date.now(), LIMITS.planDays + 1));
   },
@@ -121,8 +121,9 @@ const commands: Record<string, () => Promise<void>> = {
     const off = mode === "real" && !posting.connected;
     const finishOnly = finishOnlyRun();
     if (finishOnly) log.info("finish-only run: no topics or new pieces; only saved pieces with a paid voice and a finished video");
-    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly });
+    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly, holds: f.holds ?? [] });
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
+    if (work.waitFor?.length) f.waitFor = work.waitFor;
     if (work.waitFor?.length) log.info(`${work.waitFor.length} finished piece(s) continue first, so this run plans no new pieces; new topics wait for the next run`);
     f.pieces = [...work.resume];
     for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);
@@ -177,6 +178,9 @@ const commands: Record<string, () => Promise<void>> = {
         f.made.push({ date: x.date, piece: x.piece }); f.pieces.push({ date: x.date, piece: x.piece });
       }
     }
+    // a paused piece on its last day that gets no make job here is ended by plan-push, named, so none ages out unseen
+    const aged = agedOut(f.states.filter(s => s.mode === mode), f.pieces, now);
+    if (aged.length) f.aged = aged;
     saveJson(planFile(), f);
     log.info(`${work.resume.length} to continue, ${f.made.length} new, ${f.failed.length} without a topic`);
     if (!work.resume.length && !work.fresh.length && !f.failed.length) {
@@ -197,6 +201,13 @@ const commands: Record<string, () => Promise<void>> = {
       }
       await savePiece(store, p, run());
     }
+    // never stops the plan: a piece that can't be read is left for the next run, which tries again (plan.ts endAgedPieces)
+    await endAgedPieces(f.aged ?? [], {
+      restore: r => restorePiece(store, pieces(), modeOf(env.FLAT_MODE), r.date, r.piece), open: r => Piece.open(pieces(), r.date, r.piece),
+      save: async p => { await savePiece(store, p, run()); await saveRecords(store, p, Date.now()); }, warn: m => log.warn(m),
+    }, Date.now());
+    // each run a finished piece held planning is counted, so it holds it for at most HOLD_RUNS runs (plan.ts)
+    if (modeOf(env.FLAT_MODE) === "real") for (const r of f.waitFor ?? []) await recordHold(store, "real", r, run());
     if (modeOf(env.FLAT_MODE) === "real") for (const n of f.failed) await putOnce(store, `none/${n.date}-${n.piece}.json`, n);
     // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
     if (modeOf(env.FLAT_MODE) === "real") for (const s of f.slotStops ?? []) await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);
@@ -246,6 +257,9 @@ const commands: Record<string, () => Promise<void>> = {
 
   save: async () => {
     const store = b2Store(), p = openPiece();
+    // a piece still paused on its last day in the planning window would age out unseen: it ends here, named (review 10)
+    const end = lastDayStop(p.state, Date.now());
+    if (end) { log.warn(`${p.state.piece}: ${end}`); skipPiece(p, end); }
     await savePiece(store, p, run());
     await saveRecords(store, p, Date.now());
   },

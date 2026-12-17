@@ -13,7 +13,7 @@ import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
 import { flatQuota, LIMITS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
-import { flatCodeHash, publicReason, type Piece, type State } from "./state.js";
+import { flatCodeHash, publicReason, skipPiece, type Piece, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
 
@@ -42,7 +42,7 @@ export const RETRY_GATES: readonly string[] = ["cover"];
  * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
  */
 export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
-  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || (finishedVideo(s) && (canStillAct(s) || regateOnly(s)))) && !followupBlocker(s) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
 }
 /**
  * The follow-up trust check ruled one of the viewers' issues a blocker: false, unsafe, misleading or private. That ruling is
@@ -50,6 +50,23 @@ export function retryable(s: State | undefined, code = flatCodeHash()): boolean 
  * would only stop it again, and it would take a make job from a fresh piece each time).
  */
 export const followupBlocker = (s: State) => /^followup: issue \S+ is a blocker/.test(s.reason ?? "");
+/**
+ * A finished piece the gate stopped after its one fix round (review 14): its checks are all done and saved, so on new code
+ * it only goes back to the gate, which judges the saved results again with the rules that run now and starts no AI. It
+ * keeps its once-per-code retry, so a rule change can book it, but it never holds planning (finishedFirst): a re-judge
+ * costs nothing before the gate, and if the gate stops it again it stops for that code.
+ */
+export const regateOnly = (s: State) => finishedVideo(s) && s.fixRound === 1 && /^gate: still failing after the one fix\b/.test(s.reason ?? "");
+/**
+ * Can a skipped piece with a finished video still do AI work on new code (review 9, 2026-12-17)? Only when it never used
+ * its fix round, or when a fix round from older code is still there to continue (its fixes saved, it didn't fail on this
+ * code's fix round rules, and the gate didn't judge it). A piece whose fix round fell back to its finished set before the
+ * gate stays stopped; one the gate stopped after its fix round only goes back to the gate (regateOnly).
+ */
+export const canStillAct = (s: State) =>
+  (s.fixRound ?? 0) === 0 || (s.fixRound === 1 && Object.keys(s.fix ?? {}).length > 0 && !s.fixFailed && gateOf(s) !== "gate");
+/** How many runs a finished piece may hold new planning for (review 9): a pull that fails before it continues can't hold it for ever. */
+export const HOLD_RUNS = 2;
 
 /**
  * Before a make job's run: a retryable piece continues from the step it stopped at. Every step it finished is kept (its
@@ -170,8 +187,26 @@ export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_
 /** A saved piece that already has its paid voice and its finished video: what a finish-only run may continue. */
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
 /** The finished pieces that continue on this code (retryable), which a run plans nothing new beside. */
-export const finishedFirst = (states: State[], code: string): Ref[] =>
-  states.filter(s => finishedVideo(s) && retryable(s, code)).map(s => ({ date: s.date, piece: s.piece }));
+export const finishedFirst = (states: State[], code: string, holds: Ref[] = []): Ref[] =>
+  states.filter(s => finishedVideo(s) && ((retryable(s, code) && !regateOnly(s)) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
+    .map(s => ({ date: s.date, piece: s.piece }));
+/**
+ * A finished piece paused in the middle of its fix round (a usage hold, Claude's limit or time; review 10): its kept set
+ * and fix are saved with it, and it goes on next run, so it gets the run's starts first too (within HOLD_RUNS).
+ */
+export const midFixRound = (s: State) => s.status === "paused" && s.fixRound === 1 && Object.keys(s.fix ?? {}).length > 0 && !s.fixFailed;
+
+/** How many days back planning sees saved pieces (cli dates()). A piece older than that is never planned again. */
+export const DAYS_BACK = 14;
+/**
+ * A paused piece on the last day planning still sees it can't go on in a later run, so it ends with a named skip instead of
+ * ageing out unseen (review 10). Returns the reason, or undefined while it can still go on.
+ */
+export function lastDayStop(s: Pick<State, "status" | "date">, now: number): string | undefined {
+  if (s.status !== "paused") return undefined;
+  const oldest = addDays(localDate(config.audience.timezone, new Date(now)), -DAYS_BACK);
+  return s.date <= oldest ? `ageing out: its content date ${s.date} leaves the ${DAYS_BACK}-day planning window, so no later run can go on with it` : undefined;
+}
 /**
  * The saved test pieces a test dispatch continues before it starts a new one (planWork's test resume list), of any kind.
  * Read-only, for a check before a test dispatch: only ids, kind, status and step, never a reason (it can hold private text).
@@ -179,7 +214,33 @@ export const finishedFirst = (states: State[], code: string): Ref[] =>
 export const testResumes = (states: State[], code = flatCodeHash()) =>
   states.filter(s => s.mode === "test" && (unfinished(s) || retryable(s, code))).map(s => ({ date: s.date, piece: s.piece, kind: s.kind, status: s.status, step: s.step ?? null }));
 
-export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean }): Work {
+/**
+ * The paused pieces on their last day in the planning window that this run gives no make job (their kind switched off, the
+ * format paused, a finish-only run, or no posting check): no save step would end them, so plan-push does, named (review 14).
+ */
+export const agedOut = (states: State[], jobs: Ref[], now: number): Ref[] =>
+  states.filter(s => lastDayStop(s, now) && !jobs.some(r => r.date === s.date && r.piece === s.piece)).map(s => ({ date: s.date, piece: s.piece }));
+
+/**
+ * plan-push's end for the pieces agedOut listed: each is restored from the private store, and if it is still paused on its
+ * last day it ends with the named "ageing out" skip and is saved. One that can't be read or saved is left for the next
+ * run, with a warning; it never stops the plan. Returns the pieces it ended.
+ */
+export async function endAgedPieces(refs: Ref[], d: { restore: (r: Ref) => Promise<boolean>; open: (r: Ref) => Piece; save: (p: Piece) => Promise<void>; warn: (m: string) => void }, now: number): Promise<Ref[]> {
+  const ended: Ref[] = [];
+  for (const r of refs) {
+    try {
+      if (!(await d.restore(r))) continue;
+      const p = d.open(r), end = lastDayStop(p.state, now);
+      if (!end) continue;
+      d.warn(`${r.date} ${r.piece}: ${end}`); skipPiece(p, end);
+      await d.save(p); ended.push(r);
+    } catch (e) { d.warn(`${r.date} ${r.piece}: couldn't be ended for ageing out (${(e as Error).name}); the next run tries again`); }
+  }
+  return ended;
+}
+
+export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean; /** the runs each finished piece already held planning for (store.ts planningHolds) */ holds?: Ref[] }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
   // a real piece isn't continued while its kind is switched off, or the owner has paused the format. A piece skipped at a
   // retryable step on older code continues too, once (retryable)
@@ -190,7 +251,7 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
   // (2026-12-17, so S3's one fix round isn't starved by topic planning). Only a piece that really continues now holds
   // planning (retryable: once per code), so one that stopped for good never holds it again. The planned "finished pieces
   // first" reserve inside the daily cap will replace this.
-  const waitFor = finishedFirst(states, code).filter(r => resume.some(x => x.date === r.date && x.piece === r.piece));
+  const waitFor = finishedFirst(states, code, o.holds).filter(r => resume.some(x => x.date === r.date && x.piece === r.piece));
   if (o.mode === "real" && waitFor.length) return { resume, fresh: [], waitFor };
   const usedOn = (date: string) => new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
 
