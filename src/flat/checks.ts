@@ -22,7 +22,7 @@ import { finishOnlyRun } from "./plan.js";
 import { shouldFindings, SPOKEN_NAMES, type ShouldFindings } from "./settings.js";
 import { hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
 import type { Kit } from "./store.js";
-import { careProblems, cutVersions, medicineActionProblems, medicinesIn, settledProblems, type Timing } from "./words.js";
+import { careProblems, cutVersions, HORMONES, medicineActionProblems, medicinesIn, settledProblems, type Timing } from "./words.js";
 
 // ---------- what a check is for ----------
 
@@ -399,12 +399,21 @@ export function trustProblems(r: TrustResult, rules: number, list: Raised[]): st
 }
 
 /** What the trust check, and later the scores, see of the video. */
-export const viewerLook = (p: Piece, d: Deps, dir: string) =>
-  glance(d.exec, { video: p.path(p.video), dir: p.path(`look/${dir}`), kind: p.state.kind, changes: changes(p), label: "" }, p.json<Timing>("timing.json").duration);
+export const viewerLook = (p: Piece, d: Deps, dir: string, more: number[] = []) =>
+  glance(d.exec, { video: p.path(p.video), dir: p.path(`look/${dir}`), kind: p.state.kind, changes: [...new Set([...changes(p), ...more])].sort((a, b) => a - b), label: "" }, p.json<Timing>("timing.json").duration);
+/**
+ * The seconds the trust check must see on top of the shot changes: each on-screen note's start, and each caption that
+ * starts while a note is up, so a note and the words beside it are seen together (2026-12-17: a note naming one
+ * hormone over a caption describing another was seen only by the follow-up, after scoring).
+ */
+export function noteTimes(on: Technical["on_screen"]): number[] {
+  const notes = on.filter(x => x.kind !== "caption");
+  return [...new Set([...notes.map(x => x.start), ...on.filter(x => x.kind === "caption" && notes.some(n => x.start >= n.start && x.start < n.end)).map(x => x.start)])].sort((a, b) => a - b);
+}
 
 /** Everything a trust question needs, apart from the issues. */
 export async function trustTask(p: Piece, d: Deps, dir: string, issues: Raised[]): Promise<{ input: object; images: Picture[]; frames: number }> {
-  const look = await viewerLook(p, d, dir), text = postAsMade(p);
+  const look = await viewerLook(p, d, dir, noteTimes(p.json<Technical>("technical.json").on_screen)), text = postAsMade(p);
   return {
     images: [...(await covers(p, d)), ...look.pictures], frames: look.frames,
     input: {
@@ -551,8 +560,6 @@ function settle(p: Piece, d: Deps, why: string) {
   p.write("gate.json", { result: "WARN", subject: subject(p, d), basis: gateBasis(p), why: why.slice(0, 300) } satisfies GateFile);
 }
 
-/** Hormone and body-chemical names. The writer may never speak them unless they're reliable in speech (agents/flat-writer.md). */
-const HORMONES = /\b(insulin|glucagon|amylin|leptin|ghrelin|cortisol|melatonin|testosterone|o?estrogen|progesterone|thyroxine|adrenaline|epinephrine|noradrenaline|norepinephrine|somatostatin|cholecystokinin|secretin|gastrin)\b/gi;
 /**
  * Why a script finding asks for something the writer's voice rules forbid, or undefined. A finding that asks for a name in
  * the spoken lines that isn't reliable in speech (settings.ts SPOKEN_NAMES) can never be fixed by a rewrite: the writer must

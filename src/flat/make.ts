@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportPr
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, namedIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -181,7 +181,7 @@ async function script(p: Piece, d: Deps) {
     }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)));
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
+      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
@@ -937,12 +937,31 @@ function renderFaults(p: Piece): RenderFault[] {
  * need no key. A refusal with no pixel line and no time (the render crashed, or another check failed) stops the piece as
  * before. So does a Short the AI planner made.
  */
+/**
+ * Each on-screen note that names a hormone or medicine, with the seconds the plan keeps it up: the kit draws a scene's
+ * note over that scene's shots, so it stays until the last of them ends, which can be after the scene's own words
+ * (2026-12-17: a note was still up into the next scene). The hook text is up over the first shot. Then labelTimeProblems.
+ */
+export function noteProblems(p: Piece): string[] {
+  const draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json"), times = shotTimes(p.json<Shots>("shots.json"), timing);
+  const notes = draft.scenes.flatMap((sc, i) => {
+    const mine = times.filter(x => x.scene === sc.id), names = namedIn([...(sc.limits ?? [])].join(" "));
+    const hook = i === 0 && draft.hook_text ? namedIn(draft.hook_text) : [];
+    return [...(names.length && mine.length ? [{ scene: sc.id, names, start: Math.min(...mine.map(x => x.start)), end: Math.max(...mine.map(x => x.end)) }] : []),
+      ...(hook.length && times.length ? [{ scene: sc.id, names: hook, start: 0, end: times[0].end }] : [])];
+  });
+  return labelTimeProblems(notes, timing);
+}
 async function render(p: Piece, d: Deps) {
   const kind = p.state.kind, draft = d.limits.builder[kind] ? p.json<Draft>("draft.json") : undefined;
   // A plan changed here makes the step's record stale (it names the plan the step started from), so the step is started
   // once more. The video it then asks for is the one already rendered from these same files: it isn't rendered twice.
   const of = () => hashOf(shas(p, "script.json", "timing.json", "shots.json"));
   if (p.has(RENDER_OF) && p.json<{ of: string }>(RENDER_OF).of === of() && ["silent.mp4", "hits.json", "kit.json"].every(f => p.has(f))) return;
+  // a note naming one hormone or medicine must never be up over spoken words describing another (2026-12-17): checked
+  // on the plan, before anything is rendered or any checker is asked
+  const notes = noteProblems(p);
+  if (notes.length) throw new Skip(notes[0]);
   for (let n = 0; ; n++) {
     try {
       await commands.render(d.exec, p); if (n) p.write(RENDER_OF, { of: of() });

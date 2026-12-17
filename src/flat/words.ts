@@ -524,6 +524,44 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
   return out;
 }
 
+/** Hormone and body-chemical names. The writer may never speak them unless they're reliable in speech (agents/flat-writer.md). */
+export const HORMONES = /\b(insulin|glucagon|amylin|leptin|ghrelin|cortisol|melatonin|testosterone|o?estrogen|progesterone|thyroxine|adrenaline|epinephrine|noradrenaline|norepinephrine|somatostatin|cholecystokinin|secretin|gastrin)\b/gi;
+/** The hormone and medicine names in a text, lower case. */
+export const namedIn = (s: string) => [...new Set([...medicinesIn(s), ...[...s.matchAll(HORMONES)].map(m => m[0].toLowerCase())])];
+/**
+ * Spoken words that describe a hormone without naming it ("the hormone ...", "another hormone ..."). Beside an on-screen note that names one, a viewer with the sound off reads that name as this one.
+ */
+const DESCRIBED = /\b(?:the|a|an|another|other)\s+(?:[a-z-]+\s+){0,2}?hormones?\s+(?:that|which|who|made|released|from|called)\b/i;
+export const describedHormone = (text: string) => DESCRIBED.test(text);
+export const LABEL_NAMES = "an on-screen note names one hormone or medicine while the spoken words describe a hormone without naming it";
+/**
+ * The note on screen and the spoken words beside it must never name two different things as one (2026-12-17: a note
+ * naming one hormone stayed on screen over a caption describing another, and the follow-up trust check stopped the booked
+ * piece). A scene's notes (its `limits`, and the hook text over scene 1) that name a hormone or medicine are refused
+ * beside spoken words in the same scene that describe a hormone ("the hormone that...") without naming one the notes
+ * name. Before the paid voice, so the writer fixes it for free. It names the scene and the note's name only.
+ */
+export function labelNameProblems(d: { hook_text?: string; scenes: { id: string; text: string; limits?: string[] }[] }): string[] {
+  return d.scenes.flatMap((s, i) => {
+    const shown = namedIn([...(s.limits ?? []), ...(i === 0 && d.hook_text ? [d.hook_text] : [])].join(" "));
+    if (!shown.length || !describedHormone(s.text) || shown.some(x => namedIn(s.text).includes(x))) return [];
+    return [`${s.id}: ${LABEL_NAMES}: its note names ${shown.join(" and ")}, so someone watching without sound reads that as the name of the hormone the words describe. If the words mean ${shown.length > 1 ? "one of them" : "the same one"}, call it "it" or "this hormone"; if they mean another, move the note to a scene that speaks only about what it names. Any scene may change to keep within the limits.`];
+  });
+}
+/**
+ * The same, as the video will show it (before the render): a note stays up until its shot ends, which can be after its own
+ * scene's words, so the words spoken while it is up, in any scene, are checked. `notes` are each note's names and seconds.
+ */
+export function labelTimeProblems(notes: { scene: string; names: string[]; start: number; end: number }[], t: Timing): string[] {
+  const all = t.scenes.flatMap(c => c.words.map(w => ({ ...w, scene: c.id })));
+  return notes.flatMap(n => {
+    const said = all.filter(w => w.start < n.end && w.end > n.start), text = said.map(w => w.w).join(" ");
+    if (!n.names.length || !describedHormone(text) || n.names.some(x => namedIn(text).includes(x))) return [];
+    const where = [...new Set(said.map(w => w.scene))].join(" and ");
+    return [`${n.scene}: ${LABEL_NAMES}: the note naming ${n.names.join(" and ")} is on screen from ${n.start.toFixed(2)} to ${n.end.toFixed(2)} s, over spoken words in ${where} that describe a hormone without naming it`];
+  });
+}
+
 /**
  * Where the voice can say a medicine's name (voice tests, 2026-12-08). With Gemini Algenib, "On tirzepatide" at the start
  * ran the name's "t" into the word before it in most takes, and the voice's opening check needs the first 4 words heard

@@ -1645,6 +1645,33 @@ await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Of
   assert.match(possessive, /^s9: word 2 ends in a possessive "'s" straight before a word that starts with an "s" sound, a word form the voice is often heard wrong on/);
   assert.ok(!possessive.includes("supper"), "the message never holds the script's words");
 });
+await test("a note naming one hormone never sits beside spoken words describing a hormone without its name (2026-12-17)", () => {
+  const sc = (text: string, limits: string[] = []) => ({ id: "s4", text, limits });
+  const found = (text: string, limits: string[], hook = "") => words.labelNameProblems({ hook_text: hook, scenes: [sc(text, limits)] }).length;
+  // refused: the note names one, the words describe a hormone and name none of the note's
+  assert.deepEqual([found("Late in the day it rises with the hormone that keeps you alert.", ["Its name is melatonin."]),
+    found("A different hormone from the thyroid steps in.", ["Cortisol peaks at dawn."]), found("A hormone from a gland in the neck helps.", ["Wegovy is a weekly shot."])], [1, 1, 1]);
+  // allowed: no note, a note that names nothing, words naming the note's own, or words that only say "it" or "this hormone"
+  assert.deepEqual([found("It rises with the hormone that wakes you up.", []), found("It rises with the hormone that wakes you up.", ["Sleep varies."]),
+    found("Melatonin helps sleep arrive at night.", ["Melatonin comes from a small gland."]), found("This hormone climbs at night, and it calms the body.", ["Its name is melatonin."])], [0, 0, 0, 0]);
+  // the hook text is over scene 1 only
+  assert.equal(words.labelNameProblems({ hook_text: "Why cortisol spikes", scenes: [{ id: "s1", text: "A hormone that the thyroid makes sets the pace.", limits: [] }, { id: "s2", text: "A hormone that the thyroid makes sets the pace.", limits: [] }] }).length, 1);
+  const said = words.labelNameProblems({ scenes: [sc("It rises with the hormone that wakes you up.", ["Its name is melatonin."])] })[0];
+  assert.match(said, /^s4: an on-screen note names one hormone or medicine while the spoken words describe a hormone without naming it: its note names melatonin, so someone watching without sound reads that as the name of the hormone the words describe\./);
+  assert.ok(!said.includes("waking"), "only the scene and the note's name, never the spoken words");
+  // before the render: a note still up over the next scene's words is caught too, and one that ends before them isn't
+  const t: import("../src/flat/words.js").Timing = { fps: 60, duration: 8, scenes: [
+    { id: "s1", start: 0, end: 3, words: "It starts in the gland.".split(" ").map((w, i) => ({ w, start: i * 0.6, end: i * 0.6 + 0.5 })) },
+    { id: "s2", start: 3.45, end: 6, words: "The hormone that wakes the body differs.".split(" ").map((w, i) => ({ w, start: 3.45 + i * 0.4, end: 3.45 + i * 0.4 + 0.33 })) }] };
+  const late = words.labelTimeProblems([{ scene: "s1", names: ["melatonin"], start: 0, end: 4.4 }], t);
+  assert.equal(late.length, 1);
+  assert.match(late[0], /^s1: .* the note naming melatonin is on screen from 0\.00 to 4\.40 s, over spoken words in s1 and s2 that describe a hormone without naming it$/);
+  assert.deepEqual(words.labelTimeProblems([{ scene: "s1", names: ["melatonin"], start: 0, end: 3.25 }], t), []);
+  // the trust check gets a frame at each note's start and at each caption that starts while a note is up
+  const on = [{ kind: "caption", scene: "s1", text: "A", start: 0.5, end: 1.45 }, { kind: "limit", scene: "s2", text: "N", start: 2, end: 5 }, { kind: "caption", scene: "s2", text: "B", start: 2.25, end: 3.55 },
+    { kind: "caption", scene: "s2", text: "C", start: 4, end: 4.5 }, { kind: "caption", scene: "s3", text: "D", start: 5, end: 6 }];
+  assert.deepEqual(checks.noteTimes(on as never), [2, 2.25, 4], "the note, and the two captions that start while it is up, not the one as it ends");
+});
 await test("a medicine name that starts with a \"w\" never comes straight after a word that ends in a \"w\" sound (2026-12-17)", () => {
   const joins = (text: string) => words.wNameJoins(text);
   assert.deepEqual(["Do you know Wegovy yet?", "A new Wegovy box came.", "Ask how Wegovy feels.", "Talk to Wegovy users."].map(joins), [true, true, true, true]);

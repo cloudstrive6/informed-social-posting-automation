@@ -170,6 +170,16 @@ a "w" sound (`wNameJoins`); a possessive "'s" straight before an "s" sound (`pos
 heard as "worsening". Measured on the saved Short drafts: each refuses only that one script. A plain plural before an
 "s" word is common in Shorts voiced with good takes, so it isn't refused. The take checks are unchanged.
 
+**A note and the words beside it name one thing (2026-12-17).** A booked Short was stopped by the follow-up trust
+check: a note naming one hormone was on screen over a caption describing another, so a viewer with the sound off would
+read the wrong name. Three earlier, cheaper checks now catch that class; the follow-up's own ruling is unchanged. Before
+the paid voice, the script step refuses a scene whose note (its limits, or the hook text over scene 1) names a hormone or
+medicine while its spoken words describe a hormone ("the hormone that...") without naming one the note names
+(`labelNameProblems`). Before the render, the plan is checked the same way over the seconds each note is up, which run
+to the end of its scene's last shot and so can reach the next scene's words (`noteProblems`, `labelTimeProblems`; that
+note was still up into the next scene). And the gate's trust check now gets a frame at each note's start and at each
+caption that starts while a note is up (`noteTimes`). Of the saved Short drafts, only that one is refused.
+
 **A warning scene's longest length (2026-12-16).** The catalogue lets a warning shot last 16 s, but the kit also wants
 new content at least every 6.6 s, and a warning is one shot whose only new content comes about a second in. In a local
 run a 24-word warning lasted 8.02 s at a read 10% slow: the kit refused it there, accepted it at 5% slow (7.66 s), and
