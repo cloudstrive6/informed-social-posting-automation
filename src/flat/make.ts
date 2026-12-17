@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -167,7 +167,7 @@ async function script(p: Piece, d: Deps) {
     const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean, only?: string[]) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
       name: "flat-writer", schema: builder ? shortDraftSchema(pictureWorlds(catalogue.raw), pictureSubjects(catalogue.raw), kind) : draftSchema, tries: 2,
       input: {
-        job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L, kind) } : {}),
+        job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L, kind, catalogue.raw) } : {}),
         kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, names_reliable_in_speech: SPOKEN_NAMES, advice_line: ADVICE,
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: builder && (last ?? from) ? linesFromDraft((last ?? from)!) : last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
@@ -275,17 +275,24 @@ export function keepOtherScenes(before: Draft, now: Draft, listed: string[]): Dr
 /** The advice shot's shortest and longest length in a Short, in seconds: the kit's own (catalogue.json, parts.advice.shortSeconds; the builder's self-test keeps them equal). */
 export const ADVICE_SECONDS = [4.1, 6.5] as const;
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
-export const builderRules = (L: Limits, kind: Kind = "short") => kind === "long" ? {
+/**
+ * The advice scene's rule, said the same way as the writer's prompt and adviceSay: the advice line, then about 16 to 18
+ * calm words that code cuts onto a picture of their own. `rest` is that calm shot's length: ADVICE_REST for a Short, the
+ * wide frame's own (adviceRest) for a long video. Review 13: the long rules said "one calm sentence of 10 to 12 words",
+ * from before the advice split; the check (adviceWindow on the long fixture) needs 14 to 27 calm words there.
+ */
+const adviceScene = (rest: readonly [number, number]) => `the advice line first, word for word, then about ${ADVICE_CALM_WORDS[0]} to ${ADVICE_CALM_WORDS[1]} calm words in one or two sentences about what your prescriber can do for you (no dose, and no advice to start, stop or change a medicine), about 7 to 9 s of scene at the usual pace. Code cuts the advice shot (${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s) at a word start and shows the rest of the calm words on their own picture (${rest[0]} to ${rest[1]} s), at the fastest and the slowest read the voice may give. Give each calm sentence its pictures by the usual rules, never in consult or space`;
+export const builderRules = (L: Limits, kind: Kind = "short", raw?: unknown) => kind === "long" ? {
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${twoPictures(kind)} words or more`,
   worlds_least: LONG_WORLDS_LEAST, worlds_in_a_row: "a line never uses a world that either of the two lines before it uses",
-  advice_scene: `the advice line first, word for word, then one calm sentence of 10 to 12 words, so the advice shot lasts ${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s`,
+  advice_scene: adviceScene(adviceRest(raw, "long")),
   scene_shortest: "a shot lasts 2.2 to 5.5 s, so a scene has 10 words or more, or 8 or fewer with the same limits as the scene before, to stay on its shot; inside a scene a sentence under 10 words shares its shot with the sentence beside it, and the two together stay under about 15 words",
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
   last_scene: `one line of 10 to ${LONG_LAST_LINE_WORDS} words, with no limits, whose first picture has one of these subjects: ${LONG_REWARD_SUBJECTS.join(", ")}`,
   pace: `about 3.2 words a second; a long video lasts ${L.long.seconds[0]} to ${L.long.seconds[1]} s`,
 } : ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
-  worlds_least: WORLDS_LEAST, advice_scene: `the advice line first, word for word, then about ${ADVICE_CALM_WORDS[0]} to ${ADVICE_CALM_WORDS[1]} calm words in one or two sentences about what your prescriber can do for you (no dose, and no advice to start, stop or change a medicine), about 7 to 9 s of scene at the usual pace. Code cuts the advice shot (${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s) at a word start and shows the rest of the calm words on their own picture (${ADVICE_REST[0]} to ${ADVICE_REST[1]} s), at the fastest and the slowest read the voice may give. Give each calm sentence its pictures by the usual rules, never in consult or space`,
+  worlds_least: WORLDS_LEAST, advice_scene: adviceScene(ADVICE_REST),
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 11 words or more", warning_scene: `3.45 to ${WARNING_MOST} s: 14 to 21 words (it is one shot, and the picture needs something new every few seconds)`, urgent_scene: `4.25 s or more: 17 words or more, with its action said last (at most ${URGENT_AFTER_ACTION} s from the action's first word to the next scene: nothing new shows after it)`,
   word_minimums: `a minimum counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words: the voice reads a script of very short words too fast (it needs ${SHORT_WORDS_LEAST} letters or more a spoken word, where a letter name or a digit is a word of its own)`,
   last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,

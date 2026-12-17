@@ -194,8 +194,16 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     assert.deepEqual([words(thirteen).length, words(fourteen).length], [13, 14]);
     assert.ok(!build.lineProblems(changed(r => { r.lines[20].text = thirteen; }), raw, [], "long").some(x => /^line 21: a sentence of/.test(x)), "13 words are one shot in a long video");
     has(changed(r => { r.lines[20].text = fourteen; }), /^line 21: a sentence of 14 words or more is shown in two shots, so it needs 2 pictures/);
-    const rules = builderRules(L, "long") as Record<string, unknown>;
+    const rules = builderRules(L, "long", raw) as Record<string, unknown>;
     assert.deepEqual([rules.worlds_least, String(rules.last_scene).includes("notebook"), String(rules.pace).includes(`${L.long.seconds[0]} to ${L.long.seconds[1]} s`), String(rules.pictures_for_a_line).includes("14 words")], [9, true, true, true]);
+    // review 13: the long rules' advice scene says what the prompt and adviceSay say (16 to 18 calm words in one or two
+    // sentences), with the long calm shot's own length, and that many words is what the check takes on the long fixture
+    const longRest = build.adviceRest(raw, "long"), longAdvice = String(builderRules(L, "long", raw).advice_scene);
+    assert.match(longAdvice, /^the advice line first, word for word, then about 16 to 18 calm words in one or two sentences /);
+    assert.ok(longAdvice.includes(`on their own picture (${longRest[0]} to ${longRest[1]} s)`) && build.adviceSay(longRest).includes(`${longRest[0]} to ${longRest[1]} s`), longAdvice);
+    assert.ok(!/10 to 12 words/.test(longAdvice), "no rule from before the advice split");
+    const adv = build.partSeconds(raw, "advice", "long")!, win = build.adviceWindow(good(), 60, adv[0] + build.ADVICE_MARGIN, adv[1], longRest)!;
+    assert.ok(win.fewest <= build.ADVICE_CALM_WORDS[0] && build.ADVICE_CALM_WORDS[1] <= win.most, `the check takes ${win.fewest} to ${win.most} calm words`);
     assert.ok(String((builderRules(L) as Record<string, unknown>).pace).includes("a Short lasts"), "a Short's numbers are its own");
   });
 
