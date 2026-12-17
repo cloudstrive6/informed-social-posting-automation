@@ -138,6 +138,8 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   // and when the render's pixel check refused every plan the builder has for the second it faulted (make.ts, RENDER_FAULTED):
   // found in the render step, or in the shots step of a run that continued after it
   if (/^(render|shots): builder: the render's pixel check refused/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
+  // and when the final checks' must-fix to the shots named seconds where no other plan shows anything else (make.ts, CHECK_FAULTED)
+  if (/^shots: builder: the final checks' must-fix to the shots names a picture/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)

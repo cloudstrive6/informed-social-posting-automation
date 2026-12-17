@@ -180,6 +180,15 @@ to the end of its scene's last shot and so can reach the next scene's words (`no
 note was still up into the next scene). And the gate's trust check now gets a frame at each note's start and at each
 caption that starts while a note is up (`noteTimes`). Of the saved Short drafts, only that one is refused.
 
+**A must-fix to the shots that gives its seconds (2026-12-17).** The fix round's shots for a builder Short used to leave
+out only the faulted plan itself, so on 2026-12-17 the next plan moved only the music's peak, showed the same picture at
+the faulted seconds, and was refused again after more post calls, a render and a round of check calls. Now every plan
+that shows, at a must-fix's seconds (`checkFaultSeconds`: "frame at 1.35 s", "7.15-8.45 s"), what the faulted plan showed there is left out too
+(`showsCheckFault`, the same comparison as the render's pixel faults). When none is left, the shots step stops before any
+post, render or check call, with SAME_PLANS in its reason, so the slot keeps the topic and writes a fresh script. On a
+copy of that piece every plan showed the same at the faulted seconds, so it would have stopped there. Should-fixes leave
+nothing out.
+
 **A warning scene's longest length (2026-12-16).** The catalogue lets a warning shot last 16 s, but the kit also wants
 new content at least every 6.6 s, and a warning is one shot whose only new content comes about a second in. In a local
 run a 24-word warning lasted 8.02 s at a read 10% slow: the kit refused it there, accepted it at 5% slow (7.66 s), and

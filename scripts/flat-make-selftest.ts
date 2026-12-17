@@ -1645,6 +1645,23 @@ await test("word forms: \"Eaten\" and \"Taken\" starts are found; \"Even\", \"Of
   assert.match(possessive, /^s9: word 2 ends in a possessive "'s" straight before a word that starts with an "s" sound, a word form the voice is often heard wrong on/);
   assert.ok(!possessive.includes("supper"), "the message never holds the script's words");
 });
+await test("a must-fix to the shots that gives its seconds leaves out every plan showing the same there (2026-12-17)", () => {
+  const must = (line: string, severity = "must") => ({ severity, line });
+  assert.deepEqual(make.checkFaultSeconds([must("frame at 1.35 s, wrong colour"), must("frame at 6.85 s, wrong colour"), must("s5, about 7.15-8.45 s: a pan"), must("4.15 to 5.45 s: a smear"), must("frame at 1.35 s, again")]),
+    [{ at: 1.35, until: 1.35 }, { at: 6.85, until: 6.85 }, { at: 7.15, until: 8.45 }, { at: 4.15, until: 5.45 }]);
+  // a should-fix or a tiny one stops nothing, and a must-fix with no seconds can't be placed
+  assert.deepEqual(make.checkFaultSeconds([must("frame at 2 s, bones", "should"), must("frame at 3 s", "tiny"), must("teeth"), must("caption: a typo")]), []);
+  const t = { fps: 60, duration: 10, scenes: [{ id: "s1", start: 0, end: 4, words: [0, 1, 2, 3].map(i => ({ w: "x", start: i, end: i + 0.95 })) }, { id: "s2", start: 4, end: 10, words: [4, 5, 6, 7, 8, 9].map(i => ({ w: "x", start: i, end: i + 0.95 })) }] };
+  const shot = (id: string, scene: string, at: number, world: string, camera = "orbit") => ({ id, scene, at, part: "look", props: { world, camera } });
+  const plan = (...shots: ReturnType<typeof shot>[]) => ({ format: "9:16", peak: { scene: "s2", at: 2 }, shots }) as never;
+  const faulted = plan(shot("a", "s1", 0, "world-a"), shot("b", "s2", 0, "world-b"), shot("c", "s2", 4, "world-c"));
+  const onlyPeak = { ...(faulted as object), peak: { scene: "s2", at: 3 } } as never, otherPicture = plan(shot("a", "s1", 0, "world-a"), shot("b", "s2", 0, "world-d"), shot("c", "s2", 4, "world-c"));
+  const secs = [{ at: 5.85, until: 5.85 }];
+  assert.deepEqual([make.showsCheckFault(onlyPeak, faulted, secs, t as never), make.showsCheckFault(otherPicture, faulted, secs, t as never)], [true, false]);
+  // a plan that differs only elsewhere still shows the same at the faulted second
+  const otherEnd = plan(shot("a", "s1", 0, "world-a"), shot("b", "s2", 0, "world-b"), shot("c", "s2", 4, "world-e"));
+  assert.equal(make.showsCheckFault(otherEnd, faulted, secs, t as never), true);
+});
 await test("a note naming one hormone never sits beside spoken words describing a hormone without its name (2026-12-17)", () => {
   const sc = (text: string, limits: string[] = []) => ({ id: "s4", text, limits });
   const found = (text: string, limits: string[], hook = "") => words.labelNameProblems({ hook_text: hook, scenes: [sc(text, limits)] }).length;

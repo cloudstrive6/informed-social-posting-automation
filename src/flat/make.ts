@@ -920,12 +920,30 @@ export function renderRefusal(printed: string): { at: number; until: number; why
   }
   return out.length ? out : undefined;
 }
+export const CHECK_FAULTED = "the final checks' must-fix to the shots names a picture";
+/**
+ * The seconds a must-fix to the shots names (its "line": "frame at 1.35 s", "7.15-8.45 s", "about 7.15 to 8.45 s"). A
+ * should-fix or a tiny one leaves no plan out: it doesn't stop a piece. A must-fix with no seconds can't be placed, so it
+ * leaves out only the faulted plan, as before.
+ */
+export function checkFaultSeconds(issues: { severity: string; line?: string }[]): { at: number; until: number }[] {
+  const out: { at: number; until: number }[] = [];
+  for (const i of issues.filter(x => x.severity === "must")) {
+    for (const m of (i.line ?? "").matchAll(/(\d+(?:\.\d+)?)\s*(?:s\b\s*)?(?:-|to|until)\s*(\d+(?:\.\d+)?)\s*s\b|(\d+(?:\.\d+)?)\s*s\b/g)) {
+      const at = Number(m[1] ?? m[3]), until = Number(m[2] ?? m[3]);
+      if (Number.isFinite(at) && until >= at && !out.some(x => x.at === at && x.until === until)) out.push({ at, until });
+    }
+  }
+  return out;
+}
 /** The shots on screen at a second of the video, as the plan has them, with no ids: two plans show the same there when these match. */
 export function onScreen(s: Shots, t: Timing, at: number, until = at): Shots["shots"] {
   const times = shotTimes(s, t);
   return s.shots.filter((_, i) => times[i].start < until + RENDER_FAULT_NEAR && times[i].end > at - RENDER_FAULT_NEAR);
 }
 const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number, until = at) => JSON.stringify(onScreen(a, t, at, until).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at, until).map(({ id: _id, ...x }) => x));
+/** Does plan `x` show, at any of a must-fix's seconds, what the faulted plan showed there? */
+export const showsCheckFault = (x: Shots, faulted: Shots, seconds: { at: number; until: number }[], t: Timing) => seconds.some(f => sameOnScreen(x, faulted, t, f.at, f.until));
 const faultBasis = (p: Piece) => hashOf(shas(p, "script.json", "timing.json"));
 /** The piece's render faults for the script and voice it has now. Faults of an earlier script or voice say nothing of these plans. */
 function renderFaults(p: Piece): RenderFault[] {
@@ -1006,8 +1024,14 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // With no other plan the script can't be shown any other way, so the piece stops and its slot writes a fresh script.
   // The render's pixel check leaves plans out too: every plan that shows, at the second it refused, what a refused plan showed
   const faults = renderFaults(p), again = (x: Shots) => faults.some(f => sameOnScreen(x, f.plan, timing, f.at, f.until ?? f.at));
-  const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x);
+  // the final checks' must-fixes to the shots that give their seconds: a plan showing at those seconds what the faulted plan
+  // showed would only be faulted again (2026-12-17: the next plan moved only the music's peak, and the same picture
+  // was refused at the same seconds after another render and a round of check calls), so it's left out too
+  const checked = faulted ? checkFaultSeconds(p.state.fix.shots ?? []) : [], shown = (x: Shots) => !!faulted && showsCheckFault(x, faulted, checked, timing);
+  const same = (x: Shots) => (!!faulted && JSON.stringify(x.shots) === JSON.stringify(faulted.shots)) || again(x) || shown(x);
   const built = { ...all, plans: all.plans.filter(x => !same(x.shots)) };
+  if (!built.plans.length && checked.length && all.plans.some(x => shown(x.shots)))
+    throw new Skip(`builder: ${CHECK_FAULTED} at ${checked.map(f => (f.until > f.at ? `${f.at.toFixed(2)} to ${f.until.toFixed(2)}` : f.at.toFixed(2))).join(", ")} s, and none of the ${all.plans.length} plans this script and voice build shows anything else there. ${SAME_PLANS}`);
   if (!built.plans.length && faults.length && all.plans.some(x => again(x.shots))) {
     // the last render's refusal: every second it refused, with the shots on screen at any of them
     const last = JSON.stringify(faults.at(-1)!.plan.shots), mine = faults.filter(f => JSON.stringify(f.plan.shots) === last), on = [...new Set(mine.flatMap(f => f.shots))];
