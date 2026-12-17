@@ -1434,7 +1434,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     await fixtures.runJob(w);
     assert.ok(faulted);
     assert.equal(p.state.status, "skipped");
-    assert.match(p.state.reason ?? "", /^shots: builder: none of its \d+ plans passed the kit and the music's peak check/);
+    // since 2026-12-17 the fix round falls back to the finished set, whose must-fix stands, and the gate names the step's stop
+    assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at shots \(shots: builder: none of its \d+ plans passed the kit and the music's peak check/);
     assert.deepEqual([w.counts["flat-shots"], reuseOf(p.state)], [undefined, "topic"]);
   });
   const scriptMust = (o: any) => { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ line: "a line", severity: "must", problem: "This would mislead someone.", fix: "Change it.", target: "script" }]; };

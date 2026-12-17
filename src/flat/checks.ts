@@ -516,7 +516,8 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
  */
 function settle(p: Piece, d: Deps, why: string) {
   let v = standing(p, d);
-  if (v.blocking.length && hasKept(p)) { restoreKept(p); v = standing(p, d); why = `${why}; the last finished set is back`; }
+  // the fix round's own set: what still blocks it is named, then the last finished set is judged
+  if (v.blocking.length && hasKept(p)) { why = `${why}: the fix round's set still has ${v.blocking.slice(0, 3).join("; ")}; the last finished set is back`; restoreKept(p); v = standing(p, d); }
   dropKept(p);
   if (v.blocking.length) throw new Skip(`${why}: ${v.blocking.slice(0, 5).join("; ")}`);
   const all = p.state.warnings ?? [];
@@ -543,7 +544,7 @@ export function forbiddenName(i: Pick<Issue, "problem" | "fix" | "target">, reli
 async function gate(p: Piece, d: Deps) {
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
   if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
-  if (p.state.fixRound !== 0) return settle(p, d, p.state.fixFailed ? `still failing after the one fix: it stopped at ${p.state.fixFailed}` : "still failing after the one fix");
+  if (p.state.fixRound !== 0) return settle(p, d, p.state.fixFailed ? `still failing after the one fix: it stopped at ${p.state.fixFailed}${p.state.fixStop ? ` (${p.state.fixStop.slice(0, 300)})` : ""}` : "still failing after the one fix");
   const { fix, rerun, why } = planFix(files);
   if (why) return settle(p, d, why);
   // a fix to the script's words needs a new paid voice. When none may be bought (a finish-only run, the voice's limit or a

@@ -1183,7 +1183,7 @@ await test("paid work: a post text that ran out of tries in the fix round keeps 
   w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
   const a = await runJob(w);
   // since 2026-12-17 the fix round's failed post puts the finished set back, and the gate names the must-fix that stands
-  assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post: trust: must-fix/); assert.equal(a.state.fixRound, 1);
+  assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post \(post: .*\): trust: must-fix/); assert.equal(a.state.fixRound, 1);
   assert.equal(plan.reuseOf(a.state), "work");
   const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
   b.write("lessons-in.json", []); b.write("recent-in.json", []);

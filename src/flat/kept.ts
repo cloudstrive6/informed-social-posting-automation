@@ -78,11 +78,11 @@ export const blocksAnyway = (i: Pick<Issue, "severity">, mode = shouldFindings()
  * Returns whether the piece goes on (runSteps). A script fix can only fail here when its finding blocks anyway (a should-fix
  * that needs a voice is never bought with "warn", and blocks with "block"), so nothing else is lost with it.
  */
-export function onFixFailed(p: Piece, step: string): boolean {
+export function onFixFailed(p: Piece, step: string, why: string): boolean {
   if (p.state.fixRound !== 1 || !hasKept(p)) return false;
   restoreKept(p);
   dropKept(p);
-  p.state.fixFailed = step;
+  p.state.fixFailed = step; p.state.fixStop = why.slice(0, 1500);
   p.save();
   console.error(`[${p.state.piece}] the fix round stopped at ${step}; the last finished set is back`);
   return true;
@@ -105,9 +105,10 @@ export const oldFixRound = (p: Piece) => p.state.fixRound === 1 && !hasKept(p) &
 export function resumeOldFix(p: Piece, was: State["fix"]): boolean {
   const rest: State["fix"] = { ...(was.shots ? { shots: was.shots } : {}), ...(was.post ? { post: was.post } : {}) };
   if (was.script?.length) p.state.unfixed = [...(p.state.unfixed ?? []), ...was.script.map(i => ({ ...i, why: "an older code's fix round couldn't change the script" }))];
-  if (!Object.keys(rest).length || p.state.fixRound !== 1 || Object.keys(p.state.fix).length || hasKept(p)) { p.save(); return false; }
+  // nothing to fix without a voice, or a script finding that blocks whatever the picture fixes do: no AI is spent on it
+  if (!Object.keys(rest).length || was.script?.some(i => blocksAnyway(i)) || p.state.fixRound !== 1 || Object.keys(p.state.fix).length || hasKept(p)) { p.save(); return false; }
   keepFinished(p);
-  p.state.fix = rest; delete p.state.fixFailed;
+  p.state.fix = rest; delete p.state.fixFailed; delete p.state.fixStop;
   p.save();
   return true;
 }

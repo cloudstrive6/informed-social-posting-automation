@@ -96,8 +96,9 @@ export interface State {
   rerun: string[];
   /** findings of the final checks the one fix round can't change (no voice may be bought, or the voice rules forbid it): judged as they stand (checks.ts gate) */
   unfixed?: (Issue & { why: string })[];
-  /** the step the one fix round stopped at; the last finished set was put back (checks.ts onFixFailed) */
+  /** the step the one fix round stopped at, and why; the last finished set was put back (kept.ts onFixFailed) */
   fixFailed?: string;
+  fixStop?: string;
   calls: number; tokens: { in: number; out: number };
   updated: string;
   /** checks that couldn't run yet, such as ones the kit or the mixer doesn't support. They reach the owner's alerts. */
@@ -218,7 +219,7 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
     if (!(d.now() + step.minutes(p) * 60_000 <= d.deadline)) return stop(p, "paused", "time");
     if ((s.starts[step.name] ?? 0) >= d.limits.starts || s.total >= d.limits.steps) {
       // a fix round that can't go on puts the last finished set back (kept.ts), and the piece goes on from there
-      if (onFixFailed(p, step.name)) continue;
+      if (onFixFailed(p, step.name, `${step.name}: started too many times`)) continue;
       return stop(p, "skipped", `${step.name}: started too many times`);
     }
     s.step = step.name;
@@ -242,13 +243,13 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
         s.starts[step.name]--; s.total--;
         // a fix round that can't be paid for ("budget": a finish-only run, a usage limit) falls back to the last finished set
         // now, instead of waiting; a pause for time, Claude's limit or a tool waits and goes on with the fix round later
-        if (e.why === "budget" && onFixFailed(p, step.name)) continue;
+        if (e.why === "budget" && onFixFailed(p, step.name, `${step.name}: it can't be paid for in this run`)) continue;
         return stop(p, "paused", e.why);
       }
       const why = `${step.name}: ${(e as Error).message}`.slice(0, 1500);
       // One-line public pointer only (full text stays in private state / Telegram). Helps live debugging.
       console.error(`[${s.piece}] skipped at ${step.name}: ${why.slice(0, 240)}`);
-      if (onFixFailed(p, step.name)) continue;
+      if (onFixFailed(p, step.name, why)) continue;
       return stop(p, "skipped", why);
     }
   }
