@@ -50,7 +50,7 @@ export const limits = structuredClone(LIMITS) as typeof LIMITS;
 Object.assign(limits.short, { words: [40, 160], seconds: [8, 88] });
 // these fixtures are in the scenes format, for the AI shot planner's path (long videos, and Shorts from before the builder
 // format). The builder has its own tests, with its own switch on.
-limits.builder = { short: false };
+limits.builder = { short: false, long: false };
 Object.assign(limits.long, { words: [40, 2200], seconds: [8, 910], scenes: [5, 130] });
 
 // ---------- good data ----------
@@ -440,7 +440,7 @@ export function world(o: { real?: boolean } = {}): World {
     }
     const change = w.tool[what];
     if (change) { const r = change(p, args, n); if (typeof r === "number") code = r; }
-    return { code: code as number, out: Buffer.from(what === "validate" && code ? `PROBLEM shot a1: the kit refused it` : out), err: "" };   // a refusal as validate.mjs prints it, without its last line ("1 problems")
+    return { code: code as number, out: Buffer.from(what === "validate" && code ? `PROBLEM shot a1: the kit refused it\n1 problems` : out), err: "" };   // a refusal exactly as validate.mjs prints it: its PROBLEM lines, then the count
   };
 
   const preview: Deps["posting"]["preview"] = (item, cover) => Object.fromEntries(item.posts.map(x => {

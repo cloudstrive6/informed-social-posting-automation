@@ -18,7 +18,7 @@ import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "../src/lib/config.js";
-import { CELL_WORLDS, builderProblems, buildShots, estimateTiming, lineProblems, pictureProblem, pictureSubjects, pictureWorlds, sceneTokens, sentenceSpans, TWO_PICTURES, VOICE_PACE } from "../src/flat/build.js";
+import { type Kind, CELL_WORLDS, builderProblems, buildShots, estimateTiming, lineProblems, pictureProblem, pictureSubjects, pictureWorlds, sceneTokens, sentenceSpans, TWO_PICTURES, VOICE_PACE } from "../src/flat/build.js";
 import { editProblems, shotProblems } from "../src/flat/make.js";
 import type { Draft, Line, Picture, Shots } from "../src/flat/schema.js";
 import { LIMITS } from "../src/flat/settings.js";
@@ -89,19 +89,23 @@ export function withBounds(d: Draft, t: Timing): { draft: Draft; timing: Timing;
 
 export interface Replayed { piece: string; adapted: boolean; format: string[]; before: string[]; built: boolean; build: string[]; local: string[]; kit: string[]; dry: string[]; shots: number; plansTried: number; notes: string[] }
 
+/** Every JSON file under a folder, in name order (a long video's planner tries sit one folder deeper, by part). */
+const jsonUnder = (dir: string): any[] => readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(e => (e.isDirectory() ? jsonUnder(join(dir, e.name)) : e.name.endsWith(".json") ? [loadJson<any>(join(dir, e.name))] : []));
 export async function replayOne(dir: string, o: { dry: boolean; save: boolean; bounds?: boolean; noHook?: boolean }): Promise<Replayed> {
   const { catalogue } = supported(), raw = catalogue.raw as any, L = LIMITS;
   const kit = await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/plan.mjs")).href), dryKit = o.dry ? await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/dry.mjs")).href) : null;
   const music = await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/music.mjs")).href);
   const first = loadJson<Draft>(join(dir, "draft.json")), bound = o.bounds ? withBounds(first, loadJson<Timing>(join(dir, "timing.json"))) : undefined;
   const saved: Draft = { ...(bound?.draft ?? first), ...(o.noHook ? { hook_text: "" } : {}) }, timing = bound?.timing ?? loadJson<Timing>(join(dir, "timing.json"));
-  const tryDir = join(dir, "shots"), tries = existsSync(tryDir) ? readdirSync(tryDir).flatMap(k => readdirSync(join(tryDir, k)).sort().map(f => loadJson<any>(join(tryDir, k, f)))) : [];
+  const tryDir = join(dir, "shots"), tries = existsSync(tryDir) ? jsonUnder(tryDir).filter(x => Array.isArray(x?.shots)) : [];
   const draft = adapt(saved, raw, tries), dropped = !!o.bounds && draft.scenes.at(-1)!.limits.length > 0 && JSON.stringify(draft.scenes.at(-1)!.limits) !== JSON.stringify(draft.scenes[0].limits);
   // --bounds (3): the kit's loop check can't take a last scene with limits of its own (they stay on the last frame), so the writer's bound leaves them out
   if (dropped) draft.scenes = draft.scenes.map((s, i) => (i === draft.scenes.length - 1 ? { ...s, limits: [] } : s));
-  const script = { id: "replay", kind: "short", ...(draft.hook_text ? { hook_text: draft.hook_text } : {}), scenes: draft.scenes.map(s => ({ id: s.id, text: s.text, care: s.care, limits: s.limits })) };
-  const out: Replayed = { piece: dir.split(/[\\/]/).pop()!, adapted: !saved.lines?.length, format: lineProblems(draft, raw), before: builderProblems(draft, raw, L), built: false, build: [], local: [], kit: [], dry: [], shots: 0, plansTried: 0, notes: [] };
-  let r = buildShots(draft, timing, raw, L, { most: 8 });
+  // a long piece says so in its own script.json; a piece from before that file is a Short
+  const kind: Kind = existsSync(join(dir, "script.json")) && loadJson<{ kind?: string }>(join(dir, "script.json")).kind === "long" ? "long" : "short";
+  const script = { id: "replay", kind, ...(draft.hook_text ? { hook_text: draft.hook_text } : {}), scenes: draft.scenes.map(s => ({ id: s.id, text: s.text, care: s.care, limits: s.limits })) };
+  const out: Replayed = { piece: dir.split(/[\\/]/).pop()!, adapted: !saved.lines?.length, format: lineProblems(draft, raw, [], kind), before: builderProblems(draft, raw, L, [], kind), built: false, build: [], local: [], kit: [], dry: [], shots: 0, plansTried: 0, notes: [] };
+  let r = buildShots(draft, timing, raw, L, { kind, most: 8 });
   // what the writer's own fix round would do with the builder's "worlds" refusal: move one sentence out of the world that fills too much
   for (let round = 0; round < 6 && !r.plans.length; round++) {
     const world = /^worlds: "([a-z-]+)" fills/.exec(r.problems[0] ?? "")?.[1], lines = draft.lines ?? [];
@@ -113,13 +117,13 @@ export async function replayOne(dir: string, o: { dry: boolean; save: boolean; b
     const swap = NEUTRAL.find(p => p.world !== world && p.world !== "consult" && p.world !== "space" && !pictureProblem(p, scene.text, raw) && !target.l.pictures.some(q => q.world === p.world) && !near.some(q => q.world === p.world || (p.subject && q.subject === p.subject)));
     if (!swap) break;
     target.l.pictures = target.l.pictures.map(p => (p.world === world ? swap : p));
-    r = buildShots(draft, timing, raw, L, { most: 8 });
+    r = buildShots(draft, timing, raw, L, { kind, most: 8 });
   }
   const changed = [...(bound?.changed ?? []), ...(dropped ? ["last scene: its on-screen limits left out (the kit's loop check refuses them)"] : []), ...(o.noHook ? ["hook_text emptied (the kit refused it for leaving out its condition)"] : [])];
   out.build = r.problems;
   for (const plan of r.plans) {
     out.plansTried++;
-    const local = [...shotProblems(plan.shots, draft, timing, catalogue, L.short.format), ...editProblems(plan.shots, draft, timing, raw, "short", L).problems];
+    const local = [...shotProblems(plan.shots, draft, timing, catalogue, L[kind].format), ...editProblems(plan.shots, draft, timing, raw, kind, L).problems];
     const made = kit.buildPlan(script, timing, JSON.parse(JSON.stringify(plan.shots)));
     let dry: string[] = [];
     if (made.plan && dryKit) { const x = await dryKit.dryRun(made.plan, { workers: 4 }); dry = [...music.checkHits(made.plan, music.makeHits(made.plan, x.info)), ...x.problems.map((p: any) => `${p.id}: ${p.msg} (${p.frames} frames, from ${(p.first / 60).toFixed(2)} s)`)]; }

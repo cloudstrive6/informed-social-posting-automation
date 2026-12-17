@@ -2,9 +2,10 @@
 
 From 2026-12-12 to 2026-12-14 the AI shot planner used 38 Claude starts and 9 of 13 pieces stopped at it, after their
 script, fact check and paid voice had passed (docs/FLAT-AI-USAGE.md). Shorts no longer use it. The writer returns a strict
-format, and code (`src/flat/build.ts`) turns that format and the voice's word times into the shot plan. Long videos keep the
-AI planner for now, and so does a Short whose approved script was saved before this format (a draft without `lines`). A
-Short that stopped inside its script step is rewritten in the new format on its next try.
+format, and code (`src/flat/build.ts`) turns that format and the voice's word times into the shot plan. Since 2026-12-16
+long videos are built the same way (see "Long videos" below). A script that was approved before this format (a draft
+without `lines`) keeps the AI planner, Short or long. A piece that stopped inside its script step is rewritten in the new
+format on its next try.
 
 ## The writer's format
 
@@ -503,3 +504,68 @@ How the fix round works since then (`src/flat/kept.ts`, `src/flat/checks.ts` gat
   0.875 s; the estimate gives 0.47 s at the usual pace). On the 6 scripts of the 2026-12-16 writer batch it refused one,
   c02, the one script a stand-in voice then refused "cause-first" after the voice at a pace the gate accepts; the other 5
   were still accepted.
+
+## Long videos (2026-12-16)
+
+The same format, checks and builder, with the kind of video passed through (`limits.builder.long`). What differs:
+
+- The wide frame's own numbers from the catalogue: a calm shot lasts 2.2 to 5.5 s, so one sentence is one shot, and a
+  sentence starts a new shot unless nothing else is legal. Lines run 10 to 15 words. A line needs 2 pictures from 14 words.
+- The advice scene is cut in two as in a Short (adviceSplit), with the calm shot at the wide frame's own look length
+  (`adviceRest`: 2.05 to 6 s, the look part's shortest with `BEFORE_MARGIN`, and its longest).
+- The writer lists every re-hook scene in `rehooks` (no `rehook_scene`). The kit takes one re-hook only, so the plan
+  carries none: the word count between re-hooks is checked on the script.
+- At least 9 worlds. A world comes back only after two other worlds, on the lines and again on the built shots, because
+  the kit refuses a composition that returns with one place between, and no world takes more than a fifth of the stays.
+- No shot with a subject pushes in (fast push, dolly in) except the first and the last, and the last scene's subject is
+  one of 14 that fill the wide frame (measured with the kit on 2026-12-15: 61% to 63% of the short side; the other 20
+  reach 49% to 59% and the kit's reward check refuses them).
+- One calm scene stands between a warning scene and an urgent scene. Without it the kit's cause rule failed at a fast
+  read by 3 frames while the usual and the slow pace passed.
+- It uses `open`, `look`, `advice`, `warning` and `urgent-help` only. No chapter, source, medicine or correction
+  shots: the kit doesn't require them, and they stay with the AI planner's old format.
+- Three rules come from the render's pixel check, which the validator's frame checks can't see (2026-12-16): no hand-held
+  move beside a shot in the same world (the sway starts and stops in one frame), no two shots in a row in one world when
+  neither has a subject (the camera cuts inside the place), and no rack focus (see below).
+
+### Proof and what is still open
+
+- `scripts/flat-build-long-selftest.ts` (run by both selftests): the fixture, every pace, the long line rules, the
+  refusals with their messages, random long scripts inside the bounds, and the producer with the builder on for a long
+  video (no shot planner call, an old-format long keeps the planner, a refusal goes to the writer, a validator that
+  never finished pauses the piece).
+- The kit's real validator on every frame of the fixture's plan: no problems at 0.9, 1.0 and 1.1 (31,647 to 38,680
+  frames, 26 to 31 s each).
+- Saved long pieces: the one saved real long draft (2026-12-10, old format, 111 scenes) is refused before the voice with
+  9 lines over the length limit and an advice scene of 3.59 s against the advice shot's 4.55 s. On main that script
+  was voiced first and stopped at the planner. Two saved AI-planner long plans fail main's validator (104 plan
+  problems, and 15 frame problems).
+- Writer batch, 2026-12-16 (local, writer only, no fact check, nothing paid): 4 saved topics as long videos, 4 accepted
+  in 9 writer calls (2, 3, 2, 2), 21 to 27 minutes a piece. A first call takes about 16 minutes and a fix about 5.
+  The refusals were one world that came back too soon, one limit text 1 word too long for a fast read, one stretch of
+  3.1 s with no change, words the voice can't say, and one action word with no shot acting it.
+- **A full long render does not pass yet, and the cause is in the kit, not the plan.** One accepted draft (540 s, 153
+  shots) passed the timing step, the builder, the validator on all 32,395 frames and the mixer's peak check in 39 s
+  with no Claude call. The render then stopped at its own pixel check, five times, each time a little later: a hand-held
+  sway that jumps at a cut (2.37 s), a camera cut inside one place (17.30 s), rack focus crossing a bright page
+  (15.28 s), and soft halos over 3% of the frame in the lab (23.00 s). The first two are now builder rules and the third
+  is left out of long plans. The fourth is the lab's own drawing. The unmerged kit branch `flat-worlds` holds the kit's
+  60 fps fixes for long videos (its commits name rack focus, the tunnel, vessel lanes and thin rims), and it conflicts
+  with main in 6 kit files. Until that is merged and a long render passes, the long quota should stay at 0.
+- The render drew about 15 frames a second on the local machine, so a 540 s long video would take about 36 minutes.
+
+### Merged onto main (2026-12-17)
+
+- The builder for long videos now runs on main's rules too: the three reads from `paceBand`, the advice scene cut in two,
+  the last shot's other camera moves (`endMoves`, never rack focus in a long video), the palette's left-out places, and
+  the render's own plan repair (another render of a long video needs the render step's 200 minutes before the deadline).
+- The fixture follows main's rules: no `drifting-cells`, a kitchen with a meal only on a line that says "meal", an
+  advice scene with two calm sentences after the advice line, and a safety scene counts as a place between two calm lines.
+- Two kit check changes from the old branch were not merged, because each would loosen a check: the film check's "fresh"
+  measure only within 90 s (main reverted it on 2026-12-16), and the glow check leaving out a caption's shade over a bright
+  shape.
+- A long video in test mode pays for one voice run only (`pieceVoiceLimit`: US$1.50), the owner's limit for the long
+  test. Every other piece keeps `VOICE_COST`'s piece limit.
+- `scripts/flat-starts.ts` prints the Claude starts a piece needs, worked out from the checks' own code. For the
+  fixture (589 s, 195 shots): medical 5, picture 10, anatomy 8, and 15 for the other steps, 38 in all on first tries.
+  A fix round, retries and the topic step come on top.

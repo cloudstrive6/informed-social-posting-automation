@@ -144,3 +144,11 @@ only the music refuses every peak of a builder Short, the topic is kept too and 
 script and voice would be refused at the same places). The AI planner stays for long videos and for a Short whose
 approved script was saved before the builder format. A builder Short never calls it: a fault the final checks find in
 its shots goes to the builder's next plan.
+
+## 2026-12-16: long videos are planned by code too
+
+A long video's shots are built by code from the same builder format (docs/FLAT-BUILDER.md, "Long videos"), so its shot
+step uses no Claude start. Before, a long plan took 1 start for each of its parts and each retry. In a local batch of 4
+long topics (writer only), 4 scripts were accepted in 9 writer starts. Expect 2 to 3 writer starts for a long script
+before the fact check, each first draft about 16 minutes. The long quota stays at 0 until a full long render passes: the
+kit's own render check still refuses long plans at 60 fps (see that page).

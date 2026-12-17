@@ -5,10 +5,13 @@
  * in a real run. Nothing is saved to the private store, posted or published.
  *
  *   npx tsx scripts/flat-script-batch.ts --out <full path outside the repo> [--count 10] [--jobs 4] [--topics <topics.json>] [--writer-only]
+ *       [--kind long] [--writer-calls 20]
  *
  * --topics reuses the topics of an earlier batch (its topics.json), so a fix can be measured on the same topics.
  * --writer-only stops each piece once its first draft has passed every code check (the builder's and the kit's, with the
  * voice's pace estimated, for a Short), before any fact check: it measures the writer's format alone, at 1 to 3 calls a piece.
+ * --kind long writes long videos (use --jobs 1: the kit's check before the voice runs a browser, one at a time).
+ * --writer-calls caps the writer's calls over the whole batch: a piece that would pass the cap stops, and says so.
  * Writes <out>/topics.json, <out>/results.json and <out>/summary.txt. The pieces stay in <out>/pieces for reading.
  * Needs PYTHON (or FLAT_VOICE_PYTHON) set to a Python with the voice's word list, as in the workflow.
  */
@@ -34,6 +37,8 @@ const out = resolve(arg("out") ?? "");
 const inside = relative(ROOT, out);
 if (!arg("out") || !isAbsolute(out) || !(inside.startsWith("..") || isAbsolute(inside))) throw new Error("--out must be a full path outside the repo");
 const count = Number(arg("count", "10")), jobs = Number(arg("jobs", "4")), reuse = arg("topics");
+const kind = arg("kind", "short") === "long" ? "long" : "short", writerCalls = Number(arg("writer-calls", "0")), CAPPED = "the batch's cap on writer calls was reached";
+let written = 0;
 if (!process.env.PYTHON && !process.env.FLAT_VOICE_PYTHON) throw new Error("set PYTHON to a Python with the voice's word list");
 mkdirSync(join(out, "pieces"), { recursive: true });
 
@@ -61,7 +66,8 @@ const results: Result[] = [];
 
 const writerOnly = process.argv.includes("--writer-only"), WRITER_ONLY = "writer-only: the draft passed every code check";
 function deps(p: Piece): Deps {
-  const counted = countedAgent(agent, p, LIMITS.calls.short);
+  const all = countedAgent(agent, p, LIMITS.calls[kind]);
+  const counted = (async (t: any) => { if (t.name === "flat-writer" && writerCalls && ++written > writerCalls) throw new Skip(CAPPED); return all(t); }) as typeof all;
   return {
     now: () => Date.now(), deadline: Date.now() + 6 * 3600_000, limits: LIMITS, exec, supported: () => kit,
     agent: writerOnly ? (async (t: any) => { if (t.name === "flat-fact-check") throw new Skip(WRITER_ONLY); return counted(t); }) as any : counted,
@@ -69,14 +75,14 @@ function deps(p: Piece): Deps {
 }
 
 async function one(i: number) {
-  const piece = `S${i + 1}`, started = Date.now();
+  const piece = `${kind === "long" ? "L" : "S"}${i + 1}`, started = Date.now();
   let topic = topics[i];
   // a reused topic gets the topic stage's name check too: a real run would have refused it there and picked another
   const missing = topic && reuse ? await names([topic.working_title]) : [];
   if (missing.length) { missing.forEach(n => waiting.add(n)); console.log(`${piece}: its old topic needs ${missing.join(", ")}, so a new one is picked`); topic = null; }
   if (!topic) {
     const r = await oneAtATime(async () => {
-      const x = await pickTopic({ kind: "short", agent, supported: kit, radar, covered, limits: LIMITS, names });
+      const x = await pickTopic({ kind, agent, supported: kit, radar, covered, limits: LIMITS, names });
       if (x.topic) covered.push(`${x.topic.topic} ${x.topic.working_title}`);
       return x;
     });
@@ -85,7 +91,7 @@ async function one(i: number) {
     topic = topics[i] = r.topic;
     writeFileSync(join(out, "topics.json"), JSON.stringify(topics, null, 1));
   }
-  const p = Piece.create(join(out, "pieces"), { date, piece, kind: "short", mode: "test", topic });
+  const p = Piece.create(join(out, "pieces"), { date, piece, kind, mode: "test", topic });
   // the kit's check before the voice compares with the recent videos: none here, as before a first video
   if (!p.has("recent-in.json")) p.write("recent-in.json", []);
   let passed = false, reason = "";
