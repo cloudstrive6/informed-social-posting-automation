@@ -168,6 +168,8 @@ export async function restoreFinishedSet(store: Store, root: string, mode: Mode,
   let before: { files: Record<string, string>; state: State } | undefined, checked: { files: Record<string, string>; state: State } | undefined;
   for (const key of keys) {
     const v = await read(key), s = await stateOf(v.files);
+    // only saves of this very piece: the same id, date and mode as its newest save
+    if (s.id !== newest.id || s.piece !== piece || s.date !== date || s.mode !== mode) continue;
     if (s.fixRound === 0 && s.steps?.voice && s.steps?.finish && matches(s, v.files)) { before = { files: v.files, state: s }; checked = undefined; }
     else if (before && !checked && s.fixRound === 1) checked = { files: v.files, state: s };
   }

@@ -69,8 +69,23 @@ export function dropKept(p: Piece) {
   rmSync(p.path(KEPT), { recursive: true, force: true });
 }
 
-/** Would this finding block if it stays, whatever else happens (settings.ts shouldFindings)? */
-export const blocksAnyway = (i: Pick<Issue, "severity">, mode = shouldFindings()) => i.severity === "must" || (i.severity === "should" && mode === "block");
+/**
+ * The checks whose should-fixes may warn with "warn": the medical check only (review 7, 2026-12-17). The owner's ruling was
+ * about should-fix medical findings ("likely to be misunderstood"); the trust and copy checks call a finding should-level
+ * when it is likely to mislead, and misleading content always blocks. A constant: only the owner widens it.
+ */
+export const WARN_CHECKS: readonly string[] = ["medical"];
+/** Would this finding of this check block if it stays, whatever else happens (settings.ts shouldFindings)? A finding of an unknown check blocks. */
+export const blocksAnyway = (i: Pick<Issue, "severity">, check: string | undefined, mode = shouldFindings()) =>
+  i.severity === "must" || (i.severity === "should" && (mode === "block" || !WARN_CHECKS.includes(check ?? "")));
+/** Which final check found this finding, by its own words in the check files on disk. */
+export function checkOf(p: Piece, i: Pick<Issue, "severity" | "problem">): string | undefined {
+  for (const name of ["medical", "picture", "anatomy", "copy", "trust"]) {
+    const f = `check-${name}.json`;
+    if (p.has(f) && loadJson<{ issues?: Issue[] }>(p.path(f)).issues?.some(x => x.problem === i.problem && x.severity === i.severity)) return name;
+  }
+  return undefined;
+}
 
 /**
  * A step of the fix round stopped (a skip, a start limit, or a voice that can't be paid for). The last finished set comes
@@ -106,7 +121,7 @@ export function resumeOldFix(p: Piece, was: State["fix"]): boolean {
   const rest: State["fix"] = { ...(was.shots ? { shots: was.shots } : {}), ...(was.post ? { post: was.post } : {}) };
   if (was.script?.length) p.state.unfixed = [...(p.state.unfixed ?? []), ...was.script.map(i => ({ ...i, why: "an older code's fix round couldn't change the script" }))];
   // nothing to fix without a voice, or a script finding that blocks whatever the picture fixes do: no AI is spent on it
-  if (!Object.keys(rest).length || was.script?.some(i => blocksAnyway(i)) || p.state.fixRound !== 1 || Object.keys(p.state.fix).length || hasKept(p)) { p.save(); return false; }
+  if (!Object.keys(rest).length || was.script?.some(i => blocksAnyway(i, checkOf(p, i))) || p.state.fixRound !== 1 || Object.keys(p.state.fix).length || hasKept(p)) { p.save(); return false; }
   keepFinished(p);
   p.state.fix = rest; delete p.state.fixFailed; delete p.state.fixStop;
   p.save();

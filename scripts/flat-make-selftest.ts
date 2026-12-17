@@ -2016,15 +2016,24 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
   await blocks(`${name}: with "block", a should-fix also blocks`, w => { setShould("block"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
     w => assert.equal(w.counts["flat-post"], 2, "it got its one fix"));
   // "warn" (the owner, 2026-12-17: "Yes, warn and book"): one fix with no new voice, then the finished video books with a warning
-  await allows(`${name}: with "warn", a should-fix gets its one post fix, then books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, (w, p) => {
-    assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts.voice], [1, 2, 1]);
-    assert.ok((p.state.warnings ?? []).some(x => x.startsWith(`checks: ${name.slice(5)}: should-fix`)), JSON.stringify(p.state.warnings));
-    assert.equal(p.json<any>("gate.json").result, "WARN");
-  });
-  await allows(`${name}: with "warn", a should-fix to the spoken words never buys a voice, and books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("script"), severity: "should" }]; }; }, (w, p) => {
-    assert.deepEqual([p.state.fixRound, w.counts["flat-writer"], w.counts.voice], [0, 1, 1], "no rewrite, no second voice");
-    assert.ok((p.state.warnings ?? []).some(x => x.startsWith(`checks: ${name.slice(5)}: should-fix`)), JSON.stringify(p.state.warnings));
-  });
+  // "warn" covers the medical check's should-fixes only (review 7, 2026-12-17): the trust and copy checks call a finding
+  // should-level when it is likely to mislead, and misleading content always blocks
+  if (name === "flat-medical") {
+    await allows(`${name}: with "warn", a should-fix gets its one post fix, then books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, (w, p) => {
+      assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts.voice], [1, 2, 1]);
+      assert.ok((p.state.warnings ?? []).some(x => x.startsWith("checks: medical: should-fix")), JSON.stringify(p.state.warnings));
+      assert.equal(p.json<any>("gate.json").result, "WARN");
+    });
+    await allows(`${name}: with "warn", a should-fix to the spoken words never buys a voice, and books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("script"), severity: "should" }]; }; }, (w, p) => {
+      assert.deepEqual([p.state.fixRound, w.counts["flat-writer"], w.counts.voice], [0, 1, 1], "no rewrite, no second voice");
+      assert.ok((p.state.warnings ?? []).some(x => x.startsWith("checks: medical: should-fix")), JSON.stringify(p.state.warnings));
+    });
+  } else {
+    await blocks(`${name}: with "warn", a should-fix still gets its one post fix, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
+      (w, p) => assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts.voice, kept.hasKept(p)], [1, 2, 1, false]));
+    await blocks(`${name}: with "warn", a should-fix to the spoken words still gets its rewrite, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("script"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
+      w => assert.equal(w.counts["flat-writer"], 2, "the one rewrite"));
+  }
   await blocks(`${name}: with "warn", a must-fix still blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) fail(o); }; }, /after the one fix.*must-fix/);
   await blocks(`${name}: an invalid setting is "block"`, w => { setShould("Warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /should-fix/);
   await blocks(`${name}: it can't run twice`, w => { w.answer[name] = () => { throw new Error("down"); }; }, /after the one fix.*couldn't run/);
@@ -3154,14 +3163,23 @@ await test("fix round: a fix round that passes replaces the finished set, and th
 // a finding that asks the spoken words to name what the voice rules don't allow is never sent to the writer (run 49955095501)
 const nameIt = (severity: string) => (o: any) => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("script", "The hormone isn't named."), severity, fix: "Name the hormone: say insulin." }]; } };
 await test("names: a finding that asks for a name the voice rules forbid", () => {
-  assert.ok(checks.forbiddenName({ target: "script", problem: "The hormone isn't named.", fix: "Name the hormone: say insulin." }));
-  assert.ok(checks.forbiddenName({ target: "script", problem: "It should name the medicine.", fix: "Name semaglutide." }));
-  assert.equal(checks.forbiddenName({ target: "script", problem: "It should name the medicine.", fix: "Name Wegovy." }), undefined, "a name the voice can say");
-  assert.equal(checks.forbiddenName({ target: "post", problem: "Name it.", fix: "Say insulin." }), undefined, "only the spoken words");
-  assert.equal(checks.forbiddenName({ target: "script", problem: "Too vague.", fix: "Say insulin rises." }), undefined, "only an ask to name it");
+  const should = "should" as const;
+  assert.ok(checks.forbiddenName({ severity: should, target: "script", problem: "The hormone isn't named.", fix: "Name the hormone: say insulin." }));
+  assert.ok(checks.forbiddenName({ severity: should, target: "script", problem: "It should name the medicine.", fix: "Name semaglutide." }));
+  assert.equal(checks.forbiddenName({ severity: should, target: "script", problem: "It should name the medicine.", fix: "Name Wegovy." }), undefined, "a name the voice can say");
+  assert.equal(checks.forbiddenName({ severity: should, target: "post", problem: "Name it.", fix: "Say insulin." }), undefined, "only the spoken words");
+  assert.equal(checks.forbiddenName({ severity: should, target: "script", problem: "Too vague.", fix: "Say insulin rises." }), undefined, "only an ask to name it");
+  assert.equal(checks.forbiddenName({ severity: "must", target: "script", problem: "The hormone isn't named.", fix: "Name the hormone: say insulin." }), undefined, "a must-fix keeps its normal handling (review 7)");
 });
-await blocks("names: a must-fix that asks for a forbidden name stops at the gate, with no rewrite or fact check", w => { w.answer["flat-medical"] = nameIt("must"); }, /^gate: a finding asks for a name the voice rules forbid: medical: must-fix/,
+await blocks("names: a must-fix that asks for a forbidden name keeps its normal handling: the writer gets it", w => { w.answer["flat-medical"] = nameIt("must"); }, /after the one fix/,
+  w => assert.equal(w.counts["flat-writer"], 2, "the one rewrite"));
+await blocks("names: a trust should-fix that asks for a forbidden name stops at the gate, with no rewrite, whatever the setting", w => { setShould("warn"); w.answer["flat-trust"] = nameIt("should"); }, /^gate: a finding asks for a name the voice rules forbid: trust: should-fix/,
   w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1]));
+await test("medical: a part that failed with no finding of its own is no result", () => {
+  const r: any = { verdict: "REVISE", looked_at: [{ part: "spoken", result: "fail", evidence: "x" }, { part: "posts", result: "pass", evidence: "y" }], issues: [{ severity: "tiny" }], care: [], settled: [] };
+  assert.deepEqual(checks.medicalPartsWithoutIssue(r), ["spoken failed with no issue"]);
+  assert.deepEqual(checks.medicalPartsWithoutIssue({ ...r, issues: [{ severity: "should" }] }), []);
+});
 await allows("names: with \"warn\", a should-fix that asks for a forbidden name books with a warning, with no rewrite", w => { setShould("warn"); w.answer["flat-medical"] = nameIt("should"); },
   (w, p) => { assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice, p.state.fixRound], [1, 1, 1, 0]); assert.match(String(p.state.unfixed?.[0]?.why), /voice rules/); });
 await test("finish-only: the gate knows a finish-only run can't buy a voice, and spends no rewrite", async () => {

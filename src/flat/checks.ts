@@ -17,7 +17,7 @@ import {
   ANATOMY_LINES, anatomySchema, type AnatomyResult, copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema,
   type Answer, type CopyResult, type Draft, type Fault, type FixTarget, type Issue, type MedicalResult, type PictureResult, type PostText, type Shots, type TrustResult,
 } from "./schema.js";
-import { blocksAnyway, dropKept, hasKept, keepFinished, restoreKept } from "./kept.js";
+import { blocksAnyway, dropKept, hasKept, keepFinished, restoreKept, WARN_CHECKS } from "./kept.js";
 import { finishOnlyRun } from "./plan.js";
 import { shouldFindings, SPOKEN_NAMES, type ShouldFindings } from "./settings.js";
 import { hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
@@ -113,6 +113,10 @@ export function medicalProblems(r: MedicalResult, earlier: Parameters<typeof set
   return [...out, ...careProblems(scenes, r.care), ...settledProblems(earlier, r.settled)];
 }
 
+/** Failed parts of one medical reply that came with no non-tiny finding at all. */
+export const medicalPartsWithoutIssue = (r: MedicalResult) =>
+  r.issues.some(i => i.severity !== "tiny") ? [] : r.looked_at.filter(x => x.result !== "pass").map(x => `${x.part} failed with no issue`);
+
 /** One part of a check failing to run mustn't lose what the other parts found. */
 async function tryPart<T>(noResult: string[], run: () => Promise<T>): Promise<T | undefined> {
   try { return await run(); }
@@ -151,6 +155,9 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
     }));
     if (!part) continue;
     problems.push(...medicalProblems(part.r, earlier, p.json<Draft>("draft.json").scenes)); issues.push(...part.r.issues);
+    // a part that failed with no finding of its own says nothing a fix could act on: the check didn't give a result, as the
+    // anatomy check's checklist already requires (review 7, 2026-12-17)
+    noResult.push(...medicalPartsWithoutIssue(part.r));
     looked.frames += part.frames; looked.pictures += part.pictures;
   }
   return { ...verdict(noResult, problems), issues, looked };
@@ -449,7 +456,7 @@ export function planFix(files: CheckFile[]): { fix: Partial<Record<FixTarget, Is
 // ---------- what blocks, the last finished set and the fallback (2026-12-17) ----------
 
 /** The checks whose should-level findings follow the owner's setting (settings.ts shouldFindings). */
-const SHOULD_CHECKS: readonly CheckName[] = ["medical", "trust", "copy"];
+const SHOULD_CHECKS = WARN_CHECKS;
 /** The gate's record: PASS, a fix round, or WARN (the set books with warnings; nothing in it blocks). */
 export interface GateFile { result: "PASS" | "FIX" | "WARN"; subject?: Subject; basis?: string; why?: string }
 const gateBasis = (p: Piece) => hashOf([CHECKS.map(n => p.sha(fileFor(n))), p.sha("technical.json")]);
@@ -505,7 +512,6 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
     const f = /^earlier finding (F\d+) is still open$/.exec(x);
     if (f) return earlier.find(e => e.id === f[1])?.severity === "should" ? "warn" : "block";
   }
-  if (c.check === "copy" && /^[^:]{1,60}: (cuts|settings) didn't pass$/.test(x)) return "warn";
   return "block";
 }
 
@@ -534,8 +540,9 @@ const HORMONES = /\b(insulin|glucagon|amylin|leptin|ghrelin|cortisol|melatonin|t
  * the spoken lines that isn't reliable in speech (settings.ts SPOKEN_NAMES) can never be fixed by a rewrite: the writer must
  * leave it out (run 49955095501: two paid rewrites and fact checks spent on "name the hormone"). Its fix names it.
  */
-export function forbiddenName(i: Pick<Issue, "problem" | "fix" | "target">, reliable: string[] = SPOKEN_NAMES): string | undefined {
-  if (i.target !== "script" || !/\bnam(e|ed|es|ing)\b/i.test(`${i.problem} ${i.fix}`)) return undefined;
+export function forbiddenName(i: Pick<Issue, "severity" | "problem" | "fix" | "target">, reliable: string[] = SPOKEN_NAMES): string | undefined {
+  // a must-fix keeps its normal handling: the writer gets it, and the checks judge the result (review 7)
+  if (i.severity !== "should" || i.target !== "script" || !/\bnam(e|ed|es|ing)\b/i.test(`${i.problem} ${i.fix}`)) return undefined;
   const ok = reliable.map(n => n.toLowerCase()), asked = [...medicinesIn(i.fix), ...[...i.fix.matchAll(HORMONES)].map(m => m[0].toLowerCase())];
   const bad = [...new Set(asked.filter(n => !ok.includes(n)))];
   return bad.length ? `it asks the spoken lines to name ${bad.length} name(s) the voice rules don't allow` : undefined;
@@ -553,13 +560,14 @@ async function gate(p: Piece, d: Deps) {
   const script = fix.script ?? [];
   const noVoice = script.length && p.state.steps.voice ? (finishOnlyRun() ? "a finish-only run never buys a voice" : await voiceRefusal(p, d)) : undefined;
   // with "warn", a should-fix that needs a new voice is never bought: it stays as a warning (settings.ts shouldFindings)
-  const warnOnly = (i: Issue) => i.severity !== "must" && shouldFindings() === "warn";
+  const from = (i: Issue) => files.find(c => c.issues.includes(i))?.check;
+  const warnOnly = (i: Issue) => i.severity === "should" && shouldFindings() === "warn" && WARN_CHECKS.includes(from(i) ?? "");
   const cant = script.filter(i => noVoice || forbiddenName(i) || warnOnly(i));
   if (cant.length) {
     p.state.unfixed = cant.map(i => ({ ...i, why: noVoice ? `the checks want the script's words changed, which needs a new voice, and ${noVoice}` : forbiddenName(i) ?? "a should-fix that needs a new voice is a warning" }));
     const can = script.filter(i => !cant.includes(i));
     if (can.length) fix.script = can; else delete fix.script;
-    if (cant.some(i => blocksAnyway(i))) return settle(p, d, noVoice ? `the checks want the script's words changed, which needs a new voice, and ${noVoice}` : `a finding asks for a name the voice rules forbid`);
+    if (cant.some(i => blocksAnyway(i, from(i)))) return settle(p, d, noVoice ? `the checks want the script's words changed, which needs a new voice, and ${noVoice}` : `a finding asks for a name the voice rules forbid`);
   }
   if (!Object.keys(fix).length && !rerun.length) return settle(p, d, "the fix round has nothing it can change");
   // the finished set is kept whole first, findings file included; the fix round works on the piece's own folder (kept.ts)
