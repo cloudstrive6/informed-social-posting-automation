@@ -3175,6 +3175,23 @@ await blocks("names: a must-fix that asks for a forbidden name keeps its normal 
   w => assert.equal(w.counts["flat-writer"], 2, "the one rewrite"));
 await blocks("names: a trust should-fix that asks for a forbidden name stops at the gate, with no rewrite, whatever the setting", w => { setShould("warn"); w.answer["flat-trust"] = nameIt("should"); }, /^gate: a finding asks for a name the voice rules forbid: trust: should-fix/,
   w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1]));
+await test("checkOf: a finding held by the medical check and another check is the other check's, so it blocks with \"warn\" (review 8)", async () => {
+  const w = world(); newPiece(w); const p = await runJob(w, "trust");
+  const i = { ...must("script", "The same words in two checks."), severity: "should" as const };
+  const put = (name: string, issues: unknown[]) => p.write(`check-${name}.json`, { ...p.json<any>(`check-${name}.json`), issues });
+  for (const n of ["medical", "picture", "anatomy", "copy", "trust"]) put(n, []);
+  put("medical", [i]);
+  assert.equal(kept.checkOf(p, i), "medical");
+  assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), false, "medical only: it may warn");
+  put("trust", [i]);
+  assert.equal(kept.checkOf(p, i), "trust");
+  assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), true, "also a trust finding: it blocks");
+  put("medical", []);
+  assert.equal(kept.checkOf(p, i), "trust");
+  put("trust", []);
+  assert.equal(kept.checkOf(p, i), undefined);
+  assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), true, "no check holds it: it blocks");
+});
 await test("medical: a part that failed with no finding of its own is no result", () => {
   const r: any = { verdict: "REVISE", looked_at: [{ part: "spoken", result: "fail", evidence: "x" }, { part: "posts", result: "pass", evidence: "y" }], issues: [{ severity: "tiny" }], care: [], settled: [] };
   assert.deepEqual(checks.medicalPartsWithoutIssue(r), ["spoken failed with no issue"]);
@@ -3202,10 +3219,24 @@ await test("resume: a skipped piece with a voice and a finished video continues 
   const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
   const s = state("S1", "skipped", { reason: "script: after 2 fixes: x", code: "old-code", steps: done });
   assert.equal(plan.retryable(s, code), true);
-  assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [] });
+  assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [], waitFor: [{ date: "2026-12-03", piece: "S1" }] });
   assert.equal(plan.retryable({ ...s, retriedOn: code }, code), false, "once per code version");
   assert.equal(plan.retryable({ ...s, steps: { voice: done.voice } }, code), false, "no finished video, nothing to continue from");
   assert.deepEqual(work({ states: [{ ...s, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its one resume it's a failed slot as before");
+});
+await test("finished first: a finished piece that continues on this code holds new planning for this run only", () => {
+  const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
+  const s = state("S1", "skipped", { reason: "gate: x", code: "old-code", steps: done });
+  const before = work({ states: [], code });
+  assert.ok(before.fresh.length > 0 && before.waitFor === undefined, "a run with no such piece plans as before");
+  assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [], waitFor: [{ date: "2026-12-03", piece: "S1" }] });
+  // once it has continued on this code, or stopped on it, it never holds planning again
+  for (const after of [{ ...s, retriedOn: code }, { ...s, code }]) {
+    const w = work({ states: [after], code });
+    assert.equal(w.waitFor, undefined); assert.ok(w.fresh.length > 0, JSON.stringify(w));
+  }
+  // a piece that continues without a finished video doesn't hold planning
+  assert.ok(work({ states: [{ ...s, steps: { voice: done.voice } }], code }).fresh.length > 0);
 });
 await test("resume: the last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
   const w = world(); newPiece(w);
@@ -3234,6 +3265,57 @@ await test("resume: the last finished set comes back from the saved versions whe
   // its picture fix goes on, on a kept copy of that set
   assert.equal(kept.resumeOldFix(q, q0.state.fix), true);
   assert.deepEqual([Object.keys(q.state.fix), kept.hasKept(q), q.has(q.video), q.sha(`kept/${q.video}`)], [["shots"], true, false, finished[q.video]]);
+});
+
+// review 7 and 8: the two parts of the bring-back that had no test of their own
+async function olderFixRoundSaves(foreign?: (s: import("../src/flat/store.js").Store, p: PieceT) => Promise<void>) {
+  const w = world(); newPiece(w);
+  w.answer["flat-medical"] = o => { if (o.issues) shotsShould(o); };
+  const p = await runJob(w, "trust");
+  const s = store.folderStore(join(base, "fs-store", String(Math.random()).slice(2)));
+  const finished = Object.fromEntries(["shots.json", "post.json", "silent.mp4", "mix.wav", p.video, p.cover, "finish.json", "check-medical.json"].map(f => [f, p.sha(f)!]));
+  await store.savePiece(s, p, "1-1", 1000);
+  if (foreign) await foreign(s, p);
+  await checks.checkSteps.find(x => x.name === "gate")!.run(p, w.deps);
+  kept.dropKept(p);
+  await store.savePiece(s, p, "1-2", 2000);
+  p.write("shots.json", { changed: true }); p.write("finish.json", { ok: false, problems: ["the final file already exists"] });
+  p.state.steps.shots.out["shots.json"] = p.sha("shots.json")!; p.state.status = "skipped"; p.state.reason = "finish: x"; p.state.runs = 5; p.save();
+  await store.savePiece(s, p, "1-3", 3000);
+  const back = join(base, "fs-back", String(Math.random()).slice(2));
+  assert.equal(await store.restorePiece(s, back, "real", p.state.date, p.state.piece), true);
+  return { p, s, back, finished };
+}
+await test("resume: a save of another id, date or mode under the piece's name is never used as its finished set", async () => {
+  const { createHash } = await import("node:crypto");
+  const put = async (s: import("../src/flat/store.js").Store, data: Buffer) => { const sha = createHash("sha256").update(data).digest("hex"); await s.put(`blobs/${sha}`, data); return sha; };
+  const { p, s, back, finished } = await olderFixRoundSaves(async (s, p) => {
+    const prefix = `pieces/real/${p.state.date}/${p.state.piece}`, first = (await s.list(`${prefix}/`))[0];
+    const files = JSON.parse((await s.get(first))!.toString("utf8")).files as Record<string, string>;
+    const st = JSON.parse((await s.get(`blobs/${files["state.json"]}`))!.toString("utf8"));
+    // each one is newer than the piece's own finished save, finished and matching its own records: only its id, date or mode differs
+    for (const [n, change] of [{ id: `${st.id}x` }, { date: "2026-12-04" }, { mode: "test" }].entries()) {
+      const shots = await put(s, Buffer.from(JSON.stringify({ foreign: Object.keys(change)[0] })));
+      const other = { ...structuredClone(st), ...change }; other.steps.shots.out["shots.json"] = shots;
+      const state = await put(s, Buffer.from(JSON.stringify(other)));
+      await s.put(`${prefix}/${String(1100 + n).padStart(15, "0")}-f-${n}.json`, Buffer.from(JSON.stringify({ files: { ...files, "shots.json": shots, "state.json": state } })));
+    }
+  });
+  assert.equal(await store.restoreFinishedSet(s, back, "real", p.state.date, p.state.piece), true);
+  const q = Piece.open(back, p.state.date, p.state.piece);
+  assert.equal(q.sha("shots.json"), finished["shots.json"], "the piece's own finished shots, not a foreign save's");
+  assert.deepEqual([q.state.id, q.state.date, q.state.mode], [p.state.id, p.state.date, p.state.mode]);
+});
+await test("resume: a finished set that can't be read stops the piece once, named, and the planner doesn't continue it again on this code", async () => {
+  const { p, s, back, finished } = await olderFixRoundSaves();
+  await s.remove(`blobs/${finished["shots.json"]}`);  // only the finished set has it: the newest save has the changed shots
+  assert.equal(await store.bringBackFinished(s, back, "real", p.state.date, p.state.piece), "stopped");
+  const q = Piece.open(back, p.state.date, p.state.piece);
+  assert.equal(q.state.status, "skipped");
+  assert.match(String(q.state.reason), /^pull: its last finished set couldn't be brought back from the saved versions \(a saved file is missing or damaged\)$/);
+  assert.equal(existsSync(join(back, p.state.date, `${p.state.piece}.part`)), false, "no half-downloaded copy left");
+  assert.equal(plan.retryable(q.state), false, "the skip is on this code, so the next run doesn't pull it again");
+  assert.equal(plan.gateOf(q.state), "pull");
 });
 
 await test("report: a run where every piece queued, some with warnings, is a warn and says how many", () => {
