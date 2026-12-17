@@ -165,8 +165,8 @@ words over a minimum is enough, and to reach it by saying one more true thing.
 **Very long words and sound-alike joins (2026-12-17).** A Short of very long words stopped with no good take: several
 paid takes were read under the gate's pace, and nearly all were heard wrong at three joins. So the script step now also
 refuses, before the paid voice: a Short over 5.2 letters a spoken word (`SHORT_WORDS_MOST`, about half way between the
-highest Short with passing takes and that one); a medicine name that starts with a "w" straight after a word that ends in
-a "w" sound (`wNameJoins`); a possessive "'s" straight before an "s" sound (`possessiveJoins`); and "worse scarring",
+highest Short with passing takes and that one); a medicine name that starts with a "w" straight after "know" (`wNameJoins`,
+the measured case only); a possessive "'s" straight before an "s" sound (`possessiveJoins`); and "worse scarring",
 heard as "worsening". Measured on the saved Short drafts: each refuses only that one script. A plain plural before an
 "s" word is common in Shorts voiced with good takes, so it isn't refused. The take checks are unchanged.
 

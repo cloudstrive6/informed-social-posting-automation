@@ -1697,12 +1697,14 @@ await test("a note naming one hormone never sits beside spoken words describing 
     { kind: "caption", scene: "s2", text: "C", start: 4, end: 4.5 }, { kind: "caption", scene: "s3", text: "D", start: 5, end: 6 }];
   assert.deepEqual(checks.noteTimes(on as never), [2, 2.25, 4], "the note, and the two captions that start while it is up, not the one as it ends");
 });
-await test("a medicine name that starts with a \"w\" never comes straight after a word that ends in a \"w\" sound (2026-12-17)", () => {
+await test("a medicine name that starts with a \"w\" never comes straight after \"know\" (2026-12-17, the measured case only)", () => {
   const joins = (text: string) => words.wNameJoins(text);
-  assert.deepEqual(["Do you know Wegovy yet?", "A new Wegovy box came.", "Ask how Wegovy feels.", "Talk to Wegovy users."].map(joins), [true, true, true, true]);
+  assert.deepEqual(["Do you know Wegovy yet?", "Doctors know Wegovy too."].map(joins), [true, true]);
   assert.deepEqual(["We know that Wegovy helps some.", "You know, Wegovy is weekly.", "Someone on Wegovy may walk more.", "Cats know water well.", "Know Mounjaro first."].map(joins), [false, false, false, false, false]);
+  // not measured yet, so not refused: other words that end in a "w" glide
+  assert.deepEqual(["A new Wegovy box came.", "Ask how Wegovy feels.", "Talk to Wegovy users."].map(joins), [false, false, false]);
   const d = { scenes: [{ id: "s1", text: "Start with a calm and plain line here.", limits: [], care: "none" as const }, { id: "s2", text: "Do you know Wegovy yet?", limits: [], care: "none" as const }] };
-  assert.ok(words.voiceNameProblems(d as never).some(x => /^s2: a word that ends in a "w" sound .* comes straight before a medicine name that starts with a "w"/.test(x)));
+  assert.ok(words.voiceNameProblems(d as never).some(x => /^s2: "know" comes straight before a medicine name that starts with a "w"/.test(x)));
 });
 await test("a writer's curly quotes and apostrophes become straight before the checks; dashes stay refused", () => {
   assert.equal(words.straight("Your body’s “fuel”"), "Your body's \"fuel\"");

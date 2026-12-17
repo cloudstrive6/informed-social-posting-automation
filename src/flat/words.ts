@@ -581,11 +581,12 @@ export function labelTimeProblems(notes: { scene: string; names: string[]; start
  */
 const BEFORE_T_NAME = /\b(on|onto|to|at|in|for|with)\s+([A-Za-z]+)/gi;
 /**
- * The same join for a name that starts with a "w": a word that ends in a "w" glide ("know", "new", "how", "to", "so")
- * swallows it. On 2026-12-17 a "w" name straight after "know" was heard without its "w" in most paid takes, as none of
- * its approved spellings, and the piece stopped with no good take. A comma or stop between them parts them.
+ * The same join for a name that starts with a "w" after "know": on 2026-12-17 a "w" name straight after "know" was heard
+ * without its "w" in most paid takes, as none of its approved spellings, and the piece stopped with no good take. Only
+ * that measured case: other words that end in a "w" glide ("new", "how", "to") may do the same, but wait until a take
+ * shows it (review 17). A comma or stop between them parts them.
  */
-const W_GLIDE = /^(?:to|too|two|do|who|you|so|through)$|(?:ow|ew|oo|ue)$/i;
+const W_GLIDE = /^know$/i;
 export const wNameJoins = (text: string): boolean => {
   const raw = text.split(/\s+/).filter(Boolean), ws = raw.map(w => w.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, ""));
   return ws.some((w, i) => i > 0 && /^w/i.test(w) && medicinesIn(w).length > 0 && W_GLIDE.test(ws[i - 1]) && /[A-Za-z']$/.test(raw[i - 1]));
@@ -597,7 +598,7 @@ export function voiceNameProblems(d: Draft): string[] {
     for (const m of s.text.matchAll(BEFORE_T_NAME)) {
       if (medicinesIn(m[2]).length && /^t/i.test(m[2])) out.push(`${s.id}: a word like "on", "to" or "with" comes straight before a medicine name that starts with a "t" sound, so the voice runs them together: say "taking" or "people on it" instead`);
     }
-    if (wNameJoins(s.text)) out.push(`${s.id}: a word that ends in a "w" sound (such as "know", "new", "how" or "to") comes straight before a medicine name that starts with a "w", so the voice runs them together and the name is heard wrong: put a word that ends in another sound between them, such as "know that" or "people on"`);
+    if (wNameJoins(s.text)) out.push(`${s.id}: "know" comes straight before a medicine name that starts with a "w", so the voice runs them together and the name is heard wrong: put a word that ends in another sound between them, such as "know that" or "people on"`);
   }
   return [...new Set(out)];
 }
