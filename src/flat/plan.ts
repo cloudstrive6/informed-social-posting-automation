@@ -149,7 +149,7 @@ export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   return gate === "shots" || gate === "render" || gate === "post" ? "work" : undefined;
 }
 
-export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kind: VideoKind; /** start from this skipped attempt's script (keep "work"), or only its topic (keep "topic") */ from?: Ref; keep?: "work" | "topic" }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }
+export interface Work { resume: Ref[]; /** finished pieces this run continues first: no new pieces are planned beside them (finishedFirst) */ waitFor?: Ref[]; fresh: { date: string; piece: string; kind: VideoKind; /** start from this skipped attempt's script (keep "work"), or only its topic (keep "topic") */ from?: Ref; keep?: "work" | "topic" }[]; /** slots that stopped getting replacements, with the gate they kept failing at */ givenUp?: { date: string; piece: string; gate: string }[] }
 
 /**
  * What this run should do, worked out by code. `testKind` is set only in a test run. `dates` are the posting dates a real
@@ -159,6 +159,9 @@ export interface Work { resume: Ref[]; fresh: { date: string; piece: string; kin
 export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_FINISH_ONLY === "true";
 /** A saved piece that already has its paid voice and its finished video: what a finish-only run may continue. */
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
+/** The finished pieces that continue on this code (retryable), which a run plans nothing new beside. */
+export const finishedFirst = (states: State[], code: string): Ref[] =>
+  states.filter(s => finishedVideo(s) && retryable(s, code)).map(s => ({ date: s.date, piece: s.piece }));
 
 export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
@@ -167,6 +170,12 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
   const resume = states.filter(s => (unfinished(s) || retryable(s, code)) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
   // a finish-only run: no topics, no replacements, no new pieces; only saved pieces past their voice and finished video
   if (o.finishOnly) return { resume: resume.filter(r => finishedVideo(states.find(s => s.date === r.date && s.piece === r.piece)!)), fresh: [] };
+  // a finished piece that continues on this code gets the run's starts first: no topics or new pieces are planned beside it
+  // (2026-12-17, so S3's one fix round isn't starved by topic planning). Only a piece that really continues now holds
+  // planning (retryable: once per code), so one that stopped for good never holds it again. The planned "finished pieces
+  // first" reserve inside the daily cap will replace this.
+  const waitFor = finishedFirst(states, code).filter(r => resume.some(x => x.date === r.date && x.piece === r.piece));
+  if (o.mode === "real" && waitFor.length) return { resume, fresh: [], waitFor };
   const usedOn = (date: string) => new Set([...states, ...(o.mode === "real" ? o.none : [])].filter(x => x.date === date).map(x => x.piece));
 
   if (o.mode === "test") {

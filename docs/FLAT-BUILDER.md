@@ -425,6 +425,9 @@ How the fix round works since then (`src/flat/kept.ts`, `src/flat/checks.ts` gat
   (`src/flat/store.ts` `restoreFinishedSet`); if a saved file can't be read, that piece stops, named, once. Only on that
   path do the older fix round's shot and post fixes go on, on a kept copy, while its script fixes stand; when one of
   its script findings would block anyway, nothing more is spent.
+- While a piece with a finished video continues on new code (retryable), that run plans no new pieces
+  (`src/flat/plan.ts` `finishedFirst`), so topic planning can't use the starts it needs; the planned "finished pieces
+  first" reserve inside the daily cap will replace this.
 - The score card still says `trust_gate: "pass"` for a piece booked on a WARN gate: the private kit's scoring tool
   checks that value, so writing "warn" would need a kit change (not made).
 

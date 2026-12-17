@@ -3219,10 +3219,24 @@ await test("resume: a skipped piece with a voice and a finished video continues 
   const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
   const s = state("S1", "skipped", { reason: "script: after 2 fixes: x", code: "old-code", steps: done });
   assert.equal(plan.retryable(s, code), true);
-  assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [] });
+  assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [], waitFor: [{ date: "2026-12-03", piece: "S1" }] });
   assert.equal(plan.retryable({ ...s, retriedOn: code }, code), false, "once per code version");
   assert.equal(plan.retryable({ ...s, steps: { voice: done.voice } }, code), false, "no finished video, nothing to continue from");
   assert.deepEqual(work({ states: [{ ...s, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its one resume it's a failed slot as before");
+});
+await test("finished first: a finished piece that continues on this code holds new planning for this run only", () => {
+  const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
+  const s = state("S1", "skipped", { reason: "gate: x", code: "old-code", steps: done });
+  const before = work({ states: [], code });
+  assert.ok(before.fresh.length > 0 && before.waitFor === undefined, "a run with no such piece plans as before");
+  assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [], waitFor: [{ date: "2026-12-03", piece: "S1" }] });
+  // once it has continued on this code, or stopped on it, it never holds planning again
+  for (const after of [{ ...s, retriedOn: code }, { ...s, code }]) {
+    const w = work({ states: [after], code });
+    assert.equal(w.waitFor, undefined); assert.ok(w.fresh.length > 0, JSON.stringify(w));
+  }
+  // a piece that continues without a finished video doesn't hold planning
+  assert.ok(work({ states: [{ ...s, steps: { voice: done.voice } }], code }).fresh.length > 0);
 });
 await test("resume: the last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
   const w = world(); newPiece(w);

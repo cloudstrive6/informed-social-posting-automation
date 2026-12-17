@@ -118,6 +118,7 @@ const commands: Record<string, () => Promise<void>> = {
     if (finishOnly) log.info("finish-only run: no topics or new pieces; only saved pieces with a paid voice and a finished video");
     const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly });
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
+    if (work.waitFor?.length) log.info(`${work.waitFor.length} finished piece(s) continue first, so this run plans no new pieces; new topics wait for the next run`);
     f.pieces = [...work.resume];
     for (const g of work.givenUp ?? []) log.warn(`${g.date} ${g.piece}: gave up, two skipped pieces failed at the same step (${g.gate}). No more AI for this slot today.`);
     // a piece whose slot can't pay for another voice gets no topic or writer call. It's saved as skipped with the slot's
