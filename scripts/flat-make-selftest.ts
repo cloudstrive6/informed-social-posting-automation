@@ -23,6 +23,7 @@ const checks = await import("../src/flat/checks.js");
 const score = await import("../src/flat/score.js");
 const store = await import("../src/flat/store.js");
 const plan = await import("../src/flat/plan.js");
+const kept = await import("../src/flat/kept.js");
 const release = await import("../src/flat/release.js");
 const report = await import("../src/flat/report.js");
 const media = await import("../src/flat/media.js");
@@ -64,9 +65,13 @@ async function rules<T>(area: string, good: () => T, check: (x: T) => string[], 
     await test(`${area}: ${name}`, () => { const x = good(); change(x); assert.notDeepEqual(check(x), [], "this planted fault wasn't caught"); });
   }
 }
+/** The owner's committed setting for should-level findings, and a way to try the other value (settings.ts shouldFindings). */
+const COMMITTED_SHOULD = (config as any).flatSpace?.shouldFindings;
+const setShould = (v: unknown) => { (config as any).flatSpace = { ...(config as any).flatSpace, shouldFindings: v }; };
 /** Run a whole piece with one planted fault. It must be skipped, for the right reason. */
 async function blocks(name: string, change: (w: World) => void, why: RegExp, more: (w: World, p: PieceT) => void = () => {}, kind: "short" | "long" = "short") {
   await test(`blocks: ${name}`, async () => {
+    setShould(COMMITTED_SHOULD);
     const w = world();
     newPiece(w, { kind });
     change(w);
@@ -78,6 +83,7 @@ async function blocks(name: string, change: (w: World) => void, why: RegExp, mor
 }
 async function allows(name: string, change: (w: World) => void, more: (w: World, p: PieceT) => void | Promise<void> = () => {}) {
   await test(`allows: ${name}`, async () => {
+    setShould(COMMITTED_SHOULD);
     const w = world();
     newPiece(w);
     change(w);
@@ -1176,7 +1182,8 @@ await test("paid work: a post text that ran out of tries in the fix round keeps 
   w.answer["flat-trust"] = first(o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [must("post")]; } });
   w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
   const a = await runJob(w);
-  assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^post: /); assert.equal(a.state.fixRound, 1);
+  // since 2026-12-17 the fix round's failed post puts the finished set back, and the gate names the must-fix that stands
+  assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post \(post: .*\): trust: must-fix/); assert.equal(a.state.fixRound, 1);
   assert.equal(plan.reuseOf(a.state), "work");
   const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
   b.write("lessons-in.json", []); b.write("recent-in.json", []);
@@ -1194,7 +1201,7 @@ await test("paid work: the render, mix and finished video are carried only on th
   w.answer["flat-trust"] = first(o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [must("post")]; } });
   w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
   const a = await runJob(w);
-  assert.match(a.state.reason ?? "", /^post: /);
+  assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post/);
   const fresh = (piece: string) => { const b = Piece.create(dir, { date: a.state.date, piece, kind: "short", mode: "real", topic: clone(a.state.topic) }); b.write("lessons-in.json", []); b.write("recent-in.json", []); return b; };
   const code = a.state.code;
   assert.ok(code, "a skip records its code");
@@ -2005,7 +2012,30 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
     assert.deepEqual([p.state.fixRound, w.counts["flat-medical"], w.counts["flat-copy"], w.counts["flat-picture"], w.counts.render], [1, 2, 2, 2, 1], "everything that saw the text is rechecked, and the picture isn't");
   });
   await blocks(`${name}: a problem that can't be fixed`, w => { w.answer[name] = first(o => fail(o, "none")); }, /can't be fixed/, w => assert.equal(w.counts["flat-post"], 1));
-  await blocks(`${name}: a should-fix also blocks`, w => { w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /should-fix/);
+  // "block" (the rule before 2026-12-17, kept so the owner can go back to it): a should-fix the one fix round doesn't clear stops the piece
+  await blocks(`${name}: with "block", a should-fix also blocks`, w => { setShould("block"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
+    w => assert.equal(w.counts["flat-post"], 2, "it got its one fix"));
+  // "warn" (the owner, 2026-12-17: "Yes, warn and book"): one fix with no new voice, then the finished video books with a warning
+  // "warn" covers the medical check's should-fixes only (review 7, 2026-12-17): the trust and copy checks call a finding
+  // should-level when it is likely to mislead, and misleading content always blocks
+  if (name === "flat-medical") {
+    await allows(`${name}: with "warn", a should-fix gets its one post fix, then books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, (w, p) => {
+      assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts.voice], [1, 2, 1]);
+      assert.ok((p.state.warnings ?? []).some(x => x.startsWith("checks: medical: should-fix")), JSON.stringify(p.state.warnings));
+      assert.equal(p.json<any>("gate.json").result, "WARN");
+    });
+    await allows(`${name}: with "warn", a should-fix to the spoken words never buys a voice, and books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("script"), severity: "should" }]; }; }, (w, p) => {
+      assert.deepEqual([p.state.fixRound, w.counts["flat-writer"], w.counts.voice], [0, 1, 1], "no rewrite, no second voice");
+      assert.ok((p.state.warnings ?? []).some(x => x.startsWith("checks: medical: should-fix")), JSON.stringify(p.state.warnings));
+    });
+  } else {
+    await blocks(`${name}: with "warn", a should-fix still gets its one post fix, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
+      (w, p) => assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts.voice, kept.hasKept(p)], [1, 2, 1, false]));
+    await blocks(`${name}: with "warn", a should-fix to the spoken words still gets its rewrite, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("script"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
+      w => assert.equal(w.counts["flat-writer"], 2, "the one rewrite"));
+  }
+  await blocks(`${name}: with "warn", a must-fix still blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) fail(o); }; }, /after the one fix.*must-fix/);
+  await blocks(`${name}: an invalid setting is "block"`, w => { setShould("Warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /should-fix/);
   await blocks(`${name}: it can't run twice`, w => { w.answer[name] = () => { throw new Error("down"); }; }, /after the one fix.*couldn't run/);
   await blocks(`${name}: bad JSON twice`, w => { w.answer[name] = () => ({ verdict: "PASS" }); }, /couldn't run/);
   await allows(`${name}: it can't run once, then passes`, w => { w.answer[name] = first(() => { throw new Error("down"); }); }, (_w, p) => assert.deepEqual([p.state.fixRound, p.state.rerun.length], [1, 1]));
@@ -2019,7 +2049,7 @@ await blocks("flat-trust: a medicine action in a caption, every time", w => { w.
 await allows("flat-trust: a medicine action in a caption once, fixed by a fresh post text", w => { w.answer["flat-trust"] = first(o => { o.medicine_actions = [{ where: "facebook:reel", text: "Missed shots don't matter.", why: "It says missed doses don't matter." }]; }); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["new tag"]; }; },
   (w, p) => { assert.deepEqual([p.state.fixRound, Object.keys(p.state.fix), w.counts["flat-post"], w.counts.voice], [1, ["post"], 2, 1]); assert.match(JSON.stringify(p.state.fix.post), /Missed shots don't matter/); });
 await blocks("flat-trust: a medicine action in a place it can't name gets the post fix, then stops, and never buys a voice", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "the video", text: "If you skip a week, you'll feel fine.", why: "It makes skipping sound harmless." }]; }; },
-  /after the one fix.*tells or invites the viewer to change a medicine/, (w, p) => assert.deepEqual([Object.keys(p.state.fix), w.counts["flat-post"], w.counts["flat-writer"], w.counts.voice], [["post"], 2, 1, 1]));
+  /after the one fix.*tells or invites the viewer to change a medicine/, (w, p) => assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts["flat-writer"], w.counts.voice], [1, 2, 1, 1]));
 await badCheck("flat-trust", "no answer to the medicine-action question", o => { delete o.medicine_actions; }, /medicine_actions/);
 await badCheck("flat-trust", "a broken medicine-action answer", o => { o.medicine_actions = [{ text: "x" }]; }, /medicine_actions/);
 await badCheck("flat-medical", "PASS with a failed part", o => { o.looked_at[2].result = "fail"; }, /on_screen_words didn't pass/);
@@ -2445,7 +2475,7 @@ await test("voice slot: a replacement that carries its skipped attempt's voice p
   w.answer["flat-trust"] = first(o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [must("post")]; } });
   w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
   const a = await runJob(w);
-  assert.match(a.state.reason ?? "", /^post: /);
+  assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post/);
   spend(w, "S1", 1); spend(w, "S11", 2); // the slot is now full: US$0.50 + US$0.50
   const b = Piece.create(dir, { date: a.state.date, piece: "S21", kind: "short", mode: "real", topic: clone(a.state.topic) });
   b.write("lessons-in.json", []); b.write("recent-in.json", []);
@@ -3105,6 +3135,107 @@ await test("retry: the make job continues a retryable piece from the cover step,
   p.state.status = "skipped"; p.state.reason = "cover: again"; p.state.code = "old-code"; p.save();
   assert.equal(plan.continueRetry(p, code), false, "not twice on one code");
 });
+// ---------- fix rounds never damage the last finished set (2026-12-17, run 49955095501) ----------
+const shotsShould = (o: any) => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("shots"), severity: "should" }]; } };
+for (const mode of ["warn", "block"] as const) await test(`fix round (${mode}): a fix round that fails at the render puts the finished set back, byte for byte`, async () => {
+  setShould(mode);
+  const w = world(); newPiece(w);
+  w.answer["flat-medical"] = shotsShould; w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); };
+  const seen: boolean[] = [];
+  w.tool.render = (q, _a, n) => { if (n === 0) return; seen.push(q.has(q.video) || q.has(q.cover), kept.hasKept(q)); return 1; };
+  const p = await runJob(w);
+  assert.deepEqual(seen, [false, true], "the fix round's render ran on a copy: no final or cover in the working folder, the finished set kept");
+  assert.equal(p.state.fixRound, 1); assert.equal(p.state.fixFailed, "render", `${p.state.status} ${p.state.reason}`);
+  assert.equal(kept.hasKept(p), false, "the kept copy is gone once the set is back");
+  assert.deepEqual(Object.entries(p.state.steps).flatMap(([n, r]) => Object.entries(r.out).filter(([f, sha]) => p.sha(f) !== sha).map(([f]) => `${n}:${f}`)), [], "every file matches its step record");
+  assert.equal(w.counts.render, 2); assert.equal(w.counts.voice, 1);
+  if (mode === "warn") { assert.equal(p.state.status, "ready", String(p.state.reason)); assert.ok(p.state.warnings?.some(x => x.startsWith("checks: medical: should-fix"))); }
+  else { assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at render.*should-fix/); }
+  setShould(COMMITTED_SHOULD);
+});
+await test("fix round: a fix round that passes replaces the finished set, and the kept copy goes", async () => {
+  const w = world(); newPiece(w);
+  w.answer["flat-medical"] = first(shotsShould); w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); };
+  const p = await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.deepEqual([p.state.fixRound, w.counts.render, kept.hasKept(p), p.json<any>("gate.json").result], [1, 2, false, "PASS"]);
+});
+// a finding that asks the spoken words to name what the voice rules don't allow is never sent to the writer (run 49955095501)
+const nameIt = (severity: string) => (o: any) => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("script", "The hormone isn't named."), severity, fix: "Name the hormone: say insulin." }]; } };
+await test("names: a finding that asks for a name the voice rules forbid", () => {
+  const should = "should" as const;
+  assert.ok(checks.forbiddenName({ severity: should, target: "script", problem: "The hormone isn't named.", fix: "Name the hormone: say insulin." }));
+  assert.ok(checks.forbiddenName({ severity: should, target: "script", problem: "It should name the medicine.", fix: "Name semaglutide." }));
+  assert.equal(checks.forbiddenName({ severity: should, target: "script", problem: "It should name the medicine.", fix: "Name Wegovy." }), undefined, "a name the voice can say");
+  assert.equal(checks.forbiddenName({ severity: should, target: "post", problem: "Name it.", fix: "Say insulin." }), undefined, "only the spoken words");
+  assert.equal(checks.forbiddenName({ severity: should, target: "script", problem: "Too vague.", fix: "Say insulin rises." }), undefined, "only an ask to name it");
+  assert.equal(checks.forbiddenName({ severity: "must", target: "script", problem: "The hormone isn't named.", fix: "Name the hormone: say insulin." }), undefined, "a must-fix keeps its normal handling (review 7)");
+});
+await blocks("names: a must-fix that asks for a forbidden name keeps its normal handling: the writer gets it", w => { w.answer["flat-medical"] = nameIt("must"); }, /after the one fix/,
+  w => assert.equal(w.counts["flat-writer"], 2, "the one rewrite"));
+await blocks("names: a trust should-fix that asks for a forbidden name stops at the gate, with no rewrite, whatever the setting", w => { setShould("warn"); w.answer["flat-trust"] = nameIt("should"); }, /^gate: a finding asks for a name the voice rules forbid: trust: should-fix/,
+  w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1]));
+await test("medical: a part that failed with no finding of its own is no result", () => {
+  const r: any = { verdict: "REVISE", looked_at: [{ part: "spoken", result: "fail", evidence: "x" }, { part: "posts", result: "pass", evidence: "y" }], issues: [{ severity: "tiny" }], care: [], settled: [] };
+  assert.deepEqual(checks.medicalPartsWithoutIssue(r), ["spoken failed with no issue"]);
+  assert.deepEqual(checks.medicalPartsWithoutIssue({ ...r, issues: [{ severity: "should" }] }), []);
+});
+await allows("names: with \"warn\", a should-fix that asks for a forbidden name books with a warning, with no rewrite", w => { setShould("warn"); w.answer["flat-medical"] = nameIt("should"); },
+  (w, p) => { assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice, p.state.fixRound], [1, 1, 1, 0]); assert.match(String(p.state.unfixed?.[0]?.why), /voice rules/); });
+await test("finish-only: the gate knows a finish-only run can't buy a voice, and spends no rewrite", async () => {
+  const w = world(); newPiece(w);
+  w.answer["flat-medical"] = o => { if (o.issues) fail(o, "script"); };
+  const p = await runJob(w, "trust");
+  process.env.FLAT_FINISH_ONLY = "true";
+  try { await runJob(w); } finally { delete process.env.FLAT_FINISH_ONLY; }
+  assert.equal(p.state.status, "skipped");
+  assert.match(p.state.reason ?? "", /^gate: the checks want the script's words changed, which needs a new voice, and a finish-only run never buys a voice: medical: must-fix/);
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1]);
+});
+await test("settings: shouldFindings is exactly \"warn\" or else \"block\"", () => {
+  for (const [v, want] of [["warn", "warn"], ["block", "block"], ["Warn", "block"], ["", "block"], [undefined, "block"], [true, "block"], [["warn"], "block"]] as const) { setShould(v); assert.equal(settings.shouldFindings(), want, String(v)); }
+  setShould(COMMITTED_SHOULD);
+  assert.equal(COMMITTED_SHOULD, "warn", "the owner's ruling, 2026-12-17");
+});
+// E: a piece skipped after its voice and finished video continues from its last finished set, once per code, ahead of any replacement
+await test("resume: a skipped piece with a voice and a finished video continues once per code, and gets no replacement beside it", () => {
+  const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
+  const s = state("S1", "skipped", { reason: "script: after 2 fixes: x", code: "old-code", steps: done });
+  assert.equal(plan.retryable(s, code), true);
+  assert.deepEqual(work({ states: [s], code }), { resume: [{ date: "2026-12-03", piece: "S1" }], fresh: [] });
+  assert.equal(plan.retryable({ ...s, retriedOn: code }, code), false, "once per code version");
+  assert.equal(plan.retryable({ ...s, steps: { voice: done.voice } }, code), false, "no finished video, nothing to continue from");
+  assert.deepEqual(work({ states: [{ ...s, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its one resume it's a failed slot as before");
+});
+await test("resume: the last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
+  const w = world(); newPiece(w);
+  w.answer["flat-medical"] = o => { if (o.issues) shotsShould(o); };
+  const p = await runJob(w, "trust");
+  const s = store.folderStore(join(base, "fs-store", String(Math.random()).slice(2)));
+  const finished = Object.fromEntries(["shots.json", "post.json", "silent.mp4", "mix.wav", p.video, p.cover, "finish.json", "check-medical.json"].map(f => [f, p.sha(f)]));
+  // as the older code did it: the checks and the gate ran, the fix round started (saved), then it changed the set in place
+  await store.savePiece(s, p, "1-1", 1000);
+  await checks.checkSteps.find(x => x.name === "gate")!.run(p, w.deps);
+  assert.equal(p.json<any>("gate.json").result, "FIX");
+  kept.dropKept(p);  // older code had no kept copy
+  await store.savePiece(s, p, "1-2", 2000);
+  p.write("shots.json", { changed: true }); p.write("finish.json", { ok: false, problems: ["the final file already exists"] });
+  p.state.steps.shots.out["shots.json"] = p.sha("shots.json")!; p.state.status = "skipped"; p.state.reason = "finish: x"; p.state.runs = 5; p.save();
+  await store.savePiece(s, p, "1-3", 3000);
+  const back = join(base, "fs-back", String(Math.random()).slice(2));
+  assert.equal(await store.restorePiece(s, back, "real", p.state.date, p.state.piece), true);
+  const q0 = Piece.open(back, p.state.date, p.state.piece);
+  assert.equal(kept.oldFixRound(q0), true);
+  assert.equal(await store.restoreFinishedSet(s, back, "real", p.state.date, p.state.piece), true);
+  const q = Piece.open(back, p.state.date, p.state.piece);
+  assert.deepEqual(Object.fromEntries(Object.keys(finished).map(f => [f, q.sha(f)])), finished, "the finished set, and the checks that judged it");
+  assert.deepEqual([q.state.fixRound, q.state.fix, q.state.runs, q.state.status, q.has("gate.json")], [1, {}, 5, "skipped", false], "counts and the used fix round from the newest save");
+  assert.deepEqual(Object.entries(q.state.steps).flatMap(([n, r]) => Object.entries(r.out).filter(([f, sha]) => q.sha(f) !== sha).map(([f]) => `${n}:${f}`)), []);
+  // its picture fix goes on, on a kept copy of that set
+  assert.equal(kept.resumeOldFix(q, q0.state.fix), true);
+  assert.deepEqual([Object.keys(q.state.fix), kept.hasKept(q), q.has(q.video), q.sha(`kept/${q.video}`)], [["shots"], true, false, finished[q.video]]);
+});
+
 await test("report: a run where every piece queued, some with warnings, is a warn and says how many", () => {
   const pl = [{ date: "2026-12-09", piece: "S1" }, { date: "2026-12-09", piece: "S2" }], q = (piece: string, warnings?: string[]): any => ({ date: "2026-12-09", piece, mode: "real", status: "queued", ...(warnings ? { warnings } : {}) });
   assert.equal(report.productionOutcome(pl, 0, [q("S1"), q("S2")]).level, "info");

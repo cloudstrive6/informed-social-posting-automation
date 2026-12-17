@@ -36,12 +36,13 @@ const unfinished = (s: State) => s.status === "making" || s.status === "paused";
  */
 export const RETRY_GATES: readonly string[] = ["cover"];
 /**
- * May this skipped piece continue from where it stopped? Only when it was skipped at a RETRY_GATES step on other code than
+ * May this skipped piece continue from where it stopped? Only when it was skipped at a RETRY_GATES step, or after its paid
+ * voice and finished video (finishedVideo: it continues from its last finished set, 2026-12-17), on other code than
  * the code that runs now, and was never continued on this code: once per piece per code version, never a loop (and
  * beginRun's run count still caps every piece). A skip with no recorded code (before 2026-12-16) isn't continued.
  */
 export function retryable(s: State | undefined, code = flatCodeHash()): boolean {
-  return !!s && s.status === "skipped" && RETRY_GATES.includes(gateOf(s) ?? "") && s.code !== undefined && s.code !== code && s.retriedOn !== code;
+  return !!s && s.status === "skipped" && (RETRY_GATES.includes(gateOf(s) ?? "") || finishedVideo(s)) && s.code !== undefined && s.code !== code && s.retriedOn !== code;
 }
 
 /**
@@ -78,6 +79,10 @@ const letter = { short: "S", long: "L" } as const;
 
 /** The step a skipped piece stopped at: its reason starts "<step>: ...". Anything else (too many runs) is its own gate. No reason, no gate. */
 export const gateOf = (s: State): string | undefined => (s.reason ?? "").split(":")[0].trim().slice(0, 60) || undefined;
+/** The step a skipped piece stopped at, counting a fix round that stopped at a step and fell back to its finished set. */
+export const stoppedAt = (s: State) => gateOf({ ...s, reason: failedReason(s) });
+/** A skip's own reason, or for a fix round that stopped at a step and fell back to its finished set, that step's reason. */
+export const failedReason = (s: State) => (s.fixStop && /^gate: still failing after the one fix: it stopped at /.test(s.reason ?? "") ? s.fixStop : s.reason);
 
 /**
  * A slot stops getting replacements once its last `slotGiveUpAfter()` (2) attempts were skipped at the same gate. Every
@@ -122,22 +127,25 @@ export function reusable(s: State | undefined): boolean {
  */
 export function reuseOf(s: State | undefined): "work" | "topic" | undefined {
   if (!s || s.status !== "skipped" || s.reusedFrom) return undefined;
-  if (/^voice: voice failed \(exit 6\)/.test(s.reason ?? "") && s.steps?.script) return "topic";
+  const reason = failedReason(s) ?? "";
+  if (/^voice: voice failed \(exit 6\)/.test(reason) && s.steps?.script) return "topic";
   // the builder has no AI and no chance in it: the same script and voice would build the same refused plan again, so only
   // the topic is kept and the script is written afresh (2026-12-15)
-  if (/^shots: builder:/.test(s.reason ?? "") && s.steps?.script) return "topic";
+  if (/^shots: builder:/.test(reason) && s.steps?.script) return "topic";
   // and the same holds when only the music refused every place the builder's plans put the peak: the same voice builds the
   // same plans, and the mixer answers the same for them, so keeping the script and voice would only repeat the stop
-  if (/^shots: the music's peak check found no strong enough peak/.test(s.reason ?? "") && (s.reason ?? "").includes(SAME_PLANS) && s.steps?.script) return "topic";
+  if (/^shots: the music's peak check found no strong enough peak/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
   // and when the render's pixel check refused every plan the builder has for the second it faulted (make.ts, RENDER_FAULTED):
   // found in the render step, or in the shots step of a run that continued after it
-  if (/^(render|shots): builder: the render's pixel check refused/.test(s.reason ?? "") && (s.reason ?? "").includes(SAME_PLANS) && s.steps?.script) return "topic";
+  if (/^(render|shots): builder: the render's pixel check refused/.test(reason) && reason.includes(SAME_PLANS) && s.steps?.script) return "topic";
   if (!s.steps?.script) return undefined;
   // never after a voice failure: exit 6 (the finished narration) mostly means the heard words or their times didn't match,
   // which depends on the words, and the state records only the exit code (2026-12-15 review)
   // a post text that ran out of tries keeps everything made before it too, the paid voice first: only a fresh post text is
   // written (2026-12-16 review: a post refusal must never cost a paid voice)
-  const gate = gateOf(s);
+  // a fix round that stopped at one of those steps now puts the finished set back and stops at the gate (checks.ts settle,
+  // 2026-12-17): it keeps the same work as a stop at that step did before
+  const gate = stoppedAt(s);
   return gate === "shots" || gate === "render" || gate === "post" ? "work" : undefined;
 }
 

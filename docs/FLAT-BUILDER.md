@@ -385,6 +385,49 @@ lessons.
   peak check ("no strong enough peak") and the final checks' fault in the shots ("no other plan") block until the owner
   rules on them.
 
+### Should-level findings of the final checks, and the one fix round (2026-12-17)
+
+The owner ruled on 2026-12-17 (NZ), asked "Should should-fix medical findings warn and let a finished Short book when
+their fix fails?": "Yes, warn and book". The setting is `flatSpace.shouldFindings` in `config/channel.json`, committed as
+`"warn"`. Only exactly `"warn"` means warn; anything else, a missing value included, means `"block"`, the rule before
+that day, so a damaged value never loosens a check (`src/flat/settings.ts` `shouldFindings`).
+
+- Always blocking, whatever the setting: must-level findings of the medical, trust, anatomy, picture and copy checks;
+  should-level findings of the trust and copy checks (they call a finding should-level when it is likely to mislead, and
+  misleading content always blocks; review 7, 2026-12-17: the ruling was about medical findings, so only the medical
+  check may warn, `WARN_CHECKS` in `src/flat/kept.ts`); the copy check's facts, trust and cover rules and the trust
+  check's own rules; a medicine action; a check that gave no result or was for other files (a medical part that failed
+  with no finding of its own counts as no result); any technical or broken-file fault; every cover safety rule. Trust and
+  copy should-fixes still get the one fix round on a kept copy; if it fails, the finished set comes back and the piece
+  stops, naming the finding.
+- `"warn"`: a should-level finding of the medical check gets the one fix round when its fix needs no new voice (the
+  shots or the post text). A medical should-fix to the spoken words never buys a voice. If the fix round can't clear it,
+  or it needs a voice, it becomes a warning (`state.warnings`, "checks: ..."), and the piece books from its finished
+  set. Warnings reach the owner's alerts, the run summary and the next video's lessons; the gate writes `gate.json`
+  with result `WARN`, which scoring and release accept only while nothing in it blocks under the setting of that time.
+- `"block"`: a should-level finding that the one fix round doesn't clear stops the piece, as before.
+
+How the fix round works since then (`src/flat/kept.ts`, `src/flat/checks.ts` gate):
+
+- Before the fix round starts, the finished set (every file of the piece: script, voice, timing, shots, post, silent
+  picture, mix, final video, cover, finish report, check results, and its step records) is copied to `kept/`. The final
+  video and cover leave the working folder, so the fix round's finish writes a final of its own; each final's bytes still
+  never change (run 49955095501: a fix round's finish could never write over the earlier final).
+- A fix round that fails at any step, pauses because it can't be paid for, or can't run puts the kept set back, whole,
+  and the gate judges that set.
+- A should-level finding that asks the spoken words to name something the voice rules don't allow (a hormone or medicine
+  that isn't in `SPOKEN_NAMES`) is never sent to the writer: it is judged as it stands. A must-level one keeps its normal
+  handling. A finish-only run never buys a voice, and
+  the gate knows that before any rewrite.
+- A piece skipped after its voice and finished video, on older code, continues once per code version from its last
+  finished set, ahead of any replacement for its slot (`src/flat/plan.ts` `retryable`). When a fix round on older code
+  wrote over that set, the pull step brings back the last finished set from the saved versions
+  (`src/flat/store.ts` `restoreFinishedSet`); if a saved file can't be read, that piece stops, named, once. Only on that
+  path do the older fix round's shot and post fixes go on, on a kept copy, while its script fixes stand; when one of
+  its script findings would block anyway, nothing more is spent.
+- The score card still says `trust_gate: "pass"` for a piece booked on a WARN gate: the private kit's scoring tool
+  checks that value, so writing "warn" would need a kit change (not made).
+
 ## Known limits
 
 - S31 (2026-12-16) stopped at the voice's finished-narration check, "a scene doesn't start and end with its sound": scene

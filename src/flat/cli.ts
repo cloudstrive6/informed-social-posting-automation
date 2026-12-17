@@ -34,7 +34,8 @@ import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./repo
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
-import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
+import { oldFixRound, resumeOldFix } from "./kept.js";
+import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restoreFinishedSet, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -204,6 +205,18 @@ const commands: Record<string, () => Promise<void>> = {
   pull: async () => {
     const store = b2Store(), { date, piece } = pieceRef(), mode = modeOf(env.FLAT_MODE);
     if (!(await restorePiece(store, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
+    // a fix round from older code worked on the finished set in place: its last finished set comes back first (kept.ts)
+    const old = openPiece();
+    if (oldFixRound(old)) {
+      // a saved file that can't be read stops this piece, named, once: never a throw on every run (review 7)
+      const back = await restoreFinishedSet(store, pieces(), mode, date, piece).catch((e: unknown) => {
+        skipPiece(openPiece(), `pull: its last finished set couldn't be brought back from the saved versions (${(e as Error).message.slice(0, 120)})`);
+        return false;
+      });
+      // its picture and post fixes go on, on a kept copy of that set; its script fixes stand as they are
+      const goes = back && resumeOldFix(openPiece(), old.state.fix);
+      log.warn(`${piece}: a fix round from older code changed its finished set; ${back ? `the last finished set is back${goes ? ", and its picture and post fixes go on" : ""}` : "no whole finished set was saved, so it goes on as it is"}`);
+    }
     const p = openPiece();
     // the steps without the store's keys (the final checks) read the voice's cost records from this copy
     await voiceStore().copyDays(mode, [date]);
