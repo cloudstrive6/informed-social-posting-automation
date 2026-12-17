@@ -229,6 +229,14 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     // with a calm scene between them, the same kit lines stay as the kit worded them
     const apart = kitToWriter(said, d, plan, t.duration, { read: "fast", scale: 0.9, timing: t, kind: "long" });
     assert.ok(apart.some(x => /cause-first: shot/.test(x)) && !apart.some(x => /safety-gap/.test(x)), apart.join(" | "));
+    // review 13: a Short's writer gets main's message, byte for byte, with all three kit lines (main's own output on this
+    // fixture, 2026-12-18): the safety-gap rewrite and its hidden pop lines are for long videos only
+    const label = "the visuals kit, with the voice's pace estimated and the fastest read the voice step accepts: ";
+    assert.deepEqual(kitToWriter(said, close, plan, t.duration, { read: "fast", scale: 0.9, timing: t }), [
+      `${label}cause-first: shot ${dp}: a caption shows without its whole sign (3 frames, from 324.30 s) (shot ${dp} shows line 122)`,
+      `${label}pop: shot ${before} props.cause: opacity changes by 46% in one frame (1 frames, from 324.32 s) (shot ${before} shows line 121)`,
+      `${label}pop: shot ${dp} props.sign: opacity changes by 46% in one frame (3 frames, from 324.32 s) (shot ${dp} shows line 122)`,
+    ]);
   });
 
   // ---- property: every long script inside the writer's bounds builds a legal plan, whatever the voice's pace ----

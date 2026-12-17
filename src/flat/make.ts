@@ -367,8 +367,9 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
   };
   // A warning or urgent scene straight after another safety scene: the change between two safety shots stays gentle, so at
   // a fast read the second one's cause or sign isn't whole before its first caption (2026-12-15: a long plan passed every
-  // frame at the usual and the slow pace and failed this by 3 frames at the fast one; with one calm scene between, it passed)
-  const afterSafety = (shot: string) => { const i = d.scenes.findIndex(c => c.id === s.shots.find(y => y.id === shot)?.scene); return i > 0 && ["warning", "urgent", "advice"].includes(d.scenes[i - 1].care) ? d.scenes[i] : undefined; };
+  // frame at the usual and the slow pace and failed this by 3 frames at the fast one; with one calm scene between, it passed).
+  // Long videos only: a Short's writer gets the kit's own lines, as on main (review 13)
+  const afterSafety = (shot: string) => { if (o.kind !== "long") return undefined; const i = d.scenes.findIndex(c => c.id === s.shots.find(y => y.id === shot)?.scene); return i > 0 && ["warning", "urgent", "advice"].includes(d.scenes[i - 1].care) ? d.scenes[i] : undefined; };
   const firstShots = [...said.matchAll(/cause-first: shot ([a-z][a-z0-9]{0,11}): a caption shows without its whole/g)].map(m => m[1]);
   const causeShots = new Set([...firstShots.filter(newLimits), ...firstShots.filter(afterSafety), ...firstShots.filter(afterSafety).map(id => s.shots[s.shots.findIndex(y => y.id === id) - 1]?.id ?? "")]);
   const out = said.split("\n").map(x => x.replace(/^PROBLEM /, "").trim()).filter(x => x && !/^\d+ problems$/.test(x) && !/^FAILED /.test(x))
