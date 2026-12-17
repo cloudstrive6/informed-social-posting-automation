@@ -113,6 +113,11 @@ export function medicalProblems(r: MedicalResult, earlier: Parameters<typeof set
   return [...out, ...careProblems(scenes, r.care), ...settledProblems(earlier, r.settled)];
 }
 
+/** Failed fixed-list lines of a trust reply that came with no non-tiny finding at all: the check gave no result (as medical). */
+export const trustLinesWithoutIssue = (r: TrustResult) =>
+  r.issues.some(i => i.severity !== "tiny") || (Array.isArray(r.medicine_actions) && r.medicine_actions.length)
+    ? [] : r.lines.filter(x => x.result !== "pass").map(x => `${x.line} failed with no issue`);
+
 /** Failed parts of one medical reply that came with no non-tiny finding at all. */
 export const medicalPartsWithoutIssue = (r: MedicalResult) =>
   r.issues.some(i => i.severity !== "tiny") ? [] : r.looked_at.filter(x => x.result !== "pass").map(x => `${x.part} failed with no issue`);
@@ -418,7 +423,7 @@ const trust = (p: Piece, d: Deps) => runCheck(p, d, "trust", async s => {
     const reply: Reply<TrustResult> = await d.agent<TrustResult>({ name: "flat-trust", schema: trustSchema, input: t.input, images: t.images } satisfies Task);
     return { out: reply.out, frames: t.frames, pictures: t.images.length };
   });
-  return { ...verdict([], trustProblems(r.out, trustRules(d.kit()).length, list)), issues: [...r.out.issues, ...medicineIssues(r.out)], looked: { frames: r.frames, pictures: r.pictures, of: total(p, d) } };
+  return { ...verdict(trustLinesWithoutIssue(r.out), trustProblems(r.out, trustRules(d.kit()).length, list)), issues: [...r.out.issues, ...medicineIssues(r.out)], looked: { frames: r.frames, pictures: r.pictures, of: total(p, d) } };
 });
 
 // ---------- the gate and the one fix round ----------
@@ -501,6 +506,11 @@ export function standing(p: Piece, d: Deps, mode: ShouldFindings = shouldFinding
  * warns, but only when the check found should-fixes and no must-fix; anything else (trust rules, facts, the cover, a
  * check that couldn't run) blocks.
  */
+/**
+ * The trust check's fixed-list lines that may warn under "warn", with the fix targets of the should-fixes they can repeat:
+ * the title and cover are the post text's, the opening is the script's or the shots'. Every other line always blocks.
+ */
+export const TRUST_WARN_LINES: Readonly<Record<string, readonly FixTarget[]>> = { title_matches: ["post"], cover_matches: ["post"], opening_matches: ["script", "shots"] };
 function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: string }[], mode: ShouldFindings): "skip" | "block" | "warn" {
   const sev = /^(must|should|tiny)-fix(: | at )/.exec(x)?.[1];
   if (sev) return sev === "tiny" ? "skip" : sev === "must" || mode === "block" || !SHOULD_CHECKS.includes(c.check) ? "block" : "warn";
@@ -511,6 +521,14 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
     if (x === "the verdict is REVISE" || /^[a-z_]+ didn't pass$/.test(x)) return "warn";
     const f = /^earlier finding (F\d+) is still open$/.exec(x);
     if (f) return earlier.find(e => e.id === f[1])?.severity === "should" ? "warn" : "block";
+  }
+  // only the misleading-level lines may warn, and only when a should-fix that line could repeat is in the same result
+  // (review 11). Safety, copied work, privacy, the AI label, platform rules and the channel's never list always block, as
+  // do a trust rule that didn't pass, a missing or repeated line or rule, a medicine action and an unanswered finding
+  // (the owner, 2026-12-17 NZ: "Yes, trust warns too", for should-fixes likely to mislead)
+  if (c.check === "trust") {
+    const line = /^([a-z_]+) didn't pass$/.exec(x)?.[1], targets = line ? TRUST_WARN_LINES[line] : undefined;
+    if (targets && c.issues.some(i => i.severity === "should" && targets.includes(i.target))) return "warn";
   }
   return "block";
 }

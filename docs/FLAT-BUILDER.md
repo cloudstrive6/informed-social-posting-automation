@@ -393,18 +393,24 @@ their fix fails?": "Yes, warn and book". The setting is `flatSpace.shouldFinding
 that day, so a damaged value never loosens a check (`src/flat/settings.ts` `shouldFindings`).
 
 - Always blocking, whatever the setting: must-level findings of the medical, trust, anatomy, picture and copy checks;
-  should-level findings of the trust and copy checks (they call a finding should-level when it is likely to mislead, and
-  misleading content always blocks; review 7, 2026-12-17: the ruling was about medical findings, so only the medical
-  check may warn, `WARN_CHECKS` in `src/flat/kept.ts`); the copy check's facts, trust and cover rules and the trust
-  check's own rules; a medicine action; a check that gave no result or was for other files (a medical part that failed
-  with no finding of its own counts as no result); any technical or broken-file fault; every cover safety rule. Trust and
-  copy should-fixes still get the one fix round on a kept copy; if it fails, the finished set comes back and the piece
-  stops, naming the finding.
-- `"warn"`: a should-level finding of the medical check gets the one fix round when its fix needs no new voice (the
-  shots or the post text). A medical should-fix to the spoken words never buys a voice. If the fix round can't clear it,
-  or it needs a voice, it becomes a warning (`state.warnings`, "checks: ..."), and the piece books from its finished
-  set. Warnings reach the owner's alerts, the run summary and the next video's lessons; the gate writes `gate.json`
-  with result `WARN`, which scoring and release accept only while nothing in it blocks under the setting of that time.
+  should-level findings of the copy check; the copy check's facts, trust and cover rules; a trust rule that didn't pass,
+  and a missing or repeated fixed-list line or rule; a medicine action; an unanswered earlier finding; a check that gave
+  no result or was for other files (a medical part or a trust fixed-list line that failed with no finding of its own
+  counts as no result); any technical or broken-file fault; every cover safety rule. Copy should-fixes still get the one
+  fix round on a kept copy; if it fails, the finished set comes back and the piece stops, naming the finding.
+- `"warn"`: a should-level finding of the medical or trust check (`WARN_CHECKS` in `src/flat/kept.ts`) gets the one fix
+  round when its fix needs no new voice (the shots or the post text). A should-fix to the spoken words never buys a
+  voice. If the fix round can't clear it, or it needs a voice, it becomes a warning (`state.warnings`, "checks: ..."),
+  and the piece books from its finished set. When that check's result has should-fixes and no must-fix, a
+  medical part that didn't pass warns, and so does a trust fixed-list line, but only title_matches, cover_matches or
+  opening_matches, and only when a should-fix with a target that line can repeat is in the same result (the post text for
+  the title and cover, the script or shots for the opening; `TRUST_WARN_LINES` in `src/flat/checks.ts`). Every other
+  failed trust line (safety, copied_work, privacy, ai_label, platform_rules, channel_never_list) always blocks, and a
+  check result with a must-fix beside its should-fixes blocks. Warnings reach the owner's
+  alerts, the run summary and the next video's lessons; the gate writes `gate.json` with result `WARN`, which scoring
+  and release accept only while nothing in it blocks under the setting of that time. The ruling is the owner's, on
+  2026-12-17 NZ: first for the medical check ("Yes, warn and book"), then, asked whether the trust check's should-fixes
+  (likely to mislead) should also warn and let a finished Short book, "Yes, trust warns too".
 - `"block"`: a should-level finding that the one fix round doesn't clear stops the piece, as before.
 
 How the fix round works since then (`src/flat/kept.ts`, `src/flat/checks.ts` gate):

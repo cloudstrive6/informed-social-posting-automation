@@ -2016,17 +2016,17 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
   await blocks(`${name}: with "block", a should-fix also blocks`, w => { setShould("block"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
     w => assert.equal(w.counts["flat-post"], 2, "it got its one fix"));
   // "warn" (the owner, 2026-12-17: "Yes, warn and book"): one fix with no new voice, then the finished video books with a warning
-  // "warn" covers the medical check's should-fixes only (review 7, 2026-12-17): the trust and copy checks call a finding
-  // should-level when it is likely to mislead, and misleading content always blocks
-  if (name === "flat-medical") {
+  // "warn" covers the medical and trust checks' should-fixes (the owner, 2026-12-17 NZ: "Yes, trust warns too"); the copy
+  // check's should-fixes still block
+  if (name !== "flat-copy") {
     await allows(`${name}: with "warn", a should-fix gets its one post fix, then books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, (w, p) => {
       assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts.voice], [1, 2, 1]);
-      assert.ok((p.state.warnings ?? []).some(x => x.startsWith("checks: medical: should-fix")), JSON.stringify(p.state.warnings));
+      assert.ok((p.state.warnings ?? []).some(x => x.startsWith(`checks: ${name.slice(5)}: should-fix`)), JSON.stringify(p.state.warnings));
       assert.equal(p.json<any>("gate.json").result, "WARN");
     });
     await allows(`${name}: with "warn", a should-fix to the spoken words never buys a voice, and books with a warning`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("script"), severity: "should" }]; }; }, (w, p) => {
       assert.deepEqual([p.state.fixRound, w.counts["flat-writer"], w.counts.voice], [0, 1, 1], "no rewrite, no second voice");
-      assert.ok((p.state.warnings ?? []).some(x => x.startsWith("checks: medical: should-fix")), JSON.stringify(p.state.warnings));
+      assert.ok((p.state.warnings ?? []).some(x => x.startsWith(`checks: ${name.slice(5)}: should-fix`)), JSON.stringify(p.state.warnings));
     });
   } else {
     await blocks(`${name}: with "warn", a should-fix still gets its one post fix, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
@@ -3200,8 +3200,31 @@ await test("names: a finding that asks for a name the voice rules forbid", () =>
 });
 await blocks("names: a must-fix that asks for a forbidden name keeps its normal handling: the writer gets it", w => { w.answer["flat-medical"] = nameIt("must"); }, /after the one fix/,
   w => assert.equal(w.counts["flat-writer"], 2, "the one rewrite"));
-await blocks("names: a trust should-fix that asks for a forbidden name stops at the gate, with no rewrite, whatever the setting", w => { setShould("warn"); w.answer["flat-trust"] = nameIt("should"); }, /^gate: a finding asks for a name the voice rules forbid: trust: should-fix/,
+await allows("names: with \"warn\", a trust should-fix that asks for a forbidden name books with a warning, with no rewrite", w => { setShould("warn"); w.answer["flat-trust"] = nameIt("should"); },
+  (w, p) => { assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice, p.state.fixRound], [1, 1, 1, 0]); assert.match(String(p.state.unfixed?.[0]?.why), /voice rules/); });
+await blocks("names: with \"block\", a trust should-fix that asks for a forbidden name stops at the gate, with no rewrite", w => { setShould("block"); w.answer["flat-trust"] = nameIt("should"); }, /^gate: a finding asks for a name the voice rules forbid: trust: should-fix/,
   w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1]));
+// trust warns with the same strictness as medical (the owner, 2026-12-17 NZ)
+const trustShould = (more: (o: any) => void = () => {}, line = "title_matches", target = "post") => (o: any) => {
+  if (o.issues) { o.issues = [{ ...must(target), severity: "should" }]; o.lines.find((x: any) => x.line === line).result = "fail"; more(o); }
+};
+await allows("trust: with \"warn\", a failed title_matches line beside a should-fix to the post text warns", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(); },
+  (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: trust: title_matches didn't pass"), JSON.stringify(p.state.warnings)));
+await blocks("trust: with \"warn\", a failed title_matches line with no should-fix it could repeat blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, "title_matches", "shots"); }, /trust: title_matches didn't pass/);
+// review 11: only the misleading-level lines may warn; unsafe, copied, private, unlabelled and platform-rule failures always block
+for (const line of ["safety", "copied_work", "privacy", "ai_label", "platform_rules", "channel_never_list"]) {
+  await blocks(`trust: with "warn", a failed ${line} line beside a trust should-fix blocks`, w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, line); }, new RegExp(`trust: ${line} didn't pass`));
+}
+await blocks("trust: with \"warn\", a must-fix alone, with every line passing, still blocks after its one fix", w => { setShould("warn"); w.answer["flat-trust"] = o => { if (o.issues) o.issues = [must("post")]; }; }, /after the one fix.*trust: must-fix/,
+  w => assert.equal(w.counts["flat-post"], 2, "its one fix"));
+await blocks("trust: with \"warn\", a must-fix beside a should-fix blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(o => o.issues.push(must("post"))); }, /must-fix/);
+await blocks("trust: with \"warn\", a trust rule that didn't pass blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(o => { o.gate[0].result = "fail"; }); }, /trust rule 1 didn't pass/);
+await blocks("trust: with \"warn\", a failed line with no finding of its own is no result", w => { setShould("warn"); w.answer["flat-trust"] = o => { if (o.issues) o.lines[0].result = "fail"; }; }, /failed with no issue/);
+await test("trust: a failed fixed-list line with no non-tiny finding is no result", () => {
+  const r: any = { lines: [{ line: "safety", result: "fail", evidence: "x" }, { line: "privacy", result: "pass", evidence: "y" }], gate: [], issues: [{ severity: "tiny" }], medicine_actions: [], answers: [] };
+  assert.deepEqual(checks.trustLinesWithoutIssue(r), ["safety failed with no issue"]);
+  assert.deepEqual(checks.trustLinesWithoutIssue({ ...r, issues: [{ severity: "should" }] }), []);
+});
 await test("checkOf: a finding held by the medical check and another check is the other check's, so it blocks with \"warn\" (review 8)", async () => {
   const w = world(); newPiece(w); const p = await runJob(w, "trust");
   const i = { ...must("script", "The same words in two checks."), severity: "should" as const };
@@ -3210,11 +3233,14 @@ await test("checkOf: a finding held by the medical check and another check is th
   put("medical", [i]);
   assert.equal(kept.checkOf(p, i), "medical");
   assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), false, "medical only: it may warn");
-  put("trust", [i]);
-  assert.equal(kept.checkOf(p, i), "trust");
-  assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), true, "also a trust finding: it blocks");
+  put("copy", [i]);
+  assert.equal(kept.checkOf(p, i), "copy");
+  assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), true, "also a copy finding: it blocks");
   put("medical", []);
-  assert.equal(kept.checkOf(p, i), "trust");
+  assert.equal(kept.checkOf(p, i), "copy");
+  put("copy", []);
+  put("trust", [i]);
+  assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), false, "a trust should-fix may warn (the owner, 2026-12-17 NZ)");
   put("trust", []);
   assert.equal(kept.checkOf(p, i), undefined);
   assert.equal(kept.blocksAnyway(i, kept.checkOf(p, i), "warn"), true, "no check holds it: it blocks");
