@@ -130,10 +130,22 @@ export const draftSchema = obj({
  * sentence each, and each scene's text is its lines joined (draftFromLines), so the two can never differ. Each scene names
  * its framework beat, and each line the pictures that show it, from the catalogue's own names.
  */
-export interface ShortDraft extends Omit<Draft, "scenes" | "beats" | "rehooks" | "lines" | "audit"> {
+export interface ShortDraft extends Omit<Draft, "scenes" | "beats" | "rehooks" | "rehook_scene" | "lines" | "audit"> {
+  /** a Short's one re-hook scene. A long video's answer has no such field */
+  rehook_scene?: string;
   scenes: (Omit<Scene, "text"> & { beat: string; action: string })[]; lines: Line[]; audit: Audit;
+  /** a long video's re-hook scenes, in order. A Short has none, and names its one re-hook in rehook_scene */
+  rehooks?: string[];
 }
-export const shortDraftSchema = (worlds: string[], subjects: string[]) => obj({
+export const shortDraftSchema = (worlds: string[], subjects: string[], kind: "short" | "long" = "short") => kind === "long" ? obj({
+  title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
+  framework: oneOf(...FRAMEWORK_NAMES),
+  hook_text: { type: "string", maxLength: 80 }, rehooks: list(text(2, 5), 0, 40), answer_scene: text(2, 5), key_warning: str,
+  scenes: list(obj({ id: text(2, 5), beat: oneOf(...BEATS), care: oneOf(...CARE), limits: list(text(3, 120), 0, 4), cause: str, corrects: str, action: str }), 1, 140),
+  lines: list(obj({ n: num(1, 320), scene: text(2, 5), text: text(2, 400), pictures: list(obj({ world: oneOf(...worlds), subject: oneOf("", ...subjects) }), 1, 3) }), 1, 320),
+  audit: obj({ words: num(0, 4000), counted_words: num(0, 4000), sentences: num(0, 320), scenes: num(0, 140) }),
+  settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
+}) : obj({
   title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
   framework: oneOf(...FRAMEWORK_NAMES),
   hook_text: { type: "string", maxLength: 80 }, rehook_scene: text(2, 5), answer_scene: text(2, 5), key_warning: str,
@@ -146,16 +158,17 @@ export const shortDraftSchema = (worlds: string[], subjects: string[]) => obj({
 export function draftFromLines(r: ShortDraft): Draft {
   const { scenes, lines, audit, ...rest } = r;
   return {
-    ...rest, rehooks: [], beats: scenes.map(s => ({ scene: s.id, beat: s.beat })),
+    ...rest, rehook_scene: rest.rehook_scene ?? "", rehooks: rest.rehooks ?? [], beats: scenes.map(s => ({ scene: s.id, beat: s.beat })),
     scenes: scenes.map(({ beat: _b, action, ...s }) => ({ ...s, text: lines.filter(l => l.scene === s.id).map(l => l.text.trim()).join(" "), ...(action ? { action } : {}) })),
     lines: lines.map(l => ({ ...l, text: l.text.trim() })), audit,
   };
 }
 /** A draft back in the writer's own format, to show it its last answer. */
 export function linesFromDraft(d: Draft): ShortDraft {
-  const { scenes, beats, rehooks: _r, lines, audit, ...rest } = d;
+  const { scenes, beats, rehooks, rehook_scene, lines, audit, ...rest } = d;
   return {
-    ...rest, scenes: scenes.map(({ text: _t, action, ...s }) => ({ ...s, beat: beats.find(b => b.scene === s.id)?.beat ?? "", action: action ?? "" })),
+    // a long video lists its re-hooks and has no rehook_scene, as its own answer format does
+    ...rest, ...(rehooks?.length ? { rehooks } : { rehook_scene }), scenes: scenes.map(({ text: _t, action, ...s }) => ({ ...s, beat: beats.find(b => b.scene === s.id)?.beat ?? "", action: action ?? "" })),
     lines: lines ?? [], audit: audit ?? { words: 0, counted_words: 0, sentences: 0, scenes: 0 },
   };
 }

@@ -29,6 +29,7 @@ const report = await import("../src/flat/report.js");
 const media = await import("../src/flat/media.js");
 const faults = await import("../src/flat/faults.js");
 const tools = await import("../src/flat/tools.js");
+const pauses = await import("../src/flat/state.js");
 const cli = await import("../src/flat/cli.js");
 const posting = await import("../src/flat/posting.js");
 const pub = await import("../src/publish/release.js");
@@ -81,11 +82,11 @@ async function blocks(name: string, change: (w: World) => void, why: RegExp, mor
     more(w, p);
   });
 }
-async function allows(name: string, change: (w: World) => void, more: (w: World, p: PieceT) => void | Promise<void> = () => {}) {
+async function allows(name: string, change: (w: World) => void, more: (w: World, p: PieceT) => void | Promise<void> = () => {}, o: { kind?: "short" | "long" } = {}) {
   await test(`allows: ${name}`, async () => {
     setShould(COMMITTED_SHOULD);
     const w = world();
-    newPiece(w);
+    newPiece(w, { kind: o.kind ?? "short" });
     change(w);
     const p = await runJob(w);
     assert.equal(p.state.status, "ready", String(p.state.reason));
@@ -1832,6 +1833,17 @@ await allows("shots the kit refuses once", w => { w.tool.validate = (_p, _a, n) 
   assert.equal(w.counts["flat-shots"], 2);
   assert.deepEqual((w.tasks.filter(t => t.name === "flat-shots")[1].input as any).problems_to_fix, ["PROBLEM shot a1: the kit refused it"]);
 });
+// 2026-12-15: the kit's count line ("1 problems") names no shot, and it reached the planner as a problem, so a fix round
+// could never keep the other shots. A long video has some 130 shots, so there it matters most
+await allows("a long video's fix round re-plans only the shots the kit names", w => { w.tool.validate = (_p, _a, n) => (n === 0 ? 1 : 0); }, w => {
+  const again = w.tasks.filter(t => t.name === "flat-shots")[1].input as any;
+  assert.deepEqual(again.problems_to_fix, ["PROBLEM shot a1: the kit refused it"], "the count line isn't a problem");
+  assert.ok(again.shots_to_change.includes("a1") && again.shots_to_change.length < again.previous_shots.shots.length, `only the named shot and its neighbours change: ${again.shots_to_change.join(", ")} of ${again.previous_shots.shots.length}`);
+}, { kind: "long" });
+await test("the kit's count line is told from a problem", () => {
+  for (const x of ["1 problems", "3 problems", "104 problems", "1 problem"]) assert.ok(make.KIT_COUNT.test(x), x);
+  for (const x of ["PROBLEM shot a1: 2 problems", "problems", "0 problems found", "ok: 12 shots, 900 frames checked in 3 s"]) assert.ok(!make.KIT_COUNT.test(x), x);
+});
 // ---------- 2026-12-15: shot fixes spend Claude only where it can still help ----------
 await test("shot fixes: the same problems twice (numbers aside) is no progress; fewer or different ones is", () => {
   assert.ok(make.sameProblems(["shot q: advice lasts 3.9 s, less than its shortest 4.1 s"], ["PROBLEM shot q: advice lasts 3.6 s, less than its shortest 4.1 s"]));
@@ -3277,6 +3289,18 @@ await test("resume: a skipped piece with a voice and a finished video continues 
   assert.equal(plan.retryable({ ...s, steps: { voice: done.voice } }, code), false, "no finished video, nothing to continue from");
   assert.deepEqual(work({ states: [{ ...s, retriedOn: code }], code }).fresh.map(x => x.piece), ["S11"], "after its one resume it's a failed slot as before");
 });
+await test("test pieces: the read-only list is what a test dispatch continues first, of any kind, with no reasons", () => {
+  const t = (piece: string, status: string, more: object = {}) => ({ ...state(piece, status, more), mode: "test", reason: "private words" });
+  const states = [t("L99", "making", { step: "render" }), t("S98", "paused", { step: "medical" }), t("S97", "skipped"), t("L96", "ready"), state("S1", "making")];
+  assert.deepEqual(plan.testResumes(states, "new-code"), [
+    { date: "2026-12-03", piece: "L99", kind: "long", status: "making", step: "render" }, { date: "2026-12-03", piece: "S98", kind: "short", status: "paused", step: "medical" }]);
+  for (const testKind of ["short", "long"]) {
+    const w = plan.planWork({ mode: "test", now: NOW, states, none: [], items: [], testKind, code: "new-code" } as any);
+    assert.deepEqual(w.resume, plan.testResumes(states, "new-code").map(({ date, piece }) => ({ date, piece })), "the same pieces planWork continues");
+    assert.deepEqual(w.fresh, [], `a ${testKind} test dispatch starts nothing new while a test piece is unfinished`);
+  }
+  assert.deepEqual(plan.testResumes([t("L95", "skipped")], "new-code"), [], "a skip that can't continue isn't listed");
+});
 await test("finished first: a finished piece that continues on this code holds new planning for this run only", () => {
   const code = "new-code", done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
   const s = state("S1", "skipped", { reason: "gate: x", code: "old-code", steps: done });
@@ -3850,6 +3874,87 @@ if (!process.argv.includes("--fast")) {
     assert.ok(existsSync(pieces));
   });
 }
+
+// ---------- long videos take the same fix round, kept set, warn lists and resume as a Short (2026-12-18) ----------
+// Only the step times differ by kind: a long render gets 200 minutes, also when a fix round renders again.
+for (const mode of ["warn", "block"] as const) await test(`long fix round (${mode}): a fix round that fails at the render puts the long video's finished set back, byte for byte`, async () => {
+  setShould(mode);
+  const w = world(); newPiece(w, { kind: "long" });
+  w.answer["flat-medical"] = shotsShould; w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); };
+  const seen: boolean[] = [];
+  w.tool.render = (q, _a, n) => { if (n === 0) return; seen.push(q.has(q.video) || q.has(q.cover), kept.hasKept(q)); return 1; };
+  const p = await runJob(w);
+  assert.equal(p.state.kind, "long");
+  assert.deepEqual(seen, [false, true], "the fix round's render ran on a copy: no final or cover in the working folder, the finished set kept");
+  assert.deepEqual([p.state.fixRound, p.state.fixFailed, kept.hasKept(p)], [1, "render", false], `${p.state.status} ${p.state.reason}`);
+  assert.deepEqual(Object.entries(p.state.steps).flatMap(([n, r]) => Object.entries(r.out).filter(([f, sha]) => p.sha(f) !== sha).map(([f]) => `${n}:${f}`)), [], "every file matches its step record");
+  assert.deepEqual([w.counts.render, w.counts.voice], [2, 1]);
+  if (mode === "warn") { assert.equal(p.state.status, "ready", String(p.state.reason)); assert.ok(p.state.warnings?.some(x => x.startsWith("checks: medical: should-fix"))); }
+  else { assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at render.*should-fix/); }
+  setShould(COMMITTED_SHOULD);
+});
+await test("long fix round: a fix round that passes replaces the long video's finished set, and the kept copy goes", async () => {
+  const w = world(); newPiece(w, { kind: "long" });
+  w.answer["flat-medical"] = first(shotsShould); w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); };
+  const p = await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.deepEqual([p.state.kind, p.state.fixRound, w.counts.render, kept.hasKept(p), p.json<any>("gate.json").result], ["long", 1, 2, false, "PASS"]);
+});
+await test("long fix round: a usage hold after the fix round's render pauses with the kept set, and the next run finishes it", async () => {
+  setShould("warn");
+  const w = world(); newPiece(w, { kind: "long" });
+  let fixing = false, held = 0;
+  w.answer["flat-medical"] = (o, t, n) => { if (fixing && held === 0) { held++; throw new Pause("budget"); } first(shotsShould)(o, t, n); };
+  w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) { newMoves(o); fixing = true; } };
+  const p = await runJob(w);
+  assert.deepEqual([p.state.status, p.state.reason, p.state.fixRound, kept.hasKept(p), p.state.fixFailed, Object.keys(p.state.fix)], ["paused", "budget", 1, true, undefined, ["shots"]], `${p.state.status} ${p.state.reason}`);
+  beginRun(p); await runJob(w);
+  assert.deepEqual([p.state.status, p.state.fixFailed, kept.hasKept(p), p.json<any>("gate.json").result], ["ready", undefined, false, "PASS"], String(p.state.reason));
+  setShould(COMMITTED_SHOULD);
+});
+await test("long fix round: a re-render inside the fix round gets the long render's 200 minutes, and pauses for time with less", async () => {
+  for (const [left, status] of [[199, "paused"], [200, "ready"]] as const) {
+    const w = world(); newPiece(w, { kind: "long" });
+    w.answer["flat-medical"] = first(shotsShould); w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); };
+    // after the first render, only `left` minutes remain for the run: the fix round's render step must still fit
+    w.tool.render = (_q, _a, n) => { if (n === 0) (w.deps as any).deadline = w.deps.now() + left * 60_000; };
+    const p = await runJob(w);
+    assert.equal(p.state.status, status, `${left} min: ${p.state.status} ${p.state.reason}`);
+    if (status === "paused") assert.deepEqual([p.state.reason, p.state.fixRound, kept.hasKept(p), w.counts.render], ["time", 1, true, 1], "it waits before the render, with the finished set kept");
+    else assert.deepEqual([p.state.fixRound, w.counts.render, kept.hasKept(p)], [1, 2, false]);
+  }
+});
+await allows("long trust: with \"warn\", a failed title_matches line beside a should-fix to the post text warns, as in a Short", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(); },
+  (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: trust: title_matches didn't pass"), JSON.stringify(p.state.warnings)), { kind: "long" });
+for (const line of ["safety", "platform_rules"]) {
+  await blocks(`long trust: with "warn", a failed ${line} line beside a trust should-fix blocks, as in a Short`, w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, line); }, new RegExp(`trust: ${line} didn't pass`), () => {}, "long");
+}
+await test("long resume: the long video's last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
+  const w = world(); newPiece(w, { kind: "long" });
+  w.answer["flat-medical"] = o => { if (o.issues) shotsShould(o); };
+  const p = await runJob(w, "trust");
+  assert.equal(p.state.kind, "long");
+  const s = store.folderStore(join(base, "fs-store", String(Math.random()).slice(2)));
+  const finished = Object.fromEntries(["shots.json", "post.json", "silent.mp4", "mix.wav", p.video, p.cover, "finish.json", "check-medical.json"].map(f => [f, p.sha(f)]));
+  await store.savePiece(s, p, "1-1", 1000);
+  await checks.checkSteps.find(x => x.name === "gate")!.run(p, w.deps);
+  assert.equal(p.json<any>("gate.json").result, "FIX");
+  kept.dropKept(p);
+  await store.savePiece(s, p, "1-2", 2000);
+  p.write("shots.json", { changed: true }); p.write("finish.json", { ok: false, problems: ["the final file already exists"] });
+  p.state.steps.shots.out["shots.json"] = p.sha("shots.json")!; p.state.status = "skipped"; p.state.reason = "finish: x"; p.state.runs = 5; p.save();
+  await store.savePiece(s, p, "1-3", 3000);
+  const back = join(base, "fs-back", String(Math.random()).slice(2));
+  assert.equal(await store.restorePiece(s, back, "real", p.state.date, p.state.piece), true);
+  const q0 = Piece.open(back, p.state.date, p.state.piece);
+  assert.equal(kept.oldFixRound(q0), true);
+  assert.equal(await store.restoreFinishedSet(s, back, "real", p.state.date, p.state.piece), true);
+  const q = Piece.open(back, p.state.date, p.state.piece);
+  assert.deepEqual(Object.fromEntries(Object.keys(finished).map(f => [f, q.sha(f)])), finished, "the long video's finished set, and the checks that judged it");
+  assert.deepEqual([q.state.kind, q.state.fixRound, q.state.fix, q.state.runs, q.state.status], ["long", 1, {}, 5, "skipped"]);
+  assert.equal(kept.resumeOldFix(q, q0.state.fix), true);
+  assert.deepEqual([Object.keys(q.state.fix), kept.hasKept(q), q.has(q.video), q.sha(`kept/${q.video}`)], [["shots"], true, false, finished[q.video]]);
+});
 
 // ---------- the builder: a Short's shots with no AI (2026-12-15) ----------
 await (await import("./flat-build-selftest.js")).builderTests(test, { world, newPiece, runJob, limits });

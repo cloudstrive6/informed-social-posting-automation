@@ -116,7 +116,7 @@ function voiced(d: Draft, r: () => number, scale: number, jitter: number): Timin
 }
 
 /** the fixture world with the builder switched on, and the real catalogue in place of the stand-in */
-function builderOn(w: any, limits: typeof LIMITS) { const was = w.deps.supported; w.deps = { ...w.deps, limits: { ...limits, builder: { short: true } }, supported: () => ({ ...was(), catalogue }) }; }
+function builderOn(w: any, limits: typeof LIMITS) { const was = w.deps.supported; w.deps = { ...w.deps, limits: { ...limits, builder: { short: true, long: true } }, supported: () => ({ ...was(), catalogue }) }; }
 
 export async function builderTests(test: Test, fixtures?: { world: () => any; newPiece: (w: any, o?: any) => { p: any }; runJob: (w: any, stopAfter?: string) => Promise<any>; limits: typeof LIMITS }) {
   const kit = await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/plan.mjs")).href), text = await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/text.mjs")).href), music = await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/music.mjs")).href);
@@ -1460,7 +1460,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const { p } = fixtures.newPiece(w);
     // the first pass runs on the older path (the fixtures' own writer and planner); the builder is switched on before the fix round
     // (in place: the running step holds this same deps object)
-    const on = () => { const was = w.deps.supported; w.deps.limits = { ...limits, builder: { short: true } }; w.deps.supported = () => ({ ...was(), catalogue }); };
+    const on = () => { const was = w.deps.supported; w.deps.limits = { ...limits, builder: { short: true, long: true } }; w.deps.supported = () => ({ ...was(), catalogue }); };
     w.answer["flat-medical"] = (o: any, _t: unknown, n: number) => { if (n === 0) { scriptMust(o); on(); } };
     const formats: string[] = [];
     w.answer["flat-writer"] = (o: any, task: any, n: number) => {
@@ -1499,6 +1499,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(w.counts["flat-shots"], undefined);
     assert.equal(reuseOf(p.state), "topic");
   });
+  // ---- long videos (2026-12-15) ----
+  await (await import("./flat-build-long-selftest.js")).builderLongTests(test, fixtures);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
