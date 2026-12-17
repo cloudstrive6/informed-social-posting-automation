@@ -544,15 +544,15 @@ The same format, checks and builder, with the kind of video passed through (`lim
   in 9 writer calls (2, 3, 2, 2), 21 to 27 minutes a piece. A first call takes about 16 minutes and a fix about 5.
   The refusals were one world that came back too soon, one limit text 1 word too long for a fast read, one stretch of
   3.1 s with no change, words the voice can't say, and one action word with no shot acting it.
-- **A full long render does not pass yet, and the cause is in the kit, not the plan.** One accepted draft (540 s, 153
-  shots) passed the timing step, the builder, the validator on all 32,395 frames and the mixer's peak check in 39 s
-  with no Claude call. The render then stopped at its own pixel check, five times, each time a little later: a hand-held
-  sway that jumps at a cut (2.37 s), a camera cut inside one place (17.30 s), rack focus crossing a bright page
-  (15.28 s), and soft halos over 3% of the frame in the lab (23.00 s). The first two are now builder rules and the third
-  is left out of long plans. The fourth is the lab's own drawing. The unmerged kit branch `flat-worlds` holds the kit's
-  60 fps fixes for long videos (its commits name rack focus, the tunnel, vessel lanes and thin rims), and it conflicts
-  with main in 6 kit files. Until that is merged and a long render passes, the long quota should stay at 0.
-- The render drew about 15 frames a second on the local machine, so a 540 s long video would take about 36 minutes.
+- **A full long render passes locally (2026-12-17, test mode, a stand-in sound, no Claude call, nothing paid).** The
+  long fixture (589 s, 195 shots, built at the usual read) passed the validator on all 35,321 frames, then the render
+  (1920x1080 at 60 fps, 0 problems, about 59 minutes on the CPU at 10.7 frames a second), the mix, the finish and the
+  machine check (0 errors). The render gave four look warnings, which warn and never hold a video: `film-colours` (the
+  whole video one colour with no accents), `pixel-pop` at 35.13 s, `pixel-pop` at 306.98 s, and `film-fresh` (the same
+  compositions keep coming back: 18.4 where 45 is wanted). The machine check's one warning was that its scene-change
+  count found no cut in the whole video, since the flat shots change softly. The earlier stops (a hand-held sway that
+  jumps at a cut, a camera cut inside one place, rack focus over a bright page, soft halos in the lab) are builder rules
+  or main's kit drawing now. Not yet tried: a real voice, the Claude checks and a run on GitHub.
 
 ### Merged onto main (2026-12-17)
 
@@ -569,3 +569,12 @@ The same format, checks and builder, with the kind of video passed through (`lim
 - `scripts/flat-starts.ts` prints the Claude starts a piece needs, worked out from the checks' own code. For the
   fixture (589 s, 195 shots): medical 5, picture 10, anatomy 8, and 15 for the other steps, 38 in all on first tries.
   A fix round, retries and the topic step come on top.
+
+### The long test run (runbook)
+
+- The test-mode voice cap is per piece: one voice job (US$1.50) for a test long video. So a `kind=long` test is one
+  dispatch for one new piece; any later dispatch only continues that piece. A second new long test piece needs the
+  owner's OK.
+- A test dispatch first continues any unfinished test piece of either kind, and starts nothing new while one is
+  unfinished. Check the test store first: `npx tsx src/flat/cli.ts test-pieces` lists those pieces (date, id, kind,
+  status, step), reading only. It needs the private store's keys.
