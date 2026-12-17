@@ -3339,11 +3339,29 @@ await allows("names: with \"warn\", a trust should-fix that asks for a forbidden
 await blocks("names: with \"block\", a trust should-fix that asks for a forbidden name stops at the gate, with no rewrite", w => { setShould("block"); w.answer["flat-trust"] = nameIt("should"); }, /^gate: a finding asks for a name the voice rules forbid: trust: should-fix/,
   w => assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [1, 1, 1]));
 // trust warns with the same strictness as medical (the owner, 2026-12-17 NZ)
-const trustShould = (more: (o: any) => void = () => {}, line = "title_matches", target = "post") => (o: any) => {
-  if (o.issues) { o.issues = [{ ...must(target), severity: "should" }]; o.lines.find((x: any) => x.line === line).result = "fail"; more(o); }
+const trustShould = (more: (o: any) => void = () => {}, line = "title_matches", target = "post", place = "YouTube title") => (o: any) => {
+  if (o.issues) { o.issues = [{ ...must(target), severity: "should", line: place }]; o.lines.find((x: any) => x.line === line).result = "fail"; more(o); }
 };
-await allows("trust: with \"warn\", a failed title_matches line beside a should-fix to the post text warns", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(); },
+await allows("trust: with \"warn\", a failed title_matches line beside a should-fix about the title warns", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(); },
   (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: trust: title_matches didn't pass"), JSON.stringify(p.state.warnings)));
+// review 12: the should-fix must be about the same element, named in its own place; any other post should-fix doesn't count
+await blocks("trust: with \"warn\", a failed title_matches line beside a should-fix about the caption blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, "title_matches", "post", "TikTok caption"); }, /trust: title_matches didn't pass/);
+await allows("trust: with \"warn\", a failed cover_matches line beside a should-fix about the cover warns", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, "cover_matches", "post", "the cover words"); },
+  (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: trust: cover_matches didn't pass"), JSON.stringify(p.state.warnings)));
+await blocks("trust: with \"warn\", a failed cover_matches line beside a should-fix about the title blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, "cover_matches", "post", "YouTube title"); }, /trust: cover_matches didn't pass/);
+await test("trust: a line pairs only with a should-fix about its own element", () => {
+  const i = (line: string, target = "post", severity = "should") => ({ line, target, severity } as any);
+  assert.equal(checks.repeatsLine("title_matches", i("YouTube title: 'x'")), true);
+  assert.equal(checks.repeatsLine("title_matches", i("a line")), false, "no place named: never a guess");
+  assert.equal(checks.repeatsLine("title_matches", i("subtitle text")), false, "only the plain word");
+  assert.equal(checks.repeatsLine("title_matches", i("YouTube title", "shots")), false, "the wrong target");
+  assert.equal(checks.repeatsLine("title_matches", i("YouTube title", "post", "must")), false, "only a should-fix");
+  assert.equal(checks.repeatsLine("opening_matches", i("s1 0.0 to 2.0 s", "shots")), true);
+  assert.equal(checks.repeatsLine("safety", i("anything")), false);
+});
+await blocks("medical: with \"warn\", sources_and_claims not passing blocks beside a should-fix (no finding names its element)", w => { setShould("warn"); w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("post"), severity: "should" }]; o.looked_at.find((x: any) => x.part === "sources_and_claims").result = "fail"; } }; }, /medical: sources_and_claims didn't pass/);
+await allows("medical: with \"warn\", another part not passing beside a should-fix still warns", w => { setShould("warn"); w.answer["flat-medical"] = o => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("post"), severity: "should" }]; o.looked_at.find((x: any) => x.part === "post_text").result = "fail"; } }; },
+  (_w, p) => assert.ok((p.state.warnings ?? []).includes("checks: medical: post_text didn't pass"), JSON.stringify(p.state.warnings)));
 await blocks("trust: with \"warn\", a failed title_matches line with no should-fix it could repeat blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, "title_matches", "shots"); }, /trust: title_matches didn't pass/);
 // review 11: only the misleading-level lines may warn; unsafe, copied, private, unlabelled and platform-rule failures always block
 for (const line of ["safety", "copied_work", "privacy", "ai_label", "platform_rules", "channel_never_list"]) {

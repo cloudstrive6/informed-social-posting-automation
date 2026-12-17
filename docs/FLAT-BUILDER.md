@@ -438,9 +438,11 @@ that day, so a damaged value never loosens a check (`src/flat/settings.ts` `shou
   round when its fix needs no new voice (the shots or the post text). A should-fix to the spoken words never buys a
   voice. If the fix round can't clear it, or it needs a voice, it becomes a warning (`state.warnings`, "checks: ..."),
   and the piece books from its finished set. When that check's result has should-fixes and no must-fix, a
-  medical part that didn't pass warns, and so does a trust fixed-list line, but only title_matches, cover_matches or
-  opening_matches, and only when a should-fix with a target that line can repeat is in the same result (the post text for
-  the title and cover, the script or shots for the opening; `TRUST_WARN_LINES` in `src/flat/checks.ts`). Every other
+  medical part that didn't pass warns, except sources_and_claims, which always blocks (no finding names the claim it is
+  about, so it can't be paired; review 12). A trust fixed-list line warns only for title_matches, cover_matches or
+  opening_matches, and only beside a should-fix about the same element in the same result: for the title and cover, a
+  should-fix to the post text whose place ("line") names the title or the cover in a plain word; for the opening, one to
+  the script or shots (`TRUST_WARN_LINES` and `repeatsLine` in `src/flat/checks.ts`). Without that pair it blocks. Every other
   failed trust line (safety, copied_work, privacy, ai_label, platform_rules, channel_never_list) always blocks, and a
   check result with a must-fix beside its should-fixes blocks. Warnings reach the owner's
   alerts, the run summary and the next video's lessons; the gate writes `gate.json` with result `WARN`, which scoring

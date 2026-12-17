@@ -516,10 +516,26 @@ export function standing(p: Piece, d: Deps, mode: ShouldFindings = shouldFinding
  * check that couldn't run) blocks.
  */
 /**
- * The trust check's fixed-list lines that may warn under "warn", with the fix targets of the should-fixes they can repeat:
- * the title and cover are the post text's, the opening is the script's or the shots'. Every other line always blocks.
+ * The trust check's fixed-list lines that may warn under "warn", and the should-fix each one can repeat: its fix target,
+ * and for the title and cover also the element itself, named in the finding's own place ("line", review 12). The place is
+ * free text written by the checker, so only the plain word counts; without it the line blocks (never a guess). Every
+ * other line always blocks.
  */
-export const TRUST_WARN_LINES: Readonly<Record<string, readonly FixTarget[]>> = { title_matches: ["post"], cover_matches: ["post"], opening_matches: ["script", "shots"] };
+export const TRUST_WARN_LINES: Readonly<Record<string, { targets: readonly FixTarget[]; place?: RegExp }>> = {
+  title_matches: { targets: ["post"], place: /\btitles?\b/i },
+  cover_matches: { targets: ["post"], place: /\bcovers?\b/i },
+  opening_matches: { targets: ["script", "shots"] },
+};
+/** Does this should-fix repeat what that failed trust line says? */
+export const repeatsLine = (line: string, i: Pick<Issue, "severity" | "target" | "line">): boolean => {
+  const w = TRUST_WARN_LINES[line];
+  return !!w && i.severity === "should" && w.targets.includes(i.target) && (!w.place || w.place.test(i.line ?? ""));
+};
+/**
+ * Medical parts whose failure can't be paired with a should-fix about the same element from the data (review 12): the
+ * claims and sources have no place of their own in a finding, so that part not passing always blocks.
+ */
+export const MEDICAL_BLOCKING_PARTS: readonly string[] = ["sources_and_claims"];
 function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: string }[], mode: ShouldFindings): "skip" | "block" | "warn" {
   const sev = /^(must|should|tiny)-fix(: | at )/.exec(x)?.[1];
   if (sev) return sev === "tiny" ? "skip" : sev === "must" || mode === "block" || !SHOULD_CHECKS.includes(c.check) ? "block" : "warn";
@@ -527,7 +543,8 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
   const onlyShould = c.result === "FAIL" && c.issues.some(i => i.severity === "should") && !c.issues.some(i => i.severity === "must");
   if (!onlyShould) return "block";
   if (c.check === "medical") {
-    if (x === "the verdict is REVISE" || /^[a-z_]+ didn't pass$/.test(x)) return "warn";
+    const part = /^([a-z_]+) didn't pass$/.exec(x)?.[1];
+    if (x === "the verdict is REVISE" || (part && !MEDICAL_BLOCKING_PARTS.includes(part))) return "warn";
     const f = /^earlier finding (F\d+) is still open$/.exec(x);
     if (f) return earlier.find(e => e.id === f[1])?.severity === "should" ? "warn" : "block";
   }
@@ -536,8 +553,8 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
   // do a trust rule that didn't pass, a missing or repeated line or rule, a medicine action and an unanswered finding
   // (the owner, 2026-12-17 NZ: "Yes, trust warns too", for should-fixes likely to mislead)
   if (c.check === "trust") {
-    const line = /^([a-z_]+) didn't pass$/.exec(x)?.[1], targets = line ? TRUST_WARN_LINES[line] : undefined;
-    if (targets && c.issues.some(i => i.severity === "should" && targets.includes(i.target))) return "warn";
+    const line = /^([a-z_]+) didn't pass$/.exec(x)?.[1];
+    if (line && c.issues.some(i => repeatsLine(line, i))) return "warn";
   }
   return "block";
 }
