@@ -78,13 +78,16 @@ export const WARN_CHECKS: readonly string[] = ["medical"];
 /** Would this finding of this check block if it stays, whatever else happens (settings.ts shouldFindings)? A finding of an unknown check blocks. */
 export const blocksAnyway = (i: Pick<Issue, "severity">, check: string | undefined, mode = shouldFindings()) =>
   i.severity === "must" || (i.severity === "should" && (mode === "block" || !WARN_CHECKS.includes(check ?? "")));
-/** Which final check found this finding, by its own words in the check files on disk. */
+/**
+ * Which final check found this finding, by its own words in the check files on disk. Every check file that holds it counts:
+ * when the same words are also a finding of a check that may not warn, that check is the answer, so it blocks (review 8).
+ */
 export function checkOf(p: Piece, i: Pick<Issue, "severity" | "problem">): string | undefined {
-  for (const name of ["medical", "picture", "anatomy", "copy", "trust"]) {
+  const found = ["medical", "picture", "anatomy", "copy", "trust"].filter(name => {
     const f = `check-${name}.json`;
-    if (p.has(f) && loadJson<{ issues?: Issue[] }>(p.path(f)).issues?.some(x => x.problem === i.problem && x.severity === i.severity)) return name;
-  }
-  return undefined;
+    return p.has(f) && !!loadJson<{ issues?: Issue[] }>(p.path(f)).issues?.some(x => x.problem === i.problem && x.severity === i.severity);
+  });
+  return found.find(name => !WARN_CHECKS.includes(name)) ?? found[0];
 }
 
 /**

@@ -35,7 +35,7 @@ import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } f
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
 import { oldFixRound, resumeOldFix } from "./kept.js";
-import { b2Store, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restoreFinishedSet, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
+import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, putOnce, readAll, recentShots, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -209,13 +209,10 @@ const commands: Record<string, () => Promise<void>> = {
     const old = openPiece();
     if (oldFixRound(old)) {
       // a saved file that can't be read stops this piece, named, once: never a throw on every run (review 7)
-      const back = await restoreFinishedSet(store, pieces(), mode, date, piece).catch((e: unknown) => {
-        skipPiece(openPiece(), `pull: its last finished set couldn't be brought back from the saved versions (${(e as Error).message.slice(0, 120)})`);
-        return false;
-      });
+      const how = await bringBackFinished(store, pieces(), mode, date, piece), back = how === "back";
       // its picture and post fixes go on, on a kept copy of that set; its script fixes stand as they are
       const goes = back && resumeOldFix(openPiece(), old.state.fix);
-      log.warn(`${piece}: a fix round from older code changed its finished set; ${back ? `the last finished set is back${goes ? ", and its picture and post fixes go on" : ""}` : "no whole finished set was saved, so it goes on as it is"}`);
+      log.warn(`${piece}: a fix round from older code changed its finished set; ${back ? `the last finished set is back${goes ? ", and its picture and post fixes go on" : ""}` : how === "stopped" ? "a saved file couldn't be read, so it stops" : "no whole finished set was saved, so it goes on as it is"}`);
     }
     const p = openPiece();
     // the steps without the store's keys (the final checks) read the voice's cost records from this copy

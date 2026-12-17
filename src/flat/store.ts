@@ -20,7 +20,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Mode } from "./settings.js";
 import type { Shots } from "./schema.js";
-import { fileSha, loadJson, Piece, saveJson, sha256, stable, type State } from "./state.js";
+import { fileSha, loadJson, Piece, saveJson, sha256, skipPiece, stable, type State } from "./state.js";
 
 export interface Store {
   /** undefined means it isn't there. Any other problem throws. */
@@ -192,6 +192,20 @@ export async function restoreFinishedSet(store: Store, root: string, mode: Mode,
   for (const f of Piece.folders(root, date, piece)) rmSync(f, { recursive: true, force: true });
   renameSync(tmp, Piece.folder(root, date, state.id));
   return true;
+}
+
+/**
+ * restoreFinishedSet for the pull: "back" when the set is back, "none" when no whole set was saved, and "stopped" when a
+ * saved file couldn't be read. That stops this piece, named, on this code (the skip records the code, so the planner
+ * doesn't continue it again on it): never a throw on every run (review 7).
+ */
+export async function bringBackFinished(store: Store, root: string, mode: Mode, date: string, piece: string): Promise<"back" | "none" | "stopped"> {
+  try { return (await restoreFinishedSet(store, root, mode, date, piece)) ? "back" : "none"; }
+  catch (e) {
+    rmSync(join(root, date, `${piece}.part`), { recursive: true, force: true });
+    skipPiece(Piece.open(root, date, piece), `pull: its last finished set couldn't be brought back from the saved versions (${(e as Error).message.slice(0, 120)})`);
+    return "stopped";
+  }
 }
 
 /** The newest state of every piece saved for these dates. */
