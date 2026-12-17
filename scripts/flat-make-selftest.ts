@@ -3494,6 +3494,30 @@ await test("finished first: a finished piece holds new planning for at most two 
   assert.deepEqual(await store.planningHolds(st, "real", ["2026-12-04"]), []);
   await assert.rejects(store.recordHold(st, "real", { date: s.date, piece: "../x" }, "1-1"));
 });
+// review 10: a finished piece paused mid fix round gets the run's starts first too, within the cap; a paused piece on its
+// last day in the planning window ends named instead of ageing out
+await test("finished first: a finished piece paused in the middle of its fix round holds new planning, within the cap", () => {
+  const done = { voice: { in: "", out: {}, at: "" }, finish: { in: "", out: {}, at: "" } };
+  const s = state("S1", "paused", { reason: "budget", steps: done, fixRound: 1, fix: { shots: [{ severity: "should" }] } });
+  const ref = { date: s.date, piece: "S1" };
+  assert.deepEqual(work({ states: [s] }).waitFor, [ref]);
+  assert.deepEqual(work({ states: [s] }).resume, [ref]);
+  assert.equal(work({ states: [s], holds: [ref, ref] }).waitFor, undefined, "at most two runs");
+  assert.equal(work({ states: [{ ...s, fixFailed: "shots" }] }).waitFor, undefined, "its fix round already fell back");
+  assert.equal(work({ states: [{ ...s, fixRound: 0, fix: {} }] }).waitFor, undefined, "paused before any fix round: no hold");
+  assert.equal(work({ states: [{ ...s, steps: {} }] }).waitFor, undefined, "no finished video: no hold");
+});
+await test("ageing out: a paused piece on its last day in the planning window ends with a named skip", async () => {
+  const { addDays, localDate } = await import("../src/lib/time.js");
+  const today = localDate(config.audience.timezone, new Date(NOW));
+  const at = (days: number, status = "paused") => ({ status, date: addDays(today, days) } as any);
+  assert.match(String(plan.lastDayStop(at(-plan.DAYS_BACK), NOW)), /^ageing out: its content date .* leaves the 14-day planning window/);
+  assert.match(String(plan.lastDayStop(at(-plan.DAYS_BACK - 1), NOW)), /^ageing out/);
+  assert.equal(plan.lastDayStop(at(-plan.DAYS_BACK + 1), NOW), undefined, "it can still go on tomorrow");
+  assert.equal(plan.lastDayStop(at(-plan.DAYS_BACK, "skipped"), NOW), undefined, "only a paused piece");
+  assert.equal(plan.lastDayStop(at(-plan.DAYS_BACK, "ready"), NOW), undefined);
+  assert.equal(plan.retryable({ ...state("S1", "skipped"), reason: plan.lastDayStop(at(-plan.DAYS_BACK), NOW), code: "old" } as any, "new"), false, "never resumed after");
+});
 await test("resume: the last finished set comes back from the saved versions when an older fix round wrote over it", async () => {
   const w = world(); newPiece(w);
   w.answer["flat-medical"] = o => { if (o.issues) shotsShould(o); };

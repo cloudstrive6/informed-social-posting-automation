@@ -181,8 +181,25 @@ export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
 /** The finished pieces that continue on this code (retryable), which a run plans nothing new beside. */
 export const finishedFirst = (states: State[], code: string, holds: Ref[] = []): Ref[] =>
-  states.filter(s => finishedVideo(s) && retryable(s, code) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
+  states.filter(s => finishedVideo(s) && (retryable(s, code) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
     .map(s => ({ date: s.date, piece: s.piece }));
+/**
+ * A finished piece paused in the middle of its fix round (a usage hold, Claude's limit or time; review 10): its kept set
+ * and fix are saved with it, and it goes on next run, so it gets the run's starts first too (within HOLD_RUNS).
+ */
+export const midFixRound = (s: State) => s.status === "paused" && s.fixRound === 1 && Object.keys(s.fix ?? {}).length > 0 && !s.fixFailed;
+
+/** How many days back planning sees saved pieces (cli dates()). A piece older than that is never planned again. */
+export const DAYS_BACK = 14;
+/**
+ * A paused piece on the last day planning still sees it can't go on in a later run, so it ends with a named skip instead of
+ * ageing out unseen (review 10). Returns the reason, or undefined while it can still go on.
+ */
+export function lastDayStop(s: Pick<State, "status" | "date">, now: number): string | undefined {
+  if (s.status !== "paused") return undefined;
+  const oldest = addDays(localDate(config.audience.timezone, new Date(now)), -DAYS_BACK);
+  return s.date <= oldest ? `ageing out: its content date ${s.date} leaves the ${DAYS_BACK}-day planning window, so no later run can go on with it` : undefined;
+}
 /**
  * The saved test pieces a test dispatch continues before it starts a new one (planWork's test resume list), of any kind.
  * Read-only, for a check before a test dispatch: only ids, kind, status and step, never a reason (it can hold private text).

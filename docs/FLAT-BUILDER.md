@@ -473,7 +473,10 @@ How the fix round works since then (`src/flat/kept.ts`, `src/flat/checks.ts` gat
   (`src/flat/plan.ts` `finishedFirst`), so topic planning can't use the starts it needs; the planned "finished pieces
   first" reserve inside the daily cap will replace this. Each run a piece holds planning is recorded
   (`planning-holds/` in the private store), and a piece holds it for at most two runs (`HOLD_RUNS`), so a pull that
-  keeps failing before the piece continues can't stop new topics for ever.
+  keeps failing before the piece continues can't stop new topics for ever. A finished piece paused in the middle of its
+  fix round (a usage hold, Claude's limit or time) holds planning the same way, within the same two runs (`midFixRound`).
+- A piece still paused at the end of a make job on its last day in the 14-day planning window (`DAYS_BACK`) ends with a
+  named skip ("ageing out: ..."), so it never just disappears from planning (`lastDayStop`, run by the save step).
 - A finished piece only continues on new code while it can still do something (`canStillAct`): it never used its fix
   round, or a fix round from older code is still there to continue. Once the gate has stopped it after its one fix round,
   or its fix round fell back to the finished set, it stays stopped on every later code and never holds planning.

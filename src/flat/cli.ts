@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { continueRetry, coveredTopics, finishOnlyRun, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
+import { continueRetry, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -92,7 +92,7 @@ function deps(p?: Piece): Deps {
 }
 
 /** Dates a piece could still be unfinished for, from two weeks ago to a few days ahead. */
-const dates = () => Array.from({ length: 19 }, (_, i) => addDays(localDate(config.audience.timezone), i - 14));
+const dates = () => Array.from({ length: DAYS_BACK + 5 }, (_, i) => addDays(localDate(config.audience.timezone), i - DAYS_BACK));
 
 const noneFor = async (store: Store) => (await readAll<NoTopic>(store, "none/")).filter(n => dates().includes(n.date));
 
@@ -249,6 +249,9 @@ const commands: Record<string, () => Promise<void>> = {
 
   save: async () => {
     const store = b2Store(), p = openPiece();
+    // a piece still paused on its last day in the planning window would age out unseen: it ends here, named (review 10)
+    const end = lastDayStop(p.state, Date.now());
+    if (end) { log.warn(`${p.state.piece}: ${end}`); skipPiece(p, end); }
     await savePiece(store, p, run());
     await saveRecords(store, p, Date.now());
   },
