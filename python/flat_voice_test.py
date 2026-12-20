@@ -733,6 +733,19 @@ class Sounds(Quiet):
             self.assertFalse(r["ok"], heard)
             self.assertTrue(any(why in p for p in r["problems"]), (heard, r["problems"]))
 
+    def test_the_ends_read_the_fixed_spellings_like_the_word_check(self):
+        """Voice team, 2026-12-21: a real Short opened with a British spelling, Whisper wrote the American one, and every
+        take failed the first words while the word check found no difference. Both checks now read the same spellings,
+        and a different word at either end still fails."""
+        said = "Colour tints each map we draw, then the metres add up.".split()
+        self.assertEqual(voice.ends_problems(said, "Color tints each map we draw, then the meters add up."), [])
+        self.assertEqual(text.changes(" ".join(said), "Color tints each map we draw, then the meters add up."), 0)
+        for heard, why in (("Collar tints each map we draw, then the meters add up.", "first 4 words"),
+                           ("Color tints each map we draw, then the motors add up.", "last 4 words")):
+            self.assertTrue(any(why in p for p in voice.ends_problems(said, heard)), heard)
+        self.assertEqual(text.changes("ask a dietitian first", "ask a dietician first"), 0)
+        self.assertGreater(text.changes("ask a dietitian first", "ask a physician first"), 0)
+
     def test_instructions_read_aloud_never_pass(self):
         """Seen twice: with the style in the text, the voice read it out, and the takes were 56 to 62 s for 42 s of words."""
         line = "We take a day for your plan. We sleep."

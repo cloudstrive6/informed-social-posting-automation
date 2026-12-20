@@ -248,9 +248,12 @@ def word_problems(chunk, heard, names_heard=False):
 
 def ends_problems(said, heard):
     """The first and last OPENING script words must be the first and last words heard, exactly. So nothing extra was said
-    before or after the script (such as instructions read aloud), and the opening isn't garbled."""
-    got = "".join(text.canon(text.fix_name_words(text.norm(text.heard_text(heard)))))
-    first, last = (text.letters(" ".join(part)) for part in (said[:OPENING], said[-OPENING:]))
+    before or after the script (such as instructions read aloud), and the opening isn't garbled. Both sides read the fixed
+    British spellings as places() does (voice team, 2026-12-21: a real Short opened with one, Whisper wrote the other
+    spelling, and every take failed here while the word check found no difference)."""
+    same = lambda ws: [text.SAME.get(w, w) for w in ws]
+    got = "".join(text.canon(text.fix_name_words(same(text.norm(text.heard_text(heard))))))
+    first, last = ("".join(text.canon(same(text.norm(" ".join(part))))) for part in (said[:OPENING], said[-OPENING:]))
     bad = []
     if not got.startswith(first):
         bad.append("something was heard before the script's first word" if first in got else f"the first {OPENING} words aren't heard exactly")

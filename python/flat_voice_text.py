@@ -57,7 +57,7 @@ SAME = dict(x.split("=") for x in """counselling=counseling fibre=fiber fibres=f
     anaemia=anemia anaemic=anemic authorisation=authorization authorised=authorized ischaemic=ischemic ischaemia=ischemia labelled=labeled
     labelling=labeling levelling=leveling levelled=leveled litre=liter litres=liters metre=meter metres=meters centre=center centres=centers
     programme=program programmes=programs behaviour=behavior behaviours=behaviors tumour=tumor tumours=tumors paediatric=pediatric
-    haemoglobin=hemoglobin oesophagus=esophagus oedema=edema favour=favor grey=gray ok=okay""".split())
+    haemoglobin=hemoglobin oesophagus=esophagus oedema=edema favour=favor grey=gray ok=okay dietitian=dietician dietitians=dieticians""".split())
 OK_WORDS = {"dana"}                  # outside the word list, but the prototype's takes said it correctly
 # The medicine names this pipeline knows. Each one stops the job unless it's approved for the voice in use.
 KNOWN = {"tirzepatide", "semaglutide", "ozempic", "wegovy", "mounjaro", "zepbound", "foundayo", "orforglipron", "rybelsus", "retatrutide", "glucagon"}
