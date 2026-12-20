@@ -232,14 +232,20 @@ def speech_edges(y, top, after=0.0):
     not a mouth click in the pause the chunk was cut in. Found on real takes: a 20 ms click 37 dB under the speech, in
     the pause before "Forcing" and before "Most", made the word start there, 0.21 and 0.17 s before the voice. Only
     sound from `after` seconds (a breath's end) counts, and a run of nothing but soft sound (a breath's tail, 27 to 35
-    dB under the speech) at either end isn't the chunk's sound."""
+    dB under the speech) at either end isn't the chunk's sound. The quiet after a click is measured to the next sound
+    that isn't soft, as speech_mask() hears it (voice team, 2026-12-21: on a real Short a click came with a soft breath
+    close after it, so the click stayed, the scene's first word started there, well before the voice, and the scene
+    check stopped the narration)."""
     soft = soft_frames(y, top)
     rs = [r for r in runs(sound.level(sound.band(y, 100, 7000)) > top - SPEECH) if r[0] * sound.HOP >= after - 1e-9]
     short, quiet = round(CLICK / sound.HOP), round(GAP / sound.HOP)
     click = lambda r, gap: r[1] - r[0] <= short and gap >= quiet
-    while len(rs) > 1 and (soft[rs[0][0]:rs[0][1]].all() or click(rs[0], rs[1][0] - rs[0][1])):
+    hard = lambda r: not soft[r[0]:r[1]].all()
+    nxt = lambda: next((r[0] for r in rs[1:] if hard(r)), rs[1][0])
+    prv = lambda: next((r[1] for r in reversed(rs[:-1]) if hard(r)), rs[-2][1])
+    while len(rs) > 1 and (not hard(rs[0]) or click(rs[0], nxt() - rs[0][1])):
         rs.pop(0)
-    while len(rs) > 1 and (soft[rs[-1][0]:rs[-1][1]].all() or click(rs[-1], rs[-1][0] - rs[-2][1])):
+    while len(rs) > 1 and (not hard(rs[-1]) or click(rs[-1], rs[-1][0] - prv())):
         rs.pop()
     if not rs:
         raise TimingProblem("a chunk with no sound")
