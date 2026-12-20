@@ -746,6 +746,35 @@ class Sounds(Quiet):
         self.assertEqual(text.changes("ask a dietitian first", "ask a dietician first"), 0)
         self.assertGreater(text.changes("ask a dietitian first", "ask a physician first"), 0)
 
+    def test_a_letter_term_reheard_differently_passes_only_where_the_take_heard_it(self):
+        """Owner, 2026-12-21: real Shorts stopped when a chunk of the finished sound, heard again on its own, wrote a
+        spelled-out letter term as another word, though the whole take heard it right. Only then, and only for such a
+        term, the difference is accepted and recorded. Everything else stays strict."""
+        WORDS.update("we met the team on dock today duck".split())
+        c = text.chunks(["We met the FDA team on the dock."])[0]
+        whole = (c["text"], "We met the FDA team on the dock.")
+        voice.WORD_DIFFS.clear()
+        self.addCleanup(voice.WORD_DIFFS.clear)
+        self.addCleanup(setattr, voice, "WORD_FILE", voice.WORD_FILE)
+        voice.WORD_FILE = None
+        for heard in ("We met the SDA team on the dock.", "We met the FTA team on the dock."):
+            self.assertEqual(voice.word_problems(c, heard, True, whole)[0], [], heard)
+            self.assertTrue(voice.word_problems(c, heard)[0], heard)        # a take's own hearing is unchanged
+            self.assertTrue(voice.word_problems(c, heard, True)[0], heard)  # and nothing is accepted without the whole take
+        rows = [{k: v for k, v in d.items() if k != "scene"} for r in voice.WORD_DIFFS for d in r.get("letters_reheard", [])]
+        self.assertEqual(rows, [{"expected": "f d a", "heard": h, "whole_take_heard": "f d a"} for h in ("sda", "fta")])
+        for heard in ("We met the FDA team on the duck.",                  # an ordinary word
+                      "We met the FD team on the dock.",                    # a letter dropped
+                      "We met the FDA team on dock.",                       # a word dropped
+                      "We met the FDA a team on the dock.",                 # a word added
+                      "We met the FDA team on the dock today."):
+            self.assertIn("words differ in 1 places", voice.word_problems(c, heard, True, whole)[0], heard)
+        misheard = (c["text"], "We met the SDA team on the dock.")         # the whole take misheard the term too
+        self.assertIn("words differ in 1 places", voice.word_problems(c, "We met the SDA team on the dock.", True, misheard)[0])
+        two = text.chunks(["We met the FDA team on the dock and the FDA team."])[0]
+        once = (two["text"], "We met the FDA team on the dock and the SDA team.")      # heard right only once of twice
+        self.assertIn("words differ in 1 places", voice.word_problems(two, "We met the SDA team on the dock and the FDA team.", True, once)[0])
+
     def test_instructions_read_aloud_never_pass(self):
         """Seen twice: with the style in the text, the voice read it out, and the takes were 56 to 62 s for 42 s of words."""
         line = "We take a day for your plan. We sleep."
@@ -1613,6 +1642,18 @@ class Job(Quiet):
         self.assertIn({"scene": "s1", "expected": "foundayo", "heard": "foundeo"}, [d for r in self.record() for d in r.get("names_reheard", [])])
         takes = [r for r in self.record() if "take" in r]
         self.assertTrue(takes and all(t["max_tokens"] and t["tokens"] is not None and t["tokens"] <= t["max_tokens"] for t in takes), takes)
+
+    def test_a_letter_term_heard_differently_in_the_finished_sound_passes(self):
+        """Owner, 2026-12-21: the whole take heard the term right; its chunk heard again alone writes it as another word."""
+        scenes = ["We take a day for your plan. We sleep.", "Now the FDA helps in 72 weeks."]
+        WORDS.update("now the helps in weeks".split())
+        said = [c["text"] for c in text.chunks(scenes)]
+        self.assertEqual(self.run_job(scenes=scenes, chunks={1: [said[1].replace("F D A", "SDA")]}), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 3, "round 1 only: nothing new was made")
+        self.assertIn({"scene": "s1", "expected": "f d a", "heard": "sda", "whole_take_heard": "f d a"},
+                      [d for r in self.record() for d in r.get("letters_reheard", [])])
+        self.assertNotEqual(self.run_job(scenes=scenes, chunks={1: [said[1].replace("weeks", "walks")] * 3}), 0)          # an ordinary word
+        self.assertIn("walks", said[1].replace("weeks", "walks"))
 
     def test_a_wrong_chunk_in_the_finished_sound_never_gets_through(self):
         """Each chunk of the finished sound is checked like a take. A wrong one drops its take, and another good take is used."""
