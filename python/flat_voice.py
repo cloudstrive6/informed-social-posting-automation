@@ -79,6 +79,14 @@ class WrongChunks(Exception):
         self.takes = takes
 
 
+class PauseMoved(WrongChunks):
+    """The finished narration's word times failed only on timing.PAUSE_MOVED: its takes are dropped and the other good takes
+    are tried, but no new take is made for it (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little
+    over MOVE_SOUND, which stays as it is). When no good take is left, the job stops as it did before, with this reason."""
+    def __init__(self, path):
+        super().__init__({f: [timing.PAUSE_MOVED] for f in path})
+
+
 LOG = None
 
 
@@ -456,17 +464,23 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     f"| {res[name].get('wpm', 0):.0f} wpm, {res[name].get('move', 0):.2f} st movement | ${voice.budget.spent:.4f} spent")
         path, missing, gaps = review(res, ns, refs)
         say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
+        moved = False
         while path:
             builds += 1
             try:
                 return finish(path, res, sounds), res, path, rnd
             except WrongChunks as e:
+                moved = moved or isinstance(e, PauseMoved)
                 for name, why in e.takes.items():
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     say(name, "fails in the finished sound:", "; ".join(why))
                 if builds >= REBUILDS:
+                    if isinstance(e, PauseMoved):
+                        raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}") from None
                     raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
             path, missing, gaps = review(res, ns, refs)
+        if moved:                                   # a dropped pause move never asks for new takes: the job stops as before
+            raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}")
         todo = sorted(set(missing) | {n for g in gaps for n in g})
     raise Stop(3, f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
 
@@ -548,6 +562,8 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
     try:
         bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True)      # every chosen take heard its names right
     except timing.TimingProblem as e:
+        if str(e) == timing.PAUSE_MOVED:
+            raise PauseMoved(path) from None
         raise Stop(6, f"the finished narration failed: {e}") from None
     if bad_chunks:
         take = {n: f for u, f in zip(us, path) for n in u["chunks"]}
@@ -576,6 +592,8 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
               "match": round(match, 4), "lufs": round(level, 2), "true_peak_db": round(peak, 2), "takes_made": len(res),
               "takes_passed": sum(r["ok"] for r in res.values()), "warnings": sum(len(res[f]["warnings"]) for f in path)}
     say(json.dumps(report))
+    if bad == [timing.PAUSE_MOVED]:                 # only that: the other good takes are tried (PauseMoved)
+        raise PauseMoved(path)
     if bad:
         raise Stop(6, "the finished narration failed: " + "; ".join(bad))
     return y, times, report

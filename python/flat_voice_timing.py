@@ -24,6 +24,7 @@ SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
 SPEECH = 35                       # dB under the loud speech that still counts as speech, in word times and in check()
 TOUCH = 0.12                      # two scenes this close are one run of speech, with no quiet needed between them
 EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
+PAUSE_MOVED = "a pause moved a word too far"      # the one timing problem that drops its take and tries the next good one
 BREATH = 0.4                      # a breath in a pause: sound this short between two quiet gaps, ...
 BREATH_PAUSE = GAP                # ... after a real pause (rapid speech takes a breath in pauses of 0.14 to 0.19 s), ...
 VOICED = 20                       # ... with no 30 ms of voice (100 Hz to 1 kHz) or hiss (2.5 to 8 kHz) closer than this to the
@@ -194,7 +195,7 @@ def correct(words, rough, gaps, first, last):
         else:
             moved = abs(cuts[i][1] - rough[i][0] - EARLY)
         if moved > (MOVE_SOUND if i - 1 in after else MOVE):
-            raise TimingProblem("a pause moved a word too far")
+            raise TimingProblem(PAUSE_MOVED)
     return [(cuts[i][1], cuts[i + 1][0]) for i in range(n)]
 
 
