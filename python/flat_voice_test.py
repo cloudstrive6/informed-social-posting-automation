@@ -1674,6 +1674,7 @@ class Job(Quiet):
         self.assertEqual(len(self.fake.sent), 3, "round 1 only: nothing new was made")
         self.assertIn({"scene": "s1", "expected": "f d a", "heard": "sda", "whole_take_heard": "f d a"},
                       [d for r in self.record() for d in r.get("letters_reheard", [])])
+        voice.ROUNDS["short"] = 1                                           # one round, so no new take can book
         self.assertNotEqual(self.run_job(scenes=scenes, chunks={1: [said[1].replace("weeks", "walks")] * 3}), 0)          # an ordinary word
         self.assertIn("walks", said[1].replace("weeks", "walks"))
 
@@ -1684,6 +1685,7 @@ class Job(Quiet):
         self.assertEqual(self.run_job(chunks={0: [dropped]}), 0, self.log.getvalue())
         self.assertRegex(self.log.getvalue(), r"t00_r1_\d fails in the finished sound: chunk 0: .*words differ in 1 places")
         self.assertEqual(len(self.fake.sent), 3)                            # another good take was used, so nothing new was made
+        voice.ROUNDS["short"] = 1                                           # the last round's own rebuilds run out
         self.assertEqual(self.run_job(chunks={0: [dropped] * 3}), 6)
         self.assertIn(f"put together {voice.REBUILDS} times", self.log.getvalue())
         self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
@@ -1732,10 +1734,11 @@ class Job(Quiet):
         self.assertIn("the finished narration failed: a pause moved a word too far", log)
         self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
         voice.REBUILDS = 3
-        fails["left"] = 99                                                  # out of rebuilds first: the same reason
+        fails["left"] = 99                                                  # each round's rebuilds, then the last one's: the same reason
         code, log, sent = job()
-        self.assertEqual((code, sent), (6, 3), log)
+        self.assertEqual((code, sent), (6, 6), log)
         self.assertIn("the finished narration failed: a pause moved a word too far", log)
+        self.assertIn("stopping: the finished sound was put together 3 times", log)
         voice.REBUILDS = 9
 
         def check(budget, worst):                                           # the cap runs out after round 1
@@ -1785,6 +1788,49 @@ class Job(Quiet):
             self.assertLessEqual(mixed[1], alone[1], (books, alone, mixed))
             self.assertLessEqual(mixed[1], voice.TAKES["short"] * voice.ROUNDS["short"])
             self.assertEqual(mixed[0] == 0, alone[0] == 0, (books, alone, mixed))
+
+    def test_each_round_gets_its_own_rebuilds(self):
+        """Owner, 2026-12-21: the finished sound may be put together REBUILDS times in each round, not in the whole job, so a
+        good take a later round makes is always tried. The takes, the rounds, the job's cap and every check stay as they were."""
+        self.assertEqual(voice.REBUILDS, 3)
+        real_check, takes = gemini.Budget.check, dict(voice.TAKES)
+        self.addCleanup(setattr, gemini.Budget, "check", real_check)
+        self.addCleanup(lambda: (voice.TAKES.clear(), voice.TAKES.update(takes)))
+        voice.ROUNDS["short"] = 4
+        cap = gemini.Budget("short").cap
+
+        def job(**kw):
+            at = len(self.log.getvalue())
+            code = self.run_job(**kw)
+            log = self.log.getvalue()[at:]
+            spent = max([float(x) for x in re.findall(r"\$(\d+\.\d+) spent", log)] or [0.0])
+            builds = log.count("fails in the finished sound") + (code == 0)
+            self.assertLessEqual(len(self.fake.sent), voice.TAKES["short"] * voice.ROUNDS["short"])
+            self.assertLessEqual(spent, cap)
+            return code, len(self.fake.sent), builds, spent, log
+        code, sent, builds, _, log = job(chunks={0: [self.dropped()] * 6})          # rounds 1 and 2 use all their builds
+        self.assertEqual((code, sent, builds), (0, 9, 7), log)                       # and round 3's good take books
+        self.assertEqual(log.count("the finished sound was put together 3 times, so the next round makes new takes"), 2)
+        self.assertIn("round 3:", log)
+        self.assertNotIn("round 4:", log)
+        code, sent, builds, spent, log = job(chunks={0: [self.dropped()] * 99})     # the worst case: 4 rounds of 3 builds
+        self.assertEqual((code, sent, builds), (6, 12, voice.ROUNDS["short"] * voice.REBUILDS), log)
+        self.assertIn("STOP: takes were still wrong after the finished sound was put together 3 times", log)
+        _, before, _, paid, _ = job(hears=["some other line here"] * 12)            # the most a job could buy already
+        self.assertEqual((sent, spent), (before, paid))
+        voice.TAKES["short"], voice.ROUNDS["short"] = 4, 1                          # one round stops at 3 builds,
+        code, sent, builds, _, log = job(chunks={0: [self.dropped()] * 99})          # with a good take never tried
+        self.assertEqual((code, sent, builds), (6, 4, 3), log)
+        self.assertNotIn("next round", log)
+        voice.TAKES["short"], voice.ROUNDS["short"] = 3, 4
+
+        def check(budget, worst):                                                    # the cap stops the next send
+            if budget.requests >= 6:
+                raise gemini.Stop(4, f"the next request could cost up to ${worst:.4f}. That's over this job's cap")
+            return real_check(budget, worst)
+        gemini.Budget.check = check
+        code, sent, builds, _, log = job(chunks={0: [self.dropped()] * 99})
+        self.assertEqual((code, sent, builds), (4, 6, 6), log)
 
     def test_finished_sound_faults(self):
         for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):
