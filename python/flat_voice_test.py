@@ -1149,22 +1149,22 @@ class Times(Quiet):
         quiet after a click to the next sound, soft or not, so the breath kept the click and the scene's first word started
         there; the scene check, which hears soft sound as quiet, found no sound in the word's first 200 ms. The quiet is now
         measured to the next sound that isn't soft. A click with real voice close after it stays (the test above)."""
-        WORDS.update("we lose fat forcing it won't help".split())
+        WORDS.update("tom packs vans rain fell on hills".split())
         top = np.percentile(sound.level(sound.band(buzz(.6), 100, 7000)), 95)
         noise = lambda n, db, seed: (lambda z: z * 10 ** ((top - db) / 20) / np.sqrt(np.mean(z ** 2)))(
             sound.band(np.random.default_rng(seed).standard_normal(int(n * SR)), 300, 3000))
         tick, breath = noise(.005, 18, 6), noise(.27, 33, 7)
         y = np.concatenate([quiet(.15), buzz(.6), quiet(.45), tick, quiet(.03), breath, quiet(.02), buzz(.9), quiet(.3)])
         voice_at = .15 + .6 + .45 + .005 + .03 + .27 + .02                 # 1.525 s
-        two = text.chunks(["We lose fat.", "Forcing it won't help."])
-        heard = [(" We", .15, .3), (" lose", .3, .5), (" fat.", .5, .75), (" Forcing", 1.25, 1.8), (" it", 1.8, 1.95),
-                 (" won't", 1.95, 2.2), (" help.", 2.2, 2.42)]
+        two = text.chunks(["Tom packs vans.", "Rain fell on hills."])
+        heard = [(" Tom", .15, .3), (" packs", .3, .5), (" vans.", .5, .75), (" Rain", 1.25, 1.8), (" fell", 1.8, 1.95),
+                 (" on", 1.95, 2.2), (" hills.", 2.2, 2.42)]
         cut = voice.snap_cuts(timing.chunk_cuts(two, heard, len(y) / SR), y)
         self.assertLess(cut[1], .75 + .45)                                  # cut in the quiet before the click
         first, _ = timing.chunk_times(two[0], heard, y, cut[0], cut[1])
         second, _ = timing.chunk_times(two[1], heard, y, cut[1], cut[2])
-        self.assertAlmostEqual(second[0][0], voice_at, delta=.03)            # "Forcing" starts with the voice, not the click
-        script = {"scenes": [{"id": "s1", "text": "We lose fat."}, {"id": "s2", "text": "Forcing it won't help."}]}
+        self.assertAlmostEqual(second[0][0], voice_at, delta=.03)            # "Rain" starts with the voice, not the click
+        script = {"scenes": [{"id": "s1", "text": "Tom packs vans."}, {"id": "s2", "text": "Rain fell on hills."}]}
         y = np.concatenate([y, quiet(-len(y) % (3 * sound.FRAME) / SR)])
         times = {"fps": 60, "duration": len(y) / SR, "scenes": [
             {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
