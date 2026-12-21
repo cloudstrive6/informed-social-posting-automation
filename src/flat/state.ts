@@ -217,8 +217,9 @@ export const pastLimitRun = (p: Piece) => pastLimit.has(p);
  * Run every step that needs this key, then stop at the first one that needs another.
  *
  * A re-run that calls no AI and makes the same files, byte for byte, as the step's last finished run (the shots step run
- * again only because the kit's catalogue hash moved) gives its start back. The start is still saved before the step runs,
+ * again only because the kit's catalogue hash moved) gives its own start back. The start is still saved before the step runs,
  * and only given back after it, in the same save that records the step: a runner lost in between keeps the start spent.
+ * The piece's total of steps is never given back: it stays a hard backstop against any loop.
  * A step already at its start limit may run once more on those terms: no AI call (countedAgent refuses one), and its files
  * must come out the same, or the piece stops as before. That try happens only at exactly the limit, so a lost runner (or a
  * tool pause, which keeps its start) leaves the count past the limit and the piece stops at its next run.
@@ -258,8 +259,9 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
         if (onFixFailed(p, step.name, `${step.name}: started too many times`)) continue;
         return stop(p, "skipped", `${step.name}: started too many times`);
       }
-      // a free re-run that made the same files gives its start back, in the same save that records the step
-      if (same) { s.starts[step.name]--; s.total--; }
+      // a free re-run that made the same files gives its own start back, in the same save that records the step. The total
+      // stays spent: it is the backstop that never refunds
+      if (same) s.starts[step.name]--;
       // what the step started from: if that changed while it ran, it's done again
       s.steps[step.name] = { in: next.in, out, at: new Date(d.now()).toISOString() };
       p.save();
