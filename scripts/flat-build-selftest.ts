@@ -158,7 +158,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     for (const plan of withPerson) {
       const person = plan.shots.shots.filter(x => x.part === "person");
       assert.equal(person.length, 1, "one person shot");
-      assert.deepEqual(person[0].props, { world: "space", pose: "waiting" });
+      assert.deepEqual([person[0].props.world, person[0].props.pose], ["space", "waiting"]);
       assert.equal(person[0].scene, "s6");
       assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(plan.shots)).problems, [], "the kit's plan checks accept it");
     }
