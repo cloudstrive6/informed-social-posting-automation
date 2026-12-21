@@ -2961,7 +2961,7 @@ await test("limits: a free re-run with the same files spends no start, even at t
   };
   // 1. at the limit, a free re-run with the same files goes through, and its start is given back
   { const { p, dir } = await atLimit(); await runSteps(p, steps(), deps, "claude");
-    assert.deepEqual([p.state.status, p.state.starts.shots, p.state.total], [done(p), LIMITS.starts, LIMITS.starts], String(p.state.reason));
+    assert.deepEqual([p.state.status, p.state.starts.shots, p.state.total], [done(p), LIMITS.starts, LIMITS.starts + 1], String(p.state.reason) + ": the step's start comes back, the total stays spent");
     assert.equal(Piece.open(dir, p.state.date, p.state.piece).state.starts.shots, LIMITS.starts, "and the refund is saved with the step's record"); }
   // 2. the same piece is still stopped when the re-run tries an AI call: countedAgent refuses it, so nothing is paid
   { const { p } = await atLimit(); fake = 0; await runSteps(p, steps(counted(p)), deps, "claude");
@@ -2975,7 +2975,7 @@ await test("limits: a free re-run with the same files spends no start, even at t
   // under the limit: a free, same re-run costs nothing, and one with a call or new files costs its start as before
   { const w = world(), { p } = newPiece(w); kit = "kit-a"; body = "the same plan";
     await runSteps(p, steps(), deps, "claude"); p.state.status = "making"; kit = "kit-b"; await runSteps(p, steps(), deps, "claude");
-    assert.equal(p.state.starts.shots, 1, "a free re-run with the same files");
+    assert.deepEqual([p.state.starts.shots, p.state.total], [1, 2], "a free re-run with the same files: its start comes back, the total never does");
     p.state.status = "making"; kit = "kit-c"; await runSteps(p, steps(counted(p)), deps, "claude");
     assert.deepEqual([p.state.starts.shots, p.state.calls], [2, 1], "a re-run with a call");
     p.state.status = "making"; kit = "kit-d"; body = "a different plan"; await runSteps(p, steps(), deps, "claude");

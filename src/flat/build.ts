@@ -81,11 +81,13 @@ export function personGuard(sceneText: string, raw: unknown): string {
  * plain look instead of going back to the writer ("take a walk" says "take", "once the meal ends" says "once"). A pose
  * that acted out the scene's action word ("walk") hands it to a subject that acts it out in the same world, the shoe.
  */
+/** The only subject groups that may stand in for a dropped pose: plain things, never anything person-like. A new group stays out until it is added here on purpose */
+export const STAND_IN_GROUPS: readonly string[] = ["object"];
 export function shownPicture(p: Picture, sceneText: string, raw: unknown): Picture {
   if (!p.pose || !personGuard(sceneText, raw)) return p;
   const { pose, ...look } = p, c = cat(raw), have = sceneTokens(sceneText), acts = (c.parts.person?.poses?.[pose]?.acts ?? []).filter(w => have.has(w));
   if (!acts.length || look.subject) return look;
-  const actor = pictureSubjects(raw).find(k => c.subjects[k].acts?.some(w => acts.includes(w)) && c.worldGuide[look.world]?.holds?.includes(c.subjects[k].group));
+  const actor = pictureSubjects(raw).find(k => STAND_IN_GROUPS.includes(c.subjects[k].group) && c.subjects[k].acts?.some(w => acts.includes(w)) && c.worldGuide[look.world]?.holds?.includes(c.subjects[k].group));
   return actor ? { ...look, subject: actor } : look;
 }
 /** A draft with every picture as it is shown (shownPicture): the writer's answer and the builder both go through it */
