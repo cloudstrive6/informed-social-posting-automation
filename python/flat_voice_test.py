@@ -752,7 +752,7 @@ class Sounds(Quiet):
         term, the difference is accepted and recorded. Everything else stays strict."""
         WORDS.update("we met the team on dock today duck".split())
         c = text.chunks(["We met the FDA team on the dock."])[0]
-        whole = (c["text"], "We met the FDA team on the dock.")
+        whole = (c["text"], "We met the FDA team on the dock.", "")
         voice.WORD_DIFFS.clear()
         self.addCleanup(voice.WORD_DIFFS.clear)
         self.addCleanup(setattr, voice, "WORD_FILE", voice.WORD_FILE)
@@ -769,11 +769,33 @@ class Sounds(Quiet):
                       "We met the FDA a team on the dock.",                 # a word added
                       "We met the FDA team on the dock today."):
             self.assertIn("words differ in 1 places", voice.word_problems(c, heard, True, whole)[0], heard)
-        misheard = (c["text"], "We met the SDA team on the dock.")         # the whole take misheard the term too
+        misheard = (c["text"], "We met the SDA team on the dock.", "")         # the whole take misheard the term too
         self.assertIn("words differ in 1 places", voice.word_problems(c, "We met the SDA team on the dock.", True, misheard)[0])
         two = text.chunks(["We met the FDA team on the dock and the FDA team."])[0]
-        once = (two["text"], "We met the FDA team on the dock and the SDA team.")      # heard right only once of twice
-        self.assertIn("words differ in 1 places", voice.word_problems(two, "We met the SDA team on the dock and the FDA team.", True, once)[0])
+        once = (two["text"], "We met the FDA team on the dock and the SDA team.", "")      # heard right at the first place only
+        self.assertEqual(voice.word_problems(two, "We met the SDA team on the dock and the FDA team.", True, once)[0], [])
+        self.assertIn("words differ in 1 places", voice.word_problems(two, "We met the FDA team on the dock and the SDA team.", True, once)[0])
+        # Review 22: the whole take is checked at the term's own place, not by counting letters, which "her" for E R, "act"
+        # for C T or the term heard somewhere else would pass
+        WORDS.update("saw after dinner scan acts fast ask about fads rest now".split())
+        for line, take_heard, reheard in (("We saw the ER team after dinner.", "We saw the her team after dinner.", "We saw the IR team after dinner."),
+                                          ("The CT scan acts fast.", "The act scan acts fast.", "The ET scan acts fast."),
+                                          ("Ask the FDA about fads.", "Ask the about FDA fads.", "Ask the SDA about fads.")):
+            c3 = text.chunks([line])[0]
+            self.assertTrue(voice.word_problems(c3, reheard, True, (c3["text"], take_heard, ""))[0], line)
+            self.assertEqual(voice.word_problems(c3, reheard, True, (c3["text"], line, ""))[0], [], line)      # heard right: accepted
+        # The chunk's place in its take: a later chunk is found after the words before it, and nowhere else
+        unit = "We rest now. " + c["text"]
+        self.assertEqual(voice.word_problems(c, "We met the SDA team on the dock.", True, (unit, "We rest now. We met the FDA team on the dock.", "We rest now."))[0], [])
+        self.assertTrue(voice.word_problems(c, "We met the SDA team on the dock.", True, (unit, "We rest now. We met the FDA team on the dock.", "We rest."))[0])
+
+    def test_the_letter_term_check_rests_on_a_strict_word_check(self):
+        """letters_reheard() treats a place text.places() doesn't report as a term heard exactly. That holds only while
+        places() lets a spelled term written as one word through and reports every other change to it."""
+        self.assertEqual(text.places("the F D A team", "the FDA team"), [])
+        self.assertEqual(text.places("the F D A team", "The F.D.A. team."), [])
+        for heard in ("the FD team", "the SDA team", "the F D A D team", "the team", "the FDA steam", "the her team"):
+            self.assertTrue(text.places("the F D A team", heard), heard)
 
     def test_instructions_read_aloud_never_pass(self):
         """Seen twice: with the style in the text, the voice read it out, and the takes were 56 to 62 s for 42 s of words."""
