@@ -70,6 +70,25 @@ await test("fix round: a final is never taken out unless it is kept, and a set i
   keepFinished(p); assert.throws(() => keepFinished(p), /already kept/);
   assert.equal(readFileSync(p.path(`kept/${p.cover}`), "utf8"), "c");
 });
+await test("fix round: when the kept set comes back, the fix round's own logs and reports stay readable, and never join a set", () => {
+  // 2026-12-20: a fix round's final hear check failed; putting the kept set back removed the report that said what it heard
+  const p = Piece.create(join(dir, "pieces3"), { date: "2026-12-17", piece: "S1", kind: "short", mode: "real", topic: structuredClone(topic) as any });
+  mkdirSync(p.path("logs"), { recursive: true }); mkdirSync(p.path("final"), { recursive: true });
+  writeFileSync(p.path("heard.json"), JSON.stringify({ ok: true, problems: [] })); writeFileSync(p.path("logs/hear.txt"), "first run");
+  writeFileSync(p.path(p.video), "first final"); writeFileSync(p.path(p.cover), "c");
+  keepFinished(p);
+  writeFileSync(p.path("heard.json"), JSON.stringify({ ok: false, problems: ["chunk 2: a code"] })); writeFileSync(p.path("logs/hear.txt"), "fix round"); writeFileSync(p.path("mix.wav"), "sound");
+  restoreKept(p);
+  assert.deepEqual(JSON.parse(readFileSync(p.path("heard.json"), "utf8")), { ok: true, problems: [] }, "the kept set is back");
+  assert.deepEqual(JSON.parse(readFileSync(p.path("fix-round/heard.json"), "utf8")), { ok: false, problems: ["chunk 2: a code"] }, "the fix round's report is kept");
+  assert.equal(readFileSync(p.path("fix-round/logs/hear.txt"), "utf8"), "fix round");
+  assert.equal(p.has("fix-round/mix.wav"), false, "only logs and reports, never sound, pictures or video");
+  assert.equal(p.has("fix-round/state.json"), false);
+  dropKept(p); keepFinished(p);
+  assert.equal(p.has("kept/fix-round/heard.json"), false, "the record is never part of a kept set");
+  restoreKept(p);
+  assert.equal(readFileSync(p.path("fix-round/logs/hear.txt"), "utf8"), "first run", "a later restore records that round's own files");
+});
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`${passed} passed, ${failed} failed`);

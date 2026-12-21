@@ -16,10 +16,18 @@ import { shouldFindings } from "./settings.js";
 import { loadJson, saveJson, type Piece, type State } from "./state.js";
 
 export const KEPT = "kept";
+/**
+ * The fix round's own logs and reports, copied here before the kept set comes back, so what made it stop can still be read
+ * (2026-12-20: a fix round's final hear check failed, and putting the kept set back removed its report and log). Saved with
+ * the piece in the private store; never part of a set.
+ */
+export const FIX_ROUND = "fix-round";
 const STATE = "state.json";
 
-/** Files that belong to the set: everything but the state file, the kept copy itself and what is never saved (store.ts). */
-const own = (f: string) => f !== STATE && !f.startsWith(`${KEPT}/`) && !/^(look|voice)\/|\.work-[0-9a-f]+\/|\.part$/.test(f);
+/** Files that belong to the set: everything but the state file, the kept copy itself, the fix round's record and what is never saved (store.ts). */
+const own = (f: string) => f !== STATE && !f.startsWith(`${KEPT}/`) && !f.startsWith(`${FIX_ROUND}/`) && !/^(look|voice)\/|\.work-[0-9a-f]+\/|\.part$/.test(f);
+/** The fix round's record: its logs and its JSON reports, never its pictures, sound or video. */
+const record = (f: string) => f.startsWith("logs/") || (!f.includes("/") && f.endsWith(".json"));
 function filesIn(dir: string, at = dir): string[] {
   if (!existsSync(at)) return [];
   return readdirSync(at, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? filesIn(dir, join(at, e.name)) : e.isFile() ? [relative(dir, join(at, e.name)).replaceAll("\\", "/")] : []));
@@ -55,6 +63,8 @@ export function clearFinals(p: Piece) {
 export function restoreKept(p: Piece) {
   if (!hasKept(p)) throw new Error("there's no kept finished set");
   const k = loadJson<KeptState>(p.path(`${KEPT}/${STATE}`)), kept = filesIn(p.path(KEPT)).filter(f => f !== STATE);
+  rmSync(p.path(FIX_ROUND), { recursive: true, force: true });
+  for (const f of filesIn(p.dir).filter(own).filter(record)) copy(p.path(f), p.path(`${FIX_ROUND}/${f}`));
   for (const f of filesIn(p.dir).filter(own)) rmSync(p.path(f), { force: true });
   for (const f of kept) copy(p.path(`${KEPT}/${f}`), p.path(f));
   // the step records, and the fix and rerun lists they were made with, so no step of the kept set looks changed and runs again
@@ -104,7 +114,7 @@ export function onFixFailed(p: Piece, step: string, why: string): boolean {
   dropKept(p);
   p.state.fixFailed = step; p.state.fixStop = why.slice(0, 1500);
   p.save();
-  console.error(`[${p.state.piece}] the fix round stopped at ${step}; the last finished set is back`);
+  console.error(`[${p.state.piece}] the fix round stopped at ${step}; the last finished set is back, and the fix round's own logs and reports are kept privately in ${FIX_ROUND}/`);
   return true;
 }
 
