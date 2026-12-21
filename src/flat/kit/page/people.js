@@ -7,7 +7,7 @@
 const { shaded, line, A, circ, oval, fill, rr, cyc, lerp, C } = K, ART = K.ART;
 const SKIN = [["#f2c9a6", "#b98663"], ["#c98f63", "#8a5a3a"], ["#8a5a3e", "#553321"]];
 const BUILD = [{ w: 50, hip: 44, head: 25, tall: 0 }, { w: 60, hip: 54, head: 26, tall: -4 }, { w: 72, hip: 64, head: 27, tall: 2 }];
-const TOP = [["#3f8fd0", "#225a8c"], ["#e0708f", "#9a3f5c"], ["#2f9fa8", "#1d6470"]], HAIR = ["#2a1d1a", "#5a3a24", "#1d1716"], LEGS = ["#2c3c5e", "#1b2742"];
+const TOP = [["#3f8fd0", "#225a8c"], ["#e0708f", "#9a3f5c"], ["#2f9fa8", "#1d6470"]], HAIR = ["#7a4f36", "#9a6a42", "#5e4a63"], LEGS = ["#2c3c5e", "#1b2742"];
 K.POSES = ["eating", "waiting", "walking", "feeling-full", "thinking"];
 K.personLook = seed => ({ build: seed % 3, skin: Math.floor(seed / 3) % 3, top: Math.floor(seed / 9) % 3 });
 
@@ -37,9 +37,10 @@ function person(t, o = {}) {
   else if (L.build === 1) { K.ctx.beginPath(); K.ctx.arc(0, -3, B.head + 1.5, Math.PI * 1.05, Math.PI * 1.95); K.ctx.quadraticCurveTo(0, -B.head * 0.45, -B.head * 0.97, -6); K.ctx.closePath(); fill(hair); circ(0, -B.head - 7, 11); fill(hair); }
   else { for (let i = 0; i < 7; i++) { const a = Math.PI * (1.02 + i * 0.16); circ(Math.cos(a) * B.head * 0.92, Math.sin(a) * B.head * 0.92 - 1, 9); fill(hair); } }
   const look = pose === "waiting" ? [4, -5] : pose === "eating" ? [1, 3] : [2, -1];
-  for (const s of [-1, 1]) { circ(s * 8.5 + look[0], -1 + look[1], 3.1); fill("#1d2233"); }
-  K.ctx.beginPath(); if (pose === "eating") K.ctx.ellipse(look[0], 11 + look[1], 3.2, 2.6, 0, 0, K.TAU); else K.ctx.arc(look[0], 6 + look[1], 6.5, 0.2 * Math.PI, 0.8 * Math.PI); K.ctx.lineWidth = 2.6; K.ctx.strokeStyle = "#5a2f2a"; if (pose === "eating") fill("#5a2f2a"); else K.ctx.stroke();
-  oval(-14 + look[0], 6 + look[1], 4.5, 2.6); fill("#e98d8d", 0.35); oval(14 + look[0], 6 + look[1], 4.5, 2.6); fill("#e98d8d", 0.35);
+  /* a friendly face: two dot eyes with a small light in each, and a small smile (an open round mouth while eating). Still no nose, lips or likeness */
+  for (const s of [-1, 1]) { circ(s * 8.5 + look[0], -1 + look[1], 3.9); fill("#1d2233"); circ(s * 8.5 + look[0] - 1.2, -2.3 + look[1], 1.2); fill("#ffffff", 0.85); }
+  K.ctx.beginPath(); if (pose === "eating") K.ctx.ellipse(look[0], 11 + look[1], 3.4, 2.8, 0, 0, K.TAU); else K.ctx.arc(look[0], 5 + look[1], 7.5, 0.18 * Math.PI, 0.82 * Math.PI); K.ctx.lineWidth = 3; K.ctx.lineCap = "round"; K.ctx.strokeStyle = "#5a2f2a"; if (pose === "eating") fill("#5a2f2a"); else K.ctx.stroke();
+  oval(-14 + look[0], 6 + look[1], 4.8, 2.8); fill("#e98d8d", 0.45); oval(14 + look[0], 6 + look[1], 4.8, 2.8); fill("#e98d8d", 0.45);
   K.ctx.restore();
   /* arms and what the hands do */
   const S = [-hw + 4, sh + 9], R = [hw - 4, sh + 9], arm = (from, elbow, at) => limb([from, elbow, at], 15, top[0], top[1]);
@@ -66,7 +67,10 @@ function person(t, o = {}) {
     for (let i = 0; i < 3; i++) { const on = 0.5 + 0.5 * cyc(t, 1.8, -i * 0.12); circ(bx + 8 + i * 11, by - 2, 3.6); fill(C.blue, 0.35 + 0.65 * on); }
   }
 }
-/* the space the person takes, for the checks (under-label, caption-clear, in-frame) and the camera: head, body, legs, and the clock or bubble beside the head */
-/* reach: the size cap counts a tall, narrow person by its width, so it stands as tall as a round subject is wide (about a third of the frame), never tiny */
-ART.figure = { reach: 0.8, hull: [[0, -72, 28], [0, -22, 38], [0, 28, 34], [0, 74, 26], [62, -80, 26]], draw: person };
+/* the space the person takes, for the checks (under-label, caption-clear, in-frame) and the camera: head and hair, body, legs and shoes, and the clock or
+   thought bubble beside the head, at its widest build, so no label, note or caption can be placed over any of it */
+/* reach: the size cap (film.js heroAt) counts the person by this instead of its hull, and tall: the camera frames it by its height, not by a circle
+   round it, so it stands larger: at the old size it read small and plain against the frame (2026-12-21 review). Hair is mid-brown or plum: a darker
+   colour was locked to the space's own ink and vanished, so the head read as cut flat */
+ART.figure = { tall: true, reach: 0.8, hull: [[0, -78, 36], [0, -22, 40], [0, 28, 36], [0, 76, 28], [70, -80, 28]], draw: person };
 })();

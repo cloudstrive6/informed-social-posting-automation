@@ -41,9 +41,9 @@ K.coverFits = (j, kind) => {
   if (j.hold || j.calm || j.medicine || j.quick || j.loop) return false;
   if ([j.a, j.b].some(v => v.shots.some(s => ANCHORED.includes(s.part)))) return false;   // these parts draw vessels onto the lungs from the lungs' resting spot (fuel.js lungsAt), so a cover's camera move would pull them apart
   if (kind === "stripes") { const { travel } = stripeSpan(), frames = (j.t1 - j.t0) * 60 * (1 - STRIPE_DELAY); return travel / frames / (1 - STRIPE_A) <= 100; }   // its fastest frame
-  /* held back from the automatic choice (2026-12-21 demo render): its middle shows one-frame colour steps that the pop scan flags (frames 645 to 656
-     of the demo), likely a layer the film draws over the cover. Its drawing and its checks stay, so a test can force it; turn it on once fixed */
-  if (kind === "zoom-through") return K.ZOOM_THROUGH_ON === true && !j.steady && !!j.a.heroC;   // it dives into a subject. Never beside the lungs or breathing, where nothing zooms
+  /* it was held back after the first demo render: the palette lock snapped its mixed colour to the palette's steps, so the frame jumped every few frames.
+     Its two colours are now fixed gradients that fade one into the other (veil). K.ZOOM_THROUGH_ON can still turn it off */
+  if (kind === "zoom-through") return K.ZOOM_THROUGH_ON !== false && !j.steady && !!j.a.heroC && j.a.hero !== "figure";   // it dives into a subject, never into a person. Never beside the lungs or breathing, where nothing zooms
   return kind === "whip";
 };
 
@@ -158,8 +158,10 @@ function veil(j, u, drawA, drawB, camA, camB, kind) {
   const colA = j.cols[0], colB = j.cols[1], m = sm((u - 0.22) / 0.56), col = mix(colA, colB, m);   /* the colour turns slowly, over most of the change, so no frame jumps (pop scan) */
   c.save(); c.globalAlpha *= cover;
   if (kind === "zoom") {                                   // inside the subject: its colour, lit from the middle, the light spreading as the camera goes deeper
-    const g = 1 + 0.5 * sm(u), R = Math.hypot(W, H) / 2;
-    c.fillStyle = P.rad(W / 2, H / 2, 0, R * g, [[0, mix(col, "#ffffff", 0.42)], [0.45, col], [1, mix(col, "#06102a", 0.62)]]); c.fillRect(0, 0, W, H);
+    /* each place's colour is its own fixed gradient, and the new one comes in over the old as a slow fade (about 40 frames). A gradient of a colour mixed
+       frame by frame was snapped to the palette's steps by the lock, so the whole frame jumped every few frames (2026-12-21 demo, flagged by the pop scan) */
+    const g = 1 + 0.5 * sm(u), R = Math.hypot(W, H) / 2, fade = sm((u - 0.1) / 0.8), lit = q => P.rad(W / 2, H / 2, 0, R * g, [[0, mix(q, "#ffffff", 0.42)], [0.45, q], [1, mix(q, "#06102a", 0.62)]]);
+    c.fillStyle = lit(colA); c.fillRect(0, 0, W, H); if (fade > 0.001) { c.globalAlpha *= fade; c.fillStyle = lit(colB); c.fillRect(0, 0, W, H); }
   } else {                                                 // streaks: long soft bars along the whip, sliding the same way
     const key = `${j.seed}|${W}`; let img = STREAKS.get(key); if (!img) { if (STREAKS.size > 6) STREAKS = new Map(); const R = rng(j.seed); img = P.still(W * 1.7, H / 2, () => { K.ctx.fillStyle = mix(mix(colA, colB, 0.5), "#081028", 0.5); K.ctx.fillRect(-W * 1.7, -H / 2, W * 3.4, H); for (let i = 0; i < 70; i++) { const y = (R() - 0.5) * H, len = W * (0.7 + 1.6 * R()), x = (R() - 0.5) * W * 3.2, h = 10 + 70 * R() ** 2, cc = [colA, colB, mix(colA, "#ffffff", 0.5), mix(colB, "#ffffff", 0.4), "#0b1a33"][i % 5]; fill(P.rr(x - len / 2, y - h / 2, len, h, h / 2), cc); } }, { blur: 5, res: 0.4 }); STREAKS.set(key, img); }
     c.translate(W / 2 - j.dir * W * 2 * (u - 0.5), H / 2); if (j.dir < 0) c.scale(-1, 1); P.put(img);

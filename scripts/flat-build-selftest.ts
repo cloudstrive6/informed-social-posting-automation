@@ -131,6 +131,45 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual([d.audit!.words, d.audit!.counted_words], [d.scenes.reduce((n, s) => n + words(s.text).length, 0), d.scenes.filter(s => s.care === "none").reduce((n, s) => n + words(s.text).length, 0)], "the fixture's own audit is right");
     assert.deepEqual(draftFromLines(linesFromDraft(d)), d, "the writer sees its last answer in its own format");
   });
+  // poses offered to the writer: "" is no person, and every picture must carry one under the strict schema
+  const poses = build.picturePoses(raw), posed = (r: ShortDraft) => { for (const l of r.lines) for (const p of l.pictures) p.pose ??= ""; return r; };
+  await test("builder: with poses offered, a script with no person is in the schema and builds exactly as before", () => {
+    assert.deepEqual(poses, ["eating", "waiting", "walking", "feeling-full", "thinking"]);
+    const offered = shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw), "short", poses), r = posed(builderShort());
+    assert.deepEqual(schemaProblems(r, offered), []);
+    assert.match(schemaProblems(builderShort(), offered).join(" | "), /pose is missing/, "the writer must fill pose, with \"\" for no person");
+    const d = draftFromLines(r);
+    assert.deepEqual(d, good(), "the draft is the same as one written before poses were offered");
+    const t = build.estimateTiming(d.scenes, 1, 60);
+    assert.equal(JSON.stringify(build.buildShots(d, t, raw, L, { most: 4 })), JSON.stringify(build.buildShots(good(), t, raw, L, { most: 4 })), "and so are its shots");
+    assert.ok(!JSON.stringify(build.buildShots(d, t, raw, L, { most: 4 }).plans).includes('"person"'));
+  });
+  await test("builder: a picture with a pose builds a person shot the kit accepts", () => {
+    const r = posed(builderShort()); r.lines[5].pictures = [{ world: "space", subject: "", pose: "waiting" }, { world: "path", subject: "", pose: "" }];
+    const offered = shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw), "short", poses);
+    assert.deepEqual(schemaProblems(r, offered), []);
+    const d = draftFromLines(r);
+    assert.deepEqual(build.builderProblems(d, raw, L), []);
+    const t = build.estimateTiming(d.scenes, 1, 60), built = build.buildShots(d, t, raw, L, { most: 4 });
+    assert.ok(built.plans.length > 0, built.problems.join(" | "));
+    // the plans differ in where a shot is free; those that can show the person do, once, and the kit accepts them
+    const withPerson = built.plans.filter(x => x.shots.shots.some(y => y.part === "person"));
+    assert.ok(withPerson.length > 0, "a plan shows the person");
+    for (const plan of withPerson) {
+      const person = plan.shots.shots.filter(x => x.part === "person");
+      assert.equal(person.length, 1, "one person shot");
+      assert.deepEqual(person[0].props, { world: "space", pose: "waiting" });
+      assert.equal(person[0].scene, "s6");
+      assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(plan.shots)).problems, [], "the kit's plan checks accept it");
+    }
+  });
+  await test("builder: a walking person acts out \"walk\" as the shoe does", () => {
+    const r = posed(builderShort()); r.lines[5].text = "A short walk after meals gives that signal more time to arrive."; r.lines[5].pictures = [{ world: "path", subject: "", pose: "walking" }, { world: "space", subject: "clock", pose: "" }];
+    const d = draftFromLines(r);
+    assert.ok(!build.builderProblems(d, raw, L).some(x => /action word "walk"/.test(x)), build.builderProblems(d, raw, L).join(" | "));
+    const still = posed(builderShort()); still.lines[5].text = r.lines[5].text; still.lines[5].pictures = [{ world: "path", subject: "", pose: "" }, { world: "space", subject: "clock", pose: "" }];
+    assert.ok(build.builderProblems(draftFromLines(still), raw, L).some(x => /action word "walk"/.test(x)), "with no one walking it is still refused");
+  });
   await test("builder: the fixture passes the check before the voice, at every pace", () => {
     assert.deepEqual(build.lineProblems(good(), raw), []);
     assert.deepEqual(build.builderProblems(good(), raw, L), []);
@@ -996,6 +1035,38 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(shots)).problems, []);
     assert.deepEqual((p.json("shots-pace.json") as any).refused, []);
     assert.equal((p.json("peak-check.json") as any).tried.at(-1).result, "ok");
+  });
+  // people (2026-12-21): the writer of a Short is offered the kit's poses, "" for none
+  if (fixtures) await test("builder: the writer is offered poses, and a script with no person builds as before", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => {
+      const pic = task.schema.properties.lines.items.properties.pictures.items;
+      assert.deepEqual(pic.properties.pose.enum, ["", ...poses]);
+      assert.ok(pic.required.includes("pose"), "strict: every picture names its pose, \"\" for none");
+      return { ...posed(builderShort()), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+    };
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const draft = p.json("draft.json") as Draft, shots = p.json("shots.json") as Shots;
+    assert.deepEqual(draft.lines, good().lines, "no pose field is kept for a picture with no person");
+    assert.ok(!shots.shots.some(x => x.part === "person"));
+  });
+  if (fixtures) await test("builder: a script with a person builds a person shot", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => {
+      const r = posed(builderShort()); r.lines[5].pictures = [{ world: "space", subject: "", pose: "waiting" }, { world: "path", subject: "", pose: "" }];
+      return { ...r, settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+    };
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const shots = p.json("shots.json") as Shots, person = shots.shots.filter(x => x.part === "person");
+    assert.equal(person.length, 1);
+    assert.equal(person[0].props.pose, "waiting");
+    assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(shots)).problems, []);
   });
   // warn-only (the owner, 2026-12-16): a look-only finding of the kit before the voice gets the writer's first try only;
   // after that the kit runs with --look warn and the draft goes on (the render records the finding as a warning)

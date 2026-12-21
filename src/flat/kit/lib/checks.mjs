@@ -11,7 +11,7 @@ const touches = (box, [x, y, r], pad = 0) => Math.hypot(Math.max(box.x - x, 0, x
 const base = id => String(id).split("#")[0], own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const bounds = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
 const hullBox = o => bounds(o.hull.map(([x, y, r]) => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })));
-const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;
+const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;   /* names of places and subjects only: the person part draws its own "figure", allowed only in a person shot (below), so a subject or place named after a person, face or hand stays refused */
 const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "trunk", "water", "opening", "stripes", "zoom-through", "whip"]);
 /** full-frame covers: one place at a time, and a cover that fills the whole frame between them (2026-12-21) */
 export const COVERS = ["stripes", "zoom-through", "whip"];

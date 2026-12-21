@@ -162,7 +162,8 @@ export function draftFromLines(r: ShortDraft): Draft {
   return {
     ...rest, rehook_scene: rest.rehook_scene ?? "", rehooks: rest.rehooks ?? [], beats: scenes.map(s => ({ scene: s.id, beat: s.beat })),
     scenes: scenes.map(({ beat: _b, action, ...s }) => ({ ...s, text: lines.filter(l => l.scene === s.id).map(l => l.text.trim()).join(" "), ...(action ? { action } : {}) })),
-    lines: lines.map(l => ({ ...l, text: l.text.trim() })), audit,
+    // a picture with no person ("" pose) is kept as it was before poses were offered, so a script with no person is unchanged
+    lines: lines.map(l => ({ ...l, text: l.text.trim(), ...(l.pictures ? { pictures: l.pictures.map(({ pose, ...x }) => (pose ? { ...x, pose } : x)) } : {}) })), audit,
   };
 }
 /** A draft back in the writer's own format, to show it its last answer. */

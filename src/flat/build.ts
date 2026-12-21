@@ -18,7 +18,7 @@ import { sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, words as split, t
 
 // ---------- the catalogue, as the builder reads it ----------
 
-interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }>; poses?: Record<string, { needs: string[]; worlds: string[] }>; avoid?: string[] }
+interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }>; poses?: Record<string, { needs: string[]; worlds: string[]; acts?: string[] }>; avoid?: string[] }
 interface Cat {
   parts: Record<string, PartSpec>; worlds: string[];
   worldGuide: Record<string, { needs?: string[]; holds?: string[]; must?: boolean }>;
@@ -403,7 +403,10 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind:
     if (s.care !== "none") continue;
     for (const w of new Set(tokensOf(s.text).filter(x => (c.actionWords ?? []).includes(x)))) {
       const actors = Object.keys(c.subjects).filter(k => c.subjects[k].acts?.includes(w));
+      // a person whose pose acts the word out (the kit's person part: walking) counts as well as a subject
+      const poseActs = Object.entries(c.parts.person?.poses ?? {}).filter(([, x]) => x.acts?.includes(w)).map(([k]) => k);
       const mine = lines.filter((_, i) => order[i] === si);
+      if (poseActs.length && mine.some(l => poseActs.includes(l.pictures[0]?.pose ?? ""))) continue;
       if (!actors.length) out.push(`${s.id}: it says "${w}", which only a moving part of the kit can act out, and the builder can't use that part yet. Say it another way (for "empties", say the food "leaves your stomach")`);
       else if (!mine.some(l => actors.includes(l.pictures[0]?.subject))) out.push(`${s.id}: it says the action word "${w}", so the first picture of one of its lines needs a subject that acts it out: ${actors.join(", ")}`);
     }
