@@ -68,6 +68,32 @@ const KIT_MEDICINES: string[] = (JSON.parse(readFileSync(new URL("./kit/medicine
 export const personMedicines = (sceneText: string): string[] => { const have = sceneTokens(sceneText); return [...new Set([...KIT_MEDICINES.filter(n => have.has(n)), ...medicinesIn(sceneText)])]; };
 /** The person poses a picture may use (the kit's `person` part, 2026-12-21). */
 export const picturePoses = (raw: unknown): string[] => Object.keys(cat(raw).parts.person?.poses ?? {});
+/**
+ * The first word in a scene that keeps a person out of it, or "": a word on the person part's avoid list (medicine, a
+ * dosing schedule, a condition, a body size, one person's own story) or a medicine's name. plan.mjs refuses the same.
+ */
+export function personGuard(sceneText: string, raw: unknown): string {
+  const have = sceneTokens(sceneText);
+  return (cat(raw).parts.person?.avoid ?? []).find(x => have.has(x)) ?? personMedicines(sceneText)[0] ?? "";
+}
+/**
+ * The picture as it is shown. A pose on a scene the guard keeps a person out of is dropped in code, so the line shows a
+ * plain look instead of going back to the writer ("take a walk" says "take", "once the meal ends" says "once"). A pose
+ * that acted out the scene's action word ("walk") hands it to a subject that acts it out in the same world, the shoe.
+ */
+export function shownPicture(p: Picture, sceneText: string, raw: unknown): Picture {
+  if (!p.pose || !personGuard(sceneText, raw)) return p;
+  const { pose, ...look } = p, c = cat(raw), have = sceneTokens(sceneText), acts = (c.parts.person?.poses?.[pose]?.acts ?? []).filter(w => have.has(w));
+  if (!acts.length || look.subject) return look;
+  const actor = pictureSubjects(raw).find(k => c.subjects[k].acts?.some(w => acts.includes(w)) && c.worldGuide[look.world]?.holds?.includes(c.subjects[k].group));
+  return actor ? { ...look, subject: actor } : look;
+}
+/** A draft with every picture as it is shown (shownPicture): the writer's answer and the builder both go through it */
+export function guardPoses(d: Draft, raw: unknown): Draft {
+  if (!d.lines?.some(l => l.pictures.some(p => p.pose))) return d;
+  const text = new Map(d.scenes.map(s => [s.id, s.text]));
+  return { ...d, lines: d.lines.map(l => ({ ...l, pictures: l.pictures.map(p => shownPicture(p, text.get(l.scene) ?? l.text, raw)) })) };
+}
 /** Why a person can't do this pose in this picture's world for this scene (plan.mjs checks the same), or "". Only worlds that need no subject, so the shot can fall back to a plain look */
 function poseProblem(p: Picture, sceneText: string, raw: unknown): string {
   const c = cat(raw), person = c.parts.person, pose = person?.poses?.[p.pose ?? ""], have = sceneTokens(sceneText);
@@ -75,13 +101,13 @@ function poseProblem(p: Picture, sceneText: string, raw: unknown): string {
   if (p.subject) return `a picture with a pose shows a person and no subject, so its subject is ""`;
   if (!pose.worlds.includes(p.world) || c.worldGuide[p.world]?.must || OFF_PALETTE_PLACES.includes(p.world)) return `the pose "${p.pose}" can only be shown in: ${pose.worlds.filter(x => !c.worldGuide[x]?.must && !OFF_PALETTE_PLACES.includes(x)).join(", ")}`;
   if (!says(have, pose.needs)) return `the pose "${p.pose}" needs its scene to say one of: ${pose.needs.slice(0, 8).join(", ")}`;
-  const near = (person.avoid ?? []).find(x => have.has(x)) ?? personMedicines(sceneText)[0]; if (near) return `a person can't be shown in a scene that says "${near}": it could read as a patient's own story or as treatment`;
+  const near = personGuard(sceneText, raw); if (near) return `a person can't be shown in a scene that says "${near}": it could read as a patient's own story or as treatment`;
   return "";
 }
 
 /** Why this picture can't show this scene, by the catalogue's own rules (plan.mjs checks the same), or "". */
-export function pictureProblem(p: Picture, sceneText: string, raw: unknown): string {
-  const c = cat(raw), have = sceneTokens(sceneText), w = c.worldGuide[p.world];
+export function pictureProblem(picture: Picture, sceneText: string, raw: unknown): string {
+  const p = shownPicture(picture, sceneText, raw), c = cat(raw), have = sceneTokens(sceneText), w = c.worldGuide[p.world];
   if (p.pose) { const why = poseProblem(p, sceneText, raw); if (why) return why; }
   if (OFF_PALETTE_PLACES.includes(p.world)) return `the world "${p.world}" can't be used in a Short: its colours fall outside the channel's palette, and the finished video's colour check refuses it. Show this sentence in another world`;
   if (!pictureWorlds(raw).includes(p.world) || !w) return `"${p.world}" isn't a world a picture can use`;
@@ -362,6 +388,7 @@ const partMax = (raw: unknown, part: string, prop: string, fallback: number) => 
  * names its line or scene and the exact rule.
  */
 export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind: Kind = "short"): string[] {
+  d = guardPoses(d, raw);
   const out: string[] = [], lines = d.lines ?? [], c = cat(raw);
   if (!lines.length) return ["lines: the builder format needs every spoken sentence as a numbered line"];
   if (lines.some((l, i) => l.n !== i + 1)) out.push("lines: number them 1, 2, 3 and so on, in spoken order");
@@ -485,6 +512,7 @@ const titleNeed = (hook: string) => (hook ? Math.max(2.15, 1.15 + 0.23 * split(h
  * only when there's no plan at all, and names the rule and the scene.
  */
 export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { kind?: Kind; recent?: Shots[]; most?: number; /** the check before the voice: estimated times, so shortest lengths get BEFORE_MARGIN */ before?: boolean } = {}): BuildResult {
+  d = guardPoses(d, raw);
   const c = cat(raw), S = d.scenes, nS = S.length, problems: string[] = [];
   const kind = o.kind ?? "short", K = L[kind], re = rehookIds(d), isRe = (id?: string) => !!id && re.has(id), name = kind === "short" ? "a Short" : "a long video";
   // a picture in a place the palette check refuses is never used, even in a draft saved before that place was left out

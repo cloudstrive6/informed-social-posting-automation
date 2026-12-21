@@ -171,15 +171,39 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(build.builderProblems(draftFromLines(still), raw, L).some(x => /action word "walk"/.test(x)), "with no one walking it is still refused");
   });
   await test("builder: a person is never shown with a dosing schedule, a medicine's name or a condition (plan.mjs refuses the same)", () => {
-    const refused = (text: string, pose: string, world = "space") => build.pictureProblem({ world, subject: "", pose }, text, raw);
-    for (const text of ["Most people take it once a week.", "Most people get their jab every week.", "Ozempic sits on the table beside the lunch.", "People with diabetes eat lunch too."]) {
+    const shown = (text: string, pose: string, world = "space") => build.shownPicture({ world, subject: "", pose }, text, raw);
+    for (const [text, word] of [["Most people take it once a week.", "take"], ["Most people get their jab every week.", "jab"], ["Ozempic sits on the table beside the lunch.", "ozempic"], ["People with diabetes eat lunch too.", "diabetes"]]) {
       const pose = /lunch/i.test(text) ? "eating" : "waiting";
-      assert.match(refused(text, pose), /can't be shown in a scene that says/, text);
+      assert.equal(build.personGuard(text, raw), word, text);
+      assert.deepEqual(shown(text, pose), { world: "space", subject: "" }, `${text}: the pose is dropped in code, a plain look`);
+      assert.equal(build.pictureProblem({ world: "space", subject: "", pose }, text, raw), "", `${text}: and that costs no rewrite`);
     }
-    assert.match(refused("Ozempic sits on the table beside the lunch.", "eating"), /"ozempic"/);
-    assert.equal(refused("Lunch today is a bowl of rice and beans.", "eating"), "", "an everyday line still passes");
-    assert.equal(refused("The bus comes back in an hour.", "waiting"), "", "and so does an everyday wait");
-    assert.match(refused("Check your schedule.", "waiting"), /needs its scene to say/, "\"schedule\" alone no longer calls for a waiting person");
+    assert.equal(build.personGuard("Lunch today is a bowl of rice and beans.", raw), "");
+    assert.deepEqual(shown("Lunch today is a bowl of rice and beans.", "eating"), { world: "space", subject: "", pose: "eating" }, "an everyday line keeps its person");
+    assert.equal(build.pictureProblem({ world: "space", subject: "", pose: "waiting" }, "The bus comes back in an hour.", raw), "", "and so does an everyday wait");
+    assert.match(build.pictureProblem({ world: "space", subject: "", pose: "waiting" }, "Check your schedule.", raw), /needs its scene to say/, "\"schedule\" alone no longer calls for a waiting person");
+  });
+  // ordinary lines that trip the person guard keep a plain look, and build with no problem for the writer (2026-12-22)
+  const guarded: [string, Picture, Picture][] = [
+    ["You can take a short walk around the block after dinner.", { world: "path", subject: "", pose: "walking" }, { world: "path", subject: "shoe" }],
+    ["Once the meal ends, the signal keeps building for a while.", { world: "space", subject: "", pose: "eating" }, { world: "space", subject: "" }],
+    ["You can take your time with each bite at dinner.", { world: "space", subject: "", pose: "eating" }, { world: "space", subject: "" }],
+    ["Whatever your condition, you may notice it after lunch.", { world: "space", subject: "", pose: "thinking" }, { world: "space", subject: "" }],
+  ];
+  const guardedShort = (text: string, picture: Picture) => { const r = posed(builderShort()); r.lines[5] = { ...r.lines[5], text, pictures: [picture, { world: picture.world === "path" ? "space" : "path", subject: "", pose: "" }] }; return r; };
+  await test("builder: a line the person guard trips keeps a plain look, builds, and never shows a person", () => {
+    for (const [text, picture, plain] of guarded) {
+      const d = draftFromLines(guardedShort(text, picture));
+      assert.deepEqual(build.guardPoses(d, raw).lines![5].pictures[0], plain, text);
+      assert.deepEqual(build.builderProblems(d, raw, L), [], text);
+      const t = build.estimateTiming(d.scenes, 1, 60), built = build.buildShots(d, t, raw, L, { most: 4 });
+      assert.ok(built.plans.length > 0, `${text}: ${built.problems.join(" | ")}`);
+      for (const plan of built.plans) {
+        assert.ok(!plan.shots.shots.some(x => x.part === "person"), `${text}: no person shot`);
+        assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(plan.shots)).problems, [], `${text}: the kit accepts the plan`);
+      }
+      // plan.mjs still refuses a person on these lines: kit faults.mjs, "a person on an ordinary guarded line"
+    }
   });
   await test("builder: the fixture passes the check before the voice, at every pace", () => {
     assert.deepEqual(build.lineProblems(good(), raw), []);
@@ -1080,6 +1104,20 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     for (const needs of ["claude", "voice", "claude"] as const) await runSteps(p, list, w.deps, needs);
     assert.ok(["made", "ready"].includes(p.state.status), String(p.state.reason));
     assert.deepEqual([p.state.starts.shots, p.state.calls, p.state.steps.shots.out], [fixtures.limits.starts, calls, files], "no start, no call, the same files");
+  });
+  if (fixtures) await test("builder: a line the person guard trips costs no writer retry, and the saved draft has no person there", async () => {
+    for (const [text, picture, plain] of guarded) {
+      const w = fixtures.world();
+      builderOn(w, fixtures.limits);
+      const { p } = fixtures.newPiece(w);
+      let writes = 0;
+      w.answer["flat-writer"] = (_o: unknown, task: any) => { writes++; return { ...guardedShort(text, picture), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) }; };
+      await fixtures.runJob(w, "shots");
+      assert.equal(p.state.status, "making", `${text}: ${p.state.reason}`);
+      assert.equal(writes, 1, `${text}: one writer call`);
+      assert.deepEqual((p.json("draft.json") as Draft).lines![5].pictures[0], plain, text);
+      assert.ok(!(p.json("shots.json") as Shots).shots.some(x => x.part === "person"), text);
+    }
   });
   if (fixtures) await test("builder: a script with a person builds a person shot", async () => {
     const w = fixtures.world();
