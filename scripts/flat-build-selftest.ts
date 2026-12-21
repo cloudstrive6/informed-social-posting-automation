@@ -1064,6 +1064,23 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(draft.lines, good().lines, "no pose field is kept for a picture with no person");
     assert.ok(!shots.shots.some(x => x.part === "person"));
   });
+  // a changed kit catalogue moves supported().hash, so every saved piece runs its shots step again: the builder makes the
+  // same files with no AI call, so a piece already at its start limit goes on, and the start is given back
+  if (fixtures) await test("builder: a shots re-run only because the catalogue hash moved spends no start, even at the limit", async () => {
+    const { runSteps } = await import("../src/flat/state.js"), { steps } = await import("./flat-make-fixtures.js");
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const files = { ...p.state.steps.shots.out }, calls = p.state.calls, list = steps.slice(0, steps.findIndex((s: any) => s.name === "shots") + 1);
+    p.state.starts.shots = fixtures.limits.starts; p.save();
+    const was = w.deps.supported; w.deps.supported = () => ({ ...was(), hash: "a-moved-catalogue-hash" });
+    for (const needs of ["claude", "voice", "claude"] as const) await runSteps(p, list, w.deps, needs);
+    assert.ok(["made", "ready"].includes(p.state.status), String(p.state.reason));
+    assert.deepEqual([p.state.starts.shots, p.state.calls, p.state.steps.shots.out], [fixtures.limits.starts, calls, files], "no start, no call, the same files");
+  });
   if (fixtures) await test("builder: a script with a person builds a person shot", async () => {
     const w = fixtures.world();
     builderOn(w, fixtures.limits);

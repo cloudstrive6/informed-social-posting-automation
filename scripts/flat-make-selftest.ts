@@ -2941,6 +2941,59 @@ await test("limits: too many starts, steps, runs or Claude calls skip the piece"
   await assert.rejects(counted(task()), /all its Claude calls/);
   assert.deepEqual([e.state.calls, e.state.tokens.in], [2, 2]);
 });
+// a re-run that calls no AI and makes the same files gives its start back, and a step at its limit gets one such re-run
+// (the shots step run again only because the kit's catalogue hash moved). Anything else still counts and still stops.
+await test("limits: a free re-run with the same files spends no start, even at the limit; a call or new files still stop it", async () => {
+  const { runSteps } = await import("../src/flat/state.js");
+  const deps = { now: () => Date.now(), deadline: Date.now() + 3600_000, limits: { starts: LIMITS.starts, steps: LIMITS.steps } };
+  let kit = "kit-a", body = "the same plan", fake = 0;
+  const done = (q: any) => (q.state.mode === "real" ? "ready" : "made");
+  const steps = (agent?: (t: any) => Promise<unknown>) => [{ name: "shots", needs: "claude" as const, minutes: () => 1, in: () => kit, out: () => ["plan.txt"],
+    run: async (q: any) => { if (agent) await agent(task()); writeFileSync(q.path("plan.txt"), body); } }];
+  const counted = (q: any) => agents.countedAgent(async () => { fake++; return { out: {}, opened: [], searches: 0, tokens: { in: 1, out: 1 } } as any; }, q, 60);
+  const atLimit = async () => {
+    const w = world(), { p, dir } = newPiece(w); kit = "kit-a"; body = "the same plan";
+    await runSteps(p, steps(), deps, "claude");
+    assert.deepEqual([p.state.status, p.state.starts.shots], [done(p), 1]);
+    p.state.status = "making"; p.state.starts.shots = LIMITS.starts; p.state.total = LIMITS.starts; p.save();
+    kit = "kit-b";   // the catalogue hash moved
+    return { p, dir };
+  };
+  // 1. at the limit, a free re-run with the same files goes through, and its start is given back
+  { const { p, dir } = await atLimit(); await runSteps(p, steps(), deps, "claude");
+    assert.deepEqual([p.state.status, p.state.starts.shots, p.state.total], [done(p), LIMITS.starts, LIMITS.starts], String(p.state.reason));
+    assert.equal(Piece.open(dir, p.state.date, p.state.piece).state.starts.shots, LIMITS.starts, "and the refund is saved with the step's record"); }
+  // 2. the same piece is still stopped when the re-run tries an AI call: countedAgent refuses it, so nothing is paid
+  { const { p } = await atLimit(); fake = 0; await runSteps(p, steps(counted(p)), deps, "claude");
+    assert.deepEqual([p.state.status, fake, p.state.calls], ["skipped", 0, 0]); assert.match(p.state.reason!, /^shots: started too many times/); }
+  // 2b. a call counted another way (the test world's fake agent counts its own) is seen after the step, and stops it too
+  { const { p } = await atLimit(); await runSteps(p, steps(async () => { p.state.calls++; }), deps, "claude");
+    assert.deepEqual([p.state.status, p.state.reason], ["skipped", "shots: started too many times"]); }
+  // 3. the same piece is still stopped when the re-run's files differ, and the step's old record stays
+  { const { p } = await atLimit(); const was = p.state.steps.shots.out["plan.txt"]; body = "a different plan"; await runSteps(p, steps(), deps, "claude");
+    assert.deepEqual([p.state.status, p.state.reason, p.state.steps.shots.out["plan.txt"]], ["skipped", "shots: started too many times", was]); }
+  // under the limit: a free, same re-run costs nothing, and one with a call or new files costs its start as before
+  { const w = world(), { p } = newPiece(w); kit = "kit-a"; body = "the same plan";
+    await runSteps(p, steps(), deps, "claude"); p.state.status = "making"; kit = "kit-b"; await runSteps(p, steps(), deps, "claude");
+    assert.equal(p.state.starts.shots, 1, "a free re-run with the same files");
+    p.state.status = "making"; kit = "kit-c"; await runSteps(p, steps(counted(p)), deps, "claude");
+    assert.deepEqual([p.state.starts.shots, p.state.calls], [2, 1], "a re-run with a call");
+    p.state.status = "making"; kit = "kit-d"; body = "a different plan"; await runSteps(p, steps(), deps, "claude");
+    assert.equal(p.state.starts.shots, 3, "a re-run with new files"); }
+  // a runner lost between the saved start and the step's end keeps the start spent: at the limit that leaves the count
+  // past it, and the piece stops at its next run with no second try
+  { const { p, dir } = await atLimit();   // its step never finishes: the runner is lost
+    void runSteps(p, [{ ...steps()[0], run: () => new Promise<void>(() => {}) }], deps, "claude");
+    await new Promise(r => setTimeout(r, 50));
+    const lost = Piece.open(dir, p.state.date, p.state.piece);
+    assert.equal(lost.state.starts.shots, LIMITS.starts + 1, "the start was saved before the step ran");
+    lost.state.status = "making"; await runSteps(lost, steps(), deps, "claude");
+    assert.deepEqual([lost.state.status, lost.state.reason], ["skipped", "shots: started too many times"]); }
+  // the paid voice never gets a re-run past its limit, and gives no start back
+  { const w = world(), { p } = newPiece(w); const voice = [{ ...steps()[0], name: "voice", needs: "voice" as const }]; kit = "kit-a"; body = "the same plan";
+    await runSteps(p, voice, deps, "voice"); p.state.status = "making"; p.state.starts.voice = LIMITS.starts; p.save(); kit = "kit-b";
+    await runSteps(p, voice, deps, "voice"); assert.deepEqual([p.state.status, p.state.reason], ["skipped", "voice: started too many times"]); }
+});
 await test("quota narration: only accepted production handoffs persist on the same video", async () => {
   for (const step of ["script", "shots", "post", "review"]) {
     const {p, dir} = newPiece(world());
