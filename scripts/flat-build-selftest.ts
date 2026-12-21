@@ -191,6 +191,16 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["Whatever your condition, you may notice it after lunch.", { world: "space", subject: "", pose: "thinking" }, { world: "space", subject: "" }],
   ];
   const guardedShort = (text: string, picture: Picture) => { const r = posed(builderShort()); r.lines[5] = { ...r.lines[5], text, pictures: [picture, { world: picture.world === "path" ? "space" : "path", subject: "", pose: "" }] }; return r; };
+  await test("builder: only a plain object stands in for a dropped walking pose, never a person-like subject", () => {
+    // a planted person-like subject that walks, listed first and held by the path, as a later catalogue might add one
+    const planted = clone(raw) as any;
+    planted.subjects = { "strider": { group: "people", acts: ["walk", "walks", "walking", "walked"] }, ...planted.subjects };
+    planted.worldGuide.path.holds = [...planted.worldGuide.path.holds, "people"];
+    const text = "You can take a short walk to the corner shop and back.", picture = { world: "path", subject: "", pose: "walking" };
+    assert.ok(build.pictureSubjects(planted).includes("strider"), "the planted subject is one a picture could use");
+    assert.deepEqual(build.shownPicture(picture, text, planted), { world: "path", subject: "shoe" }, "the shoe, never the planted walker");
+    assert.ok(!build.STAND_IN_GROUPS.includes("people"));
+  });
   await test("builder: a line the person guard trips keeps a plain look, builds, and never shows a person", () => {
     for (const [text, picture, plain] of guarded) {
       const d = draftFromLines(guardedShort(text, picture));
