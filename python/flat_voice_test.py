@@ -733,6 +733,48 @@ class Sounds(Quiet):
             self.assertFalse(r["ok"], heard)
             self.assertTrue(any(why in p for p in r["problems"]), (heard, r["problems"]))
 
+    def test_the_ends_read_the_fixed_spellings_like_the_word_check(self):
+        """Voice team, 2026-12-21: a real Short opened with a British spelling, Whisper wrote the American one, and every
+        take failed the first words while the word check found no difference. Both checks now read the same spellings,
+        and a different word at either end still fails."""
+        said = "Colour tints each map we draw, then the metres add up.".split()
+        self.assertEqual(voice.ends_problems(said, "Color tints each map we draw, then the meters add up."), [])
+        self.assertEqual(text.changes(" ".join(said), "Color tints each map we draw, then the meters add up."), 0)
+        for heard, why in (("Collar tints each map we draw, then the meters add up.", "first 4 words"),
+                           ("Color tints each map we draw, then the motors add up.", "last 4 words")):
+            self.assertTrue(any(why in p for p in voice.ends_problems(said, heard)), heard)
+        self.assertEqual(text.changes("ask a dietitian first", "ask a dietician first"), 0)
+        self.assertGreater(text.changes("ask a dietitian first", "ask a physician first"), 0)
+
+    def test_a_letter_term_reheard_differently_passes_only_where_the_take_heard_it(self):
+        """Owner, 2026-12-21: real Shorts stopped when a chunk of the finished sound, heard again on its own, wrote a
+        spelled-out letter term as another word, though the whole take heard it right. Only then, and only for such a
+        term, the difference is accepted and recorded. Everything else stays strict."""
+        WORDS.update("we met the team on dock today duck".split())
+        c = text.chunks(["We met the FDA team on the dock."])[0]
+        whole = (c["text"], "We met the FDA team on the dock.")
+        voice.WORD_DIFFS.clear()
+        self.addCleanup(voice.WORD_DIFFS.clear)
+        self.addCleanup(setattr, voice, "WORD_FILE", voice.WORD_FILE)
+        voice.WORD_FILE = None
+        for heard in ("We met the SDA team on the dock.", "We met the FTA team on the dock."):
+            self.assertEqual(voice.word_problems(c, heard, True, whole)[0], [], heard)
+            self.assertTrue(voice.word_problems(c, heard)[0], heard)        # a take's own hearing is unchanged
+            self.assertTrue(voice.word_problems(c, heard, True)[0], heard)  # and nothing is accepted without the whole take
+        rows = [{k: v for k, v in d.items() if k != "scene"} for r in voice.WORD_DIFFS for d in r.get("letters_reheard", [])]
+        self.assertEqual(rows, [{"expected": "f d a", "heard": h, "whole_take_heard": "f d a"} for h in ("sda", "fta")])
+        for heard in ("We met the FDA team on the duck.",                  # an ordinary word
+                      "We met the FD team on the dock.",                    # a letter dropped
+                      "We met the FDA team on dock.",                       # a word dropped
+                      "We met the FDA a team on the dock.",                 # a word added
+                      "We met the FDA team on the dock today."):
+            self.assertIn("words differ in 1 places", voice.word_problems(c, heard, True, whole)[0], heard)
+        misheard = (c["text"], "We met the SDA team on the dock.")         # the whole take misheard the term too
+        self.assertIn("words differ in 1 places", voice.word_problems(c, "We met the SDA team on the dock.", True, misheard)[0])
+        two = text.chunks(["We met the FDA team on the dock and the FDA team."])[0]
+        once = (two["text"], "We met the FDA team on the dock and the SDA team.")      # heard right only once of twice
+        self.assertIn("words differ in 1 places", voice.word_problems(two, "We met the SDA team on the dock and the FDA team.", True, once)[0])
+
     def test_instructions_read_aloud_never_pass(self):
         """Seen twice: with the style in the text, the voice read it out, and the takes were 56 to 62 s for 42 s of words."""
         line = "We take a day for your plan. We sleep."
@@ -1078,6 +1120,34 @@ class Times(Quiet):
             {"id": f"s{k + 1}", "start": w[0][0], "end": w[-1][1], "words": [{"w": x, "start": a, "end": b} for x, (a, b) in zip(t.split(), w)]}
             for k, (t, w) in enumerate(zip(texts, ws))]}
         return ws, timing.check(script, times, len(y), y)
+
+    def test_a_click_then_a_breath_in_a_pause_isnt_a_word(self):
+        """Voice team, 2026-12-21: a real Short stopped on "a scene doesn't start and end with its sound". In the long pause
+        before a scene came a very short click, then at once a soft breath, then the voice. speech_edges() measured the
+        quiet after a click to the next sound, soft or not, so the breath kept the click and the scene's first word started
+        there; the scene check, which hears soft sound as quiet, found no sound in the word's first 200 ms. The quiet is now
+        measured to the next sound that isn't soft. A click with real voice close after it stays (the test above)."""
+        WORDS.update("we lose fat forcing it won't help".split())
+        top = np.percentile(sound.level(sound.band(buzz(.6), 100, 7000)), 95)
+        noise = lambda n, db, seed: (lambda z: z * 10 ** ((top - db) / 20) / np.sqrt(np.mean(z ** 2)))(
+            sound.band(np.random.default_rng(seed).standard_normal(int(n * SR)), 300, 3000))
+        tick, breath = noise(.005, 18, 6), noise(.27, 33, 7)
+        y = np.concatenate([quiet(.15), buzz(.6), quiet(.45), tick, quiet(.03), breath, quiet(.02), buzz(.9), quiet(.3)])
+        voice_at = .15 + .6 + .45 + .005 + .03 + .27 + .02                 # 1.525 s
+        two = text.chunks(["We lose fat.", "Forcing it won't help."])
+        heard = [(" We", .15, .3), (" lose", .3, .5), (" fat.", .5, .75), (" Forcing", 1.25, 1.8), (" it", 1.8, 1.95),
+                 (" won't", 1.95, 2.2), (" help.", 2.2, 2.42)]
+        cut = voice.snap_cuts(timing.chunk_cuts(two, heard, len(y) / SR), y)
+        self.assertLess(cut[1], .75 + .45)                                  # cut in the quiet before the click
+        first, _ = timing.chunk_times(two[0], heard, y, cut[0], cut[1])
+        second, _ = timing.chunk_times(two[1], heard, y, cut[1], cut[2])
+        self.assertAlmostEqual(second[0][0], voice_at, delta=.03)            # "Forcing" starts with the voice, not the click
+        script = {"scenes": [{"id": "s1", "text": "We lose fat."}, {"id": "s2", "text": "Forcing it won't help."}]}
+        y = np.concatenate([y, quiet(-len(y) % (3 * sound.FRAME) / SR)])
+        times = {"fps": 60, "duration": len(y) / SR, "scenes": [
+            {"id": f"s{k + 1}", "start": ws[0][0], "end": ws[-1][1], "words": [{"w": w, "start": a, "end": b} for w, (a, b) in zip(sc["text"].split(), ws)]}
+            for k, (sc, ws) in enumerate(zip(script["scenes"], (first, second)))]}
+        self.assertEqual(timing.check(script, times, len(y), y), [])
 
     def test_rapid_speech_breathes_in_short_pauses(self):
         """Three real takes in the approved rapid style, one scene per sentence, failed "a pause moved a word too far":
@@ -1573,6 +1643,18 @@ class Job(Quiet):
         takes = [r for r in self.record() if "take" in r]
         self.assertTrue(takes and all(t["max_tokens"] and t["tokens"] is not None and t["tokens"] <= t["max_tokens"] for t in takes), takes)
 
+    def test_a_letter_term_heard_differently_in_the_finished_sound_passes(self):
+        """Owner, 2026-12-21: the whole take heard the term right; its chunk heard again alone writes it as another word."""
+        scenes = ["We take a day for your plan. We sleep.", "Now the FDA helps in 72 weeks."]
+        WORDS.update("now the helps in weeks".split())
+        said = [c["text"] for c in text.chunks(scenes)]
+        self.assertEqual(self.run_job(scenes=scenes, chunks={1: [said[1].replace("F D A", "SDA")]}), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 3, "round 1 only: nothing new was made")
+        self.assertIn({"scene": "s1", "expected": "f d a", "heard": "sda", "whole_take_heard": "f d a"},
+                      [d for r in self.record() for d in r.get("letters_reheard", [])])
+        self.assertNotEqual(self.run_job(scenes=scenes, chunks={1: [said[1].replace("weeks", "walks")] * 3}), 0)          # an ordinary word
+        self.assertIn("walks", said[1].replace("weeks", "walks"))
+
     def test_a_wrong_chunk_in_the_finished_sound_never_gets_through(self):
         """Each chunk of the finished sound is checked like a take. A wrong one drops its take, and another good take is used."""
         said = [c["text"] for c in text.chunks(self.SCENES)]
@@ -1584,6 +1666,44 @@ class Job(Quiet):
         self.assertIn(f"put together {voice.REBUILDS} times", self.log.getvalue())
         self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
         self.assertIn({"scene": "s0", "expected": "for", "heard": ""}, [r for r in self.record() if "differences" in r][-1]["differences"])
+
+    def test_a_pause_move_drops_its_take_and_never_buys_more(self):
+        """Owner, 2026-12-21: real Shorts stopped on a pause moving a word a little over MOVE_SOUND, which stays. That take
+        is dropped and the other good takes are tried; no new take is ever made for it, and with none left the job stops
+        as before, with the same reason."""
+        self.assertEqual(timing.MOVE_SOUND, 0.15)
+        real = voice.word_times
+        self.addCleanup(setattr, voice, "word_times", real)
+        fails = {"left": 0}
+
+        def word_times(*a):
+            if fails["left"]:
+                fails["left"] -= 1
+                raise timing.TimingProblem(timing.PAUSE_MOVED)
+            return real(*a)
+        voice.word_times = word_times
+        caps = voice.TAKES["short"] * voice.ROUNDS["short"], gemini.Budget("short").cap
+        spent = lambda: max([float(x) for x in re.findall(r"\$(\d+\.\d+) spent", self.log.getvalue())] or [0.0])
+        fails["left"] = 1                                                   # one bad build: the next good take books
+        self.assertEqual(self.run_job(), 0, self.log.getvalue())
+        self.assertRegex(self.log.getvalue(), r"t00_r1_\d fails in the finished sound: a pause moved a word too far")
+        self.assertEqual(len(self.fake.sent), voice.TAKES["short"])          # round 1 only: nothing new was made
+        self.assertIn("voice.json", self.outputs())
+        for rebuilds in (voice.REBUILDS, 9):                               # out of rebuilds, or out of good takes first
+            self.addCleanup(setattr, voice, "REBUILDS", voice.REBUILDS)
+            voice.REBUILDS = rebuilds
+            fails["left"] = 99
+            self.assertEqual(self.run_job(), 6, self.log.getvalue())
+            self.assertIn("the finished narration failed: a pause moved a word too far", self.log.getvalue())
+            self.assertNotIn("round 2", self.log.getvalue())
+            self.assertEqual(len(self.fake.sent), voice.TAKES["short"])      # never a new take for a pause move
+            self.assertLessEqual(len(self.fake.sent), caps[0])
+            self.assertLessEqual(spent(), caps[1])
+            self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
+        voice.word_times = lambda *a: (_ for _ in ()).throw(timing.TimingProblem("words don't fit between two real pauses"))
+        self.assertEqual(self.run_job(), 6)                                 # any other timing problem stops at once, as before
+        self.assertIn("the finished narration failed: words don't fit between two real pauses", self.log.getvalue())
+        self.assertNotRegex(self.log.getvalue(), r"fails in the finished sound: words don't fit")
 
     def test_finished_sound_faults(self):
         for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):

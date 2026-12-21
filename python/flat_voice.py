@@ -79,6 +79,14 @@ class WrongChunks(Exception):
         self.takes = takes
 
 
+class PauseMoved(WrongChunks):
+    """The finished narration's word times failed only on timing.PAUSE_MOVED: its takes are dropped and the other good takes
+    are tried, but no new take is made for it (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little
+    over MOVE_SOUND, which stays as it is). When no good take is left, the job stops as it did before, with this reason."""
+    def __init__(self, path):
+        super().__init__({f: [timing.PAUSE_MOVED] for f in path})
+
+
 LOG = None
 
 
@@ -204,6 +212,15 @@ def note_words(chunk, heard, key="differences", only=None):
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
 
 
+def note_letters(chunk, accepted):
+    """Each letter term accepted on re-hearing (letters_reheard()): the term, how the chunk was heard again and how the
+    whole take heard it (letters_reheard() accepts only a term the whole take heard exactly). Private word record only."""
+    found = [{"scene": scene_at(chunk, i), "expected": " ".join(e), "heard": " ".join(h), "whole_take_heard": " ".join(e)} for i, e, h in accepted]
+    WORD_DIFFS.append({"scenes": sorted({CHUNK_SCENE.get(n, "?") for n in numbers(chunk)}), "letters_reheard": found})
+    if WORD_FILE:
+        WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
 def note_timing(problems, scenes):
     """The finished narration's timing check failed: its problems, and each scene's times and sound edges (timing.scene_sound),
     with the chunks it holds. Numbers only."""
@@ -223,7 +240,37 @@ def note_take(name, used, most, r):
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
 
 
-def word_problems(chunk, heard, names_heard=False):
+def letters_reheard(chunk, places, whole):
+    """The re-hearing's differences that are only a spelled-out letter term heard differently, when the whole take heard
+    that term exactly (owner, 2026-12-21: real Shorts stopped when a chunk of the finished sound, heard on its own, wrote a
+    letter term as another word, though the whole take heard it right). `whole` is (the take's text, what Whisper heard for
+    the whole take). A place counts only when every expected word is a letter inside one spelled-out term of the chunk, the
+    heard side has as many letters and nothing else, and the whole take heard that term as many times as its text holds
+    it. Ordinary words, a dropped or added word and a term the whole take misheard still count. Returns (accepted, rest)."""
+    if not whole:
+        return [], places
+    said = text.canon([text.SAME.get(w, w) for w in text.norm(chunk["text"])])
+    spelled = set()                                 # each script word read out letter by letter ("G L P one"): its letters
+    for r in chunk["said"]:
+        run = re.match(r"(?:[A-Z] )+[A-Z](?![A-Za-z])", r)
+        if run:
+            spelled.add(tuple(run.group(0).lower().split()))
+    terms = sorted({(i, i + len(t)) for t in spelled for i in range(len(said)) if tuple(said[i:i + len(t)]) == t})
+    flat = lambda t: "".join(text.canon(text.fix_name_words([text.SAME.get(w, w) for w in text.norm(t)])))
+    take_text, take_heard = flat(whole[0]), flat(text.heard_text(whole[1]))
+    ok, rest = [], []
+    for x in places:
+        at, e, h = x
+        term = next(((a, b) for a, b in terms if a <= at and at + len(e) <= b), None)
+        letters = "".join(said[term[0]:term[1]]) if term and e else ""
+        if letters and all(w.isalpha() for w in h) and len("".join(h)) == len(e) and take_heard.count(letters) == take_text.count(letters) > 0:
+            ok.append(x)
+        else:
+            rest.append(x)
+    return ok, rest
+
+
+def word_problems(chunk, heard, names_heard=False, whole=None):
     """The same strict check for every take, and for every chunk of the finished sound. One word heard with another common
     ending is tolerated when everything else matches exactly (text.tolerated(); voice team, 2026-12-10).
     `names_heard`: this is the same audio heard again, and its whole take already heard every approved name right, so an
@@ -237,6 +284,10 @@ def word_problems(chunk, heard, names_heard=False):
         if names:
             note_words(chunk, heard, "names_reheard", names)
             bad = [b for b in bad if not b.startswith("medicine name") and not (b.startswith("words ") and not places)]
+        letters, places = letters_reheard(chunk, places, whole)
+        if letters:
+            note_letters(chunk, letters)
+            bad = [b for b in bad if not (b.startswith("words ") and not places)]
     n = len(places)
     if n == 1 and len(places) == text.changes(chunk["text"], heard) and text.tolerated(chunk["text"], heard, HOOK["words"] if numbers(chunk)[0] == 0 else 0):
         note_words(chunk, heard, "tolerated")
@@ -248,9 +299,12 @@ def word_problems(chunk, heard, names_heard=False):
 
 def ends_problems(said, heard):
     """The first and last OPENING script words must be the first and last words heard, exactly. So nothing extra was said
-    before or after the script (such as instructions read aloud), and the opening isn't garbled."""
-    got = "".join(text.canon(text.fix_name_words(text.norm(text.heard_text(heard)))))
-    first, last = (text.letters(" ".join(part)) for part in (said[:OPENING], said[-OPENING:]))
+    before or after the script (such as instructions read aloud), and the opening isn't garbled. Both sides read the fixed
+    British spellings as places() does (voice team, 2026-12-21: a real Short opened with one, Whisper wrote the other
+    spelling, and every take failed here while the word check found no difference)."""
+    same = lambda ws: [text.SAME.get(w, w) for w in ws]
+    got = "".join(text.canon(text.fix_name_words(same(text.norm(text.heard_text(heard))))))
+    first, last = ("".join(text.canon(same(text.norm(" ".join(part))))) for part in (said[:OPENING], said[-OPENING:]))
     bad = []
     if not got.startswith(first):
         bad.append("something was heard before the script's first word" if first in got else f"the first {OPENING} words aren't heard exactly")
@@ -307,7 +361,8 @@ def check_take(unit, y, ears, refs):
         bad.append(str(e))
     return {"unit": unit["n"], "ok": not bad, "problems": bad, "warnings": warn, "hz": round(hz, 1), "wpm": round(wpm, 1),
             "spoken_wpm": round(60 * unit["spoken"] / max(.1, off - on), 1),
-            "move": round(sound.movement(y16, track), 2), "lufs": round(sound.lufs(y), 2), "match": round(match, 3), "on": on, "off": off}
+            "move": round(sound.movement(y16, track), 2), "lufs": round(sound.lufs(y), 2), "match": round(match, 3), "on": on, "off": off,
+            "heard": heard}                         # in memory only, for re-hearing its letter terms (letters_reheard())
 
 
 def closeness(r, refs):
@@ -453,17 +508,23 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     f"| {res[name].get('wpm', 0):.0f} wpm, {res[name].get('move', 0):.2f} st movement | ${voice.budget.spent:.4f} spent")
         path, missing, gaps = review(res, ns, refs)
         say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
+        moved = False
         while path:
             builds += 1
             try:
                 return finish(path, res, sounds), res, path, rnd
             except WrongChunks as e:
+                moved = moved or isinstance(e, PauseMoved)
                 for name, why in e.takes.items():
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     say(name, "fails in the finished sound:", "; ".join(why))
                 if builds >= REBUILDS:
+                    if isinstance(e, PauseMoved):
+                        raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}") from None
                     raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
             path, missing, gaps = review(res, ns, refs)
+        if moved:                                   # a dropped pause move never asks for new takes: the job stops as before
+            raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}")
         todo = sorted(set(missing) | {n for g in gaps for n in g})
     raise Stop(3, f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
 
@@ -526,13 +587,15 @@ def snap_cuts(cuts, y, near=0.4):
     return out + [cuts[-1]]
 
 
-def chunk_problems(chunks, y, words, ears, names_heard=False):
+def chunk_problems(chunks, y, words, ears, names_heard=False, whole=None):
     """Each chunk of the finished sound on its own, with a take's strict word check. The sound is cut at the longest pause
-    between chunks, and the parts cover all of it. Returns ({chunk number: problems}, cuts)."""
+    between chunks, and the parts cover all of it. `whole`: {chunk number: (its take's text, what the whole take heard)}, for
+    letters_reheard(). Returns ({chunk number: problems}, cuts)."""
     cuts = snap_cuts(timing.chunk_cuts(chunks, words, len(y) / sound.SR), y)
     bad = {}
     for c, a, b in zip(chunks, cuts, cuts[1:]):
-        problems = word_problems(c, ears.hear(sound.to16(y[int(a * sound.SR):int(b * sound.SR)]))[0], names_heard)[0] if b - a >= 0.2 else ["not found"]
+        problems = word_problems(c, ears.hear(sound.to16(y[int(a * sound.SR):int(b * sound.SR)]))[0], names_heard,
+                                  (whole or {}).get(c["n"]))[0] if b - a >= 0.2 else ["not found"]
         if problems:
             bad[c["n"]] = problems
     return bad, cuts
@@ -543,8 +606,11 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
     y = (np.round(y * 2 ** 23) / 2 ** 23)           # as it will be in the 24-bit file
     heard, words = ears.hear(sound.to16(y))
     try:
-        bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True)      # every chosen take heard its names right
+        whole = {n: (u["text"], res[f]["heard"]) for u, f in zip(us, path) for n in u["chunks"] if "heard" in res[f]}
+        bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True, whole=whole)      # every chosen take heard its names right
     except timing.TimingProblem as e:
+        if str(e) == timing.PAUSE_MOVED:
+            raise PauseMoved(path) from None
         raise Stop(6, f"the finished narration failed: {e}") from None
     if bad_chunks:
         take = {n: f for u, f in zip(us, path) for n in u["chunks"]}
@@ -573,6 +639,8 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
               "match": round(match, 4), "lufs": round(level, 2), "true_peak_db": round(peak, 2), "takes_made": len(res),
               "takes_passed": sum(r["ok"] for r in res.values()), "warnings": sum(len(res[f]["warnings"]) for f in path)}
     say(json.dumps(report))
+    if bad == [timing.PAUSE_MOVED]:                 # only that: the other good takes are tried (PauseMoved)
+        raise PauseMoved(path)
     if bad:
         raise Stop(6, "the finished narration failed: " + "; ".join(bad))
     return y, times, report
