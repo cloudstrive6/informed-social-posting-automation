@@ -142,7 +142,9 @@
     "20955030319",
     "17964368738",
     "20950313691",
-    "17961244429"
+    "17961244429",
+    "17968780871",
+    "20956536411"
   ],
   "report_types": [
     "channel_annotations_a1",
@@ -166,7 +168,7 @@
     "playlist_province_a2",
     "playlist_traffic_source_a2"
   ],
-  "checked_at": "2026-12-20T16:17:24.587Z",
+  "checked_at": "2026-12-21T20:24:00.989Z",
   "src_backfilled": true,
-  "last_report_date": "2026-12-18"
+  "last_report_date": "2026-12-19"
 }
