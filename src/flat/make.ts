@@ -314,8 +314,20 @@ export const builderRules = (L: Limits, kind: Kind = "short", raw?: unknown) => 
  */
 /** The plans the check before the voice tries (kitBefore): the build's, with the advice scene cut, never the one-shot alternative the build after the voice adds. */
 export const plansBeforeVoice = (x: Draft, raw: unknown, L: Limits, recent: Shots[] = [], kind: Kind = "short") => (t: Timing) => builderPlans(x, t, raw, L, recent, { before: true, kind });
+/**
+ * How far short the limit texts' reading time is in these writer lines, in seconds, when every line is about a limit
+ * text's reading time (kitToWriter's "limits" lines); otherwise undefined.
+ */
+export function limitShortfall(lines: string[]): number | undefined {
+  const short = lines.map(x => /is fully bright for ([\d.]+) s, and reading it needs ([\d.]+) s\./.exec(x)).map(m => (m ? Number(m[2]) - Number(m[1]) : undefined));
+  return lines.length && short.every(v => v !== undefined) ? short.reduce((a, b) => a! + b!, 0) : undefined;
+}
 export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Timing) => { plans: { shots: Shots }[]; problems: string[] }, validate: (plan: Shots, t: Timing, read: Read) => Promise<string>, others: (plan: Shots) => Shots[] = () => [], kind: Kind = "short"): Promise<string[]> {
   const band = paceBand(x, fps);
+  // A limit text that is short of reading time at one read is shorter still at a faster one, so a fix sized at the first
+  // read can miss at the next by a frame (2026-12-20: two writer fixes, then a miss of one frame at the fast read). When a
+  // read is refused only for that, the other reads are checked too, and the writer gets the read where it is furthest short.
+  let worst: { lines: string[]; short: number } | undefined;
   for (const read of READS) {
     const paces = readPaces(x, read, fps, band), timing = readTiming(x, read, fps, band), built = plansOf(timing), start = KIT_BEFORE[read];
     if (!built.plans.length) return (built.problems.length ? built.problems : ["no shot plan can be built"]).map(why => `${start}the builder: ${why}`);
@@ -327,9 +339,12 @@ export async function beforeVoiceProblems(x: Draft, fps: number, plansOf: (t: Ti
       if (endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of others(plan.shots)) if (!(await validate(other, timing, read))) { passed = true; break plans; }
       if (!first.length) first = kitToWriter(said, x, plan.shots, timing.duration, { read, scale: band[read], paces, timing, kind });
     }
-    if (!passed) return first.length ? first : [`${start}no shot plan passed`];
+    if (passed) continue;
+    const lines = first.length ? first : [`${start}no shot plan passed`], short = limitShortfall(lines);
+    if (short === undefined) return worst ? worst.lines : lines;
+    if (!worst || short > worst.short) worst = { lines, short };
   }
-  return [];
+  return worst ? worst.lines : [];
 }
 /** The kit refused a plan only because nothing changes in the last seconds of the video: the one refusal another camera move for the last shot can answer. */
 export function endOnly(said: string, duration: number): boolean {
@@ -417,7 +432,7 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     if (/^film-colours: /.test(x)) return `colours: the whole video would be one colour, the ink-teal and blue, and the finished video's colour check needs a second colour for a few seconds. Give two or three lines, for longer, one of these pictures in a warmer colour (a world with that subject): ${ACCENT_PICTURES.join(", ")}`;
     // an on-screen limit text needs time to be read: fewer words in it, or more spoken words while it shows
     const limit = /^read-time: shot - limit([\d.]+): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
-    if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / perIn(sc))), fewer = Math.max(1, Math.ceil(short / 0.23)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }
+    if (limit) { const short = Number(limit[3]) - Number(limit[2]), sc = limitScene(Number(limit[1])), more = Math.max(1, Math.ceil(short / perIn(sc))), fewer = Math.max(1, Math.ceil(short / READ_TIME.limitPerWord - 1e-9)); return `limits${sc ? ` ${sc}` : ""}: ${read}the on-screen limit text that comes in at ${Number(limit[1]).toFixed(1)} s is fully bright for ${limit[2]} s, and reading it needs ${limit[3]} s. Make that limit text about ${fewer} ${fewer === 1 ? "word" : "words"} shorter, or give the scenes that carry it about ${more} more spoken ${more === 1 ? "word" : "words"}`; }
     return `${x}${where(x)}`;
   });
   return [...new Set(out)].slice(0, 8).map(x => `${KIT_BEFORE[which]}${x}`);
