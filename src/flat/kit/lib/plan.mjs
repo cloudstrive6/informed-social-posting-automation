@@ -11,6 +11,8 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const FPS = 60;
 export const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
 
+/** fixed two-word units a caption never breaks between: their second word alone can start a different claim */
+const UNITS = new Set(["building blocks", "blood sugar", "blood pressure", "blood vessel", "blood vessels", "red blood", "side effects", "side effect", "fat cells", "type 1", "type 2"]);
 /** Captions: short cards that break at pauses, never split a word, and use every word once. */
 export function makeCaptions(scene, wide) {
   const W = scene.words, max = wide ? 38 : 34, ideal = wide ? 28 : 20, n = W.length, best = Array(n + 1).fill(null); best[0] = { cost: 0 };
@@ -19,7 +21,7 @@ export function makeCaptions(scene, wide) {
     const s = text(i, j); if (s.length > max && j - i > 1) break; if (!best[i]) continue;
     const gapInside = W.slice(i, j - 1).some((w, k) => /[.?!:;]$/.test(w.w) || W[i + k + 1].start - w.end > 0.45), secs = W[j - 1].end - W[i].start, end = j === n;
     let cost = ((s.length - ideal) / 9) ** 2 + (gapInside ? 14 : 0) + (/,$/.test(text(i, j - 1)) ? 1 : 0) + (secs < 0.55 ? 8 : 0);
-    if (!end) cost += /[.,;:?!]$/.test(W[j - 1].w) ? -2 : weak.test(clean(W[j - 1].w)) ? 4 : 0.6;
+    if (!end) cost += /[.,;:?!]$/.test(W[j - 1].w) ? -2 : weak.test(clean(W[j - 1].w)) ? 4 : UNITS.has(`${clean(W[j - 1].w)} ${clean(W[j].w)}`) ? 30 : 0.6;   // a fixed two-word unit is never split (UNITS)
     if (best[i].cost + cost < (best[j]?.cost ?? Infinity)) best[j] = { cost: best[i].cost + cost, i };
   }
   const out = []; for (let j = n; j > 0; j = best[j].i) out.unshift(W.slice(best[j].i, j));

@@ -160,7 +160,7 @@ W["cell-surface"] = o => {
     floaters(o, 26, [c.light, c.head[0], "#ffd83d"], 1.7, o.seed, [3, 9]),
     S(1.06, (w, h) => {                                    // the inside of the cell, with a few soft parts
       K.ctx.fillStyle = P.lin(0, base, 0, h, [c.in[0], c.in[1]]); P.ground(range(15, i => { const x = (i / 7 - 1) * w; return [x, arc(x) + 60]; }), h)(); K.ctx.fill();
-      const q = rng(o.seed + 4); for (let i = 0; i < 9; i++) { const x = (q() * 2 - 1) * w * 0.95, y = arc(x) + 260 + q() * 300; if (i % 3) soft(x, y, 26 + 26 * q(), mix(c.in[0], c.head[1], 0.35)); else K.at(x, y, 1.5, q() * 2, () => { K.shaded(P.rr(-52, -26, 104, 52, 26), "#e58f5f", "#8a4a30", 9, 9); K.line([[-34, 12], [-24, -14], [-12, 14], [0, -14], [12, 14], [24, -14], [34, 10]], 6, "#a85a38"); }); }
+      const q = rng(o.seed + 4); for (let i = 0; i < 9; i++) { const x = (q() * 2 - 1) * w * 0.95, y = arc(x) + 260 + q() * 300; soft(x, y, 26 + 26 * q(), mix(c.in[0], c.head[1], 0.35)); }   /* soft parts only: an orange part with a zigzag, in the receptors' colour, read as a hormone inside the cell */
       for (let i = 0; i < 4; i++) A(0.35, () => curve(range(9, j => { const x = (j / 4 - 1) * w; return [x, arc(x) + 210 + i * 34 + 14 * Math.sin(j * 1.4 + i)]; }), 13, mix(c.in[0], c.head[0], 0.4)));
     }),
     L(1, t => {
