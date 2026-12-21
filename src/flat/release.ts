@@ -70,7 +70,9 @@ export function buildItem(p: Piece, posts: PostTarget[] = targetsFor(p.state.kin
     package: { title: post.title, description: post.description, tags: post.tags, ...(kind === "short" ? { social: { ...post.social, threads_caption: "" } } : {}) },
     media: {
       video: basename(p.video), thumbnail: basename(p.cover), duration: timing.duration,
-      ...(kind === "short" ? { tiktok_cover_ms: Math.floor(((shot.start + shot.end) / 2) * 1000) } : {}),
+      // the hook frame: frame 0 shows the hook title whole, before the first caption. The middle of the cover's shot could
+      // land on half a sentence, which reads as a claim of its own
+      ...(kind === "short" ? { tiktok_cover_ms: 0 } : {}),
     },
     release_tag: `content-${date}`, posts, created_at: new Date(0).toISOString(),
   };
