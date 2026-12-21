@@ -140,7 +140,7 @@ export function buildPlan(script, timing, shots) {
     if (m.s.part === "advice" && m.s.props?.subject === "lungs" && (m !== metas.at(-1) || !scenes.some(x => ["breathe", "breathes", "breathed", "breathing", "breath", "exhale", "exhaled", "exhales"].some(w => tokens(x.text).includes(w))))) bad(`${m.where}: the lungs are only for the video's last shot, when the script talks about breathing out`);
   });
   /* pictures act out the words: a scene that says an action word needs a shot whose part or subject acts it out, and a part that acts something needs its own scene to say it */
-  const acted = m => [...(CAT.parts[m.s.part].acts || []), ...((typeof m.s.props?.subject === "string" && CAT.subjects[m.s.props.subject]?.acts) || [])], sceneShots = i => { const own = metas.filter(m => m.si === i); return own.length ? own : metas.filter(m => m.si < i).slice(-1); };
+  const acted = m => [...(CAT.parts[m.s.part].acts || []), ...((m.s.part === "person" && CAT.parts.person.poses[m.s.props?.pose]?.acts) || []), ...((typeof m.s.props?.subject === "string" && CAT.subjects[m.s.props.subject]?.acts) || [])], sceneShots = i => { const own = metas.filter(m => m.si === i); return own.length ? own : metas.filter(m => m.si < i).slice(-1); };
   scenes.forEach((s, i) => { for (const w of new Set(tokens(s.text).filter(x => (CAT.actionWords || []).includes(x)))) if (!sceneShots(i).some(m => acted(m).includes(w))) bad(`scene ${s.id}: it says the action word '${w}', but no shot acts it out. Use a part or subject whose 'acts' has it`); });
   for (const m of metas) { const a = CAT.parts[m.s.part].acts; if (a && !a.some(w => sceneWords[m.si].has(w))) bad(`${m.where}: ${m.s.part} acts out what its 'acts' list says, but its scene never says any of those words`); }
   /* the one peak: a clear word that the planner chooses, where its picture has settled and the music can put it on a bar line */
@@ -251,6 +251,14 @@ export function buildPlan(script, timing, shots) {
     if (m.s.part === "correction" && (props.correction.t <= props.claim.t || props.correction.t - props.claim.end > 3)) bad(`${where}: the correction must come after the claim, within 3 s`);
     if (m.s.part === "trend") props.stages.forEach((q, k) => { if (!sameWay(q.text.text, q.direction)) bad(`${where} stages[${k}]: its words don't say this direction`); });
     if (m.s.part === "trend" && props.traveller === "plane" && !tokens(scene.text).includes("plane")) bad(`${where} traveller: the scene doesn't mention a plane`);
+    if (m.s.part === "person") {                           /* a person (2026-12-21): the pose is what the line says a person does, in a world that suits it, and never near a medicine, a patient's story or a body size */
+      const pose = CAT.parts.person.poses[props.pose], said = sceneWords[si];
+      if (!inScene(si, pose.needs)) bad(`${where} pose: the scene never says what '${props.pose}' shows (${pose.needs.slice(0, 5).join(", ")}...). Choose the pose the line describes, or another part`);
+      if (!pose.worlds.includes(props.world)) bad(`${where} pose: '${props.pose}' can't be shown in '${props.world}'. Choose one of: ${pose.worlds.join(", ")}`);
+      const near = [...CAT.parts.person.avoid.filter(w => said.has(w)), ...MEDS.flatMap(x => x.names).filter(n => said.has(n.toLowerCase()))];
+      if (near.length) bad(`${where}: a person can't be shown with these words ('${near[0]}'): it could read as a patient's own story or as treatment. Use a look or another part`);
+      if (metas[i - 1]?.s.part === "person") bad(`${where}: two person shots in a row. Show the place or the subject in between`);
+    }
     if (m.s.part === "wave" && !/stomach|emptying/i.test(scene.text)) bad(`${where}: the scene doesn't say the stomach slows down`);
     if (m.s.part === "wave" && props.word.t + 1.6 > m.t1) bad(`${where}: there's no time left to show the change`);
     const world = props.world; delete props.world;

@@ -18,7 +18,7 @@ import { sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, words as split, t
 
 // ---------- the catalogue, as the builder reads it ----------
 
-interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }> }
+interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }>; poses?: Record<string, { needs: string[]; worlds: string[] }>; avoid?: string[] }
 interface Cat {
   parts: Record<string, PartSpec>; worlds: string[];
   worldGuide: Record<string, { needs?: string[]; holds?: string[]; must?: boolean }>;
@@ -61,13 +61,27 @@ export const pictureSubjects = (raw: unknown): string[] => {
   return Object.keys(c.subjects).filter(s => groups.has(c.subjects[s].group));
 };
 
+/** The person poses a picture may use (the kit's `person` part, 2026-12-21). */
+export const picturePoses = (raw: unknown): string[] => Object.keys(cat(raw).parts.person?.poses ?? {});
+/** Why a person can't do this pose in this picture's world for this scene (plan.mjs checks the same), or "". Only worlds that need no subject, so the shot can fall back to a plain look */
+function poseProblem(p: Picture, sceneText: string, raw: unknown): string {
+  const c = cat(raw), person = c.parts.person, pose = person?.poses?.[p.pose ?? ""], have = sceneTokens(sceneText);
+  if (!person || !pose) return `"${p.pose}" isn't a pose. Use one of: ${picturePoses(raw).join(", ")}, or ""`;
+  if (p.subject) return `a picture with a pose shows a person and no subject, so its subject is ""`;
+  if (!pose.worlds.includes(p.world) || c.worldGuide[p.world]?.must || OFF_PALETTE_PLACES.includes(p.world)) return `the pose "${p.pose}" can only be shown in: ${pose.worlds.filter(x => !c.worldGuide[x]?.must && !OFF_PALETTE_PLACES.includes(x)).join(", ")}`;
+  if (!says(have, pose.needs)) return `the pose "${p.pose}" needs its scene to say one of: ${pose.needs.slice(0, 8).join(", ")}`;
+  const near = (person.avoid ?? []).find(x => have.has(x)); if (near) return `a person can't be shown in a scene that says "${near}": it could read as a patient's own story or as treatment`;
+  return "";
+}
+
 /** Why this picture can't show this scene, by the catalogue's own rules (plan.mjs checks the same), or "". */
 export function pictureProblem(p: Picture, sceneText: string, raw: unknown): string {
   const c = cat(raw), have = sceneTokens(sceneText), w = c.worldGuide[p.world];
+  if (p.pose) { const why = poseProblem(p, sceneText, raw); if (why) return why; }
   if (OFF_PALETTE_PLACES.includes(p.world)) return `the world "${p.world}" can't be used in a Short: its colours fall outside the channel's palette, and the finished video's colour check refuses it. Show this sentence in another world`;
   if (!pictureWorlds(raw).includes(p.world) || !w) return `"${p.world}" isn't a world a picture can use`;
   if (!says(have, w.needs)) return `the world "${p.world}" shows one part of the body, so its scene must say one of: ${w.needs!.slice(0, 6).join(", ")}. Use a neutral world, or one the scene names`;
-  if (!p.subject) return w.must ? `the world "${p.world}" needs a subject` : "";
+  if (!p.subject) return w.must && !p.pose ? `the world "${p.world}" needs a subject` : "";
   const s = c.subjects[p.subject];
   if (!s || !pictureSubjects(raw).includes(p.subject)) return `"${p.subject}" isn't a subject a picture can use`;
   if (!w.holds?.includes(s.group)) return `the world "${p.world}" can't hold the subject "${p.subject}"${w.holds?.length ? "" : " (it holds no subject)"}. Worlds that can: ${pictureWorlds(raw).filter(x => c.worldGuide[x]?.holds?.includes(s.group)).join(", ")}`;
@@ -627,7 +641,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     const lookTime = new Map<string, number>();
     { const seen = new Map<number, number>(); for (const [i, p] of cuts.entries()) { const w = W[p]; if (partOf(w.si) !== "look" || (i > 0 && i <= fore)) continue; const l = lines[w.line], k = seen.get(w.line) ?? 0; seen.set(w.line, k + 1); const x = l.pictures[k % l.pictures.length].world; lookTime.set(x, (lookTime.get(x) ?? 0) + time(cuts[i + 1] ?? n) - time(p)); } }
     const calmPlace = (i: number, before: string) => { const len = time(cuts[i + 1] ?? n) - time(cuts[i]), free = ["consult", "space"].filter(x => x !== before), far = long ? free.filter(x => x !== runs.at(-2)) : free, pick = (far.length ? far : free).sort((a, b) => (lookTime.get(a) ?? 0) - (lookTime.get(b) ?? 0))[0]; lookTime.set(pick, (lookTime.get(pick) ?? 0) + len); return pick; };
-    const shots: Shot[] = [], meta: { si: number; care: string; fore: boolean; world: string; subject: string; line: number }[] = [];
+    const shots: Shot[] = [], meta: { si: number; care: string; fore: boolean; world: string; subject: string; line: number; pose: string }[] = [];
     // A long video has some 200 shots, and the kit refuses a composition that comes back with only one other place between
     // (checks.mjs, "repeat"). So there a world comes back only after two other worlds: `runs` is the worlds so far, one
     // entry for each unbroken stay, and a sentence's next shot takes the first of its pictures that keeps the rule, or stays
@@ -636,13 +650,13 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     for (const [i, p] of cuts.entries()) {
       const w = W[p], care = S[w.si].care, isFore = i > 0 && i <= fore, id = i < 26 ? String.fromCharCode(97 + i) : `${String.fromCharCode(97 + Math.floor(i / 26) - 1)}${String.fromCharCode(97 + (i % 26))}`;
       const calmRest = care === "advice" && w.at !== 0;   // the advice scene's calm look shot, after its cut (adviceSplit)
-      let part = calmRest ? "look" : partOf(w.si), props: Record<string, unknown> = {}, world = "", subject = "";
+      let part = calmRest ? "look" : partOf(w.si), props: Record<string, unknown> = {}, world = "", subject = "", pose = "";
       if (isFore) { const x = targets[i - 1].picture; world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}), foreshadow: true }; }
       else if (part === "look") {
         const l = lines[w.line], k = lineShot.get(w.line) ?? 0, turn = l.pictures.map((_, j) => l.pictures[(k + j) % l.pictures.length]);
         const x = calmRest ? cuts2.get(w.si)!.picture : long ? turn.find(y => y.world !== runs.at(-1) && y.world !== runs.at(-2)) ?? turn.find(y => y.world === runs.at(-1)) ?? turn[0] : turn[0];
         lineShot.set(w.line, k + 1);
-        world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}) };
+        world = x.world; subject = x.subject; pose = calmRest ? "" : x.pose ?? ""; props = { world, ...(subject ? { subject } : {}) };
       } else if (part === "advice") {
         world = calmPlace(i, meta.at(-1)?.world ?? ""); subject = "talk";
         // the fixed advice line itself, by identity, never "the scene's first sentence" (2026-12-15 review: a calm sentence written first went on screen in its place)
@@ -654,7 +668,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
         props = { world, cause, ...(effect ? { effect } : {}), ...(act ? { action: act } : {}) };
       } else { world = "help"; props = { world, sign: S[w.si].cause, action: S[w.si].action ?? "" }; }
       shots.push({ id, scene: S[w.si].id, at: w.at, part, props });
-      meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line });
+      meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line, pose });
       if (runs.at(-1) !== world) runs.push(world);
     }
     if (long) {
@@ -696,6 +710,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
       }
       if (shots[i].part === "open" && run(i, "open") >= 2) { if (meta[i].care !== "none") return "parts: three `open` shots in a row"; shots[i].part = "look"; }
     }
+    // a picture with a pose becomes the kit's `person` shot (2026-12-21, the owner: people "so viewers can relate to them"): never the
+    // first shot, a foreshadow, a care shot or a foreshadow's return, and never two in a row. Otherwise it stays a plain look at its world
+    for (let i = 1; i < m; i++) if (meta[i].pose && free(i) && !mustLook.has(i) && shots[i - 1].part !== "person") { shots[i].part = "person"; shots[i].props = { world: meta[i].world, pose: meta[i].pose }; }
     for (let i = 1; i < m; i++) {
       const rehook = isRe(S[meta[i].si].id) && W[cuts[i]].at === 0;
       if (rehook && shots[i].part === shots[i - 1].part) return "rehook: its shot can't change to a different part from the shot before";

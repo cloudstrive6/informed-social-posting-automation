@@ -89,7 +89,8 @@ export interface Scene {
   action?: string;
 }
 /** One place that shows a sentence: a world from the catalogue, and a subject in it ("" for none). */
-export interface Picture { world: string; subject: string }
+/** pose (2026-12-21): a person does what the line says (the kit's `person` part), with no subject; only when the writer is offered poses */
+export interface Picture { world: string; subject: string; pose?: string }
 /** The builder format: one numbered spoken sentence, in its scene, with the pictures that show it (one for each shot it may need). */
 export interface Line { n: number; scene: string; text: string; pictures: Picture[] }
 /** The writer's own count of its script, printed with it. Code counts again. */
@@ -137,12 +138,13 @@ export interface ShortDraft extends Omit<Draft, "scenes" | "beats" | "rehooks" |
   /** a long video's re-hook scenes, in order. A Short has none, and names its one re-hook in rehook_scene */
   rehooks?: string[];
 }
-export const shortDraftSchema = (worlds: string[], subjects: string[], kind: "short" | "long" = "short") => kind === "long" ? obj({
+/** poses: the kit's person poses the writer may use ("" for none). Left empty, a picture has no pose field, as before */
+export const shortDraftSchema = (worlds: string[], subjects: string[], kind: "short" | "long" = "short", poses: readonly string[] = []) => { const picture = obj({ world: oneOf(...worlds), subject: oneOf("", ...subjects), ...(poses.length ? { pose: oneOf("", ...poses) } : {}) }); return kind === "long" ? obj({
   title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
   framework: oneOf(...FRAMEWORK_NAMES),
   hook_text: { type: "string", maxLength: 80 }, rehooks: list(text(2, 5), 0, 40), answer_scene: text(2, 5), key_warning: str,
   scenes: list(obj({ id: text(2, 5), beat: oneOf(...BEATS), care: oneOf(...CARE), limits: list(text(3, 120), 0, 4), cause: str, corrects: str, action: str }), 1, 140),
-  lines: list(obj({ n: num(1, 320), scene: text(2, 5), text: text(2, 400), pictures: list(obj({ world: oneOf(...worlds), subject: oneOf("", ...subjects) }), 1, 3) }), 1, 320),
+  lines: list(obj({ n: num(1, 320), scene: text(2, 5), text: text(2, 400), pictures: list(picture, 1, 3) }), 1, 320),
   audit: obj({ words: num(0, 4000), counted_words: num(0, 4000), sentences: num(0, 320), scenes: num(0, 140) }),
   settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
 }) : obj({
@@ -150,10 +152,10 @@ export const shortDraftSchema = (worlds: string[], subjects: string[], kind: "sh
   framework: oneOf(...FRAMEWORK_NAMES),
   hook_text: { type: "string", maxLength: 80 }, rehook_scene: text(2, 5), answer_scene: text(2, 5), key_warning: str,
   scenes: list(obj({ id: text(2, 5), beat: oneOf(...BEATS), care: oneOf(...CARE), limits: list(text(3, 120), 0, 4), cause: str, corrects: str, action: str }), 1, 20),
-  lines: list(obj({ n: num(1, 60), scene: text(2, 5), text: text(2, 400), pictures: list(obj({ world: oneOf(...worlds), subject: oneOf("", ...subjects) }), 1, 3) }), 1, 60),
+  lines: list(obj({ n: num(1, 60), scene: text(2, 5), text: text(2, 400), pictures: list(picture, 1, 3) }), 1, 60),
   audit: obj({ words: num(0, 400), counted_words: num(0, 400), sentences: num(0, 60), scenes: num(0, 20) }),
   settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
-});
+}); };
 /** The builder format as the draft every check reads. A scene's text is its lines, in order, joined by one space. */
 export function draftFromLines(r: ShortDraft): Draft {
   const { scenes, lines, audit, ...rest } = r;

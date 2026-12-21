@@ -291,6 +291,41 @@ await draw("headline", "a headline moved to the left", [A, "items"], wrap("drawB
 const kinds = async (name, f, setup, want) => { if (!runs(`transitions: ${name}`)) return; caught.add("transitions"); const p = plan(f); if (!p.plan) return result(false, `transitions: ${name}`, p.problems[0]); const clean = (await dryRun(p.plan, { workers: 2 })).problems.filter(q => q.id === "transitions"), got = setup ? (await dryRun(p.plan, { workers: 2, inject: wrap("setup", `const r = real(...a); ${setup}; return r;`) })).problems.filter(q => q.id === "transitions") : []; result(!clean.length && (!want || got.some(q => want.test(q.msg))), `transitions: ${name}`, clean.length ? `fails before the fault: ${clean[0].msg}` : `got ${got.map(q => q.msg).join("; ") || "nothing"}`); };
 await kinds("a carry beside a warning, the other changes varied", build("short", { lines: [A, ...lineFor("warning"), B, FILL[3]] }), "const n = r.joins.findIndex(j => j.calm && !j.hold), k = ['carry', 'out'].find(x => x !== r.joins[n - 1]?.kind && x !== r.joins[n + 1]?.kind); r.joins[n].kind = k", /stay gentle/);
 await kinds("a whip between the opening's quick shots", GALLERIES.fast(), "r.joins.forEach(j => { if (j.quick) j.kind = 'whip'; })", /ring or iris/);
+await kinds("a stripes cover beside a warning", build("short", { lines: [A, ...lineFor("warning"), B, FILL[3]] }), "const n = r.joins.findIndex(j => j.calm && !j.hold); r.joins[n].kind = 'stripes'", /stay gentle/);
+await kinds("a zoom-through between the opening's quick shots", GALLERIES.fast(), "r.joins.forEach(j => { if (j.quick) j.kind = 'zoom-through'; })", /ring or iris/);
+/* full-frame covers (2026-12-21): each cover kind, forced onto every plain change of a real Short, shows one place at a time and fills the frame
+   with its cover; then planted faults: a seam (two places at once), a cover that never fills the frame, a missing cover, a see-through place */
+{ const COVER_KINDS = ["stripes", "zoom-through", "whip"], HARD = ["join-frame", "full-screen", "banned", "wipe-label", "pop", "blink", "text-cut", "text-overlap", "in-frame"];
+  /* only this cover fits, so the film's own picker uses it on every other plain change (the picker takes turns between rings and covers) */
+  for (const k of COVER_KINDS) if (runs(`join-frame: only ${k} as the cover`)) {
+    caught.add("join-frame"); const p = plan(GALLERIES.fast()), r = p.plan && await dryRun(p.plan, { workers: 2, inject: `K.ZOOM_THROUGH_ON = true; { const real = K.coverFits; K.coverFits = (j, n) => n === ${JSON.stringify(k)} && real(j, n); }` });
+    const used = r ? r.info.joins.filter(j => j.kind === k).length : 0, bad = r ? r.problems.filter(q => HARD.includes(q.id)) : [];
+    result(!!r && used >= 1 && !bad.length, `join-frame: only ${k} as the cover: one place at a time, a full cover, nothing popping`, r ? `${used} used; ${bad.map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(2)} s`).slice(0, 3).join("; ")}` : p.problems[0]);
+  }
+  const planted = async (name, js, want) => {
+    if (!runs(`join-frame: ${name}`)) return; caught.add("join-frame"); const p = plan(GALLERIES.fast()); if (!p.plan) return result(false, `join-frame: ${name}`, p.problems[0]);
+    const clean = (await dryRun(p.plan, { workers: 2 })), covers = clean.info.joins.filter(j => COVER_KINDS.includes(j.kind)).length, got = (await dryRun(p.plan, { workers: 2, inject: js })).problems.filter(q => q.id === "join-frame");
+    result(covers > 0 && !clean.problems.some(q => q.id === "join-frame") && got.some(q => want.test(q.msg)), `join-frame: ${name}`, `${covers} covers; clean ${clean.problems.filter(q => q.id === "join-frame").length}; got ${got.map(q => q.msg).slice(0, 2).join("; ") || "nothing"}`);
+  };
+  const isCover = `["stripes", "zoom-through", "whip"].includes(a[0].kind)`;
+  await planted("a cover with the old place still showing beside the new one (a seam)", wrap("log", `if (a[0].k === "pass" && ${isCover} && a[0].cover > 0.3) { real({ k: "world", id: "seam", name: "space", share: 0.3, ga: 1 }); a[0] = { ...a[0], cover: a[0].cover - 0.3 }; } return real(...a);`), /two places at once/);
+  await planted("a cover that never fills the whole frame", wrap("log", `if (a[0].k === "pass" && ${isCover}) a[0] = { ...a[0], cover: Math.min(a[0].cover, 0.9) }; return real(...a);`), /never fills the whole frame/);
+  await planted("a cover change with no cover drawn", wrap("log", `if (a[0].k === "pass" && ${isCover}) return; return real(...a);`), /doesn't draw its cover/);
+  await planted("a place drawn see-through during a change (a double image)", wrap("log", `if (a[0].k === "world" && K.part !== undefined && a[0].share > 0.05) a[0] = { ...a[0], ga: 0.6 }; return real(...a);`), /double image/);
+}
+/* a person (2026-12-21): the pose is what the line says, in a world that suits it, never near a medicine or a patient's story, and the figure is only drawn in a person shot */
+{ const person = (text, props) => one(text, "person", props);
+  if (runs("choice: person")) { const p = plan(person("Fullness builds as a meal goes on.", { world: "space", pose: "eating" })()); result(!p.problems.length, "person: eating under 'meal' passes", p.problems.slice(0, 2).join("; ")); }
+  if (runs("choice: person walks")) { const p = plan(person("A short walk after you eat can help you feel more comfortable.", { world: "path", pose: "walking" })()); result(!p.problems.length, "person: walking acts out 'walk'", p.problems.slice(0, 2).join("; ")); }
+  choice("a person whose pose the line never says", /never says what 'waiting' shows/, () => {}, person("Fullness builds as a meal goes on.", { world: "space", pose: "waiting" }));
+  choice("a person eating in the kitchen", /can't be shown in 'kitchen'/, () => {}, person("Fullness builds as a meal goes on.", { world: "kitchen", pose: "eating" }));
+  choice("a person beside a medicine", /can't be shown with these words/, () => {}, person("Take your medicine with a meal, as your prescriber says.", { world: "space", pose: "eating" }));
+  choice("a person telling their own story", /can't be shown with these words/, () => {}, person("I feel full sooner after a meal now.", { world: "space", pose: "feeling-full" }));
+  choice("a person in a warning", /not an allowed|care|can't/, f => { f.script.scenes[0].care = "warning"; }, person("Fullness builds as a meal goes on.", { world: "space", pose: "eating" }));
+  choice("two person shots in a row", /two person shots in a row/, () => {}, () => build("short", { lines: [L("Fullness builds as a meal goes on.", "person", { world: "space", pose: "eating" }), L("You may wonder why it takes time.", "person", { world: "space", pose: "thinking" }), ...FILL] }));
+  choice("the figure as a look's subject", /not an allowed choice|can't hold/, () => {}, one("Fullness builds as a meal goes on.", "look", { world: "space", subject: "figure" }));
+  await draw("banned", "a person drawn outside a person shot", [A], wrap("subject", "if (a[2] !== undefined && a[5]?.id === 'hero') a[0] = 'figure'; return real(...a);"));
+}
 /* new limits wait for every scene before them, even one with no shot of its own, and a shot that brings them is long enough */
 if (runs("transitions: a hold")) {   /* a hold change keeps its full length (its sweep and its limit notes are timed from it), and a visit's camera beats stay in order (2026-12-16 review: a Short's 1.3 s hold became 1.11 s) */
   const dir = new URL("./pops/d12-1/", import.meta.url), r = n => JSON.parse(readFileSync(new URL(n, dir), "utf8")), p = buildPlan(r("script.json"), r("timing.json"), r("shots.json")).plan, info = p && (await dryRun(p, { workers: 2 })).info;
