@@ -62,7 +62,9 @@ UNIT = (120, 200)                                 # the words in one take of a l
 PAUSE_MIN, HISS_MIN = 0.04, -27.0                 # seconds of real silence; dB of a first F, S, SH or TH against its vowel
 SHARP_MIN, TEMPO = 0.90, (0.90, 1.10)
 LEAD, TAIL, GAP = 0.12, 0.30, 0.55
-REBUILDS = 3                                      # times the finished narration may be put together with other good takes
+REBUILDS = 3                                      # times the finished narration may be put together with other good takes, in
+                                                  # each round: a new round starts its own count (owner, 2026-12-21), so a good
+                                                  # take a later round makes is always tried. At most ROUNDS x REBUILDS in a job
 # The sentences of the opening the owner approved by ear (K and L), with an approved name. A 10-word line didn't work: short
 # lines run at 248 to 300 words a minute, so a good take failed the pace range, which was measured on a whole script. Since
 # 2026-12-08 the line is the one the owner chose the respelled voice on (take C): the name is word 9, after a verb, not after
@@ -488,8 +490,10 @@ def first_round_fits(us, kind, limit):
 def make_takes(us, kind, voice, ears, refs, limit, finish):
     """Up to ROUNDS rounds of TAKES takes for each text. `finish` puts the chosen takes together and checks them. If it
     finds a wrong one, that take is dropped and the other good takes are tried. New ones are only made if those don't fit
-    and there's a round left. Returns (what finish returned, results, chosen takes, rounds)."""
-    res, sounds, todo, builds, ns = {}, {}, [u["n"] for u in us], 0, [u["n"] for u in us]
+    and there's a round left. Each round may put the finished sound together REBUILDS times; when a round uses them up, the
+    texts whose takes were dropped get new takes in the next round. Returns (what finish returned, results, chosen takes,
+    rounds)."""
+    res, sounds, todo, ns = {}, {}, [u["n"] for u in us], [u["n"] for u in us]
     moved = False                                   # a take was dropped for a pause move (PauseMoved)
 
     def moved_stop(why):                            # after a pause move, the job stops with the reason it had before
@@ -525,6 +529,7 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     f"| {res[name].get('wpm', 0):.0f} wpm, {res[name].get('move', 0):.2f} st movement | ${voice.budget.spent:.4f} spent")
         path, missing, gaps = review(res, ns, refs)
         say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
+        builds, dropped = 0, set()                  # this round's own count of builds, and the texts whose takes it dropped
         while path:
             builds += 1
             try:
@@ -533,8 +538,14 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                 moved = moved or isinstance(e, PauseMoved)
                 for name, why in e.takes.items():
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
+                    dropped.add(res[name]["unit"])
                     say(name, "fails in the finished sound:", "; ".join(why))
                 if builds >= REBUILDS:
+                    if rnd < ROUNDS[kind]:
+                        say(f"round {rnd}: the finished sound was put together {REBUILDS} times, so the next round makes new takes")
+                        path, missing, gaps = review(res, ns, refs)
+                        missing = sorted(set(missing) | dropped)   # only here: a round that ends by itself buys as before
+                        break
                     if moved:
                         raise moved_stop(f"the finished sound was put together {REBUILDS} times") from None
                     raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
