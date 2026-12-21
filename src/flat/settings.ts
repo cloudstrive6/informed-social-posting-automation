@@ -172,7 +172,11 @@ export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, 
 export const VOICE_SLOT_PIECES = 2;
 /** Every stop at a slot's voice limit says this, so the planner, the report and the run's outcome know it. */
 export const SLOT_VOICE_STOP = "the slot's paid voice limit";
-/** The voice's exit codes that stop a piece's voice for good: it's never started again automatically after these. */
+/**
+ * The voice's exit codes that stop a piece's voice for good: it's never started again automatically after these. Exit 6
+ * (the finished narration failed) isn't one: it's recorded as "failed", at the job's full cap (make.ts, the voice step's
+ * record), so the piece and slot limits count it as if the whole cap was spent, however many rounds it used.
+ */
 export const VOICE_STOPS: Record<number, string> = { 3: "no good takes", 4: "the cost cap", 5: "Gemini or its key" };
 
 /**
