@@ -11,8 +11,9 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const FPS = 60;
 export const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
 
-/** fixed two-word units a caption never breaks between: their second word alone can start a different claim */
-const UNITS = new Set(["building blocks", "blood sugar", "blood pressure", "blood vessel", "blood vessels", "red blood", "side effects", "side effect", "fat cells", "type 1", "type 2"]);
+/** fixed two-word units: a caption break between them costs far more than any other break (their second word alone can start
+ * a different claim), so the captions split one only when no card can hold it whole */
+const UNITS = new Set(["building blocks", "blood sugar", "blood pressure", "blood vessel", "blood vessels", "blood cells", "red blood", "side effects", "side effect", "fat cells", "type 1", "type 2"]);
 /** Captions: short cards that break at pauses, never split a word, and use every word once. */
 export function makeCaptions(scene, wide) {
   const W = scene.words, max = wide ? 38 : 34, ideal = wide ? 28 : 20, n = W.length, best = Array(n + 1).fill(null); best[0] = { cost: 0 };
@@ -21,7 +22,7 @@ export function makeCaptions(scene, wide) {
     const s = text(i, j); if (s.length > max && j - i > 1) break; if (!best[i]) continue;
     const gapInside = W.slice(i, j - 1).some((w, k) => /[.?!:;]$/.test(w.w) || W[i + k + 1].start - w.end > 0.45), secs = W[j - 1].end - W[i].start, end = j === n;
     let cost = ((s.length - ideal) / 9) ** 2 + (gapInside ? 14 : 0) + (/,$/.test(text(i, j - 1)) ? 1 : 0) + (secs < 0.55 ? 8 : 0);
-    if (!end) cost += /[.,;:?!]$/.test(W[j - 1].w) ? -2 : weak.test(clean(W[j - 1].w)) ? 4 : UNITS.has(`${clean(W[j - 1].w)} ${clean(W[j].w)}`) ? 30 : 0.6;   // a fixed two-word unit is never split (UNITS)
+    if (!end) cost += /[.,;:?!]$/.test(W[j - 1].w) ? -2 : weak.test(clean(W[j - 1].w)) ? 4 : UNITS.has(`${clean(W[j - 1].w)} ${clean(W[j].w)}`) ? 30 : 0.6;   // splitting a fixed two-word unit costs 30 (UNITS)
     if (best[i].cost + cost < (best[j]?.cost ?? Infinity)) best[j] = { cost: best[i].cost + cost, i };
   }
   const out = []; for (let j = n; j > 0; j = best[j].i) out.unshift(W.slice(best[j].i, j));
@@ -277,7 +278,7 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
   return { problems, plan: {
     id: script.id, seed, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
-    notes, hook: !!(slot && out[0].props[slot]), backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), molecules: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "molecule"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
+    notes, hook: !!(slot && out[0].props[slot]), hookText: slot && out[0].props[slot] ? String(typeof out[0].props[slot] === "string" ? out[0].props[slot] : out[0].props[slot].text ?? "") : "", backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), molecules: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "molecule"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
   } };
 }
 

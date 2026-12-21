@@ -38,7 +38,7 @@ export const CHECKS = {
   "on-word": "each important action starts close to its own spoken word", "repeat": "compositions don't repeat too soon or too often", "panels": "words sit in the place itself: no windows or panels, and few pages", "trend": "a path's shape matches its words, and is marked 'Not to scale'",
   "molecule": "molecules are correct and have no glow", "countable": "the edge always cuts into every crowd of cells", "joined": "a label's thread ends on its own object, which is already clear",
   "text-source": "every word drawn comes from that shot, its limits or the fixed labels", "onscreen": "the list of on-screen words is complete", "all-frames": "the checks looked at every frame",
-  "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
+  "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s", "hook-frame": "frame 0 is the TikTok cover: a Short's hook title shows there whole and fully bright, and no caption shows yet",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
   "equal-pair": "compared things have the same size, height and opacity", "vessel-entry": "a vessel enters a lung only at its hilum, on the inner side, hidden behind it", "organ-cells": "no cells of any kind are drawn in a picture with an organ", "co2-place": "among the air sacs, carbon dioxide is only inside a sac or its airway", "molecule-overlap": "molecules never touch one another", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "wrong-place": "an organ never sits among cells of another tissue (such as fat cells), or inside a world of its own smaller parts (the lungs in air sacs), which would put it in the wrong place or at the wrong scale", "in-frame": "the subject is never cut off by the frame",
@@ -259,6 +259,12 @@ export class DrawChecks {
     /* frame 0 and the loop */
     if (i === 0) {
       if (joining || worlds.length !== 1 || large < 0.36) bad("frame0", "no large subject"); if (plan.hook && !text.some(r => r.role === "title" && r.a >= 0.97)) bad("frame0", "its hook title isn't complete"); if (text.filter(r => r.role === "title" && r.sh === 0).map(r => r.s).join(" ").split(/\s+/).length > 6) bad("frame0", "its hook title has more than 6 words");
+      /* hook-frame: frame 0 is the TikTok cover, so this refuses (it is never look-only): half a title or a caption there reads as a claim of its own */
+      if (plan.loop) {
+        const titles = text.filter(r => r.role === "title" && r.sh === 0), low = x => squash(x).toLowerCase(), want = low(plan.hookText ?? "");
+        if (plan.hook && (!titles.length || titles.some(r => r.a < 0.97) || low(titles.map(r => r.s).join(" ")) !== want)) bad("hook-frame", "the hook title isn't whole and fully bright on frame 0, the TikTok cover");
+        if (rec.some(r => r.k === "cap" && r.a > DIM)) bad("hook-frame", "a caption shows on frame 0, the TikTok cover");
+      }
       this.zero = { rec, cam: main?.cam };
     }
     if (i === 30 && this.zero?.cam) { const c = main?.cam, z = this.zero.cam; if (!c || (Math.abs(c[2] - z[2]) < 0.012 && Math.hypot(c[0] - z[0], c[1] - z[1]) < 10 && Math.abs(c[3] - z[3]) < 0.1)) bad("frame0", "nothing clearly moves in the first 0.5 s"); }

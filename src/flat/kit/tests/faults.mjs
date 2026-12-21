@@ -7,7 +7,7 @@ import { dryRun } from "../lib/dry.mjs";
 import { FILM_LIMITS } from "../lib/film.mjs";
 import { BAR, careZones, checkHits, makeHits, peakPlace } from "../lib/music.mjs";
 import { PIXEL_CHECKS } from "../lib/pixels.mjs";
-import { CAT, buildPlan, habit, habitProblems, readRecent, sameWay } from "../lib/plan.mjs";
+import { CAT, buildPlan, habit, habitProblems, makeCaptions, readRecent, sameWay } from "../lib/plan.mjs";
 import { chartValue, losesCondition, numberWords, toDigits } from "../lib/text.mjs";
 import { fileFaults } from "./faults-files.mjs";
 import { FILL, GALLERIES, LINES, build, lineFor } from "./gallery.mjs";
@@ -360,6 +360,20 @@ await draw("banned", "something unlisted crossing the frame", [A, B], wrap("log"
 await draw("frame0", "no large subject on frame 0", ["look", A], wrap("subject", 'if (a[5]?.id === "hero" && a[1] < 0.5) a[4] *= 0.2; return real(...a);'));
 await draw("frame0", "a title that isn't complete on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.now < 0.3) a[0] = { ...a[0], a: 0.4 }; return real(...a);') + timed);
 await draw("frame0", "nothing moves in the first 0.5 s", ["look", A], "K.hooks.time = t => (t < 0.6 ? 0 : t);");
+/* frame 0 is the TikTok cover: a hook title that isn't whole there, or a caption already up, is refused (hook-frame never only warns) */
+await draw("hook-frame", "a hook title still fading in on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.now < 0.3) a[0] = { ...a[0], a: 0.4 }; return real(...a);') + timed);
+await draw("hook-frame", "a hook title missing its last word on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) { const w = String(a[0].s).trim().split(/\\s+/); if (w.length > 1) a[0] = { ...a[0], s: w.slice(0, -1).join(" ") }; } return real(...a);'));
+await draw("hook-frame", "a caption already up on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0 && !K.capped) { K.capped = true; real({ k: "cap", card: 0, n: 0, s: "Plain", raw: "Plain", on: false, a: 1, size: 60, x: 100, y: 1500, w: 200, h: 60 }); } return real(...a);') + timed);
+/* a fixed two-word unit: "blood cells" stays on one caption card wherever it falls in a sentence */
+if (runs("captions: blood cells stay together")) {
+  const fill = ["Each", "day", "the", "body", "keeps", "on", "making", "new", "and", "fresh", "ones", "too"]; let split = 0, n = 0;
+  for (let a = 0; a <= fill.length; a++) for (let b = 1; b <= 4; b++) {
+    const words = [...fill.slice(0, a), "blood", "cells", ...fill.slice(0, b - 1), `${fill[b - 1]}.`].map((w, i) => ({ w, start: i * 0.3, end: i * 0.3 + 0.25 })), cards = makeCaptions({ words }, false); n++;
+    if (cards.some((c, k) => c.words.at(-1).w === "blood" && cards[k + 1]?.words[0].w === "cells")) split++;
+  }
+  result(split === 0, "captions: blood cells stay together", `${split} of ${n} sentences split them`);
+}
+if (runs("hook-frame: refuses, never only a warning")) { const { isLook } = await import("../lib/look.mjs"); result(!isLook("hook-frame: the hook title isn't whole and fully bright on frame 0, the TikTok cover"), "hook-frame: refuses, never only a warning"); }
 await draw("loop", "the last frame is from earlier", [A], "K.hooks.time = t => (t > K.T - 0.1 ? K.T - 3 : t);");
 const cards = js => wrap("setup", `a[0] = JSON.parse(JSON.stringify(a[0])); ${js}; return real(...a);`);
 await draw("captions", "a missing caption word", [A], cards("a[0].captions[1].words.pop()"));
