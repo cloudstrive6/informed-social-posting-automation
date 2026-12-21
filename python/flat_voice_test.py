@@ -1667,13 +1667,15 @@ class Job(Quiet):
         self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
         self.assertIn({"scene": "s0", "expected": "for", "heard": ""}, [r for r in self.record() if "differences" in r][-1]["differences"])
 
-    def test_a_pause_move_drops_its_take_and_never_buys_more(self):
+    def test_a_pause_move_drops_its_take_within_the_caps(self):
         """Owner, 2026-12-21: real Shorts stopped on a pause moving a word a little over MOVE_SOUND, which stays. That take
-        is dropped and the other good takes are tried; no new take is ever made for it, and with none left the job stops
-        as before, with the same reason."""
+        is dropped and the other good takes are tried; with none left the next round is made, as for a wrong chunk, within
+        ROUNDS, TAKES and the job's cap. When those or the rebuilds run out, the job stops as before, with the same reason."""
         self.assertEqual(timing.MOVE_SOUND, 0.15)
-        real = voice.word_times
+        real, real_check = voice.word_times, gemini.Budget.check
         self.addCleanup(setattr, voice, "word_times", real)
+        self.addCleanup(setattr, gemini.Budget, "check", real_check)
+        self.addCleanup(setattr, voice, "REBUILDS", voice.REBUILDS)
         fails = {"left": 0}
 
         def word_times(*a):
@@ -1682,28 +1684,85 @@ class Job(Quiet):
                 raise timing.TimingProblem(timing.PAUSE_MOVED)
             return real(*a)
         voice.word_times = word_times
-        caps = voice.TAKES["short"] * voice.ROUNDS["short"], gemini.Budget("short").cap
-        spent = lambda: max([float(x) for x in re.findall(r"\$(\d+\.\d+) spent", self.log.getvalue())] or [0.0])
+        most, cap = voice.TAKES["short"] * voice.ROUNDS["short"], gemini.Budget("short").cap
+        self.assertEqual(most, 6)
+
+        def job(**kw):
+            at = len(self.log.getvalue())
+            code = self.run_job(**kw)
+            log = self.log.getvalue()[at:]
+            spent = max([float(x) for x in re.findall(r"\$(\d+\.\d+) spent", log)] or [0.0])
+            self.assertLessEqual(len(self.fake.sent), most)                  # never more takes than the caps allow
+            self.assertLessEqual(spent, cap)
+            return code, log, len(self.fake.sent)
         fails["left"] = 1                                                   # one bad build: the next good take books
-        self.assertEqual(self.run_job(), 0, self.log.getvalue())
-        self.assertRegex(self.log.getvalue(), r"t00_r1_\d fails in the finished sound: a pause moved a word too far")
-        self.assertEqual(len(self.fake.sent), voice.TAKES["short"])          # round 1 only: nothing new was made
-        self.assertIn("voice.json", self.outputs())
-        for rebuilds in (voice.REBUILDS, 9):                               # out of rebuilds, or out of good takes first
-            self.addCleanup(setattr, voice, "REBUILDS", voice.REBUILDS)
-            voice.REBUILDS = rebuilds
-            fails["left"] = 99
-            self.assertEqual(self.run_job(), 6, self.log.getvalue())
-            self.assertIn("the finished narration failed: a pause moved a word too far", self.log.getvalue())
-            self.assertNotIn("round 2", self.log.getvalue())
-            self.assertEqual(len(self.fake.sent), voice.TAKES["short"])      # never a new take for a pause move
-            self.assertLessEqual(len(self.fake.sent), caps[0])
-            self.assertLessEqual(spent(), caps[1])
-            self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
+        code, log, sent = job()
+        self.assertEqual((code, sent), (0, 3), log)
+        self.assertRegex(log, r"t00_r1_\d fails in the finished sound: a pause moved a word too far")
+        voice.REBUILDS = 9
+        fails["left"] = 3                                                   # every round 1 take: round 2 is made, and books
+        code, log, sent = job()
+        self.assertEqual((code, sent), (0, 6), log)
+        self.assertIn("round 2", log)
+        fails["left"] = 99                                                  # out of rounds: the reason it had before
+        code, log, sent = job()
+        self.assertEqual((code, sent), (6, 6), log)
+        self.assertIn("the finished narration failed: a pause moved a word too far", log)
+        self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
+        voice.REBUILDS = 3
+        fails["left"] = 99                                                  # out of rebuilds first: the same reason
+        code, log, sent = job()
+        self.assertEqual((code, sent), (6, 3), log)
+        self.assertIn("the finished narration failed: a pause moved a word too far", log)
+        voice.REBUILDS = 9
+
+        def check(budget, worst):                                           # the cap runs out after round 1
+            if budget.requests >= 3:
+                raise gemini.Stop(4, f"the next request could cost up to ${worst:.4f}. That's over this job's cap")
+            return real_check(budget, worst)
+        gemini.Budget.check = check
+        fails["left"] = 99
+        code, log, sent = job()
+        self.assertEqual((code, sent), (6, 3), log)
+        self.assertIn("the finished narration failed: a pause moved a word too far", log)
+        fails["left"] = 0                                                   # without a pause move the cap stops as it did
+        code, log, sent = job(chunks={0: [self.dropped()] * 99})
+        self.assertEqual((code, sent), (4, 3), log)
+        gemini.Budget.check = real_check
         voice.word_times = lambda *a: (_ for _ in ()).throw(timing.TimingProblem("words don't fit between two real pauses"))
-        self.assertEqual(self.run_job(), 6)                                 # any other timing problem stops at once, as before
-        self.assertIn("the finished narration failed: words don't fit between two real pauses", self.log.getvalue())
-        self.assertNotRegex(self.log.getvalue(), r"fails in the finished sound: words don't fit")
+        code, log, sent = job()                                             # any other timing problem stops at once, as before
+        self.assertEqual((code, sent), (6, 3), log)
+        self.assertIn("the finished narration failed: words don't fit between two real pauses", log)
+        self.assertNotRegex(log, r"fails in the finished sound: words don't fit")
+
+    def dropped(self):
+        """Chunk 0 of SCENES heard with a word dropped: a wrong chunk in the finished sound."""
+        return [c["text"] for c in text.chunks(self.SCENES)][0].replace("for your", "your")
+
+    def test_a_wrong_chunk_with_a_pause_move_buys_no_more_than_wrong_chunks_alone(self):
+        """A normal wrong chunk in the same round as a pause move: the same paid takes as if every drop were a wrong chunk,
+        which is what the job did before the voice fix, and never past the caps."""
+        real = voice.word_times
+        self.addCleanup(setattr, voice, "word_times", real)
+        self.addCleanup(setattr, voice, "REBUILDS", voice.REBUILDS)
+        voice.REBUILDS = 9
+        for books in (True, False):
+            n = 3 if books else 99
+            moves = {"left": 0}
+
+            def word_times(*a):
+                if moves["left"]:
+                    moves["left"] -= 1
+                    raise timing.TimingProblem(timing.PAUSE_MOVED)
+                return real(*a)
+            voice.word_times = real
+            alone = self.run_job(chunks={0: [self.dropped()] * n}), len(self.fake.sent)
+            voice.word_times = word_times
+            moves["left"] = n - 1                                           # the first build: a wrong chunk, then pause moves
+            mixed = self.run_job(chunks={0: [self.dropped()]}), len(self.fake.sent)
+            self.assertLessEqual(mixed[1], alone[1], (books, alone, mixed))
+            self.assertLessEqual(mixed[1], voice.TAKES["short"] * voice.ROUNDS["short"])
+            self.assertEqual(mixed[0] == 0, alone[0] == 0, (books, alone, mixed))
 
     def test_finished_sound_faults(self):
         for name, fake in (("sharpness", None), ("lufs", None), ("true_peak", lambda y: 1.0)):

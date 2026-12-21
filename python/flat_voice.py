@@ -81,8 +81,9 @@ class WrongChunks(Exception):
 
 class PauseMoved(WrongChunks):
     """The finished narration's word times failed only on timing.PAUSE_MOVED: its takes are dropped and the other good takes
-    are tried, but no new take is made for it (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little
-    over MOVE_SOUND, which stays as it is). When no good take is left, the job stops as it did before, with this reason."""
+    are tried, and when none is left the next round is made, as for a wrong chunk, within ROUNDS, TAKES and the job's cap
+    (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little over MOVE_SOUND, which stays as it is). When
+    the rounds, the rebuilds or the cap run out after one, the job stops as it did before, with this reason."""
     def __init__(self, path):
         super().__init__({f: [timing.PAUSE_MOVED] for f in path})
 
@@ -483,11 +484,21 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
     finds a wrong one, that take is dropped and the other good takes are tried. New ones are only made if those don't fit
     and there's a round left. Returns (what finish returned, results, chosen takes, rounds)."""
     res, sounds, todo, builds, ns = {}, {}, [u["n"] for u in us], 0, [u["n"] for u in us]
+    moved = False                                   # a take was dropped for a pause move (PauseMoved)
+
+    def moved_stop(why):                            # after a pause move, the job stops with the reason it had before
+        say(f"stopping: {why}")
+        return Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}")
     for rnd in range(1, ROUNDS[kind] + 1):
         for n in todo:
             for k in range(TAKES[kind]):
                 name, most = f"t{n:02d}_r{rnd}_{k}", gemini.output_limit(us[n]["count"]) if limit else None
-                wav, used = voice.take(us[n]["send"], most)
+                try:
+                    wav, used = voice.take(us[n]["send"], most)
+                except Stop as e:                   # the cap stops the next take before it's sent: after a pause move,
+                    if moved and e.code == 4 and str(e).startswith("the next request could cost"):      # stop as before
+                        raise moved_stop(str(e)) from None
+                    raise
                 if TAKES_DIR["path"]:
                     TAKES_DIR["path"].mkdir(parents=True, exist_ok=True)
                     (TAKES_DIR["path"] / f"{name}.wav").write_bytes(wav)
@@ -508,7 +519,6 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     f"| {res[name].get('wpm', 0):.0f} wpm, {res[name].get('move', 0):.2f} st movement | ${voice.budget.spent:.4f} spent")
         path, missing, gaps = review(res, ns, refs)
         say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
-        moved = False
         while path:
             builds += 1
             try:
@@ -519,13 +529,13 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     say(name, "fails in the finished sound:", "; ".join(why))
                 if builds >= REBUILDS:
-                    if isinstance(e, PauseMoved):
-                        raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}") from None
+                    if moved:
+                        raise moved_stop(f"the finished sound was put together {REBUILDS} times") from None
                     raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
             path, missing, gaps = review(res, ns, refs)
-        if moved:                                   # a dropped pause move never asks for new takes: the job stops as before
-            raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}")
         todo = sorted(set(missing) | {n for g in gaps for n in g})
+    if moved:
+        raise moved_stop(f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
     raise Stop(3, f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
 
 
