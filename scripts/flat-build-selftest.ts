@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, READ_TIME, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -771,6 +771,24 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     // 2026-12-15 review (S3): no plan at all sends the builder's own reason, never a silent pass
     const none = await beforeVoiceProblems(d, 60, t => (t.duration < build.estimateTiming(d.scenes, 1, 60).duration ? { plans: [], problems: ["peak: no clearly spoken word of 4 letters or more"] } : plansOf(t)), async () => "");
     assert.deepEqual(none, ["the visuals kit, with the voice's pace estimated and the fastest read the voice step accepts: the builder: peak: no clearly spoken word of 4 letters or more"]);
+  });
+  await test("builder: a limit text short of reading time is sized at the read where it is furthest short, in the kit's own seconds a word", async () => {
+    // 2026-12-20: the writer was told the usual read's shortfall, fixed that, and then missed at the fast read by a frame
+    const d = good(), plansOf = (t: Timing) => build.builderPlans(d, t, raw, L);
+    const kit = (bright: number, need: number) => `PROBLEM read-time: shot - limit5.250: fully bright for ${bright.toFixed(2)} s, needs ${need.toFixed(2)} s: choose a phrase said earlier in its shot, a shorter phrase, or a longer shot (1 frames, from 7.00 s)\n1 problems`;
+    const reads: string[] = [];
+    const told = await beforeVoiceProblems(d, 60, plansOf, async (_p, _t, read) => { reads.push(read); return read === "usual" ? kit(2.5, 2.88) : read === "fast" ? kit(2.2, 2.88) : ""; });
+    assert.deepEqual([...new Set(reads)], ["usual", "fast", "slow"], "a read refused only for a limit's reading time doesn't end the check");
+    assert.equal(told.length, 1);
+    assert.match(told[0], /the fastest read the voice step accepts: limits[^:]*: at a fast read the on-screen limit text that comes in at 5\.3 s is fully bright for 2\.20 s, and reading it needs 2\.88 s\. Make that limit text about 3 words shorter/);
+    assert.equal(READ_TIME.limitPerWord, 0.24, "0.68 s is 3 limit words at the kit's 0.24 s");
+    assert.match(kitToWriter(kit(2.40, 2.88), d, build.builderPlans(d, build.readTiming(d, "usual", 60), raw, L).plans[0].shots, 30)[0], /about 2 words shorter/, "0.48 s is exactly 2 limit words, not 3");
+    // any other refusal still ends the check where it is found, and a limit refusal before it is what the writer hears
+    const other = await beforeVoiceProblems(d, 60, plansOf, async (_p, _t, read) => (read === "usual" ? kit(2.5, 2.88) : read === "fast" ? "PROBLEM pop: shot b props.world: opacity changes by 30% in one frame" : ""));
+    assert.match(other.join("\n"), /^the visuals kit, with the voice's pace estimated: limits[^:]*: the on-screen limit text .* for 2\.50 s/);
+    const slow = await beforeVoiceProblems(d, 60, plansOf, async (_p, _t, read) => (read === "slow" ? "PROBLEM pop: shot b" : ""));
+    assert.equal(slow.length, 1);
+    assert.match(slow[0], /^the visuals kit, with the voice's pace estimated and the slowest read the voice step accepts: pop: shot b/);
   });
   await test("builder: the paces checked before the voice are the script's own, from the voice step's speed gate, and a refusal at either end stands", async () => {
     // 2026-12-16: the fixed 0.9 to 1.1 band with its grace let through 2 of 5 graced scripts that the build after the voice

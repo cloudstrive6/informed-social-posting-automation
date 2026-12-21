@@ -64,7 +64,10 @@ SHARP_MIN, TEMPO = 0.90, (0.90, 1.10)
 LEAD, TAIL, GAP = 0.12, 0.30, 0.55
 REBUILDS = 3                                      # times the finished narration may be put together with other good takes, in
                                                   # each round: a new round starts its own count (owner, 2026-12-21), so a good
-                                                  # take a later round makes is always tried. At most ROUNDS x REBUILDS in a job
+                                                  # take a later round makes is always tried. At most ROUNDS x REBUILDS in a job.
+                                                  # A round that used its builds re-buys every text that had a take dropped, on
+                                                  # purpose, even one with good takes left: so the count never resets without a
+                                                  # paid round (review 24)
 # The sentences of the opening the owner approved by ear (K and L), with an approved name. A 10-word line didn't work: short
 # lines run at 248 to 300 words a minute, so a good take failed the pace range, which was measured on a whole script. Since
 # 2026-12-08 the line is the one the owner chose the respelled voice on (take C): the name is word 9, after a verb, not after
