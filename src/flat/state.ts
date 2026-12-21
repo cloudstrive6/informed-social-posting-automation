@@ -206,7 +206,23 @@ function stop(p: Piece, status: Status, reason?: string) {
   p.save();
 }
 
-/** Run every step that needs this key, then stop at the first one that needs another. */
+/**
+ * Pieces running a step one start past its limit, in this process only (never saved). Such a re-run may call no AI
+ * (countedAgent refuses), and it counts only if its files come out byte for byte as before (runSteps).
+ */
+const pastLimit = new WeakSet<Piece>();
+export const pastLimitRun = (p: Piece) => pastLimit.has(p);
+
+/**
+ * Run every step that needs this key, then stop at the first one that needs another.
+ *
+ * A re-run that calls no AI and makes the same files, byte for byte, as the step's last finished run (the shots step run
+ * again only because the kit's catalogue hash moved) gives its start back. The start is still saved before the step runs,
+ * and only given back after it, in the same save that records the step: a runner lost in between keeps the start spent.
+ * A step already at its start limit may run once more on those terms: no AI call (countedAgent refuses one), and its files
+ * must come out the same, or the piece stops as before. That try happens only at exactly the limit, so a lost runner (or a
+ * tool pause, which keeps its start) leaves the count past the limit and the piece stops at its next run.
+ */
 export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d: D, needs: Step<D>["needs"]): Promise<void> {
   const s = p.state;
   while (s.status === "making") {
@@ -217,23 +233,39 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
     const { step } = next;
     if (step.needs !== needs) return;
     if (!(d.now() + step.minutes(p) * 60_000 <= d.deadline)) return stop(p, "paused", "time");
-    if ((s.starts[step.name] ?? 0) >= d.limits.starts || s.total >= d.limits.steps) {
+    const before = s.steps[step.name], used = s.starts[step.name] ?? 0;
+    // one more try at exactly the limit, for a step that finished before: it must be free and make the same files. Never the
+    // paid voice, which spends money without an AI call
+    const free = step.needs !== "voice", past = free && used === d.limits.starts && !!before && s.total < d.limits.steps;
+    if ((used >= d.limits.starts && !past) || s.total >= d.limits.steps) {
       // a fix round that can't go on puts the last finished set back (kept.ts), and the piece goes on from there
       if (onFixFailed(p, step.name, `${step.name}: started too many times`)) continue;
       return stop(p, "skipped", `${step.name}: started too many times`);
     }
     s.step = step.name;
-    s.starts[step.name] = (s.starts[step.name] ?? 0) + 1; s.total++;
+    s.starts[step.name] = used + 1; s.total++;
     p.save(); // before it starts, so a lost runner still counts
+    const calls = s.calls;
+    if (past) pastLimit.add(p);
     try {
       await step.run(p, d);
       const out = Object.fromEntries(step.out(p).map(f => [f, p.sha(f)]));
       const missing = Object.keys(out).filter(f => !out[f]);
       if (missing.length) throw new Skip(`it didn't make ${missing.join(", ")}`);
+      const same = free && !!before && s.calls === calls && Object.keys(out).length === Object.keys(before.out).length && Object.entries(out).every(([f, h]) => before.out[f] === h);
+      if (past && !same) {
+        pastLimit.delete(p);
+        if (onFixFailed(p, step.name, `${step.name}: started too many times`)) continue;
+        return stop(p, "skipped", `${step.name}: started too many times`);
+      }
+      // a free re-run that made the same files gives its start back, in the same save that records the step
+      if (same) { s.starts[step.name]--; s.total--; }
       // what the step started from: if that changed while it ran, it's done again
       s.steps[step.name] = { in: next.in, out, at: new Date(d.now()).toISOString() };
       p.save();
+      pastLimit.delete(p);
     } catch (e) {
+      pastLimit.delete(p);
       if (e instanceof Pause) {
         // A tool that never finished keeps its start and its run counted, so a check that can never finish stops the piece at
         // the step's start limit instead of pausing it for ever.

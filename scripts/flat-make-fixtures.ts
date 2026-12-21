@@ -288,6 +288,8 @@ export function world(o: { real?: boolean } = {}): World {
     const change = w.answer[task.name];
     const reply: any = { opened: [SOURCE], searches: 2, tokens: { in: 1000, out: 100 } };
     if (change) { const r = await change(out, task, n); if (r?.reply) { Object.assign(reply, r.reply); out = r.out ?? out; } else if (r !== undefined) out = r; }
+    // a writer offered poses must give every picture one, and "" means no person: the fake writer's pictures have none
+    if (task.name === "flat-writer" && JSON.stringify(task.schema).includes('"pose"')) for (const l of (out as any)?.lines ?? []) for (const x of l?.pictures ?? []) if (x && typeof x === "object" && !("pose" in x)) x.pose = "";
     const problems = schema.schemaProblems(out, task.schema);
     if (problems.length) throw new Error(`${task.name}: ${problems[0]}`);
     if (w.piece) { w.piece.state.calls++; w.piece.save(); }

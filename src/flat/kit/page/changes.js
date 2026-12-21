@@ -4,7 +4,7 @@
  *   passers   cells, a fold of tissue, a vessel, a nerve, a page or water sweeps past, with the next place right behind it
  * Fixed code chooses the change. The planner never does. */
 (() => {
-const { P, C, TAU, clamp, lerp, sm, rng, A, circ } = K, { mix, range, lump, blob, curve, fill, form, oval, block } = P;
+const { P, C, TAU, clamp, lerp, sm, rng, A, circ } = K, { mix, range, lump, blob, curve, fill, form, oval, block, poly } = P;
 const TOPIC = new Set(["kitchen", "desk", "consult", "help", "bedroom", "shelf", "lab", "calendar-pages", "path", "landmark", "space"]);
 K.BODY = { has: n => !TOPIC.has(n) };
 K.CHANGES = {
@@ -26,6 +26,25 @@ K.CHANGES = {
   nerve: { pass: 1, says: "a nerve fibre crosses the lens" },
   trunk: { pass: 1, calm: true, says: "a tree close to the lens passes by" },
   water: { pass: 1, up: true, says: "water rises past the lens" },
+  /* full-frame covers (2026-12-21, the owner: "why are the transitions repetitive?"). Each one shows one place at a time: the old place, then a
+     cover that fills the whole frame for a moment, then the new place. So there is never a seam between two places, and never a double image */
+  stripes: { cover: "stripes", says: "bold slanted bands in the video's own colours sweep across and fill the frame for a moment; the next place is behind them" },
+  "zoom-through": { cover: "zoom", says: "the camera dives into the outgoing subject until its colour fills the frame, then pulls back out of the next place" },
+  whip: { cover: "whip", says: "a fast sideways whip: the old place streaks away, the frame is all motion streaks for a moment, and the next place streaks in" },
+};
+/** the full-frame covers, and whether one suits a join. tall: the 9:16 frame. A cover's edge or streaks never cross more than about 100 px a frame (the pop scan follows 120) */
+K.COVERS = ["stripes", "zoom-through", "whip"];
+const SLANT = 0.2, STRIPE_A = 0.2, STRIPE_DELAY = 0.12;
+const stripeSpan = () => { const W = K.W, H = K.H, sl = SLANT * H, band = W + sl + 240; return { sl, band, travel: W + band + sl }; };
+const ANCHORED = ["blood-route", "breathe-out"];
+K.coverFits = (j, kind) => {
+  if (j.hold || j.calm || j.medicine || j.quick || j.loop) return false;
+  if ([j.a, j.b].some(v => v.shots.some(s => ANCHORED.includes(s.part)))) return false;   // these parts draw vessels onto the lungs from the lungs' resting spot (fuel.js lungsAt), so a cover's camera move would pull them apart
+  if (kind === "stripes") { const { travel } = stripeSpan(), frames = (j.t1 - j.t0) * 60 * (1 - STRIPE_DELAY); return travel / frames / (1 - STRIPE_A) <= 100; }   // its fastest frame
+  /* it was held back after the first demo render: the palette lock snapped its mixed colour to the palette's steps, so the frame jumped every few frames.
+     Its two colours are now fixed gradients that fade one into the other (veil). K.ZOOM_THROUGH_ON can still turn it off */
+  if (kind === "zoom-through") return K.ZOOM_THROUGH_ON !== false && !j.steady && !!j.a.heroC && j.a.hero !== "figure";   // it dives into a subject, never into a person. Never beside the lungs or breathing, where nothing zooms
+  return kind === "whip";
 };
 
 /* ---------- things that sweep past. Each is painted once, along x. The middle (|x| < 0.86 h) is solid */
@@ -108,12 +127,56 @@ function carrier(v) {
   if (v.scene.door && !v.scene.tunnel) return v.scene.door;
   return { x: v.lay.hx, y: v.lay.hy, r: v.lay.hr * 0.5, Z: 1, rim: "cell", col: C.mint };
 }
+/* ---------- full-frame covers. drawA and drawB each get the share of the frame their place really shows, and the cover logs the rest,
+   so the checks see one place at a time with the cover filling the frame between them (join-frame in lib/checks.mjs) */
+const ease = (x, a) => { x = clamp(x); const v = 1 / (1 - a); return x < a ? v * x * x / (2 * a) : x > 1 - a ? 1 - v * (1 - x) * (1 - x) / (2 * a) : v * (x - a / 2); };
+/** the share of the frame to the right of the line x = p + SLANT * (y - H / 2), by rows */
+const rightOf = (p, W, H) => { let s = 0; const n = 24; for (let i = 0; i < n; i++) { const y = (i + 0.5) / n * H, x = p + SLANT * (y - H / 2); s += clamp((W - x) / W); } return s / n; };
+function stripes(j, u, drawA, drawB) {
+  const c = K.ctx, W = K.W, H = K.H, { sl, band, travel } = stripeSpan(), e = ease((u - STRIPE_DELAY) / (1 - STRIPE_DELAY), STRIPE_A), L = -sl / 2 + travel * e, flip = j.dir < 0;
+  const X = x => (flip ? W - x : x), side = (p, right) => () => { c.beginPath(); const ys = [-40, H + 40]; const at = y => X(p + SLANT * (y - H / 2)); if (right) { c.moveTo(at(ys[0]), ys[0]); c.lineTo(X(W + 2 * sl + 60), ys[0]); c.lineTo(X(W + 2 * sl + 60), ys[1]); c.lineTo(at(ys[1]), ys[1]); } else { c.moveTo(at(ys[0]), ys[0]); c.lineTo(X(-2 * sl - 60), ys[0]); c.lineTo(X(-2 * sl - 60), ys[1]); c.lineTo(at(ys[1]), ys[1]); } c.closePath(); };
+  const aShare = rightOf(L, W, H), bShare = 1 - rightOf(L - band, W, H);
+  if (aShare > 1e-4) { c.save(); if (!c.dry) { side(L, true)(); c.clip(); } drawA({ x: (flip ? 1 : -1) * 110 * e }, aShare); c.restore(); }
+  if (bShare > 1e-4) { c.save(); if (!c.dry) { side(L - band, false)(); c.clip(); } drawB({ x: (flip ? -1 : 1) * 140 * (1 - e) }, bShare); c.restore(); }
+  K.log({ k: "pass", id: "pass", kind: j.kind, a: 1, topic: null, cover: Math.max(0, 1 - aShare - bShare) });
+  if (c.dry) return;
+  /* five bands, leading edge first: thin bright, the old place's colour, a light middle, the new place's colour, a dark trailing band */
+  const cols = [mix(j.cols[0], "#ffffff", 0.55), j.cols[0], mix(mix(j.cols[0], j.cols[1], 0.5), "#ffffff", 0.3), j.cols[1], mix(j.cols[1], "#081028", 0.45)], widths = [0.06, 0.27, 0.1, 0.37, 0.2];
+  let x0 = L; widths.forEach((w, i) => { const x1 = x0 - w * band, q = [[X(x0 + SLANT * (-40 - H / 2)), -40], [X(x0 + SLANT * (H + 40 - H / 2)), H + 40], [X(x1 + SLANT * (H + 40 - H / 2)), H + 40], [X(x1 + SLANT * (-40 - H / 2)), -40]]; fill(poly(q), cols[i]); x0 = x1 - 1; });
+  /* a soft shade along each band's leading edge, so the bands read as layers rather than flat paint */
+  A(0.18, () => { let xe = L; for (const w of widths.slice(0, -1)) { xe -= w * band; K.line([[X(xe + SLANT * (-40 - H / 2)), -40], [X(xe + SLANT * (H + 40 - H / 2)), H + 40]], 26, "#081028"); } });
+}
+/** the camera, part way into a place's subject (or the middle of its picture): e is 0 to 1, k how much closer at the end */
+const dive = (v, cam, e, k) => { const d = v.heroC ? { x: v.heroC[0], y: v.heroC[1] } : { x: v.lay.hx, y: v.lay.hy }, Zp = 1.1, k0 = Zp / (Zp - cam.z), kk = k0 * k ** e, g = sm(Math.min(1, e * 1.4)); return { set: { x: lerp(cam.x, d.x * Zp, g), y: lerp(cam.y, d.y * Zp, g), z: Zp - Zp / kk, r: cam.r * (1 - e) } }; };
+let STREAKS = new Map();
+function veil(j, u, drawA, drawB, camA, camB, kind) {
+  const c = K.ctx, W = K.W, H = K.H, first = u < 0.5, start = kind === "zoom" ? 0.14 : 0.14, cover = first ? sm((u - start) / (0.46 - start)) : 1 - sm((u - 0.6) / 0.38), x = first ? u / 0.5 : (u - 0.5) / 0.5;
+  if (kind === "zoom") { if (first) drawA(dive(j.a, camA, 0.6 * x * x + 0.4 * sm(x), 2.6), 1 - cover); else drawB(dive(j.b, camB, (1 - x) ** 2, 2.2), 1 - cover);   /* the pull back out is fastest while the cover still hides it, and slows to rest as the place shows (pop scan) */ }
+  else { const W6 = W * 0.6; if (first) drawA({ x: j.dir * W6 * x * x }, 1 - cover); else drawB({ x: -j.dir * W6 * (1 - x) ** 2 }, 1 - cover); }
+  K.log({ k: "pass", id: "pass", kind: j.kind, a: 1, topic: null, cover });
+  if (c.dry || cover <= 0.002) return;
+  const colA = j.cols[0], colB = j.cols[1], m = sm((u - 0.22) / 0.56), col = mix(colA, colB, m);   /* the colour turns slowly, over most of the change, so no frame jumps (pop scan) */
+  c.save(); c.globalAlpha *= cover;
+  if (kind === "zoom") {                                   // inside the subject: its colour, lit from the middle, the light spreading as the camera goes deeper
+    /* each place's colour is its own fixed gradient, and the new one comes in over the old as a slow fade (about 40 frames). A gradient of a colour mixed
+       frame by frame was snapped to the palette's steps by the lock, so the whole frame jumped every few frames (2026-12-21 demo, flagged by the pop scan) */
+    const g = 1 + 0.5 * sm(u), R = Math.hypot(W, H) / 2, fade = sm((u - 0.1) / 0.8), lit = q => P.rad(W / 2, H / 2, 0, R * g, [[0, mix(q, "#ffffff", 0.42)], [0.45, q], [1, mix(q, "#06102a", 0.62)]]);
+    c.fillStyle = lit(colA); c.fillRect(0, 0, W, H); if (fade > 0.001) { c.globalAlpha *= fade; c.fillStyle = lit(colB); c.fillRect(0, 0, W, H); }
+  } else {                                                 // streaks: long soft bars along the whip, sliding the same way
+    const key = `${j.seed}|${W}`; let img = STREAKS.get(key); if (!img) { if (STREAKS.size > 6) STREAKS = new Map(); const R = rng(j.seed); img = P.still(W * 1.7, H / 2, () => { K.ctx.fillStyle = mix(mix(colA, colB, 0.5), "#081028", 0.5); K.ctx.fillRect(-W * 1.7, -H / 2, W * 3.4, H); for (let i = 0; i < 70; i++) { const y = (R() - 0.5) * H, len = W * (0.7 + 1.6 * R()), x = (R() - 0.5) * W * 3.2, h = 10 + 70 * R() ** 2, cc = [colA, colB, mix(colA, "#ffffff", 0.5), mix(colB, "#ffffff", 0.4), "#0b1a33"][i % 5]; fill(P.rr(x - len / 2, y - h / 2, len, h, h / 2), cc); } }, { blur: 5, res: 0.4 }); STREAKS.set(key, img); }
+    c.translate(W / 2 - j.dir * W * 2 * (u - 0.5), H / 2); if (j.dir < 0) c.scale(-1, 1); P.put(img);
+  }
+  c.restore();
+}
+
 /** j: the join. u: 0 to 1. drawA and drawB draw a place with an extra camera move, and how much of the frame it fills */
 K.change = (j, u, drawA, drawB, camA, camB) => K.locked(0.85, () => changeNow(j, u, drawA, drawB, camA, camB));   // what crosses the frame is in the palette too
 const changeNow = (j, u, drawA0, drawB0, camA, camB) => {
   const q = K.CHANGES[j.kind], keep = K.placeWords;   /* words inside a place never meet a change's edge: the old place's leave first, the new place's wait for the end */
   const drawA = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.2); try { drawA0(m, sh); } finally { K.placeWords = keep; } }, drawB = (m, sh) => { K.placeWords = 0; try { drawB0(m, sh); } finally { K.placeWords = keep; } };
   if (q.pass) return pass(j, u, drawA, drawB, q);
+  if (q.cover === "stripes") return stripes(j, u, drawA, drawB);
+  if (q.cover) return veil(j, u, drawA, drawB, camA, camB, q.cover);
   if (q.glide) return glide(j, u, drawA, drawB, q.glide);
   if (q.out) { const d = carrier(j.b); return door({ door: d }, camB, 1 - u, drawB, drawA, d.rim); }
   if (q.carry) { const d = carrier(j.a), out = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.18); try { drawA(m, sh); } finally { K.placeWords = 1; } }; return door({ door: d }, camA, u, out, drawB, d.rim); }   // words inside the old place leave before the camera dives, so they never swell

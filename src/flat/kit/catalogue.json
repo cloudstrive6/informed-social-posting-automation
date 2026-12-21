@@ -788,6 +788,25 @@
       "shortSeconds": [1.2, 8],
       "foreshadow": false,
       "example": {"scene": "Burning it takes oxygen you breathe in.", "props": {"world": "space", "label": "oxygen you breathe in"}}
+    },
+    "person": {
+      "use": "An everyday person does what the line says, so viewers see themselves in it: eating a meal, looking at a clock, walking, resting hands on the middle after a meal, or thinking. Best for the callout or problem beat and for everyday habits. A flat, friendly, made-up adult with a simple face; the build and skin tone come from the video, the same in every person shot.",
+      "never": "In a care shot. Never as a patient, a story about one person's own results, or anyone ill, in pain or in distress. Never with a medicine, a dose, an injection or a treatment, and never to show a portion, an amount, a body size or weight. Never two person shots in a row.",
+      "care": ["none"],
+      "formats": ["9:16", "16:9"],
+      "seconds": [1.8, 6],
+      "shortSeconds": [1.2, 6],
+      "props": {"world": {"type": "world", "values": ["space", "desk", "path", "kitchen", "bedroom"]}, "pose": {"type": "enum", "values": ["eating", "waiting", "walking", "feeling-full", "thinking"]}, "text": {"type": "text", "max": 64, "optional": true}, "highlight": {"type": "highlight", "of": "text", "optional": true}, "camera": {"type": "camera", "values": ["dolly-in", "dolly-out", "crane", "pedestal", "truck", "orbit", "handheld-drift"], "optional": true}},
+      "poses": {
+        "eating": {"shows": "eats from a bowl of greens and grains with a spoon", "needs": ["meal", "meals", "eat", "eats", "eating", "ate", "food", "lunch", "dinner", "breakfast", "snack", "bite", "bites"], "worlds": ["space", "desk"]},
+        "waiting": {"shows": "looks up at a plain round clock as its hands turn", "needs": ["time", "hour", "hours", "minute", "minutes", "clock", "later", "wait", "waiting", "morning", "evening", "night", "day", "days", "week", "weeks"], "worlds": ["space", "desk", "kitchen", "bedroom"]},
+        "walking": {"shows": "walks along, arms swinging", "needs": ["walk", "walks", "walking", "walked", "stroll", "steps", "moving", "active", "activity"], "worlds": ["space", "path"], "acts": ["walk", "walks", "walking", "walked"]},
+        "feeling-full": {"shows": "rests both hands calmly on the middle, as people do after a meal", "needs": ["full", "fuller", "fullness", "satisfied", "hungry", "hunger", "appetite", "stomach", "tummy"], "worlds": ["space", "desk"]},
+        "thinking": {"shows": "rests a hand at the chin while three dots come up in a small thought bubble", "needs": ["think", "thinks", "thinking", "thought", "wonder", "wondering", "notice", "noticed", "remember", "decide", "curious", "why", "guess", "assume", "assumed", "believe", "believed"], "worlds": ["space", "desk", "path", "bedroom", "kitchen"]}
+      },
+      "avoid": ["medicine", "medicines", "medication", "medications", "dose", "doses", "dosing", "inject", "injects", "injection", "injections", "injected", "pill", "pills", "tablet", "tablets", "treatment", "treatments", "treat", "treats", "prescription", "prescribed", "needle", "syringe", "patient", "patients", "weight", "weigh", "weighs", "lose", "lost", "losing", "results", "i", "i'm", "my", "me", "pain", "sick", "ill", "nausea", "nauseous", "vomit", "vomiting", "shot", "shots", "jab", "jabs", "take", "takes", "taking", "taken", "weekly", "once", "diabetes", "obesity", "obese", "overweight", "disease", "condition", "symptom", "symptoms", "bmi", "fat"],
+      "foreshadow": false,
+      "example": {"scene": "Lunch today is a bowl of rice and beans.", "props": {"world": "space", "pose": "eating", "text": "Lunch today", "highlight": "Lunch"}}
     }
   },
   "actionWords": ["walk", "walks", "walking", "walked", "empties", "emptying"]

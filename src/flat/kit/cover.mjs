@@ -32,7 +32,7 @@ export function checkSpec(spec, script, plan, onscreen) {
   /* a cover can't carry limits, and never shows care scenes or a medicine. Any other action shows only its place: no result, comparison or process */
   if (shot) {
     if (i === 0) bad("shot: the cover can't be the first shot, because it must never repeat frame 0. Choose the moment the title is about");
-    if (shot.care !== "none") bad("shot: warnings, advice, urgent and breathing shots can't be a cover"); if (shot.form) bad("shot: a medicine can't be a cover, because it could look like an advert");
+    if (shot.care !== "none") bad("shot: warnings, advice, urgent and breathing shots can't be a cover"); if (shot.form) bad("shot: a medicine can't be a cover, because it could look like an advert"); if (shot.part === "person") bad("shot: a person can't be a cover, so a cover never reads as one patient's own story");
   }
   return { problems, shot, text };
 }
@@ -67,7 +67,7 @@ export const FALLBACK_DRAWS = 12;
  * cover over a made-up teaser and the first shot.
  */
 export function fallbackSpecs(script, plan, onscreen, format, words) {
-  const shots = plan.shots.filter((x, i) => i > 0 && x.care === "none" && !x.form), ordered = [...shots.filter(x => x.props?.subject), ...shots.filter(x => !x.props?.subject)];
+  const shots = plan.shots.filter((x, i) => i > 0 && x.care === "none" && !x.form && x.part !== "person"), ordered = [...shots.filter(x => x.props?.subject), ...shots.filter(x => !x.props?.subject)];
   const pairs = [];
   for (let k = 0; k < words.length + ordered.length; k++) for (let i = 0; i <= k; i++) { const j = k - i; if (i < words.length && j < ordered.length) pairs.push({ format, words: words[i], shot: ordered[j].id }); }
   const names = sp => { const sh = plan.shots.find(x => x.id === sp.shot), t = tokens(sp.words); return [sh.props?.subject, ...String(sh.world).split("-")].some(n => typeof n === "string" && n.length > 2 && t.includes(n.toLowerCase())); };

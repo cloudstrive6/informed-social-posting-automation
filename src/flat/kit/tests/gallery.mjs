@@ -74,11 +74,13 @@ export const FAST = [
   { text: "Your notes help each visit go well.", shots: [] },
 ];
 
+/* the person part (2026-12-21) goes in just before the last line, outside the mix, so every other line keeps its place and timing in the galleries */
+const notPerson = l => l.shots[0][1] !== "person", withPerson = lines => [...lines.slice(0, -1), ...LINES.filter(l => !notPerson(l)), ...lines.slice(-1)];
 /** three galleries: every part in a Short, every part in a long video, and then every world and subject in a long video */
 export const GALLERIES = {
   fast: () => { const f = build("short", { lines: FAST, pad: false, speed: 1.1, id: "kit-fast" }); f.shots.rehook = "g5"; f.script.hook_text = "so heavy in your stomach?"; delete f.shots.shots[0].props.title; return f; },
-  short: () => build("short", { lines: mixUp([...LINES, ...FILL]) }),
-  long: () => build("long", { lines: mixUp([...LINES, ...FILL]) }),
+  short: () => build("short", { lines: withPerson(mixUp([...LINES.filter(notPerson), ...FILL])) }),
+  long: () => build("long", { lines: withPerson(mixUp([...LINES.filter(notPerson), ...FILL])) }),
   worlds: () => build("long", { lines: [...mixUp([FILL[0], ...WORLD_LINES, ...SUBJECT_LINES, ...lineFor("notes", "correction", "ask", "compare", "open", "source", "items", "number")]), P("Your notes help each visit go well.", "look", { world: "consult", subject: "clipboard" })], id: "kit-worlds", backdrop: "red-blood-cells", speed: 0.76 }),
 };
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

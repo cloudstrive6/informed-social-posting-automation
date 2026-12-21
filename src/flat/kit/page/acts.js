@@ -25,6 +25,9 @@ K.hop = hop;
 /* ---------- go to a place, look closer, travel and follow */
 X.open = s => { const p = s.props, g = p.guesses || []; return { texts: list(title(p.title, p.highlight), ...g.map(q => body(q, { lines: 1, color: C.off }))), hero: p.subject, events: said(p.title, ...g), opts: () => ({ ask: /\?\s*$/.test(p.title?.text || "") }) }; };   /* a video with no hook has no title on its first shot */
 X.look = s => { const p = s.props; return { texts: list(title(p.text, p.highlight, p.text?.text.length > 56 ? { lines: 5, sizes: K.W > K.H ? [72, 46] : [78, 48] } : {}), body(p.also, { lines: 2 })), hero: p.subject, events: said(p.text, p.also) }; };
+/* a person does the everyday thing the words say (people.js): eats a meal, looks at a clock, walks, rests a hand on the middle, or thinks.
+   Its own place, never shared with the shot before or after (solo), so a pose never changes in the middle of a picture. It doesn't hop on each word (quiet) */
+X.person = s => { const p = s.props; return { texts: list(title(p.text, p.highlight)), hero: "figure", figure: { pose: p.pose }, solo: true, quiet: true, events: p.text ? said(p.text) : [{ t: s.t0 + 0.5, kind: "reveal", weight: 0.5 }] }; };
 X.chapter = s => { const p = s.props; return { texts: [title(p.title, p.highlight, { sizes: [120, 64] })], hero: p.subject, events: said(p.title) }; };
 X.travel = s => ({ texts: [title(s.props.text, s.props.highlight)], view: 0, solo: true, go: t => 5.5 * sm((t - s.t0 + 0.4) / (s.t1 - s.t0 + 0.8)), events: said(s.props.text) });
 X.follow = s => ({ texts: [title(s.props.text, s.props.highlight)], view: 1, solo: true, hold: true, go: t => 3.2 * sm((t - s.t0 + 0.4) / (s.t1 - s.t0 + 0.8)), events: said(s.props.text), build: V => [{ Z: 1.2, logs: true, draw: t => {

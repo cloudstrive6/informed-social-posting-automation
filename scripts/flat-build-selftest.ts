@@ -131,6 +131,80 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual([d.audit!.words, d.audit!.counted_words], [d.scenes.reduce((n, s) => n + words(s.text).length, 0), d.scenes.filter(s => s.care === "none").reduce((n, s) => n + words(s.text).length, 0)], "the fixture's own audit is right");
     assert.deepEqual(draftFromLines(linesFromDraft(d)), d, "the writer sees its last answer in its own format");
   });
+  // poses offered to the writer: "" is no person, and every picture must carry one under the strict schema
+  const poses = build.picturePoses(raw), posed = (r: ShortDraft) => { for (const l of r.lines) for (const p of l.pictures) p.pose ??= ""; return r; };
+  await test("builder: with poses offered, a script with no person is in the schema and builds exactly as before", () => {
+    assert.deepEqual(poses, ["eating", "waiting", "walking", "feeling-full", "thinking"]);
+    const offered = shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw), "short", poses), r = posed(builderShort());
+    assert.deepEqual(schemaProblems(r, offered), []);
+    assert.match(schemaProblems(builderShort(), offered).join(" | "), /pose is missing/, "the writer must fill pose, with \"\" for no person");
+    const d = draftFromLines(r);
+    assert.deepEqual(d, good(), "the draft is the same as one written before poses were offered");
+    const t = build.estimateTiming(d.scenes, 1, 60);
+    assert.equal(JSON.stringify(build.buildShots(d, t, raw, L, { most: 4 })), JSON.stringify(build.buildShots(good(), t, raw, L, { most: 4 })), "and so are its shots");
+    assert.ok(!JSON.stringify(build.buildShots(d, t, raw, L, { most: 4 }).plans).includes('"person"'));
+  });
+  await test("builder: a picture with a pose builds a person shot the kit accepts", () => {
+    const r = posed(builderShort()); r.lines[5].pictures = [{ world: "space", subject: "", pose: "waiting" }, { world: "path", subject: "", pose: "" }];
+    const offered = shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw), "short", poses);
+    assert.deepEqual(schemaProblems(r, offered), []);
+    const d = draftFromLines(r);
+    assert.deepEqual(build.builderProblems(d, raw, L), []);
+    const t = build.estimateTiming(d.scenes, 1, 60), built = build.buildShots(d, t, raw, L, { most: 4 });
+    assert.ok(built.plans.length > 0, built.problems.join(" | "));
+    // the plans differ in where a shot is free; those that can show the person do, once, and the kit accepts them
+    const withPerson = built.plans.filter(x => x.shots.shots.some(y => y.part === "person"));
+    assert.ok(withPerson.length > 0, "a plan shows the person");
+    for (const plan of withPerson) {
+      const person = plan.shots.shots.filter(x => x.part === "person");
+      assert.equal(person.length, 1, "one person shot");
+      assert.deepEqual([person[0].props.world, person[0].props.pose], ["space", "waiting"]);
+      assert.equal(person[0].scene, "s6");
+      assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(plan.shots)).problems, [], "the kit's plan checks accept it");
+    }
+  });
+  await test("builder: a walking person acts out \"walk\" as the shoe does", () => {
+    const r = posed(builderShort()); r.lines[5].text = "Some people walk to the shop and back after dinner."; r.lines[5].pictures = [{ world: "path", subject: "", pose: "walking" }, { world: "space", subject: "clock", pose: "" }];
+    const d = draftFromLines(r);
+    assert.ok(!build.builderProblems(d, raw, L).some(x => /action word "walk"/.test(x)), build.builderProblems(d, raw, L).join(" | "));
+    const still = posed(builderShort()); still.lines[5].text = r.lines[5].text; still.lines[5].pictures = [{ world: "path", subject: "", pose: "" }, { world: "space", subject: "clock", pose: "" }];
+    assert.ok(build.builderProblems(draftFromLines(still), raw, L).some(x => /action word "walk"/.test(x)), "with no one walking it is still refused");
+  });
+  await test("builder: a person is never shown with a dosing schedule, a medicine's name or a condition (plan.mjs refuses the same)", () => {
+    const shown = (text: string, pose: string, world = "space") => build.shownPicture({ world, subject: "", pose }, text, raw);
+    for (const [text, word] of [["Most people take it once a week.", "take"], ["Most people get their jab every week.", "jab"], ["Ozempic sits on the table beside the lunch.", "ozempic"], ["People with diabetes eat lunch too.", "diabetes"]]) {
+      const pose = /lunch/i.test(text) ? "eating" : "waiting";
+      assert.equal(build.personGuard(text, raw), word, text);
+      assert.deepEqual(shown(text, pose), { world: "space", subject: "" }, `${text}: the pose is dropped in code, a plain look`);
+      assert.equal(build.pictureProblem({ world: "space", subject: "", pose }, text, raw), "", `${text}: and that costs no rewrite`);
+    }
+    assert.equal(build.personGuard("Lunch today is a bowl of rice and beans.", raw), "");
+    assert.deepEqual(shown("Lunch today is a bowl of rice and beans.", "eating"), { world: "space", subject: "", pose: "eating" }, "an everyday line keeps its person");
+    assert.equal(build.pictureProblem({ world: "space", subject: "", pose: "waiting" }, "The bus comes back in an hour.", raw), "", "and so does an everyday wait");
+    assert.match(build.pictureProblem({ world: "space", subject: "", pose: "waiting" }, "Check your schedule.", raw), /needs its scene to say/, "\"schedule\" alone no longer calls for a waiting person");
+  });
+  // ordinary lines that trip the person guard keep a plain look, and build with no problem for the writer (2026-12-22)
+  const guarded: [string, Picture, Picture][] = [
+    ["You can take a short walk around the block after dinner.", { world: "path", subject: "", pose: "walking" }, { world: "path", subject: "shoe" }],
+    ["Once the meal ends, the signal keeps building for a while.", { world: "space", subject: "", pose: "eating" }, { world: "space", subject: "" }],
+    ["You can take your time with each bite at dinner.", { world: "space", subject: "", pose: "eating" }, { world: "space", subject: "" }],
+    ["Whatever your condition, you may notice it after lunch.", { world: "space", subject: "", pose: "thinking" }, { world: "space", subject: "" }],
+  ];
+  const guardedShort = (text: string, picture: Picture) => { const r = posed(builderShort()); r.lines[5] = { ...r.lines[5], text, pictures: [picture, { world: picture.world === "path" ? "space" : "path", subject: "", pose: "" }] }; return r; };
+  await test("builder: a line the person guard trips keeps a plain look, builds, and never shows a person", () => {
+    for (const [text, picture, plain] of guarded) {
+      const d = draftFromLines(guardedShort(text, picture));
+      assert.deepEqual(build.guardPoses(d, raw).lines![5].pictures[0], plain, text);
+      assert.deepEqual(build.builderProblems(d, raw, L), [], text);
+      const t = build.estimateTiming(d.scenes, 1, 60), built = build.buildShots(d, t, raw, L, { most: 4 });
+      assert.ok(built.plans.length > 0, `${text}: ${built.problems.join(" | ")}`);
+      for (const plan of built.plans) {
+        assert.ok(!plan.shots.shots.some(x => x.part === "person"), `${text}: no person shot`);
+        assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(plan.shots)).problems, [], `${text}: the kit accepts the plan`);
+      }
+      // plan.mjs still refuses a person on these lines: kit faults.mjs, "a person on an ordinary guarded line"
+    }
+  });
   await test("builder: the fixture passes the check before the voice, at every pace", () => {
     assert.deepEqual(build.lineProblems(good(), raw), []);
     assert.deepEqual(build.builderProblems(good(), raw, L), []);
@@ -163,7 +237,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["two lines in a row with one subject", r => { r.lines[1].pictures[0] = { world: "space", subject: "stomach" }; r.lines[1].text = "Your stomach and brain help set it too, through areas that track fullness."; }, /^line 2: it uses the subject "stomach", and so does line 1/],
     ["an organ next to a world full of cells", r => { r.lines[2].pictures[1] = { world: "cell-surface", subject: "" }; r.lines[2].text = "A gut hormone called GLP-1 reaches cells after you eat a meal."; r.lines[3].pictures[0] = { world: "landmark", subject: "" }; }, /^line 3: it uses a world full of cells \(cell-surface or fat\), next to line 2, which shows an organ/],
     ["fewer than 5 worlds", r => { for (const [i, l] of r.lines.entries()) if (i < 7) l.pictures = i % 2 ? [{ world: "lab", subject: "" }, { world: "path", subject: "" }] : [{ world: "landmark", subject: "" }, { world: "bedroom", subject: "" }]; r.lines[8].pictures = [{ world: "lab", subject: "" }, { world: "path", subject: "" }]; r.lines[9].pictures = [{ world: "lab", subject: "bulb" }]; }, /^lines: the pictures use 4 different worlds, and a Short needs at least 5/],
-    ["an action word with no subject acting it out", r => { r.lines[5].text = "A slow walk after meals gives that signal more time."; }, /^s6: it says the action word "walk", so the first picture of one of its lines needs a subject that acts it out: shoe/],
+    ["an action word with no subject acting it out", r => { r.lines[5].text = "Some people walk to the bus stop each morning."; }, /^s6: it says the action word "walk", so the first picture of one of its lines needs a subject that acts it out: shoe/],
     ["an action word only a moving part can show", r => { r.lines[2].text = "A gut hormone rises as your stomach empties after a meal."; }, /^s3: it says "empties", which only a moving part of the kit can act out/],
     ["a reward with no subject", r => { r.lines[9].pictures = [{ world: "landmark", subject: "" }]; }, /^line 10: the reward's first picture needs a subject/],
     ["a reward in two lines", r => { r.lines.push({ n: 11, scene: "s9", text: "It never stops.", pictures: [{ world: "space", subject: "bulb" }] }); }, /^lines: the last scene, the reward, is exactly one line/],
@@ -996,6 +1070,69 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(shots)).problems, []);
     assert.deepEqual((p.json("shots-pace.json") as any).refused, []);
     assert.equal((p.json("peak-check.json") as any).tried.at(-1).result, "ok");
+  });
+  // people (2026-12-21): the writer of a Short is offered the kit's poses, "" for none
+  if (fixtures) await test("builder: the writer is offered poses, and a script with no person builds as before", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => {
+      const pic = task.schema.properties.lines.items.properties.pictures.items;
+      assert.deepEqual(pic.properties.pose.enum, ["", ...poses]);
+      assert.ok(pic.required.includes("pose"), "strict: every picture names its pose, \"\" for none");
+      return { ...posed(builderShort()), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+    };
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const draft = p.json("draft.json") as Draft, shots = p.json("shots.json") as Shots;
+    assert.deepEqual(draft.lines, good().lines, "no pose field is kept for a picture with no person");
+    assert.ok(!shots.shots.some(x => x.part === "person"));
+  });
+  // a changed kit catalogue moves supported().hash, so every saved piece runs its shots step again: the builder makes the
+  // same files with no AI call, so a piece already at its start limit goes on, and the start is given back
+  if (fixtures) await test("builder: a shots re-run only because the catalogue hash moved spends no start, even at the limit", async () => {
+    const { runSteps } = await import("../src/flat/state.js"), { steps } = await import("./flat-make-fixtures.js");
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const files = { ...p.state.steps.shots.out }, calls = p.state.calls, list = steps.slice(0, steps.findIndex((s: any) => s.name === "shots") + 1);
+    p.state.starts.shots = fixtures.limits.starts; p.save();
+    const was = w.deps.supported; w.deps.supported = () => ({ ...was(), hash: "a-moved-catalogue-hash" });
+    for (const needs of ["claude", "voice", "claude"] as const) await runSteps(p, list, w.deps, needs);
+    assert.ok(["made", "ready"].includes(p.state.status), String(p.state.reason));
+    assert.deepEqual([p.state.starts.shots, p.state.calls, p.state.steps.shots.out], [fixtures.limits.starts, calls, files], "no start, no call, the same files");
+  });
+  if (fixtures) await test("builder: a line the person guard trips costs no writer retry, and the saved draft has no person there", async () => {
+    for (const [text, picture, plain] of guarded) {
+      const w = fixtures.world();
+      builderOn(w, fixtures.limits);
+      const { p } = fixtures.newPiece(w);
+      let writes = 0;
+      w.answer["flat-writer"] = (_o: unknown, task: any) => { writes++; return { ...guardedShort(text, picture), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) }; };
+      await fixtures.runJob(w, "shots");
+      assert.equal(p.state.status, "making", `${text}: ${p.state.reason}`);
+      assert.equal(writes, 1, `${text}: one writer call`);
+      assert.deepEqual((p.json("draft.json") as Draft).lines![5].pictures[0], plain, text);
+      assert.ok(!(p.json("shots.json") as Shots).shots.some(x => x.part === "person"), text);
+    }
+  });
+  if (fixtures) await test("builder: a script with a person builds a person shot", async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => {
+      const r = posed(builderShort()); r.lines[5].pictures = [{ world: "space", subject: "", pose: "waiting" }, { world: "path", subject: "", pose: "" }];
+      return { ...r, settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
+    };
+    await fixtures.runJob(w, "shots");
+    assert.equal(p.state.status, "making", String(p.state.reason));
+    const shots = p.json("shots.json") as Shots, person = shots.shots.filter(x => x.part === "person");
+    assert.equal(person.length, 1);
+    assert.equal(person[0].props.pose, "waiting");
+    assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(shots)).problems, []);
   });
   // warn-only (the owner, 2026-12-16): a look-only finding of the kit before the voice gets the writer's first try only;
   // after that the kit runs with --look warn and the draft goes on (the render records the finding as a warning)

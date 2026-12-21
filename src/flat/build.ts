@@ -14,11 +14,12 @@
 import { FORESHADOW_SECONDS, LAST_LINE_WORDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
 import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
 import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
-import { sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, words as split, type Timing } from "./words.js";
+import { readFileSync } from "node:fs";
+import { medicinesIn, sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, words as split, type Timing } from "./words.js";
 
 // ---------- the catalogue, as the builder reads it ----------
 
-interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }> }
+interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }>; poses?: Record<string, { needs: string[]; worlds: string[]; acts?: string[] }>; avoid?: string[] }
 interface Cat {
   parts: Record<string, PartSpec>; worlds: string[];
   worldGuide: Record<string, { needs?: string[]; holds?: string[]; must?: boolean }>;
@@ -61,13 +62,57 @@ export const pictureSubjects = (raw: unknown): string[] => {
   return Object.keys(c.subjects).filter(s => groups.has(c.subjects[s].group));
 };
 
+/** The kit's own medicine names (kit/medicines.json, the list plan.mjs reads), so a person is kept away from them here too */
+const KIT_MEDICINES: string[] = (JSON.parse(readFileSync(new URL("./kit/medicines.json", import.meta.url), "utf8")).medicines as { names: string[] }[]).flatMap(m => m.names.map(n => n.toLowerCase()));
+/** Medicine names in a scene, by the kit's list and the voice's wider pattern, so the builder refuses at least what plan.mjs refuses */
+export const personMedicines = (sceneText: string): string[] => { const have = sceneTokens(sceneText); return [...new Set([...KIT_MEDICINES.filter(n => have.has(n)), ...medicinesIn(sceneText)])]; };
+/** The person poses a picture may use (the kit's `person` part, 2026-12-21). */
+export const picturePoses = (raw: unknown): string[] => Object.keys(cat(raw).parts.person?.poses ?? {});
+/**
+ * The first word in a scene that keeps a person out of it, or "": a word on the person part's avoid list (medicine, a
+ * dosing schedule, a condition, a body size, one person's own story) or a medicine's name. plan.mjs refuses the same.
+ */
+export function personGuard(sceneText: string, raw: unknown): string {
+  const have = sceneTokens(sceneText);
+  return (cat(raw).parts.person?.avoid ?? []).find(x => have.has(x)) ?? personMedicines(sceneText)[0] ?? "";
+}
+/**
+ * The picture as it is shown. A pose on a scene the guard keeps a person out of is dropped in code, so the line shows a
+ * plain look instead of going back to the writer ("take a walk" says "take", "once the meal ends" says "once"). A pose
+ * that acted out the scene's action word ("walk") hands it to a subject that acts it out in the same world, the shoe.
+ */
+export function shownPicture(p: Picture, sceneText: string, raw: unknown): Picture {
+  if (!p.pose || !personGuard(sceneText, raw)) return p;
+  const { pose, ...look } = p, c = cat(raw), have = sceneTokens(sceneText), acts = (c.parts.person?.poses?.[pose]?.acts ?? []).filter(w => have.has(w));
+  if (!acts.length || look.subject) return look;
+  const actor = pictureSubjects(raw).find(k => c.subjects[k].acts?.some(w => acts.includes(w)) && c.worldGuide[look.world]?.holds?.includes(c.subjects[k].group));
+  return actor ? { ...look, subject: actor } : look;
+}
+/** A draft with every picture as it is shown (shownPicture): the writer's answer and the builder both go through it */
+export function guardPoses(d: Draft, raw: unknown): Draft {
+  if (!d.lines?.some(l => l.pictures.some(p => p.pose))) return d;
+  const text = new Map(d.scenes.map(s => [s.id, s.text]));
+  return { ...d, lines: d.lines.map(l => ({ ...l, pictures: l.pictures.map(p => shownPicture(p, text.get(l.scene) ?? l.text, raw)) })) };
+}
+/** Why a person can't do this pose in this picture's world for this scene (plan.mjs checks the same), or "". Only worlds that need no subject, so the shot can fall back to a plain look */
+function poseProblem(p: Picture, sceneText: string, raw: unknown): string {
+  const c = cat(raw), person = c.parts.person, pose = person?.poses?.[p.pose ?? ""], have = sceneTokens(sceneText);
+  if (!person || !pose) return `"${p.pose}" isn't a pose. Use one of: ${picturePoses(raw).join(", ")}, or ""`;
+  if (p.subject) return `a picture with a pose shows a person and no subject, so its subject is ""`;
+  if (!pose.worlds.includes(p.world) || c.worldGuide[p.world]?.must || OFF_PALETTE_PLACES.includes(p.world)) return `the pose "${p.pose}" can only be shown in: ${pose.worlds.filter(x => !c.worldGuide[x]?.must && !OFF_PALETTE_PLACES.includes(x)).join(", ")}`;
+  if (!says(have, pose.needs)) return `the pose "${p.pose}" needs its scene to say one of: ${pose.needs.slice(0, 8).join(", ")}`;
+  const near = personGuard(sceneText, raw); if (near) return `a person can't be shown in a scene that says "${near}": it could read as a patient's own story or as treatment`;
+  return "";
+}
+
 /** Why this picture can't show this scene, by the catalogue's own rules (plan.mjs checks the same), or "". */
-export function pictureProblem(p: Picture, sceneText: string, raw: unknown): string {
-  const c = cat(raw), have = sceneTokens(sceneText), w = c.worldGuide[p.world];
+export function pictureProblem(picture: Picture, sceneText: string, raw: unknown): string {
+  const p = shownPicture(picture, sceneText, raw), c = cat(raw), have = sceneTokens(sceneText), w = c.worldGuide[p.world];
+  if (p.pose) { const why = poseProblem(p, sceneText, raw); if (why) return why; }
   if (OFF_PALETTE_PLACES.includes(p.world)) return `the world "${p.world}" can't be used in a Short: its colours fall outside the channel's palette, and the finished video's colour check refuses it. Show this sentence in another world`;
   if (!pictureWorlds(raw).includes(p.world) || !w) return `"${p.world}" isn't a world a picture can use`;
   if (!says(have, w.needs)) return `the world "${p.world}" shows one part of the body, so its scene must say one of: ${w.needs!.slice(0, 6).join(", ")}. Use a neutral world, or one the scene names`;
-  if (!p.subject) return w.must ? `the world "${p.world}" needs a subject` : "";
+  if (!p.subject) return w.must && !p.pose ? `the world "${p.world}" needs a subject` : "";
   const s = c.subjects[p.subject];
   if (!s || !pictureSubjects(raw).includes(p.subject)) return `"${p.subject}" isn't a subject a picture can use`;
   if (!w.holds?.includes(s.group)) return `the world "${p.world}" can't hold the subject "${p.subject}"${w.holds?.length ? "" : " (it holds no subject)"}. Worlds that can: ${pictureWorlds(raw).filter(x => c.worldGuide[x]?.holds?.includes(s.group)).join(", ")}`;
@@ -343,6 +388,7 @@ const partMax = (raw: unknown, part: string, prop: string, fallback: number) => 
  * names its line or scene and the exact rule.
  */
 export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind: Kind = "short"): string[] {
+  d = guardPoses(d, raw);
   const out: string[] = [], lines = d.lines ?? [], c = cat(raw);
   if (!lines.length) return ["lines: the builder format needs every spoken sentence as a numbered line"];
   if (lines.some((l, i) => l.n !== i + 1)) out.push("lines: number them 1, 2, 3 and so on, in spoken order");
@@ -389,7 +435,10 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind:
     if (s.care !== "none") continue;
     for (const w of new Set(tokensOf(s.text).filter(x => (c.actionWords ?? []).includes(x)))) {
       const actors = Object.keys(c.subjects).filter(k => c.subjects[k].acts?.includes(w));
+      // a person whose pose acts the word out (the kit's person part: walking) counts as well as a subject
+      const poseActs = Object.entries(c.parts.person?.poses ?? {}).filter(([, x]) => x.acts?.includes(w)).map(([k]) => k);
       const mine = lines.filter((_, i) => order[i] === si);
+      if (poseActs.length && mine.some(l => poseActs.includes(l.pictures[0]?.pose ?? ""))) continue;
       if (!actors.length) out.push(`${s.id}: it says "${w}", which only a moving part of the kit can act out, and the builder can't use that part yet. Say it another way (for "empties", say the food "leaves your stomach")`);
       else if (!mine.some(l => actors.includes(l.pictures[0]?.subject))) out.push(`${s.id}: it says the action word "${w}", so the first picture of one of its lines needs a subject that acts it out: ${actors.join(", ")}`);
     }
@@ -463,6 +512,7 @@ const titleNeed = (hook: string) => (hook ? Math.max(2.15, 1.15 + 0.23 * split(h
  * only when there's no plan at all, and names the rule and the scene.
  */
 export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { kind?: Kind; recent?: Shots[]; most?: number; /** the check before the voice: estimated times, so shortest lengths get BEFORE_MARGIN */ before?: boolean } = {}): BuildResult {
+  d = guardPoses(d, raw);
   const c = cat(raw), S = d.scenes, nS = S.length, problems: string[] = [];
   const kind = o.kind ?? "short", K = L[kind], re = rehookIds(d), isRe = (id?: string) => !!id && re.has(id), name = kind === "short" ? "a Short" : "a long video";
   // a picture in a place the palette check refuses is never used, even in a draft saved before that place was left out
@@ -627,7 +677,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     const lookTime = new Map<string, number>();
     { const seen = new Map<number, number>(); for (const [i, p] of cuts.entries()) { const w = W[p]; if (partOf(w.si) !== "look" || (i > 0 && i <= fore)) continue; const l = lines[w.line], k = seen.get(w.line) ?? 0; seen.set(w.line, k + 1); const x = l.pictures[k % l.pictures.length].world; lookTime.set(x, (lookTime.get(x) ?? 0) + time(cuts[i + 1] ?? n) - time(p)); } }
     const calmPlace = (i: number, before: string) => { const len = time(cuts[i + 1] ?? n) - time(cuts[i]), free = ["consult", "space"].filter(x => x !== before), far = long ? free.filter(x => x !== runs.at(-2)) : free, pick = (far.length ? far : free).sort((a, b) => (lookTime.get(a) ?? 0) - (lookTime.get(b) ?? 0))[0]; lookTime.set(pick, (lookTime.get(pick) ?? 0) + len); return pick; };
-    const shots: Shot[] = [], meta: { si: number; care: string; fore: boolean; world: string; subject: string; line: number }[] = [];
+    const shots: Shot[] = [], meta: { si: number; care: string; fore: boolean; world: string; subject: string; line: number; pose: string }[] = [];
     // A long video has some 200 shots, and the kit refuses a composition that comes back with only one other place between
     // (checks.mjs, "repeat"). So there a world comes back only after two other worlds: `runs` is the worlds so far, one
     // entry for each unbroken stay, and a sentence's next shot takes the first of its pictures that keeps the rule, or stays
@@ -636,13 +686,13 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     for (const [i, p] of cuts.entries()) {
       const w = W[p], care = S[w.si].care, isFore = i > 0 && i <= fore, id = i < 26 ? String.fromCharCode(97 + i) : `${String.fromCharCode(97 + Math.floor(i / 26) - 1)}${String.fromCharCode(97 + (i % 26))}`;
       const calmRest = care === "advice" && w.at !== 0;   // the advice scene's calm look shot, after its cut (adviceSplit)
-      let part = calmRest ? "look" : partOf(w.si), props: Record<string, unknown> = {}, world = "", subject = "";
+      let part = calmRest ? "look" : partOf(w.si), props: Record<string, unknown> = {}, world = "", subject = "", pose = "";
       if (isFore) { const x = targets[i - 1].picture; world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}), foreshadow: true }; }
       else if (part === "look") {
         const l = lines[w.line], k = lineShot.get(w.line) ?? 0, turn = l.pictures.map((_, j) => l.pictures[(k + j) % l.pictures.length]);
         const x = calmRest ? cuts2.get(w.si)!.picture : long ? turn.find(y => y.world !== runs.at(-1) && y.world !== runs.at(-2)) ?? turn.find(y => y.world === runs.at(-1)) ?? turn[0] : turn[0];
         lineShot.set(w.line, k + 1);
-        world = x.world; subject = x.subject; props = { world, ...(subject ? { subject } : {}) };
+        world = x.world; subject = x.subject; pose = calmRest ? "" : x.pose ?? ""; props = { world, ...(subject ? { subject } : {}) };
       } else if (part === "advice") {
         world = calmPlace(i, meta.at(-1)?.world ?? ""); subject = "talk";
         // the fixed advice line itself, by identity, never "the scene's first sentence" (2026-12-15 review: a calm sentence written first went on screen in its place)
@@ -654,7 +704,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
         props = { world, cause, ...(effect ? { effect } : {}), ...(act ? { action: act } : {}) };
       } else { world = "help"; props = { world, sign: S[w.si].cause, action: S[w.si].action ?? "" }; }
       shots.push({ id, scene: S[w.si].id, at: w.at, part, props });
-      meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line });
+      meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line, pose });
       if (runs.at(-1) !== world) runs.push(world);
     }
     if (long) {
@@ -696,6 +746,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
       }
       if (shots[i].part === "open" && run(i, "open") >= 2) { if (meta[i].care !== "none") return "parts: three `open` shots in a row"; shots[i].part = "look"; }
     }
+    // a picture with a pose becomes the kit's `person` shot (2026-12-21, the owner: people "so viewers can relate to them"): never the
+    // first shot, a foreshadow, a care shot or a foreshadow's return, and never two in a row. Otherwise it stays a plain look at its world
+    for (let i = 1; i < m; i++) if (meta[i].pose && free(i) && !mustLook.has(i) && shots[i - 1].part !== "person") { shots[i].part = "person"; shots[i].props = { world: meta[i].world, pose: meta[i].pose }; }
     for (let i = 1; i < m; i++) {
       const rehook = isRe(S[meta[i].si].id) && W[cuts[i]].at === 0;
       if (rehook && shots[i].part === shots[i - 1].part) return "rehook: its shot can't change to a different part from the shot before";

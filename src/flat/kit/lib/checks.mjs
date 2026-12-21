@@ -11,8 +11,10 @@ const touches = (box, [x, y, r], pad = 0) => Math.hypot(Math.max(box.x - x, 0, x
 const base = id => String(id).split("#")[0], own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const bounds = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.w)) - x, h: Math.max(...list.map(b => b.y + b.h)) - y }; };
 const hullBox = o => bounds(o.hull.map(([x, y, r]) => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })));
-const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;
-const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "trunk", "water", "opening"]);
+const BANNED = /(^|-)(needle|syringe|scale|belly|weight|person|face|hand|brand)(-|$)/i;   /* names of places and subjects only: the person part draws its own "figure", allowed only in a person shot (below), so a subject or place named after a person, face or hand stays refused */
+const PASSERS = new Set(["red-cells", "cells", "fold", "bend", "nerve", "trunk", "water", "opening", "stripes", "zoom-through", "whip"]);
+/** full-frame covers: one place at a time, and a cover that fills the whole frame between them (2026-12-21) */
+export const COVERS = ["stripes", "zoom-through", "whip"];
 const DIM = 0.02;                                          // anything fainter than this can't be seen
 // Written out again here on purpose, so a mistake in the drawing code can't hide: atoms, bonds [elements, order] and the angle
 const CHEM = {
@@ -36,11 +38,12 @@ export const CHECKS = {
   "on-word": "each important action starts close to its own spoken word", "repeat": "compositions don't repeat too soon or too often", "panels": "words sit in the place itself: no windows or panels, and few pages", "trend": "a path's shape matches its words, and is marked 'Not to scale'",
   "molecule": "molecules are correct and have no glow", "countable": "the edge always cuts into every crowd of cells", "joined": "a label's thread ends on its own object, which is already clear",
   "text-source": "every word drawn comes from that shot, its limits or the fixed labels", "onscreen": "the list of on-screen words is complete", "all-frames": "the checks looked at every frame",
-  "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s",
+  "banned": "only listed pictures are drawn, and none is banned", "frame0": "frame 0 has one large subject and its full title, and moves within 0.5 s", "hook-frame": "frame 0 is the TikTok cover: a Short's hook title shows there whole and fully bright, and no caption shows yet",
   "loop": "a Short's last frame matches its first", "captions": "captions hold every word in order, light each one on time and don't blink", "medicine-still": "medicine, and everything in its place, never moves. It only shows in its listed form",
   "cause-first": "a warning's cause, or an urgent sign, is whole and fully bright before its scene's first caption and until its last one. No other words, and no lit phone, ever show without it",
   "equal-pair": "compared things have the same size, height and opacity", "vessel-entry": "a vessel enters a lung only at its hilum, on the inner side, hidden behind it", "organ-cells": "no cells of any kind are drawn in a picture with an organ", "co2-place": "among the air sacs, carbon dioxide is only inside a sac or its airway", "molecule-overlap": "molecules never touch one another", "correction": "a correction is larger and brighter than its claim", "chart": "bars start together and match their numbers", "no-rhythm": "in breathing scenes and around lungs, nothing swells, shrinks or zooms", "wrong-place": "an organ never sits among cells of another tissue (such as fat cells), or inside a world of its own smaller parts (the lungs in air sacs), which would put it in the wrong place or at the wrong scale", "in-frame": "the subject is never cut off by the frame",
-  "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, as a ring or iris, never a panel or seam inside the frame, never the same way twice in a row and no kind above about 40%; changes beside breathing, warnings, advice or medicine stay gentle, and a crowd of cells covering the whole frame covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line, larger than any other picture after the hook", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
+  "join-frame": "a full-frame cover (stripes, zoom-through, whip) shows one place at a time, draws its own cover in every frame of the change and fills the whole frame with it at least once; and no scene change ever draws a place see-through over another (a double image)",
+  "transitions": "one transition grammar: the outgoing shot's own subject carries the next place in, as a ring or iris, or a full-frame cover hides the swap, never a panel or seam inside the frame, never the same way twice in a row and no kind above about 40%; changes beside breathing, warnings, advice or medicine stay gentle, and a crowd of cells covering the whole frame covers a change of limits", "camera": "no slow push-ins or slow zooms: every camera move is quick and clear", "reward": "the last shot holds one large, clear subject for the whole last line, larger than any other picture after the hook", "look": "one look card: each world keeps its colours for the whole video, and every caption has the one caption style",
 };
 /** which parts must act on their own words, and how close: [prop, earliest, latest], in seconds after the word starts */
 const ACTS_ON = { number: ["value", -0.2, 0.5], signal: ["bind", -0.1, 0.8], wave: ["word", -0.1, 1] };
@@ -70,8 +73,8 @@ export class DrawChecks {
     visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
     const free = joins.filter(j => !j.hold), share = new Map(); for (const j of free) share.set(j.kind, (share.get(j.kind) || 0) + 1);
-    const GENTLE = ["cell-carries", "tissue-opens", "glass-carries", "drop-carries"], RING = ["carry", "out", ...GENTLE, "into-part", "out-of-part", "through-lens", "through-arch"], fits = j => (j.hold ? ["cells"] : j.calm || j.medicine ? [...GENTLE, "cells"] : RING);
-    joins.forEach((j, n) => { if (!fits(j).includes(j.kind)) this.bad("transitions", j.calm || j.medicine ? `a ${j.kind} change beside breathing, a warning or a medicine: those changes stay gentle (${GENTLE.join(", ")})` : `a ${j.kind} change: every change is a ring or iris carried by one object (into the old subject, out of the new one, or a cell, ring of tissue or lens gliding in), never a panel or seam inside the frame; cells cover a change of limits`, Math.round(j.t0 * 60));
+    const GENTLE = ["cell-carries", "tissue-opens", "glass-carries", "drop-carries"], RING = ["carry", "out", ...GENTLE, "into-part", "out-of-part", "through-lens", "through-arch"], fits = j => (j.hold ? ["cells"] : j.calm || j.medicine ? [...GENTLE, "cells"] : j.quick || j.loop ? RING : [...RING, ...COVERS]);   /* a cover only for a plain change: never beside care or medicine, between the opening's quick shots, or at the loop */
+    joins.forEach((j, n) => { if (!fits(j).includes(j.kind)) this.bad("transitions", j.calm || j.medicine ? `a ${j.kind} change beside breathing, a warning or a medicine: those changes stay gentle (${GENTLE.join(", ")})` : `a ${j.kind} change: every change is a ring or iris carried by one object (into the old subject, out of the new one, or a cell, ring of tissue or lens gliding in), or on a plain change a full-frame cover (${COVERS.join(", ")}), never a panel or seam inside the frame; cells cover a change of limits`, Math.round(j.t0 * 60));
       if (n && !j.hold && !joins[n - 1].hold && joins[n - 1].kind === j.kind) this.bad("transitions", `the same ${j.kind} change twice in a row: vary it`, Math.round(j.t0 * 60)); });
     if (free.length >= 5) for (const [k, c] of share) if (c > Math.ceil(0.4 * free.length)) this.bad("transitions", `the ${k} change is ${c} of ${free.length} changes: no kind may be more than about 40%`, 0);   // one transition grammar
   }
@@ -84,6 +87,12 @@ export class DrawChecks {
     const cover = worlds.reduce((s, w) => s + w.share, 0) + (pass ? pass.cover : 0); if ((!worlds.length && !pass) || Math.abs(cover - 1) > 0.02) bad("full-screen", "the places and changes don't fill the frame");
     for (const w of worlds) { if (!CAT.worlds.includes(w.name) || BANNED.test(w.name)) bad("full-screen", "a place that isn't in the catalogue"); else if (shotOf(w) && shotOf(w).world !== w.name) bad("full-screen", `shot ${shotOf(w).id}: it's drawn in another place`); }
     if (pass && !PASSERS.has(pass.kind)) bad("banned", "something that isn't allowed crosses the frame");
+    { const n = this.info.joins.findIndex(j => t >= j.t0 - 1e-6 && t < j.t1), j = this.info.joins[n];   /* join-frame: a cover's frames, and no place drawn see-through in any change */
+      if (j && COVERS.includes(j.kind)) {
+        const live = new Set(worlds.filter(w => w.share > 0.001).map(w => w.id)); if (live.size > 1) bad("join-frame", `a ${j.kind} change shows two places at once: a seam inside the frame`);
+        if (!pass || pass.kind !== j.kind) bad("join-frame", `a ${j.kind} change doesn't draw its cover`); else if (pass.cover >= 0.999 && !live.size) (this.covered ??= new Set()).add(n);
+      }
+      if (j) for (const w of worlds) if (w.share > 0.001 && w.ga !== undefined && w.ga < 0.999) { bad("join-frame", `a place drawn see-through during a ${j.kind} change: a double image`); break; } }
     if (rec.some(r => r.k === "carrier" || r.k === "window" || r.k === "panel")) bad("panels", "a window or panel"); if (sheets.some(s => s.a > 0.5)) this.sheetFrames++;
 
     /* text: place, size, contrast, source and overlaps */
@@ -203,7 +212,7 @@ export class DrawChecks {
     /* pictures: allowed kinds, medicine, pairs, corrections, charts and paths */
     for (const o of objs) {
       const shot = shotOf(o);
-      if (BANNED.test(o.kind) || (!own(CAT.subjects, o.kind) && !(o.medicine && shot?.form === o.kind))) bad("banned", `${String(o.kind).slice(0, 20)} isn't an allowed picture`);
+      if (BANNED.test(o.kind) || (!own(CAT.subjects, o.kind) && !(o.medicine && shot?.form === o.kind) && !(o.kind === "figure" && shot?.part === "person"))) bad("banned", `${String(o.kind).slice(0, 20)} isn't an allowed picture`);
       if (o.medicine) {
         const w = worlds.find(q => q.sh === o.sh), key = o.fixed?.join(), p = this.prevMed; if (!shot || shot.form !== o.kind || !MEDS.some(m => m.forms[o.kind]) || shot.world !== "shelf") bad("medicine-still", "a medicine form that isn't in the list, or isn't on the shelf");
         const named = shot?.props.name?.t; if (named !== undefined && o.a > DIM && t < named - 0.02) bad("medicine-still", "a medicine shows before its name is said");
@@ -250,6 +259,12 @@ export class DrawChecks {
     /* frame 0 and the loop */
     if (i === 0) {
       if (joining || worlds.length !== 1 || large < 0.36) bad("frame0", "no large subject"); if (plan.hook && !text.some(r => r.role === "title" && r.a >= 0.97)) bad("frame0", "its hook title isn't complete"); if (text.filter(r => r.role === "title" && r.sh === 0).map(r => r.s).join(" ").split(/\s+/).length > 6) bad("frame0", "its hook title has more than 6 words");
+      /* hook-frame: frame 0 is the TikTok cover, so this refuses (it is never look-only): half a title or a caption there reads as a claim of its own */
+      if (plan.loop) {
+        const titles = text.filter(r => r.role === "title" && r.sh === 0), low = x => squash(x).toLowerCase(), want = low(plan.hookText ?? "");
+        if (plan.hook && (!titles.length || titles.some(r => r.a < 0.97) || low(titles.map(r => r.s).join(" ")) !== want)) bad("hook-frame", "the hook title isn't whole and fully bright on frame 0, the TikTok cover");
+        if (rec.some(r => r.k === "cap" && r.a > DIM)) bad("hook-frame", "a caption shows on frame 0, the TikTok cover");
+      }
       this.zero = { rec, cam: main?.cam };
     }
     if (i === 30 && this.zero?.cam) { const c = main?.cam, z = this.zero.cam; if (!c || (Math.abs(c[2] - z[2]) < 0.012 && Math.hypot(c[0] - z[0], c[1] - z[1]) < 10 && Math.abs(c[3] - z[3]) < 0.1)) bad("frame0", "nothing clearly moves in the first 0.5 s"); }
@@ -277,6 +292,7 @@ export class DrawChecks {
     for (const w of this.capWords) { if (w.first === null) { this.bad("captions", "a spoken word is never lit", Math.round(w.start * 60)); continue; } if (w.first < lastWord) this.bad("captions", "words light out of order", w.first); lastWord = w.first; const lead = w.start - w.first / 60; if (w.first > 0 && (lead < 0.04 || lead > 0.12)) this.bad("captions", `a word lights ${lead.toFixed(2)} s early (0.04 to 0.12 allowed)`, w.first); }
     for (const w of this.capWords) for (const f of [Math.ceil(w.start * 60), Math.min(N - 4, Math.floor(w.end * 60) - 1)]) if (f >= 0 && f < N - 3 && this.capFrames[f] !== w.card && this.capFrames[f] !== w.card + 1) this.bad("captions", "a caption is missing while its word is spoken", f);
     for (let i = Math.max(1, this.capFrames.findIndex(x => x >= 0)), gap = 0; i < N; i++) { if (this.capFrames[i] === -1) gap++; else { if (gap > 0 && gap < 18 && i - gap > 0) this.bad("captions", `captions blink off for ${gap} frames`, i - gap); gap = 0; } }
+    this.info.joins.forEach((j, n) => { if (COVERS.includes(j.kind) && !this.covered?.has(n)) this.bad("join-frame", `a ${j.kind} change never fills the whole frame with its cover, so the swap shows`, Math.round(j.t0 * 60)); });
     this.onscreen = this.screen.finish(); for (const p of this.screen.problems) this.bad("onscreen", p.msg, p.first);
     return [...this.found.values()];
   }

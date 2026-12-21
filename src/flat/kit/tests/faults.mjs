@@ -7,7 +7,7 @@ import { dryRun } from "../lib/dry.mjs";
 import { FILM_LIMITS } from "../lib/film.mjs";
 import { BAR, careZones, checkHits, makeHits, peakPlace } from "../lib/music.mjs";
 import { PIXEL_CHECKS } from "../lib/pixels.mjs";
-import { CAT, buildPlan, habit, habitProblems, readRecent, sameWay } from "../lib/plan.mjs";
+import { CAT, buildPlan, habit, habitProblems, makeCaptions, readRecent, sameWay } from "../lib/plan.mjs";
 import { chartValue, losesCondition, numberWords, toDigits } from "../lib/text.mjs";
 import { fileFaults } from "./faults-files.mjs";
 import { FILL, GALLERIES, LINES, build, lineFor } from "./gallery.mjs";
@@ -226,7 +226,7 @@ if (runs("numbers")) {
 if (runs("gallery")) { const a = GALLERIES.fast(); a.shots.shots[0].props.world = "changed"; a.script.scenes[0].text = "changed"; const b = GALLERIES.fast(); result(b.shots.shots[0].props.world !== "changed" && b.script.scenes[0].text !== "changed" && JSON.stringify(GALLERIES.fast()) === JSON.stringify(b), "gallery: fast() gives fresh objects every time"); }
 
 /* ---------- pictures act out the words */
-{ const walking = one("A short walk after you eat can help you feel more comfortable.", "look", { world: "space", subject: "shoe" });
+{ const walking = one("Two friends walk along the river path on a Sunday.", "look", { world: "space", subject: "shoe" });
   if (runs("choice: words")) { const p = plan(walking()); result(!p.problems.length, "words: a walking shoe under 'walk' passes", p.problems.slice(0, 2).join("; ")); }
   choice("an empty dock under 'walk', with nothing walking", /no shot acts it out/, f => { delete f.shots.shots[0].props.subject; }, walking); }
 
@@ -291,6 +291,49 @@ await draw("headline", "a headline moved to the left", [A, "items"], wrap("drawB
 const kinds = async (name, f, setup, want) => { if (!runs(`transitions: ${name}`)) return; caught.add("transitions"); const p = plan(f); if (!p.plan) return result(false, `transitions: ${name}`, p.problems[0]); const clean = (await dryRun(p.plan, { workers: 2 })).problems.filter(q => q.id === "transitions"), got = setup ? (await dryRun(p.plan, { workers: 2, inject: wrap("setup", `const r = real(...a); ${setup}; return r;`) })).problems.filter(q => q.id === "transitions") : []; result(!clean.length && (!want || got.some(q => want.test(q.msg))), `transitions: ${name}`, clean.length ? `fails before the fault: ${clean[0].msg}` : `got ${got.map(q => q.msg).join("; ") || "nothing"}`); };
 await kinds("a carry beside a warning, the other changes varied", build("short", { lines: [A, ...lineFor("warning"), B, FILL[3]] }), "const n = r.joins.findIndex(j => j.calm && !j.hold), k = ['carry', 'out'].find(x => x !== r.joins[n - 1]?.kind && x !== r.joins[n + 1]?.kind); r.joins[n].kind = k", /stay gentle/);
 await kinds("a whip between the opening's quick shots", GALLERIES.fast(), "r.joins.forEach(j => { if (j.quick) j.kind = 'whip'; })", /ring or iris/);
+await kinds("a stripes cover beside a warning", build("short", { lines: [A, ...lineFor("warning"), B, FILL[3]] }), "const n = r.joins.findIndex(j => j.calm && !j.hold); r.joins[n].kind = 'stripes'", /stay gentle/);
+await kinds("a zoom-through between the opening's quick shots", GALLERIES.fast(), "r.joins.forEach(j => { if (j.quick) j.kind = 'zoom-through'; })", /ring or iris/);
+/* full-frame covers (2026-12-21): each cover kind, forced onto every plain change of a real Short, shows one place at a time and fills the frame
+   with its cover; then planted faults: a seam (two places at once), a cover that never fills the frame, a missing cover, a see-through place */
+{ const COVER_KINDS = ["stripes", "zoom-through", "whip"], HARD = ["join-frame", "full-screen", "banned", "wipe-label", "pop", "blink", "text-cut", "text-overlap", "in-frame"];
+  /* only this cover fits, so the film's own picker uses it on every other plain change (the picker takes turns between rings and covers) */
+  for (const k of COVER_KINDS) if (runs(`join-frame: only ${k} as the cover`)) {
+    caught.add("join-frame"); const p = plan(GALLERIES.fast()), r = p.plan && await dryRun(p.plan, { workers: 2, inject: `K.ZOOM_THROUGH_ON = true; { const real = K.coverFits; K.coverFits = (j, n) => n === ${JSON.stringify(k)} && real(j, n); }` });
+    const used = r ? r.info.joins.filter(j => j.kind === k).length : 0, bad = r ? r.problems.filter(q => HARD.includes(q.id)) : [];
+    result(!!r && used >= 1 && !bad.length, `join-frame: only ${k} as the cover: one place at a time, a full cover, nothing popping`, r ? `${used} used; ${bad.map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(2)} s`).slice(0, 3).join("; ")}` : p.problems[0]);
+  }
+  const planted = async (name, js, want) => {
+    if (!runs(`join-frame: ${name}`)) return; caught.add("join-frame"); const p = plan(GALLERIES.fast()); if (!p.plan) return result(false, `join-frame: ${name}`, p.problems[0]);
+    const clean = (await dryRun(p.plan, { workers: 2 })), covers = clean.info.joins.filter(j => COVER_KINDS.includes(j.kind)).length, got = (await dryRun(p.plan, { workers: 2, inject: js })).problems.filter(q => q.id === "join-frame");
+    result(covers > 0 && !clean.problems.some(q => q.id === "join-frame") && got.some(q => want.test(q.msg)), `join-frame: ${name}`, `${covers} covers; clean ${clean.problems.filter(q => q.id === "join-frame").length}; got ${got.map(q => q.msg).slice(0, 2).join("; ") || "nothing"}`);
+  };
+  const isCover = `["stripes", "zoom-through", "whip"].includes(a[0].kind)`;
+  await planted("a cover with the old place still showing beside the new one (a seam)", wrap("log", `if (a[0].k === "pass" && ${isCover} && a[0].cover > 0.3) { real({ k: "world", id: "seam", name: "space", share: 0.3, ga: 1 }); a[0] = { ...a[0], cover: a[0].cover - 0.3 }; } return real(...a);`), /two places at once/);
+  await planted("a cover that never fills the whole frame", wrap("log", `if (a[0].k === "pass" && ${isCover}) a[0] = { ...a[0], cover: Math.min(a[0].cover, 0.9) }; return real(...a);`), /never fills the whole frame/);
+  await planted("a cover change with no cover drawn", wrap("log", `if (a[0].k === "pass" && ${isCover}) return; return real(...a);`), /doesn't draw its cover/);
+  await planted("a place drawn see-through during a change (a double image)", wrap("log", `if (a[0].k === "world" && K.part !== undefined && a[0].share > 0.05) a[0] = { ...a[0], ga: 0.6 }; return real(...a);`), /double image/);
+}
+/* a person (2026-12-21): the pose is what the line says, in a world that suits it, never near a medicine or a patient's story, and the figure is only drawn in a person shot */
+{ const person = (text, props) => one(text, "person", props);
+  if (runs("choice: person")) { const p = plan(person("Lunch today is a bowl of rice and beans.", { world: "space", pose: "eating" })()); result(!p.problems.length, "person: eating under 'lunch' passes", p.problems.slice(0, 2).join("; ")); }
+  if (runs("choice: person walks")) { const p = plan(person("Two friends walk along the river path on a Sunday.", { world: "path", pose: "walking" })()); result(!p.problems.length, "person: walking acts out 'walk'", p.problems.slice(0, 2).join("; ")); }
+  choice("a person whose pose the line never says", /never says what 'waiting' shows/, () => {}, person("Lunch today is a bowl of rice and beans.", { world: "space", pose: "waiting" }));
+  choice("a person eating in the kitchen", /can't be shown in 'kitchen'/, () => {}, person("Lunch today is a bowl of rice and beans.", { world: "kitchen", pose: "eating" }));
+  choice("a person beside a medicine", /can't be shown with these words/, () => {}, person("The medicine box sits on the table beside the lunch.", { world: "space", pose: "eating" }));
+  choice("a person telling their own story", /can't be shown with these words/, () => {}, person("I had my lunch on the bus today.", { world: "space", pose: "eating" }));
+  /* a dosing schedule is never a person's everyday wait: "take", "once", "weekly", a shot or a jab keeps the person away (review 27) */
+  choice("a person waiting for a weekly dose", /can't be shown with these words/, () => {}, person("Most people take it once a week.", { world: "space", pose: "waiting" }));
+  choice("a person waiting for a weekly jab", /can't be shown with these words/, () => {}, person("Most people get their jab every week.", { world: "space", pose: "waiting" }));
+  choice("a person beside a medicine's name", /can't be shown with these words \('Ozempic'\)/, () => {}, person("Ozempic sits on the table beside the lunch.", { world: "space", pose: "eating" }));
+  choice("a person standing for a condition", /can't be shown with these words/, () => {}, person("People with diabetes eat lunch too.", { world: "space", pose: "eating" }));
+  /* ordinary lines the person guard trips: the builder shows them as plain looks, and a plan that still carries a person there is refused */
+  for (const [text, props] of [["You can take a short walk around the block after dinner.", { world: "path", pose: "walking" }], ["Once the meal ends, the signal keeps building for a while.", { world: "space", pose: "eating" }], ["You can take your time with each bite at dinner.", { world: "space", pose: "eating" }], ["Whatever your condition, you may notice it after lunch.", { world: "space", pose: "thinking" }]])
+    choice(`a person on an ordinary guarded line (${props.pose}): ${text.slice(0, 24)}`, /can't be shown with these words/, () => {}, person(text, props));
+  choice("a person in a warning", /not an allowed|care|can't/, f => { f.script.scenes[0].care = "warning"; }, person("Lunch today is a bowl of rice and beans.", { world: "space", pose: "eating" }));
+  choice("two person shots in a row", /two person shots in a row/, () => {}, () => build("short", { lines: [L("Lunch today is a bowl of rice and beans.", "person", { world: "space", pose: "eating" }), L("You may wonder why the bus is late.", "person", { world: "space", pose: "thinking" }), ...FILL] }));
+  choice("the figure as a look's subject", /not an allowed choice|can't hold/, () => {}, one("Lunch today is a bowl of rice and beans.", "look", { world: "space", subject: "figure" }));
+  await draw("banned", "a person drawn outside a person shot", [A], wrap("subject", "if (a[2] !== undefined && a[5]?.id === 'hero') a[0] = 'figure'; return real(...a);"));
+}
 /* new limits wait for every scene before them, even one with no shot of its own, and a shot that brings them is long enough */
 if (runs("transitions: a hold")) {   /* a hold change keeps its full length (its sweep and its limit notes are timed from it), and a visit's camera beats stay in order (2026-12-16 review: a Short's 1.3 s hold became 1.11 s) */
   const dir = new URL("./pops/d12-1/", import.meta.url), r = n => JSON.parse(readFileSync(new URL(n, dir), "utf8")), p = buildPlan(r("script.json"), r("timing.json"), r("shots.json")).plan, info = p && (await dryRun(p, { workers: 2 })).info;
@@ -320,6 +363,20 @@ await draw("banned", "something unlisted crossing the frame", [A, B], wrap("log"
 await draw("frame0", "no large subject on frame 0", ["look", A], wrap("subject", 'if (a[5]?.id === "hero" && a[1] < 0.5) a[4] *= 0.2; return real(...a);'));
 await draw("frame0", "a title that isn't complete on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.now < 0.3) a[0] = { ...a[0], a: 0.4 }; return real(...a);') + timed);
 await draw("frame0", "nothing moves in the first 0.5 s", ["look", A], "K.hooks.time = t => (t < 0.6 ? 0 : t);");
+/* frame 0 is the TikTok cover: a hook title that isn't whole there, or a caption already up, is refused (hook-frame never only warns) */
+await draw("hook-frame", "a hook title still fading in on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.now < 0.3) a[0] = { ...a[0], a: 0.4 }; return real(...a);') + timed);
+await draw("hook-frame", "a hook title missing its last word on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) { const w = String(a[0].s).trim().split(/\\s+/); if (w.length > 1) a[0] = { ...a[0], s: w.slice(0, -1).join(" ") }; } return real(...a);'));
+await draw("hook-frame", "a caption already up on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0 && !K.capped) { K.capped = true; real({ k: "cap", card: 0, n: 0, s: "Plain", raw: "Plain", on: false, a: 1, size: 60, x: 100, y: 1500, w: 200, h: 60 }); } return real(...a);') + timed);
+/* a fixed two-word unit: "blood cells" stays on one caption card wherever it falls in a sentence */
+if (runs("captions: blood cells stay together")) {
+  const fill = ["Each", "day", "the", "body", "keeps", "on", "making", "new", "and", "fresh", "ones", "too"]; let split = 0, n = 0;
+  for (let a = 0; a <= fill.length; a++) for (let b = 1; b <= 4; b++) {
+    const words = [...fill.slice(0, a), "blood", "cells", ...fill.slice(0, b - 1), `${fill[b - 1]}.`].map((w, i) => ({ w, start: i * 0.3, end: i * 0.3 + 0.25 })), cards = makeCaptions({ words }, false); n++;
+    if (cards.some((c, k) => c.words.at(-1).w === "blood" && cards[k + 1]?.words[0].w === "cells")) split++;
+  }
+  result(split === 0, "captions: blood cells stay together", `${split} of ${n} sentences split them`);
+}
+if (runs("hook-frame: refuses, never only a warning")) { const { isLook } = await import("../lib/look.mjs"); result(!isLook("hook-frame: the hook title isn't whole and fully bright on frame 0, the TikTok cover"), "hook-frame: refuses, never only a warning"); }
 await draw("loop", "the last frame is from earlier", [A], "K.hooks.time = t => (t > K.T - 0.1 ? K.T - 3 : t);");
 const cards = js => wrap("setup", `a[0] = JSON.parse(JSON.stringify(a[0])); ${js}; return real(...a);`);
 await draw("captions", "a missing caption word", [A], cards("a[0].captions[1].words.pop()"));

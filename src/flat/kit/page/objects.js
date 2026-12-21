@@ -1,5 +1,6 @@
 /* Everyday objects, papers, plain medicine forms and molecules. Same rules as anatomy.js: about 100 units around 0,0.
- * No people, hands, scales, brands, numbers or readings. Medicine never moves by itself and has no marks, window or needle. */
+ * None of these is a person or a body part (the one everyday person is people.js, only in a person shot), and none shows a scale, brand, number or reading.
+ * Medicine never moves by itself and has no marks, window or needle. */
 (() => {
 const { shaded, path, line, A, circ, oval, fill, rr, lerp, cyc, C } = K, ART = K.ART;
 const S = (pts, base, dark, d = 10, k = 0.5, hi = 0.16) => shaded(path(pts), base, dark, d, d, k, hi);

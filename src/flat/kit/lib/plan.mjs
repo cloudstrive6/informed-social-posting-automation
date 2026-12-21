@@ -11,8 +11,9 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const FPS = 60;
 export const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
 
-/** fixed two-word units a caption never breaks between: their second word alone can start a different claim */
-const UNITS = new Set(["building blocks", "blood sugar", "blood pressure", "blood vessel", "blood vessels", "red blood", "side effects", "side effect", "fat cells", "type 1", "type 2"]);
+/** fixed two-word units: a caption break between them costs far more than any other break (their second word alone can start
+ * a different claim), so the captions split one only when no card can hold it whole */
+const UNITS = new Set(["building blocks", "blood sugar", "blood pressure", "blood vessel", "blood vessels", "blood cells", "red blood", "side effects", "side effect", "fat cells", "type 1", "type 2"]);
 /** Captions: short cards that break at pauses, never split a word, and use every word once. */
 export function makeCaptions(scene, wide) {
   const W = scene.words, max = wide ? 38 : 34, ideal = wide ? 28 : 20, n = W.length, best = Array(n + 1).fill(null); best[0] = { cost: 0 };
@@ -21,7 +22,7 @@ export function makeCaptions(scene, wide) {
     const s = text(i, j); if (s.length > max && j - i > 1) break; if (!best[i]) continue;
     const gapInside = W.slice(i, j - 1).some((w, k) => /[.?!:;]$/.test(w.w) || W[i + k + 1].start - w.end > 0.45), secs = W[j - 1].end - W[i].start, end = j === n;
     let cost = ((s.length - ideal) / 9) ** 2 + (gapInside ? 14 : 0) + (/,$/.test(text(i, j - 1)) ? 1 : 0) + (secs < 0.55 ? 8 : 0);
-    if (!end) cost += /[.,;:?!]$/.test(W[j - 1].w) ? -2 : weak.test(clean(W[j - 1].w)) ? 4 : UNITS.has(`${clean(W[j - 1].w)} ${clean(W[j].w)}`) ? 30 : 0.6;   // a fixed two-word unit is never split (UNITS)
+    if (!end) cost += /[.,;:?!]$/.test(W[j - 1].w) ? -2 : weak.test(clean(W[j - 1].w)) ? 4 : UNITS.has(`${clean(W[j - 1].w)} ${clean(W[j].w)}`) ? 30 : 0.6;   // splitting a fixed two-word unit costs 30 (UNITS)
     if (best[i].cost + cost < (best[j]?.cost ?? Infinity)) best[j] = { cost: best[i].cost + cost, i };
   }
   const out = []; for (let j = n; j > 0; j = best[j].i) out.unshift(W.slice(best[j].i, j));
@@ -140,7 +141,7 @@ export function buildPlan(script, timing, shots) {
     if (m.s.part === "advice" && m.s.props?.subject === "lungs" && (m !== metas.at(-1) || !scenes.some(x => ["breathe", "breathes", "breathed", "breathing", "breath", "exhale", "exhaled", "exhales"].some(w => tokens(x.text).includes(w))))) bad(`${m.where}: the lungs are only for the video's last shot, when the script talks about breathing out`);
   });
   /* pictures act out the words: a scene that says an action word needs a shot whose part or subject acts it out, and a part that acts something needs its own scene to say it */
-  const acted = m => [...(CAT.parts[m.s.part].acts || []), ...((typeof m.s.props?.subject === "string" && CAT.subjects[m.s.props.subject]?.acts) || [])], sceneShots = i => { const own = metas.filter(m => m.si === i); return own.length ? own : metas.filter(m => m.si < i).slice(-1); };
+  const acted = m => [...(CAT.parts[m.s.part].acts || []), ...((m.s.part === "person" && CAT.parts.person.poses[m.s.props?.pose]?.acts) || []), ...((typeof m.s.props?.subject === "string" && CAT.subjects[m.s.props.subject]?.acts) || [])], sceneShots = i => { const own = metas.filter(m => m.si === i); return own.length ? own : metas.filter(m => m.si < i).slice(-1); };
   scenes.forEach((s, i) => { for (const w of new Set(tokens(s.text).filter(x => (CAT.actionWords || []).includes(x)))) if (!sceneShots(i).some(m => acted(m).includes(w))) bad(`scene ${s.id}: it says the action word '${w}', but no shot acts it out. Use a part or subject whose 'acts' has it`); });
   for (const m of metas) { const a = CAT.parts[m.s.part].acts; if (a && !a.some(w => sceneWords[m.si].has(w))) bad(`${m.where}: ${m.s.part} acts out what its 'acts' list says, but its scene never says any of those words`); }
   /* the one peak: a clear word that the planner chooses, where its picture has settled and the music can put it on a bar line */
@@ -251,6 +252,14 @@ export function buildPlan(script, timing, shots) {
     if (m.s.part === "correction" && (props.correction.t <= props.claim.t || props.correction.t - props.claim.end > 3)) bad(`${where}: the correction must come after the claim, within 3 s`);
     if (m.s.part === "trend") props.stages.forEach((q, k) => { if (!sameWay(q.text.text, q.direction)) bad(`${where} stages[${k}]: its words don't say this direction`); });
     if (m.s.part === "trend" && props.traveller === "plane" && !tokens(scene.text).includes("plane")) bad(`${where} traveller: the scene doesn't mention a plane`);
+    if (m.s.part === "person") {                           /* a person (2026-12-21): the pose is what the line says a person does, in a world that suits it, and never near a medicine, a patient's story or a body size */
+      const pose = CAT.parts.person.poses[props.pose], said = sceneWords[si];
+      if (!inScene(si, pose.needs)) bad(`${where} pose: the scene never says what '${props.pose}' shows (${pose.needs.slice(0, 5).join(", ")}...). Choose the pose the line describes, or another part`);
+      if (!pose.worlds.includes(props.world)) bad(`${where} pose: '${props.pose}' can't be shown in '${props.world}'. Choose one of: ${pose.worlds.join(", ")}`);
+      const near = [...CAT.parts.person.avoid.filter(w => said.has(w)), ...MEDS.flatMap(x => x.names).filter(n => said.has(n.toLowerCase()))];
+      if (near.length) bad(`${where}: a person can't be shown with these words ('${near[0]}'): it could read as a patient's own story or as treatment. Use a look or another part`);
+      if (metas[i - 1]?.s.part === "person") bad(`${where}: two person shots in a row. Show the place or the subject in between`);
+    }
     if (m.s.part === "wave" && !/stomach|emptying/i.test(scene.text)) bad(`${where}: the scene doesn't say the stomach slows down`);
     if (m.s.part === "wave" && props.word.t + 1.6 > m.t1) bad(`${where}: there's no time left to show the change`);
     const world = props.world; delete props.world;
@@ -269,7 +278,7 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
   return { problems, plan: {
     id: script.id, seed, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
-    notes, hook: !!(slot && out[0].props[slot]), backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), molecules: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "molecule"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
+    notes, hook: !!(slot && out[0].props[slot]), hookText: slot && out[0].props[slot] ? String(typeof out[0].props[slot] === "string" ? out[0].props[slot] : out[0].props[slot].text ?? "") : "", backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), molecules: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "molecule"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
   } };
 }
 
