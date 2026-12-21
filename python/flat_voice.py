@@ -81,8 +81,9 @@ class WrongChunks(Exception):
 
 class PauseMoved(WrongChunks):
     """The finished narration's word times failed only on timing.PAUSE_MOVED: its takes are dropped and the other good takes
-    are tried, but no new take is made for it (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little
-    over MOVE_SOUND, which stays as it is). When no good take is left, the job stops as it did before, with this reason."""
+    are tried, and when none is left the next round is made, as for a wrong chunk, within ROUNDS, TAKES and the job's cap
+    (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little over MOVE_SOUND, which stays as it is). When
+    the rounds, the rebuilds or the cap run out after one, the job stops as it did before, with this reason."""
     def __init__(self, path):
         super().__init__({f: [timing.PAUSE_MOVED] for f in path})
 
@@ -244,26 +245,32 @@ def letters_reheard(chunk, places, whole):
     """The re-hearing's differences that are only a spelled-out letter term heard differently, when the whole take heard
     that term exactly (owner, 2026-12-21: real Shorts stopped when a chunk of the finished sound, heard on its own, wrote a
     letter term as another word, though the whole take heard it right). `whole` is (the take's text, what Whisper heard for
-    the whole take). A place counts only when every expected word is a letter inside one spelled-out term of the chunk, the
-    heard side has as many letters and nothing else, and the whole take heard that term as many times as its text holds
-    it. Ordinary words, a dropped or added word and a term the whole take misheard still count. Returns (accepted, rest)."""
+    the whole take, the take's text before this chunk). A place counts only when every expected word is a letter inside
+    one spelled-out term of the chunk, the heard side has as many letters and nothing else, and the whole take's own word
+    check (text.places) found no difference touching that same occurrence of the term (review 22: counting letters could
+    match "her" for E R or "act" for C T elsewhere). Ordinary words, a dropped or added word and a term the whole take
+    misheard still count. Returns (accepted, rest).
+    This leans on text.places() being strict: it lets a term written as one word ("FDA" for "F D A") through and nothing
+    else, so a place it doesn't report is a term heard exactly (pinned by the letter-term tests)."""
     if not whole:
         return [], places
-    said = text.canon([text.SAME.get(w, w) for w in text.norm(chunk["text"])])
+    read = lambda t: text.canon([text.SAME.get(w, w) for w in text.norm(t)])
+    said, before = read(chunk["text"]), len(read(whole[2]))
+    if read(whole[0])[before:before + len(said)] != said:      # the chunk must sit exactly there in its take's words
+        return [], places
     spelled = set()                                 # each script word read out letter by letter ("G L P one"): its letters
     for r in chunk["said"]:
         run = re.match(r"(?:[A-Z] )+[A-Z](?![A-Za-z])", r)
         if run:
             spelled.add(tuple(run.group(0).lower().split()))
     terms = sorted({(i, i + len(t)) for t in spelled for i in range(len(said)) if tuple(said[i:i + len(t)]) == t})
-    flat = lambda t: "".join(text.canon(text.fix_name_words([text.SAME.get(w, w) for w in text.norm(t)])))
-    take_text, take_heard = flat(whole[0]), flat(text.heard_text(whole[1]))
+    take_places = text.places(whole[0], whole[1])
+    touches = lambda a, b: any(a + before <= i + len(e) and i <= b + before for i, e, _ in take_places)
     ok, rest = [], []
     for x in places:
         at, e, h = x
         term = next(((a, b) for a, b in terms if a <= at and at + len(e) <= b), None)
-        letters = "".join(said[term[0]:term[1]]) if term and e else ""
-        if letters and all(w.isalpha() for w in h) and len("".join(h)) == len(e) and take_heard.count(letters) == take_text.count(letters) > 0:
+        if term and e and all(w.isalpha() for w in h) and len("".join(h)) == len(e) and not touches(*term):
             ok.append(x)
         else:
             rest.append(x)
@@ -483,11 +490,21 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
     finds a wrong one, that take is dropped and the other good takes are tried. New ones are only made if those don't fit
     and there's a round left. Returns (what finish returned, results, chosen takes, rounds)."""
     res, sounds, todo, builds, ns = {}, {}, [u["n"] for u in us], 0, [u["n"] for u in us]
+    moved = False                                   # a take was dropped for a pause move (PauseMoved)
+
+    def moved_stop(why):                            # after a pause move, the job stops with the reason it had before
+        say(f"stopping: {why}")
+        return Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}")
     for rnd in range(1, ROUNDS[kind] + 1):
         for n in todo:
             for k in range(TAKES[kind]):
                 name, most = f"t{n:02d}_r{rnd}_{k}", gemini.output_limit(us[n]["count"]) if limit else None
-                wav, used = voice.take(us[n]["send"], most)
+                try:
+                    wav, used = voice.take(us[n]["send"], most)
+                except Stop as e:                   # the cap stops the next take before it's sent: after a pause move,
+                    if moved and e.code == 4 and str(e).startswith("the next request could cost"):      # stop as before
+                        raise moved_stop(str(e)) from None
+                    raise
                 if TAKES_DIR["path"]:
                     TAKES_DIR["path"].mkdir(parents=True, exist_ok=True)
                     (TAKES_DIR["path"] / f"{name}.wav").write_bytes(wav)
@@ -508,7 +525,6 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     f"| {res[name].get('wpm', 0):.0f} wpm, {res[name].get('move', 0):.2f} st movement | ${voice.budget.spent:.4f} spent")
         path, missing, gaps = review(res, ns, refs)
         say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
-        moved = False
         while path:
             builds += 1
             try:
@@ -519,13 +535,13 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     say(name, "fails in the finished sound:", "; ".join(why))
                 if builds >= REBUILDS:
-                    if isinstance(e, PauseMoved):
-                        raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}") from None
+                    if moved:
+                        raise moved_stop(f"the finished sound was put together {REBUILDS} times") from None
                     raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
             path, missing, gaps = review(res, ns, refs)
-        if moved:                                   # a dropped pause move never asks for new takes: the job stops as before
-            raise Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}")
         todo = sorted(set(missing) | {n for g in gaps for n in g})
+    if moved:
+        raise moved_stop(f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
     raise Stop(3, f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
 
 
@@ -606,7 +622,9 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
     y = (np.round(y * 2 ** 23) / 2 ** 23)           # as it will be in the 24-bit file
     heard, words = ears.hear(sound.to16(y))
     try:
-        whole = {n: (u["text"], res[f]["heard"]) for u, f in zip(us, path) for n in u["chunks"] if "heard" in res[f]}
+        texts = {c["n"]: c["text"] for c in chunks}
+        whole = {n: (u["text"], res[f]["heard"], " ".join(texts[m] for m in u["chunks"][:k]))
+                 for u, f in zip(us, path) if "heard" in res[f] for k, n in enumerate(u["chunks"])}
         bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True, whole=whole)      # every chosen take heard its names right
     except timing.TimingProblem as e:
         if str(e) == timing.PAUSE_MOVED:
