@@ -13,6 +13,8 @@ export const LOOK = new Set([
   // the drawing checks' style rules
   "pop", "repeat", "transitions", "look", "one-note", "loop", "change", "camera", "no-rhythm", "even-fade", "headline", "frame0",
   "reward", "subject-size", "on-word", "in-frame",
+  // how a full-frame cover change is drawn; a place that isn't allowed (full-screen) or something banned crossing the frame still refuses
+  "join-frame",
 ]);
 /** the check a problem line came from: "pixel-pop: ..." gives "pixel-pop" */
 export const checkOf = line => String(line).replace(/^(PROBLEM|WARN) /, "").split(":")[0].trim();

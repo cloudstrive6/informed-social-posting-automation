@@ -14,7 +14,8 @@
 import { FORESHADOW_SECONDS, LAST_LINE_WORDS, NEW_LIMITS_SECONDS, OWN_PARTS, PACE_PAUSE, PACE_SLACK, SLOW_MOVE } from "./make.js";
 import type { Draft, Line, Picture, Shot, Shots } from "./schema.js";
 import { ADVICE, ANSWER_GRACE, PEAK, type Limits } from "./settings.js";
-import { sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, words as split, type Timing } from "./words.js";
+import { readFileSync } from "node:fs";
+import { medicinesIn, sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, words as split, type Timing } from "./words.js";
 
 // ---------- the catalogue, as the builder reads it ----------
 
@@ -61,6 +62,10 @@ export const pictureSubjects = (raw: unknown): string[] => {
   return Object.keys(c.subjects).filter(s => groups.has(c.subjects[s].group));
 };
 
+/** The kit's own medicine names (kit/medicines.json, the list plan.mjs reads), so a person is kept away from them here too */
+const KIT_MEDICINES: string[] = (JSON.parse(readFileSync(new URL("./kit/medicines.json", import.meta.url), "utf8")).medicines as { names: string[] }[]).flatMap(m => m.names.map(n => n.toLowerCase()));
+/** Medicine names in a scene, by the kit's list and the voice's wider pattern, so the builder refuses at least what plan.mjs refuses */
+export const personMedicines = (sceneText: string): string[] => { const have = sceneTokens(sceneText); return [...new Set([...KIT_MEDICINES.filter(n => have.has(n)), ...medicinesIn(sceneText)])]; };
 /** The person poses a picture may use (the kit's `person` part, 2026-12-21). */
 export const picturePoses = (raw: unknown): string[] => Object.keys(cat(raw).parts.person?.poses ?? {});
 /** Why a person can't do this pose in this picture's world for this scene (plan.mjs checks the same), or "". Only worlds that need no subject, so the shot can fall back to a plain look */
@@ -70,7 +75,7 @@ function poseProblem(p: Picture, sceneText: string, raw: unknown): string {
   if (p.subject) return `a picture with a pose shows a person and no subject, so its subject is ""`;
   if (!pose.worlds.includes(p.world) || c.worldGuide[p.world]?.must || OFF_PALETTE_PLACES.includes(p.world)) return `the pose "${p.pose}" can only be shown in: ${pose.worlds.filter(x => !c.worldGuide[x]?.must && !OFF_PALETTE_PLACES.includes(x)).join(", ")}`;
   if (!says(have, pose.needs)) return `the pose "${p.pose}" needs its scene to say one of: ${pose.needs.slice(0, 8).join(", ")}`;
-  const near = (person.avoid ?? []).find(x => have.has(x)); if (near) return `a person can't be shown in a scene that says "${near}": it could read as a patient's own story or as treatment`;
+  const near = (person.avoid ?? []).find(x => have.has(x)) ?? personMedicines(sceneText)[0]; if (near) return `a person can't be shown in a scene that says "${near}": it could read as a patient's own story or as treatment`;
   return "";
 }
 

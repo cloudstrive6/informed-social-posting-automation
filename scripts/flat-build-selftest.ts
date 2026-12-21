@@ -164,11 +164,22 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     }
   });
   await test("builder: a walking person acts out \"walk\" as the shoe does", () => {
-    const r = posed(builderShort()); r.lines[5].text = "A short walk after meals gives that signal more time to arrive."; r.lines[5].pictures = [{ world: "path", subject: "", pose: "walking" }, { world: "space", subject: "clock", pose: "" }];
+    const r = posed(builderShort()); r.lines[5].text = "Some people walk to the shop and back after dinner."; r.lines[5].pictures = [{ world: "path", subject: "", pose: "walking" }, { world: "space", subject: "clock", pose: "" }];
     const d = draftFromLines(r);
     assert.ok(!build.builderProblems(d, raw, L).some(x => /action word "walk"/.test(x)), build.builderProblems(d, raw, L).join(" | "));
     const still = posed(builderShort()); still.lines[5].text = r.lines[5].text; still.lines[5].pictures = [{ world: "path", subject: "", pose: "" }, { world: "space", subject: "clock", pose: "" }];
     assert.ok(build.builderProblems(draftFromLines(still), raw, L).some(x => /action word "walk"/.test(x)), "with no one walking it is still refused");
+  });
+  await test("builder: a person is never shown with a dosing schedule, a medicine's name or a condition (plan.mjs refuses the same)", () => {
+    const refused = (text: string, pose: string, world = "space") => build.pictureProblem({ world, subject: "", pose }, text, raw);
+    for (const text of ["Most people take it once a week.", "Most people get their jab every week.", "Ozempic sits on the table beside the lunch.", "People with diabetes eat lunch too."]) {
+      const pose = /lunch/i.test(text) ? "eating" : "waiting";
+      assert.match(refused(text, pose), /can't be shown in a scene that says/, text);
+    }
+    assert.match(refused("Ozempic sits on the table beside the lunch.", "eating"), /"ozempic"/);
+    assert.equal(refused("Lunch today is a bowl of rice and beans.", "eating"), "", "an everyday line still passes");
+    assert.equal(refused("The bus comes back in an hour.", "waiting"), "", "and so does an everyday wait");
+    assert.match(refused("Check your schedule.", "waiting"), /needs its scene to say/, "\"schedule\" alone no longer calls for a waiting person");
   });
   await test("builder: the fixture passes the check before the voice, at every pace", () => {
     assert.deepEqual(build.lineProblems(good(), raw), []);
@@ -202,7 +213,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["two lines in a row with one subject", r => { r.lines[1].pictures[0] = { world: "space", subject: "stomach" }; r.lines[1].text = "Your stomach and brain help set it too, through areas that track fullness."; }, /^line 2: it uses the subject "stomach", and so does line 1/],
     ["an organ next to a world full of cells", r => { r.lines[2].pictures[1] = { world: "cell-surface", subject: "" }; r.lines[2].text = "A gut hormone called GLP-1 reaches cells after you eat a meal."; r.lines[3].pictures[0] = { world: "landmark", subject: "" }; }, /^line 3: it uses a world full of cells \(cell-surface or fat\), next to line 2, which shows an organ/],
     ["fewer than 5 worlds", r => { for (const [i, l] of r.lines.entries()) if (i < 7) l.pictures = i % 2 ? [{ world: "lab", subject: "" }, { world: "path", subject: "" }] : [{ world: "landmark", subject: "" }, { world: "bedroom", subject: "" }]; r.lines[8].pictures = [{ world: "lab", subject: "" }, { world: "path", subject: "" }]; r.lines[9].pictures = [{ world: "lab", subject: "bulb" }]; }, /^lines: the pictures use 4 different worlds, and a Short needs at least 5/],
-    ["an action word with no subject acting it out", r => { r.lines[5].text = "A slow walk after meals gives that signal more time."; }, /^s6: it says the action word "walk", so the first picture of one of its lines needs a subject that acts it out: shoe/],
+    ["an action word with no subject acting it out", r => { r.lines[5].text = "Some people walk to the bus stop each morning."; }, /^s6: it says the action word "walk", so the first picture of one of its lines needs a subject that acts it out: shoe/],
     ["an action word only a moving part can show", r => { r.lines[2].text = "A gut hormone rises as your stomach empties after a meal."; }, /^s3: it says "empties", which only a moving part of the kit can act out/],
     ["a reward with no subject", r => { r.lines[9].pictures = [{ world: "landmark", subject: "" }]; }, /^line 10: the reward's first picture needs a subject/],
     ["a reward in two lines", r => { r.lines.push({ n: 11, scene: "s9", text: "It never stops.", pictures: [{ world: "space", subject: "bulb" }] }); }, /^lines: the last scene, the reward, is exactly one line/],

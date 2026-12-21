@@ -226,7 +226,7 @@ if (runs("numbers")) {
 if (runs("gallery")) { const a = GALLERIES.fast(); a.shots.shots[0].props.world = "changed"; a.script.scenes[0].text = "changed"; const b = GALLERIES.fast(); result(b.shots.shots[0].props.world !== "changed" && b.script.scenes[0].text !== "changed" && JSON.stringify(GALLERIES.fast()) === JSON.stringify(b), "gallery: fast() gives fresh objects every time"); }
 
 /* ---------- pictures act out the words */
-{ const walking = one("A short walk after you eat can help you feel more comfortable.", "look", { world: "space", subject: "shoe" });
+{ const walking = one("Two friends walk along the river path on a Sunday.", "look", { world: "space", subject: "shoe" });
   if (runs("choice: words")) { const p = plan(walking()); result(!p.problems.length, "words: a walking shoe under 'walk' passes", p.problems.slice(0, 2).join("; ")); }
   choice("an empty dock under 'walk', with nothing walking", /no shot acts it out/, f => { delete f.shots.shots[0].props.subject; }, walking); }
 
@@ -315,15 +315,20 @@ await kinds("a zoom-through between the opening's quick shots", GALLERIES.fast()
 }
 /* a person (2026-12-21): the pose is what the line says, in a world that suits it, never near a medicine or a patient's story, and the figure is only drawn in a person shot */
 { const person = (text, props) => one(text, "person", props);
-  if (runs("choice: person")) { const p = plan(person("Fullness builds as a meal goes on.", { world: "space", pose: "eating" })()); result(!p.problems.length, "person: eating under 'meal' passes", p.problems.slice(0, 2).join("; ")); }
-  if (runs("choice: person walks")) { const p = plan(person("A short walk after you eat can help you feel more comfortable.", { world: "path", pose: "walking" })()); result(!p.problems.length, "person: walking acts out 'walk'", p.problems.slice(0, 2).join("; ")); }
-  choice("a person whose pose the line never says", /never says what 'waiting' shows/, () => {}, person("Fullness builds as a meal goes on.", { world: "space", pose: "waiting" }));
-  choice("a person eating in the kitchen", /can't be shown in 'kitchen'/, () => {}, person("Fullness builds as a meal goes on.", { world: "kitchen", pose: "eating" }));
-  choice("a person beside a medicine", /can't be shown with these words/, () => {}, person("Take your medicine with a meal, as your prescriber says.", { world: "space", pose: "eating" }));
-  choice("a person telling their own story", /can't be shown with these words/, () => {}, person("I feel full sooner after a meal now.", { world: "space", pose: "feeling-full" }));
-  choice("a person in a warning", /not an allowed|care|can't/, f => { f.script.scenes[0].care = "warning"; }, person("Fullness builds as a meal goes on.", { world: "space", pose: "eating" }));
-  choice("two person shots in a row", /two person shots in a row/, () => {}, () => build("short", { lines: [L("Fullness builds as a meal goes on.", "person", { world: "space", pose: "eating" }), L("You may wonder why it takes time.", "person", { world: "space", pose: "thinking" }), ...FILL] }));
-  choice("the figure as a look's subject", /not an allowed choice|can't hold/, () => {}, one("Fullness builds as a meal goes on.", "look", { world: "space", subject: "figure" }));
+  if (runs("choice: person")) { const p = plan(person("Lunch today is a bowl of rice and beans.", { world: "space", pose: "eating" })()); result(!p.problems.length, "person: eating under 'lunch' passes", p.problems.slice(0, 2).join("; ")); }
+  if (runs("choice: person walks")) { const p = plan(person("Two friends walk along the river path on a Sunday.", { world: "path", pose: "walking" })()); result(!p.problems.length, "person: walking acts out 'walk'", p.problems.slice(0, 2).join("; ")); }
+  choice("a person whose pose the line never says", /never says what 'waiting' shows/, () => {}, person("Lunch today is a bowl of rice and beans.", { world: "space", pose: "waiting" }));
+  choice("a person eating in the kitchen", /can't be shown in 'kitchen'/, () => {}, person("Lunch today is a bowl of rice and beans.", { world: "kitchen", pose: "eating" }));
+  choice("a person beside a medicine", /can't be shown with these words/, () => {}, person("The medicine box sits on the table beside the lunch.", { world: "space", pose: "eating" }));
+  choice("a person telling their own story", /can't be shown with these words/, () => {}, person("I had my lunch on the bus today.", { world: "space", pose: "eating" }));
+  /* a dosing schedule is never a person's everyday wait: "take", "once", "weekly", a shot or a jab keeps the person away (review 27) */
+  choice("a person waiting for a weekly dose", /can't be shown with these words/, () => {}, person("Most people take it once a week.", { world: "space", pose: "waiting" }));
+  choice("a person waiting for a weekly jab", /can't be shown with these words/, () => {}, person("Most people get their jab every week.", { world: "space", pose: "waiting" }));
+  choice("a person beside a medicine's name", /can't be shown with these words \('Ozempic'\)/, () => {}, person("Ozempic sits on the table beside the lunch.", { world: "space", pose: "eating" }));
+  choice("a person standing for a condition", /can't be shown with these words/, () => {}, person("People with diabetes eat lunch too.", { world: "space", pose: "eating" }));
+  choice("a person in a warning", /not an allowed|care|can't/, f => { f.script.scenes[0].care = "warning"; }, person("Lunch today is a bowl of rice and beans.", { world: "space", pose: "eating" }));
+  choice("two person shots in a row", /two person shots in a row/, () => {}, () => build("short", { lines: [L("Lunch today is a bowl of rice and beans.", "person", { world: "space", pose: "eating" }), L("You may wonder why the bus is late.", "person", { world: "space", pose: "thinking" }), ...FILL] }));
+  choice("the figure as a look's subject", /not an allowed choice|can't hold/, () => {}, one("Lunch today is a bowl of rice and beans.", "look", { world: "space", subject: "figure" }));
   await draw("banned", "a person drawn outside a person shot", [A], wrap("subject", "if (a[2] !== undefined && a[5]?.id === 'hero') a[0] = 'figure'; return real(...a);"));
 }
 /* new limits wait for every scene before them, even one with no shot of its own, and a shot that brings them is long enough */
