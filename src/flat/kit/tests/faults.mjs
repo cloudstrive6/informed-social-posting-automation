@@ -2,6 +2,7 @@
 //   node tests/faults.mjs [part of a test's name]
 // This file tests the shot choices, the catalogue, the drawing and the hits. faults-files.mjs tests the pixels, words, covers and files.
 import { spawnSync } from "node:child_process"; import { readFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
+import { openKit } from "../lib/browser.mjs";
 import { DrawChecks, CHECKS } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
 import { FILM_LIMITS } from "../lib/film.mjs";
@@ -367,6 +368,21 @@ await draw("frame0", "nothing moves in the first 0.5 s", ["look", A], "K.hooks.t
 await draw("hook-frame", "a hook title still fading in on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.now < 0.3) a[0] = { ...a[0], a: 0.4 }; return real(...a);') + timed);
 await draw("hook-frame", "a hook title missing its last word on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) { const w = String(a[0].s).trim().split(/\\s+/); if (w.length > 1) a[0] = { ...a[0], s: w.slice(0, -1).join(" ") }; } return real(...a);'));
 await draw("hook-frame", "a caption already up on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0 && !K.capped) { K.capped = true; real({ k: "cap", card: 0, n: 0, s: "Plain", raw: "Plain", on: false, a: 1, size: 60, x: 100, y: 1500, w: 200, h: 60 }); } return real(...a);') + timed);
+/* TikTok's grid crops frame 0 to its middle 3:4: a hook title partly above or below that is refused */
+await draw("hook-frame", "a hook title above the 3:4 crop on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) a[0] = { ...a[0], y: a[0].y - 60 }; return real(...a);') + timed);
+await draw("hook-frame", "a hook title below the 3:4 crop on frame 0", ["look", A], wrap("log", 'if (a[0].role === "title" && K.cur === 0) a[0] = { ...a[0], y: 1620 }; return real(...a);') + timed);
+/* the pancreas's two layouts show different cells: the scene's words choose, whatever the video's id. A re-saved video has a
+   new id, and the same shots under the same words then drew enzyme cells where the hormone cells belong */
+if (runs("place-view: the pancreas's cells follow the words, not the video's id")) {
+  const kit = await openKit(), page = await kit.page(), wrong = [], P = text => L(text, "look", { world: "pancreas-cells" });
+  try {
+    for (const [what, text, want] of [["a hormone", "After a meal, your pancreas sends a hormone into your blood.", 0], ["enzymes", "Enzymes from the pancreas help to break food down.", 1], ["enzymes and a hormone", "Your pancreas makes enzymes, and a hormone too.", 0], ["neither", "Your pancreas sits just behind your stomach.", 0]]) for (let k = 0; k < 12; k++) {
+      const p = plan(build("short", { id: `kit-view-${k}`, lines: [FILL[0], FILL[1], P(text), FILL[2]] })); if (!p.plan) { wrong.push(`${what}: ${p.problems[0]}`); break; }
+      const got = (await page.evaluate(q => K.openDry(q), p.plan)).visits.filter(v => v.name === "pancreas-cells").map(v => v.view); if (got.length !== 1 || got[0] !== want) wrong.push(`${what}, id ${k}: layout ${got}`);
+    }
+  } finally { await kit.close(); }
+  result(!wrong.length, "place-view: the pancreas's cells follow the words, not the video's id", `${wrong.length} wrong: ${wrong.slice(0, 3).join("; ")}`);
+}
 /* a fixed two-word unit: "blood cells" stays on one caption card wherever it falls in a sentence */
 if (runs("captions: blood cells stay together")) {
   const fill = ["Each", "day", "the", "body", "keeps", "on", "making", "new", "and", "fresh", "ones", "too"]; let split = 0, n = 0;
