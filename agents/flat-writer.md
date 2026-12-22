@@ -65,7 +65,7 @@ The last scene is the `reward` beat, alone: one complete, useful, true line that
 - `limits` are short notes that must stay on screen while a claim is shown, such as "Amounts aren't compared." Use them for the exact group, study length or comparison. A limit on screen doesn't replace one that has to be spoken.
 - `care`: `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else. Music and effects depend on this. If you aren't sure, don't use `none`. The last scene must be `none`.
 - `sentence`: copy the topic's `sentence`. Change only the fact, and only if a finding needs it. Keep the pattern "After this, someone ... will understand [the fact] about [their real question].", with at most 200 characters for the fact and 120 for the question. Put details such as who was studied in the scenes, not in the sentence.
-- `key_warning`: if there's a warning, copy the shortest complete warning sentence word for word. Every post puts it near the start. Otherwise, use "".
+- `key_warning`: if there's a warning, copy the shortest complete warning sentence word for word. Every post puts it near the start. In a Short, keep that sentence under 110 characters: TikTok's caption must hold it and the prescriber line. Otherwise, use "".
 
 ## The builder format (when `format` is "builder")
 The pictures are built by code from your answer, with no planner after you, for a Short and for a long video alike. Code accepts only this exact format, so follow it to the letter. `builder_rules` gives the numbers the checks use.

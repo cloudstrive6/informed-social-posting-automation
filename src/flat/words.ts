@@ -426,6 +426,10 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   // one whole sentence, so the post can't carry a fragment that reads as something the scene didn't say (2026-12-16
   // review; all 167 key warnings in the saved drafts already were)
   need(!d.key_warning || warnings.some(s => sentences(s.text).includes(flat(d.key_warning))), "the key warning must be one whole sentence of a warning scene, word for word");
+  // TikTok's caption must carry the warning and the prescriber line whole, and that is known before any voice is paid for
+  // (review 30: it was found at the post text, after the voice and the video)
+  const room = TIKTOK_MOST - prescriberLine(d).tiktok.length - 1;
+  need(kind !== "short" || d.key_warning.length <= room, `the key warning is too long for TikTok's caption beside the prescriber line: it has ${d.key_warning.length} characters, and the most is ${room}`);
   out.push(...voiceNameProblems(d));
   out.push(...shapeProblems(d, kind, L));
   return [...new Set(out)];
@@ -781,40 +785,67 @@ const TIKTOK_CAVEAT = /not medical advice/i;
  * The line config/channel.json's rules for this focus ask of every caption. It has two forms and code picks one from the
  * script (prescriberLine), so the writer never chooses. "It" had nothing to point to in a video about the body's own
  * hormone or organ, and three checkers refused the caption for it: the first form names the medicine the way the script
- * does, and a script with no medicine gets a line with no "it" at all.
+ * does, or says "any medicine" when no single one is clear, and only a script with no sign of a medicine gets a line with
+ * no "it" at all. In doubt it is the medicine form: that is the one config/channel.json asks for.
  */
-export interface PrescriberLine { /** what the script calls the medicine, or undefined when it names none */ medicine?: string; line: string; /** the same line with the short caveat, for TikTok, which has no room for the disclaimer */ tiktok: string }
-const CLASS_WORD = "(?:GLP-?1|GIP|SGLT-?2|DPP-?4|amylin|insulin|weight[- ](?:loss|management)|(?:anti-?)?obesity|diabetes|appetite|blood[- ](?:sugar|pressure)|cholesterol|hormone)";
+export interface PrescriberLine { /** what the script calls the medicine, "any medicine" when no one name or class is clear, or undefined for a script with no sign of one */ medicine?: string; line: string; /** the same line with the short caveat, for TikTok, which has no room for the disclaimer */ tiktok: string }
+const CLASS_WORD = "(?:GLP-?1|GIP|SGLT-?2|DPP-?4|amylin|insulin|weight[- ](?:loss|management)|(?:anti-?)?obesity|diabetes|appetite|blood[- ](?:sugar|pressure)|cholesterol)";
 const CLASS_KIND = "(?:medicines?|medications?|drugs?|shots?|jabs?|pills?|tablets?|injections?|treatments?|agonists?|inhibitors?)";
 const CLASS_HOW = "(?:(?:newer|new|once-weekly|once-daily|weekly|daily|injectable|oral)\\s+)";
-/** a medicine class as a script says it: "GLP-1 medicines", "newer weekly shot". The hormone alone ("GLP-1", "insulin") is the body's own, and "the shot" or "a new treatment" names nothing. */
-const MEDICINE_CLASS = new RegExp(`\\b(?:${CLASS_HOW}*(?:${CLASS_WORD}\\s+(?:receptor\\s+)?)+${CLASS_KIND}|${CLASS_HOW}*(?:once-weekly|once-daily|weekly|daily)\\s+${CLASS_KIND}|statins?|beta[- ]blockers?|diuretics?)\\b`, "i");
+/** a medicine class as a script says it: "GLP-1 medicines", "newer weekly GLP-1 shot". The hormone alone ("GLP-1", "insulin") is the body's own, and "the shot" or "a weekly injection" names no class. */
+const MEDICINE_CLASS = new RegExp(`\\b(?:${CLASS_HOW}*${CLASS_WORD}\\s+(?:receptor\\s+)?${CLASS_KIND}|statins?|beta[- ]blockers?|diuretics?)\\b`, "i");
+/**
+ * Anything that points at a medicine, named or not: "these medicines", "GLP-1 therapy", "the newer pill", "inject insulin".
+ * Wide on purpose ("a shot of vinegar" counts), because the medicine form is the safe side. The body's own hormones alone don't.
+ */
+const MEDICINE_SIGN = /\b(?:(?:bio)?medic(?:ines?|ations?)|meds|drugs?|dos(?:es?|ages?|ing)|shots?|jabs?|pens?|inject\w*|pills?|tablets?|capsules?|prescri(?:ptions?|bed|bes?|bing)|treatments?|therap(?:y|ies)|(?:ant)?agonists?|inhibitors?|antibiotics?|steroids?|statins?|blockers?|diuretics?|vaccin\w+)\b/i;
 /** a name that isn't a brand: written small, and left out beside a brand */
 const GENERIC_NAME = /(?:tide|glipron|metformin|amycretin)$/i;
 /** "on a GLP-1" and "GLP-1s" are people's words for the medicines, never the hormone. */
 const GLP1_SAID = /\b(?:on|taking|takes?|start(?:ing)?) an? GLP-?1\b(?! \w*(?:medic|drug|shot|pill))|\bGLP-?1s\b/i;
-type Said = Pick<Draft, "title" | "hook_text" | "scenes" | "key_warning">;
+type Said = Pick<Draft, "title" | "hook_text" | "scenes" | "key_warning" | "medicines">;
 const className = (s: string): string | undefined => {
   const m = MEDICINE_CLASS.exec(s)?.[0] ?? (GLP1_SAID.test(s) ? "GLP-1 medicine" : undefined);
   if (!m) return undefined;
   const one = flat(m).replace(/s$/, "").replace(/\b[A-Z](?=[a-z])/g, c => c.toLowerCase());
   return `${/^(?:(?!once)[aeio]|SGLT)/i.test(one) ? "an" : "a"} ${one}`;
 };
+/** the title and hook, and the lines and limits of each scene that isn't a warning or the advice */
+const saidIn = (d: Said) => ({ top: [d.title, d.hook_text].filter(Boolean).join("\n"), lines: d.scenes.filter(s => s.care === "none").map(s => [s.text, ...s.limits].join("\n")) });
+export const ANY_MEDICINE = "any medicine";
 /**
  * The medicine or class the script is about, as the script names it, ready for "whether ... is right for you". A name in the
- * title or hook comes first, then one in the lines. A class counts when the title or hook has it, or two plain scenes do:
- * one passing mention, a warning for people on some medicine, or the advice scene doesn't make it a video about that.
+ * title or hook comes first, then one in the plain lines. A class counts when the title or hook has it, or when two plain
+ * scenes do and the title or hook is about the same thing (a video on a blood test that mentions a class twice isn't about
+ * that class). When no one name or class is clear but the script declares a medicine, or a medicine word is in the title,
+ * the hook or two plain scenes, it is "any medicine" (review 30: "these medicines" got the line for no medicine at all).
  */
 export function scriptMedicine(d: Said): string | undefined {
-  const top = [d.title, d.hook_text].filter(Boolean).join("\n"), lines = d.scenes.filter(s => s.care === "none").map(s => [s.text, ...s.limits].join("\n"));
+  const { top, lines } = saidIn(d);
   for (const said of [top, lines.join("\n")]) {
     const all = medicinesIn(said).map(m => (GENERIC_NAME.test(m) ? m : new RegExp(`\\b${m}\\b`, "i").exec(said)![0])), brands = all.filter(m => !GENERIC_NAME.test(m));
     // "Wegovy or semaglutide" would read as a choice between two medicines, so a brand stands alone
     const names = brands.length ? brands : all;
     if (names.length) return names.length > 2 ? "any of these medicines" : names.join(" or ");
   }
-  const inTitle = className(top), plain = lines.map(className).filter(Boolean);
-  return inTitle ?? (plain.length > 1 ? plain[0] : undefined);
+  const inTitle = className(top), plain = lines.map(className).filter(Boolean) as string[];
+  const about = new RegExp(CLASS_WORD, "i").exec(plain[0] ?? "")?.[0];
+  if (inTitle) return inTitle;
+  if (plain.length > 1 && plain.every(x => x === plain[0]) && about && bare(top).includes(bare(about))) return plain[0];
+  return d.medicines.length || MEDICINE_SIGN.test(top) || lines.filter(x => MEDICINE_SIGN.test(x)).length > 1 ? ANY_MEDICINE : undefined;
+}
+/**
+ * A second, separate look at the form code picked, so a wrong pick is refused and never enforced: the line for no medicine
+ * can't go on a script that declares one or keeps saying medicine words (its own plain list, MED_NOUN, without the body's
+ * own insulin), and the medicine form can't name anything the script doesn't.
+ */
+export function linePickProblem(d: Said, pick: PrescriberLine): string | undefined {
+  const { top, lines } = saidIn(d), noun = new RegExp(`\\b${MED_NOUN}\\b`, "gi"), says = (s: string) => (s.match(noun) ?? []).some(x => !/^insulin$|peptide$|nucleotide$|^tide$/i.test(x));
+  if (!pick.medicine) return d.medicines.length || says(top) || lines.filter(says).length > 1 ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
+  if (pick.medicine === ANY_MEDICINE || pick.medicine === "any of these medicines") return undefined;
+  const all = ` ${bare([top, ...lines].join(" "))} `.replace(/s(?= )/g, "");
+  const stray = bare(pick.medicine).replace(/^an? | or /g, " ").trim().split(" ").filter(w => !all.includes(` ${w.replace(/s$/, "")} `) && !(w === "medicine" && GLP1_SAID.test([top, ...lines].join("\n"))));
+  return stray.length ? "the prescriber line names a medicine or class the script doesn't" : undefined;
 }
 const OWN_HEALTH = "about your own health.", TIKTOK_MOST = 200;
 export function prescriberLine(d: Said): PrescriberLine {
@@ -839,27 +870,48 @@ function tiktokLong(text: string, d: Draft): string[] {
   const n = tiktokBody(text).length, own = TIKTOK_MOST - prescriberLine(d).tiktok.length - 1 - (d.key_warning ? d.key_warning.length + 1 : 0);
   return n <= TIKTOK_MOST ? [] : [`${TIKTOK_LONG} (${n} characters before the hashtags, at most ${TIKTOK_MOST}): keep the prescriber line${d.key_warning ? " and the key warning" : ""} as they are, and make your own words at most ${Math.max(0, own)} characters`];
 }
+/** words that limit a claim or turn it round. A sentence with one leaves only together with the claim before it */
+const QUALIFIES = /\b(?:not|never|no|none|nobody|nothing|without|cannot|\w+n['\u2019]t|only|unless|except|but|however|though|although|if|may|might|could|can|some|most|many|usually|often|sometimes|rarely|depends?|varies|vary|likely|probably|animals?|mice|rats?|trials?|stud(?:y|ies)|adults?|people (?:with|who)|for (?:some|most|people|adults|anyone))\b/i;
+/** Where a text's hashtags that stand after its words are: at the end of a line, after a whole sentence, a word that ends one, or nothing. Any other hashtag is a word of a sentence. */
+function trailingTags(s: string): Set<number> {
+  const out = new Set<number>();
+  for (const m of s.matchAll(/(?:#\w+[ \t]*)+$/gm)) {
+    const before = s.slice(0, m.index).replace(/[^\n]*\n/g, "").trim(), last = before.split(/\s+/).at(-1) ?? "";
+    // "Learn about #Asthma" isn't done without its hashtag
+    if (before && !/[.!?:)"'\u2019\u201d]$/.test(before) && !/\p{Extended_Pictographic}\uFE0F?$/u.test(before) && (SMALL.has(bare(last)) || LEADS.has(bare(last)) || /[,;-]$/.test(before))) continue;
+    for (const h of m[0].matchAll(/#\w+/g)) out.add(m.index + h.index);
+  }
+  return out;
+}
+/** linking words SMALL doesn't list, that never end a sentence */
+const LEADS = new Set("about into onto over under after before between through against without than because so if but my our their his her these those more most every each own new about like as and or via per".split(" "));
 /**
  * The writer's own sentences leave a TikTok caption from the last one until it fits. The prescriber line and the key warning
- * never do, so a caption those two alone fill can't be mended here: undefined.
+ * never do, so a caption those two alone fill can't be mended here: undefined. A sentence that limits a claim never leaves
+ * alone: the claim before it goes with it. Hashtags after the words are set aside and put back; one inside a sentence stays.
  */
 function shorterTiktok(text: string, d: Draft): string | undefined {
-  const tags = text.match(/#\w+/g) ?? [], keep: string[] = [];
-  let rest = text.replace(/#\w+/g, "").replace(/\s+/g, " ").trim();
+  const after = trailingTags(text), tags: string[] = [], keep: string[] = [];
+  let rest = text.replace(/#\w+/g, (h, i: number) => (after.has(i) ? (tags.push(h), "") : h)).replace(/\s+/g, " ").trim();
   for (const x of [prescriberLine(d).tiktok, d.key_warning].filter(Boolean)) {
     const i = lineCase(rest).indexOf(lineCase(x));
     if (i < 0) return undefined;
     keep.push(rest.slice(i, i + x.length));
     rest = `${rest.slice(0, i)}\u0001${keep.length - 1}. ${rest.slice(i + x.length)}`;
   }
+  const limits = d.scenes.flatMap(s => s.limits).map(bare).filter(Boolean);
   const parts = rest.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean).flatMap(x => { const m = /^(.*?)\u0001(\d)\.$/.exec(x); return m ? [...(m[1].trim() ? [{ own: true, s: m[1].trim() }] : []), { own: false, s: keep[Number(m[2])] }] : [{ own: true, s: x }]; });
-  const body = () => parts.map(x => x.s).join(" ");
-  while (body().length > TIKTOK_MOST) {
-    const at = parts.map(x => x.own).lastIndexOf(true);
-    if (at < 0) return undefined;
-    parts.splice(at, 1);
+  const qualifies = (x: string) => QUALIFIES.test(x) || limits.some(l => bare(x).includes(l));
+  const size = () => tiktokBody(parts.map(x => x.s).join(" ")).length;
+  while (size() > TIKTOK_MOST) {
+    // the last sentence goes, and while the one that went only limited the one before it, that one goes too
+    for (let went = ""; went === "" || qualifies(went);) {
+      const at = parts.map(x => x.own).lastIndexOf(true);
+      if (at < 0) { if (went === "") return undefined; break; }
+      went = parts.splice(at, 1)[0].s;
+    }
   }
-  return [body(), ...tags].join(" ");
+  return [parts.map(x => x.s).join(" "), ...tags].join(" ");
 }
 const YT_TITLE = 70, NEAR_START = 220;
 
@@ -918,7 +970,9 @@ export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: stri
   let gone = 0;
   const cut = (s: string) => {
     let n = 0;
-    const kept = s.replace(/#\w+/g, h => (offTopic(h, known).length || ++n > HASHTAGS_MOST ? (gone++, "") : h));
+    const after = trailingTags(s);
+    // a hashtag after the words goes whole; one inside a sentence only stops being a hashtag, so the sentence stays whole
+    const kept = s.replace(/#\w+/g, (h, i: number) => (offTopic(h, known).length || ++n > HASHTAGS_MOST ? (gone++, after.has(i) ? "" : openTags(h).trim()) : h));
     return kept === s ? s : kept.replace(/[ \t]{2,}/g, " ").replace(/ +([.,!?;:])/g, "$1").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   };
   const social = { ...p.social, youtube_short_description: cut(p.social.youtube_short_description), instagram_caption: cut(p.social.instagram_caption), tiktok_caption: cut(p.social.tiktok_caption), facebook_caption: cut(p.social.facebook_caption) };
@@ -964,7 +1018,8 @@ export const viewerText = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) =>
 export function postProblems(p: PostText, o: PostCheck): string[] {
   const out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
-  const fields = postFields(p, o.kind), line = prescriberLine(o.draft), known = knownWords(o);
+  const fields = postFields(p, o.kind), line = prescriberLine(o.draft), known = knownWords(o), wrongForm = linePickProblem(o.draft, line);
+  if (wrongForm) out.push(wrongForm);
   if (o.kind === "long") need(Object.values(p.social).every(s => s === ""), "a long video has no social captions");
   else need(p.title === p.social.youtube_short_title && p.description === p.social.youtube_short_description, "the title and description must match the YouTube Short's");
 

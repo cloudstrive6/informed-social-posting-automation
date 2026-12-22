@@ -253,6 +253,7 @@ export function world(o: { real?: boolean } = {}): World {
       case "flat-copy": return {
         posts: Object.keys(i.posts_as_sent).map(post => ({ post, facts: "pass", trust: "pass", cuts: "pass", settings: "pass", evidence: "Read the exact text." })),
         cover: { result: "pass", evidence: "Looked at both images." }, issues: [],
+        settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final text." })),
       };
       case "flat-trust": {
         const answers = i.issues_to_answer.map((x: any) => ({ issue: x.id, decision: "note", why: "Fair as it is, because of the limits." }));
@@ -501,8 +502,8 @@ function pickPeak(script: any, timing: any) {
   return { scene: "s4", at: 1 };
 }
 
-/** Run the same commands as flat.yml, in the same order. */
-export async function runJob(w: World, stopAfter?: string, nextRun = false): Promise<PieceT> {
+/** One job: the same commands as flat.yml, in the same order. A piece may leave it unfinished (nextRun). */
+export async function runJob(w: World, stopAfter?: string): Promise<PieceT> {
   const p = w.piece!, list = stopAfter ? steps.slice(0, steps.findIndex(s => s.name === stopAfter) + 1) : steps;
   for (const needs of ["claude", "voice", "claude", "local", "claude", "voice", "claude", "local", "claude"] as const) {
     if (stopAfter && list.every(s => p.state.steps[s.name])) return p;
@@ -510,9 +511,10 @@ export async function runJob(w: World, stopAfter?: string, nextRun = false): Pro
     await runSteps(p, list, w.deps, needs);
     if (stopAfter && status === "making" && (p.state.status === "ready" || p.state.status === "made")) { p.state.status = "making"; p.save(); return p; }
   }
-  // a post-only round that started in the job's last phase needs a step with no login (the cover), so the next run finishes it
-  if (!stopAfter && p.state.status === "making" && p.state.postOf && !nextRun) { beginRun(p); return runJob(w, undefined, true); }
   return p;
 }
+
+/** The next run's job, for a piece the last one left unfinished: a post-only round that starts in a job's last phase needs a step with no login (the cover). */
+export async function nextRun(w: World): Promise<PieceT> { beginRun(w.piece!); return runJob(w); }
 
 export { ADVICE, beginRun, disclaimer, fileSha, hashOf, LIMITS, Piece, sentences, sha256, stable, steps };

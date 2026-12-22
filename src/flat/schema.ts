@@ -298,11 +298,13 @@ export const anatomySchema = obj({
 export interface CopyResult {
   posts: { post: string; facts: string; trust: string; cuts: string; settings: string; evidence: string }[];
   cover: { result: string; evidence: string }; issues: Issue[];
+  /** one entry for each finding a post-only round is for. Without such a round the list is empty */
+  settled: Settled[];
 }
 export const copySchema = obj({
   posts: list(obj({ post: text(3, 40), facts: passFail, trust: passFail, cuts: passFail, settings: passFail, evidence: text(10, 1500) }), 1, 6),
   cover: obj({ result: passFail, evidence: text(10, 1500) }),
-  issues,
+  issues, settled,
 });
 
 export const TRUST_LINES = ["title_matches", "cover_matches", "opening_matches", "safety", "copied_work", "privacy", "ai_label", "platform_rules", "channel_never_list"] as const;

@@ -17,12 +17,12 @@ import {
   ANATOMY_LINES, anatomySchema, type AnatomyResult, copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema,
   type Answer, type CopyResult, type Draft, type Fault, type FixTarget, type Issue, type MedicalResult, type PictureResult, type PostText, type Shots, type TrustResult,
 } from "./schema.js";
-import { blocksAnyway, dropKept, hasKept, keepFinished, restoreKept, WARN_CHECKS } from "./kept.js";
+import { blocksAnyway, dropKept, hasKept, keepFinished, keptView, restoreKept, WARN_CHECKS } from "./kept.js";
 import { finishOnlyRun } from "./plan.js";
 import { shouldFindings, SPOKEN_NAMES, type ShouldFindings } from "./settings.js";
-import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
+import { flatCodeHash, hashOf, loadJson, Pause, RUNS_MOST, Skip, type Piece } from "./state.js";
 import type { Kit, RecentVideo } from "./store.js";
-import { careProblems, cutVersions, HORMONES, medicineActionProblems, medicinesIn, prescriberLine, settledProblems, type Timing } from "./words.js";
+import { bare, careProblems, cutVersions, HORMONES, medicineActionProblems, medicinesIn, prescriberLine, settledProblems, type Timing } from "./words.js";
 
 // ---------- what a check is for ----------
 
@@ -327,26 +327,30 @@ export const trustRules = (kit: Kit) => {
   return rules.map((rule, i) => ({ rule: i + 1, text: rule }));
 };
 
-export function copyProblems(r: CopyResult, posts: string[]): string[] {
+/** the findings a post-only round is for, on the piece's record (make.ts addFindings) */
+const POST_ROUND = "post-round";
+export function copyProblems(r: CopyResult, posts: string[], earlier: Parameters<typeof settledProblems>[0] = []): string[] {
   const out: string[] = [];
   times(out, "posts", r.posts.map(x => x.post), posts);
   for (const x of r.posts) for (const k of ["facts", "trust", "cuts", "settings"] as const) if (x[k] !== "pass") out.push(`${x.post}: ${k} didn't pass`);
   if (r.cover.result !== "pass") out.push("the cover didn't pass");
   for (const i of r.issues.filter(blocking)) out.push(`${i.severity}-fix: ${i.problem}`);
-  return out;
+  return [...out, ...settledProblems(earlier, r.settled)];
 }
 
 const copy = (p: Piece, d: Deps) => runCheck(p, d, "copy", async s => {
   const dir = roundDir(p, "copy", s), text = postAsMade(p), images = await covers(p, d);
+  // only a post-only round gives this check findings to settle: the one it stopped the piece on may be its own
+  const earlier = await once(p, `${dir}/earlier.json`, async () => findingsOf(p).filter(f => f.from.startsWith(`${POST_ROUND}-`)));
   const r = await once(p, `${dir}/answer.json`, async () => (await d.agent<CopyResult>({
     name: "flat-copy", schema: copySchema, images,
     input: {
       kind: p.state.kind, posts_as_sent: bodies(p, d), cut_versions: cutVersions(text, p.state.kind), cover: text.cover,
-      prescriber_line: lineFor(p), video_words: spoken(p), key_warning: p.json<Draft>("draft.json").key_warning, claims_and_sources: claims(p).out.claims,
+      prescriber_line: lineFor(p), video_words: spoken(p), key_warning: p.json<Draft>("draft.json").key_warning, claims_and_sources: claims(p).out.claims, earlier_findings: earlier,
       trust_rules: trustRules(d.kit()), ethics: readFileSync(d.kit().file("ethics"), "utf8"),
     },
   })).out);
-  return { ...verdict([], copyProblems(r, Object.keys(s.posts))), issues: r.issues, looked: { frames: 0, pictures: images.length, of: 0 } };
+  return { ...verdict([], copyProblems(r, Object.keys(s.posts), earlier)), issues: r.issues, looked: { frames: 0, pictures: images.length, of: 0 } };
 });
 
 // ---------- trust ----------
@@ -587,14 +591,48 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
 
 // ---------- the post-only round ----------
 
-/** a place in the video, not in a post. With no post or platform word beside it, the finding isn't plainly about the post */
-const VIDEO_PLACE = /^(?:(?:the )?(?:video|frames?|shots?|scenes?|pictures?|voice|narration|music|hook)\b|spoken|on[_ -]?screen|s\d+\b|\d+(?:\.\d+)? ?s\b)/i;
-/** Is this finding plainly about the post text, the tags or the cover? In doubt it isn't. */
-export function aboutPost(i: Pick<Issue, "target" | "line" | "problem">): boolean {
+/** a place a viewer reads beside the video, never in it. Read after quoted words are taken out: a spoken line may hold "cover" or "post" */
+const POST_PLACE = /\b(?:youtube|instagram|tiktok|facebook|reels?|posts?|captions?|descriptions?|titles?|covers?|thumbnails?|tags?|hashtags?)\b/i;
+/** words that point at the video, its voice or its pictures, or a time in it: a new post text can't answer those */
+const VIDEO_WORDS = /\b(?:voice\w*|voice-?over|narrat\w+|spoken|speak\w*|says? aloud|audio|music|soundtrack|the sound|videos?|footage|scenes?|frames?|pictures?|images?|animat\w+|drawings?|on[- _]?screen|render\w*|(?:this|that|first|last|next|opening) shot|shots? [a-z]?\d+|s\d+)\b|\b\d{1,2}:\d\d\b|\b\d+(?:\.\d+)? ?(?:s|secs?|seconds?)\b/i;
+/** in a fix, only a plain call for new speech or pictures */
+const VIDEO_FIX = /\b(?:voice|narration|spoken|scene|on[- ]?screen|re-?record|re-?render)\b/i;
+const QUOTED = /"([^"]*)"|\u201c([^\u201d]*)\u201d/g;
+/** the post's own name for a thing may hold "video" or "short" */
+const POST_NAMES = /\bvideo(?:'s)? (?=(?:title|description|caption|cover|tag)s?\b)/gi;
+/** What the viewer reads beside the video, and what the video itself says: a finding is looked up in both. */
+export interface PostWords { post: string; script: string }
+const postWords = (p: Piece): PostWords => {
+  const t = p.json<PostText>("post.json"), d = p.json<Draft>("draft.json");
+  return {
+    post: bare([t.title, t.description, ...Object.values(t.social), ...t.tags, t.cover.words].join(" | ")),
+    script: bare([d.hook_text, ...d.scenes.flatMap(s => [s.text, ...s.limits])].join(" | ")),
+  };
+};
+/**
+ * Is this finding of this check about the post text, the tags or the cover, and nothing else? It needs proof, and in doubt
+ * the answer is no: the finding must be marked for the post, name a post or platform place or quote words only the post has,
+ * quote no line the video says too, and speak of no voice, scene, picture or time. A medical finding is about a claim, so a
+ * place isn't enough: its exact words must be in the post and not in the script (review 30: a wrong spoken line marked
+ * "post" got a new post text, and the next answer of the same checker missed it).
+ */
+export function aboutPost(i: Pick<Issue, "target" | "line" | "problem"> & Partial<Pick<Issue, "fix">>, check: string, at: PostWords): boolean {
   if (i.target !== "post") return false;
+  const plain = (s: string) => s.replace(QUOTED, " ").replace(POST_NAMES, "");
+  // a line with no quotes may be "place: the words", or the words alone
+  const quoted = (s: string) => [...s.matchAll(QUOTED)].map(m => m[1] ?? m[2]);
+  const quotes = quoted(i.line), split = i.line.indexOf(": ");
+  const place = plain(split > 0 ? i.line.slice(0, split) : i.line), rest = !quotes.length && split > 0 ? i.line.slice(split + 2) : "";
+  const said = [...quotes, ...quoted(i.problem), ...(rest ? [rest] : []), ...(quotes.length || rest ? [] : [i.line])].map(bare).filter(Boolean);
+  const inside = (text: string, x: string) => ` ${text} `.includes(` ${x} `);
   // code sends a medicine action to the post when the checker named no place it knows (placeOf), so there the place must say it
-  if (i.problem.startsWith(MEDICINE_ACTION)) return POST_WORD.test(i.line.split(": ")[0]);
-  return !VIDEO_PLACE.test(i.line.trim()) || POST_WORD.test(i.line);
+  if (i.problem.startsWith(MEDICINE_ACTION) && !POST_PLACE.test(place)) return false;
+  if (VIDEO_WORDS.test(place) || VIDEO_WORDS.test(plain(i.problem)) || VIDEO_FIX.test(i.fix ?? "")) return false;
+  // a tag is made of the script's words; any longer run the video says too isn't the post's alone
+  if (said.some(x => x.split(" ").length > 3 && inside(at.script, x))) return false;
+  const own = said.some(x => x.split(" ").length > 1 && inside(at.post, x) && !inside(at.script, x));
+  if (check === "medical") return own && !said.some(x => x.split(" ").length > 1 && inside(at.script, x));
+  return own || (POST_PLACE.test(place) && (split > 0 || quotes.length > 0 || bare(place).split(" ").length <= 6));
 }
 /** Parts of a check that are about the post, the tags or the cover by their own name. */
 const POST_PARTS: Readonly<Record<string, readonly string[]>> = { medical: ["post_text", "title_and_cover"], trust: ["title_matches", "cover_matches"] };
@@ -606,7 +644,7 @@ const NO_PLACE = /^(?:the verdict is REVISE|(?:safety|copied_work|privacy|ai_lab
  * that blocks is about the video, the voice, the script or the pictures, gave no result, or doesn't say what it is about.
  */
 export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings()): Issue[] | undefined {
-  const s = subject(p, d), words = wordsHash(p), t = p.json<Technical>("technical.json"), earlier = findingsOf(p), out: Issue[] = [];
+  const s = subject(p, d), words = wordsHash(p), t = p.json<Technical>("technical.json"), earlier = findingsOf(p), at = postWords(p), out: Issue[] = [];
   if (t.result !== "PASS" || t.problems.length || t.video !== s.video || t.cover !== s.cover) return undefined;
   const files = new Map(CHECKS.map(n => [n, p.json<CheckFile>(fileFor(n))]));
   /** every finding of this check that isn't tiny */
@@ -615,7 +653,8 @@ export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shoul
     if (c.check !== name || c.result === "NO_RESULT" || scope(name, c.subject, c.words) !== scope(name, s, words)) return undefined;
     const failed = c.result !== "PASS" || c.failed !== false || c.problems.length > 0, stops = c.issues.filter(i => i.severity === "must" || (failed && blocksAnyway(i, name, mode)));
     if (!failed && !stops.length) continue;
-    if (stops.some(i => !aboutPost(i))) return undefined;
+    const mine = (i: Issue) => aboutPost(i, name, at);
+    if (stops.some(i => !mine(i))) return undefined;
     for (const x of c.problems) {
       if (/^(must|should|tiny)-fix(: | at )/.test(x)) {
         // a finding's own line: its finding was judged above
@@ -626,33 +665,45 @@ export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shoul
       // a medicine action in a named post: its finding was judged above too
       if (stops.some(i => i.problem.startsWith(MEDICINE_ACTION) && x.startsWith(`${i.line.split(": ")[0]} tells or invites the viewer`))) continue;
       const part = /^([a-z_]+) didn't pass$/.exec(x)?.[1], blocker = /^issue (T\d+) is a blocker: /.exec(x)?.[1];
-      if (part && POST_PARTS[name]?.includes(part) && found(c).some(aboutPost)) continue;
-      if (name === "copy" && /^(?:(?:youtube|instagram|tiktok|facebook):(?:short|long|reel): (?:facts|trust|cuts|settings)|the cover) didn't pass$/.test(x) && found(c).some(aboutPost)) continue;
-      if (NO_PLACE.test(x) && found(c).length && found(c).every(aboutPost)) continue;
+      if (part && POST_PARTS[name]?.includes(part) && found(c).some(mine)) continue;
+      if (name === "copy" && /^(?:(?:youtube|instagram|tiktok|facebook):(?:short|long|reel): (?:facts|trust|cuts|settings)|the cover) didn't pass$/.test(x) && found(c).some(mine)) continue;
+      if (NO_PLACE.test(x) && found(c).length && found(c).every(mine)) continue;
       // the trust check held up another check's finding: that finding says what it is about
       const r = blocker ? raised(p).find(y => y.id === blocker) : undefined, by = r ? files.get(r.from.replace(/ check$/, "") as CheckName) : undefined;
       const of = r && by?.issues.find(i => `${i.severity}, ${i.line}: ${i.problem}` === r.issue);
-      if (of && aboutPost(of)) { out.push(of); continue; }
+      if (of && by && aboutPost(of, by.check, at)) { out.push(of); continue; }
       return undefined;
     }
-    out.push(...found(c).filter(aboutPost));
+    out.push(...found(c).filter(mine));
   }
   return out.length ? [...new Map(out.map(i => [`${i.line}\n${i.problem}`, i])).values()] : undefined;
 }
 
+/** Claude calls after the gate, at the most: the score's four, the follow-up and the lessons' two (score.ts). */
+const CALLS_AFTER_GATE = 7;
 /**
- * The step a post-only round couldn't finish within the piece's own start limits, if there is one. It isn't started then: the
- * rewrite would be paid for and thrown away at that step. This gate's own start is already counted, and it needs one more.
+ * Why a post-only round couldn't be finished within the piece's own limits, if it couldn't. It isn't started then: the
+ * rewrite would be paid for and thrown away. It counts the starts and steps, the runs (its cover needs a job phase with no
+ * login, so it may end in the next run) and the Claude calls, with every try the post writer has. This gate's own start is
+ * already counted, and it needs one more.
  */
-function noStartFor(p: Piece, d: Deps): string | undefined {
-  const again = ["post", "cover", "technical", ...CHECKS, "gate"];
-  return p.state.total + again.length > d.limits.steps ? "all" : again.find(n => (p.state.starts[n] ?? 0) >= d.limits.starts);
+function cantFinish(p: Piece, d: Deps): string | undefined {
+  const s = p.state, again = ["post", "cover", "technical", ...CHECKS, "gate", "score", "followup", "lessons"];
+  if (s.total + again.length > d.limits.steps) return "the piece's steps have no starts left";
+  const step = again.find(n => (s.starts[n] ?? 0) >= d.limits.starts);
+  if (step) return `the piece's ${step} step has no starts left`;
+  if (s.runs >= RUNS_MOST) return "the piece has no run left to finish it in";
+  const timing = p.json<Timing>("timing.json"), shots = p.json<Shots>("shots.json");
+  const frames = anatomySamples(shotTimes(shots, timing), shots.shots, d.supported().catalogue.raw, timing.duration).length;
+  const calls = d.limits.postFixes + 1 + medicalSpans(s.kind, timing.duration, changes(p)).length + Math.ceil(frames / ANATOMY_FRAMES) + 2 + CALLS_AFTER_GATE;
+  return s.calls + calls > d.limits.calls[s.kind] ? "the piece hasn't enough Claude calls left" : undefined;
 }
 /**
  * A finished piece whose fix round is spent, and that only its post text, tags or cover still stop, gets those written again
  * once per code: the post, the cover and the final checks run again, and the voice, the pictures, the sound and the final
  * video don't. It has its own counter (state.postRounds). The set is kept whole first, so a round that fails puts it back
- * and the gate judges it as before. Returns whether the round started.
+ * and the gate judges it as before. The findings it is for go on the piece's record, so the checks that run again must settle
+ * each one: a finding that stopped the piece is never just asked about a second time. Returns whether the round started.
  */
 function startPostRound(p: Piece, d: Deps): boolean {
   if (p.state.fixRound !== 1) return false;
@@ -662,31 +713,38 @@ function startPostRound(p: Piece, d: Deps): boolean {
   if (used.includes(code)) return false;
   const post = postOnlyFindings(p, d);
   if (!post) return false;
-  const spent = noStartFor(p, d);
-  if (spent) { notePiece(p, `the post text wasn't written again for the final checks: the piece's ${spent === "all" ? "steps have" : `${spent} step has`} no starts left`); return false; }
+  const cant = cantFinish(p, d);
+  if (cant) { notePiece(p, `the post text wasn't written again for the final checks: ${cant}`); return false; }
   // the fix round's own kept set, when there is one, stays the set to fall back to
   if (hasKept(p)) rmSync(p.path(p.cover), { force: true }); else keepFinished(p, undefined, "video-stays");
+  addFindings(p, `${POST_ROUND}-${used.length + 1}`, post);
   p.state.postRounds = [...used, code]; p.state.postOf = used.length + 1; p.state.fix = { ...p.state.fix, post };
+  // this round is new work. Where the fix round stopped is kept with the set, and comes back with it (kept.ts)
+  delete p.state.fixFailed; delete p.state.fixStop;
   p.save();
   p.write("gate.json", { result: "FIX" } satisfies GateFile);
   console.error(`[${p.state.piece}] only its post text, tags or cover stop it (${post.length} findings): they are written again once, and the video stays as it is`);
   return true;
 }
 
+/** Why the gate settles a piece whose fix round is spent, read when it is said: the kept set brings its own back with it. */
+const stillFailing = (p: Piece) => (p.state.fixFailed ? `still failing after the one fix: it stopped at ${p.state.fixFailed}${p.state.fixStop ? ` (${p.state.fixStop.slice(0, 300)})` : ""}` : "still failing after the one fix");
 /**
  * The end of every fix round, and of a gate that can't start one. The fix round's own set books when nothing in it blocks;
- * otherwise the last finished set comes back and books when nothing in it blocks; otherwise the piece stops, naming what
- * blocks. Never leaves a piece worse off than its last finished set.
+ * otherwise the last finished set is judged, and comes back and books when nothing in it blocks. Only when neither books may
+ * a post-only round start, so a set that could book is never put at risk for one (review 30). Otherwise the piece stops,
+ * naming what blocks. Never leaves a piece worse off than its last finished set.
  */
-function settle(p: Piece, d: Deps, why: string) {
-  let v = standing(p, d);
-  // nothing but the post text, tags or cover blocks it: those are written again, and nothing else is touched
-  if (v.blocking.length && startPostRound(p, d)) return;
-  // the fix round's own set: what still blocks it is named, then the last finished set is judged
+function settle(p: Piece, d: Deps, reason?: string) {
+  let v = standing(p, d), why = reason ?? stillFailing(p);
   if (v.blocking.length && hasKept(p)) {
-    why = `${why}: the fix round's set still has ${v.blocking.slice(0, 3).join("; ")}; the last finished set is back`; restoreKept(p); v = standing(p, d);
-    if (v.blocking.length && startPostRound(p, d)) return;
+    if (standing(keptView(p), d).blocking.length && startPostRound(p, d)) return;
+    // what still blocks the fix round's own set is named, then the last finished set is back and judged
+    const own = v.blocking.slice(0, 3).join("; ");
+    restoreKept(p); v = standing(p, d);
+    why = `${reason ?? stillFailing(p)}: the fix round's set still has ${own}; the last finished set is back`;
   }
+  if (v.blocking.length && startPostRound(p, d)) return;
   dropKept(p);
   if (v.blocking.length) throw new Skip(`${why}: ${v.blocking.slice(0, 5).join("; ")}`);
   const all = p.state.warnings ?? [];
@@ -712,7 +770,7 @@ export function forbiddenName(i: Pick<Issue, "severity" | "problem" | "fix" | "t
 async function gate(p: Piece, d: Deps) {
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
   if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
-  if (p.state.fixRound !== 0) return settle(p, d, p.state.fixFailed ? `still failing after the one fix: it stopped at ${p.state.fixFailed}${p.state.fixStop ? ` (${p.state.fixStop.slice(0, 300)})` : ""}` : "still failing after the one fix");
+  if (p.state.fixRound !== 0) return settle(p, d);
   const { fix, rerun, why } = planFix(files);
   if (why) return settle(p, d, why);
   // a fix to the script's words needs a new paid voice. When none may be bought (a finish-only run, the voice's limit or a
