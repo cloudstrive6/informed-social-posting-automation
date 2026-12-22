@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportPr
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, PRESCRIBER_LINE, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -1280,7 +1280,7 @@ async function post(p: Piece, d: Deps) {
     input: {
       kind, title_idea: draft.title, script: draft.scenes.map(x => ({ scene: x.id, text: x.text, limits: x.limits })),
       checked_claims: fact.out.claims.map(({ text, result, limits, wrong_readings }) => ({ text, result, limits, wrong_readings })),
-      answer_scene: draft.answer_scene, key_warning: draft.key_warning, disclaimer: disclaimer(), medicines: draft.medicines,
+      answer_scene: draft.answer_scene, key_warning: draft.key_warning, disclaimer: disclaimer(), prescriber_line: PRESCRIBER_LINE, medicines: draft.medicines,
       shots_for_the_cover: s.shots.map(x => ({ shot: x.id, scene: x.scene, part: x.part })),
       problems_from_the_checks: fix.post ?? [], previous: last ?? (fix.post && p.has("post.json") ? p.json("post.json") : null), problems_to_fix: problems ?? [],
     },

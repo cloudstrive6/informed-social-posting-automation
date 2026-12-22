@@ -14,9 +14,10 @@ const noteRows = (limits, wide) => { const size = wide ? 38 : 40, out = []; for 
 const noteBox = (rows, wide) => { const lh = wide ? 48 : 50, size = wide ? 38 : 40, h = rows.length * lh + 14, w = Math.max(...rows.map(r => K.textW(r, size))) + 48, bottom = wide ? 924 : 1398; return { x: wide ? 960 : 500, y: bottom - h / 2, w, h, size, lh }; };
 
 /* ---------- compositions, made separately for each format. R is the space for the picture, from the middle of the frame */
+const HOOK_TOP = 250;   // a Short's first frame is its TikTok cover, which the profile grid crops to the middle 3:4 (from 240 px down): the hook title starts inside it, and the quick shots it stays up through keep the same space
 const LAYOUTS = wide => (wide ? ["left", "right", "top"] : ["top", "left", "right"]);   // in 9:16 the words always sit at the top, centred: one headline position
 function layout(V, kind, wide) {
-  const W = K.W, H = K.H, top = wide ? 122 : 210, foot = 0 /* a shot's small label now sits in the note box, whose space is kept below */, bottom = V.bottom - foot, width = wide ? (kind === "top" ? 1480 : 780) : kind === "low" ? 860 : 900;
+  const W = K.W, H = K.H, top = wide ? 122 : !V.i || V.shots[0].fore ? HOOK_TOP : 210, foot = 0 /* a shot's small label now sits in the note box, whose space is kept below */, bottom = V.bottom - foot, width = wide ? (kind === "top" ? 1480 : 780) : kind === "low" ? 860 : 900;
   const sets = V.shots.map(s => { const blocks = s.act.texts.map(b => K.block(b, width, wide)); return { blocks, st: K.stackUp(blocks) }; }), th = Math.max(0, V.reserve || 0, ...sets.map(q => q.st.h)), gap = th ? (wide ? 34 : 44) : 0, ok = sets.every(q => q.blocks.every(b => b.ok));
   let r = { x0: 40, x1: W - 40, y0: top + th + gap, y1: bottom }, dx = 0;
   if (wide && kind !== "top") r = kind === "left" ? { x0: 960, x1: W - 70, y0: top, y1: bottom } : { x0: 70, x1: W - 960, y0: top, y1: bottom };
@@ -90,7 +91,7 @@ K.setup = p => {
   const used = new Map(), seen = new Map(), bump = (m, k) => m.set(k, (m.get(k) || 0) + 1); let prev = null;
   for (const v of visits) {
     if (v.shots[0].fore) v.reserve = visits[0].hookH;   // a quick shot keeps the hook title's space clear
-    const acts = v.shots.map(s => s.act), room = ROOM_LAYOUTS[v.name]?.[wide ? 1 : 0], allow = v.shots[0].fore ? [visits[0].layout] : [...acts.map(a => a.layouts), room].filter(Boolean).reduce((a, b) => a.filter(x => b.includes(x)), LAYOUTS(wide)), view = acts.find(a => a.view !== undefined)?.view, nth = seen.get(v.name) || 0, start = (p.seed >>> 3) + K.hash(v.name);
+    const acts = v.shots.map(s => s.act), room = ROOM_LAYOUTS[v.name]?.[wide ? 1 : 0], allow = v.shots[0].fore ? [visits[0].layout] : [...acts.map(a => a.layouts), room].filter(Boolean).reduce((a, b) => a.filter(x => b.includes(x)), LAYOUTS(wide)), pinned = v.shots.map(s => s.view).filter(x => x !== undefined), view = pinned.length ? Math.min(...pinned) : acts.find(a => a.view !== undefined)?.view /* the words' own layout first (plan.mjs, placeView); shots that share a place and differ take the first layout */, nth = seen.get(v.name) || 0, start = (p.seed >>> 3) + K.hash(v.name);
     const options = allow.map(k => layout(v, k, wide)).flatMap((q, n) => (view === undefined ? (v.name === "drifting-cells" && !GROUND.has(v.shots[0].part) ? [0, 1, 2] : [0, 1]) : [view]).map(w => ({ q, w, sig: `${v.name}|${w}|${q.kind}`, cost: (q.ok ? 0 : 1000) + 30 * (used.get(`${v.name}|${w}|${q.kind}`) || 0) + 9 * (used.get(`${v.name}|${w}`) || 0) + (prev === q.kind ? 7 : 0) + 2 * (used.get(q.kind) || 0) / Math.max(1, v.i) * 3 + ((start + n * 5 + w * 3 + nth) % 7) * 0.6 + (!v.i ? (w !== 0 ? 60 : 0) + (430 - q.lay.hr) / 4 : 0) + (q.lay.hr < 260 ? (260 - q.lay.hr) / 12 : 0) })));
     const pick = options.sort((a, b) => a.cost - b.cost)[0], { q } = pick; Object.assign(v, { lay: q.lay, R: q.R, footY: q.footY, layout: q.kind, view: pick.w, mix: variant, sig: pick.sig, fits: q.ok && v.shots.every(s => s.rows.length <= (wide ? 3 : 4)) });
     if (!v.i) v.hookH = Math.max(0, ...q.sets.map(x => x.st.h));

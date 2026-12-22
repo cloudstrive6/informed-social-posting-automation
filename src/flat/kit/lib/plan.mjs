@@ -265,7 +265,8 @@ export function buildPlan(script, timing, shots) {
     const world = props.world; delete props.world;
     if (m.s.part === "signal" && props.bind.t + 1 > m.t1) bad(`${where}: there's no time left to show the signal fitting`);
     const camera = props.camera, fore = props.foreshadow === true; delete props.camera; delete props.foreshadow;
-    return { id: m.s.id, part: m.s.part, world, props, camera, fore, acts: acted(m).filter(w => sceneWords[si].has(w)), t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
+    const view = placeView(world, scene.text);
+    return { id: m.s.id, part: m.s.part, world, ...(view === undefined ? {} : { view }), props, camera, fore, acts: acted(m).filter(w => sceneWords[si].has(w)), t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
   });
   if (problems.length) return { problems, plan: null };
   const seed = hash(script.id); cameraPlan(out, metas, scenes, seed, bad, shots.rehook === undefined ? -1 : metas.findIndex(m => m.s.scene === shots.rehook), !wide);
@@ -334,6 +335,11 @@ export function habitProblems(plan, recent) {
 }
 /** a world made of an organ's own smaller parts: the organ never sits inside it, or the parts look larger than the organ */
 export const OWN_PARTS = { lungs: ["air-sacs"], liver: ["liver-tissue"], kidneys: ["kidney"], pancreas: ["pancreas-cells"], stomach: ["inside-stomach"], gut: ["inside-gut"], heart: ["inside-vessel"], brain: ["nerves"] };
+/** A place with two layouts that mean different things: the scene's words choose, never the video's id (which seeds the free
+ * choices, so the same shots saved under another id drew other cells). The pancreas shows its island of hormone cells, and
+ * the enzyme cells alone only when the scene speaks of enzymes and of no hormone. undefined: the layouts mean the same */
+const ENZYME = /\b(?:enzymes?|digestive juices?|acinar|lipase|amylase|trypsin)\b/i, HORMONE = /\b(?:hormon\w*|insulin|glucagon|amylin|somatostatin|islets?|beta cells?|alpha cells?)\b/i;
+export const placeView = (world, text) => (world === "pancreas-cells" ? (ENZYME.test(text) && !HORMONE.test(text) ? 1 : 0) : undefined);
 /** Every piece of text each shot may draw: its own phrases, its scene's limits and the fixed labels. */
 export function allowedText(plan) {
   const fixed = CAT.fixedLabels.map(squash), walk = o => (Array.isArray(o) ? o.flatMap(walk) : o && typeof o === "object" ? [...(typeof o.text === "string" ? [o.text] : []), ...Object.entries(o).filter(([k, v]) => k !== "text" || typeof v !== "string").flatMap(([, v]) => walk(v))] : []);

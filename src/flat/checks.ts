@@ -21,7 +21,7 @@ import { blocksAnyway, dropKept, hasKept, keepFinished, restoreKept, WARN_CHECKS
 import { finishOnlyRun } from "./plan.js";
 import { shouldFindings, SPOKEN_NAMES, type ShouldFindings } from "./settings.js";
 import { hashOf, loadJson, Pause, Skip, type Piece } from "./state.js";
-import type { Kit } from "./store.js";
+import type { Kit, RecentVideo } from "./store.js";
 import { careProblems, cutVersions, HORMONES, medicineActionProblems, medicinesIn, settledProblems, type Timing } from "./words.js";
 
 // ---------- what a check is for ----------
@@ -411,15 +411,35 @@ export function noteTimes(on: Technical["on_screen"]): number[] {
   return [...new Set([...notes.map(x => x.start), ...on.filter(x => x.kind === "caption" && notes.some(n => x.start >= n.start && x.start < n.end)).map(x => x.start)])].sort((a, b) => a - b);
 }
 
+/** What the pull step saves for the trust check: the channel's recent videos. */
+export interface RecentForTrust { this_format: RecentVideo[]; published_by_the_channel: { date: string; kind: string; topic: string; title: string }[] }
+export const RECENT_VIDEOS = "recent-videos.json";
+/**
+ * One trust rule is about near copies of the channel's own recent videos, so the check can't answer it without them. They
+ * were never in its input: it was refused for a missing list, not for the video. No list still means no result.
+ */
+export function recentForTrust(p: Piece): RecentForTrust {
+  const r = p.has(RECENT_VIDEOS) ? p.json<Partial<RecentForTrust>>(RECENT_VIDEOS) : undefined;
+  if (!Array.isArray(r?.this_format) || !Array.isArray(r.published_by_the_channel)) throw new Error(`${RECENT_VIDEOS} is missing or damaged, so the trust check can't compare this video with the recent ones`);
+  return r as RecentForTrust;
+}
+/** The channel's newest published videos, any format, from its public list (carousels aren't videos). A list that can't be read throws. */
+export function publishedVideos(list: unknown, most = 12): RecentForTrust["published_by_the_channel"] {
+  if (!Array.isArray(list)) throw new Error("the list of published videos can't be read");
+  return (list as { date: string; kind: string; topic: string; title?: string }[]).filter(x => x.kind === "short" || x.kind === "long").sort((a, b) => a.date.localeCompare(b.date)).slice(-most)
+    .map(x => ({ date: x.date, kind: x.kind, topic: x.topic, title: x.title ?? "" }));
+}
+
 /** Everything a trust question needs, apart from the issues. */
 export async function trustTask(p: Piece, d: Deps, dir: string, issues: Raised[]): Promise<{ input: object; images: Picture[]; frames: number }> {
+  const recent = recentForTrust(p);
   const look = await viewerLook(p, d, dir, noteTimes(p.json<Technical>("technical.json").on_screen)), text = postAsMade(p);
   return {
     images: [...(await covers(p, d)), ...look.pictures], frames: look.frames,
     input: {
       kind: p.state.kind, title: text.title, cover: text.cover, posts_as_sent: bodies(p, d), cut_versions: cutVersions(text, p.state.kind),
       spoken: spoken(p), on_screen_words: p.json<Technical>("technical.json").on_screen.filter(x => x.kind !== "caption"),
-      claims_and_sources: claims(p).out.claims, trust_rules: trustRules(d.kit()),
+      claims_and_sources: claims(p).out.claims, recent_videos: recent, trust_rules: trustRules(d.kit()),
       ethics: readFileSync(d.kit().file("ethics"), "utf8"), channel: readFileSync(d.kit().file("channel"), "utf8"), issues_to_answer: issues,
     },
   };

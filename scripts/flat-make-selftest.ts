@@ -903,6 +903,30 @@ await test("recent: every kit check and render gets --recent with the recent vid
   assert.equal(v.counts.validate, undefined);
   assert.notEqual(q.state.status, "ready");
 });
+await test("recent: the trust check gets the channel's recent videos, in both its calls, and has no result without them", async () => {
+  const recent = { this_format: [{ date: "2026-12-01", kind: "short", title: "An earlier title", hook: "", spoken: ["An earlier line."], shots: [{ part: "look", place: "park", words: [] }] }], published_by_the_channel: [{ date: "2026-11-30", kind: "short", topic: "An older topic", title: "An older title" }] };
+  // a checker that answers as the real one does: with no list to compare with, the near-copy rule fails
+  const strict = (o: any, t: any) => { if (o.gate && !Array.isArray(t.input.recent_videos?.this_format)) { o.gate[0].result = "fail"; o.issues = [must("none")]; } };
+  const w = world(), { p } = newPiece(w);
+  p.write("recent-videos.json", recent); w.answer["flat-trust"] = strict;
+  await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  const asked = w.tasks.filter(t => t.name === "flat-trust");
+  assert.equal(asked.length, 2, "the check and the follow-up");
+  for (const t of asked) assert.deepEqual((t.input as any).recent_videos, recent);
+  for (const bad of [undefined, {}, [], { this_format: [] }, { published_by_the_channel: [] }]) {
+    const v = world(), q = newPiece(v).p;
+    if (bad === undefined) rmSync(q.path("recent-videos.json")); else q.write("recent-videos.json", bad);
+    await runJob(v);
+    assert.equal(v.counts["flat-trust"], undefined, "never asked without the list");
+    assert.notEqual(q.state.status, "ready", "a missing list never passes");
+  }
+  const list = [{ date: "2026-12-02", kind: "short", topic: "b", title: "B" }, { date: "2026-12-03", kind: "carousel", topic: "c" }, { date: "2026-12-01", kind: "long", topic: "a" }];
+  assert.deepEqual(checks.publishedVideos(list), [{ date: "2026-12-01", kind: "long", topic: "a", title: "" }, { date: "2026-12-02", kind: "short", topic: "b", title: "B" }]);
+  assert.throws(() => checks.publishedVideos({}), /can't be read/);
+  // the pull reads both lists afresh on every run, so files a hand-saved piece brought along are never used
+  assert.match(readFileSync(join(REPO, "src/flat/cli.ts"), "utf8"), /\n    p\.write\(RECENT_VIDEOS, \{ this_format: await recentVideos\(store, dates\(\), p\.state\), published_by_the_channel: publishedVideos\(loadJson\(coveredPath\)\) \}/);
+});
 await test("recent: the pull step reads the history from the private store, and a read problem stops it", () => {
   const cliText = readFileSync(join(REPO, "src/flat/cli.ts"), "utf8");
   assert.match(cliText, /if \(!p\.has\("recent-in\.json"\)\) p\.write\("recent-in\.json", await recentShots\(store, dates\(\)\)\);/);
@@ -1139,7 +1163,10 @@ await test("peak: the check is turned on by the mixer's own --peak-check flag", 
 const post = (x: any) => words.postProblems(x, { kind: "short", draft: draft(), shots: shots0(), names, disclaimer: disclaimer() });
 const each = (x: any, f: (s: string) => string) => { for (const k of Object.keys(x.social)) x.social[k] = f(x.social[k]); x.title = x.social.youtube_short_title; x.description = x.social.youtube_short_description; };
 await rules("post text", () => postText("short") as any, post, {
-  "a missing caption": x => { x.social.facebook_caption = ""; }, "no disclaimer on Instagram": x => { x.social.instagram_caption = x.social.instagram_caption.replace(disclaimer(), ""); }, "no TikTok caveat": x => { x.social.tiktok_caption = x.social.tiktok_caption.replace("Not medical advice: ask", "Ask"); },
+  "a missing caption": x => { x.social.facebook_caption = ""; }, "no disclaimer on Instagram": x => { x.social.instagram_caption = x.social.instagram_caption.replace(disclaimer(), ""); }, "no TikTok caveat": x => { x.social.tiktok_caption = x.social.tiktok_caption.replace("Not medical advice: talk", "Talk"); },
+  "only the short line on TikTok": x => { x.social.tiktok_caption = x.social.tiktok_caption.replace("talk to your doctor or prescriber about whether it's right for you", "ask your prescriber"); },
+  "no prescriber line on Instagram": x => { x.social.instagram_caption = x.social.instagram_caption.replace(words.PRESCRIBER_LINE, ""); },
+  "no prescriber line on YouTube": x => { x.social.youtube_short_description = x.description = x.description.replace(words.PRESCRIBER_LINE, ""); },
   "no key warning": x => { x.social.facebook_caption = x.social.facebook_caption.replace("Forcing extra breathing can make you dizzy.", ""); }, "a late key warning": x => { x.social.facebook_caption = `${"A long start. ".repeat(17)}${x.social.facebook_caption}`; },
   "4 emojis": x => { x.social.instagram_caption += " 😀😀😀😀"; }, "a link": x => { x.social.facebook_caption += " https://example.com"; }, "a bare link": x => { x.social.facebook_caption += " Visit example.com"; }, "an account name": x => { x.social.facebook_caption += " @someone"; },
   "engagement bait": x => { x.social.facebook_caption += " Share this with a friend."; }, "a request to comment": x => { x.social.facebook_caption += " Comment YES below."; }, "link in bio": x => { x.social.instagram_caption += " Link in bio"; },
@@ -1153,6 +1180,16 @@ await rules("post text", () => postText("short") as any, post, {
   "advice to skip a shot on the cover": x => { x.cover.words = "Skip the shot"; },
   "tags that are too long": x => { x.tags = Array(15).fill("a".repeat(40)); }, "a title that doesn't match the Short's": x => { x.title = "Another good title"; },
   "a 5-word cover": x => { x.cover.words = "Just follow all the fat"; }, "a cover that repeats the title": x => { x.cover.words = "Where does stored"; }, "a cover that gives the answer away": x => { x.cover.words = "It's a dioxide"; }, "a cover with another shot": x => { x.cover.shot = "zz"; },
+});
+await test("post text: the config, the writer's instructions and the words check ask for the same prescriber line", () => {
+  const line = words.PRESCRIBER_LINE.replace(/\.$/, "").toLowerCase(), rule = config.niche!.guardrails.find(g => /every script and caption/.test(g));
+  assert.ok(rule?.toLowerCase().includes(line), "config/channel.json's rule for every caption has the line");
+  const role = readFileSync(join(REPO, "agents/flat-post.md"), "utf8");
+  assert.ok(role.includes("`prescriber_line`") && role.toLowerCase().includes(`not medical advice: ${line}`) && !role.includes("ask your prescriber"), "the writer is told the same line");
+  const good = postText("short") as any;
+  assert.deepEqual(post(good), []);
+  good.social.tiktok_caption = good.social.tiktok_caption.replace("it's", "it\u2019s");
+  assert.ok(!post(good).some(m => /it needs the line/.test(m)), "a curly quote is the same line");
 });
 await test("post text: a good long video's text passes, and its social captions must be empty", () => {
   const check = (x: any) => words.postProblems(x, { kind: "long", draft: draft(), shots: shots0(), names, disclaimer: disclaimer() });
@@ -1187,7 +1224,7 @@ await test("paid work: a post text that ran out of tries in the fix round keeps 
   assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post \(post: .*\): trust: must-fix/); assert.equal(a.state.fixRound, 1);
   assert.equal(plan.reuseOf(a.state), "work");
   const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
-  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  b.write("lessons-in.json", []); b.write("recent-in.json", []); b.write("recent-videos.json", { this_format: [], published_by_the_channel: [] });
   assert.deepEqual(make.inheritWork(a, b, steps, w.deps), ["script", "voice", "timing", "shots", "render", "mix", "finish"]);
   assert.equal(b.sha(b.video), a.sha(a.video));
   const before = { ...w.counts };
@@ -1203,7 +1240,7 @@ await test("paid work: the render, mix and finished video are carried only on th
   w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.social.facebook_caption += " Share this now."; };
   const a = await runJob(w);
   assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post/);
-  const fresh = (piece: string) => { const b = Piece.create(dir, { date: a.state.date, piece, kind: "short", mode: "real", topic: clone(a.state.topic) }); b.write("lessons-in.json", []); b.write("recent-in.json", []); return b; };
+  const fresh = (piece: string) => { const b = Piece.create(dir, { date: a.state.date, piece, kind: "short", mode: "real", topic: clone(a.state.topic) }); b.write("lessons-in.json", []); b.write("recent-in.json", []); b.write("recent-videos.json", { this_format: [], published_by_the_channel: [] }); return b; };
   const code = a.state.code;
   assert.ok(code, "a skip records its code");
   a.state.code = "made-on-other-code";
@@ -2069,7 +2106,7 @@ await test("paid work: a new attempt starts from the skipped attempt's approved 
   const a = await runJob(w);
   assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^shots: /);
   const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
-  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  b.write("lessons-in.json", []); b.write("recent-in.json", []); b.write("recent-videos.json", { this_format: [], published_by_the_channel: [] });
   assert.deepEqual(make.inheritWork(a, b), ["script", "voice", "timing"]);
   assert.deepEqual(b.state.reusedFrom, { date: a.state.date, piece: "S1", keeps: "work" });
   assert.equal(b.json<any>("script.json").id, b.state.id, "script.json names the new piece");
@@ -2092,7 +2129,7 @@ await test("paid work: a post text that ran out of tries keeps the script, the v
   assert.equal(a.state.status, "skipped"); assert.match(a.state.reason ?? "", /^post: /);
   assert.equal(plan.reuseOf(a.state), "work");
   const b = Piece.create(dir, { date: a.state.date, piece: "S11", kind: "short", mode: "real", topic: clone(a.state.topic) });
-  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  b.write("lessons-in.json", []); b.write("recent-in.json", []); b.write("recent-videos.json", { this_format: [], published_by_the_channel: [] });
   assert.deepEqual(make.inheritWork(a, b, steps, w.deps), ["script", "voice", "timing", "shots"]);
   assert.equal(b.sha("shots.json"), a.sha("shots.json"));
   assert.equal(nextStep(b, steps, w.deps)?.step.name, "post", "only the post text is made again");
@@ -2612,7 +2649,7 @@ await test("voice slot: a replacement that carries its skipped attempt's voice p
   assert.match(a.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post/);
   spend(w, "S1", 1); spend(w, "S11", 2); // the slot is now full: US$0.50 + US$0.50
   const b = Piece.create(dir, { date: a.state.date, piece: "S21", kind: "short", mode: "real", topic: clone(a.state.topic) });
-  b.write("lessons-in.json", []); b.write("recent-in.json", []);
+  b.write("lessons-in.json", []); b.write("recent-in.json", []); b.write("recent-videos.json", { this_format: [], published_by_the_channel: [] });
   assert.ok(make.inheritWork(a, b, steps, w.deps).includes("voice"));
   const before = { ...w.counts };
   w.piece = b; delete w.answer["flat-post"]; delete w.answer["flat-trust"];
@@ -3248,6 +3285,28 @@ await test("store: the planner gets the newest five finished real videos' shots,
   assert.deepEqual((await store.recentShots(s, days)).map(x => x.look), ["2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"], "newest last: the kit compares with the end of the list");
   writeFileSync(join(dir, "blobs", last), "damaged");
   await assert.rejects(store.recentShots(s, days), /missing or damaged/);
+});
+await test("store: the trust check gets the newest finished videos' words and pictures, never the piece itself, and a missing or damaged file stops it", async () => {
+  const { s, dir } = newStore(), days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"], ids: string[] = [], sha: Record<string, string> = {};
+  const save = async (date: string, status: string, leave = "") => {
+    const p = Piece.create(join(base, "recent-videos", `${date}-${status}-${leave}`), { date, piece: "S1", kind: "short", mode: "real", topic: clone(topic) }), post = postText("short");
+    p.write("shots.json", shots0()); p.write("draft.json", draft()); if (leave !== "post.json") p.write("post.json", { ...post, title: `Title ${date}` });
+    p.state.status = status as any; p.save(); await store.savePiece(s, p, "1-1"); ids.push(p.state.id); sha[date] = fileSha(p.path("draft.json"));
+  };
+  for (const d of days.slice(0, 6)) await save(d, d === "2026-12-06" ? "ready" : "queued");
+  await save("2026-12-07", "skipped");
+  const got = await store.recentVideos(s, days, { date: "2026-12-06", piece: "S2" });
+  assert.deepEqual(got.map((x: any) => x.title), days.slice(1, 6).map(d => `Title ${d}`), "the newest five finished ones, newest last");
+  assert.deepEqual(got[0].spoken, draft().scenes.map(x => x.text));
+  assert.deepEqual(got[0].shots.map((x: any) => x.part), shots0().shots.map((x: any) => x.part), "the pictures, in order");
+  assert.ok(!JSON.stringify(got).includes(ids[1]), "no ids");
+  assert.deepEqual((await store.recentVideos(s, days, { date: "2026-12-06", piece: "S1" })).map((x: any) => x.title), days.slice(0, 5).map(d => `Title ${d}`), "never compared with itself, and still with another day's video of the same topic");
+  assert.deepEqual(await store.recentVideos(newStore().s, days, { date: "2026-12-07", piece: "S2" }), [], "none finished yet");
+  writeFileSync(join(dir, "blobs", sha["2026-12-05"]), "damaged");
+  await assert.rejects(store.recentVideos(s, days, { date: "2026-12-07", piece: "S2" }), /missing or damaged/);
+  const other = newStore().s, p = Piece.create(join(base, "recent-videos", "no-post"), { date: "2026-12-05", piece: "S1", kind: "short", mode: "real", topic: clone(topic) });
+  p.write("shots.json", shots0()); p.write("draft.json", draft()); p.state.status = "queued"; p.save(); await store.savePiece(other, p, "1-1");
+  await assert.rejects(store.recentVideos(other, days, { date: "2026-12-07", piece: "S2" }), /missing or damaged/, "a finished video with no post text isn't passed over in silence");
 });
 await test("store: unsafe names are refused", async () => {
   const { s } = newStore(), { p } = copyReady();

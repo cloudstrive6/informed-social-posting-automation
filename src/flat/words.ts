@@ -777,6 +777,13 @@ const stableIds = (s: { id: string }[]) => s.map(x => x.id).join(",");
 
 const BAIT = /\b(share|save|comment|tag|follow|subscribe|repost)\b[^.!?\n]{0,25}\b(this|if|below|for more|someone|a friend|your|yes|us|now)\b|\blike (this (video|post|reel|short)|if|and (share|subscribe|follow|comment))\b|\b(link in bio|smash|hit the bell|type "?yes)\b/i;
 const TIKTOK_CAVEAT = /not medical advice/i;
+/**
+ * The line config/channel.json's rules for this focus ask of every caption, word for word. The writer is given it, and
+ * every post must carry it: the final checkers read those rules, and refused a TikTok caption that kept the old, shorter
+ * line the writer was told to use. A test keeps it equal to the config's words.
+ */
+export const PRESCRIBER_LINE = "Talk to your doctor or prescriber about whether it's right for you.";
+const hasPrescriberLine = (s: string) => s.replace(/\u2019/g, "'").toLowerCase().includes(PRESCRIBER_LINE.toLowerCase());
 const YT_TITLE = 70, NEAR_START = 220;
 
 export interface PostCheck { kind: VideoKind; draft: Draft; shots: Shots; names: string[]; disclaimer: string }
@@ -835,6 +842,7 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
     need((f.text.match(/#\w+/g) ?? []).length <= 5, `${post}: more than 5 hashtags`);
     if (post === "tiktok:short") need(TIKTOK_CAVEAT.test(f.text) && body.length <= 200, `${post}: it needs a short caveat and at most 200 characters before hashtags`);
     else need(f.text.includes(o.disclaimer), `${post}: the disclaimer is missing`);
+    need(hasPrescriberLine(f.text), `${post}: it needs the line "${PRESCRIBER_LINE}" word for word`);
     if (o.draft.key_warning) {
       const i = f.text.indexOf(o.draft.key_warning);
       need(i >= 0 && i + o.draft.key_warning.length <= NEAR_START, `${post}: the key warning must be near the start, word for word`);
