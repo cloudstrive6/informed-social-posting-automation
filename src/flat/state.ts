@@ -323,9 +323,6 @@ export function beginRun(p: Piece, most = RUNS_MOST) {
   if (++p.state.runs > most) {
     // a post-only round that pauses used up can't end: the finished set it kept comes back whole, so it stays as it was
     if (p.state.postOf && hasKept(p)) { restoreKept(p); dropKept(p); }
-    // a fix round that used them up is over like one that failed: the finished set it kept comes back and this run only
-    // judges it (kept.ts onFixFailed). Nothing is kept after that, so the next run past the limit ends here (review 31)
-    else if (onFixFailed(p, "runs", "too many runs")) return stop(p, "making");
     return stop(p, "skipped", "too many runs");
   }
   stop(p, "making");

@@ -3797,31 +3797,6 @@ await test("post-only round: when lost runs use up the piece's runs in it, the f
   assert.deepEqual([p.state.status, p.state.reason, kept.hasKept(p)], ["skipped", "too many runs", false]);
   assert.deepEqual({ post: p.sha("post.json"), cover: p.sha(p.cover) }, was); untouched(h);
 });
-await test("runs: a fix round that uses up the piece's runs gives its finished set back, and that run books it (review 31)", async () => {
-  for (const books of [true, false]) {
-    const w = bookable(), step = w.answer["flat-post"];
-    if (!books) w.answer["flat-medical"] = o => { if (o.issues) fail(o, "script"); };
-    w.answer["flat-post"] = (o, t, n) => { if (n > 0) throw new Pause("time"); step?.(o, t, n); };
-    if (!books) w.answer["flat-writer"] = (_o, _t, n) => { if (n > 0) throw new Pause("time"); };
-    const p = await runJob(w);
-    assert.deepEqual([p.state.status, p.state.fixRound, kept.hasKept(p), p.has(p.cover)], ["paused", 1, true, false], String(p.state.reason));
-    const video = p.sha(`kept/${p.video}`), bought = [w.counts.voice, w.counts.render];
-    for (let n = p.state.runs; n < pauses.RUNS_MOST; n++) await nextRun(w);
-    assert.deepEqual([p.state.status, kept.hasKept(p)], ["paused", true], "the last allowed run still belongs to the fix round");
-    const posts = w.counts["flat-post"];
-    await nextRun(w);
-    assert.equal(p.state.status, books ? "ready" : "skipped", String(p.state.reason));
-    if (!books) assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at runs \(too many runs\)/);
-    assert.deepEqual([p.sha(p.video), w.counts.voice, w.counts.render, w.counts["flat-post"], kept.hasKept(p), p.state.postRounds], [video, ...bought, posts, false, undefined]);
-  }
-  setShould(COMMITTED_SHOULD);
-  // a pause in that run ends the piece: there is no second one
-  const w = bookable(); w.answer["flat-post"] = (_o, _t, n) => { if (n > 0) throw new Pause("time"); };
-  const p = await runJob(w); p.state.runs = pauses.RUNS_MOST; beginRun(p);
-  assert.deepEqual([p.state.status, p.state.fixFailed], ["making", "runs"]);
-  beginRun(p); assert.deepEqual([p.state.status, p.state.reason], ["skipped", "too many runs"]);
-  setShould(COMMITTED_SHOULD);
-});
 await test("post-only round: where the fix round stopped leaves the record while the round runs, so a pause in it goes first next run, and comes back if it fails", async () => {
   const h = await handSaved(captionFault("flat-copy")), { w, p } = h; let held = 0;
   Object.assign(p.state, { fixFailed: "render", fixStop: "render: it stopped" }); p.save();
