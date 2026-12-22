@@ -4,7 +4,8 @@ Write the post text and choose the cover for a checked video script. Use only fa
 
 - **Title** (8 to 70 characters): honest, clear and worth a tap. Ask the real question, but don't give the answer away. It must match what the video shows in its first seconds. Only name a medicine if the script does.
 - **If `key_warning` isn't empty,** copy it word for word so that it ends within the first 220 characters of every description and caption. Start with the question or the warning.
-- **Disclaimer:** copy `disclaimer` word for word into every description and caption, except TikTok's. TikTok needs "Not medical advice: ask your prescriber." and at most 200 characters, not counting hashtags.
+- **Disclaimer:** copy `disclaimer` word for word into every description and caption, except TikTok's.
+- **Prescriber line:** copy `prescriber_line` word for word into every description and caption, TikTok's too. In TikTok's, write it as "Not medical advice: talk to your doctor or prescriber about whether it's right for you.", in place of the disclaimer. TikTok allows at most 200 characters, not counting hashtags, so keep the rest short.
 - The first 80 to 125 characters may be all that people see, so they must make sense and be fair on their own.
 - Use at most 3 emojis and 5 hashtags in each post. An honest question about the topic is fine. Never ask for likes, shares, saves, follows, tags or comments. Use no links, websites, account names, video titles, "full video" lines, < or >, or hidden characters. Don't leave spaces or blank lines at the start or end.
 - **Short:** fill in every `social` field. Copy `youtube_short_title` to `title`, and `youtube_short_description` to `description`.
