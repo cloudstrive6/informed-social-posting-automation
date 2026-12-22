@@ -342,7 +342,7 @@ export function sentenceProblems(s: string): string[] {
   const out = sizes.filter(([, t, lo, hi]) => t.length < lo || t.length > hi).map(([name, t, lo, hi]) => `${why}: ${name} has ${t.length} characters, and it must have ${lo} to ${hi}. Keep details such as who was studied in the scenes`);
   return out.length ? out : [why];
 }
-const SMALL = new Set("a an and are as at be by can do does for from how in is it its of on or the this to what when where which who why will with you your".split(" "));
+export const SMALL = new Set("a an and are as at be by can do does for from how in is it its of on or the this to what when where which who why will with you your".split(" "));
 const keyWords = (s: string) => new Set(bare(s).split(" ").filter(w => w.length > 2 && !SMALL.has(w)));
 
 /** How much two topics share, from 0 to 1, compared with the shorter one. */
@@ -799,6 +799,28 @@ const MEDICINE_CLASS = new RegExp(`\\b(?:${CLASS_HOW}*${CLASS_WORD}\\s+(?:recept
  * Wide on purpose ("a shot of vinegar" counts), because the medicine form is the safe side. The body's own hormones alone don't.
  */
 const MEDICINE_SIGN = /\b(?:(?:bio)?medic(?:ines?|ations?)|meds|drugs?|dos(?:es?|ages?|ing)|shots?|jabs?|pens?|inject\w*|pills?|tablets?|capsules?|prescri(?:ptions?|bed|bes?|bing)|treatments?|therap(?:y|ies)|(?:ant)?agonists?|inhibitors?|antibiotics?|steroids?|statins?|blockers?|diuretics?|vaccin\w+)\b/i;
+/**
+ * What the second look calls a medicine, and code's pick then too: its own plain list (MED_NOUN, without the body's own
+ * insulin), names with an "s", GLP-1 as people's word for the medicines, peptides taken for something, and common medicines
+ * by name or by the ending of one. Wide on purpose, like MEDICINE_SIGN: a video that wrongly gets the medicine form is fine,
+ * one about a medicine that gets the other form isn't (review 31).
+ */
+const COMMON_MEDICINE = new RegExp("\\b(?:" + [
+  "aspirin|ibuprofen|paracetamol|acetaminophen|naproxen|warfarin|heparin|morphine|codeine|methadone|naloxone|opioids?|opiates?|sildenafil|viagra|cialis|botox|botulinum|levothyroxine|lithium|ketamine|melatonin (?:gumm|supplement)\\w*",
+  "(?:hydro)?cortisone|predniso(?:ne|lone)|chemo\\w*|immunotherap\\w+|contracepti\\w+|birth control|hormone replacement|hrt|placebos?|painkillers?|pain relievers?|blood thinners?|anti-?coagulants?|anti-?(?:histamine|depressant|biotic|viral|fungal|acid|psychotic|inflammator|convulsant|emetic|malarial)\\w*",
+  "ssris?|nsaids?|sedatives?|an(?:a)?esthe(?:tic|sia)\\w*|laxatives?|inhalers?|nebuli[sz]ers?|epi-?pens?|ointments?|eye drops|infusions?|injectables?|jabs?|vaccin\\w+|remed(?:y|ies)|pharma\\w*|semaglutides|tirzepatides|compounded",
+  "medicin\\w+|medicat\\w+|prescrib\\w+|agonis(?:ts?|m)|antagonis(?:ts?|m)|mimetics?|inhibitors?|blockers?|insulin (?:pumps?|pens?|therapy|users?|shots?|injections?)|insulin (?:glargine|lispro|aspart|degludec)|(?:inject|injected|take|taking|on|basal|long-acting|rapid-acting) insulin|drips?|iv|(?:nicotine|pain|skin|medicine|hormone) patch(?:es)?|(?:numbing|steroid|skin) creams?",
+  "(?!somatostatin)[a-z]+(?:statin|cillin|mycin|prazole|sartan|gliflozin|gliptin|oxetine|triptan|azepam|zolam|caine|profen)s?|(?:meto|pro|ateno|bisopro|carvedi)\\w*l[oa]l|(?:lisino|rami|enala|perindo|capto)pril",
+].join("|") + ")\\b", "i");
+const NAMES_SAID = new RegExp(`\\b(?:${MEDICINE_NAMES})s?\\b`, "gi");
+/** "a GLP-1", "GLP-1 users", "off GLP-1": the medicines. "A GLP-1 receptor" or "a GLP-1 signal" is the body's. */
+const GLP1_MEDICINE = /\bGLP-?1s\b|\b(?:an?|on|off|taking|takes?|using|start\w*|stop\w*|quit\w*|the (?:first|new\w*)) GLP-?1\b(?! (?:hormones?|receptors?(?! agonis)|signals?|molecules?|cells?|levels?))|\bGLP-?1 (?:receptor )?(?:users?|patients?|people|weeks?|months?|years?|days?|era|boom|class|famil\w+|journey|side|therap\w+|treat\w+|agonis\w+|mimetics?|analog\w*|copies|versions?)\b/i;
+/** in a title or hook the bare name is enough, unless the words before it say it is the body's own */
+const GLP1_BARE = /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bGLP-?1\b(?! (?:hormone|receptors?|cells?)\b(?! agonis))/i;
+const PEPTIDE_TAKEN = /\bpeptides? (?:for|therap\w+|treat\w+|shots?|inject\w+|stacks?|cycles?|users?|clinics?|vials?)\b|\b(?:tak(?:e|es|ing)|us(?:e|es|ing)|inject\w*|buy\w*|weight[- ]loss|on|synthetic) (?:\w+ )?peptides?\b/i;
+const saysMedicine = (s: string, top = false) => COMMON_MEDICINE.test(s) || GLP1_MEDICINE.test(s) || PEPTIDE_TAKEN.test(s)
+  || [...(s.match(NAMES_SAID) ?? []), ...(s.match(new RegExp(`\\b${MED_NOUN}\\b`, "gi")) ?? [])].some(x => !/^insulin$|peptides?$|nucleotides?$|^tides?$/i.test(x))
+  || (top && (GLP1_BARE.test(s) || /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bpeptides\b/i.test(s)));
 /** a name that isn't a brand: written small, and left out beside a brand */
 const GENERIC_NAME = /(?:tide|glipron|metformin|amycretin)$/i;
 /** "on a GLP-1" and "GLP-1s" are people's words for the medicines, never the hormone. */
@@ -818,7 +840,8 @@ export const ANY_MEDICINE = "any medicine";
  * title or hook comes first, then one in the plain lines. A class counts when the title or hook has it, or when two plain
  * scenes do and the title or hook is about the same thing (a video on a blood test that mentions a class twice isn't about
  * that class). When no one name or class is clear but the script declares a medicine, or a medicine word is in the title,
- * the hook or two plain scenes, it is "any medicine" (review 30: "these medicines" got the line for no medicine at all).
+ * the hook or any plain scene, it is "any medicine" (review 30: "these medicines" got the line for no medicine at all;
+ * review 31: so did videos that name a medicine once).
  */
 export function scriptMedicine(d: Said): string | undefined {
   const { top, lines } = saidIn(d);
@@ -832,16 +855,15 @@ export function scriptMedicine(d: Said): string | undefined {
   const about = new RegExp(CLASS_WORD, "i").exec(plain[0] ?? "")?.[0];
   if (inTitle) return inTitle;
   if (plain.length > 1 && plain.every(x => x === plain[0]) && about && bare(top).includes(bare(about))) return plain[0];
-  return d.medicines.length || MEDICINE_SIGN.test(top) || lines.filter(x => MEDICINE_SIGN.test(x)).length > 1 ? ANY_MEDICINE : undefined;
+  return d.medicines.length || saysMedicine(top, true) || [top, ...lines].some(x => MEDICINE_SIGN.test(x) || saysMedicine(x)) ? ANY_MEDICINE : undefined;
 }
 /**
  * A second, separate look at the form code picked, so a wrong pick is refused and never enforced: the line for no medicine
- * can't go on a script that declares one or keeps saying medicine words (its own plain list, MED_NOUN, without the body's
- * own insulin), and the medicine form can't name anything the script doesn't.
+ * can't go on a script that declares one or says a medicine word anywhere, once is enough (saysMedicine), and the medicine form can't name anything the script doesn't.
  */
 export function linePickProblem(d: Said, pick: PrescriberLine): string | undefined {
-  const { top, lines } = saidIn(d), noun = new RegExp(`\\b${MED_NOUN}\\b`, "gi"), says = (s: string) => (s.match(noun) ?? []).some(x => !/^insulin$|peptide$|nucleotide$|^tide$/i.test(x));
-  if (!pick.medicine) return d.medicines.length || says(top) || lines.filter(says).length > 1 ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
+  const { top, lines } = saidIn(d);
+  if (!pick.medicine) return d.medicines.length || saysMedicine(top, true) || lines.some(x => saysMedicine(x)) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
   if (pick.medicine === ANY_MEDICINE || pick.medicine === "any of these medicines") return undefined;
   const all = ` ${bare([top, ...lines].join(" "))} `.replace(/s(?= )/g, "");
   const stray = bare(pick.medicine).replace(/^an? | or /g, " ").trim().split(" ").filter(w => !all.includes(` ${w.replace(/s$/, "")} `) && !(w === "medicine" && GLP1_SAID.test([top, ...lines].join("\n"))));
@@ -870,8 +892,10 @@ function tiktokLong(text: string, d: Draft): string[] {
   const n = tiktokBody(text).length, own = TIKTOK_MOST - prescriberLine(d).tiktok.length - 1 - (d.key_warning ? d.key_warning.length + 1 : 0);
   return n <= TIKTOK_MOST ? [] : [`${TIKTOK_LONG} (${n} characters before the hashtags, at most ${TIKTOK_MOST}): keep the prescriber line${d.key_warning ? " and the key warning" : ""} as they are, and make your own words at most ${Math.max(0, own)} characters`];
 }
-/** words that limit a claim or turn it round. A sentence with one leaves only together with the claim before it */
-const QUALIFIES = /\b(?:not|never|no|none|nobody|nothing|without|cannot|\w+n['\u2019]t|only|unless|except|but|however|though|although|if|may|might|could|can|some|most|many|usually|often|sometimes|rarely|depends?|varies|vary|likely|probably|animals?|mice|rats?|trials?|stud(?:y|ies)|adults?|people (?:with|who)|for (?:some|most|people|adults|anyone))\b/i;
+/** words that limit a claim or turn it round: who, how long, how much, how sure, how it was seen */
+const QUALIFIES = /\b(?:not|never|no|none|nobody|nothing|without|cannot|\w+n['\u2019]t|only|unless|except|but|however|though|although|if|may|might|could|can|some|most|many|usually|often|sometimes|rarely|depends?|varies|vary|likely|probably|animals?|mice|rats?|trials?|stud(?:y|ies)|adults?|people (?:with|who)|for (?:some|most|people|adults|anyone)|short[- ]term|long[- ]term|early|so far|yet|still|average|typical\w*|up to|at (?:most|least)|about|around|almost|nearly|roughly|under|over|less|more|fewer|half|per|percent|research\w*|evidence|data|labs?|tests?|tested|small|seen|found|reported|linked|(?:some|few|other|older|younger|healthy) \w+|for \w+ (?:days?|weeks?|months?|years?)|(?:days?|weeks?|months?|years?)|two|three|four|five|six|seven|eight|nine|ten|twelve|dozens?|hundreds?|thousands?)\b|\d|%/i;
+/** words that lean on the sentence before: "that", "those", "but" */
+const LEANS = /^(?:and|but|or|so|yet|then|also|still|in|for|at|by|with|after|before|until|as|when|while|because|which|who|where)\b|\b(?:this|that|these|those|it|its|they|them|their|such|there|here|he|she)\b/i;
 /** Where a text's hashtags that stand after its words are: at the end of a line, after a whole sentence, a word that ends one, or nothing. Any other hashtag is a word of a sentence. */
 function trailingTags(s: string): Set<number> {
   const out = new Set<number>();
@@ -888,7 +912,7 @@ const LEADS = new Set("about into onto over under after before between through a
 /**
  * The writer's own sentences leave a TikTok caption from the last one until it fits. The prescriber line and the key warning
  * never do, so a caption those two alone fill can't be mended here: undefined. A sentence that limits a claim never leaves
- * alone: the claim before it goes with it. Hashtags after the words are set aside and put back; one inside a sentence stays.
+ * alone: which claim it limits can't be told for sure, so every claim before it goes with it. Hashtags after the words are set aside and put back; one inside a sentence stays.
  */
 function shorterTiktok(text: string, d: Draft): string | undefined {
   const after = trailingTags(text), tags: string[] = [], keep: string[] = [];
@@ -901,15 +925,14 @@ function shorterTiktok(text: string, d: Draft): string | undefined {
   }
   const limits = d.scenes.flatMap(s => s.limits).map(bare).filter(Boolean);
   const parts = rest.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean).flatMap(x => { const m = /^(.*?)\u0001(\d)\.$/.exec(x); return m ? [...(m[1].trim() ? [{ own: true, s: m[1].trim() }] : []), { own: false, s: keep[Number(m[2])] }] : [{ own: true, s: x }]; });
-  const qualifies = (x: string) => QUALIFIES.test(x) || limits.some(l => bare(x).includes(l));
+  const qualifies = (x: string) => QUALIFIES.test(x) || LEANS.test(x) || x.split(" ").length < 5 || limits.some(l => bare(x).includes(l));
   const size = () => tiktokBody(parts.map(x => x.s).join(" ")).length;
   while (size() > TIKTOK_MOST) {
-    // the last sentence goes, and while the one that went only limited the one before it, that one goes too
-    for (let went = ""; went === "" || qualifies(went);) {
-      const at = parts.map(x => x.own).lastIndexOf(true);
-      if (at < 0) { if (went === "") return undefined; break; }
-      went = parts.splice(at, 1)[0].s;
-    }
+    const at = parts.map(x => x.own).lastIndexOf(true);
+    if (at < 0) return undefined;
+    // the last sentence goes. Unless it is plainly one that limits nothing, what it may have limited goes too: every
+    // sentence before it that isn't a question (review 31: a claim two sentences up stood without its limit)
+    if (qualifies(parts.splice(at, 1)[0].s)) for (let k = at - 1; k >= 0; k--) if (parts[k].own && !parts[k].s.endsWith("?")) parts.splice(k, 1);
   }
   return [parts.map(x => x.s).join(" "), ...tags].join(" ");
 }

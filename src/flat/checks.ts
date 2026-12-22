@@ -22,7 +22,7 @@ import { finishOnlyRun } from "./plan.js";
 import { shouldFindings, SPOKEN_NAMES, type ShouldFindings } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Pause, RUNS_MOST, Skip, type Piece } from "./state.js";
 import type { Kit, RecentVideo } from "./store.js";
-import { bare, careProblems, cutVersions, HORMONES, medicineActionProblems, medicinesIn, prescriberLine, settledProblems, type Timing } from "./words.js";
+import { bare, careProblems, cutVersions, HORMONES, medicineActionProblems, medicinesIn, prescriberLine, settledProblems, SMALL, type Timing } from "./words.js";
 
 // ---------- what a check is for ----------
 
@@ -593,13 +593,23 @@ function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: s
 
 /** a place a viewer reads beside the video, never in it. Read after quoted words are taken out: a spoken line may hold "cover" or "post" */
 const POST_PLACE = /\b(?:youtube|instagram|tiktok|facebook|reels?|posts?|captions?|descriptions?|titles?|covers?|thumbnails?|tags?|hashtags?)\b/i;
-/** words that point at the video, its voice or its pictures, or a time in it: a new post text can't answer those */
-const VIDEO_WORDS = /\b(?:voice\w*|voice-?over|narrat\w+|spoken|speak\w*|says? aloud|audio|music|soundtrack|the sound|videos?|footage|scenes?|frames?|pictures?|images?|animat\w+|drawings?|on[- _]?screen|render\w*|(?:this|that|first|last|next|opening) shot|shots? [a-z]?\d+|s\d+)\b|\b\d{1,2}:\d\d\b|\b\d+(?:\.\d+)? ?(?:s|secs?|seconds?)\b/i;
-/** in a fix, only a plain call for new speech or pictures */
-const VIDEO_FIX = /\b(?:voice|narration|spoken|scene|on[- ]?screen|re-?record|re-?render)\b/i;
+/**
+ * Any other part of the piece, as a checker may name it: the script and its lines, the voice, the pictures, the music, a
+ * time. A finding that mentions one in its place, its problem or its fix may be about that part, and a new post text can't
+ * answer that (review 31: "the script makes the claim too" got a new post text, and the video kept the claim). Wide on
+ * purpose: a word too many only keeps the ordinary stop.
+ */
+const OTHER_PART = new RegExp("\\b(?:" + [
+  "scripts?|scripted|lines?|narrat\\w+|voic\\w+|re-?voic\\w+|voice-?over|spoken|speak\\w*|speech|says? (?:it )?aloud|audio|sounds?|soundtrack|music\\w*|songs?|dialogue|transcripts?|subtitles?",
+  "videos?|clips?|footage|films?|movies?|scenes?|shots?|frames?|pictur\\w+|images?|imagery|visual\\w*|draw\\w*|drew|re-?draw\\w*|re-?drew|show\\w*|animat\\w+|re-?animat\\w+|renders?|render\\w+|re-?render\\w*|illustrat\\w+|diagrams?|graphics?|storyboards?",
+  "organs?|anatom\\w+|labels?|on[- _]?screen|burn(?:ed|t)[- ]in|re-?(?:record|shoot|cut)\\w*|record\\w*|upside|mirrored|blurr\\w*|colou?rs?|shapes?|hooks?|openings?|intros?|outros?|endings?",
+  "piece|throughout|everywhere|elsewhere|seconds?|secs?|minutes?|mins?|timestamps?|timecodes?|\\d+(?:st|nd|rd|th) sec\\w*|s\\d+|\\d{1,2}:\\d\\d|\\d+(?:\\.\\d+)? ?s",
+].join("|") + ")\\b", "i");
 const QUOTED = /"([^"]*)"|\u201c([^\u201d]*)\u201d/g;
-/** the post's own name for a thing may hold "video" or "short" */
-const POST_NAMES = /\bvideo(?:'s)? (?=(?:title|description|caption|cover|tag)s?\b)/gi;
+/** the post's own name for a thing may hold "video" */
+const POST_NAMES = /\bvideo(?:['\u2019]s)? (?=(?:title|description|caption|cover|tag)s?\b)/gi;
+/** words that carry a meaning of their own, so two of them can be a claim */
+const meaningful = (x: string) => x.split(" ").filter(w => !SMALL.has(w)).length;
 /** What the viewer reads beside the video, and what the video itself says: a finding is looked up in both. */
 export interface PostWords { post: string; script: string }
 const postWords = (p: Piece): PostWords => {
@@ -610,29 +620,31 @@ const postWords = (p: Piece): PostWords => {
   };
 };
 /**
- * Is this finding of this check about the post text, the tags or the cover, and nothing else? It needs proof, and in doubt
- * the answer is no: the finding must be marked for the post, name a post or platform place or quote words only the post has,
- * quote no line the video says too, and speak of no voice, scene, picture or time. A medical finding is about a claim, so a
- * place isn't enough: its exact words must be in the post and not in the script (review 30: a wrong spoken line marked
- * "post" got a new post text, and the next answer of the same checker missed it).
+ * Is this finding of this check about the post text, the tags or the cover words, and nothing else? In doubt the answer is
+ * no. It needs proof: the finding is marked for the post, and names a post or platform place or quotes words only the post
+ * has. And nothing in it may speak of another part of the piece (OTHER_PART), nor quote words of two or more meanings that
+ * the script says too. A medical finding is about a claim, so a place isn't enough: its exact words must be in the post and
+ * not in the script. What the picture and anatomy checks find is in the pictures, whatever it is marked for.
  */
 export function aboutPost(i: Pick<Issue, "target" | "line" | "problem"> & Partial<Pick<Issue, "fix">>, check: string, at: PostWords): boolean {
-  if (i.target !== "post") return false;
-  const plain = (s: string) => s.replace(QUOTED, " ").replace(POST_NAMES, "");
-  // a line with no quotes may be "place: the words", or the words alone
-  const quoted = (s: string) => [...s.matchAll(QUOTED)].map(m => m[1] ?? m[2]);
-  const quotes = quoted(i.line), split = i.line.indexOf(": ");
-  const place = plain(split > 0 ? i.line.slice(0, split) : i.line), rest = !quotes.length && split > 0 ? i.line.slice(split + 2) : "";
-  const said = [...quotes, ...quoted(i.problem), ...(rest ? [rest] : []), ...(quotes.length || rest ? [] : [i.line])].map(bare).filter(Boolean);
+  if (i.target !== "post" || check === "picture" || check === "anatomy") return false;
   const inside = (text: string, x: string) => ` ${text} `.includes(` ${x} `);
+  const plain = (s: string) => s.replace(QUOTED, " ").replace(POST_NAMES, "");
+  // a quote with a gap in it is two quotes
+  const quoted = (s: string) => [...s.matchAll(QUOTED)].flatMap(m => (m[1] ?? m[2]).split(/\.{3}|\u2026/)).map(bare).filter(Boolean);
+  // a line with no quotes may be "place: the words", or the words alone. Words the post doesn't have are read as the checker's own
+  const quotes = quoted(i.line), split = quotes.length ? -1 : i.line.indexOf(": "), rest = bare(split > 0 ? i.line.slice(split + 2) : i.line), words = !quotes.length && !!rest && inside(at.post, rest);
+  const place = quotes.length ? plain(i.line) : words ? plain(split > 0 ? i.line.slice(0, split) : "") : plain(i.line);
+  const said = [...quotes, ...(quotes.length || !rest ? [] : [rest]), ...quoted(i.problem), ...quoted(i.fix ?? "")];
+  if ([place, plain(i.problem), plain(i.fix ?? "")].some(x => OTHER_PART.test(x.replace(/_/g, " ")))) return false;
+  if (said.some(x => inside(at.script, x) && (meaningful(x) > 1 || (check === "medical" && x.includes(" "))))) return false;
   // code sends a medicine action to the post when the checker named no place it knows (placeOf), so there the place must say it
   if (i.problem.startsWith(MEDICINE_ACTION) && !POST_PLACE.test(place)) return false;
-  if (VIDEO_WORDS.test(place) || VIDEO_WORDS.test(plain(i.problem)) || VIDEO_FIX.test(i.fix ?? "")) return false;
-  // a tag is made of the script's words; any longer run the video says too isn't the post's alone
-  if (said.some(x => x.split(" ").length > 3 && inside(at.script, x))) return false;
-  const own = said.some(x => x.split(" ").length > 1 && inside(at.post, x) && !inside(at.script, x));
-  if (check === "medical") return own && !said.some(x => x.split(" ").length > 1 && inside(at.script, x));
-  return own || (POST_PLACE.test(place) && (split > 0 || quotes.length > 0 || bare(place).split(" ").length <= 6));
+  // "captions" with no platform may be the words burned into the video
+  if (/\bcaptions\b/i.test(place) && !/\b(?:youtube|instagram|tiktok|facebook|reels?|posts?)\b/i.test(place)) return false;
+  const own = said.some(x => x.includes(" ") && inside(at.post, x) && !inside(at.script, x));
+  if (check === "medical") return own;
+  return own || (POST_PLACE.test(place) && (quotes.length > 0 || split > 0 || bare(place).split(" ").length <= 6));
 }
 /** Parts of a check that are about the post, the tags or the cover by their own name. */
 const POST_PARTS: Readonly<Record<string, readonly string[]>> = { medical: ["post_text", "title_and_cover"], trust: ["title_matches", "cover_matches"] };
