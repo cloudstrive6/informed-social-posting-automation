@@ -778,15 +778,92 @@ const stableIds = (s: { id: string }[]) => s.map(x => x.id).join(",");
 const BAIT = /\b(share|save|comment|tag|follow|subscribe|repost)\b[^.!?\n]{0,25}\b(this|if|below|for more|someone|a friend|your|yes|us|now)\b|\blike (this (video|post|reel|short)|if|and (share|subscribe|follow|comment))\b|\b(link in bio|smash|hit the bell|type "?yes)\b/i;
 const TIKTOK_CAVEAT = /not medical advice/i;
 /**
- * The line config/channel.json's rules for this focus ask of every caption, word for word. The writer is given it, and
- * every post must carry it: the final checkers read those rules, and refused a TikTok caption that kept the old, shorter
- * line the writer was told to use. A test keeps it equal to the config's words.
+ * The line config/channel.json's rules for this focus ask of every caption. It has two forms and code picks one from the
+ * script (prescriberLine), so the writer never chooses. "It" had nothing to point to in a video about the body's own
+ * hormone or organ, and three checkers refused the caption for it: the first form names the medicine the way the script
+ * does, and a script with no medicine gets a line with no "it" at all.
  */
-export const PRESCRIBER_LINE = "Talk to your doctor or prescriber about whether it's right for you.";
-const hasPrescriberLine = (s: string) => s.replace(/\u2019/g, "'").toLowerCase().includes(PRESCRIBER_LINE.toLowerCase());
+export interface PrescriberLine { /** what the script calls the medicine, or undefined when it names none */ medicine?: string; line: string; /** the same line with the short caveat, for TikTok, which has no room for the disclaimer */ tiktok: string }
+const CLASS_WORD = "(?:GLP-?1|GIP|SGLT-?2|DPP-?4|amylin|insulin|weight[- ](?:loss|management)|(?:anti-?)?obesity|diabetes|appetite|blood[- ](?:sugar|pressure)|cholesterol|hormone)";
+const CLASS_KIND = "(?:medicines?|medications?|drugs?|shots?|jabs?|pills?|tablets?|injections?|treatments?|agonists?|inhibitors?)";
+const CLASS_HOW = "(?:(?:newer|new|once-weekly|once-daily|weekly|daily|injectable|oral)\\s+)";
+/** a medicine class as a script says it: "GLP-1 medicines", "newer weekly shot". The hormone alone ("GLP-1", "insulin") is the body's own, and "the shot" or "a new treatment" names nothing. */
+const MEDICINE_CLASS = new RegExp(`\\b(?:${CLASS_HOW}*(?:${CLASS_WORD}\\s+(?:receptor\\s+)?)+${CLASS_KIND}|${CLASS_HOW}*(?:once-weekly|once-daily|weekly|daily)\\s+${CLASS_KIND}|statins?|beta[- ]blockers?|diuretics?)\\b`, "i");
+/** a name that isn't a brand: written small, and left out beside a brand */
+const GENERIC_NAME = /(?:tide|glipron|metformin|amycretin)$/i;
+/** "on a GLP-1" and "GLP-1s" are people's words for the medicines, never the hormone. */
+const GLP1_SAID = /\b(?:on|taking|takes?|start(?:ing)?) an? GLP-?1\b(?! \w*(?:medic|drug|shot|pill))|\bGLP-?1s\b/i;
+type Said = Pick<Draft, "title" | "hook_text" | "scenes" | "key_warning">;
+const className = (s: string): string | undefined => {
+  const m = MEDICINE_CLASS.exec(s)?.[0] ?? (GLP1_SAID.test(s) ? "GLP-1 medicine" : undefined);
+  if (!m) return undefined;
+  const one = flat(m).replace(/s$/, "").replace(/\b[A-Z](?=[a-z])/g, c => c.toLowerCase());
+  return `${/^(?:(?!once)[aeio]|SGLT)/i.test(one) ? "an" : "a"} ${one}`;
+};
+/**
+ * The medicine or class the script is about, as the script names it, ready for "whether ... is right for you". A name in the
+ * title or hook comes first, then one in the lines. A class counts when the title or hook has it, or two plain scenes do:
+ * one passing mention, a warning for people on some medicine, or the advice scene doesn't make it a video about that.
+ */
+export function scriptMedicine(d: Said): string | undefined {
+  const top = [d.title, d.hook_text].filter(Boolean).join("\n"), lines = d.scenes.filter(s => s.care === "none").map(s => [s.text, ...s.limits].join("\n"));
+  for (const said of [top, lines.join("\n")]) {
+    const all = medicinesIn(said).map(m => (GENERIC_NAME.test(m) ? m : new RegExp(`\\b${m}\\b`, "i").exec(said)![0])), brands = all.filter(m => !GENERIC_NAME.test(m));
+    // "Wegovy or semaglutide" would read as a choice between two medicines, so a brand stands alone
+    const names = brands.length ? brands : all;
+    if (names.length) return names.length > 2 ? "any of these medicines" : names.join(" or ");
+  }
+  const inTitle = className(top), plain = lines.map(className).filter(Boolean);
+  return inTitle ?? (plain.length > 1 ? plain[0] : undefined);
+}
+const OWN_HEALTH = "about your own health.", TIKTOK_MOST = 200;
+export function prescriberLine(d: Said): PrescriberLine {
+  const medicine = scriptMedicine(d), who = "your doctor or prescriber", rest = medicine ? `about whether ${medicine} is right for you.` : OWN_HEALTH;
+  // beside a long key warning the usual words don't fit TikTok's caption, so code picks the same line in fewer words
+  const long = `Not medical advice: talk to ${who} ${rest}`, fits = !d.key_warning || long.length + 1 + d.key_warning.length <= TIKTOK_MOST;
+  return { ...(medicine ? { medicine } : {}), line: `Talk to ${who} ${rest}`, tiktok: fits || !medicine ? long : `Not medical advice: ask ${who} if ${medicine} is right for you.` };
+}
+const lineCase = (s: string) => s.replace(/\u2019/g, "'").toLowerCase();
+/** any form of the line, so a caption with the wrong one for its script (or both) is refused */
+const ANY_LINE = /talk to your doctor(?: or prescriber)? about (?:whether [^.!?\n]{1,90}? right for you|your own health)\b/i;
+/** Does this text carry exactly this piece's form of the line, and no other form? */
+function lineProblem(post: string, text: string, want: PrescriberLine): string[] {
+  const own = post === "tiktok:short" ? want.tiktok : want.line, s = lineCase(text), line = lineCase(own);
+  if (!s.includes(line)) return [`${post}: it needs the line "${own}" word for word`];
+  return ANY_LINE.test(s.replace(line, "")) ? [`${post}: it has another form of the prescriber line, or has it twice: use only "${own}"`] : [];
+}
+/** A TikTok caption without its hashtags: what the 200 characters count. */
+const tiktokBody = (s: string) => s.replace(/#\w+/g, "").trim();
+const TIKTOK_LONG = "tiktok:short: the caption with its line is too long";
+function tiktokLong(text: string, d: Draft): string[] {
+  const n = tiktokBody(text).length, own = TIKTOK_MOST - prescriberLine(d).tiktok.length - 1 - (d.key_warning ? d.key_warning.length + 1 : 0);
+  return n <= TIKTOK_MOST ? [] : [`${TIKTOK_LONG} (${n} characters before the hashtags, at most ${TIKTOK_MOST}): keep the prescriber line${d.key_warning ? " and the key warning" : ""} as they are, and make your own words at most ${Math.max(0, own)} characters`];
+}
+/**
+ * The writer's own sentences leave a TikTok caption from the last one until it fits. The prescriber line and the key warning
+ * never do, so a caption those two alone fill can't be mended here: undefined.
+ */
+function shorterTiktok(text: string, d: Draft): string | undefined {
+  const tags = text.match(/#\w+/g) ?? [], keep: string[] = [];
+  let rest = text.replace(/#\w+/g, "").replace(/\s+/g, " ").trim();
+  for (const x of [prescriberLine(d).tiktok, d.key_warning].filter(Boolean)) {
+    const i = lineCase(rest).indexOf(lineCase(x));
+    if (i < 0) return undefined;
+    keep.push(rest.slice(i, i + x.length));
+    rest = `${rest.slice(0, i)}\u0001${keep.length - 1}. ${rest.slice(i + x.length)}`;
+  }
+  const parts = rest.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean).flatMap(x => { const m = /^(.*?)\u0001(\d)\.$/.exec(x); return m ? [...(m[1].trim() ? [{ own: true, s: m[1].trim() }] : []), { own: false, s: keep[Number(m[2])] }] : [{ own: true, s: x }]; });
+  const body = () => parts.map(x => x.s).join(" ");
+  while (body().length > TIKTOK_MOST) {
+    const at = parts.map(x => x.own).lastIndexOf(true);
+    if (at < 0) return undefined;
+    parts.splice(at, 1);
+  }
+  return [body(), ...tags].join(" ");
+}
 const YT_TITLE = 70, NEAR_START = 220;
 
-export interface PostCheck { kind: VideoKind; draft: Draft; shots: Shots; names: string[]; disclaimer: string }
+export interface PostCheck { kind: VideoKind; draft: Draft; shots: Shots; names: string[]; disclaimer: string; /** the piece's topic: tags may use its words as well as the script's */ topic?: Pick<Topic, "topic" | "angle" | "working_title" | "sentence" | "target_keyword"> }
 
 /** Each public text field, named after the post it goes in. */
 export function postFields(p: PostText, kind: VideoKind): Record<string, { title?: string; text: string }> {
@@ -797,6 +874,73 @@ export function postFields(p: PostText, kind: VideoKind): Record<string, { title
     "facebook:reel": { text: p.social.facebook_caption },
   };
 }
+
+// ---------- tags about the video, and nothing else ----------
+
+/** words any video of the channel may be tagged with: they name no condition, medicine, organ or result */
+const TAG_PLAIN = new Set("health science biology human body anatomy fact facts explained animation animated short shorts video education learn work works go goes going get gets make makes happen happens mean means need needs about me my we us if or so up no not vs s t".split(" "));
+/** "breathing" and "breathe", "cells" and "cell" are the same word here; "diabetic" and "diabetes" aren't, so the tag goes back. */
+const stem = (w: string) => { const x = w.replace(/ies$/, "y").replace(/(?:ing|ed|es|s|e)$/, ""); return x.length < 3 ? w : x.replace(/([b-df-hj-np-tv-z])\1$/, "$1"); };
+const tagWords = (s: string) => bare(s.replace(/'/g, "")).split(" ").filter(w => w && !SMALL.has(w) && !TAG_PLAIN.has(w) && (w.length > 1 || /\d/.test(w)));
+/** Every word of the script and the topic, and each 2 to 5 of them in a row joined, as a hashtag writes them. */
+function knownWords(o: Pick<PostCheck, "draft" | "topic">): Set<string> {
+  const d = o.draft, t = o.topic, all = [d.title, d.sentence, d.hook_text, ...d.scenes.flatMap(s => [s.text, ...s.limits]), ...(t ? [t.topic, t.angle, t.working_title, t.sentence, t.target_keyword] : [])];
+  const out = new Set<string>();
+  for (const s of all) {
+    const ws = bare(String(s ?? "").replace(/'/g, "")).split(" ").filter(Boolean);
+    ws.forEach((w, i) => { out.add(stem(w)); for (let n = 2; n <= 5 && i + n <= ws.length; n++) out.add(ws.slice(i, i + n).join("")); });
+  }
+  return out;
+}
+/** The words of a tag or hashtag that neither the script nor the topic has: a tag may not bring in a condition, a medicine or a claim of its own. */
+function offTopic(tag: string, known: Set<string>): string[] {
+  if (known.has(bare(tag).replace(/ /g, ""))) return [];
+  return tagWords(openTags(tag)).filter(w => !known.has(stem(w)) && !known.has(w));
+}
+const NOT_IN_SCRIPT = "isn't in the script or the topic";
+const tagProblem = (at: string, tag: string, ws: string[]) => `${at} "${tag}" uses ${ws.map(w => `"${w}"`).join(", ")}, which ${NOT_IN_SCRIPT}: use only words of the script or the topic, or leave it out`;
+const HASHTAGS_MOST = 5;
+
+/** A tag, hashtag or TikTok length problem that mendPost can put right after the writer's tries: it never stops a finished video. */
+export const mendablePostProblem = (x: string) => x.includes(NOT_IN_SCRIPT) || x.endsWith(`more than ${HASHTAGS_MOST} hashtags`) || x.startsWith(TIKTOK_LONG);
+/**
+ * What code puts right when the writer's tries ran out: tags and hashtags with words of their own go, hashtags past the
+ * fifth go, and a TikTok caption over its length loses the writer's last sentences (never its line or its key warning).
+ * `did` counts what changed and holds no words of the post, so it may go to the public log. The caller runs every rule again.
+ */
+export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: string[] } {
+  const known = knownWords(o), did: string[] = [];
+  let tags = p.tags.filter(t => !offTopic(t, known).length);
+  if (tags.length < p.tags.length) did.push(`${p.tags.length - tags.length} of ${p.tags.length} tags`);
+  // a video with no tag left keeps the topic's own search phrase, when that keeps the rules for a tag
+  const own = flat(o.topic?.target_keyword ?? "").toLowerCase();
+  if (!tags.length && own.length >= 2 && own.length <= 60 && !postProblems({ ...p, tags: [own] }, o).some(x => x.startsWith("the tag"))) tags = [own];
+  let gone = 0;
+  const cut = (s: string) => {
+    let n = 0;
+    const kept = s.replace(/#\w+/g, h => (offTopic(h, known).length || ++n > HASHTAGS_MOST ? (gone++, "") : h));
+    return kept === s ? s : kept.replace(/[ \t]{2,}/g, " ").replace(/ +([.,!?;:])/g, "$1").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  };
+  const social = { ...p.social, youtube_short_description: cut(p.social.youtube_short_description), instagram_caption: cut(p.social.instagram_caption), tiktok_caption: cut(p.social.tiktok_caption), facebook_caption: cut(p.social.facebook_caption) };
+  if (gone) did.push(`${gone} hashtags`);
+  const short = o.kind === "short" && tiktokLong(social.tiktok_caption, o.draft).length ? shorterTiktok(social.tiktok_caption, o.draft) : undefined;
+  if (short !== undefined) { social.tiktok_caption = short; did.push("the end of the TikTok caption"); }
+  return { post: { ...p, tags, social, description: o.kind === "short" ? social.youtube_short_description : cut(p.description) }, did };
+}
+
+// ---------- cover words that say something ----------
+
+export const COVER_EMPTY = "the cover is an empty phrase that fits any video", COVER_NO_NOUN = "the cover names nothing from the script";
+/** phrases that say nothing about this video, wherever they stand on the cover */
+const EMPTY_COVER = /\b(how (?:it|this|that|they) works?|explained|the (?:real |whole |simple )?(?:truth|reason|secret|answer|story)|what happens next|here s (?:how|why|what)|this is (?:how|why|what)|did you know|(?:need|want) to know|you won t believe|find out|wait for it)\b/;
+/** words that are no thing a viewer could picture: general nouns, describing words, time and amount words, and verbs COVER_VERB doesn't list */
+const COVER_PLAIN = new Set(("thing things way ways reason reasons truth answer answers question questions secret secrets fact facts story part parts kind type sort side lot bit case point idea people person someone everyone anyone something nothing everything anything process reality myth "
+  + "real simple true false hidden big bigger small smaller long longer short shorter high higher low lower good better best bad worse new newer old same different other another next first second third last whole full early late later quick quicker slow slower fast faster easy hard strange surprising right wrong enough many much few several half "
+  + "again always never often sometimes today now soon once twice minute minutes hour hours day days week weeks time times moment one two three four five six seven eight nine ten twenty thirty fifty hundred "
+  + "follow watch meet discover learn look wonder ask try want got been being really actually maybe back down away off out over under around inside outside together instead because").split(" "));
+/** The words of a cover that name a thing. There's no word-class tagger here, so it is what is left without the linking words, verbs, -ly words and general words above. */
+const coverNouns = (cover: string) => cover.split(/\s+/).map(w => w.replace(/\u2019/g, "'").replace(/[^\w'-]/g, "").toLowerCase()).filter(w =>
+  /[a-z]/.test(w) && w.length > 2 && !SMALL.has(w) && !COVER_PLAIN.has(w) && !COVER_END.test(w) && !COVER_START.test(w) && !COVER_VERB.test(w) && !/ly$/.test(w));
 
 /** Checks the text as each platform gets it: if cleaning or a limit would change anything, that's a problem. */
 /**
@@ -820,7 +964,7 @@ export const viewerText = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) =>
 export function postProblems(p: PostText, o: PostCheck): string[] {
   const out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
-  const fields = postFields(p, o.kind);
+  const fields = postFields(p, o.kind), line = prescriberLine(o.draft), known = knownWords(o);
   if (o.kind === "long") need(Object.values(p.social).every(s => s === ""), "a long video has no social captions");
   else need(p.title === p.social.youtube_short_title && p.description === p.social.youtube_short_description, "the title and description must match the YouTube Short's");
 
@@ -839,10 +983,11 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
     need(!/(?!\p{Script=Latin})\p{L}/u.test(all), `${post}: letters that aren't Latin`); // look-alike letters can hide a word
     need(!LINK.test(all), `${post}: a link or an account name`);
     need(!BAIT.test(all), `${post}: engagement bait`);
-    need((f.text.match(/#\w+/g) ?? []).length <= 5, `${post}: more than 5 hashtags`);
-    if (post === "tiktok:short") need(TIKTOK_CAVEAT.test(f.text) && body.length <= 200, `${post}: it needs a short caveat and at most 200 characters before hashtags`);
+    need((f.text.match(/#\w+/g) ?? []).length <= HASHTAGS_MOST, `${post}: more than ${HASHTAGS_MOST} hashtags`);
+    if (post === "tiktok:short") { need(TIKTOK_CAVEAT.test(f.text), `${post}: it needs a short caveat`); out.push(...tiktokLong(f.text, o.draft)); }
     else need(f.text.includes(o.disclaimer), `${post}: the disclaimer is missing`);
-    need(hasPrescriberLine(f.text), `${post}: it needs the line "${PRESCRIBER_LINE}" word for word`);
+    out.push(...lineProblem(post, f.text, line));
+    for (const h of new Set(f.text.match(/#\w+/g) ?? [])) if (offTopic(h, known).length) out.push(tagProblem(`${post}: the hashtag`, h, offTopic(h, known)));
     if (o.draft.key_warning) {
       const i = f.text.indexOf(o.draft.key_warning);
       need(i >= 0 && i + o.draft.key_warning.length <= NEAR_START, `${post}: the key warning must be near the start, word for word`);
@@ -853,7 +998,7 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
   need(p.tags.every(t => /^[A-Za-z0-9 '\-]+$/.test(t) && t === t.trim()) && p.tags.reduce((n, t) => n + t.length + 3, 0) <= 480, "the tags have characters that aren't allowed, or are too long");
   out.push(...nameProblems("the tags", p.tags.join(" "), o.names, o.draft.medicines));
   // each tag on its own, as a viewer reads it
-  for (const t of p.tags) out.push(...neverProblems(`the tag "${t}"`, t), ...actProblems(`the tag "${t}"`, t));
+  for (const t of p.tags) out.push(...neverProblems(`the tag "${t}"`, t), ...actProblems(`the tag "${t}"`, t), ...(offTopic(t, known).length ? [tagProblem("the tag", t, offTopic(t, known))] : []));
 
   const cover = p.cover.words, title = o.kind === "long" ? p.title : p.social.youtube_short_title;
   out.push(...plainProblems("the cover", cover), ...neverProblems("the cover", cover), ...actProblems("the cover", cover), ...nameProblems("the cover", cover, o.names, o.draft.medicines));
@@ -864,11 +1009,13 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
   const question = keyWords(`${title} ${end > 0 ? o.draft.scenes[0].text : ""}`), answer = keyWords(o.draft.scenes[end]?.text ?? "");
   need(![...keyWords(cover)].some(w => answer.has(w) && !question.has(w)), "the cover gives the answer away");
   need(o.shots.shots.some(s => s.id === p.cover.shot), "the cover's shot doesn't exist");
+  need(!EMPTY_COVER.test(bare(cover)), COVER_EMPTY);
+  need(coverNouns(cover).length > 0, COVER_NO_NOUN);
   return [...new Set(out)];
 }
 
 /** The post rules for a cover that are about packaging only (fixable, not false or unsafe; the owner, 2026-12-16). */
-export const SOFT_COVER_RULES = ["the cover repeats the title", "the cover gives the answer away"];
+export const SOFT_COVER_RULES = ["the cover repeats the title", "the cover gives the answer away", COVER_EMPTY, COVER_NO_NOUN];
 /** never the last word of a fallback cover: a small linking word, or a verb or adverb that leaves the phrase hanging */
 const COVER_END = /^(a|an|the|between|stored|of|to|and|or|but|so|your|my|our|their|its|his|her|is|isn't|are|aren't|was|were|be|been|that|this|these|those|with|for|in|on|at|by|from|into|after|before|during|while|how|when|if|about|only|can|may|will|would|should|could|might|it|you|they|we|has|have|had|does|do|did|than|as|like|more|less|most|both|each|every|all|some|any|one|too|very|not|no|also|still|then|there|here|here's|what|which|who|why|just|even|tells|tell|makes|make|helps|help|lowers|lower|raises|raise|releases|release|sends|send|slows|slow|binds|bind|says|say|gets|get|keeps|keep|works|work|starts|start|goes|go|comes|come|takes|take|gives|give|shows|show|leaves|leave|reaches|reach|builds|build|signals|rises|rise|drops|drop|falls|fall|needs|need|means|mean|feel|feels|sense|senses|lets|let|see|sees|think|thinks|stores|store|saves|save|uses|use|turns|turn|changes|change|stops|stop|fits|fit|runs|run|knows|know)$/i;
 /**
@@ -914,11 +1061,14 @@ export function coverFallbackWords(p: PostText, o: PostCheck): { words: string[]
     if (left.some(x => !SOFT_COVER_RULES.includes(x)) || medicinesIn(w).length || COVER_CLASS.test(w)) continue;
     if (left.length) { later.push(w); soft.set(w, left); } else words.push(w);
   }
+  // words that name nothing are the very last choice: only a script with no better words at all ever gets them
+  const empty = (w: string) => Number(soft.get(w)!.some(x => x === COVER_EMPTY || x === COVER_NO_NOUN));
+  later.sort((a, b) => empty(a) - empty(b));
   return { words: words.slice(0, 40), later: later.slice(0, 40), soft };
 }
 
 /** The cover rules of postProblems whose text holds no words of the post, so they may go to the public log. */
-export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover repeats the title", "the cover gives the answer away", "the cover's shot doesn't exist"];
+export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover repeats the title", "the cover gives the answer away", "the cover's shot doesn't exist", COVER_EMPTY, COVER_NO_NOUN];
 /**
  * A cover problem the post step may mend after the writer's tries (section 7a, the owner's ruling 2026-12-16): the kit's
  * own ("the cover: ...") and the packaging rules of postProblems. The safety rules on the cover (plain words, never, act,

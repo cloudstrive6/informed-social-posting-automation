@@ -8,6 +8,8 @@ Give exactly one entry in `posts` for every post key:
 - `cuts`: every shortened version still makes sense and is fair on its own. It doesn't lose a warning or limit it needs.
 - `settings`: the AI label is on, if it's shown as a setting for that post. The audience, cover frame and every other setting shown fits the video and the platform. Fail it if something you need isn't shown.
 
+`prescriber_line` is the channel's "talk to your doctor or prescriber" line for this video. Code chose its form from the script: it names the medicine or medicine class the script names, and a script about no medicine gets the form about the viewer's own health. TikTok's has the short caveat in front. That form is the one the channel's rule asks for here, so its wording alone isn't a fault. It is one if the form doesn't fit what the video is about.
+
 Check the cover and, if it's there, TikTok's frame. Read the words in the images. Check that each one is fair on its own and still would be if it were cropped. Check that it matches the title and video, and doesn't repeat the title or give the answer away. It mustn't suggest a result, dose or comparison, or that a medicine made something happen.
 
 List every problem in `issues`, with the exact words, a fix and what has to change: `post` for the text or cover, `script`, `shots`, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to mislead. `tiny`: harmless. Every `fail` needs at least one issue.

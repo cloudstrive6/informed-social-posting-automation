@@ -61,7 +61,8 @@ export function findAlerts(o: ReportInput): Alert[] {
     if (s.status === "skipped") add(`skipped-${key}`, `${name} was skipped. ${s.reason ?? "No reason was saved."} Its slot stays empty unless a finished video can use it.`, false);
     if (s.status === "paused" && s.reason === "usage") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: the AI usage controls failed (their settings or accounting), so nothing ran. This is a fault, not a wait: its work is kept, and a later run meets the same fault until it is fixed. No paid key was used.`);
     else if (s.status === "paused") add(`paused-${key}`, `${name} stopped at ${s.step ?? "the start"}: ${s.reason === "claude" ? "the Claude usage limit was reached" : s.reason === "budget" ? "the AI usage controls paused this task" : s.reason === "tool" ? "a checking tool didn't finish, so nothing was decided about the work" : "the job ran out of time"}. The next run continues it. No paid key was used.`);
-    if (s.status === "making") add(`lost-${key}`, `${name}: its runner stopped without finishing. The next run continues from the last save.`);
+    if (s.status === "making" && s.postOf && (s.step === "gate" || s.step === "post")) add(`post-round-${key}`, `${name}: its post text and cover are being written again for the final checks. The next run finishes it.`);
+    else if (s.status === "making") add(`lost-${key}`, `${name}: its runner stopped without finishing. The next run continues from the last save.`);
     if (s.notes?.length) add(`notes-${key}`, `${name}: some checks didn't run: ${s.notes.join("; ")}.`, false);
     if (s.warnings?.length) add(`warnings-${key}`, `${name}: went on with warnings, for the next video to fix: ${s.warnings.join("; ")}.`, false);
   }

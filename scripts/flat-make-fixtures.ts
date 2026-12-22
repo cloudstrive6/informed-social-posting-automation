@@ -105,14 +105,15 @@ export function timingFor(script: { scenes: { id: string; text: string }[] }) {
   return { fps: 60, duration: Math.ceil((t + 0.5) * 60) / 60, scenes };
 }
 
-export const postText = (kind: "short" | "long") => {
-  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${disclaimer()} Talk to your doctor or prescriber about whether it's right for you.`;
+/** `line` and `tiktok` are the prescriber line's two texts, as the post step gives them to the writer (words.ts prescriberLine). */
+export const postText = (kind: "short" | "long", line = "Talk to your doctor or prescriber about your own health.", tiktok = "Not medical advice: talk to your doctor or prescriber about your own health.") => {
+  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${disclaimer()} ${line}`;
   const title = "Where Does Stored Fat Go?";
   return {
     title, description: text(), tags: ["where does fat go", "human body"], cover: { words: "Follow the fat", shot: "a1" },
     social: kind === "long" ? { youtube_short_title: "", youtube_short_description: "", instagram_caption: "", tiktok_caption: "", facebook_caption: "" } : {
       youtube_short_title: title, youtube_short_description: text(), instagram_caption: text(" What was your guess?"),
-      tiktok_caption: "Where does stored fat go? Forcing extra breathing can make you dizzy. Not medical advice: talk to your doctor or prescriber about whether it's right for you. #HumanBody", facebook_caption: text(),
+      tiktok_caption: `Where does stored fat go? Forcing extra breathing can make you dizzy. ${tiktok} #HumanBody`, facebook_caption: text(),
     },
   };
 };
@@ -236,7 +237,7 @@ export function world(o: { real?: boolean } = {}): World {
         })),
       };
       case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: pickPeak(i.script, i.timing), shots: planShots(i.script).map(({ props, ...x }) => ({ ...x, props_json: JSON.stringify(props) })) };
-      case "flat-post": return postText(i.kind);
+      case "flat-post": return postText(i.kind, i.prescriber_line, i.tiktok_line);
       case "flat-medical": return {
         verdict: "PASS", issues: [], care: i.spoken.map((s: any) => ({ scene: s.scene, care: s.care })), looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final words." })),
@@ -501,7 +502,7 @@ function pickPeak(script: any, timing: any) {
 }
 
 /** Run the same commands as flat.yml, in the same order. */
-export async function runJob(w: World, stopAfter?: string) {
+export async function runJob(w: World, stopAfter?: string, nextRun = false): Promise<PieceT> {
   const p = w.piece!, list = stopAfter ? steps.slice(0, steps.findIndex(s => s.name === stopAfter) + 1) : steps;
   for (const needs of ["claude", "voice", "claude", "local", "claude", "voice", "claude", "local", "claude"] as const) {
     if (stopAfter && list.every(s => p.state.steps[s.name])) return p;
@@ -509,6 +510,8 @@ export async function runJob(w: World, stopAfter?: string) {
     await runSteps(p, list, w.deps, needs);
     if (stopAfter && status === "making" && (p.state.status === "ready" || p.state.status === "made")) { p.state.status = "making"; p.save(); return p; }
   }
+  // a post-only round that started in the job's last phase needs a step with no login (the cover), so the next run finishes it
+  if (!stopAfter && p.state.status === "making" && p.state.postOf && !nextRun) { beginRun(p); return runJob(w, undefined, true); }
   return p;
 }
 

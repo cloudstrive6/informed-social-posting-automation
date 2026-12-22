@@ -35,18 +35,21 @@ function filesIn(dir: string, at = dir): string[] {
 const copy = (from: string, to: string) => { mkdirSync(dirname(to), { recursive: true }); copyFileSync(from, to); };
 
 /** What the kept copy holds besides its files: the step records and warnings the finished set had. */
-export interface KeptState { steps: State["steps"]; fix: State["fix"]; rerun: State["rerun"]; warnings?: string[]; notes?: string[]; at: string }
+export interface KeptState { steps: State["steps"]; fix: State["fix"]; rerun: State["rerun"]; warnings?: string[]; notes?: string[]; postOf?: number; at: string }
 
 export const hasKept = (p: Piece) => p.has(`${KEPT}/${STATE}`);
 
-/** Copy the finished set to kept/, then take its final video and cover out of the working folder. Never twice. */
-export function keepFinished(p: Piece, at = new Date().toISOString()) {
+/**
+ * Copy the finished set to kept/, then take its final video and cover out of the working folder. Never twice. A post-only
+ * round ("video-stays") makes no new video, so there the final video stays where it is and only the cover goes.
+ */
+export function keepFinished(p: Piece, at = new Date().toISOString(), finals: "clear" | "video-stays" = "clear") {
   if (hasKept(p)) throw new Error("a finished set is already kept");
   rmSync(p.path(KEPT), { recursive: true, force: true });
   for (const f of filesIn(p.dir).filter(own)) copy(p.path(f), p.path(`${KEPT}/${f}`));
   // written last: a kept copy without its state file doesn't count, so a lost runner can't leave half a copy that looks kept
-  saveJson(p.path(`${KEPT}/${STATE}`), { steps: structuredClone(p.state.steps), fix: structuredClone(p.state.fix), rerun: [...p.state.rerun], warnings: p.state.warnings, notes: p.state.notes, at } satisfies KeptState);
-  clearFinals(p);
+  saveJson(p.path(`${KEPT}/${STATE}`), { steps: structuredClone(p.state.steps), fix: structuredClone(p.state.fix), rerun: [...p.state.rerun], warnings: p.state.warnings, notes: p.state.notes, postOf: p.state.postOf, at } satisfies KeptState);
+  if (finals === "clear") clearFinals(p); else rmSync(p.path(p.cover), { force: true });
 }
 
 /** The working folder's final video and cover go, so a fix round's finish and cover make their own. Their kept copies stay. */
@@ -69,6 +72,7 @@ export function restoreKept(p: Piece) {
   for (const f of kept) copy(p.path(`${KEPT}/${f}`), p.path(f));
   // the step records, and the fix and rerun lists they were made with, so no step of the kept set looks changed and runs again
   p.state.steps = structuredClone(k.steps); p.state.fix = structuredClone(k.fix); p.state.rerun = [...k.rerun];
+  if (k.postOf === undefined) delete p.state.postOf; else p.state.postOf = k.postOf;
   const warnings = [...new Set([...(k.warnings ?? []), ...(p.state.warnings ?? [])])];
   if (warnings.length) p.state.warnings = warnings;
   p.save();
