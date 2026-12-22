@@ -20,7 +20,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import type { Mode } from "./settings.js";
-import type { Shots } from "./schema.js";
+import type { Draft, PostText, Shots } from "./schema.js";
 import { fileSha, loadJson, Piece, saveJson, sha256, skipPiece, stable, type State } from "./state.js";
 
 export interface Store {
@@ -220,6 +220,34 @@ export async function recentShots(store: Store, dates: string[], most = 5): Prom
     const data = await store.get(`blobs/${list["shots.json"]}`);
     if (!data || sha256(data) !== list["shots.json"]) throw new Error("a saved file is missing or damaged");
     out.push(JSON.parse(data.toString("utf8")));
+  }
+  return out;
+}
+
+/** One recent video, as the trust check compares it: what it says and shows, in order. No ids, scores or reports. */
+export interface RecentVideo { date: string; kind: string; title: string; hook: string; spoken: string[]; shots: { part: string; place: string; words: string[] }[] }
+
+/**
+ * The newest finished real videos (as recentShots), with the words a comparison needs, oldest first. `own` is the piece
+ * being checked, by its slot (an id has no date, so another day's copy of the same video can share it and must be seen):
+ * it's never compared with itself. A saved file that is missing or damaged throws, so an empty list only
+ * ever means that there are none.
+ */
+export async function recentVideos(store: Store, dates: string[], own: { date: string; piece: string }, most = 5): Promise<RecentVideo[]> {
+  const done = (await savedPieces(store, "real", dates)).filter(x => (x.state.status === "ready" || x.state.status === "queued") && !(x.state.date === own.date && x.state.piece === own.piece));
+  const newest = done.sort((a, b) => `${b.state.date} ${b.state.piece}`.localeCompare(`${a.state.date} ${a.state.piece}`)).slice(0, most).reverse(), out: RecentVideo[] = [];
+  for (const { state, files: list } of newest) {
+    const read = async <T>(f: string): Promise<T> => {
+      const data = list[f] ? await store.get(`blobs/${list[f]}`) : null;
+      if (!data || sha256(data) !== list[f]) throw new Error("a saved file is missing or damaged");
+      return JSON.parse(data.toString("utf8")) as T;
+    };
+    const draft = await read<Draft>("draft.json"), shots = await read<Shots>("shots.json"), post = await read<PostText>("post.json");
+    const texts = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(texts) : []);
+    out.push({
+      date: state.date, kind: state.kind, title: post.title, hook: draft.hook_text ?? "", spoken: draft.scenes.map(s => s.text),
+      shots: shots.shots.map(s => { const { world, camera: _c, ...props } = s.props as Record<string, unknown>; return { part: s.part, place: typeof world === "string" ? world : "", words: texts(props) }; }),
+    });
   }
   return out;
 }

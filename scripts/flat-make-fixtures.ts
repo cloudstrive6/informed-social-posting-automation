@@ -106,13 +106,13 @@ export function timingFor(script: { scenes: { id: string; text: string }[] }) {
 }
 
 export const postText = (kind: "short" | "long") => {
-  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${disclaimer()}`;
+  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${disclaimer()} Talk to your doctor or prescriber about whether it's right for you.`;
   const title = "Where Does Stored Fat Go?";
   return {
     title, description: text(), tags: ["where does fat go", "human body"], cover: { words: "Follow the fat", shot: "a1" },
     social: kind === "long" ? { youtube_short_title: "", youtube_short_description: "", instagram_caption: "", tiktok_caption: "", facebook_caption: "" } : {
       youtube_short_title: title, youtube_short_description: text(), instagram_caption: text(" What was your guess?"),
-      tiktok_caption: "Where does stored fat go? Forcing extra breathing can make you dizzy. Not medical advice: ask your prescriber. #HumanBody", facebook_caption: text(),
+      tiktok_caption: "Where does stored fat go? Forcing extra breathing can make you dizzy. Not medical advice: talk to your doctor or prescriber about whether it's right for you. #HumanBody", facebook_caption: text(),
     },
   };
 };
@@ -473,6 +473,7 @@ export function newPiece(w: World, o: { kind?: "short" | "long"; mode?: "real" |
   p.write("lessons-in.json", o.lessons ?? []);
   // what the pull step saves: the recent videos' shots, an empty list before the first video
   p.write("recent-in.json", []);
+  p.write("recent-videos.json", { this_format: [], published_by_the_channel: [] });
   w.piece = p;
   return { p, dir };
 }

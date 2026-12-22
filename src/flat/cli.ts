@@ -25,7 +25,7 @@ import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
 import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
-import { checkSteps } from "./checks.js";
+import { checkSteps, publishedVideos, RECENT_VIDEOS, type RecentForTrust } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { agedOut, continueRetry, endAgedPieces, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
@@ -35,7 +35,7 @@ import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } f
 import { LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
 import { oldFixRound, resumeOldFix } from "./kept.js";
-import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, planningHolds, putOnce, readAll, recentShots, recordHold, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
+import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, planningHolds, putOnce, readAll, recentShots, recentVideos, recordHold, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -242,6 +242,9 @@ const commands: Record<string, () => Promise<void>> = {
     // the kit always checks that no background becomes fixed across videos, so the history must be read: an empty list
     // only means there are no finished videos yet. A problem reading it stops this run, and the next run tries again.
     if (!p.has("recent-in.json")) p.write("recent-in.json", await recentShots(store, dates()));
+    // the trust check compares the video with the channel's recent ones. Read afresh on every run, never kept from a saved
+    // copy: a piece moved to another slot by hand brings its old files. A problem reading either list stops this run
+    p.write(RECENT_VIDEOS, { this_format: await recentVideos(store, dates(), p.state), published_by_the_channel: publishedVideos(loadJson(coveredPath)) } satisfies RecentForTrust);
     saveJson(join(privateDir(), "ledger.json"), await readLedger(store));
     await fetchKit(store, join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
     await savePiece(store, p, run()); // so this run counts, even if its runner is lost

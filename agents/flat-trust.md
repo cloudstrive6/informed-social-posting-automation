@@ -14,6 +14,7 @@ If `only` in the task says to answer the issues, do only step 3. Otherwise, do a
    - `channel_never_list`: does it break anything the channel says it never does?
    Use `pass` when there's no problem, and `fail` when there is one.
 2. `gate`: answer every numbered trust rule exactly once. The rules describe problems, so use `fail` if the problem is there, and `pass` if you looked and it isn't.
+   - For near copies of the channel's own recent videos, compare with `recent_videos`: the wording, the hook, the order of the places and pictures, and the title. `this_format` lists the newest finished videos in this format, and `published_by_the_channel` the newest published ones in any format. Both were read without a problem, so an empty list means there are none yet. If `recent_videos` isn't there, use `fail`.
 3. `answers`: give every issue in `issues_to_answer` exactly one answer, by its id, however small it is. Decide it yourself from the words and pictures. Who raised it, and what they suggested, doesn't decide the answer.
    - `no_problem`: say why it can't mislead or harm anyone.
    - `note`: it's a real weakness, but fair as it is. Say why.
