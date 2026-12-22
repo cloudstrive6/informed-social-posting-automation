@@ -3067,6 +3067,17 @@ for (const [file, step] of Object.entries({ "script.json": "script", "narration.
     assert.equal(nextStep(p, steps, w.deps)?.step.name, step);
   });
 }
+await test("resume: a finished piece whose picture changed gets a new final video, though the tool never writes over one", async () => {
+  const w = world(); newPiece(w);
+  const p = await runJob(w, "cover");
+  rmSync(p.path("silent.mp4"));
+  w.tool.render = q => { writeFileSync(q.path("silent.mp4"), Buffer.concat([readFileSync(q.path("silent.mp4")), Buffer.from(" ")])); edit("kit.json", x => { x.sha256 = fileSha(q.path("silent.mp4")); })(q); };
+  // as the real tool does: it refuses when the final file is already there
+  const real = w.deps.exec;
+  w.deps.exec = (cmd, args, o) => (args.some(x => x.endsWith("finish.mjs")) && existsSync(p.path(p.video)) ? Promise.resolve({ code: 1, out: Buffer.from(""), err: "" }) : real(cmd, args, o));
+  await runJob(w);
+  assert.deepEqual([p.state.status, p.state.reason, w.counts.finish], ["ready", undefined, 2], "the stale final was cleared, and the tool ran once more");
+});
 const tamper: Record<string, (p: PieceT, w: World) => void> = {
   "the video": p => writeFileSync(p.path(p.video), "other"), "the cover": p => writeFileSync(p.path(p.cover), "other"), "a missing video": p => rmSync(p.path(p.video)),
   "a word in a caption": p => edit("post.json", x => { x.social.facebook_caption += "!"; })(p), "the title": p => edit("post.json", x => { x.title = "Another good title"; })(p), "a tag": p => edit("post.json", x => { x.tags.push("x"); })(p), "the cover's shot": p => edit("post.json", x => { x.cover.shot = "a2"; })(p),

@@ -2,7 +2,7 @@
  * Makes one piece: script with its fact check, voice, shots, render, mix, post text, cover and the technical check.
  * Every step writes files, and the next steps read only those. See state.ts for how a run continues safely.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
@@ -1523,7 +1523,11 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "finish", needs: "local", minutes: () => 15,
-    in: p => shas(p, "silent.mp4", "mix.wav"), out: p => [p.video, "finish.json"], run: (p, d) => commands.finish(d.exec, p),
+    in: p => shas(p, "silent.mp4", "mix.wav"), out: p => [p.video, "finish.json"],
+    // this step runs only when its record isn't current, so a final video still in the folder was joined from an older
+    // picture or mix (a saved, finished piece whose picture was made again on new code). The tool never writes over a
+    // final file, so the stale one goes first; every saved version of it stays in the store
+    run: (p, d) => { for (const f of [p.video, "finish.json"]) rmSync(p.path(f), { force: true }); return commands.finish(d.exec, p); },
   },
   {
     name: "cover", needs: "local", minutes: () => 10,
