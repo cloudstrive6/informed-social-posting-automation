@@ -12,6 +12,6 @@ Give exactly one entry in `posts` for every post key:
 
 Check the cover and, if it's there, TikTok's frame. Read the words in the images. Check that each one is fair on its own and still would be if it were cropped. Check that it matches the title and video, and doesn't repeat the title or give the answer away. It mustn't suggest a result, dose or comparison, or that a medicine made something happen.
 
-List every problem in `issues`, with the exact words, a fix and what has to change: `post` for the text or cover, `script`, `shots`, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to mislead. `tiny`: harmless. Every `fail` needs at least one issue.
+List every problem in `issues`, with the exact words, a fix and what has to change: `post` for the text or cover, `script`, `shots`, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to mislead. `tiny`: harmless. In `also_in_video`, answer whether the same fault is also in the video itself, spoken or shown: `yes`, `no` or `unsure`. Look before you answer: only a clear `no` lets the post text be fixed on its own, and the video is posted as it is. Every `fail` needs at least one issue.
 
 `earlier_findings` holds what stopped this post text before it was written again. Give each exactly one entry in `settled`: compare its old line with the text and images now, and look for the same problem in another form. If you aren't sure, it's `still_open`. If the list is empty, `settled` is empty.

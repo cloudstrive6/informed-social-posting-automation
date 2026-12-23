@@ -810,9 +810,9 @@ const MEDICINE_SIGN = /\b(?:(?:bio)?medic(?:ines?|ations?)|meds|drugs?|dos(?:es?
  */
 const COMMON_MEDICINE = new RegExp("\\b(?:" + [
   "aspirin|ibuprofen|paracetamol|acetaminophen|naproxen|warfarin|heparin|morphine|codeine|methadone|naloxone|opioids?|opiates?|sildenafil|viagra|cialis|botox|botulinum|levothyroxine|lithium|ketamine|melatonin (?:gumm|supplement)\\w*",
-  "(?:hydro)?cortisone|predniso(?:ne|lone)|chemo\\w*|immunotherap\\w+|contracepti\\w+|birth control|hormone replacement|hrt|placebos?|painkillers?|pain relievers?|blood thinners?|anti-?coagulants?|anti-?(?:histamine|depressant|biotic|viral|fungal|acid|psychotic|inflammator|convulsant|emetic|malarial)\\w*",
-  "ssris?|nsaids?|sedatives?|an(?:a)?esthe(?:tic|sia)\\w*|laxatives?|inhalers?|nebuli[sz]ers?|epi-?pens?|ointments?|eye drops|infusions?|injectables?|jabs?|vaccin\\w+|remed(?:y|ies)|pharma\\w*|semaglutides|tirzepatides|compounded",
-  "medicin\\w+|medicat\\w+|prescrib\\w+|agonis(?:ts?|m)|antagonis(?:ts?|m)|mimetics?|inhibitors?|blockers?|insulin (?:pumps?|pens?|therapy|users?|shots?|injections?)|insulin (?:glargine|lispro|aspart|degludec)|(?:inject|injected|take|taking|on|basal|long-acting|rapid-acting) insulin|drips?|iv|(?:nicotine|pain|skin|medicine|hormone) patch(?:es)?|(?:numbing|steroid|skin) creams?",
+  "(?:hydro)?cortisone|predniso(?:ne|lone)|chemo\\w*|immunotherap\\w+|contracepti\\w+|birth control|hormone replacement|hrt|placebos?|painkillers?|pain relievers?|blood thinners?|anti-?coagulants?|antacids?|anti-?(?:histamine|depressant|biotic|viral|fungal|acid|psychotic|inflammator|convulsant|emetic|malarial)\\w*",
+  "ssris?|nsaids?|sedatives?|an(?:a)?esthe(?:tic|sia)\\w*|laxatives?|inhalers?|nebuli[sz]ers?|epi-?pens?|ointments?|eye drops|acid (?:reducer|blocker)s?|vials?|syringes?|(?:hormone|o?estrogen|testosterone) (?:replacement|gel|patch|cream|therapy)\\w*|supplements?|tylenol|advil|motrin|aleve|zofran|benadryl|prozac|zoloft|lexapro|lipitor|crestor|nexium|prilosec|pepcid|claritin|zyrtec|xanax|valium|adderall|ritalin|humira|jardiance|farxiga|januvia|lantus|humalog|novolog|synthroid|ventolin|albuterol|salbutamol|infusions?|injectables?|jabs?|vaccin\\w+|remed(?:y|ies)|pharma\\w*|semaglutides|tirzepatides|compounded",
+  "medicin\\w+|medicat\\w+|prescrib(?!ers?\\b)\\w+|rx|lab[- ](?:made|grown|copy|copies)|man-made|synthetic|(?:made|grown|brewed) in (?:an? |the )?labs?|(?:an?|the|its|weekly|daily|longer|lasting|and) cop(?:y|ies)|agonis(?:ts?|m)|antagonis(?:ts?|m)|mimetics?|inhibitors?|blockers?|insulin (?:pumps?|pens?|therapy|users?|shots?|injections?)|insulin (?:glargine|lispro|aspart|degludec)|(?:inject|injected|take|taking|on|basal|long-acting|rapid-acting) insulin|drips?|iv|(?:nicotine|pain|skin|medicine|hormone) patch(?:es)?|(?:numbing|steroid|skin) creams?",
   "(?!somatostatin)[a-z]+(?:statin|cillin|mycin|prazole|sartan|gliflozin|gliptin|oxetine|triptan|azepam|zolam|caine|profen)s?|(?:meto|pro|ateno|bisopro|carvedi)\\w*l[oa]l|(?:lisino|rami|enala|perindo|capto)pril",
 ].join("|") + ")\\b", "i");
 const NAMES_SAID = new RegExp(`\\b(?:${MEDICINE_NAMES})s?\\b`, "gi");
@@ -821,7 +821,18 @@ const GLP1_MEDICINE = /\bGLP-?1s\b|\b(?:an?|on|off|taking|takes?|using|start\w*|
 /** in a title or hook the bare name is enough, unless the words before it say it is the body's own */
 const GLP1_BARE = /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bGLP-?1\b(?! (?:hormone|receptors?|cells?)\b(?! agonis))/i;
 const PEPTIDE_TAKEN = /\bpeptides? (?:for|therap\w+|treat\w+|shots?|inject\w+|stacks?|cycles?|users?|clinics?|vials?)\b|\b(?:tak(?:e|es|ing)|us(?:e|es|ing)|inject\w*|buy\w*|weight[- ]loss|on|synthetic) (?:\w+ )?peptides?\b/i;
-const saysMedicine = (s: string, top = false) => COMMON_MEDICINE.test(s) || GLP1_MEDICINE.test(s) || PEPTIDE_TAKEN.test(s)
+/** "a version of insulin", "the GLP-1 copy": a made one, said beside the hormone's name */
+const HORMONE_COPY = /\b(?:versions?|cop(?:y|ies|ied)|mimic\w*|imitat\w+|look-?alikes?)\b/i, HORMONE_SAID = /\b(?:GLP-?1|GIP|hormones?|insulin|glucagon|amylin|leptin|ghrelin|testosterone|o?estrogen|progesterone|thyroxine)\b/i;
+/** every medicine name the voice or the kit supports (the body's own hormones aside), so a new one is known here the day it is added */
+const SUPPORTED_NAMES = (() => {
+  const read = (f: string) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
+  const all = [...(read("../../python/flat_voice_names.json").names as string[]), ...(read("./kit/medicines.json").medicines as { names: string[] }[]).flatMap(m => m.names)];
+  return new RegExp(`\\b(?:${[...new Set(all)].filter(n => !HORMONE_SAID.test(n)).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})s?\\b`, "i");
+})();
+/** every kind of hyphen and space is the plain one, and "GLP 1" is "GLP-1" */
+const oneSpelling = (s: string) => s.replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, "-").replace(/[\u00AD\u200B-\u200D\u2060]/g, "").replace(/[\u00A0\u2007\u202F]/g, " ").replace(/\bGLP[ -]*1/gi, "GLP-1");
+const saysMedicine = (said: string, top = false) => { const s = oneSpelling(said); return namesMedicine(s, top) || SUPPORTED_NAMES.test(s) || (HORMONE_COPY.test(s) && HORMONE_SAID.test(s)); };
+const namesMedicine = (s: string, top: boolean) => COMMON_MEDICINE.test(s) || GLP1_MEDICINE.test(s) || PEPTIDE_TAKEN.test(s)
   || [...(s.match(NAMES_SAID) ?? []), ...(s.match(new RegExp(`\\b${MED_NOUN}\\b`, "gi")) ?? [])].some(x => !/^insulin$|peptides?$|nucleotides?$|^tides?$/i.test(x))
   || (top && (GLP1_BARE.test(s) || /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bpeptides\b/i.test(s)));
 /** a name that isn't a brand: written small, and left out beside a brand */
@@ -835,19 +846,24 @@ const className = (s: string): string | undefined => {
   const one = flat(m).replace(/s$/, "").replace(/\b[A-Z](?=[a-z])/g, c => c.toLowerCase());
   return `${/^(?:(?!once)[aeio]|SGLT)/i.test(one) ? "an" : "a"} ${one}`;
 };
-/** the title and hook, and the lines and limits of each scene that isn't a warning or the advice */
-const saidIn = (d: Said) => ({ top: [d.title, d.hook_text].filter(Boolean).join("\n"), lines: d.scenes.filter(s => s.care === "none").map(s => [s.text, ...s.limits].join("\n")) });
+/** the title and hook, the lines and limits of each scene that isn't a warning or the advice, and the words of those and the key warning */
+const saidIn = (d: Said) => {
+  const said = (plain: boolean) => d.scenes.filter(s => (s.care === "none") === plain).map(s => oneSpelling([s.text, ...s.limits].join("\n")));
+  return { top: oneSpelling([d.title, d.hook_text].filter(Boolean).join("\n")), lines: said(true), care: [...said(false), oneSpelling(d.key_warning ?? "")] };
+};
+/** All a viewer meets of a script, read afresh for the second look: the title and hook as one text, then every scene of every kind with its limits, and the key warning. */
+const meets = (d: Said): string[] => [`${d.title}\n${d.hook_text}`, ...d.scenes.map(s => `${s.text}\n${s.limits.join("\n")}`), d.key_warning];
 export const ANY_MEDICINE = "any medicine";
 /**
  * The medicine or class the script is about, as the script names it, ready for "whether ... is right for you". A name in the
  * title or hook comes first, then one in the plain lines. A class counts when the title or hook has it, or when two plain
  * scenes do and the title or hook is about the same thing (a video on a blood test that mentions a class twice isn't about
  * that class). When no one name or class is clear but the script declares a medicine, or a medicine word is in the title,
- * the hook or any plain scene, it is "any medicine" (review 30: "these medicines" got the line for no medicine at all;
- * review 31: so did videos that name a medicine once).
+ * the hook or any scene, its limits or the key warning, it is "any medicine" (review 30: "these medicines" got the line for no medicine at all;
+ * review 31: so did videos that name a medicine once; review 32: and those that name one only in a warning).
  */
 export function scriptMedicine(d: Said): string | undefined {
-  const { top, lines } = saidIn(d);
+  const { top, lines, care } = saidIn(d);
   for (const said of [top, lines.join("\n")]) {
     const all = medicinesIn(said).map(m => (GENERIC_NAME.test(m) ? m : new RegExp(`\\b${m}\\b`, "i").exec(said)![0])), brands = all.filter(m => !GENERIC_NAME.test(m));
     // "Wegovy or semaglutide" would read as a choice between two medicines, so a brand stands alone
@@ -858,15 +874,15 @@ export function scriptMedicine(d: Said): string | undefined {
   const about = new RegExp(CLASS_WORD, "i").exec(plain[0] ?? "")?.[0];
   if (inTitle) return inTitle;
   if (plain.length > 1 && plain.every(x => x === plain[0]) && about && bare(top).includes(bare(about))) return plain[0];
-  return d.medicines.length || saysMedicine(top, true) || [top, ...lines].some(x => MEDICINE_SIGN.test(x) || saysMedicine(x)) ? ANY_MEDICINE : undefined;
+  return d.medicines.length || saysMedicine(top, true) || [top, ...lines, ...care].some(x => MEDICINE_SIGN.test(x) || saysMedicine(x)) ? ANY_MEDICINE : undefined;
 }
 /**
  * A second, separate look at the form code picked, so a wrong pick is refused and never enforced: the line for no medicine
- * can't go on a script that declares one or says a medicine word anywhere, once is enough (saysMedicine), and the medicine form can't name anything the script doesn't.
+ * can't go on a script that declares one or says a medicine word anywhere a viewer meets, once is enough (saysMedicine, over its own reading of the script), and the medicine form can't name anything the script doesn't.
  */
 export function linePickProblem(d: Said, pick: PrescriberLine): string | undefined {
-  const { top, lines } = saidIn(d);
-  if (!pick.medicine) return d.medicines.length || saysMedicine(top, true) || lines.some(x => saysMedicine(x)) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
+  const { top, lines } = saidIn(d), [first, ...rest] = meets(d);
+  if (!pick.medicine) return d.medicines.length || saysMedicine(first, true) || rest.some(x => saysMedicine(x)) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
   if (!pick.carried || !pick.line) return "the script is about a medicine, and it carries no prescriber line";
   if (pick.medicine === ANY_MEDICINE || pick.medicine === "any of these medicines") return undefined;
   const all = ` ${bare([top, ...lines].join(" "))} `.replace(/s(?= )/g, "");
@@ -889,11 +905,12 @@ export function prescriberLine(d: Said, id?: string): PrescriberLine {
 const lineCase = (s: string) => s.replace(/\u2019/g, "'").toLowerCase();
 /** any form of the line, so a caption with the wrong one for its script (or both) is refused */
 const ANY_LINE = /talk to your doctor(?: or prescriber)? about (?:whether [^.!?\n]{1,90}? right for you|your own health)\b/i;
+const NO_LINE_HERE = "this video carries no prescriber line, so take it out", POST_ONLY_MEDICINE = "names a medicine, and the script names none";
 /** the same, and the short TikTok wording: none of them belongs in a piece that carries no line */
-const STRAY_LINE = new RegExp(`${ANY_LINE.source}|\\bask your doctor(?: or prescriber)? (?:if|whether) [^.!?\\n]{1,90}? right for you\\b`, "i");
+const STRAY_LINE = /\b(?:(?:talk|speak|chat) (?:to|with)|ask|see|consult|check with) (?:your|a) (?:doctor|prescriber)(?: or (?:doctor|prescriber))?,? (?:(?:about|if|whether|to see if|to find out if) [^.!?\n]{1,90}? right for you|(?:about|for) your own health)\b/i;
 /** Does this text carry exactly this piece's form of the line, and no other form? Or none at all, when the piece carries none? */
 function lineProblem(post: string, text: string, want: PrescriberLine): string[] {
-  if (!want.carried) return STRAY_LINE.test(lineCase(text)) ? [`${post}: this video carries no prescriber line, so take it out${post === "tiktok:short" ? ` and keep only "${want.tiktok}"` : ""}`] : [];
+  if (!want.carried) return STRAY_LINE.test(lineCase(text)) ? [`${post}: ${NO_LINE_HERE}${post === "tiktok:short" ? ` and keep only "${want.tiktok}"` : ""}`] : [];
   const own = post === "tiktok:short" ? want.tiktok : want.line, s = lineCase(text), line = lineCase(own);
   if (!s.includes(line)) return [`${post}: it needs the line "${own}" word for word`];
   return ANY_LINE.test(s.replace(line, "")) ? [`${post}: it has another form of the prescriber line, or has it twice: use only "${own}"`] : [];
@@ -989,16 +1006,17 @@ const NOT_IN_SCRIPT = "isn't in the script or the topic";
 const tagProblem = (at: string, tag: string, ws: string[]) => `${at} "${tag}" uses ${ws.map(w => `"${w}"`).join(", ")}, which ${NOT_IN_SCRIPT}: use only words of the script or the topic, or leave it out`;
 const HASHTAGS_MOST = 5;
 
-/** A tag, hashtag or TikTok length problem that mendPost can put right after the writer's tries: it never stops a finished video. */
-export const mendablePostProblem = (x: string) => x.includes(NOT_IN_SCRIPT) || x.endsWith(`more than ${HASHTAGS_MOST} hashtags`) || x.startsWith(TIKTOK_LONG);
+/** A tag, hashtag, stray prescriber line or TikTok length problem that mendPost can put right after the writer's tries: it never stops a finished video. */
+export const mendablePostProblem = (x: string) => x.includes(NOT_IN_SCRIPT) || x.includes(NO_LINE_HERE) || x.endsWith(`${POST_ONLY_MEDICINE}: leave it out`) || x.endsWith(`more than ${HASHTAGS_MOST} hashtags`) || x.startsWith(TIKTOK_LONG);
 /**
  * What code puts right when the writer's tries ran out: tags and hashtags with words of their own go, hashtags past the
- * fifth go, and a TikTok caption over its length loses the writer's last sentences (never its line or its key warning).
+ * fifth go, a prescriber line on a piece that carries none goes as a whole sentence, and a TikTok caption over its length loses the writer's last sentences (never its line or its key warning).
  * `did` counts what changed and holds no words of the post, so it may go to the public log. The caller runs every rule again.
  */
 export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: string[] } {
-  const known = knownWords(o), did: string[] = [];
-  let tags = p.tags.filter(t => !offTopic(t, known).length);
+  const known = knownWords(o), did: string[] = [], line = prescriberLine(o.draft, o.id);
+  const out = (t: string) => offTopic(t, known).length > 0 || (!line.medicine && saysMedicine(openTags(t)));
+  let tags = p.tags.filter(t => !out(t));
   if (tags.length < p.tags.length) did.push(`${p.tags.length - tags.length} of ${p.tags.length} tags`);
   // a video with no tag left keeps the topic's own search phrase, when that keeps the rules for a tag
   const own = flat(o.topic?.target_keyword ?? "").toLowerCase();
@@ -1008,14 +1026,24 @@ export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: stri
     let n = 0;
     const after = trailingTags(s);
     // a hashtag after the words goes whole; one inside a sentence only stops being a hashtag, so the sentence stays whole
-    const kept = s.replace(/#\w+/g, (h, i: number) => (offTopic(h, known).length || ++n > HASHTAGS_MOST ? (gone++, after.has(i) ? "" : openTags(h).trim()) : h));
+    const kept = s.replace(/#\w+/g, (h, i: number) => (out(h) || ++n > HASHTAGS_MOST ? (gone++, after.has(i) ? "" : openTags(h).trim()) : h));
     return kept === s ? s : kept.replace(/[ \t]{2,}/g, " ").replace(/ +([.,!?;:])/g, "$1").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   };
-  const social = { ...p.social, youtube_short_description: cut(p.social.youtube_short_description), instagram_caption: cut(p.social.instagram_caption), tiktok_caption: cut(p.social.tiktok_caption), facebook_caption: cut(p.social.facebook_caption) };
+  let strays = 0;
+  // the whole sentence goes, never the key warning, and TikTok's caveat stays when it stood in front of the line
+  const tidy = (s: string, tiktok = false) => {
+    if (line.carried || !STRAY_LINE.test(s)) return cut(s);
+    const warned = o.draft.key_warning ? s.replace(o.draft.key_warning, "\u0001") : s;
+    const kept = warned.replace(/[^.!?\n\u0001]+[.!?]*/g, x => (STRAY_LINE.test(x) ? (strays++, tiktok && TIKTOK_CAVEAT.test(x) ? ` ${line.tiktok}` : "") : x));
+    return cut(kept.replace("\u0001", () => o.draft.key_warning).replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim());
+  };
+  const social = { ...p.social, youtube_short_description: tidy(p.social.youtube_short_description), instagram_caption: tidy(p.social.instagram_caption), tiktok_caption: tidy(p.social.tiktok_caption, true), facebook_caption: tidy(p.social.facebook_caption) };
+  const description = o.kind === "short" ? social.youtube_short_description : tidy(p.description);
+  if (strays) did.push(`${strays} stray prescriber lines`);
   if (gone) did.push(`${gone} hashtags`);
   const short = o.kind === "short" && tiktokLong(social.tiktok_caption, o.draft, o.id).length ? shorterTiktok(social.tiktok_caption, o.draft, o.id) : undefined;
   if (short !== undefined) { social.tiktok_caption = short; did.push("the end of the TikTok caption"); }
-  return { post: { ...p, tags, social, description: o.kind === "short" ? social.youtube_short_description : cut(p.description) }, did };
+  return { post: { ...p, tags, social, description }, did };
 }
 
 // ---------- cover words that say something ----------
@@ -1078,6 +1106,12 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
     if (post === "tiktok:short") { need(TIKTOK_CAVEAT.test(f.text), `${post}: it needs a short caveat`); out.push(...tiktokLong(f.text, o.draft, o.id)); }
     else need(f.text.includes(o.disclaimer), `${post}: the disclaimer is missing`);
     out.push(...lineProblem(post, f.text, line));
+    // a post may not bring in a medicine the script never names: the line for it would be missing (review 32)
+    if (!line.medicine) {
+      const own = [o.disclaimer, ...(line.carried ? [line.line, line.tiktok] : [])].reduce((s, x) => s.split(x).join(" "), all).replace(/#\w+/g, " ");
+      need(!saysMedicine(own), `${post}: the text ${POST_ONLY_MEDICINE}: say only what the script says`);
+      for (const h of new Set(f.text.match(/#\w+/g) ?? [])) if (!offTopic(h, known).length) need(!saysMedicine(openTags(h)), `${post}: the hashtag "${h}" ${POST_ONLY_MEDICINE}: leave it out`);
+    }
     for (const h of new Set(f.text.match(/#\w+/g) ?? [])) if (offTopic(h, known).length) out.push(tagProblem(`${post}: the hashtag`, h, offTopic(h, known)));
     if (o.draft.key_warning) {
       const i = f.text.indexOf(o.draft.key_warning);
@@ -1091,6 +1125,10 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
   // each tag on its own, as a viewer reads it
   for (const t of p.tags) out.push(...neverProblems(`the tag "${t}"`, t), ...actProblems(`the tag "${t}"`, t), ...(offTopic(t, known).length ? [tagProblem("the tag", t, offTopic(t, known))] : []));
 
+  if (!line.medicine) {
+    for (const t of p.tags) if (!offTopic(t, known).length) need(!saysMedicine(t), `the tag "${t}" ${POST_ONLY_MEDICINE}: leave it out`);
+    need(!saysMedicine(p.cover.words), `the cover ${POST_ONLY_MEDICINE}`);
+  }
   const cover = p.cover.words, title = o.kind === "long" ? p.title : p.social.youtube_short_title;
   out.push(...plainProblems("the cover", cover), ...neverProblems("the cover", cover), ...actProblems("the cover", cover), ...nameProblems("the cover", cover, o.names, o.draft.medicines));
   need(words(cover).length <= 4 && cover === flat(cover), "the cover has more than 4 words");

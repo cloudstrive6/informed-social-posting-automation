@@ -19,7 +19,7 @@ In `care`, give your own answer for every scene in the whole video, exactly once
 
 Check the words, captions, on-screen text, pictures and posts for any action, such as "stop" or "call", that appears before the cause or sign that calls for it, or without it. That's a must-fix, and the part it's in fails.
 
-List every problem in `issues` with a time or exact line, a precise fix and what has to change: `script` for spoken words or limits, `shots` for pictures, `post` for post text or the cover, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood. `tiny`: harmless. Every `fail` needs at least one issue.
+List every problem in `issues` with a time or exact line, a precise fix and what has to change: `script` for spoken words or limits, `shots` for pictures, `post` for post text or the cover, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood. `tiny`: harmless. In `also_in_video`, answer whether the same fault is also in the video itself, spoken or shown: `yes`, `no` or `unsure`. Look before you answer: only a clear `no` lets the post text be fixed on its own, and the video is posted as it is. Every `fail` needs at least one issue.
 
 Every earlier finding needs exactly one entry in `settled`. Compare its old line with the final words and pictures, and look for the same problem in another form. If you aren't sure, it's `still_open`.
 

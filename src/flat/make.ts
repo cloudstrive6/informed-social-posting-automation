@@ -1540,7 +1540,7 @@ export const makeSteps: FlatStep[] = [
     name: "cover", needs: "local", minutes: () => 10,
     in: (p, d) => [shas(p, "script.json", "timing.json", "shots.json"), d.limits[p.state.kind].format, p.json<PostText>("post.json").cover], out: p => [p.cover, "cover.json"],
     run: async (p, d) => {
-      const post = p.json<PostText>("post.json"), check = { kind: p.state.kind, draft: p.json<Draft>("draft.json"), shots: p.json<Shots>("shots.json"), names: d.supported().names, disclaimer: disclaimer(), topic: p.state.topic };
+      const post = p.json<PostText>("post.json"), check = { kind: p.state.kind, id: p.state.id, draft: p.json<Draft>("draft.json"), shots: p.json<Shots>("shots.json"), names: d.supported().names, disclaimer: disclaimer(), topic: p.state.topic };
       p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...post.cover });
       // the words a fallback cover may use: every one passed the post's safety rules for a cover (coverFallbackWords)
       const fallback = coverFallbackWords(post, check);

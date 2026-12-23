@@ -254,8 +254,9 @@ export const postSchema = obj({
 
 /** What a fix may change. "none": no writer or planner can fix it, so the piece is skipped. */
 export type FixTarget = "script" | "shots" | "post" | "none";
-export interface Issue extends Omit<Finding, "id" | "from"> { target: FixTarget }
-const issues = list(obj({ line: text(2, 400), severity, problem: text(5, 1500), fix: text(3, 1500), target: oneOf("script", "shots", "post", "none") }), 0, 40);
+export interface Issue extends Omit<Finding, "id" | "from"> { target: FixTarget; /** the checker's own answer: is the same fault also in the video? Only a clear "no" lets a fresh post text answer the finding (checks.ts aboutPost) */ also_in_video?: string }
+const alsoInVideo = oneOf("yes", "no", "unsure");
+const issues = list(obj({ line: text(2, 400), severity, problem: text(5, 1500), fix: text(3, 1500), target: oneOf("script", "shots", "post", "none"), also_in_video: alsoInVideo }), 0, 40);
 const passFail = oneOf("pass", "fail");
 
 export const MEDICAL_PARTS = ["spoken_words", "captions", "on_screen_words", "pictures_and_changes", "sources_and_claims", "post_text", "title_and_cover"] as const;
@@ -314,13 +315,13 @@ export interface TrustResult {
   /** one entry for each numbered rule in the private trust gate */
   gate: { rule: number; result: string; evidence: string }[];
   answers: Answer[]; issues: Issue[];
-  medicine_actions: MedicineAction[];
+  medicine_actions: (MedicineAction & { also_in_video?: string })[];
 }
 const answers = list(obj({ issue: text(2, 12), decision: oneOf("no_problem", "note", "blocker"), why: text(10, 1500) }), 0, 400);
 export const trustSchema = obj({
   lines: list(obj({ line: oneOf(...TRUST_LINES), result: passFail, evidence: text(10, 1500) }), TRUST_LINES.length, TRUST_LINES.length),
   gate: list(obj({ rule: num(1, 40), result: passFail, evidence: text(10, 1500) }), 1, 40),
-  answers, issues, medicine_actions: medicineActions,
+  answers, issues, medicine_actions: list(obj({ where: text(2, 40), text: text(2, 600), why: text(5, 600), also_in_video: alsoInVideo }), 0, 40),
 });
 export const followupSchema = obj({ answers });
 
