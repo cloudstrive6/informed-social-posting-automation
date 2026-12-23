@@ -260,7 +260,7 @@ const issues = list(obj({ line: text(2, 400), severity, problem: text(5, 1500), 
 const passFail = oneOf("pass", "fail");
 
 export const MEDICAL_PARTS = ["spoken_words", "captions", "on_screen_words", "pictures_and_changes", "sources_and_claims", "post_text", "title_and_cover"] as const;
-export interface MedicalResult { verdict: "PASS" | "REVISE" | "HOLD"; looked_at: { part: string; result: "pass" | "fail"; evidence: string }[]; care: { scene: string; care: Care }[]; issues: Issue[]; settled: Settled[] }
+export interface MedicalResult { verdict: "PASS" | "REVISE" | "HOLD"; looked_at: { part: string; result: "pass" | "fail"; evidence: string }[]; care: { scene: string; care: Care }[]; issues: Issue[]; settled: Settled[]; old_answers?: OldAnswer[] }
 export const medicalSchema = obj({
   verdict: oneOf("PASS", "REVISE", "HOLD"),
   looked_at: list(obj({ part: oneOf(...MEDICAL_PARTS), result: passFail, evidence: text(10, 2000) }), MEDICAL_PARTS.length, MEDICAL_PARTS.length),
@@ -300,7 +300,7 @@ export interface CopyResult {
   posts: { post: string; facts: string; trust: string; cuts: string; settings: string; evidence: string }[];
   cover: { result: string; evidence: string }; issues: Issue[];
   /** one entry for each finding a post-only round is for. Without such a round the list is empty */
-  settled: Settled[];
+  settled: Settled[]; old_answers?: OldAnswer[];
 }
 export const copySchema = obj({
   posts: list(obj({ post: text(3, 40), facts: passFail, trust: passFail, cuts: passFail, settings: passFail, evidence: text(10, 1500) }), 1, 6),
@@ -315,7 +315,7 @@ export interface TrustResult {
   /** one entry for each numbered rule in the private trust gate */
   gate: { rule: number; result: string; evidence: string }[];
   answers: Answer[]; issues: Issue[];
-  medicine_actions: (MedicineAction & { also_in_video?: string })[];
+  medicine_actions: (MedicineAction & { also_in_video?: string })[]; old_answers?: OldAnswer[];
 }
 const answers = list(obj({ issue: text(2, 12), decision: oneOf("no_problem", "note", "blocker"), why: text(10, 1500) }), 0, 400);
 export const trustSchema = obj({
@@ -324,6 +324,10 @@ export const trustSchema = obj({
   answers, issues, medicine_actions: list(obj({ where: text(2, 40), text: text(2, 600), why: text(5, 600), also_in_video: alsoInVideo }), 0, 40),
 });
 export const followupSchema = obj({ answers });
+/** One answer for each finding saved before `also_in_video`, by its id (checks.ts reaskOld). */
+export interface OldAnswer { finding: string; also_in_video: string }
+/** A check's schema with those answers, for the one time they are asked. */
+export const withOldAnswers = (s: typeof medicalSchema | typeof copySchema | typeof trustSchema) => obj({ ...s.properties, old_answers: list(obj({ finding: text(2, 12), also_in_video: alsoInVideo }), 1, 60) });
 
 // ---------- scores and lessons ----------
 

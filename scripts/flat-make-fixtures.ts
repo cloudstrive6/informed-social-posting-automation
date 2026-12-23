@@ -224,6 +224,8 @@ export function world(o: { real?: boolean } = {}): World {
 
   const good = (t: Task): any => {
     const i = t.input as any;
+    // a check asked again about the findings it saved before `also_in_video` (checks.ts reaskOld)
+    const asked = i.old_findings ? { old_answers: i.old_findings.findings.map((f: any) => ({ finding: f.id, also_in_video: "no" })) } : {};
     switch (t.name) {
       case "flat-writer": return { ...draft(i.kind), settled: i.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
       case "flat-fact-check": return {
@@ -238,7 +240,7 @@ export function world(o: { real?: boolean } = {}): World {
       };
       case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: pickPeak(i.script, i.timing), shots: planShots(i.script).map(({ props, ...x }) => ({ ...x, props_json: JSON.stringify(props) })) };
       case "flat-post": return postText(i.kind, i.prescriber_line, i.tiktok_line);
-      case "flat-medical": return {
+      case "flat-medical": return { ...asked,
         verdict: "PASS", issues: [], care: i.spoken.map((s: any) => ({ scene: s.scene, care: s.care })), looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final words." })),
       };
@@ -250,7 +252,7 @@ export function world(o: { real?: boolean } = {}): World {
         loop: { result: i.loop.startsWith("shown") ? "clean" : "not_shown", why: "Compared both ends." },
       };
       case "flat-anatomy": return { checklist: schema.ANATOMY_LINES.map(line => ({ line, result: "pass", answer: "Checked every frame for this." })), issues: [] };
-      case "flat-copy": return {
+      case "flat-copy": return { ...asked,
         posts: Object.keys(i.posts_as_sent).map(post => ({ post, facts: "pass", trust: "pass", cuts: "pass", settings: "pass", evidence: "Read the exact text." })),
         cover: { result: "pass", evidence: "Looked at both images." }, issues: [],
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final text." })),
@@ -258,7 +260,7 @@ export function world(o: { real?: boolean } = {}): World {
       case "flat-trust": {
         const answers = i.issues_to_answer.map((x: any) => ({ issue: x.id, decision: "note", why: "Fair as it is, because of the limits." }));
         if (i.only) return { answers };
-        return {
+        return { ...asked,
           lines: schema.TRUST_LINES.map(line => ({ line, result: "pass", evidence: "Checked against the words." })),
           gate: i.trust_rules.map((r: any) => ({ rule: r.rule, result: "pass", evidence: "Not in this video." })), answers, issues: [], medicine_actions: [],
         };

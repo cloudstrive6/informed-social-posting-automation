@@ -14,8 +14,8 @@ import { addFindings, findingsOf, notePiece, postAsMade, shotTimes, voiceRefusal
 import { closeLook, glance, LOOK, loopStrip, medicalSpans, realClips, still } from "./media.js";
 import { buildItem } from "./release.js";
 import {
-  ANATOMY_LINES, anatomySchema, type AnatomyResult, copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema,
-  type Answer, type CopyResult, type Draft, type Fault, type FixTarget, type Issue, type MedicalResult, type PictureResult, type PostText, type Shots, type TrustResult,
+  ANATOMY_LINES, anatomySchema, type AnatomyResult, copySchema, MEDICAL_PARTS, medicalSchema, PICTURE_LINES, pictureSchema, TRUST_LINES, trustSchema, withOldAnswers,
+  type Answer, type CopyResult, type Draft, type Fault, type FixTarget, type Issue, type MedicalResult, type OldAnswer, type PictureResult, type PostText, type Shots, type TrustResult,
 } from "./schema.js";
 import { blocksAnyway, dropKept, hasKept, keepFinished, keptView, restoreKept, WARN_CHECKS } from "./kept.js";
 import { finishOnlyRun } from "./plan.js";
@@ -59,17 +59,57 @@ const times = (problems: string[], at: string, all: string[], wanted: readonly s
 };
 const blocking = (i: { severity: string }) => i.severity !== "tiny";
 
+type Found = Omit<CheckFile, "check" | "subject" | "words">;
+type Old = { problems: string[]; issues: Issue[] };
+/** What this check said of this very post text before it was asked again (reaskOld), if it was. */
+const oldOf = (p: Piece, name: CheckName): Old | undefined => { const r = p.state.reasks?.at(-1); return r && r.post === p.sha("post.json") ? r.old[name] : undefined; };
+/** Is this the post text that a piece's old answers stopped? It never books, whatever a second answer says: only a new text can. */
+const sameOldText = (p: Piece) => !!p.state.reasks?.some(r => r.post === p.sha("post.json"));
+const OLD_TEXT = "its post text is still the one its old checks stopped";
+/** The old findings with no answer yet, each with its id. */
+const unanswered = (old: Old) => old.issues.filter(i => i.severity !== "tiny" && i.also_in_video === undefined).map((i, n) => ({ id: `P${n + 1}`, i }));
+/** A check's task, with the question about its old findings when it is asked again. Any other task is as it was. */
+function asking(p: Piece, name: CheckName, task: { input: object; schema: Parameters<typeof withOldAnswers>[0] }): { input: object; schema: Task["schema"] } {
+  const old = oldOf(p, name);
+  if (!old) return task;
+  return { schema: withOldAnswers(task.schema), input: { ...task.input, old_findings: {
+    what_to_do: "Do your whole check as usual. Then answer one more question about each finding here, which this check made earlier of these same files. Nothing was changed since, so each one still stands, whatever you answer. Give each id exactly one entry in `old_answers`: is the same fault also in the video, in what is spoken, on screen or in the pictures? `no` only when you looked and it isn't there; `yes` when it is; `unsure` when you can't tell.",
+    findings: unanswered(old).map(({ id, i }) => ({ id, line: i.line, severity: i.severity, problem: i.problem, fix: i.fix })),
+  } } };
+}
+/**
+ * The new answer beside the old one, which stands whole: every old finding, failed part, verdict, rule and open line stays,
+ * and only each old finding's missing answer is filled in. New findings and problems are added and block as usual. A
+ * finding is "no" only when every call that was asked says so, once; one with any other answer, or none, is a problem of its own.
+ */
+export function withOld(old: Old, r: Found, replies: OldAnswer[][]): Found {
+  const asked = unanswered(old), more: string[] = [], said = new Map<Issue, string | undefined>();
+  if (!replies.length) more.push("the old findings weren't answered");
+  for (const a of replies) times(more, "the old findings", a.map(x => x.finding), asked.map(x => x.id));
+  for (const { id, i } of asked) {
+    const all = replies.map(a => { const mine = a.filter(x => x.finding === id); return mine.length === 1 ? mine[0].also_in_video : undefined; });
+    // a finding listed again, however small, that says something else about the same line or fault is no clear "no" either
+    const other = r.issues.find(x => (x.line === i.line || x.problem === i.problem) && x.also_in_video !== "no");
+    const answer = !all.length || all.includes(undefined) ? undefined : all.find(x => x !== "no") ?? (other ? "unsure" : "no");
+    said.set(i, answer);
+    if (answer !== "no") more.push(`old finding ${id} may also be in the video`);
+  }
+  const issues = [...old.issues.map(i => { const x = said.get(i); return x === undefined ? i : { ...i, also_in_video: x }; }), ...r.issues];
+  return { ...r, result: r.result === "NO_RESULT" ? "NO_RESULT" : "FAIL", failed: true, problems: [...new Set([...old.problems, ...r.problems, ...more])], issues: [...new Map(issues.map(i => [hashOf(i), i])).values()] };
+}
+
 /** Run one check and save its result for the exact files. They're measured before and after the check. */
-async function runCheck(p: Piece, d: Deps, name: CheckName, body: (s: Subject) => Promise<Omit<CheckFile, "check" | "subject" | "words">>) {
+async function runCheck(p: Piece, d: Deps, name: CheckName, body: (s: Subject) => Promise<Found & { old?: (OldAnswer[] | undefined)[] }>) {
   const s = subject(p, d), words = wordsHash(p);
-  let r: Omit<CheckFile, "check" | "subject" | "words">;
+  let r: Found & { old?: (OldAnswer[] | undefined)[] };
   try { r = await body(s); }
   catch (e) {
     if (e instanceof Pause) throw e;
     r = { result: "NO_RESULT", failed: false, problems: [`it couldn't run: ${(e as Error).message}`.slice(0, 300)], issues: [], looked: { frames: 0, pictures: 0, of: 0 } };
   }
   if (scope(name, subject(p, d), wordsHash(p)) !== scope(name, s, words)) throw new Skip(`a file changed during the ${name} check`);
-  p.write(fileFor(name), { check: name, subject: s, words, ...r } satisfies CheckFile);
+  const { old: replies, ...own } = r, before = oldOf(p, name);
+  p.write(fileFor(name), { check: name, subject: s, words, ...(before ? withOld(before, own, (replies ?? []).map(x => x ?? [])) : own) } satisfies CheckFile);
 }
 
 /** Save each call's answer, so a stopped run continues with the next call and never asks the same one again. */
@@ -79,7 +119,7 @@ async function once<T>(p: Piece, file: string, make: () => Promise<T>): Promise<
 }
 
 /** Set once a check was asked again for its missing answer (reaskOld), so neither its step nor its saved answers count as done. Empty for every other piece. */
-const askedAgain = (p: Piece, name: CheckName) => { const n = (p.state.reasks ?? []).filter(r => r.checks.includes(name)).length; return n ? [n] : []; };
+const askedAgain = (p: Piece, name: CheckName) => { const n = (p.state.reasks ?? []).filter(r => r.old[name]).length; return n ? [n] : []; };
 /** A new folder for each version of the files, for the one rerun and for a check asked again. */
 const roundDir = (p: Piece, name: CheckName, s: Subject) => `${name}/${hashOf([scope(name, s, wordsHash(p)), p.state.rerun.includes(name), ...askedAgain(p, name)]).slice(0, 12)}`;
 
@@ -146,22 +186,22 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
   const spans = medicalSpans(kind, duration, changes(p));
   const earlier = await once(p, `${dir}/earlier.json`, async () => findingsOf(p));
   const onScreen = p.json<Technical>("technical.json").on_screen;
-  const noResult: string[] = [], problems: string[] = [], issues: Issue[] = [], looked = { frames: 0, pictures: 0, of: total(p, d) };
+  const noResult: string[] = [], problems: string[] = [], issues: Issue[] = [], old: (OldAnswer[] | undefined)[] = [], looked = { frames: 0, pictures: 0, of: total(p, d) };
   for (const [i, [start, end]] of spans.entries()) {
     const part = await tryPart(noResult, () => once(p, `${dir}/part-${i}.json`, async () => {
       const look = await closeLook(d.exec, { video: p.path(p.video), dir: p.path(`look/${dir}/${i}`), kind, start, end, changes: changes(p), label: `from ${start} s` }, false);
       const images = [...(await covers(p, d)), ...look.pictures];
       const reply = await d.agent<MedicalResult>({
-        name: "flat-medical", schema: medicalSchema, images,
-        input: {
+        name: "flat-medical", images, ...asking(p, "medical", { schema: medicalSchema, input: {
           kind, these_pictures_cover: `${start.toFixed(1)} to ${end.toFixed(1)} s of ${duration} s. The text below is for the whole video.`,
           title: postAsMade(p).title, cover_words: postAsMade(p).cover.words,
           spoken: spoken(p), captions: onScreen.filter(x => x.kind === "caption"), on_screen_words: onScreen.filter(x => x.kind !== "caption"),
           claims_and_sources: claims(p), earlier_findings: earlier, posts: bodies(p, d), prescriber_line: lineFor(p),
-        },
+        } }),
       });
       return { r: reply.out, frames: look.frames, pictures: images.length, ...(reply.evidenceDigest ? { evidenceDigest: reply.evidenceDigest, opened: reply.opened } : {}) };
     }));
+    old.push(part?.r.old_answers);
     if (!part) continue;
     problems.push(...medicalProblems(part.r, earlier, p.json<Draft>("draft.json").scenes)); issues.push(...part.r.issues);
     // a part that failed with no finding of its own says nothing a fix could act on: the check didn't give a result, as the
@@ -169,7 +209,7 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
     noResult.push(...medicalPartsWithoutIssue(part.r));
     looked.frames += part.frames; looked.pictures += part.pictures;
   }
-  return { ...verdict(noResult, problems), issues, looked };
+  return { ...verdict(noResult, problems), issues, looked, old };
 });
 
 // ---------- picture ----------
@@ -345,14 +385,13 @@ const copy = (p: Piece, d: Deps) => runCheck(p, d, "copy", async s => {
   // only a post-only round gives this check findings to settle: the one it stopped the piece on may be its own
   const earlier = await once(p, `${dir}/earlier.json`, async () => findingsOf(p).filter(f => f.from.startsWith(`${POST_ROUND}-`)));
   const r = await once(p, `${dir}/answer.json`, async () => (await d.agent<CopyResult>({
-    name: "flat-copy", schema: copySchema, images,
-    input: {
+    name: "flat-copy", images, ...asking(p, "copy", { schema: copySchema, input: {
       kind: p.state.kind, posts_as_sent: bodies(p, d), cut_versions: cutVersions(text, p.state.kind), cover: text.cover,
       prescriber_line: lineFor(p), video_words: spoken(p), key_warning: p.json<Draft>("draft.json").key_warning, claims_and_sources: claims(p).out.claims, earlier_findings: earlier,
       trust_rules: trustRules(d.kit()), ethics: readFileSync(d.kit().file("ethics"), "utf8"),
-    },
+    } }),
   })).out);
-  return { ...verdict([], copyProblems(r, Object.keys(s.posts), earlier)), issues: r.issues, looked: { frames: 0, pictures: images.length, of: 0 } };
+  return { ...verdict([], copyProblems(r, Object.keys(s.posts), earlier)), issues: r.issues, looked: { frames: 0, pictures: images.length, of: 0 }, old: [r.old_answers] };
 });
 
 // ---------- trust ----------
@@ -458,10 +497,10 @@ const trust = (p: Piece, d: Deps) => runCheck(p, d, "trust", async s => {
   const dir = roundDir(p, "trust", s), list = raised(p), key = hashOf(list).slice(0, 8);
   const r = await once(p, `${dir}/answer-${key}.json`, async () => {
     const t = await trustTask(p, d, dir, list);
-    const reply: Reply<TrustResult> = await d.agent<TrustResult>({ name: "flat-trust", schema: trustSchema, input: t.input, images: t.images } satisfies Task);
+    const reply: Reply<TrustResult> = await d.agent<TrustResult>({ name: "flat-trust", ...asking(p, "trust", { schema: trustSchema, input: t.input }), images: t.images } satisfies Task);
     return { out: reply.out, frames: t.frames, pictures: t.images.length };
   });
-  return { ...verdict(trustLinesWithoutIssue(r.out), trustProblems(r.out, trustRules(d.kit()).length, list)), issues: [...r.out.issues, ...medicineIssues(r.out)], looked: { frames: r.frames, pictures: r.pictures, of: total(p, d) } };
+  return { ...verdict(trustLinesWithoutIssue(r.out), trustProblems(r.out, trustRules(d.kit()).length, list)), issues: [...r.out.issues, ...medicineIssues(r.out)], looked: { frames: r.frames, pictures: r.pictures, of: total(p, d) }, old: [r.out.old_answers] };
 });
 
 // ---------- the gate and the one fix round ----------
@@ -472,6 +511,7 @@ export function checkProblems(p: Piece, d: Deps): string[] {
   const t = p.json<Technical>("technical.json");
   if (t.result !== "PASS" || t.problems.length) out.push("the technical check didn't pass");
   if (t.video !== s.video || t.cover !== s.cover) out.push("the technical check was for other files");
+  if (sameOldText(p)) out.push(OLD_TEXT);
   for (const name of CHECKS) {
     const c = p.json<CheckFile>(fileFor(name));
     if (c.check !== name || c.result !== "PASS" || c.failed !== false || c.problems.length) out.push(`the ${name} check didn't pass`);
@@ -535,6 +575,7 @@ export function standing(p: Piece, d: Deps, mode: ShouldFindings = shouldFinding
     // "block" is exactly the rule before the setting: any check that didn't pass stops the piece
     if (mode === "block") blocking.push(`the ${name} check didn't pass`);
   }
+  if (sameOldText(p)) blocking.push(OLD_TEXT);
   return { blocking: [...new Set(blocking)].map(x => x.slice(0, 400)), warnings: [...new Set(warnings)].map(x => x.slice(0, 400)) };
 }
 
@@ -662,11 +703,12 @@ const NO_PLACE = /^(?:the verdict is REVISE|(?:safety|copied_work|privacy|ai_lab
 /**
  * The findings a fresh post text and cover could answer, when nothing else blocks the finished set; undefined when anything
  * that blocks is about the video, the voice, the script or the pictures, gave no result, or doesn't say what it is about.
+ * `read` is how each finding is read: as it was saved, but for oldAnswers.
  */
-export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings()): Issue[] | undefined {
+export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings(), read: (i: Issue) => Issue = i => i): Issue[] | undefined {
   const s = subject(p, d), words = wordsHash(p), t = p.json<Technical>("technical.json"), earlier = findingsOf(p), at = postWords(p), out: Issue[] = [];
   if (t.result !== "PASS" || t.problems.length || t.video !== s.video || t.cover !== s.cover) return undefined;
-  const files = new Map(CHECKS.map(n => [n, p.json<CheckFile>(fileFor(n))]));
+  const files = new Map(CHECKS.map(n => { const c = p.json<CheckFile>(fileFor(n)); return [n, { ...c, issues: c.issues.map(read) }] as const; }));
   /** every finding of this check that isn't tiny */
   const found = (c: CheckFile) => c.issues.filter(i => i.severity !== "tiny");
   for (const [name, c] of files) {
@@ -731,10 +773,8 @@ function startPostRound(p: Piece, d: Deps): boolean {
   try { code = flatCodeHash(); } catch { return false; } // with no code to count by, there's no round
   const used = p.state.postRounds ?? [];
   if (used.includes(code)) return false;
-  const now = postOnlyFindings(p, d);
-  if (!now) return false;
-  // what stopped it before its old checks were asked again goes with it: the writer answers those findings too, and each must be settled
-  const post = [...new Map([...now, ...(lastReask(p, d)?.found ?? [])].map(i => [`${i.line}\n${i.problem}`, i])).values()];
+  const post = postOnlyFindings(p, d);
+  if (!post) return false;
   const cant = cantFinish(p, d);
   if (cant) { notePiece(p, `the post text wasn't written again for the final checks: ${cant}`); return false; }
   // the fix round's own kept set, when there is one, stays the set to fall back to
@@ -753,20 +793,17 @@ function startPostRound(p: Piece, d: Deps): boolean {
 
 /** The checks whose findings answer `also_in_video` since review 32. The picture and anatomy checks never do. */
 const ANSWERS_VIDEO: readonly CheckName[] = ["medical", "copy", "trust"];
-/** The exact files a set of answers is for. */
-const setOf = (p: Piece, d: Deps) => hashOf([subject(p, d), wordsHash(p)]);
-/** The last time this piece's old checks were asked again, when that was for the files on disk now. */
-const lastReask = (p: Piece, d: Deps) => { const r = p.state.reasks?.at(-1); return r && r.of === setOf(p, d) ? r : undefined; };
 /**
- * The checks to ask again, with what stops the piece now; undefined when that can't help. Everything that blocks must come
- * from a check saved before the field, with a stopping finding that lacks it. And each stopping finding of those checks must
- * be marked for the post: one for the script or the shots is about the video, whatever the answer would be. Nor is anything
- * asked again when the trust check ruled a finding a blocker: that ruling stands.
+ * What the checks to ask again say now; undefined when asking can't help. Everything that blocks must come from checks
+ * saved before the field, and all of it (findings, failed parts, verdicts, rules, open lines) must be what a new post text
+ * could answer, by the rules of the post-only round. For that question alone, each missing answer is tried as "no": the
+ * piece itself never gets that answer from code. A finding whose own words name another part is refused by the word guard,
+ * and nothing is asked when the trust check ruled a finding a blocker.
  */
-export function oldAnswers(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings()): { checks: CheckName[]; found: Issue[]; must: CheckName[] } | undefined {
-  const files = new Map(ANSWERS_VIDEO.map(n => [n, p.json<CheckFile>(fileFor(n))]));
-  const stops = (n: CheckName) => { const c = files.get(n)!; return c.issues.filter(i => blocksAnyway(i, n, mode)); };
-  const old = (n: CheckName) => files.get(n)!.result === "FAIL" && stops(n).some(i => i.also_in_video === undefined);
+export function oldAnswers(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings()): Record<string, { problems: string[]; issues: Issue[] }> | undefined {
+  const files = new Map(ANSWERS_VIDEO.map(n => [n, p.json<CheckFile>(fileFor(n))])), at = postWords(p);
+  const tried = (i: Issue): Issue => (i.also_in_video === undefined ? { ...i, also_in_video: "no" } : i);
+  const old = (n: CheckName) => files.get(n)!.result === "FAIL" && files.get(n)!.issues.some(i => i.also_in_video === undefined && blocksAnyway(i, n, mode));
   const ask = new Set<CheckName>();
   for (const x of standing(p, d, mode).blocking) {
     if (/^the (?:medical|copy|trust) check didn't pass$/.test(x)) continue;   // "block" mode adds it beside the check's own lines
@@ -774,16 +811,18 @@ export function oldAnswers(p: Piece, d: Deps, mode: ShouldFindings = shouldFindi
     if (!name || !old(name) || /^trust: issue \S+ is a blocker/.test(x)) return undefined;
     ask.add(name);
   }
-  const checks = ANSWERS_VIDEO.filter(n => ask.has(n)), found = checks.flatMap(stops);
-  if (!checks.length || found.some(i => i.target !== "post")) return undefined;
-  return { checks, found, must: checks.filter(n => stops(n).some(i => i.severity === "must")) };
+  const checks = ANSWERS_VIDEO.filter(n => ask.has(n));
+  if (!checks.length || checks.some(n => files.get(n)!.issues.some(i => i.severity !== "tiny" && !aboutPost(tried(i), n, at)))) return undefined;
+  if (!postOnlyFindings(p, d, mode, tried)) return undefined;
+  return Object.fromEntries(checks.map(n => [n, { problems: files.get(n)!.problems, issues: files.get(n)!.issues }]));
 }
 /**
  * A finished piece an older code stopped at the gate, back for its once-per-code look (plan.ts regateOnly), whose checks
  * were saved before they had to say whether the fault is also in the video. A missing answer is never read as "no", so
  * without this it could never get a post-only round. Its old checks are asked again, once per piece per code, on the files
- * as they stand: no voice, render or new video. The trust check answers what the others raise, so it runs again after a
- * new medical or copy answer, as it always does. Then the gate judges the new answers by the same rules as any others.
+ * as they stand: no voice, render or new video. The trust check answers what the others raise, so it runs again when that
+ * changed, as it always does. The new answer only adds: all the old one said stands with it (withOld), and the same post
+ * text never books (sameOldText). So the one way on is a post-only round that writes a new text.
  *
  * It runs before the gate, not in it: a gate start spent on the old answers would leave none for the post-only round. It is
  * refused, and the gate then stops the piece as before, unless its own starts, steps, runs and Claude calls cover the
@@ -800,24 +839,19 @@ export function reaskOld(p: Piece, d: Deps, steps: FlatStep[]): boolean {
     if (nextStep(p, steps, d)?.step.name !== "gate") return false;
     const old = oldAnswers(p, d);
     if (!old) return false;
-    const run: CheckName[] = old.checks.includes("trust") ? old.checks : [...old.checks, "trust"];
+    const run = [...new Set([...Object.keys(old), "trust"])];
     const calls = run.reduce((n, x) => n + (x === "medical" ? medicalSpans(s.kind, p.json<Timing>("timing.json").duration, changes(p)).length : 1), 0);
     const cant = cantFinish(p, d, [...run, "gate"], calls);
     if (cant) { notePiece(p, `its old checks weren't asked again whether the fault is also in the video: ${cant}`); return false; }
-    s.reasks = [...(s.reasks ?? []), { code, checks: old.checks, of: setOf(p, d), found: old.found, must: old.must }];
+    s.reasks = [...(s.reasks ?? []), { code, post: p.sha("post.json"), old }];
     p.save();
-    console.error(`[${s.piece}] its saved ${old.checks.join(", ")} answers are from before the checks said whether a fault is also in the video: asked again once, and the video stays as it is`);
+    console.error(`[${s.piece}] its saved ${Object.keys(old).join(", ")} answers are from before the checks said whether a fault is also in the video: asked again once, and the video stays as it is`);
     return true;
   } catch (e) {
     if (e instanceof Pause) throw e;
     return false; // a damaged file is the steps' own to name, as before
   }
 }
-/**
- * The checks that had a must-fix before they were asked again, and have none now, for the same files. Nothing changed, so
- * the must-fix still stands: asking twice may add the answer about the video, never take a must-fix away.
- */
-export const mustsLost = (p: Piece, d: Deps): string[] => (lastReask(p, d)?.must ?? []).filter(n => !p.json<CheckFile>(fileFor(n as CheckName)).issues.some(i => i.severity === "must"));
 
 /** Why the gate settles a piece whose fix round is spent, read when it is said: the kept set brings its own back with it. */
 const stillFailing = (p: Piece) => (p.state.fixFailed ? `still failing after the one fix: it stopped at ${p.state.fixFailed}${p.state.fixStop ? ` (${p.state.fixStop.slice(0, 300)})` : ""}` : "still failing after the one fix");
@@ -860,8 +894,6 @@ export function forbiddenName(i: Pick<Issue, "severity" | "problem" | "fix" | "t
 }
 
 async function gate(p: Piece, d: Deps) {
-  const lost = mustsLost(p, d);
-  if (lost.length) throw new Skip(`${stillFailing(p)}: the ${lost.join(" and ")} check had a must-fix, and asking it again on the same files doesn't take that away`);
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
   if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
   if (p.state.fixRound !== 0) return settle(p, d);
