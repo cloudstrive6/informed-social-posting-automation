@@ -1274,7 +1274,7 @@ async function post(p: Piece, d: Deps) {
   const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
   const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null, ...(p.state.postOf ? [p.state.postOf] : [])])}`;
   const names = d.supported().names;
-  const check = { kind, draft, shots: s, names, disclaimer: disclaimer(), topic: p.state.topic }, line = prescriberLine(draft);
+  const check = { kind, id: p.state.id, draft, shots: s, names, disclaimer: disclaimer(), topic: p.state.topic }, line = prescriberLine(draft, p.state.id);
   let text = await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
     name: "flat-post", schema: postSchema, tries: 2,
     input: {

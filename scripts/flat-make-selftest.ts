@@ -1268,8 +1268,10 @@ await test("prescriber line: the words check takes exactly the form for that scr
   assert.ok(!check(c, curly).some(m => /it needs the line/.test(m)), "capitals don't matter");
 });
 await test("prescriber line: every medicine form is the config rule's own line with the medicine in place of \"it\"", () => {
-  const rule = config.niche!.guardrails.find(g => /every script and caption/.test(g))!, line = /'(talk to [^']*(?:'s [^']*)?)' line\.$/.exec(rule)?.[1];
+  const rule = config.niche!.guardrails.find(g => /every script and caption about a medicine/.test(g))!, line = /'(talk to [^']*(?:'s [^']*)?)' line, with the medicine named or 'any medicine'/.exec(rule)?.[1];
   assert.ok(line && line.includes("whether it's right for you"), "config/channel.json's rule still quotes the line these forms come from");
+  assert.match(rule, /about no medicine carries a 'talk to your doctor or prescriber about your own health' line only now and then \(about one in fifteen\), and code decides which\.$/);
+  assert.equal(words.OWN_HEALTH_ONE_IN, 15, "the rule and the code say the same");
   for (const [d, name] of [[about("Wegovy is one brand of it."), "Wegovy"], [{ ...draft(), title: "GLP-1 Medicines and Your Gut" }, "a GLP-1 medicine"], [noName(NO_NAME[0]), "any medicine"]] as [any, string][]) {
     const own = words.prescriberLine(d), want: string = line!.replace("it's", `${name} is`);
     assert.deepEqual([own.line.toLowerCase(), own.tiktok.toLowerCase()], [`${want}.`.toLowerCase(), `not medical advice: ${want}.`.toLowerCase()], name);
@@ -1278,10 +1280,61 @@ await test("prescriber line: every medicine form is the config rule's own line w
 await test("prescriber line: the writer's role and the checkers' roles go with the forms", () => {
   const role = (n: string) => readFileSync(join(REPO, `agents/${n}.md`), "utf8");
   assert.ok(role("flat-post").includes("`prescriber_line`") && role("flat-post").includes("`tiktok_line`") && !role("flat-post").includes("ask your prescriber"));
-  for (const n of ["flat-copy", "flat-medical", "flat-trust"]) assert.ok(role(n).includes("`prescriber_line`"), n);
+  for (const n of ["flat-copy", "flat-medical", "flat-trust"]) assert.ok(role(n).includes("`prescriber_line`") && role(n).includes("`carried`") && role(n).includes("if a video about a medicine has no line"), n);
+  assert.ok(role("flat-post").includes('When `prescriber_line` is ""'));
+});
+// The owner, 2026-12-22: the own-health line only now and then. A piece's full id decides, so S1 of the fixtures has none and S16 has it.
+const NO_LINE = "S1-made-up-topic", caveat = "Not medical advice.";
+const lineId = Array.from({ length: 99 }, (_, i) => `S${i + 1}-made-up-topic`).find(words.ownHealthTurn)!;
+await test("own-health line: a piece's id picks it the same way every time, for about one video in fifteen, and a video about a medicine always has its line", () => {
+  const ids = Array.from({ length: 3000 }, (_, i) => `S${(i % 99) + 1}-topic-number-${i}`), turns = ids.map(words.ownHealthTurn), n = turns.filter(Boolean).length;
+  assert.deepEqual(ids.map(words.ownHealthTurn), turns, "the same answer again");
+  // a fixed value, so a new method can't move the pick of pieces under way unseen
+  assert.deepEqual([words.ownHealthTurn(NO_LINE), words.ownHealthTurn("S16-where-stored-body-fat-goes-when-it-is-bu")], [false, true]);
+  assert.ok(n > 3000 / 25 && n < 3000 / 10, `${n} of 3000`);
+  assert.deepEqual(words.prescriberLine(draft(), NO_LINE), { carried: false, line: "", tiktok: caveat });
+  assert.deepEqual(words.prescriberLine(draft(), lineId), { carried: true, line: "Talk to your doctor or prescriber about your own health.", tiktok: "Not medical advice: talk to your doctor or prescriber about your own health." });
+  for (const x of NO_NAME) for (const id of [NO_LINE, lineId]) assert.deepEqual(words.prescriberLine(noName(x), id), words.prescriberLine(noName(x)), x[0]);
+});
+await test("own-health line: a piece without it passes with none, a stray one goes back, and the piece that has it keeps today's rule", () => {
+  const check = (x: any, id: string, d: any = draft()) => words.postProblems(x, { kind: "short", id, draft: d, shots: shots0(), names, disclaimer: disclaimer(), topic });
+  const bare0 = () => postText("short", "", caveat) as any, full = postText("short") as any;
+  assert.deepEqual([check(bare0(), NO_LINE), check(full, lineId)], [[], []]);
+  assert.equal(check(full, NO_LINE).filter(m => /this video carries no prescriber line, so take it out/.test(m)).length, 4, "the own-health line on every post");
+  for (const stray of ["Talk to your doctor about whether it's right for you.", "Talk to your doctor or prescriber about whether any medicine is right for you.", "Ask your doctor if this is right for you."]) {
+    const x = bare0(); x.social.facebook_caption += ` ${stray}`;
+    assert.deepEqual(check(x, NO_LINE).filter(m => /prescriber line/.test(m)), ["facebook:reel: this video carries no prescriber line, so take it out"], stray);
+  }
+  const noCaveat = bare0(); noCaveat.social.tiktok_caption = noCaveat.social.tiktok_caption.replace(caveat, "");
+  assert.ok(check(noCaveat, NO_LINE).some(m => /tiktok:short: it needs a short caveat/.test(m)), "TikTok keeps its caveat");
+  assert.equal(check(bare0(), lineId).filter(m => /it needs the line/.test(m)).length, 4, "the piece that carries it");
+  const med = noName(["Food That Sits for Hours", ["One medicine keeps food waiting."]]);
+  for (const id of [NO_LINE, lineId]) assert.equal(check(bare0(), id, med).filter(m => /it needs the line/.test(m)).length, 4, "a medicine video with no line");
+  assert.match(words.linePickProblem(med, { medicine: "any medicine", carried: false, line: "", tiktok: caveat }) ?? "", /it carries no prescriber line/);
+  // a long TikTok caption is cut the same way, and keeps the caveat
+  const long = bare0(), o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  long.social.tiktok_caption = `Where does stored fat go? ${draft().key_warning} ${"Your blood carries the carbon to your lungs. ".repeat(4)}${caveat} #HumanBody`;
+  assert.match(words.postProblems(long, o).join(), /keep the short caveat and the key warning as they are/);
+  const cut = words.mendPost(long, o).post; assert.deepEqual(words.postProblems(cut, o), []); assert.ok(cut.social.tiktok_caption.includes(caveat));
+});
+await test("own-health line: a piece without it books with none, one whose turn it is books with it, a fix round keeps the pick, and the checkers are told", async () => {
+  for (const [piece, carried] of [["S1", false], ["S16", true]] as const) {
+    const w = world(); newPiece(w, { piece }); w.answer["flat-copy"] = first(o => fail(o)); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; };
+    const p = await runJob(w);
+    assert.deepEqual([p.state.status, p.state.fixRound, words.ownHealthTurn(p.state.id)], ["ready", 1, carried], String(p.state.reason));
+    for (const t of Object.entries(p.json<any>("post.json").social).filter(([k]) => k !== "youtube_short_title")) assert.equal(/talk to your doctor or prescriber about your own health/i.test(t[1] as string), carried, `${piece} ${t[0]}`);
+    for (const n of ["flat-copy", "flat-medical", "flat-trust"]) { const asked = w.tasks.filter(x => x.name === n).map(x => (x.input as any).prescriber_line?.carried); assert.ok(asked.length > (n === "flat-copy" ? 1 : 0) && asked.every(x => x === carried), `${n}: ${asked}`); }
+  }
+});
+await test("own-health line: a video about a medicine whose posts have no line is still stopped before the render", async () => {
+  const w = world(); newPiece(w);
+  w.answer["flat-writer"] = o => { o.title = "Food and the Weekly Medicine"; };
+  w.answer["flat-post"] = o => { Object.assign(o, postText("short", "", caveat)); };
+  const p = await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^post: .*it needs the line "[^"]*any medicine is right for you\./); assert.equal(w.counts.render, undefined);
 });
 await test("post step: the writer and the three checkers get the form code chose for the script", async () => {
-  const w = world(); newPiece(w); const p = await runJob(w), want = words.prescriberLine(p.json<any>("draft.json"));
+  const w = world(); newPiece(w); const p = await runJob(w), want = words.prescriberLine(p.json<any>("draft.json"), p.state.id);
   const input = (n: string) => w.tasks.find(x => x.name === n)!.input as any;
   assert.deepEqual([input("flat-post").prescriber_line, input("flat-post").tiktok_line], [want.line, want.tiktok]);
   for (const n of ["flat-copy", "flat-medical", "flat-trust"]) assert.deepEqual(input(n).prescriber_line, want, n);
@@ -1362,7 +1415,7 @@ await test("cover words: an empty phrase, or words that name nothing, are refuse
 await allows("cover words: a vague cover is sent back with the reason, and one that outlives the tries is replaced with words of the script", w => { w.answer["flat-post"] = o => { o.cover.words = "How it works"; }; }, (w, p) => {
   const posts = w.tasks.filter(x => x.name === "flat-post").map(x => x.input as any), used = p.json<any>("post.json").cover.words;
   assert.equal(posts.length, 3); assert.ok(posts[1].problems_to_fix.includes(words.COVER_EMPTY));
-  assert.deepEqual(words.postProblems(p.json<any>("post.json"), { kind: "short", draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer(), topic }), [], used);
+  assert.deepEqual(words.postProblems(p.json<any>("post.json"), { kind: "short", id: p.state.id, draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer(), topic }), [], used);
   assert.match(p.state.warnings!.join(), /the post writer's cover broke the post rules \(the cover is an empty phrase that fits any video/);
 });
 await test("cover fallback words: words that name nothing come last of all", () => {
@@ -2098,7 +2151,7 @@ await allows("cover: the post writer's last try keeps a cover problem, and the c
   assert.deepEqual(make.postAsMade(p).cover, { ...p.json<any>("post.json").cover, words: used, shot }, "later checks read the cover that was drawn");
   const trust = w.tasks.filter(x => x.name === "flat-trust").map(x => x.input as any).find(x => x.cover);
   assert.ok(!trust || trust.cover.words === used, "the trust check sees the drawn cover's words");
-  assert.deepEqual(words.postProblems(make.postAsMade(p), { kind: "short", draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer() }), [], "the drawn cover keeps every post rule");
+  assert.deepEqual(words.postProblems(make.postAsMade(p), { kind: "short", id: p.state.id, draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer() }), [], "the drawn cover keeps every post rule");
 });
 // 2026-12-16 review: a fixed cover's words go through the post's cover rules. The safety ones (plain words, never, act, a
 // medicine name) reject the words outright; repeating the title or giving the answer away only puts them last, with a warning

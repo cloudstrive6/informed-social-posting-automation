@@ -107,7 +107,7 @@ export function timingFor(script: { scenes: { id: string; text: string }[] }) {
 
 /** `line` and `tiktok` are the prescriber line's two texts, as the post step gives them to the writer (words.ts prescriberLine). */
 export const postText = (kind: "short" | "long", line = "Talk to your doctor or prescriber about your own health.", tiktok = "Not medical advice: talk to your doctor or prescriber about your own health.") => {
-  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${disclaimer()} ${line}`;
+  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${`${disclaimer()} ${line}`.trim()}`;
   const title = "Where Does Stored Fat Go?";
   return {
     title, description: text(), tags: ["where does fat go", "human body"], cover: { words: "Follow the fat", shot: "a1" },

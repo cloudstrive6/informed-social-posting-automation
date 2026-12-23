@@ -89,8 +89,8 @@ const spoken = (p: Piece) => {
 };
 const changes = (p: Piece) => shotTimes(p.json<Shots>("shots.json"), p.json<Timing>("timing.json")).slice(1).map(x => x.start);
 const bodies = (p: Piece, d: Deps) => Object.fromEntries(Object.entries(d.posting.preview(buildItem(p), p.sha(p.cover))).map(([k, v]) => [k, v.body]));
-/** The form of the channel's prescriber line that code chose for this script. The words check already holds every post to it. */
-const lineFor = (p: Piece) => prescriberLine(p.json<Draft>("draft.json"));
+/** The form of the channel's prescriber line that code chose for this piece, or that it carries none. The words check already holds every post to it. */
+const lineFor = (p: Piece) => prescriberLine(p.json<Draft>("draft.json"), p.state.id);
 const claims = (p: Piece) => p.json<FactFile>("facts.json");
 const total = (p: Piece, d: Deps) => Math.round(p.json<Timing>("timing.json").duration * d.limits.fps);
 

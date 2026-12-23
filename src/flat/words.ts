@@ -2,6 +2,7 @@
  * Fixed rules for every word in a piece: script, timing, fact check and post text. Each function returns every problem
  * it finds, and an empty list means none. Nothing here decides whether something is medically right.
  */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { config } from "../lib/config.js";
@@ -786,9 +787,11 @@ const TIKTOK_CAVEAT = /not medical advice/i;
  * script (prescriberLine), so the writer never chooses. "It" had nothing to point to in a video about the body's own
  * hormone or organ, and three checkers refused the caption for it: the first form names the medicine the way the script
  * does, or says "any medicine" when no single one is clear, and only a script with no sign of a medicine gets a line with
- * no "it" at all. In doubt it is the medicine form: that is the one config/channel.json asks for.
+ * no "it" at all. In doubt it is the medicine form: that is the one config/channel.json asks for. A medicine video always
+ * carries its line. The one about the viewer's own health is only wanted now and then (the owner, 2026-12-22), so code
+ * gives it to about one piece in OWN_HEALTH_ONE_IN and the rest carry none.
  */
-export interface PrescriberLine { /** what the script calls the medicine, "any medicine" when no one name or class is clear, or undefined for a script with no sign of one */ medicine?: string; line: string; /** the same line with the short caveat, for TikTok, which has no room for the disclaimer */ tiktok: string }
+export interface PrescriberLine { /** what the script calls the medicine, "any medicine" when no one name or class is clear, or undefined for a script with no sign of one */ medicine?: string; /** false: this piece carries no such line, and `line` is "" */ carried: boolean; line: string; /** the same line with the short caveat, for TikTok, which has no room for the disclaimer. The caveat alone when no line is carried */ tiktok: string }
 const CLASS_WORD = "(?:GLP-?1|GIP|SGLT-?2|DPP-?4|amylin|insulin|weight[- ](?:loss|management)|(?:anti-?)?obesity|diabetes|appetite|blood[- ](?:sugar|pressure)|cholesterol)";
 const CLASS_KIND = "(?:medicines?|medications?|drugs?|shots?|jabs?|pills?|tablets?|injections?|treatments?|agonists?|inhibitors?)";
 const CLASS_HOW = "(?:(?:newer|new|once-weekly|once-daily|weekly|daily|injectable|oral)\\s+)";
@@ -864,23 +867,33 @@ export function scriptMedicine(d: Said): string | undefined {
 export function linePickProblem(d: Said, pick: PrescriberLine): string | undefined {
   const { top, lines } = saidIn(d);
   if (!pick.medicine) return d.medicines.length || saysMedicine(top, true) || lines.some(x => saysMedicine(x)) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
+  if (!pick.carried || !pick.line) return "the script is about a medicine, and it carries no prescriber line";
   if (pick.medicine === ANY_MEDICINE || pick.medicine === "any of these medicines") return undefined;
   const all = ` ${bare([top, ...lines].join(" "))} `.replace(/s(?= )/g, "");
   const stray = bare(pick.medicine).replace(/^an? | or /g, " ").trim().split(" ").filter(w => !all.includes(` ${w.replace(/s$/, "")} `) && !(w === "medicine" && GLP1_SAID.test([top, ...lines].join("\n"))));
   return stray.length ? "the prescriber line names a medicine or class the script doesn't" : undefined;
 }
-const OWN_HEALTH = "about your own health.", TIKTOK_MOST = 200;
-export function prescriberLine(d: Said): PrescriberLine {
+const OWN_HEALTH = "about your own health.", TIKTOK_MOST = 200, CAVEAT_ALONE = "Not medical advice.";
+/** a video about no medicine carries the own-health line in about one of this many (the owner, 2026-12-22) */
+export const OWN_HEALTH_ONE_IN = 15;
+/** Is this one of them? Read from the piece's full id alone, so every rerun, fix round and check of a piece gives the same answer. */
+export const ownHealthTurn = (id: string) => parseInt(createHash("sha256").update(id).digest("hex").slice(0, 8), 16) % OWN_HEALTH_ONE_IN === 0;
+/** `id` is the piece's full id. Without one (the length rules before the voice) the line counts as carried: that is the longer case. */
+export function prescriberLine(d: Said, id?: string): PrescriberLine {
   const medicine = scriptMedicine(d), who = "your doctor or prescriber", rest = medicine ? `about whether ${medicine} is right for you.` : OWN_HEALTH;
+  if (!medicine && id !== undefined && !ownHealthTurn(id)) return { carried: false, line: "", tiktok: CAVEAT_ALONE };
   // beside a long key warning the usual words don't fit TikTok's caption, so code picks the same line in fewer words
   const long = `Not medical advice: talk to ${who} ${rest}`, fits = !d.key_warning || long.length + 1 + d.key_warning.length <= TIKTOK_MOST;
-  return { ...(medicine ? { medicine } : {}), line: `Talk to ${who} ${rest}`, tiktok: fits || !medicine ? long : `Not medical advice: ask ${who} if ${medicine} is right for you.` };
+  return { ...(medicine ? { medicine } : {}), carried: true, line: `Talk to ${who} ${rest}`, tiktok: fits || !medicine ? long : `Not medical advice: ask ${who} if ${medicine} is right for you.` };
 }
 const lineCase = (s: string) => s.replace(/\u2019/g, "'").toLowerCase();
 /** any form of the line, so a caption with the wrong one for its script (or both) is refused */
 const ANY_LINE = /talk to your doctor(?: or prescriber)? about (?:whether [^.!?\n]{1,90}? right for you|your own health)\b/i;
-/** Does this text carry exactly this piece's form of the line, and no other form? */
+/** the same, and the short TikTok wording: none of them belongs in a piece that carries no line */
+const STRAY_LINE = new RegExp(`${ANY_LINE.source}|\\bask your doctor(?: or prescriber)? (?:if|whether) [^.!?\\n]{1,90}? right for you\\b`, "i");
+/** Does this text carry exactly this piece's form of the line, and no other form? Or none at all, when the piece carries none? */
 function lineProblem(post: string, text: string, want: PrescriberLine): string[] {
+  if (!want.carried) return STRAY_LINE.test(lineCase(text)) ? [`${post}: this video carries no prescriber line, so take it out${post === "tiktok:short" ? ` and keep only "${want.tiktok}"` : ""}`] : [];
   const own = post === "tiktok:short" ? want.tiktok : want.line, s = lineCase(text), line = lineCase(own);
   if (!s.includes(line)) return [`${post}: it needs the line "${own}" word for word`];
   return ANY_LINE.test(s.replace(line, "")) ? [`${post}: it has another form of the prescriber line, or has it twice: use only "${own}"`] : [];
@@ -888,9 +901,9 @@ function lineProblem(post: string, text: string, want: PrescriberLine): string[]
 /** A TikTok caption without its hashtags: what the 200 characters count. */
 const tiktokBody = (s: string) => s.replace(/#\w+/g, "").trim();
 const TIKTOK_LONG = "tiktok:short: the caption with its line is too long";
-function tiktokLong(text: string, d: Draft): string[] {
-  const n = tiktokBody(text).length, own = TIKTOK_MOST - prescriberLine(d).tiktok.length - 1 - (d.key_warning ? d.key_warning.length + 1 : 0);
-  return n <= TIKTOK_MOST ? [] : [`${TIKTOK_LONG} (${n} characters before the hashtags, at most ${TIKTOK_MOST}): keep the prescriber line${d.key_warning ? " and the key warning" : ""} as they are, and make your own words at most ${Math.max(0, own)} characters`];
+function tiktokLong(text: string, d: Draft, id?: string): string[] {
+  const line = prescriberLine(d, id), n = tiktokBody(text).length, own = TIKTOK_MOST - line.tiktok.length - 1 - (d.key_warning ? d.key_warning.length + 1 : 0);
+  return n <= TIKTOK_MOST ? [] : [`${TIKTOK_LONG} (${n} characters before the hashtags, at most ${TIKTOK_MOST}): keep the ${line.carried ? "prescriber line" : "short caveat"}${d.key_warning ? " and the key warning" : ""} as they are, and make your own words at most ${Math.max(0, own)} characters`];
 }
 /** words that limit a claim or turn it round: who, how long, how much, how sure, how it was seen */
 const QUALIFIES = /\b(?:not|never|no|none|nobody|nothing|without|cannot|\w+n['\u2019]t|only|unless|except|but|however|though|although|if|may|might|could|can|some|most|many|usually|often|sometimes|rarely|depends?|varies|vary|likely|probably|animals?|mice|rats?|trials?|stud(?:y|ies)|adults?|people (?:with|who)|for (?:some|most|people|adults|anyone)|short[- ]term|long[- ]term|early|so far|yet|still|average|typical\w*|up to|at (?:most|least)|about|around|almost|nearly|roughly|under|over|less|more|fewer|half|per|percent|research\w*|evidence|data|labs?|tests?|tested|small|seen|found|reported|linked|(?:some|few|other|older|younger|healthy) \w+|for \w+ (?:days?|weeks?|months?|years?)|(?:days?|weeks?|months?|years?)|two|three|four|five|six|seven|eight|nine|ten|twelve|dozens?|hundreds?|thousands?)\b|\d|%/i;
@@ -914,10 +927,10 @@ const LEADS = new Set("about into onto over under after before between through a
  * never do, so a caption those two alone fill can't be mended here: undefined. A sentence that limits a claim never leaves
  * alone: which claim it limits can't be told for sure, so every claim before it goes with it. Hashtags after the words are set aside and put back; one inside a sentence stays.
  */
-function shorterTiktok(text: string, d: Draft): string | undefined {
+function shorterTiktok(text: string, d: Draft, id?: string): string | undefined {
   const after = trailingTags(text), tags: string[] = [], keep: string[] = [];
   let rest = text.replace(/#\w+/g, (h, i: number) => (after.has(i) ? (tags.push(h), "") : h)).replace(/\s+/g, " ").trim();
-  for (const x of [prescriberLine(d).tiktok, d.key_warning].filter(Boolean)) {
+  for (const x of [prescriberLine(d, id).tiktok, d.key_warning].filter(Boolean)) {
     const i = lineCase(rest).indexOf(lineCase(x));
     if (i < 0) return undefined;
     keep.push(rest.slice(i, i + x.length));
@@ -938,7 +951,7 @@ function shorterTiktok(text: string, d: Draft): string | undefined {
 }
 const YT_TITLE = 70, NEAR_START = 220;
 
-export interface PostCheck { kind: VideoKind; draft: Draft; shots: Shots; names: string[]; disclaimer: string; /** the piece's topic: tags may use its words as well as the script's */ topic?: Pick<Topic, "topic" | "angle" | "working_title" | "sentence" | "target_keyword"> }
+export interface PostCheck { kind: VideoKind; /** the piece's full id: it decides whether the own-health line is carried (prescriberLine) */ id?: string; draft: Draft; shots: Shots; names: string[]; disclaimer: string; /** the piece's topic: tags may use its words as well as the script's */ topic?: Pick<Topic, "topic" | "angle" | "working_title" | "sentence" | "target_keyword"> }
 
 /** Each public text field, named after the post it goes in. */
 export function postFields(p: PostText, kind: VideoKind): Record<string, { title?: string; text: string }> {
@@ -1000,7 +1013,7 @@ export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: stri
   };
   const social = { ...p.social, youtube_short_description: cut(p.social.youtube_short_description), instagram_caption: cut(p.social.instagram_caption), tiktok_caption: cut(p.social.tiktok_caption), facebook_caption: cut(p.social.facebook_caption) };
   if (gone) did.push(`${gone} hashtags`);
-  const short = o.kind === "short" && tiktokLong(social.tiktok_caption, o.draft).length ? shorterTiktok(social.tiktok_caption, o.draft) : undefined;
+  const short = o.kind === "short" && tiktokLong(social.tiktok_caption, o.draft, o.id).length ? shorterTiktok(social.tiktok_caption, o.draft, o.id) : undefined;
   if (short !== undefined) { social.tiktok_caption = short; did.push("the end of the TikTok caption"); }
   return { post: { ...p, tags, social, description: o.kind === "short" ? social.youtube_short_description : cut(p.description) }, did };
 }
@@ -1041,7 +1054,7 @@ export const viewerText = (s: string) => s.replace(/#(\w+)/g, (_m, t: string) =>
 export function postProblems(p: PostText, o: PostCheck): string[] {
   const out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
-  const fields = postFields(p, o.kind), line = prescriberLine(o.draft), known = knownWords(o), wrongForm = linePickProblem(o.draft, line);
+  const fields = postFields(p, o.kind), line = prescriberLine(o.draft, o.id), known = knownWords(o), wrongForm = linePickProblem(o.draft, line);
   if (wrongForm) out.push(wrongForm);
   if (o.kind === "long") need(Object.values(p.social).every(s => s === ""), "a long video has no social captions");
   else need(p.title === p.social.youtube_short_title && p.description === p.social.youtube_short_description, "the title and description must match the YouTube Short's");
@@ -1062,7 +1075,7 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
     need(!LINK.test(all), `${post}: a link or an account name`);
     need(!BAIT.test(all), `${post}: engagement bait`);
     need((f.text.match(/#\w+/g) ?? []).length <= HASHTAGS_MOST, `${post}: more than ${HASHTAGS_MOST} hashtags`);
-    if (post === "tiktok:short") { need(TIKTOK_CAVEAT.test(f.text), `${post}: it needs a short caveat`); out.push(...tiktokLong(f.text, o.draft)); }
+    if (post === "tiktok:short") { need(TIKTOK_CAVEAT.test(f.text), `${post}: it needs a short caveat`); out.push(...tiktokLong(f.text, o.draft, o.id)); }
     else need(f.text.includes(o.disclaimer), `${post}: the disclaimer is missing`);
     out.push(...lineProblem(post, f.text, line));
     for (const h of new Set(f.text.match(/#\w+/g) ?? [])) if (offTopic(h, known).length) out.push(tagProblem(`${post}: the hashtag`, h, offTopic(h, known)));

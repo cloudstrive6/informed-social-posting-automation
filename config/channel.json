@@ -221,7 +221,7 @@
       "New GLP-1 research and approvals: what's coming (pills, next-generation drugs)"
     ],
     "guardrails": [
-      "It's a prescription medicine: every script and caption carries a short 'talk to your doctor or prescriber about whether it's right for you' line.",
+      "It's a prescription medicine: every script and caption about a medicine carries a short 'talk to your doctor or prescriber about whether it's right for you' line, with the medicine named or 'any medicine' in place of 'it'. One about no medicine carries a 'talk to your doctor or prescriber about your own health' line only now and then (about one in fifteen), and code decides which.",
       "Positive framing, never false: only benefits the evidence supports, with the right population (e.g. SELECT = adults with heart disease and overweight/obesity). Mention the common side effects briefly and helpfully when relevant.",
       "No dosing or titration instructions, no switching or stopping advice, no 'microdosing' protocols.",
       "Never promote compounded, gray-market, research-chemical or online no-prescription sources.",
