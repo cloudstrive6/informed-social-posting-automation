@@ -35,18 +35,21 @@ function filesIn(dir: string, at = dir): string[] {
 const copy = (from: string, to: string) => { mkdirSync(dirname(to), { recursive: true }); copyFileSync(from, to); };
 
 /** What the kept copy holds besides its files: the step records and warnings the finished set had. */
-export interface KeptState { steps: State["steps"]; fix: State["fix"]; rerun: State["rerun"]; warnings?: string[]; notes?: string[]; at: string }
+export interface KeptState { steps: State["steps"]; fix: State["fix"]; rerun: State["rerun"]; warnings?: string[]; notes?: string[]; postOf?: number; /** where the fix round this set outlived stopped, and why */ fixFailed?: string; fixStop?: string; at: string }
 
 export const hasKept = (p: Piece) => p.has(`${KEPT}/${STATE}`);
 
-/** Copy the finished set to kept/, then take its final video and cover out of the working folder. Never twice. */
-export function keepFinished(p: Piece, at = new Date().toISOString()) {
+/**
+ * Copy the finished set to kept/, then take its final video and cover out of the working folder. Never twice. A post-only
+ * round ("video-stays") makes no new video, so there the final video stays where it is and only the cover goes.
+ */
+export function keepFinished(p: Piece, at = new Date().toISOString(), finals: "clear" | "video-stays" = "clear") {
   if (hasKept(p)) throw new Error("a finished set is already kept");
   rmSync(p.path(KEPT), { recursive: true, force: true });
   for (const f of filesIn(p.dir).filter(own)) copy(p.path(f), p.path(`${KEPT}/${f}`));
   // written last: a kept copy without its state file doesn't count, so a lost runner can't leave half a copy that looks kept
-  saveJson(p.path(`${KEPT}/${STATE}`), { steps: structuredClone(p.state.steps), fix: structuredClone(p.state.fix), rerun: [...p.state.rerun], warnings: p.state.warnings, notes: p.state.notes, at } satisfies KeptState);
-  clearFinals(p);
+  saveJson(p.path(`${KEPT}/${STATE}`), { steps: structuredClone(p.state.steps), fix: structuredClone(p.state.fix), rerun: [...p.state.rerun], warnings: p.state.warnings, notes: p.state.notes, postOf: p.state.postOf, fixFailed: p.state.fixFailed, fixStop: p.state.fixStop, at } satisfies KeptState);
+  if (finals === "clear") clearFinals(p); else rmSync(p.path(p.cover), { force: true });
 }
 
 /** The working folder's final video and cover go, so a fix round's finish and cover make their own. Their kept copies stay. */
@@ -69,9 +72,19 @@ export function restoreKept(p: Piece) {
   for (const f of kept) copy(p.path(`${KEPT}/${f}`), p.path(f));
   // the step records, and the fix and rerun lists they were made with, so no step of the kept set looks changed and runs again
   p.state.steps = structuredClone(k.steps); p.state.fix = structuredClone(k.fix); p.state.rerun = [...k.rerun];
+  if (k.postOf === undefined) delete p.state.postOf; else p.state.postOf = k.postOf;
+  if (k.fixFailed === undefined) delete p.state.fixFailed; else p.state.fixFailed = k.fixFailed;
+  if (k.fixStop === undefined) delete p.state.fixStop; else p.state.fixStop = k.fixStop;
   const warnings = [...new Set([...(k.warnings ?? []), ...(p.state.warnings ?? [])])];
   if (warnings.length) p.state.warnings = warnings;
   p.save();
+}
+
+/** The kept set as a piece of its own, to judge without touching the working folder. Read only: it is never saved. */
+export function keptView(p: Piece): Piece {
+  const k = loadJson<KeptState>(p.path(`${KEPT}/${STATE}`));
+  const refuse = () => { throw new Error("the kept set is only read"); };
+  return Object.create(p, { dir: { value: p.path(KEPT) }, state: { value: { ...structuredClone(p.state), steps: k.steps, fix: k.fix, rerun: k.rerun } }, save: { value: refuse }, write: { value: refuse } }) as Piece;
 }
 
 /** The fix round is over: its set passed, or the kept set is back. Removes the kept copy. */
@@ -137,8 +150,9 @@ export function resumeOldFix(p: Piece, was: State["fix"]): boolean {
   if (was.script?.length) p.state.unfixed = [...(p.state.unfixed ?? []), ...was.script.map(i => ({ ...i, why: "an older code's fix round couldn't change the script" }))];
   // nothing to fix without a voice, or a script finding that blocks whatever the picture fixes do: no AI is spent on it
   if (!Object.keys(rest).length || was.script?.some(i => blocksAnyway(i, checkOf(p, i))) || p.state.fixRound !== 1 || Object.keys(p.state.fix).length || hasKept(p)) { p.save(); return false; }
+  delete p.state.fixFailed; delete p.state.fixStop;   // before the set is kept, so they don't come back with it
   keepFinished(p);
-  p.state.fix = rest; delete p.state.fixFailed; delete p.state.fixStop;
+  p.state.fix = rest;
   p.save();
   return true;
 }

@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  ADVICE, base, beginRun, blocked, CANARY, catalogue, mixerArgsProblem, VOICE_PAID, disclaimer, draft, fileSha, insertScenes, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, parts, Piece, planShots, postText, REPO, root,
+  ADVICE, base, beginRun, blocked, CANARY, catalogue, mixerArgsProblem, nextRun, VOICE_PAID, disclaimer, draft, fileSha, insertScenes, kitDir, kitHash, limits, LIMITS, newPiece, NOW, openedKit, parts, Piece, planShots, postText, REPO, root,
   runJob, sentences, SOURCE, steps, timingFor, topic, world, type World,
 } from "./flat-make-fixtures.js";
 
@@ -76,7 +76,8 @@ async function blocks(name: string, change: (w: World) => void, why: RegExp, mor
     const w = world();
     newPiece(w, { kind });
     change(w);
-    const p = await runJob(w);
+    let p = await runJob(w);
+    if (p.state.status === "making") { assert.ok(p.state.postOf, "only a post-only round leaves a job unfinished"); p = await nextRun(w); }
     assert.equal(p.state.status, "skipped", `it was ${p.state.status}`);
     assert.match(p.state.reason ?? "", why);
     more(w, p);
@@ -88,12 +89,13 @@ async function allows(name: string, change: (w: World) => void, more: (w: World,
     const w = world();
     newPiece(w, { kind: o.kind ?? "short" });
     change(w);
-    const p = await runJob(w);
+    let p = await runJob(w);
+    if (p.state.status === "making") { assert.ok(p.state.postOf, "only a post-only round leaves a job unfinished"); p = await nextRun(w); }
     assert.equal(p.state.status, "ready", String(p.state.reason));
     await more(w, p);
   });
 }
-const must = (target: string, problem = "This would mislead someone.") => ({ line: "a line", severity: "must", problem, fix: "Change it.", target });
+const must = (target: string, problem = "This would mislead someone.") => ({ line: "a line", severity: "must", problem, fix: "Change it.", target, also_in_video: target === "post" ? "no" : "yes" });
 /** New shots that still follow every rule: each camera move becomes the next one in the list. */
 const newMoves = (o: any) => { const next: Record<string, string> = { "whip-pan": "tilt-up", "tilt-up": "orbit", orbit: "whip-pan" }; for (const x of o.shots) { const p = JSON.parse(x.props_json); p.camera = next[p.camera]; x.props_json = JSON.stringify(p); } };
 /** Only on this agent's first call. */
@@ -311,7 +313,7 @@ await test("planets, moons and space words don't block a script, post, topic or 
   const d = draft(); d.scenes[3].text = line; d.scenes[1].limits = ["The moon isn't to scale."]; d.title = "Is the Moon Like a Fat Cell?";
   assert.deepEqual(words.scriptProblems(d, "short", names, limits), []);
   const x = postText("short"); x.social.facebook_caption += ` ${line}`; x.tags.push("planets"); x.cover.words = "Moon or planet";
-  assert.deepEqual(words.postProblems(x, { kind: "short", draft: draft(), shots: shots0(), names, disclaimer: disclaimer() }), []);
+  assert.deepEqual(words.postProblems(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }), []);
   assert.deepEqual(words.topicProblems({ ...clone(topic), topic: "Planets, moons and where body fat goes" }, { format: "9:16", catalogue: { parts, raw: catalogue }, names, covered: [], pillars: [topic.pillar] }), []);
   assert.deepEqual(words.lessonProblems("Use a moon or planet only when it makes the idea clearer."), []);
 });
@@ -1164,9 +1166,9 @@ const post = (x: any) => words.postProblems(x, { kind: "short", draft: draft(), 
 const each = (x: any, f: (s: string) => string) => { for (const k of Object.keys(x.social)) x.social[k] = f(x.social[k]); x.title = x.social.youtube_short_title; x.description = x.social.youtube_short_description; };
 await rules("post text", () => postText("short") as any, post, {
   "a missing caption": x => { x.social.facebook_caption = ""; }, "no disclaimer on Instagram": x => { x.social.instagram_caption = x.social.instagram_caption.replace(disclaimer(), ""); }, "no TikTok caveat": x => { x.social.tiktok_caption = x.social.tiktok_caption.replace("Not medical advice: talk", "Talk"); },
-  "only the short line on TikTok": x => { x.social.tiktok_caption = x.social.tiktok_caption.replace("talk to your doctor or prescriber about whether it's right for you", "ask your prescriber"); },
-  "no prescriber line on Instagram": x => { x.social.instagram_caption = x.social.instagram_caption.replace(words.PRESCRIBER_LINE, ""); },
-  "no prescriber line on YouTube": x => { x.social.youtube_short_description = x.description = x.description.replace(words.PRESCRIBER_LINE, ""); },
+  "only the short line on TikTok": x => { x.social.tiktok_caption = x.social.tiktok_caption.replace("talk to your doctor or prescriber about your own health", "ask your prescriber"); },
+  "no prescriber line on Instagram": x => { x.social.instagram_caption = x.social.instagram_caption.replace(words.prescriberLine(draft()).line, ""); },
+  "no prescriber line on YouTube": x => { x.social.youtube_short_description = x.description = x.description.replace(words.prescriberLine(draft()).line, ""); },
   "no key warning": x => { x.social.facebook_caption = x.social.facebook_caption.replace("Forcing extra breathing can make you dizzy.", ""); }, "a late key warning": x => { x.social.facebook_caption = `${"A long start. ".repeat(17)}${x.social.facebook_caption}`; },
   "4 emojis": x => { x.social.instagram_caption += " 😀😀😀😀"; }, "a link": x => { x.social.facebook_caption += " https://example.com"; }, "a bare link": x => { x.social.facebook_caption += " Visit example.com"; }, "an account name": x => { x.social.facebook_caption += " @someone"; },
   "engagement bait": x => { x.social.facebook_caption += " Share this with a friend."; }, "a request to comment": x => { x.social.facebook_caption += " Comment YES below."; }, "link in bio": x => { x.social.instagram_caption += " Link in bio"; },
@@ -1181,15 +1183,313 @@ await rules("post text", () => postText("short") as any, post, {
   "tags that are too long": x => { x.tags = Array(15).fill("a".repeat(40)); }, "a title that doesn't match the Short's": x => { x.title = "Another good title"; },
   "a 5-word cover": x => { x.cover.words = "Just follow all the fat"; }, "a cover that repeats the title": x => { x.cover.words = "Where does stored"; }, "a cover that gives the answer away": x => { x.cover.words = "It's a dioxide"; }, "a cover with another shot": x => { x.cover.shot = "zz"; },
 });
-await test("post text: the config, the writer's instructions and the words check ask for the same prescriber line", () => {
-  const line = words.PRESCRIBER_LINE.replace(/\.$/, "").toLowerCase(), rule = config.niche!.guardrails.find(g => /every script and caption/.test(g));
-  assert.ok(rule?.toLowerCase().includes(line), "config/channel.json's rule for every caption has the line");
-  const role = readFileSync(join(REPO, "agents/flat-post.md"), "utf8");
-  assert.ok(role.includes("`prescriber_line`") && role.toLowerCase().includes(`not medical advice: ${line}`) && !role.includes("ask your prescriber"), "the writer is told the same line");
-  const good = postText("short") as any;
-  assert.deepEqual(post(good), []);
-  good.social.tiktok_caption = good.social.tiktok_caption.replace("it's", "it\u2019s");
-  assert.ok(!post(good).some(m => /it needs the line/.test(m)), "a curly quote is the same line");
+// The line had one form with "it", and a video about the body's own hormone or organ has nothing for "it" to mean. Made-up scripts.
+const about = (text: string, more: object = {}): any => { const d = draft() as any; d.scenes[3].text = text; return Object.assign(d, more); };
+const prescriberTiktok = (key_warning: string) => words.prescriberLine(about("Wegovy is one brand of it.", { key_warning })).tiktok;
+await test("prescriber line: a script about a medicine names it as the script does, and any other script gets the line with no \"it\"", () => {
+  const med = (d: any) => words.prescriberLine(d).medicine;
+  assert.equal(med(draft()), undefined);
+  // a class counts when the title or hook has it, or two plain scenes do
+  const titled = (title: string) => med(about("Your gut slows down.", { title }));
+  assert.deepEqual([titled("How Newer Weekly Shots Copy a Gut Signal"), titled("GLP-1 Medicines and Your Gut"), titled("Cooking on a GLP-1?"), titled("What Statins Do First")], ["any medicine", "a GLP-1 medicine", "a GLP-1 medicine", "a statin"]);
+  const twice = about("GLP-1 medicines copy a gut signal."); twice.scenes[2].text = "So how do GLP-1 medicines reach it?";
+  assert.equal(med(twice), "any medicine", "two plain scenes name a class the title isn't about");
+  assert.equal(med({ ...twice, title: "Your Own GLP-1, Minute by Minute" }), "a GLP-1 medicine", "and one it is about");
+  for (const text of ["GLP-1 medicines copy this signal.", "Some diabetes pills work here too.", "This shot shows the vein."]) assert.equal(med(about(text)), "any medicine", `one mention is enough (review 31): ${text}`);
+  const warned = draft() as any; warned.scenes[5].text = "On a diabetes medicine, watch for shaking."; warned.scenes[4].text = "A diabetes medicine can add to this.";
+  assert.equal(med(warned), "any medicine", "a warning for people on a medicine (review 32)");
+  for (const [text, want] of [["Wegovy is one brand of it.", "Wegovy"], ["Semaglutide copies a gut signal.", "semaglutide"], ["Wegovy holds semaglutide.", "Wegovy"]] as const) assert.equal(med(about(text)), want, text);
+  for (const [title, want] of [["GLP-1 Receptor Agonists in Your Gut", "a GLP-1 receptor agonist"], ["What an Insulin Injection Does", "an insulin injection"], ["How a Once-Weekly Pill Lasts", "any medicine"]] as const) assert.equal(titled(title), want, title);
+  // the body's own hormones and organs, and general words, name no medicine
+  for (const text of ["Your pancreas makes insulin all day.", "Your gut lets out GLP-1 after lunch.", "Your thyroid sets the pace.", "One peptide does this.", "One GLP-1 receptor waits there.", "Somatostatin calms the stomach."]) assert.equal(med(about(text)), undefined, text);
+  assert.equal(med(about("Your gut slows down.", { title: "What Does Ozempic Do First?" })), "Ozempic", "the title may name what the voice can't");
+  assert.equal(med(about("Ozempic and Wegovy share one molecule.")), "Ozempic or Wegovy");
+  assert.equal(med(about("Mounjaro and Zepbound came later.", { title: "What Does Ozempic Do First?" })), "Ozempic", "the title's own medicine, not the ones beside it");
+  const calm = draft() as any; calm.scenes.find((s: any) => s.care === "advice").text += " They can review your diabetes medicines.";
+  assert.equal(med(calm), "any medicine", "the advice scene counts too (review 32)");
+  const own = words.prescriberLine(draft()), one = words.prescriberLine(about("Wegovy is one brand of it."));
+  assert.deepEqual([own.line, one.line], ["Talk to your doctor or prescriber about your own health.", "Talk to your doctor or prescriber about whether Wegovy is right for you."]);
+  const long = prescriberTiktok(`Forcing extra breathing ${"again and ".repeat(7)}again can make you dizzy.`);
+  assert.equal(long, "Not medical advice: ask your doctor or prescriber if Wegovy is right for you.", "fewer words beside a long key warning");
+  for (const x of [own, one]) { assert.ok(!/\bit('s)?\b/i.test(x.line)); assert.match(x.tiktok, /^Not medical advice: talk to your doctor or prescriber /); }
+});
+// Review 30: videos about medicines got the line for no medicine. In doubt it is the medicine form. Made-up titles and lines.
+const NO_NAME: [string, string[], string[]?][] = [
+  ["Why These Medicines Slow a Stomach", ["They slow the stomach."]], ["Food That Sits for Hours", ["The medicine keeps food waiting.", "That medicine lasts for days."]],
+  ["Food That Sits for Hours", ["The stomach slows."], ["Wegovy"]], ["How a Peptide Medicine Holds On", ["It lasts a week."]], ["Why That Injection Is Weekly", ["It lasts a week."]],
+  ["The First Hour of GLP-1 Therapy", ["The stomach slows."]], ["Inside Incretin Medicines", ["They slow the stomach."]], ["One Dual Agonist, Two Doors", ["It copies two hormones."]],
+  ["The Week After You Stop the Medicine", ["Hunger returns."]], ["How the Newer Pill Gets Past Acid", ["It is small."]], ["Your Gut After Antibiotics", ["Bacteria die back."]],
+  // review 31: named once, or by a word the list didn't have
+  ["Halfway Through a GLP-1", ["The stomach slows."]], ["A GLP-1 Month in the Gut", ["The stomach slows."]], ["What GLP-1 Agonism Means", ["The stomach slows."]], ["Two Incretin Mimetics Compared", ["They slow the stomach."]],
+  ["Do Peptides Shrink a Waist?", ["Some copy a hormone."]], ["Wegovys and Stomachs", ["The stomach slows."]], ["Where Aspirin Goes First", ["It meets a platelet."]], ["Ibuprofen Meets a Fever", ["The fever drops."]], ["When an Inhaler Opens the Airways", ["The airways widen."]],
+  ["Food That Sits for Hours", ["One medicine keeps food waiting."]], ["Food That Sits for Hours", ["Life off a GLP-1 feels hungrier."]], ["Food That Sits for Hours", ["Some buy peptides online."]], ["Why a Weekly Dose Lasts", ["It leaves slowly."]],
+  // review 32: a made copy, a kind of medicine or a brand the list didn't have, and other spellings of GLP-1
+  ["Your Own GLP-1 and the Copy", ["The stomach slows."]], ["Food That Sits for Hours", ["A lab-made copy lasts for days."]], ["Food That Sits for Hours", ["The Rx version lasts."]], ["Two Versions of Insulin", ["The pancreas makes one."]], ["Insulin From a Vial", ["It enters a cell."]],
+  ["Do Antacids Slow a Stomach?", ["The stomach slows."]], ["Where Advil Goes First", ["The fever drops."]], ["A GLP 1 Month and Food", ["The stomach slows."]], ["Food and GLP\u20111 Users", ["The stomach slows."]],
+  ["Why People Inject Insulin", ["The pancreas stops making it."]], ["Is a Daily Shot of Vinegar Any Use?", ["Vinegar is sour."]],
+];
+const noName = ([title, lines, medicines]: (typeof NO_NAME)[number]) => { const d = draft() as any; d.title = title; lines.forEach((x, i) => { d.scenes[[2, 3][i]].text = x; }); return Object.assign(d, medicines ? { medicines } : {}); };
+await test("prescriber line: any sign that a script is about a medicine gives a medicine form, a general one when no single name or class is clear", () => {
+  for (const x of NO_NAME) assert.equal(words.prescriberLine(noName(x)).line, "Talk to your doctor or prescriber about whether any medicine is right for you.", x[0]);
+  for (const title of ["Food and GLP\u20111s", "Food and GLP 1s", "Food on a GLP\u00a01"]) { const d = { ...draft(), title }, l = words.prescriberLine(d); assert.deepEqual([l.medicine, words.linePickProblem(d, l)], ["a GLP-1 medicine", undefined], title); }
+  assert.equal(words.prescriberLine({ ...draft(), hook_text: "This pill lasts" }).medicine, "any medicine", "the hook too");
+  const test2 = draft() as any; test2.title = "What a Sugar Blood Test Counts"; test2.scenes[2].text = "GLP-1 medicines can move it."; test2.scenes[3].text = "So can other GLP-1 medicines.";
+  assert.equal(words.prescriberLine(test2).medicine, "any medicine", "a video about a test isn't about the class it mentions");
+});
+await test("prescriber line: a second look refuses a wrong pick, so it is never enforced", () => {
+  const none = words.prescriberLine(draft()), pick = (medicine?: string) => ({ ...none, ...(medicine ? { medicine } : {}) });
+  assert.equal(words.linePickProblem(draft(), none), undefined);
+  for (const x of NO_NAME) assert.match(words.linePickProblem(noName(x), none) ?? "", /is the one for no medicine/, x[0]);
+  for (const title of ["How Insulin Opens a Cell", "Natural GLP-1 After Supper", "What a Peptide Is"]) assert.deepEqual([words.linePickProblem({ ...draft(), title }, none), words.prescriberLine({ ...draft(), title }).medicine], [undefined, undefined], `the body's own: ${title}`);
+  // postProblems asks it on every check of the post's words. Code's own pick always passes it, so this script changes its answer after the pick
+  const asked = (later: string[]) => { let reads = 0; const d = Object.defineProperty({ ...draft() }, "medicines", { get: () => (reads++ ? later : []) }) as any;
+    return words.postProblems(postText("short"), { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer(), topic }).filter(x => /is the one for no medicine/.test(x)).length; };
+  assert.deepEqual([asked([]), asked(["Wegovy"])], [0, 1], "a wrong pick stops the post text");
+  for (const x of ["a GLP-1 medicine", "Wegovy", "a statin"]) assert.match(words.linePickProblem(noName(NO_NAME[0]), pick(x)) ?? "", /names a medicine or class the script doesn't/, x);
+  // what code picks always passes it
+  for (const title of ["GLP-1 Medicines and Your Gut", "Cooking on a GLP-1?", "What GLP-1s Do First", "What Statins Do First", "GLP-1 Receptor Agonists in Your Gut", "Ozempic or Wegovy?", "How Newer GLP-1 Shots Last"]) { const d = { ...draft(), title }; assert.equal(words.linePickProblem(d, words.prescriberLine(d)), undefined, title); }
+  for (const x of NO_NAME) assert.equal(words.linePickProblem(noName(x), words.prescriberLine(noName(x))), undefined, x[0]);
+});
+await test("prescriber line: a key warning that can't fit TikTok's caption beside it goes back to the writer before any voice", async () => {
+  const long = `Forcing extra breathing ${"again and ".repeat(11)}again can make you dizzy.`, fit = (d: any) => words.scriptProblems(d, "short", names, limits).filter(x => /key warning is too long/.test(x));
+  const d = draft() as any; d.key_warning = long; assert.deepEqual(fit(d), [`the key warning is too long for TikTok's caption beside the prescriber line: it has ${long.length} characters, and the most is ${200 - words.prescriberLine(d).tiktok.length - 1}`]);
+  assert.deepEqual([fit(draft()), words.scriptProblems(d, "long", names, limits).filter(x => /too long for TikTok/.test(x))], [[], []], "a long video has no TikTok caption");
+  const w = world(); newPiece(w); w.answer["flat-writer"] = o => { o.scenes[5].text = long; o.scenes[5].cause = "can make you dizzy"; o.key_warning = long; };
+  const p = await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^script: .*key warning is too long/); assert.equal(w.counts.voice, undefined, "no voice was paid for");
+});
+await test("prescriber line: the words check takes exactly the form for that script, on every post", () => {
+  const w = about("Wegovy is one brand of it.", { medicines: ["Wegovy"] }), l = words.prescriberLine(w), check = (x: any, d: any) => words.postProblems(x, { kind: "short", draft: d, shots: shots0(), names: ["Wegovy"], disclaimer: disclaimer(), topic });
+  const good = postText("short", l.line, l.tiktok) as any;
+  assert.deepEqual(check(good, w), []); assert.deepEqual(check(postText("short"), draft()), []);
+  assert.equal(check(postText("short"), w).filter(m => /it needs the line/.test(m)).length, 4, "the general form isn't enough for a video about a medicine");
+  assert.equal(check(good, draft()).filter(m => /it needs the line/.test(m)).length, 4, "nor the other way round");
+  const old = "Talk to your doctor or prescriber about whether it's right for you.";
+  assert.equal(check(postText("short", old, `Not medical advice: ${old}`), draft()).filter(m => /it needs the line/.test(m)).length, 4, "the old line");
+  const both = postText("short") as any; both.social.facebook_caption += ` ${old}`;
+  assert.deepEqual(check(both, draft()).map(m => m.slice(0, 60)), ["facebook:reel: it has another form of the prescriber line, o"], "both forms at once");
+  const curly = about("It's one brand, and Wegovy is its name.", { medicines: ["Wegovy"] }), c = postText("short", l.line, l.tiktok) as any; c.social.facebook_caption = c.social.facebook_caption.toUpperCase().replace(disclaimer().toUpperCase(), disclaimer()).replace("FORCING EXTRA BREATHING CAN MAKE YOU DIZZY.", "Forcing extra breathing can make you dizzy.");
+  assert.ok(!check(c, curly).some(m => /it needs the line/.test(m)), "capitals don't matter");
+});
+await test("prescriber line: every medicine form is the config rule's own line with the medicine in place of \"it\"", () => {
+  const rule = config.niche!.guardrails.find(g => /every script and caption about a medicine/.test(g))!, line = /'(talk to [^']*(?:'s [^']*)?)' line, with the medicine named or 'any medicine'/.exec(rule)?.[1];
+  assert.ok(line && line.includes("whether it's right for you"), "config/channel.json's rule still quotes the line these forms come from");
+  assert.match(rule, /about no medicine carries a 'talk to your doctor or prescriber about your own health' line only now and then \(about one in fifteen\), and code decides which\.$/);
+  assert.equal(words.OWN_HEALTH_ONE_IN, 15, "the rule and the code say the same");
+  for (const [d, name] of [[about("Wegovy is one brand of it."), "Wegovy"], [{ ...draft(), title: "GLP-1 Medicines and Your Gut" }, "a GLP-1 medicine"], [noName(NO_NAME[0]), "any medicine"]] as [any, string][]) {
+    const own = words.prescriberLine(d), want: string = line!.replace("it's", `${name} is`);
+    assert.deepEqual([own.line.toLowerCase(), own.tiktok.toLowerCase()], [`${want}.`.toLowerCase(), `not medical advice: ${want}.`.toLowerCase()], name);
+  }
+});
+await test("prescriber line: the writer's role and the checkers' roles go with the forms", () => {
+  const role = (n: string) => readFileSync(join(REPO, `agents/${n}.md`), "utf8");
+  assert.ok(role("flat-post").includes("`prescriber_line`") && role("flat-post").includes("`tiktok_line`") && !role("flat-post").includes("ask your prescriber"));
+  for (const n of ["flat-copy", "flat-medical", "flat-trust"]) assert.ok(role(n).includes("`prescriber_line`") && role(n).includes("`carried`") && role(n).includes("if a video about a medicine has no line"), n);
+  assert.ok(role("flat-post").includes('When `prescriber_line` is ""'));
+});
+// The owner, 2026-12-22: the own-health line only now and then. A piece's full id decides, so S1 of the fixtures has none and S16 has it.
+const NO_LINE = "S1-made-up-topic", caveat = "Not medical advice.";
+const lineId = Array.from({ length: 99 }, (_, i) => `S${i + 1}-made-up-topic`).find(words.ownHealthTurn)!;
+await test("own-health line: a piece's id picks it the same way every time, for about one video in fifteen, and a video about a medicine always has its line", () => {
+  const ids = Array.from({ length: 3000 }, (_, i) => `S${(i % 99) + 1}-topic-number-${i}`), turns = ids.map(words.ownHealthTurn), n = turns.filter(Boolean).length;
+  assert.deepEqual(ids.map(words.ownHealthTurn), turns, "the same answer again");
+  // a fixed value, so a new method can't move the pick of pieces under way unseen
+  assert.deepEqual([words.ownHealthTurn(NO_LINE), words.ownHealthTurn("S16-where-stored-body-fat-goes-when-it-is-bu")], [false, true]);
+  assert.ok(n > 3000 / 25 && n < 3000 / 10, `${n} of 3000`);
+  assert.deepEqual(words.prescriberLine(draft(), NO_LINE), { carried: false, line: "", tiktok: caveat });
+  assert.deepEqual(words.prescriberLine(draft(), lineId), { carried: true, line: "Talk to your doctor or prescriber about your own health.", tiktok: "Not medical advice: talk to your doctor or prescriber about your own health." });
+  for (const x of NO_NAME) for (const id of [NO_LINE, lineId]) assert.deepEqual(words.prescriberLine(noName(x), id), words.prescriberLine(noName(x)), x[0]);
+});
+await test("own-health line: a medicine named only in a warning, an urgent, breathing or advice scene, a limit or the key warning gives the medicine form, and the second look sees it too (review 32)", () => {
+  const at = (f: (d: any) => void) => { const d = draft() as any; f(d); return d; }, none = words.prescriberLine(draft(), NO_LINE);
+  for (const text of ["Wegovy can add to this.", "On a diabetes medicine, watch for shaking.", "GLP-1 medicines can cause this."]) for (const d of [
+    ...["warning", "urgent", "breathing", "advice"].map(care => at(d => { d.scenes[4].care = care; d.scenes[4].text = text; })), at(d => { d.scenes[1].limits = [text]; }), at(d => { d.scenes[5].limits = [text]; }), at(d => { d.key_warning = text; })]) {
+    assert.match(words.prescriberLine(d, NO_LINE).line, /about whether .+ is right for you\.$/, text);
+    assert.match(words.linePickProblem(d, none) ?? "", /is the one for no medicine/, text);
+    assert.equal(words.linePickProblem(d, words.prescriberLine(d, NO_LINE)), undefined, text);
+  }
+  assert.equal(words.linePickProblem(draft(), none), undefined, "the plain script still has none");
+});
+await test("own-health line: a post may not bring in a medicine that the script never names (review 32)", () => {
+  const o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  const x = postText("short", "", caveat) as any; x.social.facebook_caption += " The weekly shot does this too.";
+  assert.ok(words.postProblems(x, o).includes("facebook:reel: the text names a medicine, and the script names none: say only what the script says"));
+  const t = postText("short", "", caveat) as any; t.tags = ["human body", "fat pills"]; const of = { ...o, topic: { ...topic, topic: "Fat pills and stored fat" } };
+  assert.ok(words.postProblems(t, of).some(m => /^the tag "fat pills" names a medicine/.test(m)));
+  assert.deepEqual([words.mendPost(t, of).post.tags, words.postProblems(words.mendPost(t, of).post, of)], [["human body"], []]);
+});
+await test("own-health line: a stray line that outlives the writer's tries is taken out by code as a whole sentence, and the piece books (review 32)", async () => {
+  const o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  for (const stray of ["Talk to your doctor or prescriber about your own health.", "Speak to your doctor about whether it's right for you.", "See your doctor about your own health.", "Ask your doctor if this is right for you."]) {
+    const good = postText("short", "", caveat) as any, x = structuredClone(good); x.social.facebook_caption = x.social.facebook_caption.replace("\n\n#HumanBody", ` ${stray}\n\n#HumanBody`);
+    assert.ok(words.postProblems(x, o).some(m => /carries no prescriber line/.test(m)), stray);
+    const m = words.mendPost(x, o); assert.deepEqual([m.post.social.facebook_caption, m.did, words.postProblems(m.post, o)], [good.social.facebook_caption, [`the prescriber line, word for word: "${stray}"`], []], stray);
+  }
+  const full = postText("short") as any, m = words.mendPost(full, o).post; assert.deepEqual(words.postProblems(m, o), []);
+  assert.ok(m.social.tiktok_caption.includes(`dizzy. ${caveat} #HumanBody`), "TikTok keeps its caveat, and the key warning stays");
+  const w = world(); newPiece(w); w.answer["flat-post"] = o => { Object.assign(o, postText("short")); };
+  const p = await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason)); assert.ok(p.state.warnings?.some(x => /code took out the prescriber line, word for word: .*"Talk to your doctor or prescriber about your own health\."/.test(x)));
+  assert.doesNotMatch(JSON.stringify(p.json<any>("post.json")), /your doctor/);
+});
+// Made-up sentences: the line shares each with a limit or a warning, so cutting it would lose that too.
+const LINE_WITHIN = ["Stop if you feel faint, and talk to your doctor or prescriber about your own health.", "Amounts aren't compared, so talk to your doctor or prescriber about your own health.", "This was only seen in adults; talk to your doctor or prescriber about your own health.",
+  "(Only seen in adults) Talk to your doctor or prescriber about your own health.", "Only seen in adults \u{1F600} Talk to your doctor or prescriber about your own health.", "Talk to your doctor about whether this is right for you if you are pregnant.", "Feel faint... talk to your doctor about your own health."];
+const NOT_A_LINE = ["See a doctor if you feel faint, because deep breathing may not be right for you.", "Talk to your doctor if you are pregnant, as this may not be right for you.", "Ask your doctor if this is not right for you.", "Talk to your doctor if deep breathing is right for you."];
+await test("own-health line: a sentence that holds the line and anything else is never cut, in any post, and never stops the piece (review 33)", async () => {
+  const o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  const put = (text: string) => { const x = postText("short", "", caveat) as any; for (const k of ["youtube_short_description", "instagram_caption", "facebook_caption"]) x.social[k] = x.social[k].replace("\n\n#HumanBody", ` ${text}\n\n#HumanBody`); x.description = x.social.youtube_short_description; x.social.tiktok_caption = `${text} ${caveat} #HumanBody`; return x; };
+  for (const s of [...LINE_WITHIN, ...NOT_A_LINE]) {
+    const x = put(s), m = words.mendPost(x, o);
+    assert.deepEqual([m.post, m.did], [x, []], s);
+    assert.equal(words.postProblems(x, o).filter(words.lineLeftProblem).length, LINE_WITHIN.includes(s) ? 4 : 0, s);
+  }
+  for (const [s, left] of [[LINE_WITHIN[0], true], [NOT_A_LINE[0], false]] as const) {
+    const w = world(); newPiece(w); w.answer["flat-post"] = o => { Object.assign(o, postText("short", "", caveat)); o.social.facebook_caption = o.social.facebook_caption.replace("\n\n#HumanBody", ` ${s}\n\n#HumanBody`); };
+    const p = await runJob(w);
+    assert.equal(p.state.status, "ready", String(p.state.reason)); assert.ok(p.json<any>("post.json").social.facebook_caption.includes(s));
+    assert.equal(p.state.warnings?.some(x => /inside a longer sentence was left as written, on a video that carries none, in facebook:reel$/.test(x)) ?? false, left, s);
+    assert.ok(!p.state.warnings?.some(x => /code took out/.test(x)));
+  }
+});
+await test("own-health line: a cut line takes nothing beside it: the key warning, a limit, the disclaimer and TikTok's caveat stay (review 33)", () => {
+  const o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic }, kw = draft().key_warning, l = "Talk to your doctor or prescriber about your own health.";
+  const mend = (k: string, s: string, of: any = o) => { const x = postText("short", "", caveat) as any; x.social[k] = s; return (words.mendPost(x, of).post.social as any)[k]; };
+  assert.equal(mend("facebook_caption", `${kw} ${l} Only seen in adults. ${disclaimer()}`), `${kw} Only seen in adults. ${disclaimer()}`);
+  assert.equal(mend("facebook_caption", `Only seen in adults. ${l}\n\n${disclaimer()}\n\n${kw}`), `Only seen in adults.\n\n${disclaimer()}\n\n${kw}`);
+  assert.equal(mend("tiktok_caption", `${kw} Not medical advice: talk to your doctor or prescriber about your own health. #HumanBody`), `${kw} ${caveat} #HumanBody`);
+  // a key warning that ends in the same words is copied whole
+  const own = `Forcing it can make you dizzy. ${l}`, d = draft() as any; d.key_warning = own;
+  assert.equal(mend("facebook_caption", `Breathe calmly. ${own} ${l} ${disclaimer()}`, { ...o, draft: d }), `Breathe calmly. ${own} ${disclaimer()}`);
+});
+await test("own-health line: a piece without it passes with none, a stray one goes back, and the piece that has it keeps today's rule", () => {
+  const check = (x: any, id: string, d: any = draft()) => words.postProblems(x, { kind: "short", id, draft: d, shots: shots0(), names, disclaimer: disclaimer(), topic });
+  const bare0 = () => postText("short", "", caveat) as any, full = postText("short") as any;
+  assert.deepEqual([check(bare0(), NO_LINE), check(full, lineId)], [[], []]);
+  assert.equal(check(full, NO_LINE).filter(m => /this video carries no prescriber line, so take it out/.test(m)).length, 4, "the own-health line on every post");
+  for (const stray of ["Talk to your doctor about whether it's right for you.", "Talk to your doctor or prescriber about whether any medicine is right for you.", "Ask your doctor if this is right for you."]) {
+    const x = bare0(); x.social.facebook_caption += ` ${stray}`;
+    assert.deepEqual(check(x, NO_LINE).filter(m => /prescriber line/.test(m)), ["facebook:reel: this video carries no prescriber line, so take it out"], stray);
+  }
+  const noCaveat = bare0(); noCaveat.social.tiktok_caption = noCaveat.social.tiktok_caption.replace(caveat, "");
+  assert.ok(check(noCaveat, NO_LINE).some(m => /tiktok:short: it needs a short caveat/.test(m)), "TikTok keeps its caveat");
+  assert.equal(check(bare0(), lineId).filter(m => /it needs the line/.test(m)).length, 4, "the piece that carries it");
+  const med = noName(["Food That Sits for Hours", ["One medicine keeps food waiting."]]);
+  for (const id of [NO_LINE, lineId]) assert.equal(check(bare0(), id, med).filter(m => /it needs the line/.test(m)).length, 4, "a medicine video with no line");
+  assert.match(words.linePickProblem(med, { medicine: "any medicine", carried: false, line: "", tiktok: caveat }) ?? "", /it carries no prescriber line/);
+  // a long TikTok caption is cut the same way, and keeps the caveat
+  const long = bare0(), o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  long.social.tiktok_caption = `Where does stored fat go? ${draft().key_warning} ${"Your blood carries the carbon to your lungs. ".repeat(4)}${caveat} #HumanBody`;
+  assert.match(words.postProblems(long, o).join(), /keep the short caveat and the key warning as they are/);
+  const cut = words.mendPost(long, o).post; assert.deepEqual(words.postProblems(cut, o), []); assert.ok(cut.social.tiktok_caption.includes(caveat));
+});
+await test("own-health line: a piece without it books with none, one whose turn it is books with it, a fix round keeps the pick, and the checkers are told", async () => {
+  for (const [piece, carried] of [["S1", false], ["S16", true]] as const) {
+    const w = world(); newPiece(w, { piece }); w.answer["flat-copy"] = first(o => fail(o)); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; };
+    const p = await runJob(w);
+    assert.deepEqual([p.state.status, p.state.fixRound, words.ownHealthTurn(p.state.id)], ["ready", 1, carried], String(p.state.reason));
+    for (const t of Object.entries(p.json<any>("post.json").social).filter(([k]) => k !== "youtube_short_title")) assert.equal(/talk to your doctor or prescriber about your own health/i.test(t[1] as string), carried, `${piece} ${t[0]}`);
+    for (const n of ["flat-copy", "flat-medical", "flat-trust"]) { const asked = w.tasks.filter(x => x.name === n).map(x => (x.input as any).prescriber_line?.carried); assert.ok(asked.length > (n === "flat-copy" ? 1 : 0) && asked.every(x => x === carried), `${n}: ${asked}`); }
+  }
+});
+await test("own-health line: a video about a medicine whose posts have no line is still stopped before the render", async () => {
+  const w = world(); newPiece(w);
+  w.answer["flat-writer"] = o => { o.title = "Food and the Weekly Medicine"; };
+  w.answer["flat-post"] = o => { Object.assign(o, postText("short", "", caveat)); };
+  const p = await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^post: .*it needs the line "[^"]*any medicine is right for you\./); assert.equal(w.counts.render, undefined);
+});
+await test("post step: the writer and the three checkers get the form code chose for the script", async () => {
+  const w = world(); newPiece(w); const p = await runJob(w), want = words.prescriberLine(p.json<any>("draft.json"), p.state.id);
+  const input = (n: string) => w.tasks.find(x => x.name === n)!.input as any;
+  assert.deepEqual([input("flat-post").prescriber_line, input("flat-post").tiktok_line], [want.line, want.tiktok]);
+  for (const n of ["flat-copy", "flat-medical", "flat-trust"]) assert.deepEqual(input(n).prescriber_line, want, n);
+});
+await test("post text: a TikTok caption that is too long is sent back with the room left, and code then cuts the writer's own words, never the line or the warning", () => {
+  const o = { kind: "short" as const, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic }, x = postText("short") as any, l = words.prescriberLine(draft());
+  x.social.tiktok_caption = `Where does stored fat go? Forcing extra breathing can make you dizzy. Most of it leaves as gas. Your blood carries the carbon to your lungs. ${l.tiktok} #HumanBody`;
+  const room = 200 - l.tiktok.length - draft().key_warning.length - 2;
+  assert.deepEqual(words.postProblems(x, o), [`tiktok:short: the caption with its line is too long (${x.social.tiktok_caption.length - " #HumanBody".length} characters before the hashtags, at most 200): keep the prescriber line and the key warning as they are, and make your own words at most ${room} characters`]);
+  const m = words.mendPost(x, o), t = m.post.social.tiktok_caption;
+  assert.equal(t, `Where does stored fat go? Forcing extra breathing can make you dizzy. Most of it leaves as gas. ${l.tiktok} #HumanBody`);
+  assert.deepEqual([words.postProblems(m.post, o), m.did], [[], ["the end of the TikTok caption"]]);
+  // the line and the warning alone fill it: nothing is cut, and the problem stands
+  const full = draft() as any, warning = `Forcing extra breathing ${"again and ".repeat(11)}again can make you dizzy.`; full.key_warning = warning;
+  const y = clone(x); y.social.tiktok_caption = `${warning} ${l.tiktok}`;
+  assert.equal(words.mendPost(y, { ...o, draft: full }).post.social.tiktok_caption, y.social.tiktok_caption);
+});
+await test("post text: a sentence that limits a claim never leaves a TikTok caption without the claim (review 30)", () => {
+  const o = { kind: "short" as const, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic }, l = words.prescriberLine(draft()).tiktok, kw = draft().key_warning;
+  const cut = (own: string, d = o.draft) => { const x = postText("short") as any; x.social.tiktok_caption = `${kw} ${own} ${l} #HumanBody`; return words.mendPost(x, { ...o, draft: d }).post.social.tiktok_caption; };
+  const long = "Fat leaves the body as gas that you breathe out all day and all night.";
+  for (const limit of ["This fails in anyone who is ill, so it isn't a rule.", "That happens only in adults who sleep well.", "It was seen in trials of adults, and rarely so."]) assert.equal(cut(`${long} ${limit}`), `${kw} ${l} #HumanBody`, limit);
+  // review 31: limits with none of the usual words, and one that stands two sentences after its claim
+  const plain = "Your blood carries the carbon to the lungs first.";
+  for (const limit of ["Seen for twelve weeks.", "Short-term data here.", "That's on average.", "Early research, so far.", "Up to a point.", "Measured in a trial.", "Counted in some people.", "The longest anyone watched was half a year.", "Results past 12 weeks stay unknown."]) {
+    assert.equal(cut(`${long} ${limit}`.length > 80 ? `${long} ${limit}` : `${long} ${plain} ${limit}`), `${kw} ${l} #HumanBody`, limit);
+    assert.equal(cut(`Where does fat go? ${plain} ${plain} ${limit}`), `${kw} Where does fat go? ${l} #HumanBody`, `${limit} (a question claims nothing)`);
+  }
+  assert.equal(cut(`${long} Your blood carries the carbon to the lungs first.`), `${kw} ${long} ${l} #HumanBody`, "a plain last sentence goes alone");
+  const d = draft() as any; d.scenes[1].limits = ["Amounts here aren't compared"];
+  assert.equal(cut(`${long} Amounts here aren't compared at all.`, d), `${kw} ${l} #HumanBody`, "the script's own limit");
+});
+await test("tags: a hashtag inside a sentence only loses its sign, and one after the words goes whole (review 30)", () => {
+  const o = { kind: "short" as const, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  const mend = (s: string) => { const x = postText("short") as any; x.social.instagram_caption = s; return words.mendPost(x, o).post.social.instagram_caption; };
+  for (const [from, to] of [
+    ["Why does #Asthma matter to stored fat? #HumanBody", "Why does Asthma matter to stored fat? #HumanBody"], ["Stored fat leaves as gas. #Asthma #HumanBody", "Stored fat leaves as gas. #HumanBody"],
+    ["Stored fat leaves as gas #HumanBody #Asthma\n\nMore below.", "Stored fat leaves as gas #HumanBody\n\nMore below."], ["Learn about #LungCancer", "Learn about Lung Cancer"], ["One.\n#Asthma\nTwo.", "One.\n\nTwo."],
+    ["#Asthma and stored fat share air. #HumanBody", "Asthma and stored fat share air. #HumanBody"],
+  ]) assert.equal(mend(from), to, from);
+  const x = postText("short") as any, l = words.prescriberLine(draft()).tiktok; x.social.tiktok_caption = `Where does #Fat go? ${draft().key_warning} Your blood carries the carbon to your lungs, one breath at a time. ${l} #HumanBody`;
+  assert.equal(words.mendPost(x, o).post.social.tiktok_caption, `Where does #Fat go? ${draft().key_warning} ${l} #HumanBody`, "a shortened caption keeps the hashtags in its sentences");
+});
+// The writer tagged a video with conditions its script never mentions. Made-up tags.
+await test("tags: every word that means something is in the script or the topic, in tags and hashtags alike", () => {
+  const o = { kind: "short" as const, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  const bad = (f: (x: any) => void) => { const x = postText("short") as any; f(x); return words.postProblems(x, o).filter(m => /isn't in the script or the topic/.test(m)).length; };
+  for (const t of ["burned fat", "breathe out carbon", "lung health", "how lungs work", "stored body fat explained"]) assert.equal(bad(x => { x.tags.push(t); }), 0, t);
+  for (const t of ["asthma", "fatty liver", "PCOS weight", "type 2 fat", "ED", "lung cancer"]) assert.equal(bad(x => { x.tags.push(t); }), 1, t);
+  for (const h of ["#CarbonDioxide", "#storedfat", "#Lungs"]) assert.equal(bad(x => { x.social.facebook_caption += ` ${h}`; }), 0, h);
+  for (const h of ["#Asthma", "#LungCancer", "#ms"]) assert.equal(bad(x => { x.social.instagram_caption += ` ${h}`; }), 1, h);
+  assert.match(words.postProblems({ ...postText("short"), tags: ["lung cancer"] } as any, o).join(), /the tag "lung cancer" uses "cancer", which isn't in the script or the topic/, "the writer is told the word");
+  const d = draft() as any; d.scenes[3].text = "People with asthma ask this too.";
+  assert.ok(!words.postProblems({ ...postText("short"), tags: ["asthma"] } as any, { ...o, draft: d }).some(m => /isn't in the script/.test(m)), "a condition the script does mention");
+});
+await allows("tags: a stray tag is sent back with the reason, and one that outlives the tries is dropped in code, not the video", w => {
+  w.answer["flat-post"] = o => { o.tags = ["lung cancer", "stored fat"]; o.social.instagram_caption += " #Asthma"; };
+}, (w, p) => {
+  const posts = w.tasks.filter(x => x.name === "flat-post").map(x => x.input as any), text = p.json<any>("post.json");
+  assert.equal(posts.length, 3); assert.match(posts[1].problems_to_fix.join(), /uses "cancer"/);
+  assert.deepEqual(text.tags, ["stored fat"]); assert.ok(!/asthma/i.test(text.social.instagram_caption)); assert.ok(text.social.instagram_caption.includes("#HumanBody"));
+  assert.deepEqual(p.state.warnings, ["post: after the writer's tries, code took out 1 of 2 tags, 1 hashtags"], "counts only: this line is public");
+});
+await allows("tags: when every tag is stray, the topic's own search phrase is the tag", w => { w.answer["flat-post"] = o => { o.tags = ["asthma"]; }; }, (_w, p) => assert.deepEqual(p.json<any>("post.json").tags, [topic.target_keyword]));
+await allows("tags: hashtags past the fifth go after the tries, on TikTok and Instagram too", w => {
+  w.answer["flat-post"] = o => { for (const k of ["instagram_caption", "tiktok_caption"]) o.social[k] += " #Fat #Lungs #Carbon #Blood #Gas"; };
+}, (w, p) => {
+  assert.equal(w.counts["flat-post"], 3); assert.match((w.tasks.filter(x => x.name === "flat-post")[1].input as any).problems_to_fix.join(), /tiktok:short: more than 5 hashtags/);
+  for (const k of ["instagram_caption", "tiktok_caption"]) assert.equal(p.json<any>("post.json").social[k].match(/#\w+/g).length, 5, k);
+});
+// The writer chose cover words that would fit any video. Made-up words.
+await test("cover words: an empty phrase, or words that name nothing, are refused", () => {
+  const cover = (c: string) => { const x = postText("short") as any; x.cover.words = c; return post(x).filter(m => m === words.COVER_EMPTY || m === words.COVER_NO_NOUN); };
+  for (const c of ["How it works", "The truth", "The real reason", "What happens next", "Fat, explained", "You won't believe", "This is why"]) assert.ok(cover(c).includes(words.COVER_EMPTY), c);
+  for (const c of ["Watch what changes", "Follow this", "It goes away", "One more thing", "Twenty minutes later"]) assert.ok(cover(c).includes(words.COVER_NO_NOUN), c);
+  for (const c of ["Follow the fat", "Carbon to your lungs", "Your blood carries", "Heat and energy"]) assert.deepEqual(cover(c), [], c);
+});
+await allows("cover words: a vague cover is sent back with the reason, and one that outlives the tries is replaced with words of the script", w => { w.answer["flat-post"] = o => { o.cover.words = "How it works"; }; }, (w, p) => {
+  const posts = w.tasks.filter(x => x.name === "flat-post").map(x => x.input as any), used = p.json<any>("post.json").cover.words;
+  assert.equal(posts.length, 3); assert.ok(posts[1].problems_to_fix.includes(words.COVER_EMPTY));
+  assert.deepEqual(words.postProblems(p.json<any>("post.json"), { kind: "short", id: p.state.id, draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer(), topic }), [], used);
+  assert.match(p.state.warnings!.join(), /the post writer's cover broke the post rules \(the cover is an empty phrase that fits any video/);
+});
+await test("cover fallback words: words that name nothing come last of all", () => {
+  const d = draft() as any, x = postText("short") as any; d.scenes[3].text = "Twice more slowly now. Your blood carries the carbon there.";
+  const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() });
+  assert.ok(got.words.length); assert.ok(!got.words.some(w => got.soft.has(w)));
+  const empty = got.later.map(w => got.soft.get(w)!.some(m => m === words.COVER_EMPTY || m === words.COVER_NO_NOUN));
+  assert.deepEqual(empty, [...empty].sort((a, b) => Number(a) - Number(b)));
 });
 await test("post text: a good long video's text passes, and its social captions must be empty", () => {
   const check = (x: any) => words.postProblems(x, { kind: "long", draft: draft(), shots: shots0(), names, disclaimer: disclaimer() });
@@ -1889,7 +2189,7 @@ await blocks("look: a render with a look warning and a refusal still stops", w =
 }, /^render: /, (_w, p) => assert.equal(p.state.warnings, undefined, "a refused render records no warnings"));
 // a post writer whose cover keeps repeating the title: after its tries, a fixed cover of the script's own words and a warning
 await allows("cover: a post cover that keeps breaking the post rules gets a fixed cover of the script's words after the tries", w => {
-  w.answer["flat-post"] = (o: any) => { o.cover.words = o.title.split(" ").slice(0, 3).join(" "); };
+  w.answer["flat-post"] = (o: any) => { o.cover.words = o.title.split(" ").slice(2, 4).join(" "); };
 }, (w, p) => {
   const post = p.json<any>("post.json"), draft = p.json<any>("draft.json");
   assert.equal(w.tasks.filter(x => x.name === "flat-post").length, 1 + LIMITS.postFixes);
@@ -1917,7 +2217,7 @@ await allows("cover: the post writer's last try keeps a cover problem, and the c
   assert.deepEqual(make.postAsMade(p).cover, { ...p.json<any>("post.json").cover, words: used, shot }, "later checks read the cover that was drawn");
   const trust = w.tasks.filter(x => x.name === "flat-trust").map(x => x.input as any).find(x => x.cover);
   assert.ok(!trust || trust.cover.words === used, "the trust check sees the drawn cover's words");
-  assert.deepEqual(words.postProblems(make.postAsMade(p), { kind: "short", draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer() }), [], "the drawn cover keeps every post rule");
+  assert.deepEqual(words.postProblems(make.postAsMade(p), { kind: "short", id: p.state.id, draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer() }), [], "the drawn cover keeps every post rule");
 });
 // 2026-12-16 review: a fixed cover's words go through the post's cover rules. The safety ones (plain words, never, act, a
 // medicine name) reject the words outright; repeating the title or giving the answer away only puts them last, with a warning
@@ -2172,20 +2472,22 @@ await blocks("a wrong cover size", w => { const real = w.deps.exec; w.deps.exec 
 
 // ---------- 6. final checks and the one fix ----------
 
-const fail = (out: any, target = "post") => { if (out.verdict) out.verdict = "REVISE"; out.issues = [must(target)]; };
+/** a finding plainly about the post: a post place, and words only the post has */
+const postMust = (severity = "must") => ({ ...must("post"), severity, line: 'TikTok caption: "Where does stored fat go?"' });
+const fail = (out: any, target = "post") => { if (out.verdict) out.verdict = "REVISE"; out.issues = [target === "post" ? postMust() : must(target)]; };
 for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
   await blocks(`${name}: still failing after the fix`, w => { w.answer[name] = o => { if (o.issues) fail(o); }; }, /after the one fix/, (w, p) => {
     assert.equal(p.state.fixRound, 1);
-    assert.equal(w.counts["flat-post"], 2, "one fix, never two");
+    assert.deepEqual([w.counts["flat-post"], p.state.postRounds?.length], [3, 1], "one fix and one post-only round, never more of either");
     assert.equal(w.counts["flat-predict"], undefined, "it isn't scored");
   });
-  await allows(`${name}: one post text fix, then a clean recheck`, w => { w.answer[name] = first(o => fail(o)); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["new tag"]; }; }, (w, p) => {
+  await allows(`${name}: one post text fix, then a clean recheck`, w => { w.answer[name] = first(o => fail(o)); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; }; }, (w, p) => {
     assert.deepEqual([p.state.fixRound, w.counts["flat-medical"], w.counts["flat-copy"], w.counts["flat-picture"], w.counts.render], [1, 2, 2, 2, 1], "everything that saw the text is rechecked, and the picture isn't");
   });
   await blocks(`${name}: a problem that can't be fixed`, w => { w.answer[name] = first(o => fail(o, "none")); }, /can't be fixed/, w => assert.equal(w.counts["flat-post"], 1));
   // "block" (the rule before 2026-12-17, kept so the owner can go back to it): a should-fix the one fix round doesn't clear stops the piece
-  await blocks(`${name}: with "block", a should-fix also blocks`, w => { setShould("block"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
-    w => assert.equal(w.counts["flat-post"], 2, "it got its one fix"));
+  await blocks(`${name}: with "block", a should-fix also blocks`, w => { setShould("block"); w.answer[name] = o => { if (o.issues) o.issues = [postMust("should")]; }; }, /after the one fix.*should-fix/,
+    w => assert.equal(w.counts["flat-post"], 3, "its one fix, then its one post-only round"));
   // "warn" (the owner, 2026-12-17: "Yes, warn and book"): one fix with no new voice, then the finished video books with a warning
   // "warn" covers the medical and trust checks' should-fixes (the owner, 2026-12-17 NZ: "Yes, trust warns too"); the copy
   // check's should-fixes still block
@@ -2200,8 +2502,8 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
       assert.ok((p.state.warnings ?? []).some(x => x.startsWith(`checks: ${name.slice(5)}: should-fix`)), JSON.stringify(p.state.warnings));
     });
   } else {
-    await blocks(`${name}: with "warn", a should-fix still gets its one post fix, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("post"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
-      (w, p) => assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts.voice, kept.hasKept(p)], [1, 2, 1, false]));
+    await blocks(`${name}: with "warn", a should-fix still gets its one post fix, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [postMust("should")]; }; }, /after the one fix.*should-fix/,
+      (w, p) => assert.deepEqual([p.state.fixRound, p.state.postRounds?.length, w.counts["flat-post"], w.counts.voice, kept.hasKept(p)], [1, 1, 3, 1, false]));
     await blocks(`${name}: with "warn", a should-fix to the spoken words still gets its rewrite, then blocks`, w => { setShould("warn"); w.answer[name] = o => { if (o.issues) o.issues = [{ ...must("script"), severity: "should" }]; }; }, /after the one fix.*should-fix/,
       w => assert.equal(w.counts["flat-writer"], 2, "the one rewrite"));
   }
@@ -2215,11 +2517,11 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
 const badCheck = (name: string, label: string, change: (o: any) => void, why: RegExp) => blocks(`${name}: ${label}`, w => { w.answer[name] = o => { if (o.issues || o.clips) change(o); }; }, why);
 await badCheck("flat-medical", "a HOLD", o => { o.verdict = "HOLD"; }, /gave no fix/);
 // the trust check asks the medicine-action question of the post texts, titles, cover and spoken words (2026-12-16 review)
-await blocks("flat-trust: a medicine action in a caption, every time", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "instagram:reel", text: "Hungry again? Bump up the dose.", why: "A tip to raise the dose." }]; }; },
-  /after the one fix.*tells or invites the viewer to change a medicine/, w => assert.equal(w.counts["flat-post"], 2, "the one fix is a fresh post text"));
-await allows("flat-trust: a medicine action in a caption once, fixed by a fresh post text", w => { w.answer["flat-trust"] = first(o => { o.medicine_actions = [{ where: "facebook:reel", text: "Missed shots don't matter.", why: "It says missed doses don't matter." }]; }); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["new tag"]; }; },
+await blocks("flat-trust: a medicine action in a caption, every time", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "instagram:reel", text: "Hungry again? Bump up the dose.", why: "A tip to raise the dose.", also_in_video: "no" }]; }; },
+  /after the one fix.*tells or invites the viewer to change a medicine/, w => assert.equal(w.counts["flat-post"], 3, "the one fix is a fresh post text, and so is the post-only round"));
+await allows("flat-trust: a medicine action in a caption once, fixed by a fresh post text", w => { w.answer["flat-trust"] = first(o => { o.medicine_actions = [{ where: "facebook:reel", text: "Missed shots don't matter.", why: "It says missed doses don't matter.", also_in_video: "no" }]; }); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; }; },
   (w, p) => { assert.deepEqual([p.state.fixRound, Object.keys(p.state.fix), w.counts["flat-post"], w.counts.voice], [1, ["post"], 2, 1]); assert.match(JSON.stringify(p.state.fix.post), /Missed shots don't matter/); });
-await blocks("flat-trust: a medicine action in a place it can't name gets the post fix, then stops, and never buys a voice", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "the video", text: "If you skip a week, you'll feel fine.", why: "It makes skipping sound harmless." }]; }; },
+await blocks("flat-trust: a medicine action in a place it can't name gets the post fix, then stops, and never buys a voice", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "the video", text: "If you skip a week, you'll feel fine.", why: "It makes skipping sound harmless.", also_in_video: "yes" }]; }; },
   /after the one fix.*tells or invites the viewer to change a medicine/, (w, p) => assert.deepEqual([p.state.fixRound, w.counts["flat-post"], w.counts["flat-writer"], w.counts.voice], [1, 2, 1, 1]));
 await badCheck("flat-trust", "no answer to the medicine-action question", o => { delete o.medicine_actions; }, /medicine_actions/);
 await badCheck("flat-trust", "a broken medicine-action answer", o => { o.medicine_actions = [{ text: "x" }]; }, /medicine_actions/);
@@ -2363,7 +2665,7 @@ await blocks("picture: no control clip could be made", w => { const r = w.deps.e
 
 await blocks("a new failure after the fix", w => {
   w.answer["flat-medical"] = first(o => fail(o));
-  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["new tag"]; };
+  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; };
   w.answer["flat-copy"] = (o, _t, n) => { if (n > 0) fail(o); };
 }, /after the one fix.*copy/);
 await allows("a script fix: a new script check, voice, render and every final check", w => {
@@ -2556,7 +2858,7 @@ await test("gate: a check that wants the script's words changed, when the voice 
   // 2026-12-16 review: the trust check listed spoken words; the fix round spent a rewrite and a fact check, then stopped at the voice
   const w = world(), { p } = newPiece(w);
   w.tool.voice = q => { writeFileSync(q.path("voice/take/voice.json"), JSON.stringify({ cost_usd: 0.4, cap_usd: 0.25 })); };
-  w.answer["flat-trust"] = first(o => { if (o.issues) o.medicine_actions = [{ where: "spoken", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose." }]; });
+  w.answer["flat-trust"] = first(o => { if (o.issues) o.medicine_actions = [{ where: "spoken", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose.", also_in_video: "yes" }]; });
   await runJob(w);
   assert.equal(p.state.status, "skipped");
   assert.match(p.state.reason ?? "", /^gate: the checks want the script's words changed, which needs a new voice, and this piece's voice may have cost up to \$0\.40/);
@@ -2804,7 +3106,7 @@ await test("workflow: every flat.yml step that reaches the private store has its
     () => {},
     w => { w.answer["flat-medical"] = first(o => fail(o, "script")); w.answer["flat-writer"] = (o, _t, n) => { if (n > 0) o.scenes[3].text = "You see, your blood then carries the carbon there."; }; },
     w => { w.tool.voice = q => { writeFileSync(q.path("voice/take/voice.json"), JSON.stringify({ cost_usd: 0.4, cap_usd: 0.25 })); };
-      w.answer["flat-trust"] = first(o => { if (o.issues) o.medicine_actions = [{ where: "spoken", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose." }]; }); },
+      w.answer["flat-trust"] = first(o => { if (o.issues) o.medicine_actions = [{ where: "spoken", text: "Is it really so bad to skip one shot?", why: "It invites skipping a dose.", also_in_video: "yes" }]; }); },
   ];
   for (const set of scenarios) {
     const w = world(), { p } = newPiece(w); set(w);
@@ -3415,6 +3717,263 @@ await test("resume: a piece the gate stopped after its fix round books after a r
   assert.ok((p.state.warnings ?? []).some(x => /^checks: medical: /.test(x)), JSON.stringify(p.state.warnings));
   setShould(COMMITTED_SHOULD);
 });
+// ---------- the post-only round: only the post text, tags or cover still stop a finished piece ----------
+const NO_NEW_VIDEO = ["voice", "render", "mix", "finish", "flat-writer", "flat-shots"];
+/** A finished, voiced piece saved with its fix round already used and its final checks done, as one saved by hand is. */
+const handSaved = async (change: (w: World) => void) => {
+  const w = world(); newPiece(w);
+  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; };   // a rewrite changes the text
+  change(w);
+  const p = await runJob(w, "trust");
+  p.state.fixRound = 1; p.save();
+  return { w, p, before: { ...w.counts }, video: p.sha(p.video), silent: p.sha("silent.mp4"), sound: p.sha("mix.wav"), voice: p.sha("narration.wav") };
+};
+const untouched = ({ w, p, before, video, silent, sound, voice }: Awaited<ReturnType<typeof handSaved>>) => {
+  for (const n of NO_NEW_VIDEO) assert.equal(w.counts[n], before[n], `${n} doesn't run`);
+  assert.deepEqual([p.sha(p.video), p.sha("silent.mp4"), p.sha("mix.wav"), p.sha("narration.wav")], [video, silent, sound, voice], "the same video, picture, sound and voice files");
+};
+const captionFault = (name: string) => (w: World) => { w.answer[name] = first(o => fail(o)); };
+for (const name of ["flat-copy", "flat-trust", "flat-medical"]) await test(`post-only round: a hand-saved piece (fix round used, voice there) that only its post text stops gets it written again, with no voice, render or mix (${name})`, async () => {
+  setShould("warn");
+  const h = await handSaved(captionFault(name)), { w, p, before } = h;
+  await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  untouched(h);
+  assert.equal(w.counts["flat-post"], before["flat-post"] + 1);
+  const task = w.tasks.filter(x => x.name === "flat-post").at(-1)!.input as any;
+  assert.match(JSON.stringify(task.problems_from_the_checks), /This would mislead someone/, "the writer gets the findings"); assert.ok(task.previous, "and the text they are about");
+  for (const n of ["flat-medical", "flat-copy", "flat-trust", "flat-anatomy", "cover"]) assert.ok(w.counts[n] > before[n], `${n} runs again`);
+  assert.deepEqual([p.state.fixRound, p.state.postRounds?.length, kept.hasKept(p), p.json<any>("gate.json").result], [1, 1, false, "PASS"], "its own counter, and the fix round's isn't touched");
+  setShould(COMMITTED_SHOULD);
+});
+await test("post-only round: a piece an older code stopped at the gate gets it when it is judged again, once for this code", async () => {
+  const h = await handSaved(w => { w.answer["flat-copy"] = o => { if (o.issues) { fail(o); o.issues[0].line = "the tags"; } }; }), { w, p, before } = h;
+  Object.assign(p.state, { status: "skipped", reason: "gate: still failing after the one fix: copy: must-fix: x", code: "old-code" }); p.save();
+  assert.equal(plan.continueRetry(p), true); beginRun(p);
+  await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix.*the last finished set is back: copy: must-fix/, "still refused: it stops as before, and says why");
+  untouched(h);
+  assert.deepEqual([w.counts["flat-post"], p.state.postRounds?.length, p.state.fixRound, kept.hasKept(p)], [before["flat-post"] + 1, 1, 1, false], "one rewrite, never two");
+  assert.equal(kept.oldFixRound(p), false, "the next pull doesn't take it for an older code's fix round");
+  // judged again on the same code: no second round
+  Object.assign(p.state, { status: "paused", reason: "retry" }); beginRun(p); await runJob(w);
+  assert.deepEqual([p.state.status, w.counts["flat-post"], p.state.postRounds?.length], ["skipped", before["flat-post"] + 1, 1]);
+  // another code has its own
+  p.state.starts = {}; p.state.postRounds = ["another-code"]; Object.assign(p.state, { status: "paused", reason: "retry" }); delete w.answer["flat-copy"]; w.answer["flat-copy"] = o => { if (o.issues && p.state.postRounds!.length === 1) fail(o); }; w.answer["flat-post"] = o => { o.tags = ["burned fat"]; };
+  beginRun(p); await runJob(w);
+  assert.deepEqual([p.state.status, p.state.postRounds?.length], ["ready", 2], String(p.state.reason));
+});
+await test("post-only round: a rewrite that runs out of tries puts the finished set back, byte for byte, and the piece stops with the reason", async () => {
+  const h = await handSaved(captionFault("flat-copy")), { w, p } = h, was = { post: p.sha("post.json"), cover: p.sha(p.cover) };
+  w.answer["flat-post"] = o => { o.social.facebook_caption += " Share this now."; };
+  await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at post \(post: after 2 fixes.*copy: must-fix/);
+  untouched(h);
+  assert.deepEqual({ post: p.sha("post.json"), cover: p.sha(p.cover) }, was); assert.equal(kept.hasKept(p), false);
+});
+await test("post-only round: a new fault the rewrite brings in is caught, because the final checks run in full again", async () => {
+  let n = 0;
+  const h = await handSaved(w => { captionFault("flat-copy")(w); w.answer["flat-trust"] = o => { if (o.issues && n++ === 1) { o.lines.find((x: any) => x.line === "safety").result = "fail"; o.issues = [must("shots")]; } }; });
+  await runJob(h.w);
+  assert.equal(h.p.state.status, "skipped"); assert.match(h.p.state.reason ?? "", /safety didn't pass|must-fix/); untouched(h);
+});
+await test("post-only round: none when a step it needs has no start left, so nothing is paid for and thrown away", async () => {
+  const h = await handSaved(captionFault("flat-copy")), { w, p, before } = h;
+  p.state.starts.gate = LIMITS.starts - 1; p.save();
+  await runJob(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix.*copy: must-fix/);
+  assert.deepEqual([w.counts["flat-post"], p.state.postRounds], [before["flat-post"], undefined]);
+  assert.deepEqual(p.state.notes, ["the post text wasn't written again for the final checks: the piece's gate step has no starts left"]); untouched(h);
+});
+// anything that isn't plainly about the post keeps today's stop
+for (const [label, change] of [
+  ["a shots finding beside the post finding", (o: any) => { fail(o); o.issues.push(must("shots")); }], ["a script finding", (o: any) => fail(o, "script")], ["a finding no one can fix", (o: any) => fail(o, "none")],
+  ["a post finding whose place is in the video", (o: any) => { fail(o); o.issues[0].line = "s3, the spoken line"; }],
+  ["a failed opening beside a post finding", (o: any) => { fail(o); o.lines.find((x: any) => x.line === "opening_matches").result = "fail"; }],
+  ["a medicine action in a place it can't name", (o: any) => { o.medicine_actions = [{ where: "somewhere", text: "Skip a week.", why: "A tip.", also_in_video: "yes" }]; }],
+  ["a check that gave no result", () => { throw new Error("down"); }],
+] as [string, (o: any) => void][]) await test(`post-only round: none for ${label}`, async () => {
+  setShould("warn");
+  const h = await handSaved(w => { w.answer["flat-trust"] = o => { if (o.issues) change(o); }; });
+  await runJob(h.w);
+  assert.equal(h.p.state.status, "skipped", String(h.p.state.reason)); assert.match(h.p.state.reason ?? "", /^gate: still failing after the one fix/);
+  assert.deepEqual([h.w.counts["flat-post"], h.p.state.postRounds], [h.before["flat-post"], undefined]); untouched(h);
+  setShould(COMMITTED_SHOULD);
+});
+await test("post-only round: a finding needs proof that it is about the post, and nothing in it may point at the video", () => {
+  const at = { post: "where does stored fat go most of it leaves as gas follow the fat", script: "most of it leaves as gas your blood carries the carbon" };
+  const i = (line: string, problem = "Vague.", more: object = {}) => ({ line, target: "post", also_in_video: "no", problem, ...more }) as any, is = (x: any, check = "copy") => checks.aboutPost(x, check, at);
+  for (const x of ["tiktok:short", "the cover words", "the video title", "tags", "the tag \"gas\"", "\"Where does stored fat go?\"", "Facebook caption: \"Where does stored fat go?\"", "Facebook caption: follow the fat"]) assert.equal(is(i(x)), true, x);
+  for (const x of ["\"A made-up line\"", "somewhere", "s3: a line", "spoken", "on_screen", "the video", "frame at 3 s", "3.2 s", "scene 4", "\"Where does stored fat go?\" at 0:14", "the caption at 4.5 s", "the on-screen caption", "captions", "the hook in the caption", "the caption burned in", "the tag \"leaves as gas\"", "title: and the script", "Facebook caption: \"Your blood carries the carbon\"", "They cover it with a post in a sentence with no place named"]) assert.equal(is(i(x)), false, x);
+  for (const x of ["The voice states a wrong mechanism.", "It isn't what the scene shows.", "The picture shows another organ.", "It is wrong from 0:14.", "The video never says so.", "It repeats \"your blood carries the carbon\", which is wrong."]) assert.equal(is(i("tiktok:short", x)), false, x);
+  assert.equal(is(i("tiktok:short", "Vague.", { fix: "Record the voice line again." })), false, "a fix for the voice");
+  assert.equal(is(i("tiktok:short", "Vague.", { target: "shots" })), false);
+  // review 31: any other part named in plain words, in the problem or in the fix, and either one keeps the stop
+  const caption = "TikTok caption: \"Where does stored fat go?\"";
+  for (const part of ["script", "line", "narration", "narrator", "voice", "voiceover", "audio", "sound", "video", "clip", "footage", "scene", "shot", "frame", "picture", "image", "drawing", "animation", "render", "music", "diagram", "label", "organ", "hook", "ending", "whole piece"]) for (const check of ["copy", "medical", "trust"]) {
+    assert.equal(is(i(caption, `The claim is wrong, and the ${part} makes it too.`), check), false, `${check}, problem: ${part}`);
+    assert.equal(is(i(caption, "The claim is wrong.", { fix: `Change the ${part} as well.` }), check), false, `${check}, fix: ${part}`);
+    assert.equal(is(i(`TikTok caption and ${part}: "Where does stored fat go?"`, "The claim is wrong."), check), false, `${check}, place: ${part}`);
+  }
+  for (const x of ["It is drawn on the wrong side.", "The organ shown is wrong.", "Same error at the 14th second.", "Wrong at fourteen seconds in.", "Wrong from 0:14.", "Wrong at 3.5 s.", "It is wrong everywhere it appears.", "It is spoken too."]) for (const check of ["copy", "medical"]) assert.equal(is(i(caption, x), check), false, `${check}: ${x}`);
+  for (const fix of ["Redraw the liver.", "Change the video too.", "Rewrite the script line.", "Draw it again.", "Say it aloud another way.", "Re-render it."]) for (const check of ["copy", "medical"]) assert.equal(is(i(caption, "The claim is wrong.", { fix }), check), false, `${check}: ${fix}`);
+  for (const check of ["copy", "medical", "trust"]) assert.equal(is(i(caption, "The claim is wrong.", { fix: "Write \"Where can stored fat go?\" there." }), check), true, `${check}: nothing else named`);
+  // a claim of two words or more that the script says too, quoted anywhere, short or with a gap in it
+  for (const x of [["tiktok:short", "It repeats \"leaves as gas\", which is false."], ["tiktok:short", "It repeats \"blood carries\", which is false."], ["tiktok:short", "It repeats \"follow the fat ... leaves as gas\"."]]) assert.equal(is(i(x[0], x[1])), false, x[1]);
+  assert.equal(is(i("tiktok:short", "Vague.", { fix: "Change \"leaves as gas\"." })), false, "in the fix");
+  for (const check of ["anatomy", "picture"]) for (const x of ["the cover", caption]) assert.equal(is(i(x, "Wrong."), check), false, `${check} is about the pictures: ${x}`);
+  // review 32: the checker's own answer comes first, and nothing but a clear "no" will do
+  for (const check of ["copy", "medical", "trust"]) for (const also_in_video of ["yes", "unsure", "", "No", undefined, null, true]) assert.equal(is(i(caption, "The claim is wrong.", { fix: "Change it.", also_in_video }), check), false, `${check}: ${also_in_video}`);
+  // and the words stay a second guard, whatever it answered
+  for (const x of ["The Short says it too.", "The reel makes the claim as well.", "It is on the screen.", "The viewer hears it.", "It is said aloud.", "The overlay repeats it.", "The captions repeat it.", "The presenter says so.", "The commentary makes it.", "The key warning is wrong.", "It is wrong in the draft.", "The liver is on the left.", "The kidney looks backwards.", "Both make this claim."]) for (const check of ["copy", "medical", "trust"]) assert.equal(is(i(caption, x), check), false, `${check}: ${x}`);
+  for (const fix of ["Fix both.", "Remake it.", "Fix the Short.", "Remove it from the caption and the screen.", "Edit the overlay.", "Flip the liver."]) assert.equal(is(i(caption, "The claim is wrong.", { fix }), "medical"), false, fix);
+  for (const x of ["youtube:short", "Instagram Reel caption", "the Short's title", "youtube_short_description"]) assert.equal(is(i(x)), true, `the post's own name: ${x}`);
+  // a medical finding is about a claim: the place alone proves nothing, and the claim may not be in the script too
+  assert.equal(is(i("TikTok caption: \"Where does stored fat go?\""), "medical"), true);
+  for (const x of ["tiktok:short", "TikTok caption", "TikTok caption: \"Most of it leaves as gas\"", "TikTok caption: \"as gas\""]) assert.equal(is(i(x), "medical"), false, x);
+});
+await test("post-only round: a wrong spoken line that the checker marks as the post's gets none, so no second answer can let it through (review 30)", async () => {
+  for (const line of ["\"A spoken line\" at 0:14", "TikTok caption"]) {
+    const h = await handSaved(w => { w.answer["flat-medical"] = first(o => { fail(o); Object.assign(o.issues[0], { line, problem: "The voice states a wrong mechanism." }); }); });
+    await runJob(h.w);
+    assert.equal(h.p.state.status, "skipped", line); assert.match(h.p.state.reason ?? "", /^gate: still failing after the one fix: medical: must-fix/);
+    assert.deepEqual([h.w.counts["flat-post"], h.p.state.postRounds], [h.before["flat-post"], undefined]); untouched(h);
+  }
+});
+await test("post-only round: none for a finding that says the script is wrong too, so the video never books with the claim (review 31)", async () => {
+  const quote = 'TikTok caption: "Where does stored fat go?"';
+  for (const [name, more] of [["flat-medical", { line: quote, problem: "The claim is wrong, and the script makes it too." }], ["flat-medical", { line: quote, problem: "The claim is wrong.", fix: "Rewrite the script line." }], ["flat-copy", { line: "tiktok:short", problem: "The claim is false, as the script's own line is." }]] as const) {
+    const h = await handSaved(w => { w.answer[name] = first(o => { fail(o); Object.assign(o.issues[0], more); }); });
+    await runJob(h.w);
+    assert.equal(h.p.state.status, "skipped", more.problem); assert.match(h.p.state.reason ?? "", /^gate: still failing after the one fix: /);
+    assert.deepEqual([h.w.counts["flat-post"], h.p.state.postRounds], [h.before["flat-post"], undefined]); untouched(h);
+  }
+});
+await test("post-only round: none when the video has the fault too, by the checker's words or its own answer, so it never books (review 32)", async () => {
+  const quote = 'TikTok caption: "Where does stored fat go?"', wrong = "The claim is wrong.";
+  for (const [name, more] of [["flat-medical", { problem: "The claim is wrong, and the Short says it too." }], ["flat-medical", { problem: wrong, fix: "Remove it from the caption and the screen." }], ["flat-copy", { problem: "The claim is false, and the viewer hears it too." }],
+    ...["flat-medical", "flat-copy", "flat-trust"].flatMap(n => ["yes", "unsure"].map(also_in_video => [n, { problem: wrong, also_in_video }] as const))] as [string, object][]) {
+    const h = await handSaved(w => { w.answer[name] = first(o => { fail(o); Object.assign(o.issues[0], { line: quote, ...more }); }); });
+    await runJob(h.w);
+    const at = `${name} ${JSON.stringify(more)}`;
+    assert.equal(h.p.state.status, "skipped", at); assert.match(h.p.state.reason ?? "", /^gate: still failing after the one fix: /, at);
+    assert.deepEqual([h.w.counts["flat-post"], h.p.state.postRounds], [h.before["flat-post"], undefined], at); untouched(h);
+  }
+});
+await test("checks: a finding with no answer on the video, or an empty one, is no result, and each checker is asked", () => {
+  const issue = must("post") as any, { also_in_video: _, ...none } = issue;
+  for (const [n, s] of [["flat-copy", schema.copySchema], ["flat-medical", schema.medicalSchema], ["flat-trust", schema.trustSchema]] as [string, any][]) {
+    const of = (x: object) => schema.schemaProblems([x], s.properties.issues);
+    assert.deepEqual(of(issue), [], n); for (const x of [none, { ...issue, also_in_video: "" }, { ...issue, also_in_video: "maybe" }]) assert.ok(of(x).length, n);
+    assert.ok(readFileSync(join(REPO, `agents/${n}.md`), "utf8").includes("only a clear `no`"), n);
+  }
+});
+await test("post-only round: what stopped the piece goes to every check that runs again, and each must settle it", async () => {
+  for (const [name, answer, why] of [
+    ["none", () => {}, /^$/], ["flat-copy", (o: any) => { for (const x of o.settled) x.how = "still_open"; }, /copy: earlier finding F1 is still open/],
+    ["flat-copy", (o: any) => { o.settled = []; }, /copy: earlier finding F1 has no single answer/], ["flat-medical", (o: any) => { for (const x of o.settled) x.how = "still_open"; }, /medical: earlier finding F1 is still open/],
+    ["flat-trust", (o: any) => { if (o.issues) for (const x of o.answers) if (x.issue === "T1") x.decision = "blocker"; }, /trust: issue T1 is a blocker/],
+  ] as [string, (o: any) => void, RegExp][]) {
+    const h = await handSaved(captionFault("flat-copy")), { w, p, before } = h;
+    w.answer[name] = (o, _t, n) => { if (name === "flat-copy" && n === 0) fail(o); else if (n >= (before[name] ?? 0)) answer(o); };
+    await runJob(w);
+    const last = (n: string) => w.tasks.filter(x => x.name === n && !(x.input as any).only).at(-1)!.input as any;
+    for (const n of ["flat-medical", "flat-copy"]) assert.deepEqual(last(n).earlier_findings.map((f: any) => [f.from, f.problem]), [["post-round-1#0", "This would mislead someone."]], n);
+    assert.match(last("flat-trust").issues_to_answer[0].issue, /This would mislead someone/);
+    assert.equal(p.state.status, name === "none" ? "ready" : "skipped", `${name}: ${p.state.reason}`); assert.match(p.state.reason ?? "", why); untouched(h);
+    if (name !== "none") assert.deepEqual(make.findingsOf(p), [], "the record goes back with the set");
+  }
+  const w = world(); newPiece(w); await runJob(w);
+  assert.deepEqual((w.tasks.find(x => x.name === "flat-copy")!.input as any).earlier_findings, [], "none without such a round");
+});
+/** A finished set with only a medical should-fix, and a fix round whose copy check then stops on the tags. */
+const bookable = () => { const w = world(); newPiece(w); setShould("warn");
+  w.answer["flat-medical"] = o => { if (o.issues) { o.verdict = "REVISE"; o.issues = [{ ...must("post"), severity: "should" }]; } };
+  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; };
+  w.answer["flat-copy"] = (o, _t, n) => { if (n > 0) { fail(o); o.issues[0].line = "the tags"; } };
+  return w; };
+await test("post-only round: a finished set that can book is booked in the same job, before any round is thought of (review 30)", async () => {
+  const w = bookable(), p = await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.deepEqual([w.counts["flat-post"], p.state.postRounds, p.has(p.cover), kept.hasKept(p), p.json<any>("gate.json").result], [2, undefined, true, false, "WARN"]);
+  setShould(COMMITTED_SHOULD);
+});
+/** A fix round whose own set only the post text stops, and whose kept set the pictures stop: the round goes on from the newer set. */
+const newerSet = () => { const w = world(); newPiece(w);
+  w.answer["flat-anatomy"] = first(o => { o.checklist[0].result = "fail"; o.issues = [{ at: 1, frame: "f1", line: o.checklist[0].line, severity: "must", problem: "A wrong shape.", fix: "Change it.", target: "shots" }]; });
+  w.answer["flat-shots"] = (o, _t, n) => { if (n > 0) newMoves(o); };
+  w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = [["stored fat"], ["burned fat"]][n - 1]; };
+  w.answer["flat-copy"] = (o, _t, n) => { if (n === 1) { fail(o); o.issues[0].line = "the tags"; } };
+  return w; };
+await test("post-only round: it can leave a job unfinished, with the cover gone and the older set kept, and the next run finishes it", async () => {
+  const w = newerSet(), p = await runJob(w), video = p.sha(p.video);
+  assert.deepEqual([p.state.status, p.state.postOf, p.state.postRounds?.length, kept.hasKept(p), p.has("post.json")], ["making", 1, 1, true, true], String(p.state.reason));
+  assert.equal(p.has(p.cover), false, "the old cover isn't there for the new one to meet");
+  const renders = w.counts.render, voices = w.counts.voice;
+  await nextRun(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason));
+  assert.deepEqual([p.sha(p.video), w.counts.render, w.counts.voice, kept.hasKept(p), p.has(p.cover)], [video, renders, voices, false, true]);
+});
+await test("post-only round: with an older set kept, the cover goes when the round starts, not only when the next one is drawn", async () => {
+  const w = newerSet(); let there: boolean | undefined;
+  const cover = steps.find(x => x.name === "cover")!, run0 = cover.run;
+  cover.run = async (q, d) => { if (q.state.postOf) there = q.has(q.cover); return run0(q, d); };
+  try { await runJob(w); await nextRun(w); } finally { cover.run = run0; }
+  assert.equal(there, false);
+});
+await test("post-only round: none when no run or no Claude call is left for it, and the piece says why", async () => {
+  for (const [change, why] of [
+    [(p: PieceT) => { p.state.runs = pauses.RUNS_MOST; }, "the piece has no run left to finish it in"], [(p: PieceT) => { p.state.calls = LIMITS.calls.short - 8; }, "the piece hasn't enough Claude calls left"],
+    [(p: PieceT) => { p.state.total = LIMITS.steps - 8; }, "the piece's steps have no starts left"],
+  ] as [(p: PieceT) => void, string][]) {
+    const h = await handSaved(captionFault("flat-copy")); change(h.p); h.p.save();
+    await runJob(h.w);
+    assert.deepEqual([h.p.state.status, h.w.counts["flat-post"], h.p.state.postRounds, h.p.has(h.p.cover), kept.hasKept(h.p)], ["skipped", h.before["flat-post"], undefined, true, false], why);
+    assert.match(h.p.state.reason ?? "", /^gate: still failing after the one fix: copy: must-fix/); assert.deepEqual(h.p.state.notes, [`the post text wasn't written again for the final checks: ${why}`]);
+  }
+});
+await test("post-only round: when lost runs use up the piece's runs in it, the finished set comes back whole", async () => {
+  const h = await handSaved(captionFault("flat-copy")), { w, p } = h, was = { post: p.sha("post.json"), cover: p.sha(p.cover) };
+  w.answer["flat-post"] = () => { throw new Pause("time"); };
+  await runJob(w);
+  assert.deepEqual([p.state.status, kept.hasKept(p), p.has(p.cover)], ["paused", true, false]);
+  p.state.runs = pauses.RUNS_MOST; beginRun(p);
+  assert.deepEqual([p.state.status, p.state.reason, kept.hasKept(p)], ["skipped", "too many runs", false]);
+  assert.deepEqual({ post: p.sha("post.json"), cover: p.sha(p.cover) }, was); untouched(h);
+});
+await test("post-only round: where the fix round stopped leaves the record while the round runs, so a pause in it goes first next run, and comes back if it fails", async () => {
+  const h = await handSaved(captionFault("flat-copy")), { w, p } = h; let held = 0;
+  Object.assign(p.state, { fixFailed: "render", fixStop: "render: it stopped" }); p.save();
+  w.answer["flat-post"] = o => { if (!held++) throw new Pause("budget"); o.tags = ["stored fat"]; };
+  await runJob(w);
+  assert.deepEqual([p.state.status, p.state.fixFailed, p.state.fixStop, plan.midFixRound(p.state)], ["paused", undefined, undefined, true]);
+  assert.deepEqual(plan.finishedFirst([p.state], "any-code"), [{ date: p.state.date, piece: p.state.piece }]);
+  w.answer["flat-copy"] = o => fail(o);
+  await nextRun(w);
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at render \(render: it stopped\): the fix round's set still has copy: must-fix/);
+  assert.deepEqual([p.state.fixFailed, plan.stoppedAt(p.state)], ["render", "render"]); untouched(h);
+});
+await test("post-only round: a technical check or a final check for other files is no ground for one", async () => {
+  const h = await handSaved(captionFault("flat-copy")), { w, p } = h;
+  assert.equal(checks.postOnlyFindings(p, w.deps)?.length, 1);
+  for (const [file, change] of [
+    ["technical.json", (x: any) => { x.video = "0".repeat(64); }], ["technical.json", (x: any) => { x.cover = "0".repeat(64); }], ["check-medical.json", (x: any) => { x.words = "old"; }],
+    ["check-picture.json", (x: any) => { x.subject.video = "0".repeat(64); }], ["check-copy.json", (x: any) => { x.subject.cover = "0".repeat(64); }], ["check-trust.json", (x: any) => { x.check = "copy"; }],
+  ] as [string, (x: any) => void][]) {
+    const was = p.json<any>(file), x = clone(was); change(x); p.write(file, x);
+    assert.equal(checks.postOnlyFindings(p, w.deps), undefined, file); p.write(file, was);
+  }
+  assert.equal(checks.postOnlyFindings(p, w.deps)?.length, 1);
+});
+await test("post-only round: a usage hold in it waits, and the next run finishes it", async () => {
+  let held = 0;
+  const h = await handSaved(captionFault("flat-copy")), { w, p } = h;
+  w.answer["flat-post"] = o => { if (!held++) throw new Pause("budget"); o.tags = ["stored fat"]; };
+  await runJob(w);
+  assert.deepEqual([p.state.status, p.state.reason, kept.hasKept(p), p.state.postRounds?.length], ["paused", "budget", true, 1]);
+  beginRun(p); await runJob(w);
+  assert.equal(p.state.status, "ready", String(p.state.reason)); untouched(h); assert.equal(p.state.postRounds?.length, 1);
+});
 // ---------- fix rounds never damage the last finished set (2026-12-17, run 49955095501) ----------
 const shotsShould = (o: any) => { if (o.issues) { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ ...must("shots"), severity: "should" }]; } };
 for (const mode of ["warn", "block"] as const) await test(`fix round (${mode}): a fix round that fails at the render puts the finished set back, byte for byte`, async () => {
@@ -3518,8 +4077,8 @@ await blocks("trust: with \"warn\", a failed title_matches line with no should-f
 for (const line of ["safety", "copied_work", "privacy", "ai_label", "platform_rules", "channel_never_list"]) {
   await blocks(`trust: with "warn", a failed ${line} line beside a trust should-fix blocks`, w => { setShould("warn"); w.answer["flat-trust"] = trustShould(() => {}, line); }, new RegExp(`trust: ${line} didn't pass`));
 }
-await blocks("trust: with \"warn\", a must-fix alone, with every line passing, still blocks after its one fix", w => { setShould("warn"); w.answer["flat-trust"] = o => { if (o.issues) o.issues = [must("post")]; }; }, /after the one fix.*trust: must-fix/,
-  w => assert.equal(w.counts["flat-post"], 2, "its one fix"));
+await blocks("trust: with \"warn\", a must-fix alone, with every line passing, still blocks after its one fix", w => { setShould("warn"); w.answer["flat-trust"] = o => { if (o.issues) o.issues = [postMust()]; }; }, /after the one fix.*trust: must-fix/,
+  w => assert.equal(w.counts["flat-post"], 3, "its one fix, then its one post-only round"));
 await blocks("trust: with \"warn\", a must-fix beside a should-fix blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(o => o.issues.push(must("post"))); }, /must-fix/);
 await blocks("trust: with \"warn\", a trust rule that didn't pass blocks", w => { setShould("warn"); w.answer["flat-trust"] = trustShould(o => { o.gate[0].result = "fail"; }); }, /trust rule 1 didn't pass/);
 await blocks("trust: with \"warn\", a failed line with no finding of its own is no result", w => { setShould("warn"); w.answer["flat-trust"] = o => { if (o.issues) o.lines[0].result = "fail"; }; }, /failed with no issue/);

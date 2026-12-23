@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { slugify } from "../lib/fsx.js";
 import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
-import { onFixFailed } from "./kept.js";
+import { dropKept, hasKept, onFixFailed, restoreKept } from "./kept.js";
 import type { FixTarget, Issue, Topic } from "./schema.js";
 import type { Mode, VideoKind } from "./settings.js";
 
@@ -91,6 +91,13 @@ export interface State {
   runs: number;
   /** the one fix round: 0 = not used yet. Saved before the fix starts, and never reset. */
   fixRound: 0 | 1;
+  /**
+   * The post-only rounds this piece has used, as the code (flatCodeHash) each ran on: once per piece per code, counted apart
+   * from the fix round, saved before the round starts and never given back (checks.ts startPostRound).
+   */
+  postRounds?: string[];
+  /** which post-only round the post text in the working folder is from. It belongs to the set, so kept.ts puts it back with it. */
+  postOf?: number;
   fix: Partial<Record<FixTarget, Issue[]>>;
   /** checks that gave no result. They run once more as part of the fix round. */
   rerun: string[];
@@ -158,6 +165,7 @@ export class Piece {
     const counts = [s.total, s.runs, s.calls, ...Object.values(s.starts ?? { none: -1 })];
     if (s.v !== 1 || s.date !== date || s.piece !== piece || !ID.test(s.id) || s.id.split("-")[0] !== piece || Piece.folder(root, date, s.id) !== found[0] || s.id.length > 48
       || piece[0] !== { short: "S", long: "L" }[s.kind] || !["real", "test"].includes(s.mode) || ![0, 1].includes(s.fixRound)
+      || (s.postRounds !== undefined && !(Array.isArray(s.postRounds) && s.postRounds.every(x => typeof x === "string")))
       || !s.steps || !s.fix || !Array.isArray(s.rerun) || counts.some(n => !Number.isInteger(n) || n < 0)) throw new Error("the piece's state file is damaged");
     return new Piece(found[0], s);
   }
@@ -307,9 +315,15 @@ export function publicReason(why: string): string {
   return head.replace(/(?<![A-Za-z])'.*?'(?![A-Za-z])|"[^"]*"|‘[^’]*’|“[^”]*”/g, "[quoted]").replace(/(?<![A-Za-z])'[^']*$|"[^"]*$|‘[^’]*$|“[^”]*$/, "[quoted]").slice(0, 240);
 }
 
+/** the most runs that may open one piece */
+export const RUNS_MOST = 8;
 /** A new run continues a piece that stopped cleanly, or that was lost part-way. The count stops endless restarts. */
-export function beginRun(p: Piece, most = 8) {
+export function beginRun(p: Piece, most = RUNS_MOST) {
   if (p.state.status !== "making" && p.state.status !== "paused") return;
-  if (++p.state.runs > most) return stop(p, "skipped", "too many runs");
+  if (++p.state.runs > most) {
+    // a post-only round that pauses used up can't end: the finished set it kept comes back whole, so it stays as it was
+    if (p.state.postOf && hasKept(p)) { restoreKept(p); dropKept(p); }
+    return stop(p, "skipped", "too many runs");
+  }
   stop(p, "making");
 }

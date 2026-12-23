@@ -1617,7 +1617,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at shots \(shots: builder: none of its \d+ plans passed the kit and the music's peak check/);
     assert.deepEqual([w.counts["flat-shots"], reuseOf(p.state)], [undefined, "topic"]);
   });
-  const scriptMust = (o: any) => { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ line: "a line", severity: "must", problem: "This would mislead someone.", fix: "Change it.", target: "script" }]; };
+  const scriptMust = (o: any) => { if (o.verdict) o.verdict = "REVISE"; o.issues = [{ line: "a line", severity: "must", problem: "This would mislead someone.", fix: "Change it.", target: "script", also_in_video: "yes" }]; };
   if (fixtures) await test("builder: a script fault from the final checks is rewritten in the builder format, voiced and built again, with no planner", async () => {
     const w = fixtures.world();
     builderOn(w, fixtures.limits); writes(w);

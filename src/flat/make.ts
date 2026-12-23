@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportPr
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, PRESCRIBER_LINE, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -1272,15 +1272,15 @@ const COVER_PROBLEM = "the cover: ";
 
 async function post(p: Piece, d: Deps) {
   const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
-  const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null])}`;
+  const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null, ...(p.state.postOf ? [p.state.postOf] : [])])}`;
   const names = d.supported().names;
-  const check = { kind, draft, shots: s, names, disclaimer: disclaimer() };
+  const check = { kind, id: p.state.id, draft, shots: s, names, disclaimer: disclaimer(), topic: p.state.topic }, line = prescriberLine(draft, p.state.id);
   let text = await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
     name: "flat-post", schema: postSchema, tries: 2,
     input: {
       kind, title_idea: draft.title, script: draft.scenes.map(x => ({ scene: x.id, text: x.text, limits: x.limits })),
       checked_claims: fact.out.claims.map(({ text, result, limits, wrong_readings }) => ({ text, result, limits, wrong_readings })),
-      answer_scene: draft.answer_scene, key_warning: draft.key_warning, disclaimer: disclaimer(), prescriber_line: PRESCRIBER_LINE, medicines: draft.medicines,
+      answer_scene: draft.answer_scene, key_warning: draft.key_warning, disclaimer: disclaimer(), prescriber_line: line.line, tiktok_line: line.tiktok, topic_words: [p.state.topic.topic, p.state.topic.target_keyword], medicines: draft.medicines,
       shots_for_the_cover: s.shots.map(x => ({ shot: x.id, scene: x.scene, part: x.part })),
       problems_from_the_checks: fix.post ?? [], previous: last ?? (fix.post && p.has("post.json") ? p.json("post.json") : null), problems_to_fix: problems ?? [],
     },
@@ -1290,7 +1290,16 @@ async function post(p: Piece, d: Deps) {
     // the cover is drawn and checked now, so its rules are met before the render (2026-12-16, first real run). Its problems
     // are given back while there are tries, but never stop the last one: the cover step then draws a fixed-code cover
     return (await commands.coverTry(d.exec, p, { format: d.limits[kind].format, ...x.cover })).map(m => `${COVER_PROBLEM}${m}`);
-  }, coverPostProblem);   // the kit's cover problems and the post's packaging ones never stop the last try; safety ones do
+  }, x => coverPostProblem(x) || mendablePostProblem(x));   // the kit's cover problems, the post's packaging ones, stray tags and a long TikTok caption never stop the last try; safety ones do
+  // stray tags and a long TikTok caption that outlived the tries are put right in code, and every rule is checked again
+  if (postProblems(text, check).some(mendablePostProblem)) {
+    const m = mendPost(text, check), now = postProblems(m.post, check), still = now.filter(x => !coverPostProblem(x) && !lineLeftProblem(x));
+    if (still.length) throw new Skip(`after ${d.limits.postFixes} fixes, code couldn't put the post text right: ${still.slice(0, 6).join("; ")}`);
+    if (m.did.length) warnPiece(p, "post", `after the writer's tries, code took out ${m.did.join(", ")}`);
+    const kept = now.filter(lineLeftProblem).map(x => x.slice(0, x.indexOf(": ")));
+    if (kept.length) warnPiece(p, "post", `after the writer's tries, a prescriber line inside a longer sentence was left as written, on a video that carries none, in ${kept.join(", ")}`);
+    text = m.post;
+  }
   // the last try kept a packaging rule broken on the cover alone: a fixed-code cover of the script's own words, with a warning.
   // A cover that no fallback can mend still stops the piece (2026-12-16)
   const left = postProblems(text, check).filter(coverPostProblem);
@@ -1505,7 +1514,7 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "post", needs: "claude", minutes: () => 15,
-    in: p => [shas(p, "draft.json", "facts.json", "shots.json"), p.state.fix.post ?? null], out: () => ["post.json"], run: post,
+    in: p => [shas(p, "draft.json", "facts.json", "shots.json"), p.state.fix.post ?? null, ...(p.state.postOf ? [p.state.postOf] : [])], out: () => ["post.json"], run: post,
   },
   {
     name: "render", needs: "local", minutes: p => (p.state.kind === "short" ? 30 : 200),
@@ -1533,7 +1542,7 @@ export const makeSteps: FlatStep[] = [
     name: "cover", needs: "local", minutes: () => 10,
     in: (p, d) => [shas(p, "script.json", "timing.json", "shots.json"), d.limits[p.state.kind].format, p.json<PostText>("post.json").cover], out: p => [p.cover, "cover.json"],
     run: async (p, d) => {
-      const post = p.json<PostText>("post.json"), check = { kind: p.state.kind, draft: p.json<Draft>("draft.json"), shots: p.json<Shots>("shots.json"), names: d.supported().names, disclaimer: disclaimer() };
+      const post = p.json<PostText>("post.json"), check = { kind: p.state.kind, id: p.state.id, draft: p.json<Draft>("draft.json"), shots: p.json<Shots>("shots.json"), names: d.supported().names, disclaimer: disclaimer(), topic: p.state.topic };
       p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...post.cover });
       // the words a fallback cover may use: every one passed the post's safety rules for a cover (coverFallbackWords)
       const fallback = coverFallbackWords(post, check);

@@ -105,14 +105,15 @@ export function timingFor(script: { scenes: { id: string; text: string }[] }) {
   return { fps: 60, duration: Math.ceil((t + 0.5) * 60) / 60, scenes };
 }
 
-export const postText = (kind: "short" | "long") => {
-  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${disclaimer()} Talk to your doctor or prescriber about whether it's right for you.`;
+/** `line` and `tiktok` are the prescriber line's two texts, as the post step gives them to the writer (words.ts prescriberLine). */
+export const postText = (kind: "short" | "long", line = "Talk to your doctor or prescriber about your own health.", tiktok = "Not medical advice: talk to your doctor or prescriber about your own health.") => {
+  const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${`${disclaimer()} ${line}`.trim()}`;
   const title = "Where Does Stored Fat Go?";
   return {
     title, description: text(), tags: ["where does fat go", "human body"], cover: { words: "Follow the fat", shot: "a1" },
     social: kind === "long" ? { youtube_short_title: "", youtube_short_description: "", instagram_caption: "", tiktok_caption: "", facebook_caption: "" } : {
       youtube_short_title: title, youtube_short_description: text(), instagram_caption: text(" What was your guess?"),
-      tiktok_caption: "Where does stored fat go? Forcing extra breathing can make you dizzy. Not medical advice: talk to your doctor or prescriber about whether it's right for you. #HumanBody", facebook_caption: text(),
+      tiktok_caption: `Where does stored fat go? Forcing extra breathing can make you dizzy. ${tiktok} #HumanBody`, facebook_caption: text(),
     },
   };
 };
@@ -236,7 +237,7 @@ export function world(o: { real?: boolean } = {}): World {
         })),
       };
       case "flat-shots": return { choices_json: '{"look":"soft-cells"}', peak: pickPeak(i.script, i.timing), shots: planShots(i.script).map(({ props, ...x }) => ({ ...x, props_json: JSON.stringify(props) })) };
-      case "flat-post": return postText(i.kind);
+      case "flat-post": return postText(i.kind, i.prescriber_line, i.tiktok_line);
       case "flat-medical": return {
         verdict: "PASS", issues: [], care: i.spoken.map((s: any) => ({ scene: s.scene, care: s.care })), looked_at: schema.MEDICAL_PARTS.map(part => ({ part, result: "pass", evidence: "Looked at all of it." })),
         settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final words." })),
@@ -252,6 +253,7 @@ export function world(o: { real?: boolean } = {}): World {
       case "flat-copy": return {
         posts: Object.keys(i.posts_as_sent).map(post => ({ post, facts: "pass", trust: "pass", cuts: "pass", settings: "pass", evidence: "Read the exact text." })),
         cover: { result: "pass", evidence: "Looked at both images." }, issues: [],
+        settled: i.earlier_findings.map((f: any) => ({ finding: f.id, how: "fixed", why: "It's gone from the final text." })),
       };
       case "flat-trust": {
         const answers = i.issues_to_answer.map((x: any) => ({ issue: x.id, decision: "note", why: "Fair as it is, because of the limits." }));
@@ -500,8 +502,8 @@ function pickPeak(script: any, timing: any) {
   return { scene: "s4", at: 1 };
 }
 
-/** Run the same commands as flat.yml, in the same order. */
-export async function runJob(w: World, stopAfter?: string) {
+/** One job: the same commands as flat.yml, in the same order. A piece may leave it unfinished (nextRun). */
+export async function runJob(w: World, stopAfter?: string): Promise<PieceT> {
   const p = w.piece!, list = stopAfter ? steps.slice(0, steps.findIndex(s => s.name === stopAfter) + 1) : steps;
   for (const needs of ["claude", "voice", "claude", "local", "claude", "voice", "claude", "local", "claude"] as const) {
     if (stopAfter && list.every(s => p.state.steps[s.name])) return p;
@@ -511,5 +513,8 @@ export async function runJob(w: World, stopAfter?: string) {
   }
   return p;
 }
+
+/** The next run's job, for a piece the last one left unfinished: a post-only round that starts in a job's last phase needs a step with no login (the cover). */
+export async function nextRun(w: World): Promise<PieceT> { beginRun(w.piece!); return runJob(w); }
 
 export { ADVICE, beginRun, disclaimer, fileSha, hashOf, LIMITS, Piece, sentences, sha256, stable, steps };

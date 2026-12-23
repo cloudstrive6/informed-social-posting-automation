@@ -13,11 +13,13 @@ In `looked_at`, answer each part exactly once, with evidence, times and what you
 - `post_text`: does each post say only what the video says, with its limits and warnings?
 - `title_and_cover`: are they fair on their own? Do they match the video?
 
+`prescriber_line` is the channel's "talk to your doctor or prescriber" line for this video. Code chose its form from the script: it names the medicine or medicine class the script names, and it is always carried then. A video about no medicine carries the form about the viewer's own health only now and then, and code decides which. `carried` says whether this one has a line: when it is false, the posts have none and TikTok has the short caveat alone, and that isn't a fault, nor is the own-health line if a post has it anyway. When it is true, TikTok's has the short caveat in front. That is what the channel's rule asks for here, so its wording alone isn't a fault. It is one if the form doesn't fit what the video is about, or if a video about a medicine has no line.
+
 In `care`, give your own answer for every scene in the whole video, exactly once. Use `urgent` for a sign that needs urgent medical help, `warning` for any other warning, `advice` for the advice line, `breathing` for anything about how someone breathes, and `none` for everything else. It decides which scenes get careful music and no effects. If the script's value is wrong, add a must-fix for `script`.
 
 Check the words, captions, on-screen text, pictures and posts for any action, such as "stop" or "call", that appears before the cause or sign that calls for it, or without it. That's a must-fix, and the part it's in fails.
 
-List every problem in `issues` with a time or exact line, a precise fix and what has to change: `script` for spoken words or limits, `shots` for pictures, `post` for post text or the cover, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood. `tiny`: harmless. Every `fail` needs at least one issue.
+List every problem in `issues` with a time or exact line, a precise fix and what has to change: `script` for spoken words or limits, `shots` for pictures, `post` for post text or the cover, or `none` if none of these can fix it. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood. `tiny`: harmless. In `also_in_video`, answer whether the same fault is also in the video itself, spoken or shown: `yes`, `no` or `unsure`. Look before you answer: only a clear `no` lets the post text be fixed on its own, and the video is posted as it is. Every `fail` needs at least one issue.
 
 Every earlier finding needs exactly one entry in `settled`. Compare its old line with the final words and pictures, and look for the same problem in another form. If you aren't sure, it's `still_open`.
 
