@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportPr
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -1293,9 +1293,11 @@ async function post(p: Piece, d: Deps) {
   }, x => coverPostProblem(x) || mendablePostProblem(x));   // the kit's cover problems, the post's packaging ones, stray tags and a long TikTok caption never stop the last try; safety ones do
   // stray tags and a long TikTok caption that outlived the tries are put right in code, and every rule is checked again
   if (postProblems(text, check).some(mendablePostProblem)) {
-    const m = mendPost(text, check), still = postProblems(m.post, check).filter(x => !coverPostProblem(x));
+    const m = mendPost(text, check), now = postProblems(m.post, check), still = now.filter(x => !coverPostProblem(x) && !lineLeftProblem(x));
     if (still.length) throw new Skip(`after ${d.limits.postFixes} fixes, code couldn't put the post text right: ${still.slice(0, 6).join("; ")}`);
-    warnPiece(p, "post", `after the writer's tries, code took out ${m.did.join(", ")}`);
+    if (m.did.length) warnPiece(p, "post", `after the writer's tries, code took out ${m.did.join(", ")}`);
+    const kept = now.filter(lineLeftProblem).map(x => x.slice(0, x.indexOf(": ")));
+    if (kept.length) warnPiece(p, "post", `after the writer's tries, a prescriber line inside a longer sentence was left as written, on a video that carries none, in ${kept.join(", ")}`);
     text = m.post;
   }
   // the last try kept a packaging rule broken on the cover alone: a fixed-code cover of the script's own words, with a warning.

@@ -906,11 +906,21 @@ const lineCase = (s: string) => s.replace(/\u2019/g, "'").toLowerCase();
 /** any form of the line, so a caption with the wrong one for its script (or both) is refused */
 const ANY_LINE = /talk to your doctor(?: or prescriber)? about (?:whether [^.!?\n]{1,90}? right for you|your own health)\b/i;
 const NO_LINE_HERE = "this video carries no prescriber line, so take it out", POST_ONLY_MEDICINE = "names a medicine, and the script names none";
-/** the same, and the short TikTok wording: none of them belongs in a piece that carries no line */
-const STRAY_LINE = /\b(?:(?:talk|speak|chat) (?:to|with)|ask|see|consult|check with) (?:your|a) (?:doctor|prescriber)(?: or (?:doctor|prescriber))?,? (?:(?:about|if|whether|to see if|to find out if) [^.!?\n]{1,90}? right for you|(?:about|for) your own health)\b/i;
+/**
+ * The line's own fixed wording, for a piece that carries none: about it, this or a medicine by name, or your own health.
+ * Any other direction to see a doctor ("if you feel faint", "may not be right for you") is the writer's, and no line.
+ */
+const LINE_MEDICINE = `(?:(?:an?|the|this|any|any of these) )?(?:${MEDICINE_CLASS.source}|${SUPPORTED_NAMES.source}|${MEDICINE_NAMES}|medicines?|medications?|drugs?)`;
+const LINE_WORDS = `(?:talk to|speak to|see|ask) your (?:doctor or prescriber|prescriber or doctor|doctor|prescriber) (?:(?:about whether|if|whether) (?:it|this|${LINE_MEDICINE}(?: or ${LINE_MEDICINE})?)(?: is|['\u2019]s) right for you|about your own health)\\b`;
+const STRAY_LINE = new RegExp(`\\b${LINE_WORDS}`, "i");
+/**
+ * The line as a whole sentence and nothing else: a full stop, or nothing, before it and after it. One that shares its
+ * sentence with other words may be a limit or a warning, so code never cuts it (review 33). TikTok's short caveat may lead it.
+ */
+const lineAlone = (caveat: boolean) => new RegExp(`(?<=^\\s*|(?<!\\.)[.!?]\\s+)${caveat ? "(?:not medical advice[:,;] )?" : ""}${LINE_WORDS}(?:[.!](?=\\s|$)|(?=\\s*$|[ \\t]*\\n[ \\t]*\\n))`, "gi");
 /** Does this text carry exactly this piece's form of the line, and no other form? Or none at all, when the piece carries none? */
 function lineProblem(post: string, text: string, want: PrescriberLine): string[] {
-  if (!want.carried) return STRAY_LINE.test(lineCase(text)) ? [`${post}: ${NO_LINE_HERE}${post === "tiktok:short" ? ` and keep only "${want.tiktok}"` : ""}`] : [];
+  if (!want.carried) return STRAY_LINE.test(text) ? [`${post}: ${NO_LINE_HERE}${post === "tiktok:short" ? ` and keep only "${want.tiktok}"` : ""}`] : [];
   const own = post === "tiktok:short" ? want.tiktok : want.line, s = lineCase(text), line = lineCase(own);
   if (!s.includes(line)) return [`${post}: it needs the line "${own}" word for word`];
   return ANY_LINE.test(s.replace(line, "")) ? [`${post}: it has another form of the prescriber line, or has it twice: use only "${own}"`] : [];
@@ -1008,10 +1018,12 @@ const HASHTAGS_MOST = 5;
 
 /** A tag, hashtag, stray prescriber line or TikTok length problem that mendPost can put right after the writer's tries: it never stops a finished video. */
 export const mendablePostProblem = (x: string) => x.includes(NOT_IN_SCRIPT) || x.includes(NO_LINE_HERE) || x.endsWith(`${POST_ONLY_MEDICINE}: leave it out`) || x.endsWith(`more than ${HASHTAGS_MOST} hashtags`) || x.startsWith(TIKTOK_LONG);
+/** A prescriber line inside a longer sentence, on a piece that carries none: code leaves it as written, and it never stops the piece. Once mendPost has run, it is the only kind left. */
+export const lineLeftProblem = (x: string) => x.includes(NO_LINE_HERE);
 /**
  * What code puts right when the writer's tries ran out: tags and hashtags with words of their own go, hashtags past the
- * fifth go, a prescriber line on a piece that carries none goes as a whole sentence, and a TikTok caption over its length loses the writer's last sentences (never its line or its key warning).
- * `did` counts what changed and holds no words of the post, so it may go to the public log. The caller runs every rule again.
+ * fifth go, a prescriber line on a piece that carries none goes when it is a sentence of its own, and a TikTok caption over its length loses the writer's last sentences (never its line or its key warning).
+ * `did` counts what changed, and quotes only a cut prescriber line, which is fixed wording: no other words of the post, so it may go to the public log. The caller runs every rule again.
  */
 export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: string[] } {
   const known = knownWords(o), did: string[] = [], line = prescriberLine(o.draft, o.id);
@@ -1029,17 +1041,20 @@ export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: stri
     const kept = s.replace(/#\w+/g, (h, i: number) => (out(h) || ++n > HASHTAGS_MOST ? (gone++, after.has(i) ? "" : openTags(h).trim()) : h));
     return kept === s ? s : kept.replace(/[ \t]{2,}/g, " ").replace(/ +([.,!?;:])/g, "$1").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   };
-  let strays = 0;
-  // the whole sentence goes, never the key warning, and TikTok's caveat stays when it stood in front of the line
+  const strays = new Set<string>();
+  // only a sentence that is the line and nothing else goes, never one of the key warning, and TikTok's caveat stays when it stood in front of the line
   const tidy = (s: string, tiktok = false) => {
-    if (line.carried || !STRAY_LINE.test(s)) return cut(s);
-    const warned = o.draft.key_warning ? s.replace(o.draft.key_warning, "\u0001") : s;
-    const kept = warned.replace(/[^.!?\n\u0001]+[.!?]*/g, x => (STRAY_LINE.test(x) ? (strays++, tiktok && TIKTOK_CAVEAT.test(x) ? ` ${line.tiktok}` : "") : x));
-    return cut(kept.replace("\u0001", () => o.draft.key_warning).replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim());
+    if (line.carried) return cut(s);
+    const w = o.draft.key_warning, at = w ? s.indexOf(w) : -1;
+    const kept = s.replace(lineAlone(tiktok), (x: string, i: number) => {
+      if (at >= 0 && i < at + w.length && i + x.length > at) return x;
+      strays.add(x); return TIKTOK_CAVEAT.test(x) ? line.tiktok : "";
+    });
+    return cut(kept === s ? s : kept.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim());
   };
   const social = { ...p.social, youtube_short_description: tidy(p.social.youtube_short_description), instagram_caption: tidy(p.social.instagram_caption), tiktok_caption: tidy(p.social.tiktok_caption, true), facebook_caption: tidy(p.social.facebook_caption) };
   const description = o.kind === "short" ? social.youtube_short_description : tidy(p.description);
-  if (strays) did.push(`${strays} stray prescriber lines`);
+  if (strays.size) did.push(`the prescriber line, word for word: ${[...strays].map(x => `"${x}"`).join(" and ")}`);
   if (gone) did.push(`${gone} hashtags`);
   const short = o.kind === "short" && tiktokLong(social.tiktok_caption, o.draft, o.id).length ? shorterTiktok(social.tiktok_caption, o.draft, o.id) : undefined;
   if (short !== undefined) { social.tiktok_caption = short; did.push("the end of the TikTok caption"); }

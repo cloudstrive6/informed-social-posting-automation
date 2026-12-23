@@ -1323,14 +1323,44 @@ await test("own-health line: a stray line that outlives the writer's tries is ta
   for (const stray of ["Talk to your doctor or prescriber about your own health.", "Speak to your doctor about whether it's right for you.", "See your doctor about your own health.", "Ask your doctor if this is right for you."]) {
     const good = postText("short", "", caveat) as any, x = structuredClone(good); x.social.facebook_caption = x.social.facebook_caption.replace("\n\n#HumanBody", ` ${stray}\n\n#HumanBody`);
     assert.ok(words.postProblems(x, o).some(m => /carries no prescriber line/.test(m)), stray);
-    const m = words.mendPost(x, o); assert.deepEqual([m.post.social.facebook_caption, m.did, words.postProblems(m.post, o)], [good.social.facebook_caption, ["1 stray prescriber lines"], []], stray);
+    const m = words.mendPost(x, o); assert.deepEqual([m.post.social.facebook_caption, m.did, words.postProblems(m.post, o)], [good.social.facebook_caption, [`the prescriber line, word for word: "${stray}"`], []], stray);
   }
   const full = postText("short") as any, m = words.mendPost(full, o).post; assert.deepEqual(words.postProblems(m, o), []);
   assert.ok(m.social.tiktok_caption.includes(`dizzy. ${caveat} #HumanBody`), "TikTok keeps its caveat, and the key warning stays");
   const w = world(); newPiece(w); w.answer["flat-post"] = o => { Object.assign(o, postText("short")); };
   const p = await runJob(w);
-  assert.equal(p.state.status, "ready", String(p.state.reason)); assert.ok(p.state.warnings?.some(x => /stray prescriber lines/.test(x)));
+  assert.equal(p.state.status, "ready", String(p.state.reason)); assert.ok(p.state.warnings?.some(x => /code took out the prescriber line, word for word: .*"Talk to your doctor or prescriber about your own health\."/.test(x)));
   assert.doesNotMatch(JSON.stringify(p.json<any>("post.json")), /your doctor/);
+});
+// Made-up sentences: the line shares each with a limit or a warning, so cutting it would lose that too.
+const LINE_WITHIN = ["Stop if you feel faint, and talk to your doctor or prescriber about your own health.", "Amounts aren't compared, so talk to your doctor or prescriber about your own health.", "This was only seen in adults; talk to your doctor or prescriber about your own health.",
+  "(Only seen in adults) Talk to your doctor or prescriber about your own health.", "Only seen in adults \u{1F600} Talk to your doctor or prescriber about your own health.", "Talk to your doctor about whether this is right for you if you are pregnant.", "Feel faint... talk to your doctor about your own health."];
+const NOT_A_LINE = ["See a doctor if you feel faint, because deep breathing may not be right for you.", "Talk to your doctor if you are pregnant, as this may not be right for you.", "Ask your doctor if this is not right for you.", "Talk to your doctor if deep breathing is right for you."];
+await test("own-health line: a sentence that holds the line and anything else is never cut, in any post, and never stops the piece (review 33)", async () => {
+  const o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
+  const put = (text: string) => { const x = postText("short", "", caveat) as any; for (const k of ["youtube_short_description", "instagram_caption", "facebook_caption"]) x.social[k] = x.social[k].replace("\n\n#HumanBody", ` ${text}\n\n#HumanBody`); x.description = x.social.youtube_short_description; x.social.tiktok_caption = `${text} ${caveat} #HumanBody`; return x; };
+  for (const s of [...LINE_WITHIN, ...NOT_A_LINE]) {
+    const x = put(s), m = words.mendPost(x, o);
+    assert.deepEqual([m.post, m.did], [x, []], s);
+    assert.equal(words.postProblems(x, o).filter(words.lineLeftProblem).length, LINE_WITHIN.includes(s) ? 4 : 0, s);
+  }
+  for (const [s, left] of [[LINE_WITHIN[0], true], [NOT_A_LINE[0], false]] as const) {
+    const w = world(); newPiece(w); w.answer["flat-post"] = o => { Object.assign(o, postText("short", "", caveat)); o.social.facebook_caption = o.social.facebook_caption.replace("\n\n#HumanBody", ` ${s}\n\n#HumanBody`); };
+    const p = await runJob(w);
+    assert.equal(p.state.status, "ready", String(p.state.reason)); assert.ok(p.json<any>("post.json").social.facebook_caption.includes(s));
+    assert.equal(p.state.warnings?.some(x => /inside a longer sentence was left as written, on a video that carries none, in facebook:reel$/.test(x)) ?? false, left, s);
+    assert.ok(!p.state.warnings?.some(x => /code took out/.test(x)));
+  }
+});
+await test("own-health line: a cut line takes nothing beside it: the key warning, a limit, the disclaimer and TikTok's caveat stay (review 33)", () => {
+  const o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic }, kw = draft().key_warning, l = "Talk to your doctor or prescriber about your own health.";
+  const mend = (k: string, s: string, of: any = o) => { const x = postText("short", "", caveat) as any; x.social[k] = s; return (words.mendPost(x, of).post.social as any)[k]; };
+  assert.equal(mend("facebook_caption", `${kw} ${l} Only seen in adults. ${disclaimer()}`), `${kw} Only seen in adults. ${disclaimer()}`);
+  assert.equal(mend("facebook_caption", `Only seen in adults. ${l}\n\n${disclaimer()}\n\n${kw}`), `Only seen in adults.\n\n${disclaimer()}\n\n${kw}`);
+  assert.equal(mend("tiktok_caption", `${kw} Not medical advice: talk to your doctor or prescriber about your own health. #HumanBody`), `${kw} ${caveat} #HumanBody`);
+  // a key warning that ends in the same words is copied whole
+  const own = `Forcing it can make you dizzy. ${l}`, d = draft() as any; d.key_warning = own;
+  assert.equal(mend("facebook_caption", `Breathe calmly. ${own} ${l} ${disclaimer()}`, { ...o, draft: d }), `Breathe calmly. ${own} ${disclaimer()}`);
 });
 await test("own-health line: a piece without it passes with none, a stray one goes back, and the piece that has it keeps today's rule", () => {
   const check = (x: any, id: string, d: any = draft()) => words.postProblems(x, { kind: "short", id, draft: d, shots: shots0(), names, disclaimer: disclaimer(), topic });
