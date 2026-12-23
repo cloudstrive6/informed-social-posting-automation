@@ -55,7 +55,8 @@ export const followupBlocker = (s: State) => /^followup: issue \S+ is a blocker/
  * it only goes back to the gate, which judges the saved results again with the rules that run now and starts no AI. It
  * keeps its once-per-code retry, so a rule change can book it, but it never holds planning (finishedFirst): a re-judge
  * costs nothing before the gate, and if the gate stops it again it stops for that code. When all that blocks it is in its
- * post text, tags or cover, the gate starts its one post-only round for this code instead (checks.ts startPostRound).
+ * post text, tags or cover, the gate starts its one post-only round for this code instead (checks.ts startPostRound). Only
+ * checks saved before they answered whether a fault is also in the video are asked again first, once (checks.ts reaskOld).
  */
 export const regateOnly = (s: State) => finishedVideo(s) && s.fixRound === 1 && /^gate: still failing after the one fix\b/.test(s.reason ?? "");
 /**

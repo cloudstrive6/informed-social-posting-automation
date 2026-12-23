@@ -25,7 +25,7 @@ import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
 import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
-import { checkSteps, publishedVideos, RECENT_VIDEOS, type RecentForTrust } from "./checks.js";
+import { checkSteps, publishedVideos, reaskOld, RECENT_VIDEOS, type RecentForTrust } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { agedOut, continueRetry, endAgedPieces, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
@@ -254,7 +254,9 @@ const commands: Record<string, () => Promise<void>> = {
     const needs = process.argv[3];
     if (needs !== "claude" && needs !== "voice" && needs !== "local") throw new Error("run needs claude, voice or local");
     const p = openPiece();
-    await runSteps(p, steps, deps(p), needs);
+    const d = deps(p);
+    if (needs === "claude") reaskOld(p, d, steps);
+    await runSteps(p, steps, d, needs);
     log.info(`${p.state.piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""} (${p.state.calls} Claude calls so far)`);
   },
 

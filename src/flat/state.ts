@@ -98,6 +98,11 @@ export interface State {
   postRounds?: string[];
   /** which post-only round the post text in the working folder is from. It belongs to the set, so kept.ts puts it back with it. */
   postOf?: number;
+  /**
+   * The times saved checks from before `also_in_video` were asked again, once per piece per code (checks.ts reaskOld):
+   * which checks, the exact files they were for, the findings that stopped it then, and the checks that had a must-fix.
+   */
+  reasks?: { code: string; checks: string[]; of: string; found: Issue[]; must: string[] }[];
   fix: Partial<Record<FixTarget, Issue[]>>;
   /** checks that gave no result. They run once more as part of the fix round. */
   rerun: string[];
@@ -166,6 +171,7 @@ export class Piece {
     if (s.v !== 1 || s.date !== date || s.piece !== piece || !ID.test(s.id) || s.id.split("-")[0] !== piece || Piece.folder(root, date, s.id) !== found[0] || s.id.length > 48
       || piece[0] !== { short: "S", long: "L" }[s.kind] || !["real", "test"].includes(s.mode) || ![0, 1].includes(s.fixRound)
       || (s.postRounds !== undefined && !(Array.isArray(s.postRounds) && s.postRounds.every(x => typeof x === "string")))
+      || (s.reasks !== undefined && !(Array.isArray(s.reasks) && s.reasks.every(x => typeof x?.code === "string" && typeof x.of === "string" && Array.isArray(x.checks) && Array.isArray(x.found) && Array.isArray(x.must))))
       || !s.steps || !s.fix || !Array.isArray(s.rerun) || counts.some(n => !Number.isInteger(n) || n < 0)) throw new Error("the piece's state file is damaged");
     return new Piece(found[0], s);
   }

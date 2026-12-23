@@ -20,7 +20,7 @@ import {
 import { blocksAnyway, dropKept, hasKept, keepFinished, keptView, restoreKept, WARN_CHECKS } from "./kept.js";
 import { finishOnlyRun } from "./plan.js";
 import { shouldFindings, SPOKEN_NAMES, type ShouldFindings } from "./settings.js";
-import { flatCodeHash, hashOf, loadJson, Pause, RUNS_MOST, Skip, type Piece } from "./state.js";
+import { flatCodeHash, hashOf, loadJson, nextStep, Pause, RUNS_MOST, Skip, type Piece } from "./state.js";
 import type { Kit, RecentVideo } from "./store.js";
 import { bare, careProblems, cutVersions, HORMONES, medicineActionProblems, medicinesIn, prescriberLine, settledProblems, SMALL, type Timing } from "./words.js";
 
@@ -78,8 +78,10 @@ async function once<T>(p: Piece, file: string, make: () => Promise<T>): Promise<
   return p.json<T>(file);
 }
 
-/** A new folder for each version of the files, and for the one rerun. */
-const roundDir = (p: Piece, name: CheckName, s: Subject) => `${name}/${hashOf([scope(name, s, wordsHash(p)), p.state.rerun.includes(name)]).slice(0, 12)}`;
+/** Set once a check was asked again for its missing answer (reaskOld), so neither its step nor its saved answers count as done. Empty for every other piece. */
+const askedAgain = (p: Piece, name: CheckName) => { const n = (p.state.reasks ?? []).filter(r => r.checks.includes(name)).length; return n ? [n] : []; };
+/** A new folder for each version of the files, for the one rerun and for a check asked again. */
+const roundDir = (p: Piece, name: CheckName, s: Subject) => `${name}/${hashOf([scope(name, s, wordsHash(p)), p.state.rerun.includes(name), ...askedAgain(p, name)]).slice(0, 12)}`;
 
 // ---------- what the checkers see ----------
 
@@ -703,18 +705,18 @@ const CALLS_AFTER_GATE = 7;
  * Why a post-only round couldn't be finished within the piece's own limits, if it couldn't. It isn't started then: the
  * rewrite would be paid for and thrown away. It counts the starts and steps, the runs (its cover needs a job phase with no
  * login, so it may end in the next run) and the Claude calls, with every try the post writer has. This gate's own start is
- * already counted, and it needs one more.
+ * already counted, and it needs one more. `first` and `firstCalls` are what must run before it (reaskOld).
  */
-function cantFinish(p: Piece, d: Deps): string | undefined {
+function cantFinish(p: Piece, d: Deps, first: string[] = [], firstCalls = 0): string | undefined {
   const s = p.state, again = ["post", "cover", "technical", ...CHECKS, "gate", "score", "followup", "lessons"];
-  if (s.total + again.length > d.limits.steps) return "the piece's steps have no starts left";
-  const step = again.find(n => (s.starts[n] ?? 0) >= d.limits.starts);
+  if (s.total + first.length + again.length > d.limits.steps) return "the piece's steps have no starts left";
+  const step = again.find(n => (s.starts[n] ?? 0) + first.filter(x => x === n).length >= d.limits.starts);
   if (step) return `the piece's ${step} step has no starts left`;
   if (s.runs >= RUNS_MOST) return "the piece has no run left to finish it in";
   const timing = p.json<Timing>("timing.json"), shots = p.json<Shots>("shots.json");
   const frames = anatomySamples(shotTimes(shots, timing), shots.shots, d.supported().catalogue.raw, timing.duration).length;
   const calls = d.limits.postFixes + 1 + medicalSpans(s.kind, timing.duration, changes(p)).length + Math.ceil(frames / ANATOMY_FRAMES) + 2 + CALLS_AFTER_GATE;
-  return s.calls + calls > d.limits.calls[s.kind] ? "the piece hasn't enough Claude calls left" : undefined;
+  return s.calls + firstCalls + calls > d.limits.calls[s.kind] ? "the piece hasn't enough Claude calls left" : undefined;
 }
 /**
  * A finished piece whose fix round is spent, and that only its post text, tags or cover still stop, gets those written again
@@ -729,8 +731,10 @@ function startPostRound(p: Piece, d: Deps): boolean {
   try { code = flatCodeHash(); } catch { return false; } // with no code to count by, there's no round
   const used = p.state.postRounds ?? [];
   if (used.includes(code)) return false;
-  const post = postOnlyFindings(p, d);
-  if (!post) return false;
+  const now = postOnlyFindings(p, d);
+  if (!now) return false;
+  // what stopped it before its old checks were asked again goes with it: the writer answers those findings too, and each must be settled
+  const post = [...new Map([...now, ...(lastReask(p, d)?.found ?? [])].map(i => [`${i.line}\n${i.problem}`, i])).values()];
   const cant = cantFinish(p, d);
   if (cant) { notePiece(p, `the post text wasn't written again for the final checks: ${cant}`); return false; }
   // the fix round's own kept set, when there is one, stays the set to fall back to
@@ -744,6 +748,76 @@ function startPostRound(p: Piece, d: Deps): boolean {
   console.error(`[${p.state.piece}] only its post text, tags or cover stop it (${post.length} findings): they are written again once, and the video stays as it is`);
   return true;
 }
+
+// ---------- old answers, asked again once ----------
+
+/** The checks whose findings answer `also_in_video` since review 32. The picture and anatomy checks never do. */
+const ANSWERS_VIDEO: readonly CheckName[] = ["medical", "copy", "trust"];
+/** The exact files a set of answers is for. */
+const setOf = (p: Piece, d: Deps) => hashOf([subject(p, d), wordsHash(p)]);
+/** The last time this piece's old checks were asked again, when that was for the files on disk now. */
+const lastReask = (p: Piece, d: Deps) => { const r = p.state.reasks?.at(-1); return r && r.of === setOf(p, d) ? r : undefined; };
+/**
+ * The checks to ask again, with what stops the piece now; undefined when that can't help. Everything that blocks must come
+ * from a check saved before the field, with a stopping finding that lacks it. And each stopping finding of those checks must
+ * be marked for the post: one for the script or the shots is about the video, whatever the answer would be. Nor is anything
+ * asked again when the trust check ruled a finding a blocker: that ruling stands.
+ */
+export function oldAnswers(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings()): { checks: CheckName[]; found: Issue[]; must: CheckName[] } | undefined {
+  const files = new Map(ANSWERS_VIDEO.map(n => [n, p.json<CheckFile>(fileFor(n))]));
+  const stops = (n: CheckName) => { const c = files.get(n)!; return c.issues.filter(i => blocksAnyway(i, n, mode)); };
+  const old = (n: CheckName) => files.get(n)!.result === "FAIL" && stops(n).some(i => i.also_in_video === undefined);
+  const ask = new Set<CheckName>();
+  for (const x of standing(p, d, mode).blocking) {
+    if (/^the (?:medical|copy|trust) check didn't pass$/.test(x)) continue;   // "block" mode adds it beside the check's own lines
+    const name = /^(medical|copy|trust): /.exec(x)?.[1] as CheckName | undefined;
+    if (!name || !old(name) || /^trust: issue \S+ is a blocker/.test(x)) return undefined;
+    ask.add(name);
+  }
+  const checks = ANSWERS_VIDEO.filter(n => ask.has(n)), found = checks.flatMap(stops);
+  if (!checks.length || found.some(i => i.target !== "post")) return undefined;
+  return { checks, found, must: checks.filter(n => stops(n).some(i => i.severity === "must")) };
+}
+/**
+ * A finished piece an older code stopped at the gate, back for its once-per-code look (plan.ts regateOnly), whose checks
+ * were saved before they had to say whether the fault is also in the video. A missing answer is never read as "no", so
+ * without this it could never get a post-only round. Its old checks are asked again, once per piece per code, on the files
+ * as they stand: no voice, render or new video. The trust check answers what the others raise, so it runs again after a
+ * new medical or copy answer, as it always does. Then the gate judges the new answers by the same rules as any others.
+ *
+ * It runs before the gate, not in it: a gate start spent on the old answers would leave none for the post-only round. It is
+ * refused, and the gate then stops the piece as before, unless its own starts, steps, runs and Claude calls cover the
+ * questions, the gate, and a whole post-only round after it. Saved before any check starts. Returns whether it asks.
+ */
+export function reaskOld(p: Piece, d: Deps, steps: FlatStep[]): boolean {
+  const s = p.state;
+  if (s.status !== "making" || s.fixRound !== 1 || s.retriedOn === undefined || hasKept(p)) return false;
+  let code: string;
+  try { code = flatCodeHash(); } catch { return false; } // with no code to count by, nothing is asked
+  if (s.retriedOn !== code || s.reasks?.some(r => r.code === code) || s.postRounds?.includes(code)) return false;
+  try {
+    // only a piece that would go straight to the gate with its saved answers
+    if (nextStep(p, steps, d)?.step.name !== "gate") return false;
+    const old = oldAnswers(p, d);
+    if (!old) return false;
+    const run: CheckName[] = old.checks.includes("trust") ? old.checks : [...old.checks, "trust"];
+    const calls = run.reduce((n, x) => n + (x === "medical" ? medicalSpans(s.kind, p.json<Timing>("timing.json").duration, changes(p)).length : 1), 0);
+    const cant = cantFinish(p, d, [...run, "gate"], calls);
+    if (cant) { notePiece(p, `its old checks weren't asked again whether the fault is also in the video: ${cant}`); return false; }
+    s.reasks = [...(s.reasks ?? []), { code, checks: old.checks, of: setOf(p, d), found: old.found, must: old.must }];
+    p.save();
+    console.error(`[${s.piece}] its saved ${old.checks.join(", ")} answers are from before the checks said whether a fault is also in the video: asked again once, and the video stays as it is`);
+    return true;
+  } catch (e) {
+    if (e instanceof Pause) throw e;
+    return false; // a damaged file is the steps' own to name, as before
+  }
+}
+/**
+ * The checks that had a must-fix before they were asked again, and have none now, for the same files. Nothing changed, so
+ * the must-fix still stands: asking twice may add the answer about the video, never take a must-fix away.
+ */
+export const mustsLost = (p: Piece, d: Deps): string[] => (lastReask(p, d)?.must ?? []).filter(n => !p.json<CheckFile>(fileFor(n as CheckName)).issues.some(i => i.severity === "must"));
 
 /** Why the gate settles a piece whose fix round is spent, read when it is said: the kept set brings its own back with it. */
 const stillFailing = (p: Piece) => (p.state.fixFailed ? `still failing after the one fix: it stopped at ${p.state.fixFailed}${p.state.fixStop ? ` (${p.state.fixStop.slice(0, 300)})` : ""}` : "still failing after the one fix");
@@ -786,6 +860,8 @@ export function forbiddenName(i: Pick<Issue, "severity" | "problem" | "fix" | "t
 }
 
 async function gate(p: Piece, d: Deps) {
+  const lost = mustsLost(p, d);
+  if (lost.length) throw new Skip(`${stillFailing(p)}: the ${lost.join(" and ")} check had a must-fix, and asking it again on the same files doesn't take that away`);
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
   if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
   if (p.state.fixRound !== 0) return settle(p, d);
@@ -838,7 +914,7 @@ export function assertPassed(p: Piece, d: Deps): Subject & { score: ScoreFile["r
 }
 
 /** Anything that would cancel a check: the exact files and words, and whether it's the one rerun. */
-const basis = (name: CheckName) => (p: Piece, d: Deps) => [scope(name, subject(p, d), wordsHash(p)), d.kit().hash, p.state.rerun.includes(name)];
+const basis = (name: CheckName) => (p: Piece, d: Deps) => [scope(name, subject(p, d), wordsHash(p)), d.kit().hash, p.state.rerun.includes(name), ...askedAgain(p, name)];
 
 export const checkSteps: FlatStep[] = [
   { name: "medical", needs: "claude", minutes: p => (p.state.kind === "short" ? 20 : 60), in: basis("medical"), out: () => [fileFor("medical")], run: medical },

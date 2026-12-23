@@ -3892,6 +3892,110 @@ const bookable = () => { const w = world(); newPiece(w); setShould("warn");
   w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; };
   w.answer["flat-copy"] = (o, _t, n) => { if (n > 0) { fail(o); o.issues[0].line = "the tags"; } };
   return w; };
+// ---------- checks saved before they answered also_in_video, asked again once ----------
+const NOW_CODE = pauses.flatCodeHash();
+const loseField = (p: PieceT, only?: string[]) => {
+  for (const name of only ?? ["medical", "copy", "trust"]) {
+    const f = `check-${name}.json`, x = p.json<any>(f); for (const i of x.issues) delete i.also_in_video;
+    p.write(f, x); p.state.steps[name].out[f] = p.sha(f);
+  }
+  p.save();
+};
+/** A finished piece the gate stopped on older code, back on this code. Its checks were saved without the field, unless `keep`. `later` is what its checkers say from now on. */
+const oldStop = async (name: string, later: (o: any, t: any, n: number) => void, o: { was?: (o: any) => void; keep?: boolean; change?: (p: PieceT) => void } = {}) => {
+  const h = await handSaved(w => { w.answer[name] = first(o.was ?? (x => fail(x))); }), { w, p } = h;
+  if (!o.keep) loseField(p);
+  p.state.starts.gate = LIMITS.starts - 2; o.change?.(p);
+  Object.assign(p.state, { status: "skipped", reason: `gate: still failing after the one fix: ${name.slice(5)}: must-fix: x`, code: "old-code" }); p.save();
+  w.answer[name] = (x, t, n) => { if (x.issues) later(x, t, n); };
+  assert.deepEqual([plan.regateOnly(p.state), plan.continueRetry(p)], [true, true]); beginRun(p);
+  return { ...h, before: { ...w.counts } };
+};
+const goOn = async ({ w, p }: { w: World; p: PieceT }) => { const asked = checks.reaskOld(p, w.deps, steps); await runJob(w); return asked; };
+const saying = (also_in_video: string, more: object = {}) => (o: any) => { fail(o); Object.assign(o.issues[0], { also_in_video }, more); };
+const ranMore = (h: { w: World; before: Record<string, number> }, ...names: string[]) => names.map(n => (h.w.counts[n] ?? 0) - (h.before[n] ?? 0));
+for (const name of ["flat-copy", "flat-trust", "flat-medical"]) await test(`old answers: a check saved without the video's answer is asked again once, and a clear "no" leads to the post-only round (${name})`, async () => {
+  let n = 0; const h = await oldStop(name, o => { if (n++ === 0) saying("no")(o); }), { p, w } = h;
+  assert.equal(await goOn(h), true);
+  assert.equal(p.state.status, "ready", String(p.state.reason)); untouched(h);
+  assert.deepEqual([ranMore(h, "flat-post"), p.state.reasks?.map(r => [r.code, r.checks, r.must]), p.state.postRounds], [[1], [[NOW_CODE, [name.slice(5)], [name.slice(5)]]], [NOW_CODE]], "asked again, then one rewrite");
+  // the round runs medical, copy, trust and anatomy once, and the follow-up asks trust once more: only the check without the answer ran before it
+  assert.deepEqual(ranMore(h, "flat-medical", "flat-copy", "flat-trust", "flat-anatomy", "flat-picture"), name === "flat-trust" ? [1, 1, 3, 1, 0] : name === "flat-copy" ? [1, 2, 2, 1, 0] : [2, 1, 2, 1, 0]);
+  assert.equal(p.state.starts.gate, LIMITS.starts, "inside the piece's own starts");
+  assert.match(JSON.stringify((w.tasks.filter(x => x.name === "flat-post").at(-1)!.input as any).problems_from_the_checks), /This would mislead someone/);
+});
+await test("old answers: with no re-ask a missing answer is never a \"no\", so the piece stops as before", async () => {
+  const h = await oldStop("flat-copy", saying("no")); await runJob(h.w);
+  assert.equal(h.p.state.status, "skipped"); assert.deepEqual(ranMore(h, "flat-copy", "flat-post"), [0, 0]); untouched(h);
+});
+await test("old answers: \"yes\", \"unsure\", another part named or a finding for the script stops the piece, and a second look on the same code asks nothing", async () => {
+  // the trust check runs again only when the words it must answer changed
+  for (const [at, later, trust] of [["yes", saying("yes"), 0], ["unsure", saying("unsure"), 0], ["the script named", saying("no", { problem: "The script says it too." }), 1], ["a script finding", (o: any) => fail(o, "script"), 1]] as [string, (o: any) => void, number][]) {
+    const h = await oldStop("flat-copy", later), { w, p } = h;
+    assert.equal(await goOn(h), true, at);
+    assert.equal(p.state.status, "skipped", at); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: copy: must-fix/, at);
+    assert.deepEqual([ranMore(h, "flat-copy", "flat-trust", "flat-medical", "flat-post"), p.state.postRounds], [[1, trust, 0, 0], undefined], at); untouched(h);
+    // the same code: not continued by the planner, and not asked again even when the saved answer still lacks the field
+    assert.equal(plan.retryable(p.state), false, at);
+    loseField(p); p.state.starts = {}; Object.assign(p.state, { status: "paused", reason: "retry" }); beginRun(p);
+    assert.equal(await goOn(h), false, at); assert.deepEqual([p.state.status, ranMore(h, "flat-copy"), p.state.reasks?.length], ["skipped", [1], 1], at);
+  }
+});
+await test("old answers: a must-fix the second answer leaves out still stops the piece, on this code and the next", async () => {
+  for (const later of [() => {}, (o: any) => { fail(o); o.issues = [postMust("should")]; }]) {
+    const h = await oldStop("flat-copy", later), { p } = h;
+    assert.equal(await goOn(h), true);
+    assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: the copy check had a must-fix, and asking it again/);
+    assert.deepEqual([ranMore(h, "flat-post"), p.state.postRounds], [[0], undefined]); untouched(h);
+    p.state.starts = {}; p.state.code = "old-code"; p.state.retriedOn = "older-code"; p.save();
+    assert.equal(plan.continueRetry(p), true); beginRun(p); await goOn(h);
+    assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /had a must-fix/);
+  }
+});
+await test("old answers: should-fixes that the second answer leaves out don't stop it, and the piece books with no new post", async () => {
+  const h = await oldStop("flat-copy", () => {}, { was: o => { fail(o); o.issues = [postMust("should")]; o.posts[0].facts = "fail"; } }), { p } = h;
+  assert.equal(await goOn(h), true); assert.equal(p.state.status, "ready", String(p.state.reason)); assert.deepEqual(ranMore(h, "flat-copy", "flat-post"), [1, 0]); untouched(h);
+});
+await test("old answers: a finding from before that the second answer words otherwise still goes to the post-only round, to be settled", async () => {
+  let n = 0; const h = await oldStop("flat-copy", o => { if (n++ === 0) saying("no", { problem: "This number is wrong." })(o); }), { p, w } = h;
+  assert.equal(await goOn(h), true); assert.equal(p.state.status, "ready", String(p.state.reason));
+  const told = JSON.stringify((w.tasks.filter(x => x.name === "flat-copy").at(-1)!.input as any).earlier_findings);
+  assert.match(told, /This number is wrong/); assert.match(told, /This would mislead someone/);
+});
+await test("old answers: nothing is asked when the piece's own starts, steps, runs or calls can't finish the round after it", async () => {
+  for (const [change, why] of [
+    [p => { p.state.starts.gate = LIMITS.starts - 1; }, "gate step has no starts left"], [p => { p.state.starts.copy = LIMITS.starts - 1; }, "copy step has no starts left"], [p => { p.state.starts.trust = LIMITS.starts - 1; }, "trust step has no starts left"],
+    [p => { p.state.runs = pauses.RUNS_MOST - 1; }, "no run left"], [p => { p.state.calls = LIMITS.calls.short - 15; }, "hasn't enough Claude calls left"], [p => { p.state.total = LIMITS.steps - 14; }, "steps have no starts left"],
+  ] as [(p: PieceT) => void, string][]) {
+    const h = await oldStop("flat-copy", saying("no"), { change }), { p } = h;
+    assert.equal(await goOn(h), false, why); assert.equal(p.state.status, "skipped", why); assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: copy: must-fix/, why);
+    assert.deepEqual([ranMore(h, "flat-copy", "flat-trust", "flat-post"), p.state.reasks], [[0, 0, 0], undefined], why); assert.ok(p.state.notes?.some(x => x.startsWith("its old checks weren't asked again") && x.includes(why)), `${why}: ${p.state.notes}`); untouched(h);
+  }
+});
+await test("old answers: nothing is asked when anything else blocks, a finding is for the video, or the trust check ruled a blocker", async () => {
+  const shots = (o: any) => { fail(o); o.issues.push(must("shots")); };
+  for (const [at, name, was] of [["a shots finding", "flat-copy", shots], ["a script finding", "flat-medical", (o: any) => fail(o, "script")], ["a blocker", "flat-trust", (o: any) => { fail(o); if (o.answers.length) Object.assign(o.answers[0], { decision: "blocker", why: "It is false." }); }]] as [string, string, (o: any) => void][]) {
+    const h = await oldStop(name, saying("no"), { was }); assert.equal(await goOn(h), false, at); assert.equal(h.p.state.status, "skipped", at); assert.deepEqual([ranMore(h, name, "flat-post"), h.p.state.reasks], [[0, 0], undefined], at);
+  }
+  const h = await oldStop("flat-copy", saying("no"), { change: p => { const x = p.json<any>("check-picture.json"); Object.assign(x, { result: "FAIL", failed: true, problems: ["must-fix at 2.0 s: A flash."], issues: [must("shots")] }); p.write("check-picture.json", x); p.state.steps.picture.out["check-picture.json"] = p.sha("check-picture.json"); } });
+  assert.equal(await goOn(h), false); assert.equal(h.p.state.status, "skipped"); assert.deepEqual(ranMore(h, "flat-copy"), [0]);
+});
+await test("old answers: a piece whose checks have the answer goes to the gate as before, and so does one that isn't back from an older stop", async () => {
+  const h = await oldStop("flat-copy", () => {}, { keep: true }), { p } = h, was = JSON.stringify(p.state);
+  assert.equal(checks.reaskOld(p, h.w.deps, steps), false); assert.equal(JSON.stringify(p.state), was, "nothing about it changes");
+  await runJob(h.w); assert.equal(p.state.status, "ready", String(p.state.reason)); assert.deepEqual([ranMore(h, "flat-copy", "flat-post"), p.state.reasks], [[1, 1], undefined], "its post-only round, and no question before it");
+  for (const change of [(s: any) => { delete s.retriedOn; }, (s: any) => { s.retriedOn = "older-code"; }, (s: any) => { s.fixRound = 0; }]) { const x = await oldStop("flat-copy", saying("no")); change(x.p.state); assert.equal(checks.reaskOld(x.p, x.w.deps, steps), false); }
+});
+await test("old answers: the make job asks before its first Claude step, and a damaged record of it is refused", async () => {
+  assert.match(readFileSync(new URL("../src/flat/cli.ts", import.meta.url), "utf8"), /if \(needs === "claude"\) reaskOld\(p, d, steps\);\s+await runSteps\(p, steps, d, needs\);/);
+  const { w, p } = await handSaved(() => {}); assert.ok(w);
+  for (const bad of ["x", [{}], [{ code: "c", of: "o", checks: "copy", found: [], must: [] }]]) { p.state.reasks = bad as any; p.save(); assert.throws(() => Piece.open(join(p.dir, "..", ".."), p.state.date, p.state.piece), /damaged/); }
+});
+await test("old answers: a usage hold while a check is asked again waits, and the next run asks it once and goes on", async () => {
+  let n = 0; const h = await oldStop("flat-copy", o => { if (n++ === 0) throw new pauses.Pause("budget"); if (n === 2) saying("no")(o); }), { p, w } = h;
+  assert.equal(await goOn(h), true); assert.deepEqual([p.state.status, p.state.reason], ["paused", "budget"]);
+  beginRun(p); assert.equal(await goOn({ w, p }), false, "already asked"); assert.deepEqual([p.state.status, p.state.reasks?.length], ["ready", 1], String(p.state.reason)); untouched(h);
+});
 await test("post-only round: a finished set that can book is booked in the same job, before any round is thought of (review 30)", async () => {
   const w = bookable(), p = await runJob(w);
   assert.equal(p.state.status, "ready", String(p.state.reason));
