@@ -28,7 +28,7 @@ import { probeDuration } from "../media/exec.js";
 import { notify } from "../notify/telegram.js";
 import { facebookReelOnce, instagramAiLabel, instagramReelOnce } from "./meta.js";
 import { addToPlaylists } from "./playlists.js";
-import { postForMeEnabled, tiktokAccount, tiktokOnce } from "./postforme.js";
+import { postForMeEnabled, tiktokAccount, tiktokOnce, tiktokUpload } from "./postforme.js";
 import { pushToMain, type Change, type Read } from "./pushMain.js";
 import { buildPost, coverProblems, lengthProblems, postKey, releaseProblems, sha256, slotProblems, stableJson } from "./release.js";
 import { coverUrl, mediaFile, releaseAssetUrl } from "./storage.js";
@@ -256,8 +256,8 @@ async function prepare(item: ContentItem, p: PostTarget, files: Files): Promise<
   }
   if (tiktok) {
     if (!postForMeEnabled()) throw new Error("TikTok needs Post for Me, because the direct API sends no AI label");
-    const account = await tiktokAccount();
-    return async sent => { Object.assign(sent, await tiktokOnce(account, files.video, tiktok)); };
+    const account = await tiktokAccount(), url = await tiktokUpload(files.video); // before the claim: it creates no post
+    return async sent => { Object.assign(sent, await tiktokOnce(account, url, tiktok)); };
   }
   if (facebook) {
     env("META_PAGE_ACCESS_TOKEN", true); env("META_PAGE_ID", true);
