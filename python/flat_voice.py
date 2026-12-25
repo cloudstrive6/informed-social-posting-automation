@@ -788,7 +788,42 @@ def run_smoke(args):
 ONE_WORD = re.compile(r"words differ in 1 places|words \d\.\d{3}")
 
 
-def hear_video(video, script, ears):
+# The only problem codes a chunk may have for the voice's own proof to make them a warning.
+SOFT_WORDS = re.compile(r"words differ in \d+ places|words \d\.\d{3}")
+SOFT_MOST = 4                                       # soft places in one video: more than this is no longer a stray ending
+
+
+def voice_proof(video, narration, script, ears, chunks, heard, heard_as, found):
+    """Whether the finished mix's differences are only the listener's: the narration on its own is heard with no
+    difference at all, that same narration is inside the video from start to finish (sound.same_voice()), and every
+    place the mix is heard differently, in a chunk or in the whole video, is an ending or a sound-alike
+    (text.soft_places()), at most SOFT_MOST. Returns how many places, or 0 when any part isn't proven. The strict words
+    are still checked in the mix itself, since the mix is what the viewer hears."""
+    if len(heard_as) != len(chunks) or not all(SOFT_WORDS.fullmatch(p) for why in found.values() for p in why):
+        return 0
+    soft = [text.soft_places(c["text"], heard_as[c["n"]]) for c in chunks]
+    whole = text.soft_places(" ".join(c["text"] for c in chunks), heard)
+    if whole is None or None in soft or not 0 < sum(map(len, soft)) <= SOFT_MOST or len(whole) > SOFT_MOST:
+        return 0
+    import soundfile as sf
+    voice, sr = sf.read(str(narration), dtype="float64")
+    if sr != sound.SR or voice.ndim != 1 or sound.same_voice(sound.from_video(video), voice)[0]:
+        return 0
+    alone, words = ears.hear(sound.to16(voice))     # every word exactly, a tolerated ending included
+    said = " ".join(c["text"] for c in chunks)
+    if text.compare(said, alone)[0] or text.places(said, alone):
+        return 0
+    parts = {}
+    try:
+        bad, _ = chunk_problems(chunks, voice, words, ears, heard_as=parts)
+    except timing.TimingProblem:
+        return 0
+    if bad or len(parts) != len(chunks) or any(text.places(c["text"], parts[c["n"]]) for c in chunks):
+        return 0
+    return sum(map(len, soft))
+
+
+def hear_video(video, script, ears, narration=None):
     """Every word in a finished video's own sound, music and effects included, compared with the script. The whole soundtrack
     is split between the script's chunks, with nothing left out, and each part gets a take's strict check. The whole file
     gets the usual check too. Returns (problems, how many chunks there were, warnings).
@@ -796,7 +831,8 @@ def hear_video(video, script, ears):
     that chunk's only difference is one ordinary word heard as one other word (ONE_WORD, text.one_ordinary_word()), and
     nothing else differs in any other chunk or in the whole video's own hearing (text.other_places()). A name, number,
     unit, negation, direction or turning word, medical term, a missing or added word, and any second difference anywhere,
-    a tolerated ending included, still stop the video."""
+    a tolerated ending included, still stop the video.
+    With `narration`, one more case warns: voice_proof(), when the voice alone is heard perfectly."""
     try:
         chunks = text.chunks([s["text"] for s in script["scenes"]])
     except text.TextProblem:
@@ -820,6 +856,10 @@ def hear_video(video, script, ears):
         if (pair and not any(text.other_places(said[m], heard_as[m]) for m in said if m != n)
                 and not text.other_places(" ".join(c["text"] for c in chunks), heard, pair, at)):
             found, warn = {}, [f"chunk {n}: one ordinary word was heard differently"]
+    if found and not bad and narration:
+        soft = voice_proof(video, narration, script, ears, chunks, heard, heard_as, found)
+        if soft:
+            found, warn = {}, [f"the voice alone is heard exactly; in the mix {soft} word endings or sound-alikes were heard differently"]
     return bad + [f"chunk {n}: {p}" for n, why in found.items() for p in why], len(chunks), warn
 
 
@@ -827,7 +867,7 @@ def run_hear(args):
     """Uses no keys, and starts nothing. The report is always for the exact file it heard."""
     video, report = Path(args.hear), Path(args.report or "")
     if not args.report or args.out or args.timing or args.work or args.text_only:
-        raise Stop(1, "--hear needs only --script and --report, and can have --narration")
+        raise Stop(1, "--hear needs only --script and --report, and can have --narration or --proof")
     report.unlink(missing_ok=True)                  # an old report can't be left behind by a check that stops
     sha = lambda: hashlib.sha256(video.read_bytes()).hexdigest()
     before, script = sha(), load_script(args.script)
@@ -839,14 +879,14 @@ def run_hear(args):
             raise Stop(1, "the narration isn't 48 kHz mono")
         problems, low = sound.same_voice(sound.from_video(video), voice)
         say(f"the narration inside the video: lowest match {low:.3f}")
-    heard, n, warnings = hear_video(video, script, Ears())
+    heard, n, warnings = hear_video(video, script, Ears(), Path(args.proof) if args.proof else None)
     problems += heard
     if sha() != before:
         problems.append("the video changed while it was being checked")
     part = report.with_name(report.name + ".part")
     part.write_text(json.dumps({"ok": not problems, "problems": problems, "sha256": before, "warnings": [] if problems else warnings}), encoding="utf-8")
     os.replace(part, report)
-    say(f"heard {n} chunks: " + (f"{len(problems)} problems" if problems else "one ordinary word was heard differently, a warning" if warnings else "every word matches"))
+    say(f"heard {n} chunks: " + (f"{len(problems)} problems" if problems else f"{warnings[0]}, a warning" if warnings else "every word matches"))
     if problems:
         raise Stop(6, "the finished video's words don't all match: " + "; ".join(problems))
 
@@ -875,7 +915,7 @@ def write_outputs(y, words, out, times):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Flat space voice", allow_abbrev=False)
     ap.error = lambda _: (say("STOP: the command's arguments are wrong"), sys.exit(1))
-    for a in ("--script", "--work", "--out", "--timing", "--hear", "--report", "--narration"):
+    for a in ("--script", "--work", "--out", "--timing", "--hear", "--report", "--narration", "--proof"):
         ap.add_argument(a)
     for a in ("--text-only", "--smoke", "--whisper"):
         ap.add_argument(a, action="store_true")
@@ -902,7 +942,7 @@ def main(argv=None):
             raise Stop(1, "--script is needed")
         elif args.hear:
             run_hear(args)
-        elif args.work and not args.report and not args.narration:
+        elif args.work and not args.report and not args.narration and not args.proof:
             run(args)
         else:
             raise Stop(1, "--work is needed, unless you use --hear")

@@ -736,6 +736,29 @@ def one_ordinary_word(text, heard):
     return e[0], h[0]
 
 
+# Words that sound the same in this voice, so a finished mix can be written down either way.
+SOUND_ALIKE = ({"theyre", "their", "there"}, {"youre", "your"}, {"its"}, {"to", "too"}, {"whos", "whose"})
+
+
+def soft_places(text, heard):
+    """The differing places if every one of them is only an ending ("reach" heard as "reached") or a sound-alike
+    ("they're" heard as "their"), one word for one word, or None. A strict word (strict_word()), a name in the script
+    (named()) or an opposite is never soft, and neither is a missing or added word. An approved name heard with another
+    spelling isn't counted, as in other_places(). Only used with the narration heard alone: flat_voice.voice_proof()."""
+    out = []
+    for i, e, h in places(text, heard):
+        if is_name(e):
+            continue
+        if len(e) != 1 or len(h) != 1:
+            return None
+        w, g = e[0], h[0]
+        alike = any(w in s and g in s for s in SOUND_ALIKE)
+        if strict_word(w) or strict_word(g) or opposite_form(w, g) or named(text, w) or not (alike or stems(w) & stems(g)):
+            return None
+        out.append((i, w, g))
+    return out
+
+
 def word_count(text):
     """How many words places() counts in this text."""
     return len(canon([SAME.get(w, w) for w in norm(text)]))

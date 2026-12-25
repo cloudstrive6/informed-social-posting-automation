@@ -2131,6 +2131,55 @@ class Job(Quiet):
         report = json.loads((self.dir / "heard.json").read_text())          # each chunk passes, but the whole-video check doesn't
         self.assertTrue(report["problems"] and all(p.startswith("whole video: ") for p in report["problems"]), report)
 
+    def test_hear_warns_when_the_voice_alone_is_exact(self):
+        """2026-12-25: a finished Short stopped on two endings and a sound-alike that only the music caused. When the
+        narration alone is heard exactly and is inside the video, such places warn. Everything else still stops."""
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        video = self.video(said)
+        mix, _ = sf.read(str(self.dir / "mix.wav"))
+        good = self.dir / "voice.wav"
+        sf.write(str(good), mix.mean(axis=1), SR, subtype="PCM_24")
+        soft = [said[0].replace("take", "takes").replace("plan", "plans"), said[1]]
+
+        def run(mixed, alone=None, narration=good, proof=True, whole=None):
+            """`alone`: what the narration's own chunks are heard as."""
+            ears = Ears(chunks={i: [mixed[i], (alone or said)[i]] for i in (0, 1)}, whole=whole, said=said)
+            real, voice.Ears = voice.Ears, lambda: ears
+            try:
+                got = voice.main(["--hear", str(video), "--script", str(self.dir / "script.json"), "--report", str(self.dir / "heard.json"), *(["--proof", str(narration)] if proof else [])])
+            finally:
+                voice.Ears = real
+            return got, json.loads((self.dir / "heard.json").read_text())
+        self.assertEqual(self.hear(video, said), 0)         # writes script.json
+        code, report = run(soft)
+        self.assertEqual((code, report["ok"], report["problems"]), (0, True, []), self.log.getvalue())
+        self.assertEqual(report["warnings"], ["the voice alone is heard exactly; in the mix 2 word endings or sound-alikes were heard differently"])
+        self.assertEqual(run(soft, proof=False)[0], 6, "no narration, no proof")
+        self.assertEqual(run(soft, alone=soft)[0], 6, "the voice itself has the ending wrong")
+        self.assertEqual(run(soft, alone=[said[0], said[1].replace("weeks", "week")])[0], 6, "a tolerated ending in the voice alone is no proof")
+        self.assertEqual(run(soft, whole=[said, [said[0].replace("take", "takes"), said[1]]])[0], 6, "the whole narration heard differently")
+        self.assertEqual(run(soft, whole=[[said[0], said[1].replace("seventy two", "seventy")]])[0], 6, "a number wrong in the whole mix")
+        other = self.dir / "other.wav"
+        sf.write(str(other), np.roll(mix.mean(axis=1), 9000), SR, subtype="PCM_24")
+        self.assertEqual(run(soft, narration=other)[0], 6, "that narration isn't the one inside the video")
+        for name, mixed in {
+            "a missing word": [soft[0].replace("for your", "your"), said[1]], "an added word": [soft[0] + " Thanks.", said[1]],
+            "another word": [soft[0].replace("plans", "pan"), said[1]], "a negative": [soft[0].replace("plans", "never"), said[1]],
+            "a how-long ending": [soft[0], said[1].replace("weeks", "week")], "a direction ending": [soft[0], said[1].replace("helps", "helped")],
+            "a number": [soft[0], said[1].replace("seventy two", "seventy")], "a medical term": [soft[0].replace("sleep", "eat"), said[1]],
+        }.items():
+            code, report = run(mixed)
+            self.assertEqual((code, report["ok"], report["warnings"]), (6, False, []), name)
+        real, voice.SOFT_MOST = voice.SOFT_MOST, 1
+        self.addCleanup(setattr, voice, "SOFT_MOST", real)
+        self.assertEqual(run(soft)[0], 6, "more places than the most")
+        voice.SOFT_MOST = real
+        # the rule itself, on the shape of the real stop
+        self.assertEqual(text.soft_places("They're cells. Parts reach them.", "Their cells. Parts reached them."), [(0, "theyre", "their"), (3, "reach", "reached")])
+        for a, b in (("It raises sugar.", "It raised sugar."), ("Take one dose.", "Take one doses."), ("It is safe.", "It is unsafe."), ("We can go.", "We can't go."),
+                     ("We walk.", "We talk."), ("Ask Dana now.", "Ask Danas now."), ("We walk home.", "We walk."), ("It increases.", "It increased.")):
+            self.assertIsNone(text.soft_places(a, b), (a, b))
+
     def test_hear_only_warns_about_one_ordinary_word(self):
         """Owner, 2026-12-25: one everyday word heard as one other word in the finished video is a warning, and the video
         passes. A name, number, unit, negation, turning word, how-long word, a word beside a number, a missing or added
@@ -2274,9 +2323,9 @@ class Job(Quiet):
         self.assertFalse((self.dir / "heard.json").exists())
         real = voice.hear_video
 
-        def changing(v, script, ears):
+        def changing(v, script, ears, narration=None):
             v.write_bytes(v.read_bytes() + b"x")
-            return real(v, script, ears)
+            return real(v, script, ears, narration)
         voice.hear_video = changing
         self.addCleanup(setattr, voice, "hear_video", real)
         self.assertEqual(self.hear(video, said), 6)
