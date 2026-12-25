@@ -1,6 +1,6 @@
 {
- "fingerprint": "954f72f0f05f1173",
- "measured": "2026-12-22",
+ "fingerprint": "d6881b1ba9b4d5ae",
+ "measured": "2026-12-25",
  "turns": 2,
  "short": {
   "refused": [
@@ -1404,14 +1404,14 @@
      0
     ],
     "cell-surface": [
-     307.2,
+     301.3,
      0,
      0,
      0,
      0,
      0,
      0,
-     304.6,
+     298.8,
      0,
      0,
      0,
