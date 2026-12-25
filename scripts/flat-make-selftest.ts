@@ -2464,6 +2464,28 @@ for (const [tool, file] of [["render", "kit.json"], ["mix", "mix.json"], ["finis
   await blocks(`${file} is for another file`, w => { w.tool[tool] = edit(file, x => { x.sha256 = "0".repeat(64); }); }, /another file/);
   await blocks(`${file} has no hash`, w => { w.tool[tool] = edit(file, x => { delete x.sha256; }); }, /another file/);
 }
+// the owner, 2026-12-25 ("Yes, warn only"): one ordinary word heard differently in the finished video never stops it
+const ONE_WORD = "chunk 3: one ordinary word was heard differently";
+await allows("hear: one ordinary word heard differently is recorded as a warning, and the video goes on", w => {
+  w.tool.hear = edit("heard.json", x => { x.warnings = [ONE_WORD]; });
+}, (_w, p) => assert.ok(p.state.warnings?.includes(`hear: ${ONE_WORD}`), JSON.stringify(p.state.warnings)));
+await allows("hear: a warning of any other shape is never recorded, and at most one is", w => {
+  w.tool.hear = edit("heard.json", x => { x.warnings = [`chunk 3: heard ${CANARY.script}`, 7, ONE_WORD, "chunk 4: one ordinary word was heard differently"]; });
+}, (_w, p) => assert.deepEqual((p.state.warnings ?? []).filter(x => x.startsWith("hear: ")), [`hear: ${ONE_WORD}`]));
+await blocks("hear: a warning beside a problem still stops", w => {
+  w.tool.hear = edit("heard.json", x => { x.ok = false; x.problems = ["chunk 3: words differ in 2 places"]; x.warnings = [ONE_WORD]; });
+}, /isn't clean/);
+await blocks("hear: a warning in a report that isn't ok still stops", w => { w.tool.hear = edit("heard.json", x => { x.ok = false; x.warnings = [ONE_WORD]; }); }, /isn't clean/);
+// 2026-12-24: finished Shorts stopped with only "hear failed (exit 6)" in the log
+await blocks("hear: an exit-6 stop shows its codes in the log, and never anything else", w => {
+  w.tool.hear = p => {
+    edit("heard.json", x => { x.ok = false; x.problems = ["chunk 3: words differ in 1 places", "chunk 3: words 0.912", "whole video: number or unit 2/1", "chunk 5: not found", `chunk 4: heard ${CANARY.script}`, "words differ in 1 places", 7]; })(p);
+    return 6;
+  };
+}, /hear failed \(exit 6\)/, (_w, p) => {
+  assert.equal(tools.hearStopShown(p), "chunk 3: words differ in 1 places; chunk 3: words 0.912; whole video: number or unit 2/1; chunk 5: not found; 3 more not shown");
+  assert.equal(p.state.warnings?.some(x => x.startsWith("hear: ")) ?? false, false, "a stopped listening check records no warning");
+});
 await blocks("the kit skipped a frame", w => { w.tool.render = edit("kit.json", x => { x.checked_frames--; }); }, /didn't check every frame/);
 await blocks("the kit changed a caption", w => { w.tool.render = edit("kit.json", x => { x.onscreen[0].text = "Melt fat fast"; }); }, /captions don't match/);
 await blocks("an error from the scoring kit's machine check", w => { w.gateErrors = ["black at the start"]; }, /black at the start/, w => assert.equal(w.counts["flat-medical"], undefined, "no checker runs"));

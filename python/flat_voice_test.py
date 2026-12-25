@@ -2105,7 +2105,7 @@ class Job(Quiet):
         video = self.video(said)
         self.assertEqual(self.hear(video, said), 0, self.log.getvalue())
         self.assertEqual(json.loads((self.dir / "heard.json").read_text()),
-                         {"ok": True, "problems": [], "sha256": hashlib.sha256(video.read_bytes()).hexdigest()})
+                         {"ok": True, "problems": [], "sha256": hashlib.sha256(video.read_bytes()).hexdigest(), "warnings": []})
         self.assertNotIn("sleep", self.log.getvalue())
 
     def test_hear_catches_one_wrong_word_anywhere(self):
@@ -2115,6 +2115,7 @@ class Job(Quiet):
             self.assertEqual(self.hear(video, said, [wrong, said[1]]), 6)
             report = json.loads((self.dir / "heard.json").read_text())
             self.assertFalse(report["ok"])
+            self.assertEqual(report["warnings"], [])
             self.assertTrue(any(p.startswith("chunk 0: ") for p in report["problems"]) and not any("chunk 1" in p for p in report["problems"]))
         for wrong in (said[1].replace("seventy two", "seventy"), said[1].replace("weeks", "days")):
             self.assertEqual(self.hear(video, said, [said[0], wrong]), 6)
@@ -2130,6 +2131,59 @@ class Job(Quiet):
         report = json.loads((self.dir / "heard.json").read_text())          # each chunk passes, but the whole-video check doesn't
         self.assertTrue(report["problems"] and all(p.startswith("whole video: ") for p in report["problems"]), report)
 
+    def test_hear_only_warns_about_one_ordinary_word(self):
+        """Owner, 2026-12-25: one everyday word heard as one other word in the finished video is a warning, and the video
+        passes. A name, number, unit, negation, turning word, how-long word, a word beside a number, a missing or added
+        word, a second difference anywhere, or any whole-video problem still stops it."""
+        said = [c["text"] for c in text.chunks(self.SCENES)]
+        video = self.video(said)
+        one = said[0].replace("plan", "pan")
+        self.assertEqual(self.hear(video, said, [one, said[1]]), 0, self.log.getvalue())
+        report = json.loads((self.dir / "heard.json").read_text())
+        self.assertEqual(report, {"ok": True, "problems": [], "sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                                  "warnings": ["chunk 0: one ordinary word was heard differently"]})
+        self.assertIn("a warning", self.log.getvalue())
+        self.assertNotIn("pan", " ".join(report["warnings"]))
+        self.assertEqual(self.hear(video, said, [said[0], said[1].replace("helps", "held")]), 0, "the second chunk too")
+        self.assertEqual(json.loads((self.dir / "heard.json").read_text())["warnings"], ["chunk 1: one ordinary word was heard differently"])
+        stops = {
+            "two chunks, one word each": [one, said[1].replace("helps", "held")],
+            "two words in one chunk": [said[0].replace("take", "bake").replace("plan", "pan"), said[1]],
+            "a negation heard": [said[0].replace("plan", "never"), said[1]],
+            "a turning word heard": [said[0].replace("plan", "stop"), said[1]],
+            "a number heard": [said[0].replace("plan", "seven"), said[1]],
+            "a medicine heard": [said[0].replace("plan", "ozempic"), said[1]],
+            "a word of a medical term": [said[0].replace("sleep", "eat"), said[1]],
+            "a how-long word": [said[0], said[1].replace("weeks", "days")],
+            "a how-long word heard": [said[0].replace("plan", "weekly"), said[1]],
+            "the word before a number": [said[0], said[1].replace("in seventy", "on seventy")],
+            "a missing word": [said[0].replace("for your", "your"), said[1]],
+            "an added word": [said[0].replace("We sleep", "We all sleep"), said[1]],
+            "one word heard as two": [said[0].replace("plan", "play an"), said[1]],
+            "a name and a word": [said[0], said[1].replace("Foundayo", "Foundeo").replace("helps", "held")],
+        }
+        for name, heard in stops.items():
+            self.assertEqual(self.hear(video, said, heard), 6, name)
+            report = json.loads((self.dir / "heard.json").read_text())
+            self.assertEqual((report["ok"], report["warnings"]), (False, []), name)
+        # the whole video heard a number wrong: the one ordinary word in a chunk can't turn that into a warning
+        self.assertEqual(self.hear(video, said, [one, said[1]], whole=[said[0], said[1].replace("seventy two", "seventy")]), 6)
+        report = json.loads((self.dir / "heard.json").read_text())
+        self.assertEqual((report["warnings"], [p for p in report["problems"] if p.startswith("chunk 0: ")][-1:]), ([], ["chunk 0: words differ in 1 places"]))
+        # only the two word codes may come with it: any other code on that chunk stops the video, whatever the word rule says
+        real = text.one_ordinary_word
+        text.one_ordinary_word = lambda *_: True
+        self.addCleanup(setattr, text, "one_ordinary_word", real)
+        self.assertEqual(self.hear(video, said, [said[0].replace("plan", "never"), said[1]]), 6)
+        self.assertEqual(json.loads((self.dir / "heard.json").read_text())["warnings"], [])
+        text.one_ordinary_word = real
+        # the rule itself
+        self.assertTrue(text.one_ordinary_word("We walk to the shop.", "We walked to the shop."))
+        for a, b in (("Do not eat late.", "Do now eat late."), ("Take it with food.", "Take it without food."), ("It lasts two hours.", "It lasts two years."),
+                     ("Take two pills.", "Take two bills."), ("Ask about Wegovy today.", "Ask about Wegovia today."), ("We walk to the shop.", "We walk the shop."),
+                     ("We walk to the shop.", "He walked to the shop."), ("We walk to the shop.", "He walk to the shot."), ("We walk to the shop.", "We walk to the shop.")):
+            self.assertFalse(text.one_ordinary_word(a, b), (a, b))
+
     def test_hear_proves_the_checked_narration_is_in_the_video(self):
         said = [c["text"] for c in text.chunks(self.SCENES)]
         video = self.video(said)
@@ -2144,7 +2198,8 @@ class Job(Quiet):
             code = self.hear(video, said, argv=["--narration", str(self.dir / "n.wav")])
             report = json.loads((self.dir / "heard.json").read_text())
             self.assertEqual((code, report["ok"]), ((0, True) if name == "good" else (6, False)), (name, report["problems"]))
-            self.assertEqual(list(report), ["ok", "problems", "sha256"])
+            self.assertEqual(list(report), ["ok", "problems", "sha256", "warnings"])
+            self.assertEqual(report["warnings"], [])
         sf.write(str(self.dir / "n.wav"), voice_only[::2], SR // 2)
         self.assertEqual(self.hear(video, said, argv=["--narration", str(self.dir / "n.wav")]), 1)
 

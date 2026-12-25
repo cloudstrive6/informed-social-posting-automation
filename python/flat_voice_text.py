@@ -653,6 +653,29 @@ def tolerated(text, heard, protect=0):
     return w, g
 
 
+# Words that say how long or how often. As the one differing word they always stop the finished video (one_ordinary_word()).
+HOW_OFTEN = set("second seconds minute minutes hour hours day days week weeks month months year years daily weekly monthly yearly "
+                "once twice times nightly hourly".split())
+
+
+def one_ordinary_word(text, heard):
+    """The one difference the finished video's listening check only warns about (owner, 2026-12-25, after finished Shorts
+    were stopped when the same file was heard with one everyday word different on another machine): exactly one place
+    differs, it is one expected word heard as one other word, and neither word is one that must always be heard exactly
+    (exact_word(): a medicine or approved name, a number or unit, a negation, a turning word, a word of a medical term).
+    Never a word that says how long or how often (HOW_OFTEN), and never the word right before or after a number or unit,
+    since "seventy two weeks" heard as "seventy two days" is a different number. A missing word, an added word, a word
+    heard as two, or two places anywhere is never this."""
+    p = places(text, heard)
+    if len(p) != 1:
+        return False
+    i, e, h = p[0]
+    if len(e) != 1 or len(h) != 1 or any(exact_word(w) or w in HOW_OFTEN for w in (e[0], h[0])):
+        return False
+    ws = canon([SAME.get(w, w) for w in norm(text)])
+    return not any(w in EXACT - NEG - TURN for w in ws[max(0, i - 1):i] + ws[i + 1:i + 2])
+
+
 def compare(text, heard):
     """Compares the read text with what Whisper wrote. Returns (problem codes, letter match). Codes never hold words."""
     said = heard_text(heard)

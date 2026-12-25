@@ -236,9 +236,42 @@ export const commands = {
     return r.code === 0 ? [] : coverSaid(p.path("cover-try.json"));
   },
   /** Not in the contract yet: the voice part's Whisper check, run on the finished sound. It needs no key. */
-  hear: (run: Exec, p: Piece) => command(run, p, "hear", voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"),
-    "--report", p.path("heard.json")], { minutes: 60 }),
+  hear: async (run: Exec, p: Piece) => {
+    log.info(`${p.state.piece}: hear`);
+    const r = await run(voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"), "--report", p.path("heard.json")], { minutes: 60 });
+    writeWhole(p.path("logs/hear.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
+    if (r.code === 6) { const why = hearStopShown(p); if (why) console.error(`[${p.state.piece}] hear: STOP (exit 6): ${why}`); }
+    if (r.code !== 0) throw new Skip(`hear failed (exit ${r.code})`);
+  },
 };
+
+/**
+ * Why the listening check stopped a finished video (exit 6), for the public log (2026-12-24: finished Shorts stopped with
+ * only "hear failed (exit 6)"). Each problem is "whole video: <code>" or "chunk <n>: <code>", and only codes of the known
+ * shapes are shown (SHOWN_FINISH, the count of differing places, a chunk that wasn't found). Anything else is counted,
+ * never printed, since it could hold a script word.
+ */
+const SHOWN_HEAR = [...SHOWN_FINISH, /^words differ in \d+ places$/, /^not found$/];
+export function hearStopShown(p: Piece): string {
+  let all: unknown;
+  try { all = p.json<Report>("heard.json").problems; } catch { return ""; }
+  if (!Array.isArray(all) || !all.length) return "";
+  const shown = all.filter((x): x is string => { const m = typeof x === "string" ? /^(?:whole video|chunk \d{1,3}): (.*)$/.exec(x) : null; return !!m && SHOWN_HEAR.some(r => r.test(m[1])); }).slice(0, 20);
+  const hidden = all.length - shown.length;
+  return [...shown, ...(hidden ? [`${hidden} more not shown`] : [])].join("; ");
+}
+
+/**
+ * The listening check's warnings, which never stop the video (owner, 2026-12-25): one ordinary word heard differently in
+ * one chunk. Only a warning of exactly that shape is passed on, and at most one, since the log is public.
+ */
+const HEAR_WARNING = /^chunk \d{1,3}: one ordinary word was heard differently$/;
+export function hearWarnings(p: Piece): string[] {
+  try {
+    const w = p.json<Report>("heard.json").warnings;
+    return Array.isArray(w) ? w.filter((x): x is string => typeof x === "string" && HEAR_WARNING.test(x)).slice(0, 1) : [];
+  } catch { return []; }
+}
 
 /**
  * Every report must say ok, list no problems, and give the SHA-256 of the file it checked. A report with an old or

@@ -16,7 +16,7 @@ import {
 import { ADVICE, FRAMEWORKS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type State, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
-import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
+import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
@@ -1351,6 +1351,7 @@ async function technical(p: Piece, d: Deps) {
   const { kind } = p.state, draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json");
   const video = p.sha(p.video), cover = p.sha(p.cover);
   await commands.hear(d.exec, p);
+  for (const w of hearWarnings(p)) warnPiece(p, "hear", w);        // one ordinary word heard differently never stops the video
   const m = await measure(d.exec, p.path(p.video));
   const kitReport = p.json<{ frames?: number; checked_frames?: number; onscreen?: unknown }>("kit.json");
   const frames = Math.round(timing.duration * d.limits.fps);
