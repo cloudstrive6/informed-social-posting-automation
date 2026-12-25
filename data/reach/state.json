@@ -151,7 +151,9 @@
     "20970761339",
     "17974714389",
     "20975054850",
-    "20972486470"
+    "20972486470",
+    "17988185540",
+    "20976389132"
   ],
   "report_types": [
     "channel_annotations_a1",
@@ -175,7 +177,7 @@
     "playlist_province_a2",
     "playlist_traffic_source_a2"
   ],
-  "checked_at": "2026-12-24T17:54:10.368Z",
+  "checked_at": "2026-12-25T17:54:25.998Z",
   "src_backfilled": true,
-  "last_report_date": "2026-12-22"
+  "last_report_date": "2026-12-23"
 }
