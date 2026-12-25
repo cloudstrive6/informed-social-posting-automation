@@ -20,7 +20,7 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 ## Results
 - `supported`: a source you opened supports this exact wording, for this group.
 - `inference`: no source says it directly, but it follows from sources you opened. Explain each step in `explained`, and say it isn't proven.
-- `conflict_explained`: some evidence disagrees, but the exact wording is still fair. Name that evidence and explain why in `explained`. A line about "the rest", "the others", "everyone", "all" or "nobody" speaks for every person in that group: if the source shows that even a few didn't fit it, or doesn't say, it isn't fair wording. That's a must-fix, never `conflict_explained`.
+- `conflict_explained`: some evidence disagrees, but the exact wording is still fair. Name that evidence and explain why in `explained`. A line about "the rest", "the others", "everyone", "all" or "nobody" speaks for every person in that group: if the source shows that even a few didn't fit it, or doesn't say, it isn't fair wording. That's a must-fix, never `conflict_explained`. Settled basic biology and a full count, such as "all three trials", are fine when a source supports them.
 - `conflict`, `unsupported` and `unchecked`: mark them whenever they're true, including when you couldn't open a suitable source. They are must-fix findings with a pasteable fix (drop the line, soften it, or ground it). They are not automatic `HOLD`.
 - `question`: only a real question. If it assumes a fact, report that as a finding unless another line checks the fact.
 - `advice`: only the fixed advice line. `no_claim`: only a few linking words with no fact, such as "Here's how."
