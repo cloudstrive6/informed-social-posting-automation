@@ -820,14 +820,20 @@ const NAMES_SAID = new RegExp(`\\b(?:${MEDICINE_NAMES})s?\\b`, "gi");
 const GLP1_MEDICINE = /\bGLP-?1s\b|\b(?:an?|on|off|taking|takes?|using|start\w*|stop\w*|quit\w*|the (?:first|new\w*)) GLP-?1\b(?! (?:hormones?|receptors?(?! agonis)|signals?|molecules?|cells?|levels?))|\bGLP-?1 (?:receptor )?(?:users?|patients?|people|weeks?|months?|years?|days?|era|boom|class|famil\w+|journey|side|therap\w+|treat\w+|agonis\w+|mimetics?|analog\w*|copies|versions?)\b/i;
 /** in a title or hook the bare name is enough, unless the words before it say it is the body's own */
 const GLP1_BARE = /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bGLP-?1\b(?! (?:hormone|receptors?|cells?)\b(?! agonis))/i;
+const BODY_PART = "(?:own )?(?:[a-z]+ )?(?:body|gut|bowel|intestines?|stomach|pancreas|brain|lining|cells?)(?:['\u2019]s)?(?: (?:lining|cells?))?", MAKES = "(?:makes?|releases?|produces?)", MADE = "(?:made|released|produced)";
 /**
- * A title or hook that says where the body itself makes it: "Where does your body make GLP-1?", "Your bowel lining makes
- * GLP-1" (2026-12-25: finished Shorts stopped at the trust check, because code had put the medicine line on them). Only the
- * bare name is excused. Any other sign of a medicine, anywhere in the script, still gives the medicine form.
+ * The exact phrase that says the body itself makes GLP-1: "your body makes GLP-1", "GLP-1 is made in your gut", "where is
+ * GLP-1 made" (2026-12-25: finished Shorts stopped at the trust check, because code had put the medicine line on them). Only
+ * this phrase is cut out of a title or hook before the bare name is looked for, so "Is GLP-1 Safe?" beside it still counts,
+ * and so does "makes GLP-1 pills work".
  */
-const BODY_MAKES = /\b(?:your|the|our) (?:own )?(?:[a-z]+ )?(?:body|gut|bowel|intestines?|stomach|pancreas|brain|lining|cells?)(?: lining| cells?)? (?:naturally |mostly |also )?(?:makes?|releases?|produces?)\b|\b(?:made|released|produced) (?:in|by) (?:your|the) (?:own )?(?:[a-z]+ )?(?:body|gut|bowel|intestines?|stomach|pancreas|brain|cells?)\b/i;
-/** The advice scene's general words, which name no medicine: "it does not cover any medicine or treatment", "whether any medicine is right". */
-const ANY_KIND = /\bany (?:(?:medic(?:ines?|ations?)|drugs?|treatments?)(?:,? (?:or|and) )?)+/gi;
+const BODY_MAKES_GLP1 = new RegExp(`\\b(?:(?:your|the|our|which|what|these|some) ${BODY_PART} (?:can |also |mostly |naturally )?${MAKES} (?:(?:its|their|your) )?(?:own )?(?:most |natural )?GLP-?1`
+  + `|GLP-?1 is (?:mostly |naturally )?${MADE} (?:in|by) (?:your|the) ${BODY_PART}|where (?:in (?:your|the) body )?(?:is|does) (?:your body make )?GLP-?1(?: ${MADE})?)(?=\\s*(?:$|[?!.,;:)\\n]))`, "gim");
+/** In a script whose title is excused by that phrase, what still says GLP-1 is the medicine there. */
+const GLP1_AS_MEDICINE = /\b(?:weekly|daily|monthly|given|gave|trials?|placebo|nausea|vomit\w*|side effects?|weight loss|lose weight|lost weight|prescriber said)\b/i;
+const excused = (top: string) => new RegExp(BODY_MAKES_GLP1.source, "im").test(top);
+/** The advice scene's two set phrases that name no medicine: "does not cover any medicine or treatment", "whether any medicine is right". */
+const KINDS = "any (?:(?:medic(?:ines?|ations?)|drugs?|treatments?)(?:,? (?:or|and) )?)+", ANY_KIND = new RegExp(`\\b(?:(?:does not|doesn['\u2019]t) cover ${KINDS}|whether ${KINDS} (?:is|are) right)`, "gi");
 const spokenSign = (s: { care: string; text: string }) => (s.care === "advice" ? s.text.replace(ANY_KIND, " ") : s.text);
 const PEPTIDE_TAKEN = /\bpeptides? (?:for|therap\w+|treat\w+|shots?|inject\w+|stacks?|cycles?|users?|clinics?|vials?)\b|\b(?:tak(?:e|es|ing)|us(?:e|es|ing)|inject\w*|buy\w*|weight[- ]loss|on|synthetic) (?:\w+ )?peptides?\b/i;
 /** "a version of insulin", "the GLP-1 copy": a made one, said beside the hormone's name */
@@ -843,7 +849,7 @@ const oneSpelling = (s: string) => s.replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/
 const saysMedicine = (said: string, top = false) => { const s = oneSpelling(said); return namesMedicine(s, top) || SUPPORTED_NAMES.test(s) || (HORMONE_COPY.test(s) && HORMONE_SAID.test(s)); };
 const namesMedicine = (s: string, top: boolean) => COMMON_MEDICINE.test(s) || GLP1_MEDICINE.test(s) || PEPTIDE_TAKEN.test(s)
   || [...(s.match(NAMES_SAID) ?? []), ...(s.match(new RegExp(`\\b${MED_NOUN}\\b`, "gi")) ?? [])].some(x => !/^insulin$|peptides?$|nucleotides?$|^tides?$/i.test(x))
-  || (top && ((GLP1_BARE.test(s) && !BODY_MAKES.test(s)) || /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bpeptides\b/i.test(s)));
+  || (top && (GLP1_BARE.test(s.replace(BODY_MAKES_GLP1, " ")) || /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bpeptides\b/i.test(s)));
 /** a name that isn't a brand: written small, and left out beside a brand */
 const GENERIC_NAME = /(?:tide|glipron|metformin|amycretin)$/i;
 /** "on a GLP-1" and "GLP-1s" are people's words for the medicines, never the hormone. */
@@ -883,7 +889,7 @@ export function scriptMedicine(d: Said): string | undefined {
   const about = new RegExp(CLASS_WORD, "i").exec(plain[0] ?? "")?.[0];
   if (inTitle) return inTitle;
   if (plain.length > 1 && plain.every(x => x === plain[0]) && about && bare(top).includes(bare(about))) return plain[0];
-  return d.medicines.length || saysMedicine(top, true) || [top, ...lines, ...care].some(x => MEDICINE_SIGN.test(x) || saysMedicine(x)) ? ANY_MEDICINE : undefined;
+  return d.medicines.length || saysMedicine(top, true) || [top, ...lines, ...care].some(x => MEDICINE_SIGN.test(x) || saysMedicine(x)) || (excused(top) && [...lines, ...care].some(x => GLP1_AS_MEDICINE.test(x))) ? ANY_MEDICINE : undefined;
 }
 /**
  * A second, separate look at the form code picked, so a wrong pick is refused and never enforced: the line for no medicine
@@ -891,7 +897,7 @@ export function scriptMedicine(d: Said): string | undefined {
  */
 export function linePickProblem(d: Said, pick: PrescriberLine): string | undefined {
   const { top, lines } = saidIn(d), [first, ...rest] = meets(d);
-  if (!pick.medicine) return d.medicines.length || saysMedicine(first, true) || rest.some(x => saysMedicine(x)) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
+  if (!pick.medicine) return d.medicines.length || saysMedicine(first, true) || rest.some(x => saysMedicine(x) || (excused(oneSpelling(first)) && GLP1_AS_MEDICINE.test(x))) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
   if (!pick.carried || !pick.line) return "the script is about a medicine, and it carries no prescriber line";
   if (pick.medicine === ANY_MEDICINE || pick.medicine === "any of these medicines") return undefined;
   const all = ` ${bare([top, ...lines].join(" "))} `.replace(/s(?= )/g, "");
@@ -1231,7 +1237,7 @@ export const coverPostProblem = (x: string) => x.startsWith("the cover: ") || SA
 /** The writer's cover words, when they keep every post rule for a cover but the one about its shot. */
 export function ownCoverWords(p: PostText, o: PostCheck): string | undefined {
   const w = p.cover.words.trim();
-  return w && !medicinesIn(w).length && !postProblems(p, o).some(x => x.startsWith("the cover") && x !== "the cover's shot doesn't exist") ? w : undefined;
+  return w && !medicinesIn(w).length && !COVER_CLASS.test(w) && !COVER_START.test(w.split(/\s+/)[0].replace(/[^\w']/g, "")) && !postProblems(p, o).some(x => x.startsWith("the cover") && x !== "the cover's shot doesn't exist") ? w : undefined;
 }
 /**
  * A fixed-code cover when the post writer's tries ran out on mendable cover problems alone (the owner, 2026-12-16: a

@@ -1584,7 +1584,7 @@ export const makeSteps: FlatStep[] = [
       p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...post.cover });
       // the words a fallback cover may use: every one passed the post's safety rules for a cover (coverFallbackWords)
       const fallback = coverFallbackWords(post, check), own = ownCoverWords(post, check);
-      if (own && !fallback.words.includes(own)) fallback.words.unshift(own);      // the writer's own words first, on another shot
+      if (own) fallback.words = [own, ...fallback.words.filter(w => w !== own)];      // the writer's own words first, on another shot
       p.write("cover-fallback.json", { words: fallback.words, later: fallback.later });
       // a finished, voiced video never dies over its cover's words: a refused cover is replaced by a fixed-code one of the
       // script's own words, held to every cover rule. A piece with no cover that passes still stops (2026-12-16)

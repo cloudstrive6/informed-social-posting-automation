@@ -1337,7 +1337,7 @@ await test("own-health line: a medicine named only in a warning, an urgent, brea
 });
 await test("own-health line: a title that says the body makes it, or advice that covers no medicine, isn't about a medicine (2026-12-25)", () => {
   const at = (f: (d: any) => void) => { const d = draft() as any; f(d); return d; };
-  const none = [at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.hook_text = "Your bowel lining makes GLP-1"; }), at(d => { d.title = "GLP-1 Is Made in Your Gut"; }),
+  const none = [at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.hook_text = "Your bowel lining makes GLP-1"; }), at(d => { d.title = "GLP-1 Is Made in Your Gut"; }), at(d => { d.title = "Where Is GLP-1 Made?"; }), at(d => { d.title = "Which Cells Make GLP-1?"; }), at(d => { d.title = "Your Gut\u2019s Lining Makes GLP-1"; }),
     at(d => { d.scenes.find((s: any) => s.care === "advice").text += " This video explains how gut hormones work, and it does not cover any medicine or treatment."; }),
     at(d => { d.scenes.find((s: any) => s.care === "advice").text += " They can talk through whether any medicine is right for you."; })];
   for (const d of none) { const l = words.prescriberLine(d, NO_LINE); assert.deepEqual(l, { carried: false, line: "", tiktok: caveat }, d.title); assert.equal(words.linePickProblem(d, l), undefined, "both looks agree"); }
@@ -1346,7 +1346,13 @@ await test("own-health line: a title that says the body makes it, or advice that
     at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.scenes[1].text = "Medicines copy this hormone."; }), at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.medicines = ["Wegovy"]; }),
     at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.scenes[1].limits = ["Not a dose guide."]; }),
     at(d => { d.scenes.find((s: any) => s.care === "advice").text += " Ask before you take any medicine for diabetes with Wegovy."; }), at(d => { d.scenes.find((s: any) => s.care === "advice").text += " Bring your GLP-1 medicine with you."; }),
-    at(d => { d.scenes[1].text = "It is unlike any medicine."; })];
+    at(d => { d.scenes[1].text = "It is unlike any medicine."; }),
+    // the review's cases: another "makes" or "releases" beside a bare GLP-1 excuses nothing
+    ...["GLP-1 Weight Loss: What Your Body Makes of It", "Weekly GLP-1 vs What Your Gut Makes", "How GLP-1 Changes What Your Stomach Releases", "Why GLP-1 Works When Your Gut Makes So Little", "What Makes GLP-1 Work in Your Body?", "Your Body Makes GLP-1 Pills Work", "GLP-1 Made Simple"].map(title => at(d => { d.title = title; })),
+    ...[["Nausea With GLP-1", "Your stomach releases food slowly"], ["Is GLP-1 Safe?", "Your gut makes it too"], ["Does GLP-1 Cause Hair Loss?", "Your body makes less hair"], ["Is GLP-1 Safe?", "Your body makes GLP-1"]].map(([title, hook]) => at(d => { d.title = title; d.hook_text = hook; })),
+    ...["Weekly GLP-1 lasts far longer.", "People given GLP-1 ate less.", "GLP-1 brought nausea in the trial."].map(text => at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.scenes[1].text = text; })),
+    at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.key_warning = "GLP-1 can cause nausea and vomiting."; }),
+    ...["Do not stop any medication without asking.", "They can review any medicines you take for diabetes."].map(text => at(d => { d.scenes.find((s: any) => s.care === "advice").text += ` ${text}`; }))];
   for (const d of yes) { const l = words.prescriberLine(d, NO_LINE); assert.match(l.line, /about whether .+ is right for you\.$/, JSON.stringify([d.title, d.scenes[1].text])); assert.match(words.linePickProblem(d, { carried: false, line: "", tiktok: caveat }) ?? "", /is the one for no medicine/, d.title); }
 });
 await test("own-health line: a post may not bring in a medicine that the script never names (review 32)", () => {
@@ -2264,7 +2270,7 @@ await test("cover fallback words: the writer's own words come first when only th
   const d = draft() as any, x = postText("short") as any, o = { kind: "short" as const, draft: d, shots: shots0(), names, disclaimer: disclaimer() };
   assert.equal(words.ownCoverWords(x, o), x.cover.words);
   assert.equal(words.ownCoverWords({ ...x, cover: { ...x.cover, shot: "zz" } }, o), x.cover.words, "a cover is refused for its shot, not its words");
-  for (const w of ["", "Wegovy melts fat", "one two three four five", x.social.youtube_short_title]) assert.equal(words.ownCoverWords({ ...x, cover: { ...x.cover, words: w } }, o), undefined, w);
+  for (const w of ["", "GLP-1 receptor signal", "incretin hormone", "Its quiet partner", "Wegovy melts fat", "one two three four five", x.social.youtube_short_title]) assert.equal(words.ownCoverWords({ ...x, cover: { ...x.cover, words: w } }, o), undefined, w);
   const at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length); d.scenes[at].text = "Its famous partner sits further down.";
   const got = words.coverFallbackWords(x, o); assert.ok(![...got.words, ...got.later].some(w => /^(its|their|his|her)\b/i.test(w)), "never a leftover that starts with its");
 });
