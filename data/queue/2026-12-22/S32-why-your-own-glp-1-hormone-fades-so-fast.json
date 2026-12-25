@@ -74,8 +74,8 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-25T18:00:00.000Z",
-      "status": "pending",
-      "attempts": 0
+      "status": "sending",
+      "attempts": 1
     },
     {
       "platform": "facebook",
