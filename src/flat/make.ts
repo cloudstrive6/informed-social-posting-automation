@@ -1351,7 +1351,6 @@ async function technical(p: Piece, d: Deps) {
   const { kind } = p.state, draft = p.json<Draft>("draft.json"), timing = p.json<Timing>("timing.json");
   const video = p.sha(p.video), cover = p.sha(p.cover);
   await commands.hear(d.exec, p);
-  for (const w of hearWarnings(p)) warnPiece(p, "hear", w);        // one ordinary word heard differently never stops the video
   const m = await measure(d.exec, p.path(p.video));
   const kitReport = p.json<{ frames?: number; checked_frames?: number; onscreen?: unknown }>("kit.json");
   const frames = Math.round(timing.duration * d.limits.fps);
@@ -1368,6 +1367,7 @@ async function technical(p: Piece, d: Deps) {
     ...gates.errors,
     ...(p.sha(p.video) === video && p.sha(p.cover) === cover && video && cover ? [] : ["a file changed during the technical check"]),
   ];
+  if (!problems.length) for (const w of hearWarnings(p)) warnPiece(p, "hear", w);        // one ordinary word heard differently never stops the video
   p.write("technical.json", {
     result: problems.length ? "FAIL" : "PASS", video, cover, problems, warnings: gates.warnings,
     measured: { seconds: m.seconds, frames: m.frames, loudness_lufs: m.lufs, true_peak_dbtp: m.peak, loudness_range_lu: m.range },

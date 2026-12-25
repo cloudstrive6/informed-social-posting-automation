@@ -2474,8 +2474,9 @@ await allows("hear: a warning of any other shape is never recorded, and at most 
 }, (_w, p) => assert.deepEqual((p.state.warnings ?? []).filter(x => x.startsWith("hear: ")), [`hear: ${ONE_WORD}`]));
 await blocks("hear: a warning beside a problem still stops", w => {
   w.tool.hear = edit("heard.json", x => { x.ok = false; x.problems = ["chunk 3: words differ in 2 places"]; x.warnings = [ONE_WORD]; });
-}, /isn't clean/);
-await blocks("hear: a warning in a report that isn't ok still stops", w => { w.tool.hear = edit("heard.json", x => { x.ok = false; x.warnings = [ONE_WORD]; }); }, /isn't clean/);
+}, /isn't clean/, (_w, p) => assert.equal(p.state.warnings?.some(x => x.startsWith("hear: ")) ?? false, false, "a failed technical check records no listening warning"));
+await blocks("hear: a warning in a report that isn't ok still stops", w => { w.tool.hear = edit("heard.json", x => { x.ok = false; x.warnings = [ONE_WORD]; }); }, /isn't clean/,
+  (_w, p) => assert.equal(p.state.warnings?.some(x => x.startsWith("hear: ")) ?? false, false));
 // 2026-12-24: finished Shorts stopped with only "hear failed (exit 6)" in the log
 await blocks("hear: an exit-6 stop shows its codes in the log, and never anything else", w => {
   w.tool.hear = p => {

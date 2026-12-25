@@ -793,9 +793,10 @@ def hear_video(video, script, ears):
     is split between the script's chunks, with nothing left out, and each part gets a take's strict check. The whole file
     gets the usual check too. Returns (problems, how many chunks there were, warnings).
     One warning instead of a problem (owner, 2026-12-25): the whole video has no problem, exactly one chunk has one, and
-    that chunk's only difference is one ordinary word heard as one other word (ONE_WORD, text.one_ordinary_word()). A
-    name, number, unit, negation, turning word or medical term, a missing or added word, and any second difference
-    anywhere still stop the video."""
+    that chunk's only difference is one ordinary word heard as one other word (ONE_WORD, text.one_ordinary_word()), and
+    nothing else differs in any other chunk or in the whole video's own hearing (text.other_places()). A name, number,
+    unit, negation, direction or turning word, medical term, a missing or added word, and any second difference anywhere,
+    a tolerated ending included, still stop the video."""
     try:
         chunks = text.chunks([s["text"] for s in script["scenes"]])
     except text.TextProblem:
@@ -810,11 +811,13 @@ def hear_video(video, script, ears):
     except timing.TimingProblem as e:
         return bad + [str(e)], len(chunks), []
     warn = []
-    if not bad and len(found) == 1:
+    if not bad and len(found) == 1 and len(heard_as) == len(chunks):
         (n, why), = found.items()
-        said = next(c["text"] for c in chunks if c["n"] == n)
-        if (n in heard_as and "words differ in 1 places" in why and all(ONE_WORD.fullmatch(p) for p in why)
-                and text.one_ordinary_word(said, heard_as[n])):
+        said = {c["n"]: c["text"] for c in chunks}
+        pair = text.one_ordinary_word(said[n], heard_as[n]) if "words differ in 1 places" in why and all(ONE_WORD.fullmatch(p) for p in why) else None
+        # nothing else may differ anywhere: no other chunk (a tolerated ending counts), and no other place in the whole video
+        if (pair and not any(text.other_places(said[m], heard_as[m]) for m in said if m != n)
+                and not text.other_places(" ".join(c["text"] for c in chunks), heard, pair)):
             found, warn = {}, [f"chunk {n}: one ordinary word was heard differently"]
     return bad + [f"chunk {n}: {p}" for n, why in found.items() for p in why], len(chunks), warn
 
@@ -840,7 +843,7 @@ def run_hear(args):
     if sha() != before:
         problems.append("the video changed while it was being checked")
     part = report.with_name(report.name + ".part")
-    part.write_text(json.dumps({"ok": not problems, "problems": problems, "sha256": before, "warnings": warnings}), encoding="utf-8")
+    part.write_text(json.dumps({"ok": not problems, "problems": problems, "sha256": before, "warnings": [] if problems else warnings}), encoding="utf-8")
     os.replace(part, report)
     say(f"heard {n} chunks: " + (f"{len(problems)} problems" if problems else "one ordinary word was heard differently, a warning" if warnings else "every word matches"))
     if problems:

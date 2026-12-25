@@ -653,27 +653,90 @@ def tolerated(text, heard, protect=0):
     return w, g
 
 
-# Words that say how long or how often. As the one differing word they always stop the finished video (one_ordinary_word()).
+# ---- the one ordinary word the finished video's listening check only warns about (owner, 2026-12-25) ----
+# These lists are used by one_ordinary_word() only. The paid take checks use NEG, TURN and EXACT, which stay as they were.
+# Words that say how long, how often or when.
 HOW_OFTEN = set("second seconds minute minutes hour hours day days week weeks month months year years daily weekly monthly yearly "
-                "once twice times nightly hourly".split())
+                "once twice times nightly hourly morning mornings evening evenings night nights afternoon noon midnight today tonight tomorrow "
+                "yesterday".split()) | MONTHS
+# Words that deny, or nearly do, beyond NEG.
+DENY = set("nothing nobody nowhere noone neither hardly barely rarely seldom scarcely shant oughtnt maynt few fewer little least "
+           "everybody everyone everything everywhere somebody someone something somewhere anybody anyone anything anywhere all any some "
+           "both either each every most many much".split())
+# Words that say which way, how much or how sure: heard as another word, the health claim can reverse.
+DIRECTION = set("rise rises rose risen rising fall falls fell fallen falling raise raises raised raising reduce reduces reduced reducing "
+                "gain gains gained gaining lose loses lost losing loss losses high low up down upward downward rising great greater greatest "
+                "big bigger biggest small smaller smallest large larger largest long longer longest short shorter shortest fast faster slow slower "
+                "better best worse worst good bad safe safer dangerous harmful harmless risky early earlier late later first last next "
+                "open opens opened close closes closed on off in out with full empty hot cold heavy light strong weak add adds added remove "
+                "removes removed grow grows grew grown shrink shrinks shrank shrunk speed speeds slows slowed boost boosts boosted block blocks blocked "
+                "help helps helped hurt hurts harm harms harmed can could may might must should shall will would do does did need needs "
+                "true false real fake right wrong same different normal abnormal common rare likely unlikely".split())
+# Parts of the body and conditions: one heard as another names a different medical fact.
+BODY = set("liver livers kidney kidneys heart hearts lung lungs stomach gut guts bowel bowels intestine intestines brain brains pancreas muscle "
+           "muscles bone bones thyroid blood skin nerve nerves vein veins artery arteries eye eyes fat sugar insulin diabetes obesity cancer "
+           "stroke nausea vomiting pain hunger appetite weight dose doses pill pills injection injections".split())
+# Counting words beyond EXACT. Their plurals, ordinals and -fold forms are caught by counting_word().
+COUNTING = set("dozen couple single pair several double doubled doubles doubling triple tripled triples tripling quadruple quadrupled "
+               "halve halved halves halving half third quarter fold twofold threefold tenfold th st nd rd".split())
+DENY_START = ("un", "in", "im", "il", "ir", "non", "dis", "mis", "anti", "ab", "a", "de")
+
+
+def counting_word(w):
+    """A number, size, ordinal or fraction in any form: "millions", "fortieth", "thirds", "dozens"."""
+    base = {w} | {w[:-len(e)] for e in ("s", "es", "th", "ths", "ieth", "ieths") if w.endswith(e) and len(w) > len(e)}
+    return bool(base & (NUMBERISH | COUNTING | set(ORDINAL.values()) | (EXACT - NEG - TURN))) or w.endswith(("ieth", "ieths", "teenth", "teenths", "fold"))
+
+
+def strict_word(w):
+    """A word that can never be the one ordinary word: one that must always be exact (exact_word()), a single letter (a
+    letter of a spelled-out term), a counting word, a word of when or how often, a denying or direction word in any common
+    ending, a body or condition word, a word ending in -less, a trial name or a name the takes knew."""
+    forms = stems(w)
+    return (len(w) < 2 or exact_word(w) or counting_word(w) or w.endswith(("less", "nt")) or w in OK_WORDS or w in {t.lower() for t in TRIALS}
+            or bool(forms & (HOW_OFTEN | DENY | DIRECTION | BODY | TURN | NEG)))
+
+
+def opposite_form(w, g):
+    """One word is the other with a denying start: "safe" and "unsafe", "typical" and "atypical", "possible" and "impossible"."""
+    short, long = sorted((w, g), key=len)
+    return any(long == p + short or (p in ("in", "im", "il", "ir") and long == p + short[0] + short) for p in DENY_START)
+
+
+def named(text, w):
+    """Whether the script writes this word with a capital inside a sentence, or all in capitals: a name, not an everyday word."""
+    for m in re.finditer(r"[A-Za-z][A-Za-z'\u2019-]*", text):
+        if norm(m.group()) == [w] and m.group()[0].isupper():
+            before = text[:m.start()].rstrip()
+            if (len(m.group()) > 1 and m.group().isupper()) or (before and before[-1] not in ".?!:\"'\u201c("):
+                return True
+    return False
 
 
 def one_ordinary_word(text, heard):
     """The one difference the finished video's listening check only warns about (owner, 2026-12-25, after finished Shorts
     were stopped when the same file was heard with one everyday word different on another machine): exactly one place
-    differs, it is one expected word heard as one other word, and neither word is one that must always be heard exactly
-    (exact_word(): a medicine or approved name, a number or unit, a negation, a turning word, a word of a medical term).
-    Never a word that says how long or how often (HOW_OFTEN), and never the word right before or after a number or unit,
-    since "seventy two weeks" heard as "seventy two days" is a different number. A missing word, an added word, a word
-    heard as two, or two places anywhere is never this."""
+    differs, it is one expected word heard as one other word, and neither is a strict word (strict_word()), a name in
+    the script (named()), the other's opposite (opposite_form()) or right beside a number or unit, since "seventy two
+    weeks" heard as "seventy two days" is a different number. A missing word, an added word, a word heard as two, or two
+    places anywhere is never this. Returns (expected word, heard word), or None."""
     p = places(text, heard)
     if len(p) != 1:
-        return False
+        return None
     i, e, h = p[0]
-    if len(e) != 1 or len(h) != 1 or any(exact_word(w) or w in HOW_OFTEN for w in (e[0], h[0])):
-        return False
+    if len(e) != 1 or len(h) != 1 or strict_word(e[0]) or strict_word(h[0]) or opposite_form(e[0], h[0]) or named(text, e[0]):
+        return None
     ws = canon([SAME.get(w, w) for w in norm(text)])
-    return not any(w in EXACT - NEG - TURN for w in ws[max(0, i - 1):i] + ws[i + 1:i + 2])
+    if any(counting_word(w) or len(w) < 2 for w in ws[max(0, i - 1):i] + ws[i + 1:i + 2]):
+        return None
+    return e[0], h[0]
+
+
+def other_places(text, heard, allowed=None):
+    """The differing places that aren't an approved name heard with another spelling, and aren't `allowed` (one
+    (expected word, heard word) pair). For the finished video's one-word warning: nothing else anywhere may differ."""
+    same = ([allowed[0]], [allowed[1]]) if allowed else None
+    return [(e, h) for _, e, h in places(text, heard) if not is_name(e) and (e, h) != same]
 
 
 def compare(text, heard):
