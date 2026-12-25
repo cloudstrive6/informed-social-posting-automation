@@ -829,12 +829,12 @@ const BODY_PART = "(?:own )?(?:[a-z]+ )?(?:body|gut|bowel|intestines?|stomach|pa
  */
 const BODY_MAKES_GLP1 = new RegExp(`\\b(?:(?:your|the|our|which|what|these|some) ${BODY_PART} (?:can |also |mostly |naturally )?${MAKES} (?:(?:its|their|your) )?(?:own )?(?:most |natural )?GLP-?1`
   + `|GLP-?1 is (?:mostly |naturally )?${MADE} (?:in|by) (?:your|the) ${BODY_PART}|where (?:in (?:your|the) body )?(?:is|does) (?:your body make )?GLP-?1(?: ${MADE})?)(?=\\s*(?:$|[?!.,;:)\\n]))`, "gim");
-/** In a script whose title is excused by that phrase, what still says GLP-1 is the medicine there. */
-const GLP1_AS_MEDICINE = /\b(?:weekly|daily|monthly|given|gave|trials?|placebo|nausea|vomit\w*|side effects?|weight loss|lose weight|lost weight|prescriber said)\b/i;
-const excused = (top: string) => new RegExp(BODY_MAKES_GLP1.source, "im").test(top);
+/** Once anything in a script is excused (that phrase, or the advice's set phrases), what anywhere in it still says a medicine is meant. */
+const STILL_MEDICINE = /\b(?:weekly|daily|monthly|given|gave|trials?|placebo|nausea|vomit\w*|side effects?|weight loss|los(?:e|es|ing|t) (?:\w+ )?(?:weight|pounds|kilos)|prescriber said|buy(?:ing)?|bought|extra (?:GLP-?1|hormones?|of it)|(?:add|get|tak)(?:e|es|ing|s)? (?:more|it|this|them)|(?:who|if you) (?:use|take)s?|longer[- ](?:lasting|acting)|long[- ]acting|lasts? (?:for |far |a |much )?(?:longer|days|weeks?|week))\b/i;
 /** The advice scene's two set phrases that name no medicine: "does not cover any medicine or treatment", "whether any medicine is right". */
 const KINDS = "any (?:(?:medic(?:ines?|ations?)|drugs?|treatments?)(?:,? (?:or|and) )?)+", ANY_KIND = new RegExp(`\\b(?:(?:does not|doesn['\u2019]t) cover ${KINDS}|whether ${KINDS} (?:is|are) right)`, "gi");
 const spokenSign = (s: { care: string; text: string }) => (s.care === "advice" ? s.text.replace(ANY_KIND, " ") : s.text);
+const excused = (d: Pick<Draft, "title" | "hook_text" | "scenes">) => new RegExp(BODY_MAKES_GLP1.source, "im").test(oneSpelling(`${d.title}\n${d.hook_text}`)) || d.scenes.some(s => spokenSign(s) !== s.text);
 const PEPTIDE_TAKEN = /\bpeptides? (?:for|therap\w+|treat\w+|shots?|inject\w+|stacks?|cycles?|users?|clinics?|vials?)\b|\b(?:tak(?:e|es|ing)|us(?:e|es|ing)|inject\w*|buy\w*|weight[- ]loss|on|synthetic) (?:\w+ )?peptides?\b/i;
 /** "a version of insulin", "the GLP-1 copy": a made one, said beside the hormone's name */
 const HORMONE_COPY = /\b(?:versions?|cop(?:y|ies|ied)|mimic\w*|imitat\w+|look-?alikes?)\b/i, HORMONE_SAID = /\b(?:GLP-?1|GIP|hormones?|insulin|glucagon|amylin|leptin|ghrelin|testosterone|o?estrogen|progesterone|thyroxine)\b/i;
@@ -889,7 +889,7 @@ export function scriptMedicine(d: Said): string | undefined {
   const about = new RegExp(CLASS_WORD, "i").exec(plain[0] ?? "")?.[0];
   if (inTitle) return inTitle;
   if (plain.length > 1 && plain.every(x => x === plain[0]) && about && bare(top).includes(bare(about))) return plain[0];
-  return d.medicines.length || saysMedicine(top, true) || [top, ...lines, ...care].some(x => MEDICINE_SIGN.test(x) || saysMedicine(x)) || (excused(top) && [...lines, ...care].some(x => GLP1_AS_MEDICINE.test(x))) ? ANY_MEDICINE : undefined;
+  return d.medicines.length || saysMedicine(top, true) || [top, ...lines, ...care].some(x => MEDICINE_SIGN.test(x) || saysMedicine(x)) || (excused(d) && [top, ...lines, ...care].some(x => STILL_MEDICINE.test(x))) ? ANY_MEDICINE : undefined;
 }
 /**
  * A second, separate look at the form code picked, so a wrong pick is refused and never enforced: the line for no medicine
@@ -897,7 +897,7 @@ export function scriptMedicine(d: Said): string | undefined {
  */
 export function linePickProblem(d: Said, pick: PrescriberLine): string | undefined {
   const { top, lines } = saidIn(d), [first, ...rest] = meets(d);
-  if (!pick.medicine) return d.medicines.length || saysMedicine(first, true) || rest.some(x => saysMedicine(x) || (excused(oneSpelling(first)) && GLP1_AS_MEDICINE.test(x))) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
+  if (!pick.medicine) return d.medicines.length || saysMedicine(first, true) || rest.some(x => saysMedicine(x)) || (excused(d) && meets(d).some(x => STILL_MEDICINE.test(oneSpelling(x)))) ? "the script is about a medicine, and its prescriber line is the one for no medicine" : undefined;
   if (!pick.carried || !pick.line) return "the script is about a medicine, and it carries no prescriber line";
   if (pick.medicine === ANY_MEDICINE || pick.medicine === "any of these medicines") return undefined;
   const all = ` ${bare([top, ...lines].join(" "))} `.replace(/s(?= )/g, "");
