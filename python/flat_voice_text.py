@@ -271,18 +271,23 @@ def quantity(core, prev, nxt, strict):
     return out + (f"-{word}" if word else "")
 
 
-@lru_cache
-def word_list():
-    """The English word list that comes with the repo's Kokoro voice (misaki). No list, no voice."""
+def words_folder():
+    """Where the English word list that comes with the repo's Kokoro voice (misaki) is. No list, no voice."""
     d = os.environ.get("FLAT_VOICE_WORDS")
     if not d:
         spec = importlib.util.find_spec("misaki")
         if not spec or not spec.submodule_search_locations:
             raise RuntimeError("the misaki word list isn't installed (it comes with kokoro in python/requirements.txt)")
         d = Path(list(spec.submodule_search_locations)[0]) / "data"
-    words = set()
+    return Path(d)
+
+
+@lru_cache
+def word_list():
+    """The English word list that comes with the repo's Kokoro voice (misaki)."""
+    d, words = words_folder(), set()
     for f in ("us_gold.json", "us_silver.json"):
-        words |= set(json.loads((Path(d) / f).read_text(encoding="utf-8")))
+        words |= set(json.loads((d / f).read_text(encoding="utf-8")))
     if len(words) < 100_000:
         raise RuntimeError("the misaki word list is incomplete")
     return words
@@ -583,12 +588,46 @@ def heard_text(heard):
     return speak(re.sub(r"(?<=\d)\s+(?=%|-\d|,\d{3}\b)", "", heard), strict=False)
 
 
+# Medical words that sound like another word, words whose sound-alike turns the meaning round, and one mistake in the
+# dictionaries (pummel): heard as the other, a person must look.
+SAME_SOUND_NEVER = set("""ileum ilium ilea ilia ileal iliac pleural plural humerus humorous mucus mucous callus callous abduct obduct abduction obduction
+    meiosis miosis meiotic miotic psychosis sycosis vesical vesicle buccal buckle gerd gird flavanol flavonol cyst cist appose oppose
+    pummel pummelled waist waste principal principle""".split())
+
+
+@lru_cache(maxsize=1)
+def sounds():
+    """{word: (its American, its British pronunciation)} from the two hand-checked pronouncing dictionaries that come with
+    the word list (the machine-made ones have mistakes: they give "bolus" and "bola" one sound). A word that either says in
+    more than one way (read, live) isn't here, so it never counts as sounding like another."""
+    us, gb = (json.loads((words_folder() / f).read_text(encoding="utf-8")) for f in ("us_gold.json", "gb_gold.json"))
+    return {w: (us[w], gb[w]) for w in us if w.isalpha() and w == w.lower() and isinstance(us[w], str) and isinstance(gb.get(w), str)}
+
+
+def same_sound(w, g):
+    """Two spellings of exactly the same sound, such as "tail" and "tale": which one Whisper writes says nothing about what
+    was said (2026-12-25: 12 takes of one Short were refused, most for "tale" alone). Both dictionaries must agree. Never
+    a word that is strict anywhere (strict_word(): a number, name, negation, direction, body, time or medical word), nor
+    one of SAME_SOUND_NEVER."""
+    a, b = sounds().get(w), sounds().get(g)
+    return bool(a) and a == b and not strict_word(w) and not strict_word(g) and not {w, g} & SAME_SOUND_NEVER
+
+
+def as_said(ws, gs):
+    """The heard words, with one that only sounds like the script's word in that place written as the script's word."""
+    out = list(gs)
+    for op, i, j, k, m in difflib.SequenceMatcher(None, ws, gs, autojunk=False).get_opcodes():
+        if op == "replace" and j - i == m - k:
+            out[k:m] = [w if same_sound(w, g) else g for w, g in zip(ws[i:j], gs[k:m])]
+    return out
+
+
 def places(text, heard):
     """Each place that differs, word by word, as (its first word's number in the text, expected words, heard words). Only
     different spaces (healthcare, health care), an approved name's known spellings and the fixed British spellings are
-    allowed. A space that can reverse the meaning (a typical, atypical) counts."""
+    allowed, and a spelling of the same sound (same_sound()). A space that can reverse the meaning (a typical, atypical) counts."""
     a, b = canon([SAME.get(w, w) for w in norm(text)]), canon(fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))]))
-    out = []
+    b, out = as_said(a, b), []
     for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op == "equal":
             continue
@@ -736,6 +775,29 @@ def one_ordinary_word(text, heard):
     return e[0], h[0]
 
 
+# Words that sound the same in this voice, so a finished mix can be written down either way.
+SOUND_ALIKE = ({"theyre", "their", "there"}, {"youre", "your"}, {"its"}, {"to", "too"}, {"whos", "whose"})
+
+
+def soft_places(text, heard):
+    """The differing places if every one of them is only an ending ("reach" heard as "reached") or a sound-alike
+    ("they're" heard as "their"), one word for one word, or None. A strict word (strict_word()), a name in the script
+    (named()) or an opposite is never soft, and neither is a missing or added word. An approved name heard with another
+    spelling isn't counted, as in other_places(). Only used with the narration heard alone: flat_voice.voice_proof()."""
+    out = []
+    for i, e, h in places(text, heard):
+        if is_name(e):
+            continue
+        if len(e) != 1 or len(h) != 1:
+            return None
+        w, g = e[0], h[0]
+        alike = any(w in s and g in s for s in SOUND_ALIKE)
+        if strict_word(w) or strict_word(g) or opposite_form(w, g) or named(text, w) or not (alike or stems(w) & stems(g)):
+            return None
+        out.append((i, w, g))
+    return out
+
+
 def word_count(text):
     """How many words places() counts in this text."""
     return len(canon([SAME.get(w, w) for w in norm(text)]))
@@ -753,7 +815,8 @@ def other_places(text, heard, allowed=None, at=None):
 def compare(text, heard):
     """Compares the read text with what Whisper wrote. Returns (problem codes, letter match). Codes never hold words."""
     said = heard_text(heard)
-    ws, gs = canon(norm(text)), canon(norm(said))
+    ws = canon(norm(text))
+    gs = as_said(ws, canon(norm(said)))
     fixed = fix_name_words(gs)
     want, got = "".join(ws), "".join(fixed)
     ratio = difflib.SequenceMatcher(None, got, want, autojunk=False).ratio()

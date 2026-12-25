@@ -22,7 +22,7 @@ import { medicinesIn, sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, word
 interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }>; poses?: Record<string, { needs: string[]; worlds: string[]; acts?: string[] }>; avoid?: string[] }
 interface Cat {
   parts: Record<string, PartSpec>; worlds: string[];
-  worldGuide: Record<string, { needs?: string[]; holds?: string[]; must?: boolean }>;
+  worldGuide: Record<string, { kind?: string; needs?: string[]; holds?: string[]; must?: boolean }>;
   subjects: Record<string, { group: string; needs?: string[]; avoid?: string[]; acts?: string[] }>;
   backdrops: Record<string, { needs?: string[] }>; cameraGuide: Record<string, { framing: string }>; actionWords?: string[];
 }
@@ -881,6 +881,42 @@ export function endMoves(plan: Shots, raw: unknown, kind: Kind = "short"): Shots
 /** The build's plans. `before`: the check before the voice (estimated times), where the advice scene's only shape is the cut. */
 export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = [], o: { before?: boolean; kind?: Kind } = {}): BuildResult =>
   buildShots(d, t, raw, L, { kind: o.kind, recent, most: PLANS_MOST, before: o.before });
+
+/**
+ * Plain pictures with nothing of the body or of cells in them, best first: what a picture the final checks refused is
+ * swapped for. Not a study paper, which could look like evidence, nor the lab or the calendar, which have giant cells behind them.
+ */
+export const PLAIN_PICTURES: Picture[] = [{ world: "desk", subject: "notebook" }, { world: "landmark", subject: "" }, { world: "path", subject: "" }, { world: "space", subject: "bulb" }];
+/**
+ * The draft with only the refused pictures swapped for plain ones, or undefined when one can't be (2026-12-25: finished,
+ * voiced Shorts stopped because every plan showed the same wrong picture, though a plain one would have been true).
+ * `faults`: for each second a must-fix names, the shots on screen at that second itself. Every one of them is swapped but
+ * the advice shot, and each second has at least one. A plain picture must pass the picture rules for its scene, isn't the
+ * place it replaces or the one just before or after it, and has a subject on the first and last lines, which need one.
+ * `turn` starts further down the list. The words, the voice and every other picture stay.
+ */
+export function plainDraft(d: Draft, s: Shots, faults: string[][], raw: unknown, turn = 0): Draft | undefined {
+  if (!d.lines?.length || !faults.length) return undefined;
+  const of = shotLines(d, s), text = new Map(d.scenes.map(x => [x.id, x.text])), lines = d.lines.map(l => ({ ...l, pictures: [...l.pictures] }));
+  const done = new Set<string>();                         // each picture once: two shots can show the same one
+  const swap = (x: Shots["shots"][number]): boolean => {
+    const line = lines.find(l => l.n === of[x.id]), key = JSON.stringify([line?.n, x.props.world, x.props.subject ?? ""]);
+    if (done.has(key)) return true;
+    const i = line?.pictures.findIndex(p => p.world === x.props.world && (p.subject || "") === String(x.props.subject ?? "")) ?? -1;
+    if (!line || i < 0) return false;
+    const flat = lines.flatMap(l => l.pictures), at = flat.indexOf(line.pictures[i]), near = [flat[at - 1]?.world, flat[at + 1]?.world, line.pictures[i].world], end = line === lines[0] || line === lines.at(-1);
+    const plain = PLAIN_PICTURES.map((_, n) => PLAIN_PICTURES[(n + turn + done.size) % PLAIN_PICTURES.length]).find(p => (!end || p.subject) && !near.includes(p.world) && !pictureProblem(p, text.get(line.scene) ?? line.text, raw));
+    if (!plain) return false;
+    line.pictures[i] = { ...plain };
+    done.add(key);
+    return true;
+  };
+  for (const ids of faults) {
+    const on = s.shots.filter(x => ids.includes(x.id) && (x.part === "open" || x.part === "look"));
+    if (!on.length || !on.every(swap)) return undefined;
+  }
+  return { ...d, lines };
+}
 
 /** Which numbered line each shot shows, for messages to the writer: {a: 1, b: 2, ...}. */
 export function shotLines(d: Draft, s: Shots): Record<string, number> {

@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, READ_TIME, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, READ_TIME, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, shotsAt, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -1610,8 +1610,68 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.notEqual(JSON.stringify(now.shots), JSON.stringify(faulted.shots), "another plan, not the faulted one with a new peak");
     assert.deepEqual(kit.buildPlan(p.json("script.json"), p.json("timing.json"), clone(now)).problems, []);
   });
-  if (fixtures) await test("builder: a must-fix to the shots at a second every plan shows the same way stops at the shots, before any post, render or check call (2026-12-17)", async () => {
+  if (fixtures) await test("builder: a wrong picture every plan shows is swapped for a plain one, and only that picture (2026-12-25)", async () => {
     const w = fixtures.world();
+    builderOn(w, fixtures.limits); writes(w);
+    const { p } = fixtures.newPiece(w);
+    let seen = 0;
+    w.answer["flat-anatomy"] = (o: any, t: any) => { if (seen++ === 0) { anatomyMust(o, t); o.issues[0].at = 0.7; } };
+    await fixtures.runJob(w);
+    assert.equal(p.state.status, "ready", String(p.state.reason));
+    assert.deepEqual([p.state.fixRound, w.counts.render, w.counts["flat-anatomy"], w.counts["flat-shots"], w.counts.voice], [1, 2, 2, undefined, 1], "rendered and checked again in full, on the same voice");
+    const t = p.json("timing.json"), was = p.json("shots-faulted.json") as Shots, now = p.json("shots.json") as Shots;
+    const at = (s: Shots) => onScreen(s, t, 0.7).map(x => x.props.world);
+    assert.notDeepEqual(at(now), at(was));
+    assert.ok(at(now).some(x => build.PLAIN_PICTURES.some(q => q.world === x)), JSON.stringify(at(now)));
+    // the draft and its words stay as they were: only what is drawn changes
+    assert.ok(p.state.notes?.some((x: string) => /swapped for a plain one/.test(x)));
+    // the same wrong picture again after the one fix still stops the piece
+    const again = fixtures.world(); builderOn(again, fixtures.limits); writes(again);
+    const { p: q } = fixtures.newPiece(again);
+    again.answer["flat-anatomy"] = (o: any, t: any) => { anatomyMust(o, t); o.issues[0].at = 0.7; };
+    await fixtures.runJob(again);
+    assert.equal(q.state.status, "skipped");
+    assert.match(q.state.reason ?? "", /^gate: still failing after the one fix/);
+    assert.equal(again.counts.render, 2, "one fix, never a loop");
+  });
+  await test("builder: the plain swap changes only the shots it is given, and never when it can't (2026-12-25)", () => {
+    const d = good(), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t);
+    const flat = (x: Draft) => x.lines!.flatMap(l => l.pictures), looks = s.shots.filter(y => y.part === "open" || y.part === "look");
+    let swaps = 0;
+    for (const x of looks) for (let turn = 0; turn < build.PLAIN_PICTURES.length; turn++) {
+      const plain = build.plainDraft(d, s, [[x.id]], raw, turn);
+      if (!plain) continue;
+      swaps++;
+      const was = flat(d), now = flat(plain), moved = was.map((_, i) => i).filter(i => JSON.stringify(was[i]) !== JSON.stringify(now[i]));
+      assert.equal(moved.length, 1, `${x.id}: exactly the refused picture`);
+      const i = moved[0];
+      assert.equal(was[i].world, x.props.world); assert.ok(build.PLAIN_PICTURES.some(q => q.world === now[i].world && q.subject === now[i].subject));
+      assert.ok(![now[i - 1]?.world, now[i + 1]?.world, was[i].world].includes(now[i].world), "not the place it replaces or the one beside it");
+      const scene = plain.lines!.find(l => l.pictures.includes(now[i]))!.scene;
+      assert.equal(build.pictureProblem(now[i], d.scenes.find(c => c.id === scene)!.text, raw), "");
+      assert.deepEqual(plain.scenes, d.scenes); assert.deepEqual(plain.lines!.map(l => l.text), d.lines!.map(l => l.text));
+    }
+    assert.ok(swaps > looks.length, "most shots can be swapped");
+    // the last line keeps a subject at every turn
+    const last = s.shots.at(-1)!;
+    for (let turn = 0; turn < 4; turn++) { const x = build.plainDraft(d, s, [[last.id]], raw, turn); if (x) assert.ok(x.lines!.at(-1)!.pictures[0].subject, `turn ${turn}`); }
+    assert.ok([0, 1, 2, 3].some(turn => build.plainDraft(d, s, [[last.id]], raw, turn)));
+    // the same shot named by two faults is swapped once, and every second must have a picture that can be
+    assert.deepEqual(build.plainDraft(d, s, [[looks[1].id], [looks[1].id]], raw), build.plainDraft(d, s, [[looks[1].id]], raw));
+    const advice = s.shots.find(x => x.part === "advice")!.id;
+    for (const none of [[], [[]], [[advice]], [[looks[1].id], [advice]]] as string[][][]) assert.equal(build.plainDraft(d, s, none, raw), undefined, JSON.stringify(none));
+    assert.deepEqual(build.plainDraft(d, s, [[advice, looks[1].id]], raw), build.plainDraft(d, s, [[looks[1].id]], raw), "a range over the advice shot swaps the others");
+    // near a cut: the shot the second falls in, never a neighbour 0.3 s away (the review's case), and both inside a scene change
+    for (const [i, x] of s.shots.entries()) if (i && times[i].end - times[i].start > 0.8) {
+      assert.deepEqual(shotsAt(s, t, times[i].start + 0.3), [x.id]);
+      assert.deepEqual(shotsAt(s, t, times[i].start + 0.05), [s.shots[i - 1].id, x.id]);
+    }
+    for (const q of build.PLAIN_PICTURES) assert.ok(raw.worldGuide[q.world].kind === "place" && !/cells/.test(raw.worldGuide[q.world].shows) && (!q.subject || raw.subjects[q.subject].group === "object"), `${q.world} is plain`);
+  });
+  if (fixtures) await test("builder: a must-fix to the shots at a second every plan shows the same way, with no plain picture to take, stops at the shots, before any post, render or check call (2026-12-17)", async () => {
+    const w = fixtures.world();
+    const plain = build.PLAIN_PICTURES.splice(0);
+    try {
     builderOn(w, fixtures.limits); writes(w);
     const { p } = fixtures.newPiece(w);
     // the first shot is the same in every plan the builder makes: only the peak, the foreshadows and the end differ
@@ -1621,6 +1681,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(p.state.reason ?? "", /^gate: still failing after the one fix: it stopped at shots \(shots: builder: the final checks' must-fix to the shots names a picture at 0\.70 s, and none of the \d+ plans this script and voice build shows anything else there\. The builder makes the same plans/);
     assert.deepEqual([w.counts.render, w.counts["flat-post"], w.counts["flat-anatomy"], w.counts["flat-shots"]], [1, 1, 1, undefined], "one render, one post, one round of checks: nothing spent on the doomed fix");
     assert.equal(reuseOf(p.state), "topic", "the slot keeps the topic and writes a fresh script");
+    } finally { build.PLAIN_PICTURES.push(...plain); }
   });
   if (fixtures) await test("builder: a fault in the shots when no other plan can be built stops the piece for a fresh script, with no planner call", async () => {
     const w = fixtures.world();

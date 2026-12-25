@@ -2491,6 +2491,15 @@ for (const [tool, file] of [["render", "kit.json"], ["mix", "mix.json"], ["finis
 }
 // the owner, 2026-12-25 ("Yes, warn only"): one ordinary word heard differently in the finished video never stops it
 const ONE_WORD = "chunk 3: one ordinary word was heard differently";
+// 2026-12-25: endings and sound-alikes that only the mix is heard with, when the narration alone is exact
+const VOICE_EXACT = "the voice alone is heard exactly; in the mix 3 word endings or sound-alikes were heard differently";
+await allows("hear: a voice that is exact alone goes on with its warning, and only in exactly that shape", w => {
+  w.tool.hear = edit("heard.json", x => { x.warnings = [VOICE_EXACT.replace("3 word", "9 word"), `${VOICE_EXACT} ${CANARY.script}`, VOICE_EXACT]; });
+}, (_w, p) => assert.deepEqual((p.state.warnings ?? []).filter(x => x.startsWith("hear: ")), [`hear: ${VOICE_EXACT}`]));
+const WHOLE_EXACT = "every word is heard exactly in the whole video; 2 short parts were heard differently on their own";
+await allows("hear: a whole video heard exactly goes on with its warning, and only in exactly that shape", w => {
+  w.tool.hear = edit("heard.json", x => { x.warnings = [`${WHOLE_EXACT}: ${CANARY.script}`, WHOLE_EXACT]; });
+}, (_w, p) => assert.deepEqual((p.state.warnings ?? []).filter(x => x.startsWith("hear: ")), [`hear: ${WHOLE_EXACT}`]));
 await allows("hear: one ordinary word heard differently is recorded as a warning, and the video goes on", w => {
   w.tool.hear = edit("heard.json", x => { x.warnings = [ONE_WORD]; });
 }, (_w, p) => assert.ok(p.state.warnings?.includes(`hear: ${ONE_WORD}`), JSON.stringify(p.state.warnings)));

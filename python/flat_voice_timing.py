@@ -24,7 +24,8 @@ SHORTEST, LONGEST = 0.03, 2.2     # seconds one spoken word can last
 SPEECH = 35                       # dB under the loud speech that still counts as speech, in word times and in check()
 TOUCH = 0.12                      # two scenes this close are one run of speech, with no quiet needed between them
 EARLY = 0.04                      # Whisper starts words this early in running speech (measured on 102 hand-checked or aligned words)
-PAUSE_MOVED = "a pause moved a word too far"      # the one timing problem that drops its take and tries the next good one
+PAUSE_MOVED = "a pause moved a word too far"
+SCENE_SOUND = "a scene doesn't start and end with its sound"      # both are about one take's own sound: the next good take is tried
 BREATH = 0.4                      # a breath in a pause: sound this short between two quiet gaps, ...
 BREATH_PAUSE = GAP                # ... after a real pause (rapid speech takes a breath in pauses of 0.14 to 0.19 s), ...
 VOICED = 20                       # ... with no 30 ms of voice (100 Hz to 1 kHz) or hiss (2.5 to 8 kHz) closer than this to the
@@ -346,5 +347,5 @@ def check(script, timing, samples, y=None):
         # apart) is no quiet needed between them. Everywhere else, a scene must start and end in quiet, and 200 ms at the
         # start lets a soft first sound, like the F of "Forcing" in an approved take, stay quiet that long.
         if not all(r["ok"] for r in scene_sound(timing, y)):
-            bad.append("a scene doesn't start and end with its sound")
+            bad.append(SCENE_SOUND)
     return sorted(set(bad))

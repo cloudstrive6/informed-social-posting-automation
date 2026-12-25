@@ -235,10 +235,14 @@ export const commands = {
     rmSync(p.path("cover-try.jpg"), { force: true });
     return r.code === 0 ? [] : coverSaid(p.path("cover-try.json"));
   },
-  /** Not in the contract yet: the voice part's Whisper check, run on the finished sound. It needs no key. */
+  /**
+   * Not in the contract yet: the voice part's Whisper check, run on the finished sound. It needs no key. The narration goes
+   * with it as proof: it is listened to alone only when the mix is heard differently (flat_voice.py voice_proof()).
+   */
   hear: async (run: Exec, p: Piece) => {
     log.info(`${p.state.piece}: hear`);
-    const r = await run(voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"), "--report", p.path("heard.json")], { minutes: 60 });
+    const r = await run(voicePython(), ["python/flat_voice.py", "--hear", p.path(p.video), "--script", p.path("script.json"), "--report", p.path("heard.json"),
+      ...(p.has("narration.wav") ? ["--proof", p.path("narration.wav")] : [])], { minutes: 60 });
     writeWhole(p.path("logs/hear.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
     if (r.code === 6) { const why = hearStopShown(p); if (why) console.error(`[${p.state.piece}] hear: STOP (exit 6): ${why}`); }
     if (r.code !== 0) throw new Skip(`hear failed (exit ${r.code})`);
@@ -263,9 +267,11 @@ export function hearStopShown(p: Piece): string {
 
 /**
  * The listening check's warnings, which never stop the video (owner, 2026-12-25): one ordinary word heard differently in
- * one chunk. Only a warning of exactly that shape is passed on, and at most one, since the log is public.
+ * one chunk, up to 4 word endings or sound-alikes when the voice alone is heard exactly, or short parts heard differently
+ * when the whole video is heard exactly. Only a warning of exactly
+ * these shapes is passed on, and at most one, since the log is public.
  */
-const HEAR_WARNING = /^chunk \d{1,3}: one ordinary word was heard differently$/;
+const HEAR_WARNING = /^chunk \d{1,3}: one ordinary word was heard differently$|^the voice alone is heard exactly; in the mix [1-4] word endings or sound-alikes were heard differently$|^every word is heard exactly in the whole video; \d{1,3} short parts were heard differently on their own$/;
 export function hearWarnings(p: Piece): string[] {
   try {
     const w = p.json<Report>("heard.json").warnings;

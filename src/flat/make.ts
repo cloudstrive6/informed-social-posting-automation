@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, guardPoses, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, END_PLANS, guardPoses, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -976,6 +976,15 @@ export function onScreen(s: Shots, t: Timing, at: number, until = at): Shots["sh
   const times = shotTimes(s, t);
   return s.shots.filter((_, i) => times[i].start < until + RENDER_FAULT_NEAR && times[i].end > at - RENDER_FAULT_NEAR);
 }
+/**
+ * The ids of the shots a must-fix's own second (or range) falls in, and of one it is within a scene change of (CUT_NEAR),
+ * where both are on screen. Narrower than onScreen(), which also takes the neighbours, to tell two plans apart.
+ */
+const CUT_NEAR = 0.2;
+export function shotsAt(s: Shots, t: Timing, at: number, until = at): string[] {
+  const times = shotTimes(s, t);
+  return s.shots.filter((_, i) => times[i].start < until + CUT_NEAR && times[i].end > at - CUT_NEAR).map(x => x.id);
+}
 const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number, until = at) => JSON.stringify(onScreen(a, t, at, until).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at, until).map(({ id: _id, ...x }) => x));
 /** Does plan `x` show, at any of a must-fix's seconds, what the faulted plan showed there? */
 export const showsCheckFault = (x: Shots, faulted: Shots, seconds: { at: number; until: number }[], t: Timing) => seconds.some(f => sameOnScreen(x, faulted, t, f.at, f.until));
@@ -1071,6 +1080,17 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // one avoids it, and only when none does the piece stops here, before the post and the render (review 17)
   const noted = (x: Shots) => planNoteProblems(x, draft, timing).length > 0;
   const built = { ...all, plans: all.plans.filter(x => !same(x.shots) && !noted(x.shots)) };
+  // every plan of this script and voice shows the picture a must-fix refused: only that picture is swapped for a plain one,
+  // and the plans built from it go through the same rules, kit, music, render and final checks as any other (2026-12-25).
+  // Not when the script is fixed too: the faulted plan's seconds and shots are the old words'
+  if (!built.plans.length && checked.length && !p.state.fix.script && all.plans.some(x => shown(x.shots))) {
+    const at = checked.map(f => shotsAt(faulted!, timing, f.at, f.until));
+    for (let turn = 0; turn < PLAIN_PICTURES.length; turn++) {   // the best few of each plain picture, PLANS_MOST in all
+      const plain = plainDraft(draft, faulted!, at, catalogue.raw, turn);
+      if (plain) built.plans.push(...builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots)).slice(0, Math.floor(PLANS_MOST / PLAIN_PICTURES.length)).map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })));
+    }
+    if (built.plans.length) notePiece(p, "a picture the final checks refused was swapped for a plain one, since every plan showed it");
+  }
   if (!built.plans.length && all.plans.some(x => !same(x.shots) && noted(x.shots)))
     throw new Skip(`builder: ${NOTE_OVER_WORDS} (the note of ${planNoteProblems(all.plans.find(x => !same(x.shots))!.shots, draft, timing)[0].split(":")[0]}), and none of the ${all.plans.length} plans this script and voice build avoids it. ${SAME_PLANS}`);
   if (!built.plans.length && checked.length && all.plans.some(x => shown(x.shots)))
