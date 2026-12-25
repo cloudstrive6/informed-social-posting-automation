@@ -2540,6 +2540,28 @@ for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
 const badCheck = (name: string, label: string, change: (o: any) => void, why: RegExp) => blocks(`${name}: ${label}`, w => { w.answer[name] = o => { if (o.issues || o.clips) change(o); }; }, why);
 await badCheck("flat-medical", "a HOLD", o => { o.verdict = "HOLD"; }, /gave no fix/);
 // the trust check asks the medicine-action question of the post texts, titles, cover and spoken words (2026-12-16 review)
+// 2026-12-24: a finished Short stopped because the trust check left two questions blank. A skipped or repeated question
+// says nothing about the video: the same question is asked once more, and that answer is judged by the same rules
+let trustCalls = 0;
+await allows("flat-trust: a full answer is asked once (the count the next tests compare with)", () => {}, w => { trustCalls = w.counts["flat-trust"]; assert.ok(trustCalls >= 1); });
+const skipOne = (o: any) => { assert.ok(o.answers.length, "the fixture raises something for the trust check to answer"); o.answers = o.answers.slice(1); };
+await allows("flat-trust: an answer that skips a raised issue is asked once more, and the full answer goes on", w => { w.answer["flat-trust"] = first(skipOne); },
+  w => assert.equal(w.counts["flat-trust"], trustCalls + 1, "exactly one more call"));
+await allows("flat-trust: an answer that answers an issue twice is asked once more, and the full answer goes on", w => { w.answer["flat-trust"] = first(o => { o.answers = [...o.answers, o.answers[0]]; }); },
+  w => assert.equal(w.counts["flat-trust"], trustCalls + 1));
+await blocks("flat-trust: an answer that skips an issue both times still stops, after one more call and no third", w => { w.answer["flat-trust"] = (o, t) => { if (!(t as any).input.only) skipOne(o); }; },
+  /needs exactly one answer/, w => assert.equal(w.counts["flat-trust"], 2));
+await blocks("flat-trust: a full answer that calls an issue a blocker is never asked again", w => { w.answer["flat-trust"] = (o, t) => { if (!(t as any).input.only) o.answers[0].decision = "blocker"; }; },
+  /is a blocker/, w => assert.equal(w.counts["flat-trust"], 1));
+await test("flat-trust: only the shape of an answer counts as a shape fault", () => {
+  const list = [{ id: "T1", from: "x", issue: "y" }] as any;
+  const full = { lines: [], gate: [{ rule: 1, result: "fail" }], answers: [{ issue: "T1", decision: "blocker", why: "z" }], issues: [{ severity: "must" }], medicine_actions: [] } as any;
+  const base = checks.trustShapeProblems(full, 1, list).length;      // the fixed lines left out here, and nothing else
+  assert.ok(checks.trustShapeProblems(full, 1, list).every((x: string) => x.startsWith("the fixed list: ")), "findings, failed rules and blockers are not shape faults");
+  assert.equal(checks.trustShapeProblems({ ...full, answers: [] }, 1, list).length, base + 1);
+  assert.equal(checks.trustShapeProblems({ ...full, answers: [...full.answers, { issue: "T9" }] }, 1, list).length, base + 1);
+  assert.equal(checks.trustShapeProblems({ ...full, gate: [] }, 1, list).length, base + 1);
+});
 await blocks("flat-trust: a medicine action in a caption, every time", w => { w.answer["flat-trust"] = o => { if (o.issues) o.medicine_actions = [{ where: "instagram:reel", text: "Hungry again? Bump up the dose.", why: "A tip to raise the dose.", also_in_video: "no" }]; }; },
   /after the one fix.*tells or invites the viewer to change a medicine/, w => assert.equal(w.counts["flat-post"], 3, "the one fix is a fresh post text, and so is the post-only round"));
 await allows("flat-trust: a medicine action in a caption once, fixed by a fresh post text", w => { w.answer["flat-trust"] = first(o => { o.medicine_actions = [{ where: "facebook:reel", text: "Missed shots don't matter.", why: "It says missed doses don't matter.", also_in_video: "no" }]; }); w.answer["flat-post"] = (o, _t, n) => { if (n > 0) o.tags = ["stored fat"]; }; },
