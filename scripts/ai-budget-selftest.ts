@@ -52,7 +52,7 @@ const reserve = (db: any, k: string, w: string, at = T0) => meter.reserve(db, k,
 // ---------------- 2. shares ----------------
 await test("config: the shares are in one place and flat leaves room for radar, daily, analytics and telegram", () => {
   const s = budget.shares;
-  assert.equal(s.flat, 70);
+  assert.equal(s.flat, 900);
   assert.ok(s.flat + s.radar + s.analytics + s.growth + s.telegram <= meter.LIMIT, "flat and the small workflows fit in the day");
   assert.ok(meter.LIMIT - s.flat >= s.radar + s.analytics + s.growth + s.telegram, "what flat leaves covers the small workflows");
   assert.ok(Object.values(s).every(n => Number.isInteger(n) && n >= 0 && n <= meter.LIMIT));
@@ -76,13 +76,13 @@ await test("shares: flat stops at its share and the others can still start", asy
   const unnamed = mock({ v: 1, day, carry: 0, entries: entries("other", budget.shares.other) });
   await assert.rejects(reserve(unnamed, key(921), "other"), /workflow share/);
   // the whole day cap still applies on top of every share
-  await assert.rejects(reserve(mock({ v: 1, day, carry: 0, entries: [...entries("flat", 70), ...entries("daily", 20, 100)] }), key(930), "radar"), /daily AI limit/);
+  await assert.rejects(reserve(mock({ v: 1, day, carry: 0, entries: [...entries("flat", 900), ...entries("daily", 20, 1000)] }), key(930), "radar"), /daily AI limit/);
 });
 await test("shares: old rows with no workflow still count toward the day, and the next day starts fresh", async () => {
   const old = Array.from({ length: 10 }, (_, i) => ({ key: key(i + 1), id: `o${i}`, at: T0 - 1000 }));
   const db = mock({ v: 1, day, carry: 0, entries: old });
   assert.equal((await reserve(db, key(940), "flat")).used, 11);
-  assert.equal((await reserve(mock({ v: 1, day, carry: 0, entries: entries("flat", 70) }), key(941), "flat", T0 + 24 * HOUR)).used, 1);
+  assert.equal((await reserve(mock({ v: 1, day, carry: 0, entries: entries("flat", 900) }), key(941), "flat", T0 + 24 * HOUR)).used, 1);
 });
 await test("shares: the reservation row holds only opaque fields (no topic, prompt or secret)", async () => {
   const db = mock({ v: 1, day, carry: 0, entries: [] });
@@ -439,7 +439,7 @@ await test("flat slot: the give-up counts only skips made on the code that runs 
     assert.deepEqual([done.state.status, done.state.code], ["made", undefined]);
   } finally { rmSync(pieces2, { recursive: true, force: true }); }
   // the daily share is untouched: a reopened slot starts nothing the workflow's share no longer allows
-  assert.deepEqual([budget.shares.flat, config.aiBudget.shares.flat, config.aiBudget.slotGiveUpAfter], [70, 70, 2]);
+  assert.deepEqual([budget.shares.flat, config.aiBudget.shares.flat, config.aiBudget.slotGiveUpAfter], [900, 900, 2]);
   const full = mock({ v: 1, day, carry: 0, entries: entries("flat", budget.shares.flat) });
   await assert.rejects(reserve(full, key(990), "flat"), /workflow share of the daily AI limit used/);
   assert.equal(full.value.entries.length, budget.shares.flat);
