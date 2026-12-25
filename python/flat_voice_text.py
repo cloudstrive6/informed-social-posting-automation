@@ -588,8 +588,11 @@ def heard_text(heard):
     return speak(re.sub(r"(?<=\d)\s+(?=%|-\d|,\d{3}\b)", "", heard), strict=False)
 
 
-# Medical words that sound like another word: heard as the other, a person must look.
-SAME_SOUND_NEVER = set("ileum ilium ileal iliac pleural plural humerus humorous mucus mucous callus callous".split())
+# Medical words that sound like another word, words whose sound-alike turns the meaning round, and one mistake in the
+# dictionaries (pummel): heard as the other, a person must look.
+SAME_SOUND_NEVER = set("""ileum ilium ilea ilia ileal iliac pleural plural humerus humorous mucus mucous callus callous abduct obduct abduction obduction
+    meiosis miosis meiotic miotic psychosis sycosis vesical vesicle buccal buckle gerd gird flavanol flavonol cyst cist appose oppose
+    pummel pummelled waist waste principal principle""".split())
 
 
 @lru_cache(maxsize=1)

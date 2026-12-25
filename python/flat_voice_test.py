@@ -1714,6 +1714,20 @@ class Job(Quiet):
         self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
         left.update({"n": 1, "with": ["the words don't rebuild the script"]})
         self.assertEqual(self.run_job(), 6, "another problem beside it stops at once")
+        # nothing new is bought after it, whatever the next takes fail on, and whether the rebuilds or the takes run out first
+        self.addCleanup(setattr, voice, "REBUILDS", voice.REBUILDS)
+        right = text.chunks(self.SCENES)[0]["text"]
+        for most, faults, chunks in ((3, 1, {0: [right] + [self.dropped()] * 98}), (2, 99, None), (9, 99, None)):
+            voice.REBUILDS = most
+            left.update({"n": faults, "with": []})
+            self.assertEqual(self.run_job(chunks=chunks), 6, most)
+            self.assertEqual(len(self.fake.sent), 3, most)
+        # a narration of more than one take: the check can't say whose sound it was, so it stops at once, as before
+        voice.REBUILDS = 3
+        left.update({"n": 1, "with": []})
+        at = len(self.log.getvalue())
+        self.assertEqual(self.run_job(scenes=["We take a day for your plan. " * 6 + "We sleep."] * 4 + ["Now Foundayo helps in 72 weeks."], kind="long"), 6)
+        self.assertNotIn("fails in the finished sound", self.log.getvalue()[at:])
 
     def test_a_spelling_of_the_same_sound_is_the_same_word(self):
         """2026-12-25: 12 takes of a real Short were refused because Whisper wrote "tale" for "tail". Exactly the same

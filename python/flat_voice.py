@@ -538,6 +538,7 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
         path, missing, gaps = review(res, ns, refs)
         say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
         builds, dropped = 0, set()                  # this round's own count of builds, and the texts whose takes it dropped
+        scene_fault = False                         # a take failed on SCENE_SOUND: from then on, only takes already paid for
         while path:
             builds += 1
             try:
@@ -548,7 +549,8 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     dropped.add(res[name]["unit"])
                     say(name, "fails in the finished sound:", "; ".join(why))
-                if getattr(e, "why", None) == timing.SCENE_SOUND and (builds >= REBUILDS or not review(res, ns, refs)[0]):
+                scene_fault = scene_fault or getattr(e, "why", None) == timing.SCENE_SOUND
+                if scene_fault and (builds >= REBUILDS or not review(res, ns, refs)[0]):      # whatever the last one failed on
                     raise moved_stop("no other paid take is left to try") from None
                 if builds >= REBUILDS:
                     if rnd < ROUNDS[kind]:
