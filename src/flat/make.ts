@@ -277,7 +277,7 @@ export function keepOtherScenes(before: Draft, now: Draft, listed: string[]): Dr
 export const ADVICE_SECONDS = [4.1, 6.5] as const;
 /** The builder format's numbers, for the writer up front, from the same constants the checks use. */
 /**
- * The advice scene's rule, said the same way as the writer's prompt and adviceSay: the advice line, then about 16 to 18
+ * The advice scene's rule, said the same way as the writer's prompt and adviceSay: the advice line, then about 18 to 20
  * calm words that code cuts onto a picture of their own. `rest` is that calm shot's length: ADVICE_REST for a Short, the
  * wide frame's own (adviceRest) for a long video. Review 13: the long rules said "one calm sentence of 10 to 12 words",
  * from before the advice split; the check (adviceWindow on the long fixture) needs 14 to 27 calm words there.

@@ -321,7 +321,7 @@ export const medicinesIn = (s: string) => [...new Set([...s.matchAll(MEDICINE)].
 export function nameProblems(at: string, s: string, names: string[], declared?: string[]): string[] {
   const ok = names.map(n => n.toLowerCase()), said = declared?.map(n => n.toLowerCase());
   return medicinesIn(s).flatMap(m => (!ok.includes(m) ? [`${at} names a medicine the voice doesn't support`]
-    : said && !said.includes(m) ? [`${at} names a medicine the script didn't declare`] : []));
+    : said && !said.includes(m) ? [`${at} ${UNDECLARED}`] : []));
 }
 
 // ---------- topics ----------
@@ -1034,8 +1034,14 @@ const NOT_IN_SCRIPT = "isn't in the script or the topic";
 const tagProblem = (at: string, tag: string, ws: string[]) => `${at} "${tag}" uses ${ws.map(w => `"${w}"`).join(", ")}, which ${NOT_IN_SCRIPT}: use only words of the script or the topic, or leave it out`;
 const HASHTAGS_MOST = 5;
 
+/**
+ * A medicine the script never names, such as "semaglutide" in the topic of a Wegovy video. A tag or hashtag with one is
+ * taken out (2026-12-26: a finished Short stopped for one tag). In a sentence, a title or the cover it still stops the
+ * piece: mendPost leaves those, and every rule runs again after it.
+ */
+const UNDECLARED = "names a medicine the script didn't declare";
 /** A tag, hashtag, stray prescriber line or TikTok length problem that mendPost can put right after the writer's tries: it never stops a finished video. */
-export const mendablePostProblem = (x: string) => x.includes(NOT_IN_SCRIPT) || x.includes(NO_LINE_HERE) || x.endsWith(`${POST_ONLY_MEDICINE}: leave it out`) || x.endsWith(`more than ${HASHTAGS_MOST} hashtags`) || x.startsWith(TIKTOK_LONG);
+export const mendablePostProblem = (x: string) => x.includes(NOT_IN_SCRIPT) || x.includes(NO_LINE_HERE) || x.endsWith(UNDECLARED) || x.endsWith(`${POST_ONLY_MEDICINE}: leave it out`) || x.endsWith(`more than ${HASHTAGS_MOST} hashtags`) || x.startsWith(TIKTOK_LONG);
 /** A prescriber line inside a longer sentence, on a piece that carries none: code leaves it as written, and it never stops the piece. Once mendPost has run, it is the only kind left. */
 export const lineLeftProblem = (x: string) => x.includes(NO_LINE_HERE);
 /**
@@ -1045,7 +1051,8 @@ export const lineLeftProblem = (x: string) => x.includes(NO_LINE_HERE);
  */
 export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: string[] } {
   const known = knownWords(o), did: string[] = [], line = prescriberLine(o.draft, o.id);
-  const out = (t: string) => offTopic(t, known).length > 0 || (!line.medicine && saysMedicine(openTags(t)));
+  const declared = o.draft.medicines.map(m => m.toLowerCase()), strange = (t: string) => medicinesIn(openTags(t)).some(m => !declared.includes(m));
+  const out = (t: string) => offTopic(t, known).length > 0 || (!line.medicine && saysMedicine(openTags(t))) || strange(t);
   let tags = p.tags.filter(t => !out(t));
   if (tags.length < p.tags.length) did.push(`${p.tags.length - tags.length} of ${p.tags.length} tags`);
   // a video with no tag left keeps the topic's own search phrase, when that keeps the rules for a tag
@@ -1240,7 +1247,8 @@ export function coverCaption(w: string, scene: string): boolean {
   const from = scene.split(/(?<=[.!?])\s+/).filter(s => ` ${bare(s)} `.includes(key));
   return list.length >= 2 && !/[.,;:!?]\s/.test(w) && !medicinesIn(w).length && !COVER_CLASS.test(w)
     && !COVER_START.test(list[0]) && !COVER_END.test(list.at(-1)!) && !/ly$/i.test(list.at(-1)!) && !list.some(x => COVER_VERB.test(x))
-    && from.length > 0 && !from.some(s => QUALIFIES.test(s) || /\b(?:when|whenever|until|before|after|during)\b/i.test(s))
+    && from.length > 0 && !from.some(s => QUALIFIES.test(s) || /\?\s*$|\b(?:when|whenever|until|before|after|during|hardly|scarcely|barely|far from|neither|nor|myths?|think|thinks|thought|believe[sd]?|claims?|claimed|told)\b/i.test(s))
+    && !/\b(?:safe|safer|safest|safely|cures?|cured|everyone|everybody|anyone)\b/i.test(w)
     && ![...plainProblems("the cover", w), ...neverProblems("the cover", w), ...actProblems("the cover", w)].length;
 }
 

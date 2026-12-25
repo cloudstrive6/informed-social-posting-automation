@@ -3877,6 +3877,15 @@ await test("post-only round: a piece an older code stopped at the gate gets it w
   beginRun(p); await runJob(w);
   assert.deepEqual([p.state.status, p.state.postRounds?.length], ["ready", 2], String(p.state.reason));
 });
+await test("post: a tag or hashtag with a medicine the script never names is taken out after the tries, and in a sentence, title or cover it still stops the piece (2026-12-26)", () => {
+  const d = { ...draft(), medicines: ["Wegovy"] } as any, base = postText("short") as any, all = ["Wegovy", "semaglutide", "tirzepatide"];
+  const o = { kind: "short", id: "S1-x", draft: d, shots: { shots: [{ id: "a1" }] }, names: all, disclaimer: disclaimer(), topic: { ...topic, topic: "Wegovy (semaglutide) and stored fat" } } as any;
+  const bad = (x: any) => words.postProblems(x, o).filter(y => /script didn't declare/.test(y)), clean = bad(base); assert.deepEqual(clean, []);
+  const x = { ...base, tags: [...base.tags, "semaglutide"], social: { ...base.social, tiktok_caption: `${base.social.tiktok_caption} #Semaglutide` } };
+  assert.equal(bad(x).length, 2); assert.ok(bad(x).every(words.mendablePostProblem)); const m = words.mendPost(x, o);
+  assert.deepEqual([bad(m.post), m.post.tags, /semaglutide/i.test(m.post.social.tiktok_caption)], [[], base.tags, false]);
+  for (const y of [{ ...base, title: "Semaglutide and Fat", social: { ...base.social, youtube_short_title: "Semaglutide and Fat" } }, { ...base, social: { ...base.social, tiktok_caption: `Semaglutide moves fat. ${base.social.tiktok_caption}` } }, { ...base, cover: { ...base.cover, words: "semaglutide" } }]) assert.ok(bad(words.mendPost(y, o).post).length > 0, "left for the rules to stop");
+});
 await test("post-only round: TikTok's cover is the first frame until a rewrite picks a caption that code offered (2026-12-26)", async () => {
   let offered: string[] = [], pick = (c: string[]) => c.at(-1)!;
   const h = await handSaved(w => { captionFault("flat-copy")(w); const was = w.answer["flat-post"];
@@ -3892,7 +3901,8 @@ await test("post-only round: TikTok's cover is the first frame until a rewrite p
   const calm = new Set(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "none" && !s.limits.length).map((s: any) => s.id));
   assert.ok(make.tiktokCovers(p).every(c => calm.has(c.scene) && c.kind === "caption" && c.start > 0)); assert.ok(on.some((c: any) => !calm.has(c.scene)), "the fixture has a scene to leave out");
   const no: [string, string][] = [["measure", "A heart health measure."], ["WEGOVY HEALTH", "Wegovy health."], ["GLP-1 HEALTH", "GLP-1 health."], ["DAMAGE YOUR HEART.", "It doesn't damage your heart."], ["HEART DAMAGE", "It never brings heart damage."],
-    ["LOWERS BLOOD PRESSURE", "It lowers blood pressure."], ["BLOOD PRESSURE", "Blood pressure can dip a little."], ["BLOOD PRESSURE", "If you rest, blood pressure falls."], ["ABOUT ONE READING", "It's about one reading."], ["HEART HEALTH", "Nothing here says those words."], ["THE BODY AND", "The body and the heart."]];
+    ["LOWERS BLOOD PRESSURE", "It lowers blood pressure."], ["BLOOD PRESSURE", "Blood pressure can dip a little."], ["BLOOD PRESSURE", "If you rest, blood pressure falls."], ["ABOUT ONE READING", "It's about one reading."], ["HEART HEALTH", "Nothing here says those words."], ["THE BODY AND", "The body and the heart."],
+    ["HEART HEALTH", "Is this heart health?"], ["HEART HEALTH", "It is hardly heart health."], ["HEART HEALTH", "People think it is heart health."], ["SAFE FOR EVERYONE", "It is safe for everyone."], ["HEART CURE", "A heart cure."]];
   for (const [x, from] of no) assert.equal(words.coverCaption(x, from), false, `${x} (${from})`);
   assert.equal(words.coverCaption("HEART HEALTH MEASURE.", "Blood pressure is one heart health measure. It can shift."), true);
   assert.equal(make.tiktokCoverMs(p, { ...post, tiktok_cover: "GONE NOW" }), 0, "a caption that isn't in the video any more"); const { tiktok_cover: _, ...old } = post; assert.equal(make.tiktokCoverMs(p, old), 0, "a post saved before the field");

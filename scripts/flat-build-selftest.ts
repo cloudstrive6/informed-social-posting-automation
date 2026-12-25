@@ -264,7 +264,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(found.some(x => why.test(x)), `expected ${why}, got: ${found.join(" | ").slice(0, 500)}`);
   });
   const timed: [string, (r: ShortDraft) => void, RegExp][] = [
-    ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot of its last words \(1\.45 to 6 s\) cut at a word start, at every pace the voice may take\. From its first word to the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and it needs 4\.55 s or more at the fast pace and about 1[12]\.\d\d s or less at the slow one\. The calm words after the advice line fits with \d+ to \d+ words of the usual length \(it has 0\).*Give the advice scene the advice line plus about 16 to 18 calm words/],
+    ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot of its last words \(1\.45 to 6 s\) cut at a word start, at every pace the voice may take\. From its first word to the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and it needs 4\.55 s or more at the fast pace and about 1[12]\.\d\d s or less at the slow one\. The calm words after the advice line fits with \d+ to \d+ words of the usual length \(it has 0\).*Give the advice scene the advice line plus about 18 to 20 calm words/],
     ["an advice scene of 40 calm words", r => { r.lines[8].text = "They can explain what fits your health, your other medicines, and the plans you have for living well, and they can help you weigh the choices, the costs, the timing and the support around you."; }, /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot .* it lasts [\d.]+ s at the fast pace and 1[3-9]\.\d\d s at the slow one.*\(it has 3\d\)/],
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
     ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 7\.6 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
@@ -297,10 +297,12 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       16: "They can explain what fits your health, your other medicines, and the plans you have now.",
       17: "They can explain what fits your health, your other medicines, and the plans you have for life.",
       18: "They can explain what fits your health, your other medicines, and the plans you have for living well.",
+      19: "They can explain what fits your health, your other medicines, and the plans you have for living well today.",
+      20: "They can explain what fits your health, your other medicines, and the plans you have for living well at home.",
     };
     const lo = ADVICE_SECONDS[0] + build.ADVICE_MARGIN, hi = ADVICE_SECONDS[1];
     let cuts = 0, ones = 0;
-    for (const n of [16, 17, 18]) {
+    for (const n of [16, 17, 18, 19, 20]) {
       const d = changed(r => { r.lines[8].text = calmText[n]; });
       assert.equal(words(d.lines![8].text).length, n);
       assert.deepEqual(build.builderProblems(d, raw, L), [], `${n} calm words pass before the voice`);
@@ -437,7 +439,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const fast: Timing = { ...t, duration: Math.ceil(squeeze(t.duration) * 60) / 60, scenes: t.scenes.map(s => ({ ...s, start: squeeze(s.start), end: squeeze(s.end), words: s.words.map(w => ({ w: w.w, start: squeeze(w.start), end: squeeze(w.end) })) })) };
     const r = build.buildShots(d, fast, raw, L);
     assert.equal(r.plans.length, 0);
-    assert.match(r.problems.join(" | "), /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s\. Here it lasts [\d.]+ s to the next scene.*Give the advice scene the advice line plus about 16 to 18 calm words/);
+    assert.match(r.problems.join(" | "), /^advice-time s8: the advice shot must last 4\.55 to 6\.5 s\. Here it lasts [\d.]+ s to the next scene.*Give the advice scene the advice line plus about 18 to 20 calm words/);
   });
 
   // ---- the built plan ----
@@ -794,7 +796,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const calm = (n: number) => { const w: string[] = Array.from({ length: n }, (_, i) => (i % 2 ? "words" : "calm")); w[0] = "Calm"; return `${w.join(" ")}.`; };
     const withCalm = (n: number) => changed(r => { r.lines[8].text = calm(n); });
     const said = build.builderProblems(withCalm(8), raw, L).find(x => /^advice-time/.test(x)) ?? "";
-    const m = /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot of its last words \(1\.45 to 6 s\) cut at a word start, at every pace the voice may take\. .*The calm words after the advice line fits with (\d+) to (\d+) words of the usual length \(it has 8\): with fewer it is too short at a fast read, and with more it is too long at a slow read\. Give the advice scene the advice line plus about 16 to 18 calm words \(one or two sentences\), about 7 to 9 s of scene at the usual pace: .*\. Keep the last line to 8 short words or fewer$/.exec(said);
+    const m = /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot of its last words \(1\.45 to 6 s\) cut at a word start, at every pace the voice may take\. .*The calm words after the advice line fits with (\d+) to (\d+) words of the usual length \(it has 8\): with fewer it is too short at a fast read, and with more it is too long at a slow read\. Give the advice scene the advice line plus about 18 to 20 calm words \(one or two sentences\), about 7 to 9 s of scene at the usual pace: .*\. Keep the last line to 8 short words or fewer$/.exec(said);
     // one number for the last line in every message and rule (2026-12-15 review: two messages still said 13)
     assert.equal(LAST_LINE_WORDS, 8);
     for (const f of ["src/flat/build.ts", "src/flat/make.ts", "agents/flat-writer.md"]) assert.ok(!/(at most|to) 13 (short )?words|13 words or fewer/.test(readFileSync(join(ROOT, f), "utf8")), f);
@@ -987,11 +989,11 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(w.includes("- **The last scene** is one line of 5 to 8 short words with no `limits`"));
     assert.ok(!/2 to 4 words after a comma|5 to 13 words/.test(w));
     // 2026-12-16: the advice scene in two shots, so a window of calm words, the same in the prompt, the rules and the messages
-    assert.ok(w.includes("then about 16 to 18 calm words, in one or two sentences") && w.includes("about 7 to 9 seconds of scene at the usual pace"));
+    assert.ok(w.includes("then about 18 to 20 calm words, in one or two sentences") && w.includes("about 7 to 9 seconds of scene at the usual pace"));
     assert.ok(!/10 or 11 words|calm sentence 11 words|10 to 12 words/.test(w));
-    assert.deepEqual(build.ADVICE_CALM_WORDS, [16, 18]);
-    assert.ok(build.ADVICE_SAY.includes("about 16 to 18 calm words") && build.ADVICE_SAY.includes("about 7 to 9 s"));
-    assert.match(builderRules(L).advice_scene, /^the advice line first, word for word, then about 16 to 18 calm words in one or two sentences .*about 7 to 9 s of scene at the usual pace\. Code cuts the advice shot \(4\.55 to 6\.5 s\) at a word start and shows the rest of the calm words on their own picture \(1\.45 to 6 s\)/);
+    assert.deepEqual(build.ADVICE_CALM_WORDS, [18, 20]);
+    assert.ok(build.ADVICE_SAY.includes("about 18 to 20 calm words") && build.ADVICE_SAY.includes("about 7 to 9 s"));
+    assert.match(builderRules(L).advice_scene, /^the advice line first, word for word, then about 18 to 20 calm words in one or two sentences .*about 7 to 9 s of scene at the usual pace\. Code cuts the advice shot \(4\.55 to 6\.5 s\) at a word start and shows the rest of the calm words on their own picture \(1\.45 to 6 s\)/);
     assert.ok(w.includes("- **A warning scene** needs 14 to 21 words, and an urgent scene 17 or more. A warning is one shot, so a longer one leaves the picture with nothing new for too long."));
     assert.ok(w.includes("- **A word minimum** counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words."));
     assert.ok(w.includes('Never write a word in capitals for emphasis ("NOT", "STOP"): capitals are only for letter terms such as "FDA".'));
@@ -1061,7 +1063,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       assert.equal(task.input.format, "builder");
       assert.deepEqual(task.schema.properties.lines.items.properties.pictures.items.properties.world.enum, build.pictureWorlds(raw));
       // 2026-12-16: the advice scene in two shots, a window of calm words
-      assert.ok(task.input.builder_rules.advice_scene.includes("then about 16 to 18 calm words in one or two sentences"), task.input.builder_rules.advice_scene);
+      assert.ok(task.input.builder_rules.advice_scene.includes("then about 18 to 20 calm words in one or two sentences"), task.input.builder_rules.advice_scene);
       assert.ok(task.input.builder_rules.last_scene.includes("5 to 8 short words"), task.input.builder_rules.last_scene);
       assert.ok(task.input.builder_rules.warning_scene.startsWith("3.45 to 7.6 s: 14 to 21 words"), task.input.builder_rules.warning_scene);
       // a word minimum is no call for filler (2026-12-15, S11: a script of very short words was read too fast in every take)

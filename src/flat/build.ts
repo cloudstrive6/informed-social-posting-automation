@@ -337,8 +337,12 @@ export const adviceRest = (raw: unknown, kind: Kind = "short"): readonly [number
 export const SCENE_STRAY = { advice: [0.83, 1.15] } as const;
 /** How many paces between the fast read and the slow one the advice scene is checked at, the two ends included, plus one. */
 export const ADVICE_SWEEP = 12;
-/** The calm words the writer is asked for after the advice line, about 7 to 9 s of scene at the usual pace. */
-export const ADVICE_CALM_WORDS = [16, 18] as const;
+/**
+ * The calm words the writer is asked for after the advice line, about 7 to 9 s of scene at the usual pace. Writers aim for
+ * the fewest, so that number must always fit: 22 real scripts took 15 to 23 words, and one with a slow change before the
+ * advice scene needed 18, had the 16 it was asked for, and stopped (2026-12-26).
+ */
+export const ADVICE_CALM_WORDS = [18, 20] as const;
 /** The advice scene's format, as every message to the writer states it. */
 export const adviceSay = (rest: readonly [number, number] = ADVICE_REST) => `Give the advice scene the advice line plus about ${ADVICE_CALM_WORDS[0]} to ${ADVICE_CALM_WORDS[1]} calm words (one or two sentences), about 7 to 9 s of scene at the usual pace: the advice shot is cut at a word ${rest[0]} to ${rest[1]} s before the next scene, and the calm words show on their own picture after it`;
 export const ADVICE_SAY = adviceSay();
