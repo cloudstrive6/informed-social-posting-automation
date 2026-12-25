@@ -446,6 +446,18 @@ export function trustProblems(r: TrustResult, rules: number, list: Raised[]): st
   return [...out, ...answerProblems(list, r.answers)];
 }
 
+/**
+ * Only the faults in the shape of a trust answer: a fixed line, a trust rule or a raised issue answered no times or
+ * twice, or an answer to something that wasn't asked. Never a finding about the video or the post.
+ */
+export function trustShapeProblems(r: TrustResult, rules: number, list: Raised[]): string[] {
+  const out: string[] = [];
+  times(out, "the fixed list", r.lines.map(x => x.line), TRUST_LINES);
+  times(out, "the trust rules", r.gate.map(x => String(x.rule)), Array.from({ length: rules }, (_, i) => String(i + 1)));
+  times(out, "issues", r.answers.map(a => a.issue), list.map(x => x.id));
+  return out;
+}
+
 /** What the trust check, and later the scores, see of the video. */
 export const viewerLook = (p: Piece, d: Deps, dir: string, more: number[] = []) =>
   glance(d.exec, { video: p.path(p.video), dir: p.path(`look/${dir}`), kind: p.state.kind, changes: [...new Set([...changes(p), ...more])].sort((a, b) => a - b), label: "" }, p.json<Timing>("timing.json").duration);
@@ -497,8 +509,15 @@ const trust = (p: Piece, d: Deps) => runCheck(p, d, "trust", async s => {
   const dir = roundDir(p, "trust", s), list = raised(p), key = hashOf(list).slice(0, 8);
   const r = await once(p, `${dir}/answer-${key}.json`, async () => {
     const t = await trustTask(p, d, dir, list);
-    const reply: Reply<TrustResult> = await d.agent<TrustResult>({ name: "flat-trust", ...asking(p, "trust", { schema: trustSchema, input: t.input }), images: t.images } satisfies Task);
-    return { out: reply.out, frames: t.frames, pictures: t.images.length };
+    const ask = async () => (await d.agent<TrustResult>({ name: "flat-trust", ...asking(p, "trust", { schema: trustSchema, input: t.input }), images: t.images } satisfies Task) as Reply<TrustResult>).out;
+    let out = await ask();
+    // An answer that skips or repeats a question says nothing about the video, so the same question is asked once more
+    // and that answer is judged by the same rules (2026-12-24: a finished Short stopped on two questions left blank).
+    if (trustShapeProblems(out, trustRules(d.kit()).length, list).length) {
+      console.error(`[${p.state.piece}] trust: its answer skipped or repeated a question, so it is asked once more`);
+      out = await ask();
+    }
+    return { out, frames: t.frames, pictures: t.images.length };
   });
   return { ...verdict(trustLinesWithoutIssue(r.out), trustProblems(r.out, trustRules(d.kit()).length, list)), issues: [...r.out.issues, ...medicineIssues(r.out)], looked: { frames: r.frames, pictures: r.pictures, of: total(p, d) }, old: [r.out.old_answers] };
 });
