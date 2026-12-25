@@ -1640,8 +1640,8 @@ class Job(Quiet):
         timing.check = lambda *a: ["a scene doesn't start and end with its sound"]
         self.assertEqual(self.run_job(), 6)
         rows = [r for r in self.record() if "timing_check" in r]
-        self.assertEqual(len(rows), 1, self.record())
-        self.assertEqual(rows[0]["timing_check"], ["a scene doesn't start and end with its sound"])
+        self.assertEqual(len(rows), 3, "one for each paid take tried (2026-12-25)")
+        self.assertTrue(all(r["timing_check"] == ["a scene doesn't start and end with its sound"] and len(r["scenes"]) == 2 for r in rows), rows)
         self.assertEqual([r["scene"] for r in rows[0]["scenes"]], ["s0", "s1"])
         self.assertTrue(all(set(r) == {"scene", "start", "end", "quiet_before", "quiet_after", "sound_at_start", "sound_at_end", "ok", "chunks"} for r in rows[0]["scenes"]))
         self.assertEqual([r["chunks"] for r in rows[0]["scenes"]], [[0], [1]])
