@@ -78,12 +78,17 @@ def gaps(voice, music, talk):
     return (windows(voice, 0.4) - windows(music, 0.4))[talk]
 
 
+PART_SECOND_EASE = 7.0      # dB: a second that is mostly a pause is judged against 10 dB, not 17
+
+
 def second_gaps(voice, music, talk):
-    """Voice minus music over each 1 s of speech, every 100 ms, and whether there's enough speech to judge: 0.7 s of it. A
-    second that is mostly a pause holds only the soft end of a word, and judging it pulled the music down 10 dB there, which the
-    mixer then refused as a gap (2026-12-26: a Short's quiet "test." before a pause failed at all 9 places and in all 4 moods)."""
+    """Voice minus music over each 1 s of speech, every 100 ms, and whether there's enough speech to judge. A second with less
+    than 0.7 s of speech is mostly a pause and holds only the soft end of a word: judged like a full one, it pulled the music
+    down 10 dB, which the mixer then refused as a gap (2026-12-26: a Short's quiet "test." failed at all 9 places and in all 4
+    moods). So its gap counts PART_SECOND_EASE more, and the voice still leads there by about 10 dB."""
     mean = lambda x: uniform_filter1d(np.where(talk, 10 ** (windows(x, 0.4) / 10), 0.0), 10)
-    return db(mean(voice)) - db(mean(music)), uniform_filter1d(talk.astype(float), 10) > 0.65
+    share = uniform_filter1d(talk.astype(float), 10)
+    return db(mean(voice)) - db(mean(music)) + np.where(share > 0.65, 0.0, PART_SECOND_EASE), share > 0.4
 
 
 def five_second_gaps(voice, music, talk):

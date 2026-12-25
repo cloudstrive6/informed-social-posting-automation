@@ -1625,6 +1625,11 @@ await test("post text and topic: advice to change a medicine is refused by the m
   assert.deepEqual(t(() => {}), []);
 });
 const pillars = [topic.pillar];
+await test("topic: a video about one medicine needs a name the voice says reliably (2026-12-26)", () => {
+  const f = (medicine: string, name_reason: string) => words.topicProblems({ ...clone(topic), medicine, name_reason } as any, { format: "9:16", catalogue: cat, names: [...names, "Mounjaro", "Wegovy"], covered: [], pillars: [(topic as any).pillar] } as any).filter(x => /can't say/.test(x));
+  assert.match(f("Mounjaro", "answer_is_specific")[0] ?? "", /^the voice can't say Mounjaro reliably yet, and a video about one medicine must say its name: .* or about Wegovy$/); assert.equal(f("Mounjaro", "answers_a_real_question_about_it").length, 1);
+  assert.deepEqual([f("Wegovy", "answer_is_specific"), f("wegovy", "answer_is_specific"), f("", "no_name")], [[], [], []]);
+});
 await rules("topic", () => clone(topic) as any, t => words.topicProblems(t, { format: "9:16", catalogue: cat, names, covered: ["Hair loss timeline on semaglutide"], pillars }), {
   "a wrong sentence": t => { t.sentence = "People will learn a lot about where their body fat goes."; }, "an unsupported name": t => { t.medicine = "retatrutide"; t.name_reason = "answer_is_specific"; t.working_title = "Where Does Fat Go on Retatrutide?"; },
   "a name that didn't pass the name test": t => { t.working_title = "Where Does Fat Go on Tirzepatide?"; }, "a reason with no name": t => { t.name_reason = "answer_is_specific"; }, "a name with no reason": t => { t.medicine = "tirzepatide"; },
@@ -3951,7 +3956,13 @@ await test("post-only round: a finding needs proof that it is about the post, an
       assert.equal(yes("It leaves out obesity.", check, { fix: "Say 'overweight or obesity' in the video." }), false, `${check}: a fix for the video`);
       assert.equal(yes("It repeats 'overweight or obesity', which is wrong.", check), false, `${check}: single quotes find the script's own words too`);
     }
-    assert.equal(yes("It isn't the trial's group, and it's wrong."), true, "an apostrophe opens no quote"); }
+    assert.equal(yes("It isn't the trial's group, and it's wrong."), true, "an apostrophe opens no quote");
+    // the review's ways through: a fault in the video, a bracket that names it, and a quote that swallows it
+    for (const check of ["copy", "medical", "trust"]) {
+      for (const x of ["It omits the source. The video states Wegovy cures heart disease.", "It leaves out obesity. The video says adults with heart disease.", "It leaves out obesity. The video gives an incorrect group.", "It leaves out obesity. The video (with the same omission) states the trial's group.", "It leaves out obesity. The video (s1, wrongly) says obesity.",
+        "It quotes 'heart disease. The video repeats the claim and the trials' group is wrong.", "It leaves out obesity, as does 'the video'.", "It leaves out the dose. The video states the full population."]) assert.equal(yes(x, check), false, `${check}: ${x}`);
+      for (const f of ["Use 'adults with obesity, and change the video to the trials' group.", "Use: 'adults with obesity' and re-render the video.", "Use: 'adults with obesity. Change the video.'"]) assert.equal(yes("It leaves out obesity.", check, { fix: f }), false, `${check}, fix: ${f}`);
+    } }
   // a medical finding is about a claim: the place alone proves nothing, and the claim may not be in the script too
   assert.equal(is(i("TikTok caption: \"Where does stored fat go?\""), "medical"), true);
   for (const x of ["tiktok:short", "TikTok caption", "TikTok caption: \"Most of it leaves as gas\"", "TikTok caption: \"as gas\""]) assert.equal(is(i(x), "medical"), false, x);

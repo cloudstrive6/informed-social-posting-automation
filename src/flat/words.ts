@@ -370,6 +370,9 @@ export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogu
   const inTitle = medicinesIn(t.working_title);
   if ((t.name_reason === "no_name") !== (t.medicine === "")) out.push("the medicine and the reason for naming it don't match");
   if (t.medicine && !o.names.some(n => n.toLowerCase() === t.medicine.toLowerCase())) out.push("the voice doesn't support this medicine's name");
+  // The fact check wants a video about one medicine to say its name aloud, and the voice rules allow only names it says
+  // reliably, so a topic about any other can't pass (2026-12-26: a Mounjaro Short spent 5 drafts and 17 calls on that)
+  if (t.medicine && !SPOKEN_NAMES.some(n => n.toLowerCase() === t.medicine.toLowerCase())) out.push(`the voice can't say ${t.medicine} reliably yet, and a video about one medicine must say its name: choose a question about the body or about these medicines as a group${SPOKEN_NAMES.length ? `, or about ${SPOKEN_NAMES.join(" or ")}` : ""}`);
   if (inTitle.some(m => m !== t.medicine.toLowerCase())) out.push("the title names a medicine that didn't pass the name test");
   for (const name of t.parts) {
     const part = o.catalogue.parts.find(p => p.name === name);
