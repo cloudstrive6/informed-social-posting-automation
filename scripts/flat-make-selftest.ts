@@ -3877,6 +3877,20 @@ await test("post-only round: a piece an older code stopped at the gate gets it w
   beginRun(p); await runJob(w);
   assert.deepEqual([p.state.status, p.state.postRounds?.length], ["ready", 2], String(p.state.reason));
 });
+await test("post-only round: TikTok's cover is the first frame until a rewrite picks a caption that code offered (2026-12-26)", async () => {
+  let offered: string[] = [], pick = (c: string[]) => c.at(-1)!;
+  const h = await handSaved(w => { captionFault("flat-copy")(w); const was = w.answer["flat-post"]; w.answer["flat-post"] = (o, t, n) => { was(o, t, n); const c = (t.input as any).tiktok_cover_choices; if (n === 0) { assert.deepEqual(c, [], "no video yet, so nothing to choose from"); o.tiktok_cover = "ANYTHING"; } else { offered = c; o.tiktok_cover = pick(c); } }; }), { w, p } = h;
+  assert.deepEqual([p.json<any>("post.json").tiktok_cover, release.buildItem(p).media.tiktok_cover_ms], ["", 0], "words that code didn't offer are the first frame");
+  await runJob(w); assert.equal(p.state.status, "ready", String(p.state.reason)); untouched(h);
+  const post = p.json<any>("post.json"), ms = release.buildItem(p).media.tiktok_cover_ms!, on = p.json<any>("technical.json").on_screen, x = on.find((c: any) => c.kind === "caption" && c.text === post.tiktok_cover);
+  assert.ok(offered.length > 0 && offered.includes(post.tiktok_cover)); assert.ok(ms > x.start * 1000 && ms < x.end * 1000 && Number.isInteger(ms), "the moment is inside that caption");
+  // never a scene with a warning, a limit or advice, and never the first frame's own caption
+  const calm = new Set(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "none" && !s.limits.length).map((s: any) => s.id));
+  assert.ok(make.tiktokCovers(p).every(c => calm.has(c.scene) && c.kind === "caption" && c.start > 0)); assert.ok(on.some((c: any) => !calm.has(c.scene)), "the fixture has a scene to leave out");
+  for (const x of ["dips", "Wegovy helps", "WITH GLP-1 MEDICINES", "on tirzepatide now"]) assert.equal(words.coverCaption(x), false, x);
+  for (const x of ["SLEEP AND TIME OF DAY", "HEART HEALTH MEASURE."]) assert.equal(words.coverCaption(x), true, x);
+  assert.equal(make.tiktokCoverMs(p, { ...post, tiktok_cover: "GONE NOW" }), 0, "a caption that isn't in the video any more"); const { tiktok_cover: _, ...old } = post; assert.equal(make.tiktokCoverMs(p, old), 0, "a post saved before the field");
+});
 await test("post-only round: a rewrite that runs out of tries puts the finished set back, byte for byte, and the piece stops with the reason", async () => {
   const h = await handSaved(captionFault("flat-copy")), { w, p } = h, was = { post: p.sha("post.json"), cover: p.sha(p.cover) };
   w.answer["flat-post"] = o => { o.social.facebook_caption += " Share this now."; };

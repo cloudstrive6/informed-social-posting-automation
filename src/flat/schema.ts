@@ -240,6 +240,8 @@ export interface PostText {
   title: string; description: string; tags: string[];
   social: { youtube_short_title: string; youtube_short_description: string; instagram_caption: string; tiktok_caption: string; facebook_caption: string };
   cover: { words: string; shot: string };
+  /** the caption whose moment TikTok shows as its cover, word for word; "" or missing: the first frame */
+  tiktok_cover?: string;
 }
 export const postSchema = obj({
   title: text(8, 100), description: { type: "string", maxLength: 4900 }, tags: list(text(2, 60), 1, 15),
@@ -247,7 +249,7 @@ export const postSchema = obj({
     youtube_short_title: str, youtube_short_description: str, instagram_caption: { type: "string", maxLength: 2200 },
     tiktok_caption: str, facebook_caption: { type: "string", maxLength: 5000 },
   }),
-  cover: obj({ words: text(2, 60), shot: text(1, 12) }),
+  cover: obj({ words: text(2, 60), shot: text(1, 12) }), tiktok_cover: { type: "string", maxLength: 80 },
 });
 
 // ---------- final checks ----------

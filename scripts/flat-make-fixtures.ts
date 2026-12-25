@@ -110,7 +110,7 @@ export const postText = (kind: "short" | "long", line = "Talk to your doctor or 
   const text = (extra = "") => `Where does stored fat go? Forcing extra breathing can make you dizzy.\n\nMost of its mass leaves as carbon dioxide.${extra}\n\n#HumanBody\n\n${`${disclaimer()} ${line}`.trim()}`;
   const title = "Where Does Stored Fat Go?";
   return {
-    title, description: text(), tags: ["where does fat go", "human body"], cover: { words: "Follow the fat", shot: "a1" },
+    title, description: text(), tags: ["where does fat go", "human body"], cover: { words: "Follow the fat", shot: "a1" }, tiktok_cover: "",
     social: kind === "long" ? { youtube_short_title: "", youtube_short_description: "", instagram_caption: "", tiktok_caption: "", facebook_caption: "" } : {
       youtube_short_title: title, youtube_short_description: text(), instagram_caption: text(" What was your guess?"),
       tiktok_caption: `Where does stored fat go? Forcing extra breathing can make you dizzy. ${tiktok} #HumanBody`, facebook_caption: text(),

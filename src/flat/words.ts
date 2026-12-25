@@ -1229,6 +1229,10 @@ export function coverFallbackWords(p: PostText, o: PostCheck): { words: string[]
   return { words: words.slice(0, 40), later: later.slice(0, 40), soft };
 }
 
+/** Whether a caption may stand alone as TikTok's cover: at least 2 words, no medicine or class name, and no broken safety rule. */
+export const coverCaption = (w: string): boolean => words(w).length >= 2 && !medicinesIn(w).length && !COVER_CLASS.test(w)
+  && ![...plainProblems("the cover", w), ...neverProblems("the cover", w), ...actProblems("the cover", w)].length;
+
 /** The cover rules of postProblems whose text holds no words of the post, so they may go to the public log. */
 export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover repeats the title", "the cover gives the answer away", "the cover's shot doesn't exist", COVER_EMPTY, COVER_NO_NOUN];
 /**

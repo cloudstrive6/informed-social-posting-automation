@@ -13,7 +13,7 @@ import { config } from "../lib/config.js";
 import { targetsFor, type ContentItem, type PostTarget } from "../lib/items.js";
 import { addDays, localDate } from "../lib/time.js";
 import { assertPassed } from "./checks.js";
-import { postAsMade, shotTimes, type Deps } from "./make.js";
+import { postAsMade, shotTimes, tiktokCoverMs, type Deps } from "./make.js";
 import type { PostText, Shots } from "./schema.js";
 import { FLAT, flatQuota, OVERRIDE_DATE, weekHasRoom, type VideoKind } from "./settings.js";
 import { fileSha, hashOf, stable, type Piece } from "./state.js";
@@ -70,9 +70,9 @@ export function buildItem(p: Piece, posts: PostTarget[] = targetsFor(p.state.kin
     package: { title: post.title, description: post.description, tags: post.tags, ...(kind === "short" ? { social: { ...post.social, threads_caption: "" } } : {}) },
     media: {
       video: basename(p.video), thumbnail: basename(p.cover), duration: timing.duration,
-      // the hook frame: frame 0 shows the hook title whole, before the first caption. The middle of the cover's shot could
-      // land on half a sentence, which reads as a claim of its own
-      ...(kind === "short" ? { tiktok_cover_ms: 0 } : {}),
+      // the hook frame, unless a fix of the post chose a caption: frame 0 shows the hook title whole, before the first
+      // caption. The middle of the cover's shot could land on half a sentence, which reads as a claim of its own
+      ...(kind === "short" ? { tiktok_cover_ms: tiktokCoverMs(p, post) } : {}),
     },
     release_tag: `content-${date}`, posts, created_at: new Date(0).toISOString(),
   };

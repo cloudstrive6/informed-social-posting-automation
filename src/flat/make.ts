@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WE
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, ownCoverWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -1308,11 +1308,27 @@ export async function dropTexts(s: Shots, said: string[], d: Draft, local: (x: S
 
 const COVER_PROBLEM = "the cover: ";
 
+/**
+ * The moments TikTok may show as its cover beside the first frame: the captions of a finished video's plain scenes (care
+ * "none", no limits). TikTok takes no cover picture, only a moment of the video, and the first frame shows the hook's words
+ * alone, which can drop an "a little" (2026-12-26: a finished Short stopped for that, and no post text could change it).
+ */
+export function tiktokCovers(p: Piece): OnScreen[] {
+  if (p.state.kind !== "short" || !p.has("technical.json")) return [];
+  const plain = new Set(p.json<Draft>("draft.json").scenes.filter(s => s.care === "none" && !s.limits.length).map(s => s.id));
+  return (p.json<Technical>("technical.json").on_screen ?? []).filter(x => x.kind === "caption" && x.start > 0 && plain.has(x.scene) && coverCaption(x.text));
+}
+/** Which moment TikTok shows, in milliseconds: the middle of the caption the post chose, or the first frame. */
+export function tiktokCoverMs(p: Piece, post: PostText): number {
+  const x = post.tiktok_cover ? tiktokCovers(p).find(c => c.text === post.tiktok_cover) : undefined;
+  return x ? Math.round((x.start + x.end) * 500) : 0;
+}
+
 async function post(p: Piece, d: Deps) {
   const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
   const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null, ...(p.state.postOf ? [p.state.postOf] : [])])}`;
   const names = d.supported().names;
-  const check = { kind, id: p.state.id, draft, shots: s, names, disclaimer: disclaimer(), topic: p.state.topic }, line = prescriberLine(draft, p.state.id);
+  const check = { kind, id: p.state.id, draft, shots: s, names, disclaimer: disclaimer(), topic: p.state.topic }, line = prescriberLine(draft, p.state.id), covers = [...new Set(tiktokCovers(p).map(x => x.text))];
   let text = await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
     name: "flat-post", schema: postSchema, tries: 2,
     input: {
@@ -1320,6 +1336,7 @@ async function post(p: Piece, d: Deps) {
       checked_claims: fact.out.claims.map(({ text, result, limits, wrong_readings }) => ({ text, result, limits, wrong_readings })),
       answer_scene: draft.answer_scene, key_warning: draft.key_warning, disclaimer: disclaimer(), prescriber_line: line.line, tiktok_line: line.tiktok, topic_words: [p.state.topic.topic, p.state.topic.target_keyword], medicines: draft.medicines,
       shots_for_the_cover: s.shots.map(x => ({ shot: x.id, scene: x.scene, part: x.part })),
+      tiktok_cover_choices: covers,
       problems_from_the_checks: fix.post ?? [], previous: last ?? (fix.post && p.has("post.json") ? p.json("post.json") : null), problems_to_fix: problems ?? [],
     },
   }), async x => {
@@ -1349,6 +1366,8 @@ async function post(p: Piece, d: Deps) {
     if (mended.soft.length) warnPiece(p, "cover", `the fixed cover's words break ${mended.soft.join(" and ")}: no choice of the script's own words that keeps every rule was found`);
     text = mended.post;
   }
+  // only a moment that code offered: anything else is the first frame, which the checks see and judge as before
+  if (!covers.includes(text.tiktok_cover ?? "")) text = { ...text, tiktok_cover: "" };
   p.write("post.json", text);
 }
 
