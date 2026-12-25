@@ -1,0 +1,132 @@
+{
+  "id": "S32-why-your-own-glp-1-hormone-fades-so-fast",
+  "date": "2026-12-22",
+  "kind": "short",
+  "format": "flat-space",
+  "status": "ready",
+  "approved_by": "automation",
+  "plan": {
+    "id": "S32",
+    "kind": "short",
+    "topic": "Why your own GLP-1 hormone fades so fast: natural GLP-1 is broken down within minutes by an enzyme called DPP-4, which is why GLP-1 medicines are built to resist it",
+    "angle": "A surprising natural-GLP-1 Short. Your gut releases GLP-1 after you eat, but an enzyme in the blood (DPP-4) cuts it apart within a few minutes. That is why medicines that copy GLP-1 had to be redesigned to resist that enzyme. Name no medicine. Use the inside-vessel and drifting-cells worlds. Avoid the word insulin entirely. End with the talk-to-your-doctor line.",
+    "working_title": "Why Your Own GLP-1 Disappears in Minutes",
+    "target_keyword": "natural glp-1 broken down DPP-4",
+    "trend_stage": "evergreen",
+    "why": "This explains why GLP-1 medicines exist at all, and it's a fact people like to share. Rapid breakdown of native GLP-1 by DPP-4 is stated plainly in many PubMed reviews of incretin physiology. It isn't in the covered list and doesn't need the word insulin.",
+    "pillar": "natural-glp1"
+  },
+  "package": {
+    "title": "Why Does Your Own GLP-1 Break Down in Minutes?",
+    "description": "Why does your own GLP-1 break down in minutes? Your gut releases this hormone after you eat, and an enzyme called DPP-4 clips it apart. 🧬\n\nThat quick fade explains how medicines copying it were built: they are made to resist that enzyme. This is about how the medicines were designed, not how well they work. The hormone visuals are a simplified illustration, not to scale.\n\nTalk to your doctor or prescriber about whether any medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #DPP4 #GutHormone",
+    "tags": [
+      "GLP-1",
+      "natural GLP-1",
+      "DPP-4",
+      "enzyme",
+      "gut hormone",
+      "GLP-1 medicines",
+      "hormone receptor",
+      "GLP-1 broken down"
+    ],
+    "social": {
+      "youtube_short_title": "Why Does Your Own GLP-1 Break Down in Minutes?",
+      "youtube_short_description": "Why does your own GLP-1 break down in minutes? Your gut releases this hormone after you eat, and an enzyme called DPP-4 clips it apart. 🧬\n\nThat quick fade explains how medicines copying it were built: they are made to resist that enzyme. This is about how the medicines were designed, not how well they work. The hormone visuals are a simplified illustration, not to scale.\n\nTalk to your doctor or prescriber about whether any medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #DPP4 #GutHormone",
+      "instagram_caption": "Why does your own GLP-1 break down in minutes? Your gut releases it after you eat, and an enzyme called DPP-4 clips it apart. 🧬\n\nThat quick fade explains how medicines copying it were built: they are made to resist that enzyme. This is about drug design, not how well the medicines work.\n\nTalk to your doctor or prescriber about whether any medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #DPP4 #GutHormone #Enzyme",
+      "tiktok_caption": "Why does your own GLP-1 break down in minutes? It explains how medicines copying it were built. Not medical advice: talk to your doctor or prescriber about whether any medicine is right for you.\n\n#GLP1 #DPP4 #GutHormone",
+      "facebook_caption": "Why does your own GLP-1 break down in minutes? Your gut releases this hormone after you eat, and in your blood an enzyme called DPP-4 snips two building blocks off it. What's left barely acts on its receptor.\n\nThat quick fade explains how medicines copying it were built: they are made to resist that enzyme. This is about how the medicines were designed, not how well they work or how safe they are.\n\nTalk to your doctor or prescriber about whether any medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #DPP4 #GutHormone",
+      "threads_caption": ""
+    }
+  },
+  "media": {
+    "video": "S32-why-your-own-glp-1-hormone-fades-so-fast.mp4",
+    "thumbnail": "S32-why-your-own-glp-1-hormone-fades-so-fast-cover.jpg",
+    "duration": 33.9,
+    "tiktok_cover_ms": 0
+  },
+  "release_tag": "content-2026-12-22",
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-25T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "instagram",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-25T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "tiktok",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-25T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "facebook",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-25T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-12-25T09:04:50.787Z",
+  "release": {
+    "item": "2026-12-22/S32-why-your-own-glp-1-hormone-fades-so-fast",
+    "video": "034aa1f35e0cea234cdb35f2589d4a479ffbcd802cb57650259447cd7d86331f",
+    "cover": "1e34e030556ce3b62416342c69ce57c2025d0e6b34aad3c42baf3b1e95609b34",
+    "posts": {
+      "youtube:short": "2ba497094e20fa2ffc692b15c9935e7e72ba92fa52286512c799fbd8261067be",
+      "instagram:reel": "836142def9b7ce4a5c41a872b5a978092c2a202ce5262b68690b9e104c895eb1",
+      "tiktok:short": "0012d6667dc4307af6b94153fd299a22cbd9f1dfe5bdfb99627f0ef509a7fd12",
+      "facebook:reel": "4d1c99cb8c4491b6a065e9046284817341a402cabb660b0353dc5745540a1b5f"
+    },
+    "checks": {
+      "medical": {
+        "result": "PASS",
+        "video": "034aa1f35e0cea234cdb35f2589d4a479ffbcd802cb57650259447cd7d86331f"
+      },
+      "picture": {
+        "result": "PASS",
+        "video": "034aa1f35e0cea234cdb35f2589d4a479ffbcd802cb57650259447cd7d86331f"
+      },
+      "trust": {
+        "result": "PASS",
+        "video": "034aa1f35e0cea234cdb35f2589d4a479ffbcd802cb57650259447cd7d86331f"
+      },
+      "technical": {
+        "result": "PASS",
+        "video": "034aa1f35e0cea234cdb35f2589d4a479ffbcd802cb57650259447cd7d86331f"
+      },
+      "copy": {
+        "result": "PASS",
+        "video": "034aa1f35e0cea234cdb35f2589d4a479ffbcd802cb57650259447cd7d86331f",
+        "posts": {
+          "youtube:short": "2ba497094e20fa2ffc692b15c9935e7e72ba92fa52286512c799fbd8261067be",
+          "instagram:reel": "836142def9b7ce4a5c41a872b5a978092c2a202ce5262b68690b9e104c895eb1",
+          "tiktok:short": "0012d6667dc4307af6b94153fd299a22cbd9f1dfe5bdfb99627f0ef509a7fd12",
+          "facebook:reel": "4d1c99cb8c4491b6a065e9046284817341a402cabb660b0353dc5745540a1b5f"
+        },
+        "cover": "1e34e030556ce3b62416342c69ce57c2025d0e6b34aad3c42baf3b1e95609b34"
+      }
+    },
+    "score": {
+      "result": "FAIL_SCORE_ONLY",
+      "override": "2026-12-01"
+    },
+    "approved": {
+      "by": "automation",
+      "at": "2026-12-25T09:04:50.787Z"
+    }
+  },
+  "archive_url": "b2://informed-lab-media/content/2026-12-22/S32-why-your-own-glp-1-hormone-fades-so-fast/"
+}
