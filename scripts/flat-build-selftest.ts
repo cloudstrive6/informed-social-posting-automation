@@ -1277,6 +1277,26 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(p.state.reason ?? "", /the visuals kit, with the voice's pace estimated: /);
     assert.deepEqual([w.counts["flat-writer"], w.counts.voice, w.counts["flat-fact-check"]], [3, undefined, undefined]);
   });
+  // the owner, 2026-12-25 ("just warn"): a peak that is only too weak warns, on the builder's plans as well
+  for (const [name, problems, code, books] of [
+    ["only too weak at every peak: the first such plan is used with a warning", ["peak too weak on a phone"], 4, true],
+    ["too weak with another level fault still stops", ["peak too weak on a phone", "music too close to the voice"], 4, false],
+    ["a refused place never counts as only too weak", ["peak too weak on a phone"], 3, false],
+  ] as const) if (fixtures) await test(`builder: ${name}`, async () => {
+    const w = fixtures.world();
+    builderOn(w, fixtures.limits);
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...builderShort(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    w.tool.peak = (q: any) => { q.write("peak-report.json", { ok: false, problems }); return code; };
+    await fixtures.runJob(w, "shots");
+    const music = (p.state.warnings ?? []).filter((x: string) => x.startsWith("music: "));
+    if (!books) { assert.equal(p.state.status, "skipped"); assert.match(p.state.reason ?? "", /found no strong enough peak/); assert.equal(music.length, 0); return; }
+    assert.notEqual(p.state.status, "skipped", String(p.state.reason));
+    const r = p.json("peak-check.json"), used = r.tried.find((x: any) => x.result === "too weak");
+    assert.equal(r.note, "no strong enough peak: the first place where a weak peak is the only fault is used");
+    assert.deepEqual(p.json("shots.json").peak, { scene: used.scene, at: used.at });
+    assert.equal(music.length, 1, JSON.stringify(p.state.warnings));
+  });
   if (fixtures) await test("builder: when the kit accepts a plan and only the music refuses every peak, the stop names the music, and the next attempt keeps the topic and writes a fresh script", async () => {
     const w = fixtures.world();
     builderOn(w, fixtures.limits);

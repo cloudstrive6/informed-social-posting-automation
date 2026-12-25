@@ -769,6 +769,27 @@ class PeakCheck(Base):
         self.assertIn("peak too weak on a phone", report["near_peak"])
         self.assertIn("peak too weak on a phone", report["where"])
 
+    def test_a_weak_peak_only_warns_in_the_mix(self):
+        """The owner, 2026-12-25: a peak that is only too weak warns. Any other fault still fails the mix."""
+        old, real = (fm.PEAK_MOST_LIFT, fm.BEFORE_PEAK_MAX_CUT), fm.problems
+        fm.PEAK_MOST_LIFT, fm.BEFORE_PEAK_MAX_CUT = 0.0, 0.0
+        try:
+            code, report = run(self.f)
+            self.assertEqual((code, report["ok"], report["problems"]), (0, True, []))
+            self.assertIn(fm.WEAK_PEAK, report["warnings"])
+            self.assertTrue((self.f / "mix.wav").exists())
+            fm.problems = lambda *a: real(*a) + ["wrong loudness"]
+            code, report = run(self.f)
+            self.assertEqual((code, report["ok"], report["problems"]), (1, False, ["wrong loudness"]))
+            calls = []
+            fm.problems = lambda *a: calls.append(1) or ([fm.WEAK_PEAK] if len(calls) == 1 else ["wrong loudness"])
+            code, report = run(self.f)                                    # the first try had only a weak peak: it is kept
+            self.assertEqual((code, report["ok"], report["problems"], report["adjusted"], len(calls)), (0, True, [], False, 2))
+            self.assertIn(fm.WEAK_PEAK, report["warnings"])
+        finally:
+            fm.PEAK_MOST_LIFT, fm.BEFORE_PEAK_MAX_CUT = old
+            fm.problems = real
+
     def test_a_peak_effect_that_cannot_fit_exits_4(self):
         old = dict(fm.EFFECT_UNDER)
         fm.EFFECT_UNDER["peak"] = -30.0
