@@ -3,12 +3,12 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-// Same implementation in the producer and private worker. Separate 75-start pools.
+// Same implementation in the producer and private worker. Separate 90-start pools.
 // Never write a prompt, credential, claim or topic to the ledger.
 // The host consumes this credential before constructing any agent or tool environment.
 const accountingToken=process.env.INFORMED_METER_TOKEN;
 delete process.env.INFORMED_METER_TOKEN;
-export const LIMIT=75;
+export const LIMIT=90;
 const branch='codex/informed-usage';
 export class UsageHold extends Error {}
 // A confirmed Claude limit is still cooling down: Claude is not called, but the private backup may be tried.

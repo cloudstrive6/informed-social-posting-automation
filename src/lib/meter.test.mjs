@@ -8,7 +8,7 @@ function mock(carry=0){
 }
 const key='a'.repeat(64);
 test('shared last slot, no refund on failure, Auckland reset',async()=>{
- const db=mock(74);
+ const db=mock(89);
  const results=await Promise.allSettled([key,'b'.repeat(64)].map(k=>reserve(db,k,()=>start,async()=>{})));
  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(dayOf(start-1),'2026-12-10');
@@ -87,14 +87,14 @@ test('one-off allowance: only its day, its workflow and a finish-only run',async
  await assert.rejects(reserve(next,k(3),()=>start+86400000,async()=>{},{workflow:'flat',budget,finishOnly:true}),/workflow share/,'the next day it has expired');
 });
 test('one-off allowance: it raises the day limit for its run only',async()=>{
- const budget={shares:{flat:75,other:1},unknownLimitCooldownHours:5,oneOff:{day:dayOf(start),workflow:'flat',extra:3}};
- const db=mock(74);
+ const budget={shares:{flat:90,other:1},unknownLimitCooldownHours:5,oneOff:{day:dayOf(start),workflow:'flat',extra:3}};
+ const db=mock(89);
  await reserve(db,key,()=>start,async()=>{},{workflow:'flat',budget});
- await assert.rejects(reserve(db,'b'.repeat(64),()=>start,async()=>{},{workflow:'flat',budget}),/daily AI limit/,'a normal run stops at 75');
+ await assert.rejects(reserve(db,'b'.repeat(64),()=>start,async()=>{},{workflow:'flat',budget}),/daily AI limit/,'a normal run stops at 90');
  await reserve(db,'b'.repeat(64),()=>start,async()=>{},{workflow:'flat',budget,finishOnly:true});
  await reserve(db,'c'.repeat(64),()=>start,async()=>{},{workflow:'flat',budget,finishOnly:true});
  await reserve(db,'d'.repeat(64),()=>start,async()=>{},{workflow:'flat',budget,finishOnly:true});
- await assert.rejects(reserve(db,'e'.repeat(64),()=>start,async()=>{},{workflow:'flat',budget,finishOnly:true}),/daily AI limit/,'75 plus the extra, never more');
+ await assert.rejects(reserve(db,'e'.repeat(64),()=>start,async()=>{},{workflow:'flat',budget,finishOnly:true}),/daily AI limit/,'90 plus the extra, never more');
 });
 test('one-off allowance: an invalid or expired value gives nothing',()=>{
  const day=dayOf(start),b=o=>({shares:{flat:1,other:1},unknownLimitCooldownHours:5,oneOff:o});
@@ -115,26 +115,26 @@ const rows=(w,n,p)=>Array.from({length:n},(_,i)=>({key:kk(i,p),id:p+i,at:start,w
 const go=(db,k,w,b,finishOnly,at=start)=>reserve(db,k,()=>at,async()=>{},{workflow:w,budget:b,finishOnly});
 test('one-off: after the whole extra is used, other workflows keep their normal room and normal flat stays held at its share',async()=>{
  const b=today(await realBudget());
- assert.equal(b.shares.flat,55);
- const db=seeded([...rows('flat',55,'a'),...rows('daily',3,'b')]);
+ assert.equal(b.shares.flat,70);
+ const db=seeded([...rows('flat',70,'a'),...rows('daily',3,'b')]);
  for(let i=0;i<30;i++)await go(db,kk(i,'c'),'flat',b,true);
  await assert.rejects(go(db,kk(99,'c'),'flat',b,true),/workflow share/,'the extra is 30, never more');
  const v=(await db.read()).value;
  assert.equal(v.entries.filter(e=>e.x===1).length,30,'every start above the share is tagged');
  assert.ok(v.entries.filter(e=>e.x===1).every(e=>e.w==='flat'));
- await assert.rejects(go(db,kk(1,'d'),'flat',b,false),/workflow share/,'a normal flat call is held at 55');
+ await assert.rejects(go(db,kk(1,'d'),'flat',b,false),/workflow share/,'a normal flat call is held at 70');
  for(const [w,p] of [['daily','e'],['radar','g'],['telegram','h']])await go(db,kk(0,p),w,b,false);
  for(let i=1;i<b.shares.radar;i++)await go(db,kk(i,'g'),'radar',b,false);
  await assert.rejects(go(db,kk(98,'g'),'radar',b,false),/workflow share/,'radar gets exactly its normal share');
- const room=75-(55+3+1+b.shares.radar+1);
+ const room=90-(70+3+1+b.shares.radar+1);
  for(let i=1;i<=room;i++)await go(db,kk(i,'e'),'daily',b,false);
- await assert.rejects(go(db,kk(98,'e'),'daily',b,false),/daily AI limit/,'the day stops at 75 normal starts, not 75 minus the tagged ones');
+ await assert.rejects(go(db,kk(98,'e'),'daily',b,false),/daily AI limit/,'the day stops at 90 normal starts, not 90 minus the tagged ones');
  const v2=(await db.read()).value;
- assert.equal(v2.entries.filter(e=>!e.x).length,75,'the normal total is all 75'); assert.equal(v2.entries.length,105);
+ assert.equal(v2.entries.filter(e=>!e.x).length,90,'the normal total is all 90'); assert.equal(v2.entries.length,120);
 });
 test('one-off: a finish-only run uses normal room first, and two finish-only runs get the extra once in total',async()=>{
  const b=today(await realBudget());
- const db=seeded([...rows('flat',50,'a'),...rows('daily',3,'b')]);
+ const db=seeded([...rows('flat',65,'a'),...rows('daily',3,'b')]);
  for(let i=0;i<5;i++)await go(db,kk(i,'c'),'flat',b,true);
  assert.equal((await db.read()).value.entries.filter(e=>e.x===1).length,0,'within the share nothing is tagged');
  for(let i=0;i<18;i++)await go(db,kk(i,'r'),'flat',b,true);
@@ -143,14 +143,14 @@ test('one-off: a finish-only run uses normal room first, and two finish-only run
  assert.equal((await db.read()).value.entries.filter(e=>e.x===1).length,30);
 });
 test('one-off: the day limit is also normal-only, and the next Auckland day carries nothing from tagged starts',async()=>{
- const b=today({...(await realBudget()),shares:{...(await realBudget()).shares,flat:75}});
- const db=seeded(rows('flat',75,'a'));
+ const b=today({...(await realBudget()),shares:{...(await realBudget()).shares,flat:90}});
+ const db=seeded(rows('flat',90,'a'));
  await assert.rejects(go(db,kk(0,'c'),'flat',b,false),/daily AI limit/);
  for(let i=0;i<30;i++)await go(db,kk(i,'c'),'flat',b,true);
  await assert.rejects(go(db,kk(30,'c'),'flat',b,true),/daily AI limit/);
  const nb=await realBudget(),next=start+86400000;
- for(let i=0;i<55;i++)assert.equal((await go(db,kk(i,'n'),'flat',nb,false,next)).used,i+1,'a fresh day starts at 0');
- await assert.rejects(go(db,kk(55,'n'),'flat',nb,false,next),/workflow share/);
+ for(let i=0;i<70;i++)assert.equal((await go(db,kk(i,'n'),'flat',nb,false,next)).used,i+1,'a fresh day starts at 0');
+ await assert.rejects(go(db,kk(70,'n'),'flat',nb,false,next),/workflow share/);
  const v=(await db.read()).value;
  assert.equal(v.carry,0); assert.equal(v.entries.filter(e=>e.x).length,0);
 });
