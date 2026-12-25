@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, END_PLANS, guardPoses, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, END_PLANS, guardPoses, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -1071,6 +1071,18 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // one avoids it, and only when none does the piece stops here, before the post and the render (review 17)
   const noted = (x: Shots) => planNoteProblems(x, draft, timing).length > 0;
   const built = { ...all, plans: all.plans.filter(x => !same(x.shots) && !noted(x.shots)) };
+  // every plan of this script and voice shows the picture a must-fix refused: only that picture is swapped for a plain one,
+  // and the plans built from it go through the same rules, kit, music, render and final checks as any other (2026-12-25)
+  let shownBy = draft;
+  if (!built.plans.length && checked.length && all.plans.some(x => shown(x.shots))) {
+    const ids = checked.map(f => onScreen(faulted!, timing, f.at, f.until).map(x => x.id));
+    for (let turn = 0; turn < PLAIN_PICTURES.length && !built.plans.length; turn++) {
+      const plain = plainDraft(draft, faulted!, ids, catalogue.raw, turn);
+      if (!plain) break;
+      const plans = builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots));
+      if (plans.length) { shownBy = plain; built.plans = plans.map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })); notePiece(p, "a picture the final checks refused was swapped for a plain one, since every plan showed it"); }
+    }
+  }
   if (!built.plans.length && all.plans.some(x => !same(x.shots) && noted(x.shots)))
     throw new Skip(`builder: ${NOTE_OVER_WORDS} (the note of ${planNoteProblems(all.plans.find(x => !same(x.shots))!.shots, draft, timing)[0].split(":")[0]}), and none of the ${all.plans.length} plans this script and voice build avoids it. ${SAME_PLANS}`);
   if (!built.plans.length && checked.length && all.plans.some(x => shown(x.shots)))
@@ -1083,7 +1095,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
   let levels = "";
   const save = (plan: Shots, notes: string[], record: PeakRecord) => {
-    const edit = editProblems(plan, draft, timing, catalogue.raw, kind, L);
+    const edit = editProblems(plan, shownBy, timing, catalogue.raw, kind, L);
     p.write("shots-skipped.json", edit.skipped);
     p.write("shots-pace.json", { repaired: [], built: notes, refused, pace_notes: edit.pace.slice(0, 20) });
     p.write("peak-check.json", record);
@@ -1094,13 +1106,13 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     let plan = built1;
     const key = `${plan.peak.scene}:${plan.peak.at}`;
     if (peaks.get(key) === "move") continue;
-    const local = builtPlanProblems(plan, draft, timing, catalogue, L, kind).problems;
+    const local = builtPlanProblems(plan, shownBy, timing, catalogue, L, kind).problems;
     p.write("shots-try.json", plan);
     // a validator that never finished is not a refusal: the step pauses (KitDown), and the script and the paid voice stay
     let said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json", true);
     // only the end of the video stands still: the last shot's other camera moves, as the check before the voice tried them
     if (said && !local.length && endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of endMoves(plan, catalogue.raw, kind)) {
-      if (same(other) || builtPlanProblems(other, draft, timing, catalogue, L, kind).problems.length) continue;
+      if (same(other) || builtPlanProblems(other, shownBy, timing, catalogue, L, kind).problems.length) continue;
       p.write("shots-try.json", other);
       if (!(await commands.validate(d.exec, p, "shots-try.json", true))) { plan = other; said = ""; notes.push(`the last shot's camera move is ${String(other.shots.at(-1)?.props.camera)}: the first one left the end of the video without a change`); break; }
     }
