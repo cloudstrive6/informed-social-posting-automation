@@ -269,7 +269,9 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
     ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 7\.6 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
     // 2026-12-16, a local run: a 24-word warning passed the builder (its shot may last 16 s), and the kit refused every plan after a slow voice for "no new content"
-    ["a warning of 22 long words", r => { const t = "Swallowing everything extremely quickly sometimes produces considerable uncomfortable bloating, persistent stomach cramping, unpleasant nausea, troublesome heartburn, and occasionally surprisingly stubborn indigestion afterwards, particularly following substantial celebratory evening dinners."; Object.assign(r.scenes[6], { care: "warning", cause: "Swallowing everything extremely quickly" }); r.lines[6].text = t; r.key_warning = t; },
+    ["a warning whose sentence is too long for the screen", r => { const t = "Swallowing everything extremely quickly sometimes produces considerable uncomfortable bloating, persistent stomach cramping, unpleasant nausea and troublesome heartburn."; Object.assign(r.scenes[6], { care: "warning", cause: "Swallowing everything extremely quickly" }); r.lines[6].text = t; r.key_warning = t; },
+      /^s7: the warning's sentence has 1\d\d characters, and the screen shows it whole, at most 110\. Say it shorter/],
+    ["a warning of 22 long words", r => { const t = "Swallowing everything extremely quickly sometimes produces considerable uncomfortable bloating.", more = "Persistent stomach cramping, unpleasant nausea, troublesome heartburn and surprisingly stubborn indigestion occasionally follow afterwards."; Object.assign(r.scenes[6], { care: "warning", cause: "Swallowing everything extremely quickly" }); r.lines[6].text = t; r.lines.splice(7, 0, { ...r.lines[6], text: more }); r.key_warning = t; },
       /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 7\.6 s, .* This scene lasts [\d.]+ s at the fast pace and (7\.[7-9]|[89]\.|1\d\.)[\d.]* s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 2\d\): with fewer it is too short at a fast read, and with more it is too long at a slow read/],
     ["a reward of 22 words", r => { r.lines[9].text = "Hunger is a long and patient conversation between your gut and your brain, and it goes on through each and every day."; }, /^reward-time s9: the last line is one shot of 1\.2 to 5\.5 s, and it lasts [\d.]+ s \(22 words\)\. Shorten it to at most 8 short words/],
     ["an answer that ends too late at the slow pace", r => { r.answer_scene = "s3"; }, /^answer-time s3: at the voice's slow pace the answer ends at about [\d.]+ s, and it must end by 7 s/],
@@ -519,7 +521,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const t = build.estimateTiming(d.scenes, 1, 60), r = build.buildShots(d, t, raw, L);
     assert.ok(r.plans.length, r.problems.join("; "));
     const s = r.plans[0].shots, warn = s.shots.filter(x => x.scene === "s8"), urgent = s.shots.filter(x => x.scene === "s9");
-    assert.deepEqual(warn.map(x => [x.part, x.at, x.props.cause, x.props.effect]), [["warning", 0, "Eating very fast after a long fast", "can leave you feeling sick and bloated"]]);
+    assert.deepEqual(warn.map(x => [x.part, x.at, x.props.cause, x.props.effect]), [["warning", 0, "Eating very fast after a long fast can leave you feeling sick and bloated", undefined]]);
     assert.deepEqual(urgent.map(x => [x.part, x.at, x.props.world, x.props.sign, x.props.action]), [["urgent-help", 0, "help", "Severe stomach pain that keeps getting worse", "call your local emergency number right away"]]);
     assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(s)).problems, []);
   });
@@ -1633,6 +1635,38 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(q.state.status, "skipped");
     assert.match(q.state.reason ?? "", /^gate: still failing after the one fix/);
     assert.equal(again.counts.render, 2, "one fix, never a loop");
+  });
+  /** every text the kit really draws for this plan */
+  const drawn = async (d: Draft, t: Timing, shots: Shots): Promise<{ text: string; kind: string }[]> => { const dry: any = await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/dry.mjs")).href); return (await dry.dryRun(kit.buildPlan(kitScript(d), t, clone(shots)).plan, { workers: 2 })).onscreen; };
+  /** the good script with one warning scene, as the test above builds it */
+  const warned = (text: string, cause: string, action = "") => changed(r => {
+    r.scenes.splice(7, 0, { id: "s8", beat: "fix", care: "warning", limits: [], cause, corrects: "", action }); r.scenes[8].id = "s9"; r.scenes[9].id = "s10";
+    for (const l of r.lines) if (l.scene === "s9") l.scene = "s10"; else if (l.scene === "s8") l.scene = "s9";
+    r.lines.splice(7, 0, { n: 0, scene: "s8", text, pictures: [{ world: "consult", subject: "" }] }); r.key_warning = text;
+  });
+  await test("builder: a warning that also says what to do keeps what can happen on screen (2026-12-26)", async () => {
+    const c = "Changing blood pressure medicines on your own", ask = "ask your prescriber first", h = (line: string, most = 110) => { const r = build.warningHeadline(line, c, ask, most); return [r.cause, r.action]; };
+    // the whole sentence, whatever it says: never cut mid-thought, and no "not" or "unless" lost
+    for (const x of ["can be unsafe, so ask your prescriber first", "is safe only when you ask your prescriber first", "isn't dangerous, but ask your prescriber first", "can be unsafe unless you ask your prescriber first", "can be unsafe"]) assert.deepEqual(h(`${c} ${x}.`), [`${c} ${x}`, x.includes(ask) ? "" : ask], x);
+    assert.deepEqual(h(`So, ${c.toLowerCase()} can be unsafe.`), [`So, ${c.toLowerCase()} can be unsafe`, ask], "a cause later in the line");
+    assert.deepEqual(h(`${c} can be unsafe, so ask your prescriber first.`, 60), [c, ask], "too long for the screen: as before");
+    assert.deepEqual(h(`${c} can be unsafe.`), [`${c} can be unsafe`, ask], "what to do, said in the next sentence, keeps its own label");
+    // and a new script never gets that far: the writer is told before the voice is paid for
+    const long = "Stopping prescribed anticoagulant medication unexpectedly can substantially increase cardiovascular complications.", far = build.lineProblems(warned(long, "Stopping prescribed anticoagulant medication unexpectedly"), raw);
+    assert.ok(far.some(x => /^s8: the warning's sentence has 113 characters, and the screen shows it whole, at most 110\./.test(x)), JSON.stringify(far));
+    const cause = "Changing blood pressure medicines on your own", d = warned(`${cause} can be unsafe, so ask your prescriber first.`, cause, "ask your prescriber first");
+    assert.deepEqual(build.lineProblems(d, raw), []);
+    const t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), plans = build.builderPlans(d, t, raw, L).plans; assert.ok(plans.length);
+    for (const p of plans) { const w = p.shots.shots.find(x => x.part === "warning")!; assert.deepEqual([w.props.cause, w.props.effect, w.props.action], [`${cause} can be unsafe, so ask your prescriber first`, undefined, undefined]); }
+    // what the kit really draws, not only what the shot asks for: the bare cause is never a label of its own
+    const onscreen = await drawn(d, t, plans[0].shots), labels = onscreen.map(x => x.text.toLowerCase()); assert.ok(labels.some(x => x.includes("can be unsafe") && x.includes("on your own")), JSON.stringify(labels)); assert.ok(!labels.includes(cause.toLowerCase()));
+  });
+  await test("builder: a fault inside a warning's own words swaps no picture beside it (2026-12-26)", () => {
+    const d = warned("Eating very fast after a long fast can leave you feeling sick and bloated.", "Eating very fast after a long fast"), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t), i = s.shots.findIndex(x => x.part === "warning"); assert.ok(i > 0);
+    assert.deepEqual(shotsAt(s, t, times[i].start, times[i].end), [s.shots[i].id], "the whole shot, and nothing it only touches");
+    assert.equal(build.plainDraft(d, s, [shotsAt(s, t, times[i].start, times[i].end)], raw), undefined);
+    assert.deepEqual(shotsAt(s, t, times[i - 1].start + 0.3, times[i].end - 0.3), [s.shots[i - 1].id, s.shots[i].id], "a range over two shots is both");
+    assert.deepEqual(shotsAt(s, t, times[i].start - 0.1, times[i].start + 0.1), [s.shots[i - 1].id, s.shots[i].id], "a short range at a cut is both sides of it");
   });
   await test("builder: the plain swap changes only the shots it is given, and never when it can't (2026-12-25)", () => {
     const d = good(), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t);

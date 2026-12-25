@@ -452,6 +452,9 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind:
   else if (kind === "long" && !LONG_REWARD_SUBJECTS.includes(last.pictures[0].subject)) out.push(`line ${last.n}: in a long video the reward's first picture needs a subject that fills the wide frame, so it is the largest picture after the hook: ${LONG_REWARD_SUBJECTS.filter(x => !pictureProblem({ world: last.pictures[0].world, subject: x }, d.scenes.at(-1)!.text, raw) || !pictureProblem({ world: "space", subject: x }, d.scenes.at(-1)!.text, raw)).join(", ") || LONG_REWARD_SUBJECTS.join(", ")} ("${last.pictures[0].subject}" is too small there)`);
   // the kit's safety parts show whole phrases, each with a longest length
   for (const s of d.scenes) {
+    // the screen shows the warning's whole sentence (warningHeadline), so one too long for it goes back before the voice
+    const said = s.care === "warning" && s.cause ? sentences(s.text).find(x => x.includes(s.cause))?.trim().replace(/[.!]+$/, "") : undefined;
+    if (said && s.cause.length <= partMax(raw, "warning", "cause", 110) && said.length > partMax(raw, "warning", "cause", 110)) out.push(`${s.id}: the warning's sentence has ${said.length} characters, and the screen shows it whole, at most ${partMax(raw, "warning", "cause", 110)}. Say it shorter, or put what to do in a sentence of its own`);
     if (s.care === "warning" && s.cause.length > partMax(raw, "warning", "cause", 110)) out.push(`${s.id}: the warning's cause has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "warning", "cause", 110)}`);
     if (s.care === "urgent") {
       if (s.cause.length > partMax(raw, "urgent-help", "sign", 150)) out.push(`${s.id}: the urgent sign has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "urgent-help", "sign", 150)}`);
@@ -701,9 +704,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
         props = { world, subject, text: sentences(S[w.si].text).find(x => x === ADVICE) ?? ADVICE };
       } else if (part === "warning") {
         world = calmPlace(i, meta.at(-1)?.world ?? "");
-        const text = S[w.si].text, cause = S[w.si].cause, line = sentences(text).find(x => x.includes(cause)) ?? text, after = line.slice(line.indexOf(cause) + cause.length).replace(/^[\s,;:]+/, "").replace(/[.!?]+$/, "");
-        const act = S[w.si].action ?? "", effect = line.startsWith(cause) && split(after).length >= 2 && after.length <= partMax(raw, "warning", "effect", 80) && !(act && after.includes(act)) ? after : "";
-        props = { world, cause, ...(effect ? { effect } : {}), ...(act ? { action: act } : {}) };
+        const text = S[w.si].text, cause = S[w.si].cause, line = sentences(text).find(x => x.includes(cause)) ?? text;
+        const act = S[w.si].action ?? "", shown = warningHeadline(line, cause, act, partMax(raw, "warning", "cause", 110));
+        props = { world, cause: shown.cause, ...(shown.action ? { action: shown.action } : {}) };
       } else { world = "help"; props = { world, sign: S[w.si].cause, action: S[w.si].action ?? "" }; }
       shots.push({ id, scene: S[w.si].id, at: w.at, part, props });
       meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line, pose });
@@ -882,6 +885,16 @@ export function endMoves(plan: Shots, raw: unknown, kind: Kind = "short"): Shots
 export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = [], o: { before?: boolean; kind?: Kind } = {}): BuildResult =>
   buildShots(d, t, raw, L, { kind: o.kind, recent, most: PLANS_MOST, before: o.before });
 
+/**
+ * What a warning's screen says: its whole sentence, word for word. The cause alone stood as a bare headline, "Changing blood
+ * pressure medicines on your own", since the kit draws a separate effect as a ring of dots with no words, and a finished
+ * Short stopped at the trust check for it (2026-12-25). Nothing is ever cut out of the sentence, so it can't lose a "not", an
+ * "unless" or what to do. Only a sentence too long for the screen keeps its cause and action as before.
+ */
+export const warningHeadline = (line: string, cause: string, action: string, most: number): { cause: string; action: string } => {
+  const whole = line.trim().replace(/[.!]+$/, "");
+  return whole.length <= most && !/\?$/.test(whole) ? { cause: whole, action: action && whole.toLowerCase().includes(action.toLowerCase()) ? "" : action } : { cause, action };
+};
 /**
  * Plain pictures with nothing of the body or of cells in them, best first: what a picture the final checks refused is
  * swapped for. Not a study paper, which could look like evidence, nor the lab or the calendar, which have giant cells behind them.

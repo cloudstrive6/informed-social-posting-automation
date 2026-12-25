@@ -982,8 +982,11 @@ export function onScreen(s: Shots, t: Timing, at: number, until = at): Shots["sh
  */
 const CUT_NEAR = 0.2;
 export function shotsAt(s: Shots, t: Timing, at: number, until = at): string[] {
-  const times = shotTimes(s, t);
-  return s.shots.filter((_, i) => times[i].start < until + CUT_NEAR && times[i].end > at - CUT_NEAR).map(x => x.id);
+  const times = shotTimes(s, t), on = (a: number, b: number) => s.shots.filter((_, i) => times[i].start < b && times[i].end > a).map(x => x.id);
+  // a range is the shots it covers, not the ones it only touches at its ends (2026-12-26: a fault in a warning's own words
+  // swapped the innocent pictures before and after it)
+  const inside = until - at > 2 * CUT_NEAR ? on(at + CUT_NEAR, until - CUT_NEAR) : [];
+  return inside.length ? inside : on(at - CUT_NEAR, until + CUT_NEAR);
 }
 const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number, until = at) => JSON.stringify(onScreen(a, t, at, until).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at, until).map(({ id: _id, ...x }) => x));
 /** Does plan `x` show, at any of a must-fix's seconds, what the faulted plan showed there? */
@@ -1085,10 +1088,11 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // Not when the script is fixed too: the faulted plan's seconds and shots are the old words'
   if (!built.plans.length && checked.length && !p.state.fix.script && all.plans.some(x => shown(x.shots))) {
     const at = checked.map(f => shotsAt(faulted!, timing, f.at, f.until));
-    for (let turn = 0; turn < PLAIN_PICTURES.length; turn++) {   // the best few of each plain picture, PLANS_MOST in all
+    for (let turn = 0; turn < PLAIN_PICTURES.length; turn++) {   // every peak of each: a peak the music refuses once is never asked again
       const plain = plainDraft(draft, faulted!, at, catalogue.raw, turn);
-      if (plain) built.plans.push(...builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots)).slice(0, Math.floor(PLANS_MOST / PLAIN_PICTURES.length)).map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })));
+      if (plain) built.plans.push(...builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots)).map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })));
     }
+    built.plans = [...new Map(built.plans.map(x => [JSON.stringify([x.shots.shots.map(({ id: _id, ...y }) => y), x.shots.peak]), x])).values()];   // no plan twice
     if (built.plans.length) notePiece(p, "a picture the final checks refused was swapped for a plain one, since every plan showed it");
   }
   if (!built.plans.length && all.plans.some(x => !same(x.shots) && noted(x.shots)))
