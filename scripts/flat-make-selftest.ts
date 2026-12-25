@@ -3960,8 +3960,9 @@ await test("post-only round: a finding needs proof that it is about the post, an
     // the review's ways through: a fault in the video, a bracket that names it, and a quote that swallows it
     for (const check of ["copy", "medical", "trust"]) {
       for (const x of ["It omits the source. The video states Wegovy cures heart disease.", "It leaves out obesity. The video says adults with heart disease.", "It leaves out obesity. The video gives an incorrect group.", "It leaves out obesity. The video (with the same omission) states the trial's group.", "It leaves out obesity. The video (s1, wrongly) says obesity.",
-        "It quotes 'heart disease. The video repeats the claim and the trials' group is wrong.", "It leaves out obesity, as does 'the video'.", "It leaves out the dose. The video states the full population."]) assert.equal(yes(x, check), false, `${check}: ${x}`);
-      for (const f of ["Use 'adults with obesity, and change the video to the trials' group.", "Use: 'adults with obesity' and re-render the video.", "Use: 'adults with obesity. Change the video.'"]) assert.equal(yes("It leaves out obesity.", check, { fix: f }), false, `${check}, fix: ${f}`);
+        "It quotes 'heart disease. The video repeats the claim and the trials' group is wrong.", "It leaves out obesity, as does 'the video'.", "It leaves out the dose. The video states the full population.",
+        "It leaves out obesity. The video says obesity is cured by Wegovy.", "It leaves out obesity. The video says adults with obesity, which is the wrong group."]) assert.equal(yes(x, check), false, `${check}: ${x}`);
+      for (const f of ["Use 'adults with obesity, and change the video to the trials' group.", "Use: 'adults with obesity' and re-render the video.", "Use: 'adults with obesity. Change the video.'", "Use: 'adults with obesity' and redraw the liver label 'left'.", "Use: 'adults with obesity' and flip the clip to 'left'."]) assert.equal(yes("It leaves out obesity.", check, { fix: f }), false, `${check}, fix: ${f}`);
     } }
   // a medical finding is about a claim: the place alone proves nothing, and the claim may not be in the script too
   assert.equal(is(i("TikTok caption: \"Where does stored fat go?\""), "medical"), true);

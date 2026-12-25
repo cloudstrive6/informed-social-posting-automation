@@ -681,6 +681,8 @@ const LEFT_OUT = /\b(?:leaves? out|omits?)\s+([^,.;:(]+)/gi;
 const VIDEO_SAYS = /(?<=^|[.;]\s+)the video(?: \((?:s\d+|the|and|on-screen|limits?|captions?|,|\s)+\))? (?:states|says|gives|names) ([^.;]+)(?=[.;]|$)/gi;
 /** a part of the video named inside the checker's new text: then it isn't only a text */
 const SINGLE_PART = /\b(?:videos?|scripts?|voice\w*|narrat\w+|scenes?|shots?|pictures?|screens?|spoken|re-?render\w*)\b/i;
+/** the only words a "the video says" sentence may add to the script's own */
+const FILLER = new Set(["the", "group", "was", "were", "and", "with", "without"]);
 const POST_ONLY = /,? so (?:this|the) fault is in the post only$/i;
 /** the post's own name for a thing may hold "video", "Short" or "reel": "the Reel caption", "tiktok:short" */
 const POST_NAMES = /(?<=\b(?:youtube|instagram|tiktok|facebook)):(?:short|long|reel)\b|\b(?:video|short|reel)(?:['\u2019]s)? (?=(?:title|description|caption|cover|tag|hashtag)s?\b)/gi;
@@ -718,13 +720,13 @@ export function aboutPost(i: Pick<Issue, "target" | "line" | "problem"> & Partia
   // the text and is read as the checker's words, so one that swallows "the video" still stops here.
   const singles = [i.line, i.problem, i.fix ?? ""].flatMap(s => [...s.matchAll(SINGLE)].flatMap(m => m[1].split(/\.{3}|\u2026/)).map(bare).filter(Boolean));
   const mine = (s: string) => s.replace(SINGLE, (all, q: string) => (inside(at.post, bare(q)) ? " " : all));
-  const wanted = NEW_TEXT.exec(i.fix ?? "")?.[1], newText = wanted && !SINGLE_PART.test(wanted) ? wanted : undefined;
+  const wanted = NEW_TEXT.exec(i.fix ?? "")?.[1], newText = wanted && !SINGLE_PART.test(wanted) && !/['\u2019](?![a-z])/i.test(wanted) ? wanted : undefined;
   // What the post left out, proved to be in the video: the script or its limits hold those very words. Only then may a sentence
   // say "the video says" them, or "states the full" group, and still be about the post alone (2026-12-26, a finished Short
   // stopped for one caption that left out part of the trial's group).
   const faulty = [...quoted(i.line), ...[...i.line.matchAll(SINGLE)].map(m => bare(m[1])), ...(words ? [rest] : [])].filter(x => inside(at.post, x));   // the post's own words it is about
   const lost = [...i.problem.matchAll(LEFT_OUT)].map(m => bare(m[1])).filter(x => x && inside(at.script, x) && faulty.length > 0 && !faulty.some(y => inside(y, x)));
-  const problem = mine(i.problem).replace(VIDEO_SAYS, (all, what: string) => { const x = bare(what.replace(POST_ONLY, "")); return lost.some(y => inside(x, y)) || (lost.length > 0 && /^the full (?:population|group)$/.test(x)) ? " " : all; });
+  const problem = mine(i.problem).replace(VIDEO_SAYS, (all, what: string) => { const x = bare(what.replace(POST_ONLY, "")); return (lost.some(y => inside(x, y)) && x.split(" ").every(w => FILLER.has(w) || inside(at.script, w))) || (lost.length > 0 && /^the full (?:population|group)$/.test(x)) ? " " : all; });
   if ([mine(i.line).replace(QUOTED, " "), problem, newText === undefined ? mine(i.fix ?? "") : ""].some(x => OTHER_PART.test(plain(x))) || OTHER_PART.test(plain(mine(place)))) return false;
   if (singles.some(x => inside(at.script, x) && (meaningful(x) > 1 || (check === "medical" && x.includes(" "))))) return false;
   if (said.some(x => inside(at.script, x) && (meaningful(x) > 1 || (check === "medical" && x.includes(" "))))) return false;
@@ -748,7 +750,7 @@ const NO_PLACE = /^(?:the verdict is REVISE|(?:safety|copied_work|privacy|ai_lab
  * `read` is how each finding is read: as it was saved, but for oldAnswers.
  */
 export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shouldFindings(), read: (i: Issue) => Issue = i => i): Issue[] | undefined {
-  const s = subject(p, d), words = wordsHash(p), t = p.json<Technical>("technical.json"), earlier = findingsOf(p), at = postWords(p), out: Issue[] = [], beside: Issue[] = [];
+  const s = subject(p, d), words = wordsHash(p), t = p.json<Technical>("technical.json"), earlier = findingsOf(p), at = postWords(p), out: Issue[] = [];
   if (t.result !== "PASS" || t.problems.length || t.video !== s.video || t.cover !== s.cover) return undefined;
   const files = new Map(CHECKS.map(n => { const c = p.json<CheckFile>(fileFor(n)); return [n, { ...c, issues: c.issues.map(read) }] as const; }));
   /** every finding of this check that isn't tiny */
@@ -773,9 +775,9 @@ export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shoul
       if (name === "copy" && /^(?:(?:youtube|instagram|tiktok|facebook):(?:short|long|reel): (?:facts|trust|cuts|settings)|the cover) didn't pass$/.test(x) && found(c).some(mine)) continue;
       if (NO_PLACE.test(x) && found(c).length && found(c).every(mine)) continue;
       // Beside a warning about another part, only "REVISE" and the platforms' own rules may come from the post's fault, never
-      // safety, copied work, privacy, the never list or a trust rule. The warning goes to the checks that run again too, so
-      // none can miss it (2026-12-26: a finished Short stopped for one caption, beside a warning about a label)
-      if (/^(?:the verdict is REVISE|platform_rules didn't pass)$/.test(x) && stops.length && found(c).every(i => mine(i) || i.severity === "should")) { beside.push(...found(c).filter(i => !mine(i))); continue; }
+      // safety, copied work, privacy, the never list or a trust rule. The warning stays a warning, and every check but the
+      // pictures' own looks at the whole piece again (2026-12-26: a finished Short stopped for one caption, beside a warning about a label)
+      if (/^(?:the verdict is REVISE|platform_rules didn't pass)$/.test(x) && stops.length && found(c).every(i => mine(i) || i.severity === "should")) continue;
       // the trust check held up another check's finding: that finding says what it is about
       const r = blocker ? raised(p).find(y => y.id === blocker) : undefined, by = r ? files.get(r.from.replace(/ check$/, "") as CheckName) : undefined;
       const of = r && by?.issues.find(i => `${i.severity}, ${i.line}: ${i.problem}` === r.issue);
@@ -784,7 +786,7 @@ export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shoul
     }
     out.push(...found(c).filter(mine));
   }
-  return out.length ? [...new Map([...out, ...beside].map(i => [`${i.line}\n${i.problem}`, i])).values()] : undefined;
+  return out.length ? [...new Map(out.map(i => [`${i.line}\n${i.problem}`, i])).values()] : undefined;
 }
 
 /** Claude calls after the gate, at the most: the score's four, the follow-up and the lessons' two (score.ts). */
