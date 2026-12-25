@@ -1,6 +1,7 @@
 {
-  "claim": "cfd33154-11bf-4297-9900-9bc5faad0447",
   "at": "2026-12-25T17:59:09.965Z",
-  "status": "sending",
-  "slot": "2026-12-25T18:00:00.000Z"
+  "claim": "cfd33154-11bf-4297-9900-9bc5faad0447",
+  "status": "unclear",
+  "slot": "2026-12-25T18:00:00.000Z",
+  "error": "fetch failed"
 }
