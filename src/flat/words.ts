@@ -820,6 +820,15 @@ const NAMES_SAID = new RegExp(`\\b(?:${MEDICINE_NAMES})s?\\b`, "gi");
 const GLP1_MEDICINE = /\bGLP-?1s\b|\b(?:an?|on|off|taking|takes?|using|start\w*|stop\w*|quit\w*|the (?:first|new\w*)) GLP-?1\b(?! (?:hormones?|receptors?(?! agonis)|signals?|molecules?|cells?|levels?))|\bGLP-?1 (?:receptor )?(?:users?|patients?|people|weeks?|months?|years?|days?|era|boom|class|famil\w+|journey|side|therap\w+|treat\w+|agonis\w+|mimetics?|analog\w*|copies|versions?)\b/i;
 /** in a title or hook the bare name is enough, unless the words before it say it is the body's own */
 const GLP1_BARE = /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bGLP-?1\b(?! (?:hormone|receptors?|cells?)\b(?! agonis))/i;
+/**
+ * A title or hook that says where the body itself makes it: "Where does your body make GLP-1?", "Your bowel lining makes
+ * GLP-1" (2026-12-25: finished Shorts stopped at the trust check, because code had put the medicine line on them). Only the
+ * bare name is excused. Any other sign of a medicine, anywhere in the script, still gives the medicine form.
+ */
+const BODY_MAKES = /\b(?:your|the|our) (?:own )?(?:[a-z]+ )?(?:body|gut|bowel|intestines?|stomach|pancreas|brain|lining|cells?)(?: lining| cells?)? (?:naturally |mostly |also )?(?:makes?|releases?|produces?)\b|\b(?:made|released|produced) (?:in|by) (?:your|the) (?:own )?(?:[a-z]+ )?(?:body|gut|bowel|intestines?|stomach|pancreas|brain|cells?)\b/i;
+/** The advice scene's general words, which name no medicine: "it does not cover any medicine or treatment", "whether any medicine is right". */
+const ANY_KIND = /\bany (?:(?:medic(?:ines?|ations?)|drugs?|treatments?)(?:,? (?:or|and) )?)+/gi;
+const spokenSign = (s: { care: string; text: string }) => (s.care === "advice" ? s.text.replace(ANY_KIND, " ") : s.text);
 const PEPTIDE_TAKEN = /\bpeptides? (?:for|therap\w+|treat\w+|shots?|inject\w+|stacks?|cycles?|users?|clinics?|vials?)\b|\b(?:tak(?:e|es|ing)|us(?:e|es|ing)|inject\w*|buy\w*|weight[- ]loss|on|synthetic) (?:\w+ )?peptides?\b/i;
 /** "a version of insulin", "the GLP-1 copy": a made one, said beside the hormone's name */
 const HORMONE_COPY = /\b(?:versions?|cop(?:y|ies|ied)|mimic\w*|imitat\w+|look-?alikes?)\b/i, HORMONE_SAID = /\b(?:GLP-?1|GIP|hormones?|insulin|glucagon|amylin|leptin|ghrelin|testosterone|o?estrogen|progesterone|thyroxine)\b/i;
@@ -834,7 +843,7 @@ const oneSpelling = (s: string) => s.replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/
 const saysMedicine = (said: string, top = false) => { const s = oneSpelling(said); return namesMedicine(s, top) || SUPPORTED_NAMES.test(s) || (HORMONE_COPY.test(s) && HORMONE_SAID.test(s)); };
 const namesMedicine = (s: string, top: boolean) => COMMON_MEDICINE.test(s) || GLP1_MEDICINE.test(s) || PEPTIDE_TAKEN.test(s)
   || [...(s.match(NAMES_SAID) ?? []), ...(s.match(new RegExp(`\\b${MED_NOUN}\\b`, "gi")) ?? [])].some(x => !/^insulin$|peptides?$|nucleotides?$|^tides?$/i.test(x))
-  || (top && (GLP1_BARE.test(s) || /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bpeptides\b/i.test(s)));
+  || (top && ((GLP1_BARE.test(s) && !BODY_MAKES.test(s)) || /(?<!\b(?:own|natural|body['\u2019]s|gut['\u2019]s|brain['\u2019]s) )\bpeptides\b/i.test(s)));
 /** a name that isn't a brand: written small, and left out beside a brand */
 const GENERIC_NAME = /(?:tide|glipron|metformin|amycretin)$/i;
 /** "on a GLP-1" and "GLP-1s" are people's words for the medicines, never the hormone. */
@@ -848,11 +857,11 @@ const className = (s: string): string | undefined => {
 };
 /** the title and hook, the lines and limits of each scene that isn't a warning or the advice, and the words of those and the key warning */
 const saidIn = (d: Said) => {
-  const said = (plain: boolean) => d.scenes.filter(s => (s.care === "none") === plain).map(s => oneSpelling([s.text, ...s.limits].join("\n")));
+  const said = (plain: boolean) => d.scenes.filter(s => (s.care === "none") === plain).map(s => oneSpelling([spokenSign(s), ...s.limits].join("\n")));
   return { top: oneSpelling([d.title, d.hook_text].filter(Boolean).join("\n")), lines: said(true), care: [...said(false), oneSpelling(d.key_warning ?? "")] };
 };
 /** All a viewer meets of a script, read afresh for the second look: the title and hook as one text, then every scene of every kind with its limits, and the key warning. */
-const meets = (d: Said): string[] => [`${d.title}\n${d.hook_text}`, ...d.scenes.map(s => `${s.text}\n${s.limits.join("\n")}`), d.key_warning];
+const meets = (d: Said): string[] => [`${d.title}\n${d.hook_text}`, ...d.scenes.map(s => `${spokenSign(s)}\n${s.limits.join("\n")}`), d.key_warning];
 export const ANY_MEDICINE = "any medicine";
 /**
  * The medicine or class the script is about, as the script names it, ready for "whether ... is right for you". A name in the
@@ -1172,7 +1181,7 @@ const COVER_VERB = /^(is|isn't|are|aren't|was|wasn't|were|be|been|am|has|have|ha
 /** A drug class or receptor name (GLP-1, GIP, SGLT2, an agonist): never on a fallback cover, like a medicine name. */
 const COVER_CLASS = /\b(glp|gip|sglt|dpp|gcg)-?\d*\b|agonist|incretin|inhibitor|analog(ue)?s?\b/i;
 /** never the first word of a fallback cover: a phrase that starts mid-thought ("When blood", "is teamwork") */
-const COVER_START = /^(a|an|only|not|never|no|when|if|is|isn't|are|aren't|was|and|or|but|so|between|as|than|of|to|for|with|from|in|on|at|by|about|into|after|before|during|while|how|that|those|these|this|which|who|what|think|here's|here|there|you|it|they|we|also|still|then|can|may|will|just|even|fast|slow|more|less|most)$/i;
+const COVER_START = /^(its|their|his|her|a|an|only|not|never|no|when|if|is|isn't|are|aren't|was|and|or|but|so|between|as|than|of|to|for|with|from|in|on|at|by|about|into|after|before|during|while|how|that|those|these|this|which|who|what|think|here's|here|there|you|it|they|we|also|still|then|can|may|will|just|even|fast|slow|more|less|most)$/i;
 /**
  * Words of the script for a fallback cover (the cover step's `cover.mjs --fallback`), checked here by every cover rule of
  * the post (postProblems) with the post's own shot: any plain-words, never, act or name problem rejects the words, since
@@ -1219,6 +1228,11 @@ export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover r
  * a medicine name) are not among them, so they still use up the tries and stop the piece.
  */
 export const coverPostProblem = (x: string) => x.startsWith("the cover: ") || SAFE_COVER_RULES.includes(x);
+/** The writer's cover words, when they keep every post rule for a cover but the one about its shot. */
+export function ownCoverWords(p: PostText, o: PostCheck): string | undefined {
+  const w = p.cover.words.trim();
+  return w && !medicinesIn(w).length && !postProblems(p, o).some(x => x.startsWith("the cover") && x !== "the cover's shot doesn't exist") ? w : undefined;
+}
 /**
  * A fixed-code cover when the post writer's tries ran out on mendable cover problems alone (the owner, 2026-12-16: a
  * finished video always books). The words are coverFallbackWords' (every safety rule kept, packaging-only breaks last);

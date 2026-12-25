@@ -1335,6 +1335,20 @@ await test("own-health line: a medicine named only in a warning, an urgent, brea
   }
   assert.equal(words.linePickProblem(draft(), none), undefined, "the plain script still has none");
 });
+await test("own-health line: a title that says the body makes it, or advice that covers no medicine, isn't about a medicine (2026-12-25)", () => {
+  const at = (f: (d: any) => void) => { const d = draft() as any; f(d); return d; };
+  const none = [at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.hook_text = "Your bowel lining makes GLP-1"; }), at(d => { d.title = "GLP-1 Is Made in Your Gut"; }),
+    at(d => { d.scenes.find((s: any) => s.care === "advice").text += " This video explains how gut hormones work, and it does not cover any medicine or treatment."; }),
+    at(d => { d.scenes.find((s: any) => s.care === "advice").text += " They can talk through whether any medicine is right for you."; })];
+  for (const d of none) { const l = words.prescriberLine(d, NO_LINE); assert.deepEqual(l, { carried: false, line: "", tiktok: caveat }, d.title); assert.equal(words.linePickProblem(d, l), undefined, "both looks agree"); }
+  // any sign of a medicine, anywhere, still gives the medicine form, and the second look refuses the other one
+  const yes = [at(d => { d.title = "GLP-1 and Your Stomach"; }), at(d => { d.title = "Can a GLP-1 Pill Make Your Body Slow Down?"; }), at(d => { d.title = "How GLP-1s Make Your Body Feel Full"; }),
+    at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.scenes[1].text = "Medicines copy this hormone."; }), at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.medicines = ["Wegovy"]; }),
+    at(d => { d.title = "Where Does Your Body Make GLP-1?"; d.scenes[1].limits = ["Not a dose guide."]; }),
+    at(d => { d.scenes.find((s: any) => s.care === "advice").text += " Ask before you take any medicine for diabetes with Wegovy."; }), at(d => { d.scenes.find((s: any) => s.care === "advice").text += " Bring your GLP-1 medicine with you."; }),
+    at(d => { d.scenes[1].text = "It is unlike any medicine."; })];
+  for (const d of yes) { const l = words.prescriberLine(d, NO_LINE); assert.match(l.line, /about whether .+ is right for you\.$/, JSON.stringify([d.title, d.scenes[1].text])); assert.match(words.linePickProblem(d, { carried: false, line: "", tiktok: caveat }) ?? "", /is the one for no medicine/, d.title); }
+});
 await test("own-health line: a post may not bring in a medicine that the script never names (review 32)", () => {
   const o = { kind: "short" as const, id: NO_LINE, draft: draft(), shots: shots0(), names, disclaimer: disclaimer(), topic };
   const x = postText("short", "", caveat) as any; x.social.facebook_caption += " The weekly shot does this too.";
@@ -2246,6 +2260,14 @@ await allows("cover: the post writer's last try keeps a cover problem, and the c
 });
 // 2026-12-16 review: a fixed cover's words go through the post's cover rules. The safety ones (plain words, never, act, a
 // medicine name) reject the words outright; repeating the title or giving the answer away only puts them last, with a warning
+await test("cover fallback words: the writer's own words come first when only the picture was refused, and never when a rule refuses them (2026-12-25)", () => {
+  const d = draft() as any, x = postText("short") as any, o = { kind: "short" as const, draft: d, shots: shots0(), names, disclaimer: disclaimer() };
+  assert.equal(words.ownCoverWords(x, o), x.cover.words);
+  assert.equal(words.ownCoverWords({ ...x, cover: { ...x.cover, shot: "zz" } }, o), x.cover.words, "a cover is refused for its shot, not its words");
+  for (const w of ["", "Wegovy melts fat", "one two three four five", x.social.youtube_short_title]) assert.equal(words.ownCoverWords({ ...x, cover: { ...x.cover, words: w } }, o), undefined, w);
+  const at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length); d.scenes[at].text = "Its famous partner sits further down.";
+  const got = words.coverFallbackWords(x, o); assert.ok(![...got.words, ...got.later].some(w => /^(its|their|his|her)\b/i.test(w)), "never a leftover that starts with its");
+});
 await test("cover fallback words: never a medicine name or advice to act, and words that only repeat the title come last", () => {
   const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
   d.medicines = ["tirzepatide"]; d.scenes[at].text = "Tirzepatide slows your stomach down. Skip the shot on holidays and nothing changes.";
