@@ -976,6 +976,15 @@ export function onScreen(s: Shots, t: Timing, at: number, until = at): Shots["sh
   const times = shotTimes(s, t);
   return s.shots.filter((_, i) => times[i].start < until + RENDER_FAULT_NEAR && times[i].end > at - RENDER_FAULT_NEAR);
 }
+/**
+ * The ids of the shots a must-fix's own second (or range) falls in, and of one it is within a scene change of (CUT_NEAR),
+ * where both are on screen. Narrower than onScreen(), which also takes the neighbours, to tell two plans apart.
+ */
+const CUT_NEAR = 0.2;
+export function shotsAt(s: Shots, t: Timing, at: number, until = at): string[] {
+  const times = shotTimes(s, t);
+  return s.shots.filter((_, i) => times[i].start < until + CUT_NEAR && times[i].end > at - CUT_NEAR).map(x => x.id);
+}
 const sameOnScreen = (a: Shots, b: Shots, t: Timing, at: number, until = at) => JSON.stringify(onScreen(a, t, at, until).map(({ id: _id, ...x }) => x)) === JSON.stringify(onScreen(b, t, at, until).map(({ id: _id, ...x }) => x));
 /** Does plan `x` show, at any of a must-fix's seconds, what the faulted plan showed there? */
 export const showsCheckFault = (x: Shots, faulted: Shots, seconds: { at: number; until: number }[], t: Timing) => seconds.some(f => sameOnScreen(x, faulted, t, f.at, f.until));
@@ -1072,16 +1081,15 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   const noted = (x: Shots) => planNoteProblems(x, draft, timing).length > 0;
   const built = { ...all, plans: all.plans.filter(x => !same(x.shots) && !noted(x.shots)) };
   // every plan of this script and voice shows the picture a must-fix refused: only that picture is swapped for a plain one,
-  // and the plans built from it go through the same rules, kit, music, render and final checks as any other (2026-12-25)
-  let shownBy = draft;
-  if (!built.plans.length && checked.length && all.plans.some(x => shown(x.shots))) {
-    const ids = checked.map(f => onScreen(faulted!, timing, f.at, f.until).map(x => x.id));
-    for (let turn = 0; turn < PLAIN_PICTURES.length && !built.plans.length; turn++) {
-      const plain = plainDraft(draft, faulted!, ids, catalogue.raw, turn);
-      if (!plain) break;
-      const plans = builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots));
-      if (plans.length) { shownBy = plain; built.plans = plans.map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })); notePiece(p, "a picture the final checks refused was swapped for a plain one, since every plan showed it"); }
+  // and the plans built from it go through the same rules, kit, music, render and final checks as any other (2026-12-25).
+  // Not when the script is fixed too: the faulted plan's seconds and shots are the old words'
+  if (!built.plans.length && checked.length && !p.state.fix.script && all.plans.some(x => shown(x.shots))) {
+    const at = checked.map(f => shotsAt(faulted!, timing, f.at, f.until));
+    for (let turn = 0; turn < PLAIN_PICTURES.length && built.plans.length < PLANS_MOST; turn++) {
+      const plain = plainDraft(draft, faulted!, at, catalogue.raw, turn);
+      if (plain) built.plans.push(...builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots)).map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })));
     }
+    if (built.plans.length) notePiece(p, "a picture the final checks refused was swapped for a plain one, since every plan showed it");
   }
   if (!built.plans.length && all.plans.some(x => !same(x.shots) && noted(x.shots)))
     throw new Skip(`builder: ${NOTE_OVER_WORDS} (the note of ${planNoteProblems(all.plans.find(x => !same(x.shots))!.shots, draft, timing)[0].split(":")[0]}), and none of the ${all.plans.length} plans this script and voice build avoids it. ${SAME_PLANS}`);
@@ -1095,7 +1103,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   const tried: PeakRecord["tried"] = [], refused: string[] = [], peaks = new Map<string, "ok" | "move">();
   let levels = "";
   const save = (plan: Shots, notes: string[], record: PeakRecord) => {
-    const edit = editProblems(plan, shownBy, timing, catalogue.raw, kind, L);
+    const edit = editProblems(plan, draft, timing, catalogue.raw, kind, L);
     p.write("shots-skipped.json", edit.skipped);
     p.write("shots-pace.json", { repaired: [], built: notes, refused, pace_notes: edit.pace.slice(0, 20) });
     p.write("peak-check.json", record);
@@ -1106,13 +1114,13 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     let plan = built1;
     const key = `${plan.peak.scene}:${plan.peak.at}`;
     if (peaks.get(key) === "move") continue;
-    const local = builtPlanProblems(plan, shownBy, timing, catalogue, L, kind).problems;
+    const local = builtPlanProblems(plan, draft, timing, catalogue, L, kind).problems;
     p.write("shots-try.json", plan);
     // a validator that never finished is not a refusal: the step pauses (KitDown), and the script and the paid voice stay
     let said = local.length ? local.join("\n") : await commands.validate(d.exec, p, "shots-try.json", true);
     // only the end of the video stands still: the last shot's other camera moves, as the check before the voice tried them
     if (said && !local.length && endOnly(said, timing.duration) && ends++ < END_PLANS) for (const other of endMoves(plan, catalogue.raw, kind)) {
-      if (same(other) || builtPlanProblems(other, shownBy, timing, catalogue, L, kind).problems.length) continue;
+      if (same(other) || builtPlanProblems(other, draft, timing, catalogue, L, kind).problems.length) continue;
       p.write("shots-try.json", other);
       if (!(await commands.validate(d.exec, p, "shots-try.json", true))) { plan = other; said = ""; notes.push(`the last shot's camera move is ${String(other.shots.at(-1)?.props.camera)}: the first one left the end of the video without a change`); break; }
     }

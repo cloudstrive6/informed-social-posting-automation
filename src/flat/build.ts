@@ -882,37 +882,38 @@ export function endMoves(plan: Shots, raw: unknown, kind: Kind = "short"): Shots
 export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = [], o: { before?: boolean; kind?: Kind } = {}): BuildResult =>
   buildShots(d, t, raw, L, { kind: o.kind, recent, most: PLANS_MOST, before: o.before });
 
-/** Plain places with nothing of the body in them, best first: what a picture the final checks refused is swapped for. */
-export const PLAIN_PICTURES: Picture[] = [{ world: "landmark", subject: "" }, { world: "path", subject: "" }, { world: "desk", subject: "study" }, { world: "space", subject: "book" }];
-/** Places that aren't in the body but are drawn with giant cells behind them. */
-const CELLS_BEHIND: readonly string[] = ["lab", "calendar-pages", "drifting-cells"];
 /**
- * The draft with only the refused pictures swapped for plain places, or undefined when one can't be (2026-12-25:
- * finished, voiced Shorts stopped because every plan showed the same wrong picture, though a plain one would have been
- * true). `faults`: for each second a must-fix names, the shots on screen then. Of those, the ones that show the body or
- * cells are swapped, or all of them when none does, and at least one at every such second. The advice shot is never
- * swapped. A plain picture must pass the picture rules for its scene and isn't the place just before or after it.
+ * Plain pictures with nothing of the body or of cells in them, best first: what a picture the final checks refused is
+ * swapped for. Not a study paper, which could look like evidence, nor the lab or the calendar, which have giant cells behind them.
+ */
+export const PLAIN_PICTURES: Picture[] = [{ world: "desk", subject: "notebook" }, { world: "landmark", subject: "" }, { world: "path", subject: "" }, { world: "space", subject: "bulb" }];
+/**
+ * The draft with only the refused pictures swapped for plain ones, or undefined when one can't be (2026-12-25: finished,
+ * voiced Shorts stopped because every plan showed the same wrong picture, though a plain one would have been true).
+ * `faults`: for each second a must-fix names, the shots on screen at that second itself. Every one of them is swapped but
+ * the advice shot, and each second has at least one. A plain picture must pass the picture rules for its scene, isn't the
+ * place it replaces or the one just before or after it, and has a subject on the first and last lines, which need one.
  * `turn` starts further down the list. The words, the voice and every other picture stay.
  */
 export function plainDraft(d: Draft, s: Shots, faults: string[][], raw: unknown, turn = 0): Draft | undefined {
   if (!d.lines?.length || !faults.length) return undefined;
-  const c = cat(raw), of = shotLines(d, s), text = new Map(d.scenes.map(x => [x.id, x.text])), lines = d.lines.map(l => ({ ...l, pictures: [...l.pictures] }));
-  const body = (x: Shots["shots"][number]) => c.worldGuide[String(x.props.world)]?.kind === "body" || CELLS_BEHIND.includes(String(x.props.world)) || ["anatomy", "molecule"].includes(c.subjects[String(x.props.subject ?? "")]?.group ?? "");
-  const swapped = new Set<string>();
+  const of = shotLines(d, s), text = new Map(d.scenes.map(x => [x.id, x.text])), lines = d.lines.map(l => ({ ...l, pictures: [...l.pictures] }));
+  const done = new Set<string>();                         // each picture once: two shots can show the same one
   const swap = (x: Shots["shots"][number]): boolean => {
-    if (swapped.has(x.id)) return true;
-    const line = lines.find(l => l.n === of[x.id]), i = line?.pictures.findIndex(p => p.world === x.props.world && (p.subject || "") === String(x.props.subject ?? "")) ?? -1;
-    if (!line || i < 0 || (x.part !== "open" && x.part !== "look")) return false;
-    const flat = lines.flatMap(l => l.pictures), at = flat.indexOf(line.pictures[i]), near = [flat[at - 1]?.world, flat[at + 1]?.world, line.pictures[i].world];
-    const plain = PLAIN_PICTURES.map((_, n) => PLAIN_PICTURES[(n + turn + swapped.size) % PLAIN_PICTURES.length]).find(p => !near.includes(p.world) && !pictureProblem(p, text.get(line.scene) ?? line.text, raw));
+    const line = lines.find(l => l.n === of[x.id]), key = JSON.stringify([line?.n, x.props.world, x.props.subject ?? ""]);
+    if (done.has(key)) return true;
+    const i = line?.pictures.findIndex(p => p.world === x.props.world && (p.subject || "") === String(x.props.subject ?? "")) ?? -1;
+    if (!line || i < 0) return false;
+    const flat = lines.flatMap(l => l.pictures), at = flat.indexOf(line.pictures[i]), near = [flat[at - 1]?.world, flat[at + 1]?.world, line.pictures[i].world], end = line === lines[0] || line === lines.at(-1);
+    const plain = PLAIN_PICTURES.map((_, n) => PLAIN_PICTURES[(n + turn + done.size) % PLAIN_PICTURES.length]).find(p => (!end || p.subject) && !near.includes(p.world) && !pictureProblem(p, text.get(line.scene) ?? line.text, raw));
     if (!plain) return false;
     line.pictures[i] = { ...plain };
-    swapped.add(x.id);
+    done.add(key);
     return true;
   };
   for (const ids of faults) {
-    const on = s.shots.filter(x => ids.includes(x.id)), wrong = on.filter(body);
-    if (wrong.length ? !wrong.every(swap) : !on.map(swap).some(Boolean)) return undefined;
+    const on = s.shots.filter(x => ids.includes(x.id) && (x.part === "open" || x.part === "look"));
+    if (!on.length || !on.every(swap)) return undefined;
   }
   return { ...d, lines };
 }

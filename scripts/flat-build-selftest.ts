@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, READ_TIME, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, READ_TIME, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, shotsAt, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -1635,24 +1635,38 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(again.counts.render, 2, "one fix, never a loop");
   });
   await test("builder: the plain swap changes only the shots it is given, and never when it can't (2026-12-25)", () => {
-    const d = good(), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots;
-    const isBody = (x: any) => raw.worldGuide[x.props.world]?.kind === "body" || raw.subjects[x.props.subject]?.group === "anatomy";
+    const d = good(), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t);
+    const flat = (x: Draft) => x.lines!.flatMap(l => l.pictures), looks = s.shots.filter(y => y.part === "open" || y.part === "look");
     let swaps = 0;
-    for (const x of s.shots.filter(y => y.part === "open" || y.part === "look")) for (let turn = 0; turn < build.PLAIN_PICTURES.length; turn++) {
+    for (const x of looks) for (let turn = 0; turn < build.PLAIN_PICTURES.length; turn++) {
       const plain = build.plainDraft(d, s, [[x.id]], raw, turn);
       if (!plain) continue;
       swaps++;
-      const was = d.lines!.flatMap(l => l.pictures), now = plain.lines!.flatMap(l => l.pictures), moved = was.map((q, i) => i).filter(i => JSON.stringify(was[i]) !== JSON.stringify(now[i]));
-      assert.ok(moved.length <= 1, `${x.id}: ${moved.length} pictures changed`);
-      for (const i of moved) { assert.ok(build.PLAIN_PICTURES.some(q => q.world === now[i].world)); assert.ok(![now[i - 1]?.world, now[i + 1]?.world].includes(now[i].world), "not the place beside it"); }
+      const was = flat(d), now = flat(plain), moved = was.map((_, i) => i).filter(i => JSON.stringify(was[i]) !== JSON.stringify(now[i]));
+      assert.equal(moved.length, 1, `${x.id}: exactly the refused picture`);
+      const i = moved[0];
+      assert.equal(was[i].world, x.props.world); assert.ok(build.PLAIN_PICTURES.some(q => q.world === now[i].world && q.subject === now[i].subject));
+      assert.ok(![now[i - 1]?.world, now[i + 1]?.world, was[i].world].includes(now[i].world), "not the place it replaces or the one beside it");
+      const scene = plain.lines!.find(l => l.pictures.includes(now[i]))!.scene;
+      assert.equal(build.pictureProblem(now[i], d.scenes.find(c => c.id === scene)!.text, raw), "");
       assert.deepEqual(plain.scenes, d.scenes); assert.deepEqual(plain.lines!.map(l => l.text), d.lines!.map(l => l.text));
     }
-    assert.ok(swaps > 0);
-    // of the shots on screen, only the ones that show the body are swapped
-    const body = s.shots.find(isBody), place = s.shots.find(x => (x.part === "look" || x.part === "open") && !isBody(x));
-    if (body && place) { const both = build.plainDraft(d, s, [[body.id, place.id]], raw), one = build.plainDraft(d, s, [[body.id]], raw); assert.deepEqual(both, one); }
-    assert.equal(build.plainDraft(d, s, [], raw), undefined);
-    assert.equal(build.plainDraft(d, s, [[s.shots.find(x => x.part === "advice")!.id]], raw), undefined, "never the advice shot");
+    assert.ok(swaps > looks.length, "most shots can be swapped");
+    // the last line keeps a subject at every turn
+    const last = s.shots.at(-1)!;
+    for (let turn = 0; turn < 4; turn++) { const x = build.plainDraft(d, s, [[last.id]], raw, turn); if (x) assert.ok(x.lines!.at(-1)!.pictures[0].subject, `turn ${turn}`); }
+    assert.ok([0, 1, 2, 3].some(turn => build.plainDraft(d, s, [[last.id]], raw, turn)));
+    // the same shot named by two faults is swapped once, and every second must have a picture that can be
+    assert.deepEqual(build.plainDraft(d, s, [[looks[1].id], [looks[1].id]], raw), build.plainDraft(d, s, [[looks[1].id]], raw));
+    const advice = s.shots.find(x => x.part === "advice")!.id;
+    for (const none of [[], [[]], [[advice]], [[looks[1].id], [advice]]] as string[][][]) assert.equal(build.plainDraft(d, s, none, raw), undefined, JSON.stringify(none));
+    assert.deepEqual(build.plainDraft(d, s, [[advice, looks[1].id]], raw), build.plainDraft(d, s, [[looks[1].id]], raw), "a range over the advice shot swaps the others");
+    // near a cut: the shot the second falls in, never a neighbour 0.3 s away (the review's case), and both inside a scene change
+    for (const [i, x] of s.shots.entries()) if (i && times[i].end - times[i].start > 0.8) {
+      assert.deepEqual(shotsAt(s, t, times[i].start + 0.3), [x.id]);
+      assert.deepEqual(shotsAt(s, t, times[i].start + 0.05), [s.shots[i - 1].id, x.id]);
+    }
+    for (const q of build.PLAIN_PICTURES) assert.ok(raw.worldGuide[q.world].kind === "place" && !/cells/.test(raw.worldGuide[q.world].shows) && (!q.subject || raw.subjects[q.subject].group === "object"), `${q.world} is plain`);
   });
   if (fixtures) await test("builder: a must-fix to the shots at a second every plan shows the same way, with no plain picture to take, stops at the shots, before any post, render or check call (2026-12-17)", async () => {
     const w = fixtures.world();
