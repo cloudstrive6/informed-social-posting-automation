@@ -304,6 +304,10 @@ export const MIXER = {
  * can't lift on that word, so try another word; 2 an input is wrong and 5 a level fails away from the peak, so moving it
  * won't help. Any other code stops too.
  */
+/** The mixer's one peak finding that only warns (python/flat_mix.py WEAK_PEAK; the owner, 2026-12-25). */
+export const WEAK_PEAK = "peak too weak on a phone";
+/** The peak check refused this place only because the music can't lift enough there: nothing else is wrong near it or away from it. */
+export const weakPeakOnly = (r: { code: number; problems: string[] }) => r.code === 4 && r.problems.length === 1 && r.problems[0] === WEAK_PEAK;
 export const PEAK_EXITS = { ok: 0, move: [3, 4] as number[], why: { 2: "an input is missing or breaks the contract", 3: "its place breaks a music rule", 4: "the music can't lift there", 5: "a music level fails away from the peak" } as Record<number, string> };
 const mixInputs = (p: Piece, mood: string) => ["--narration", p.path("narration.wav"), "--timing", p.path("timing.json"), "--script", p.path("script.json"), "--kind", p.state.kind, "--mood", mood];
 export const mixArgs = (p: Piece, mood: string) => ["python/flat_mix.py", ...mixInputs(p, mood), "--hits", p.path("hits.json"), "--out", p.path("mix.wav"), "--report", p.path("mix.json")];

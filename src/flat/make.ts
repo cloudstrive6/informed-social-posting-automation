@@ -16,7 +16,7 @@ import {
 import { ADVICE, FRAMEWORKS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type State, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
-import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
+import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WEAK_PEAK, weakPeakOnly, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
@@ -866,6 +866,17 @@ export function notePiece(p: Piece, note: string) {
 }
 
 /**
+ * No place gave a strong enough peak, and at this one a weak peak was the only fault (the owner, 2026-12-25: "just warn").
+ * The video goes on with it and a warning. Any other music level fault, near the peak or away from it, still stops.
+ */
+const WEAK_NOTE = "no strong enough peak: the first place where a weak peak is the only fault is used";
+function weakPeak(p: Piece, plan: Shots, tried: PeakRecord["tried"]): Shots {
+  warnPiece(p, "music", `the music can't make a strong enough peak in ${tried.length} places, so the first place where that is the only fault is used`);
+  p.write("peak-check.json", { checked: true, note: WEAK_NOTE, tried } satisfies PeakRecord);
+  return plan;
+}
+
+/**
  * Check the planned peak with the mixer before rendering, and move it to the next-best place when the music can't make a
  * strong enough peak there. Every new place is checked by the kit's validator first. Stops after PEAK.tries places.
  */
@@ -881,6 +892,7 @@ async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Tim
     return s;
   }
   const tried: PeakRecord["tried"] = [];
+  let weak: Shots | undefined;
   for (const peak of peakCandidates(s.peak, draft, timing)) {
     const plan = { ...s, peak }, at = timing.scenes.find(c => c.id === peak.scene)!.words[peak.at].start;
     if (peak.scene !== s.peak.scene || peak.at !== s.peak.at) {
@@ -889,13 +901,14 @@ async function settlePeak(p: Piece, d: Deps, s: Shots, draft: Draft, timing: Tim
     }
     const r = await commands.peakCheck(d.exec, p, at, MOOD);
     if (r.code === PEAK_EXITS.ok) { tried.push({ ...peak, result: "ok", exit: 0 }); p.write("peak-check.json", { checked: true, note: "", tried } satisfies PeakRecord); return plan; }
-    if (PEAK_EXITS.move.includes(r.code)) { tried.push({ ...peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
+    if (PEAK_EXITS.move.includes(r.code)) { if (weakPeakOnly(r)) weak ??= plan; tried.push({ ...peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
     // an input problem, or a level that fails away from the peak: moving the peak won't help, so stop now
     tried.push({ ...peak, result: "stopped", exit: r.code });
     const why = `the music's peak check stopped at once (exit ${r.code}: ${PEAK_EXITS.why[r.code] ?? "an unexpected error"})${r.problems.length ? `: ${r.problems.join("; ")}` : ""}`;
     p.write("peak-check.json", { checked: true, note: why, tried } satisfies PeakRecord);
     throw new Skip(why);
   }
+  if (weak) return weakPeak(p, weak, tried);
   p.write("peak-check.json", { checked: true, note: "no strong enough peak", tried } satisfies PeakRecord);
   throw new Skip(`the music's peak check found no strong enough peak in ${tried.length} places (${tried.map(x => `${x.scene} word ${x.at}: ${x.result}`).join(", ")})`);
 }
@@ -1076,7 +1089,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     p.write("peak-check.json", record);
     p.write("shots.json", plan);
   };
-  let ends = 0;
+  let ends = 0, weakPlan: { plan: Shots; notes: string[] } | undefined;
   for (const { shots: built1, notes } of built.plans) {
     let plan = built1;
     const key = `${plan.peak.scene}:${plan.peak.at}`;
@@ -1101,7 +1114,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     if (!peaks.has(key)) {
       const at = timing.scenes.find(c => c.id === plan.peak.scene)!.words[plan.peak.at].start, r = await commands.peakCheck(d.exec, p, at, MOOD);
       if (r.code === PEAK_EXITS.ok) peaks.set(key, "ok");
-      else if (PEAK_EXITS.move.includes(r.code)) { peaks.set(key, "move"); tried.push({ ...plan.peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
+      else if (PEAK_EXITS.move.includes(r.code)) { peaks.set(key, "move"); if (weakPeakOnly(r)) weakPlan ??= { plan, notes }; tried.push({ ...plan.peak, result: r.code === 3 ? "place refused" : "too weak", exit: r.code }); continue; }
       // a level that fails away from the peak (exit 5) depends on where the peak puts the music's sections, so the builder's
       // next peak may pass: on the 2026-12-09 S23 narration the mixer refused a peak at 24.18 s this way and took one at 20.5 s
       else if (r.code === 5) { peaks.set(key, "move"); levels = r.problems.join("; "); tried.push({ ...plan.peak, result: "stopped", exit: r.code }); continue; }
@@ -1115,6 +1128,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
     tried.push({ ...plan.peak, result: "ok", exit: 0 });
     return save(plan, notes, { checked: true, note: "", tried });
   }
+  if (weakPlan) { weakPeak(p, weakPlan.plan, tried); return save(weakPlan.plan, weakPlan.notes, { checked: true, note: WEAK_NOTE, tried }); }
   p.write("peak-check.json", { checked: true, note: "no plan passed", tried } satisfies PeakRecord);
   // The kit accepted a plan and only the music refused every peak: this stop names the music, and "builder:" stays for a
   // script no plan can hold (2026-12-15 review). The slot's next attempt keeps the topic and writes a fresh script
@@ -1529,6 +1543,9 @@ export const makeSteps: FlatStep[] = [
       if (problems.length) throw new Skip(problems[0]);
       if (quotaVoice(p)) return narrationOnly(p, d.exec);
       await commands.mix(d.exec, p, MOOD);
+      // the mix passes with a weak peak and says so (the owner, 2026-12-25): it goes on the piece's record
+      const said = p.json<{ warnings?: unknown }>("mix.json").warnings;
+      if (Array.isArray(said) && said.includes(WEAK_PEAK)) warnPiece(p, "music", "the mix's peak is weaker than the limit");
     },
   },
   {

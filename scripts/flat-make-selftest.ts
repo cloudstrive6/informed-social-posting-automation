@@ -1149,6 +1149,31 @@ await blocks("peak: no place is strong enough after 5 tries", w => { w.tool.peak
   assert.deepEqual([w.counts.peak, w.counts.render], [5, undefined]);
   assert.equal(p.json<any>("peak-check.json").note, "no strong enough peak");
 });
+// the owner, 2026-12-25 ("just warn"): a peak that is only too weak warns. Every other peak or level fault still stops
+const weakOnly = (problems: string[], code = 4) => (q: any) => { q.write("peak-report.json", { ok: false, problems }); return code; };
+const WEAK = "peak too weak on a phone", musicWarn = (p: any) => (p.state.warnings ?? []).filter((x: string) => x.startsWith("music: "));
+await allows("peak: every place is only too weak, so the first one is used with a warning", w => { w.tool.peak = weakOnly([WEAK]); }, (w, p) => {
+  const r = p.json<any>("peak-check.json");
+  assert.equal(r.note, "no strong enough peak: the first place where a weak peak is the only fault is used");
+  assert.ok(r.tried.length >= 1 && r.tried.every((x: any) => x.result !== "ok"));
+  const used = r.tried.find((x: any) => x.result === "too weak");
+  assert.deepEqual(p.json<any>("shots.json").peak, { scene: used.scene, at: used.at });
+  assert.equal(musicWarn(p).length, 1, JSON.stringify(p.state.warnings));
+});
+await allows("peak: a place that is only too weak isn't used when a later place passes, and nothing warns", w => { w.tool.peak = (q: any, _a: any, n: number) => (n === 0 ? weakOnly([WEAK])(q) : 0); }, (_w, p) => {
+  assert.equal(p.json<any>("peak-check.json").note, ""); assert.equal(musicWarn(p).length, 0);
+});
+await blocks("peak: too weak with another level fault beside it still stops", w => { w.tool.peak = weakOnly([WEAK, "music too close to the voice"]); }, /found no strong enough peak/, (_w, p) => assert.equal(musicWarn(p).length, 0));
+await blocks("peak: the peak's effect not fitting still stops", w => { w.tool.peak = weakOnly(["the peak's effect can't be placed"]); }, /found no strong enough peak/);
+await blocks("peak: a refused place (exit 3) never counts as only too weak", w => { w.tool.peak = weakOnly([WEAK], 3); }, /found no strong enough peak/);
+await blocks("peak: exit 4 with no report never counts as only too weak", w => { w.tool.peak = () => 4; }, /found no strong enough peak/);
+await test("peak: weakPeakOnly is exit 4 with that one problem and nothing else", () => {
+  assert.equal(tools.weakPeakOnly({ code: 4, problems: [WEAK] }), true);
+  for (const r of [{ code: 4, problems: [] }, { code: 4, problems: [WEAK, WEAK] }, { code: 5, problems: [WEAK] }, { code: 0, problems: [WEAK] }, { code: 4, problems: ["music too close to the voice"] }])
+    assert.equal(tools.weakPeakOnly(r), false, JSON.stringify(r));
+});
+await allows("mix: a weak peak in the mix report is a warning on the piece", w => { const old = w.tool.mix; w.tool.mix = (q: any, a: any, n: number) => { const r = old?.(q, a, n); const j = q.json("mix.json"); q.write("mix.json", { ...j, warnings: [WEAK] }); return r; }; },
+  (_w, p) => assert.equal(musicWarn(p).length, 1));
 await allows("peak: until the mixer has --peak-check, the peak isn't checked, and the piece records it", w => { w.peakReady = false; }, (w, p) => {
   assert.equal(w.counts.peak, undefined);
   assert.deepEqual(p.state.notes, ["the mixer has no --peak-check yet, so the peak wasn't checked against the music"], "in the piece's state, for the alerts");

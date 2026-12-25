@@ -906,8 +906,13 @@ def music_problems(r, kind):
     return out
 
 
+# The one level finding that only warns (owner, 2026-12-25: "just warn"): the music can't lift enough at the peak. It is
+# about how strong the moment feels, never about hearing the voice, so it is reported under "warnings" and the mix passes.
+WEAK_PEAK = "peak too weak on a phone"
+
+
 def problems(r, n, kind):
-    """Every limit that isn't met. Each one blocks the video."""
+    """Every limit that isn't met. Each one blocks the video, except WEAK_PEAK, which make_mix() reports as a warning."""
     out, lim, music = [], LIMITS, dict(music_problems(r, kind))
     rule = lambda ok, text: None if ok else out.append(text)
     levels = lambda *texts: out.extend(t for t in texts if t in music)
@@ -963,6 +968,7 @@ def make_mix(voice, scenes, words, hits, kind, mood, turn, seed, lib):
     base = build_music(lib, n, plan, kind == "short")
     vk, vp = (me.blocks(voice, s) * 2 for s in (me.K_WEIGHT, me.PHONE))
     mk, mp = (me.blocks(base, s) for s in (me.K_WEIGHT, me.PHONE))
+    kept = None
     for attempt, (music_trim, fx_trim) in enumerate(((0.0, 0.0), (-0.4, -2.0))):     # the one fixed adjustment
         music = base.copy()
         apply_gain(music, ride_music(vk, vp, mk, mp, plan, kind, music_trim), n)
@@ -978,6 +984,13 @@ def make_mix(voice, scenes, words, hits, kind, mood, turn, seed, lib):
         bad = problems(report, n, kind) + fx_bad
         if not bad:
             break
+        if bad == [WEAK_PEAK] and kept is None:                       # a try with only a weak peak is kept, in case the next is worse
+            kept = (attempt, mix, report, parts, warnings)
+    if kept and any(b != WEAK_PEAK for b in bad):
+        attempt, mix, report, parts, warnings = kept
+        bad = [WEAK_PEAK]
+    if WEAK_PEAK in bad:
+        bad, warnings = [b for b in bad if b != WEAK_PEAK], list(warnings) + [WEAK_PEAK]
     report = {k: round(v, 3) if isinstance(v, float) else v for k, v in report.items()}   # only now: limits use exact numbers
     report["five_second_gaps"] = [[a, round(g, 1)] for a, g in report["five_second_gaps"]]
     report.update(ok=not bad, problems=bad, warnings=warnings, adjusted=attempt > 0, narration_pulse=round(sharp, 3), mood=mood, set=plan["set"],
