@@ -3879,16 +3879,22 @@ await test("post-only round: a piece an older code stopped at the gate gets it w
 });
 await test("post-only round: TikTok's cover is the first frame until a rewrite picks a caption that code offered (2026-12-26)", async () => {
   let offered: string[] = [], pick = (c: string[]) => c.at(-1)!;
-  const h = await handSaved(w => { captionFault("flat-copy")(w); const was = w.answer["flat-post"]; w.answer["flat-post"] = (o, t, n) => { was(o, t, n); const c = (t.input as any).tiktok_cover_choices; if (n === 0) { assert.deepEqual(c, [], "no video yet, so nothing to choose from"); o.tiktok_cover = "ANYTHING"; } else { offered = c; o.tiktok_cover = pick(c); } }; }), { w, p } = h;
-  assert.deepEqual([p.json<any>("post.json").tiktok_cover, release.buildItem(p).media.tiktok_cover_ms], ["", 0], "words that code didn't offer are the first frame");
+  const h = await handSaved(w => { captionFault("flat-copy")(w); const was = w.answer["flat-post"];
+    // the real kit cuts a scene into short captions; here s4 is cut so that one of them names a thing
+    w.tool.render = (_p, args) => { const f = args[args.indexOf("--report") + 1], k = JSON.parse(readFileSync(f, "utf8")), i = k.onscreen.findIndex((c: any) => c.scene === "s4"), c = k.onscreen[i], step = (c.end - c.start) / 3; k.onscreen.splice(i, 1, ...["You see,", "your blood", "carries the carbon there."].map((text, n) => ({ ...c, text, start: c.start + n * step, end: c.start + (n + 1) * step }))); writeFileSync(f, JSON.stringify(k)); }; w.answer["flat-post"] = (o, t, n) => { was(o, t, n); const c = (t.input as any).tiktok_cover_choices; if (n === 0) { assert.deepEqual(c, [], "no video yet, so nothing to choose from"); o.tiktok_cover = "ANYTHING"; } else { offered = c.map((x: any) => x.text); o.tiktok_cover = pick(c.map((x: any) => x.text)); assert.ok(c.every((x: any) => x.picture), "each with its picture"); } }; }), { w, p } = h;
+  assert.deepEqual([p.json<any>("post.json").tiktok_cover, release.buildItem(p).media.tiktok_cover_ms], [undefined, 0], "words that code didn't offer are the first frame");
+  const sha = checks.textSha(p), saved = p.json<any>("post.json"); assert.equal(sha, p.sha("post.json"));
+  p.write("post.json", { ...saved, tiktok_cover: "ANOTHER MOMENT" }); assert.notEqual(p.sha("post.json"), sha); assert.equal(checks.textSha(p), sha, "another moment alone is still the old text"); p.write("post.json", saved);
   await runJob(w); assert.equal(p.state.status, "ready", String(p.state.reason)); untouched(h);
   const post = p.json<any>("post.json"), ms = release.buildItem(p).media.tiktok_cover_ms!, on = p.json<any>("technical.json").on_screen, x = on.find((c: any) => c.kind === "caption" && c.text === post.tiktok_cover);
-  assert.ok(offered.length > 0 && offered.includes(post.tiktok_cover)); assert.ok(ms > x.start * 1000 && ms < x.end * 1000 && Number.isInteger(ms), "the moment is inside that caption");
+  assert.deepEqual([offered, post.tiktok_cover], [["your blood"], "your blood"]); assert.ok(ms > x.start * 1000 && ms < x.end * 1000 && Number.isInteger(ms), "the moment is inside that caption");
   // never a scene with a warning, a limit or advice, and never the first frame's own caption
   const calm = new Set(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "none" && !s.limits.length).map((s: any) => s.id));
   assert.ok(make.tiktokCovers(p).every(c => calm.has(c.scene) && c.kind === "caption" && c.start > 0)); assert.ok(on.some((c: any) => !calm.has(c.scene)), "the fixture has a scene to leave out");
-  for (const x of ["dips", "Wegovy helps", "WITH GLP-1 MEDICINES", "on tirzepatide now"]) assert.equal(words.coverCaption(x), false, x);
-  for (const x of ["SLEEP AND TIME OF DAY", "HEART HEALTH MEASURE."]) assert.equal(words.coverCaption(x), true, x);
+  const no: [string, string][] = [["measure", "A heart health measure."], ["WEGOVY HEALTH", "Wegovy health."], ["GLP-1 HEALTH", "GLP-1 health."], ["DAMAGE YOUR HEART.", "It doesn't damage your heart."], ["HEART DAMAGE", "It never brings heart damage."],
+    ["LOWERS BLOOD PRESSURE", "It lowers blood pressure."], ["BLOOD PRESSURE", "Blood pressure can dip a little."], ["BLOOD PRESSURE", "If you rest, blood pressure falls."], ["ABOUT ONE READING", "It's about one reading."], ["HEART HEALTH", "Nothing here says those words."], ["THE BODY AND", "The body and the heart."]];
+  for (const [x, from] of no) assert.equal(words.coverCaption(x, from), false, `${x} (${from})`);
+  assert.equal(words.coverCaption("HEART HEALTH MEASURE.", "Blood pressure is one heart health measure. It can shift."), true);
   assert.equal(make.tiktokCoverMs(p, { ...post, tiktok_cover: "GONE NOW" }), 0, "a caption that isn't in the video any more"); const { tiktok_cover: _, ...old } = post; assert.equal(make.tiktokCoverMs(p, old), 0, "a post saved before the field");
 });
 await test("post-only round: a rewrite that runs out of tries puts the finished set back, byte for byte, and the piece stops with the reason", async () => {

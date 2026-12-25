@@ -5,6 +5,7 @@
  * checks that every part was answered, and records which video, cover and post text it was for. If any of them changes,
  * the pass no longer counts. A check that fails to run, or misses a planted fault, hasn't passed.
  */
+import { createHash } from "node:crypto";
 import { randomInt } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -61,10 +62,15 @@ const blocking = (i: { severity: string }) => i.severity !== "tiny";
 
 type Found = Omit<CheckFile, "check" | "subject" | "words">;
 type Old = { problems: string[]; issues: Issue[] };
+/** The hash of the post text without TikTok's chosen moment: another moment alone never makes an old text a new one. */
+export function textSha(p: Piece): string {
+  const { tiktok_cover: moment, ...rest } = p.json<PostText>("post.json");
+  return moment === undefined ? p.sha("post.json") : createHash("sha256").update(`${JSON.stringify(rest, null, 2)}\n`).digest("hex");
+}
 /** What this check said of this very post text before it was asked again (reaskOld), if it was. */
-const oldOf = (p: Piece, name: CheckName): Old | undefined => { const r = p.state.reasks?.at(-1); return r && r.post === p.sha("post.json") ? r.old[name] : undefined; };
+const oldOf = (p: Piece, name: CheckName): Old | undefined => { const r = p.state.reasks?.at(-1); return r && r.post === textSha(p) ? r.old[name] : undefined; };
 /** Is this the post text that a piece's old answers stopped? It never books, whatever a second answer says: only a new text can. */
-const sameOldText = (p: Piece) => !!p.state.reasks?.some(r => r.post === p.sha("post.json"));
+const sameOldText = (p: Piece) => !!p.state.reasks?.some(r => r.post === textSha(p));
 const OLD_TEXT = "its post text is still the one its old checks stopped";
 /** The old findings with no answer yet, each with its id. */
 const unanswered = (old: Old) => old.issues.filter(i => i.severity !== "tiny" && i.also_in_video === undefined).map((i, n) => ({ id: `P${n + 1}`, i }));
@@ -891,7 +897,7 @@ export function reaskOld(p: Piece, d: Deps, steps: FlatStep[]): boolean {
     const calls = run.reduce((n, x) => n + (x === "medical" ? medicalSpans(s.kind, p.json<Timing>("timing.json").duration, changes(p)).length : 1), 0);
     const cant = cantFinish(p, d, [...run, "gate"], calls);
     if (cant) { notePiece(p, `its old checks weren't asked again whether the fault is also in the video: ${cant}`); return false; }
-    s.reasks = [...(s.reasks ?? []), { code, post: p.sha("post.json"), old }];
+    s.reasks = [...(s.reasks ?? []), { code, post: textSha(p), old }];
     p.save();
     console.error(`[${s.piece}] its saved ${Object.keys(old).join(", ")} answers are from before the checks said whether a fault is also in the video: asked again once, and the video stays as it is`);
     return true;

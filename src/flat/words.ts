@@ -1229,9 +1229,20 @@ export function coverFallbackWords(p: PostText, o: PostCheck): { words: string[]
   return { words: words.slice(0, 40), later: later.slice(0, 40), soft };
 }
 
-/** Whether a caption may stand alone as TikTok's cover: at least 2 words, no medicine or class name, and no broken safety rule. */
-export const coverCaption = (w: string): boolean => words(w).length >= 2 && !medicinesIn(w).length && !COVER_CLASS.test(w)
-  && ![...plainProblems("the cover", w), ...neverProblems("the cover", w), ...actProblems("the cover", w)].length;
+/**
+ * Whether a caption may stand alone as TikTok's cover: a name for something ("heart health measure"), never a claim or half
+ * of one. It has at least 2 words, no medicine or class name, no verb, no loose start or end (the fallback cover's rules),
+ * and it breaks no safety rule. Every sentence of `scene` it is in has no "not", condition or limit, since a caption drops
+ * the rest of its sentence ("damage your heart" from "doesn't damage your heart", 2026-12-26 review).
+ */
+export function coverCaption(w: string, scene: string): boolean {
+  const list = w.replace(/[.,;:!?]+$/, "").split(/\s+/).filter(Boolean).map(x => x.replace(/[^\w'-]/g, "")), key = ` ${bare(w)} `;
+  const from = scene.split(/(?<=[.!?])\s+/).filter(s => ` ${bare(s)} `.includes(key));
+  return list.length >= 2 && !/[.,;:!?]\s/.test(w) && !medicinesIn(w).length && !COVER_CLASS.test(w)
+    && !COVER_START.test(list[0]) && !COVER_END.test(list.at(-1)!) && !/ly$/i.test(list.at(-1)!) && !list.some(x => COVER_VERB.test(x))
+    && from.length > 0 && !from.some(s => QUALIFIES.test(s) || /\b(?:when|whenever|until|before|after|during)\b/i.test(s))
+    && ![...plainProblems("the cover", w), ...neverProblems("the cover", w), ...actProblems("the cover", w)].length;
+}
 
 /** The cover rules of postProblems whose text holds no words of the post, so they may go to the public log. */
 export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover repeats the title", "the cover gives the answer away", "the cover's shot doesn't exist", COVER_EMPTY, COVER_NO_NOUN];

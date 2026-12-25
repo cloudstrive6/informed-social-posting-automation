@@ -1315,8 +1315,18 @@ const COVER_PROBLEM = "the cover: ";
  */
 export function tiktokCovers(p: Piece): OnScreen[] {
   if (p.state.kind !== "short" || !p.has("technical.json")) return [];
-  const plain = new Set(p.json<Draft>("draft.json").scenes.filter(s => s.care === "none" && !s.limits.length).map(s => s.id));
-  return (p.json<Technical>("technical.json").on_screen ?? []).filter(x => x.kind === "caption" && x.start > 0 && plain.has(x.scene) && coverCaption(x.text));
+  const plain = new Map(p.json<Draft>("draft.json").scenes.filter(s => s.care === "none" && !s.limits.length).map(s => [s.id, s.text]));
+  return (p.json<Technical>("technical.json").on_screen ?? []).filter(x => x.kind === "caption" && x.start > 0 && plain.has(x.scene) && coverCaption(x.text, plain.get(x.scene)!));
+}
+/** The same moments for the writer, each with the picture part behind it, so a word is never chosen beside the wrong picture. */
+export function tiktokCoverChoices(p: Piece): { text: string; picture: string }[] {
+  const list = tiktokCovers(p);
+  if (!list.length) return [];
+  const s = p.json<Shots>("shots.json"), at = shotTimes(s, p.json<Timing>("timing.json"));
+  return list.filter((x, i) => list.findIndex(y => y.text === x.text) === i).map(x => {
+    const mid = (x.start + x.end) / 2, shot = at.find(t => mid >= t.start && mid < t.end);
+    return { text: x.text, picture: s.shots.find(y => y.id === shot?.id)?.part ?? "" };
+  });
 }
 /** Which moment TikTok shows, in milliseconds: the middle of the caption the post chose, or the first frame. */
 export function tiktokCoverMs(p: Piece, post: PostText): number {
@@ -1328,7 +1338,7 @@ async function post(p: Piece, d: Deps) {
   const { kind, fix } = p.state, draft = p.json<Draft>("draft.json"), s = p.json<Shots>("shots.json"), fact = p.json<FactFile>("facts.json");
   const dir = `post/${keyOf([p.sha("draft.json"), p.sha("shots.json"), fix.post ?? null, ...(p.state.postOf ? [p.state.postOf] : [])])}`;
   const names = d.supported().names;
-  const check = { kind, id: p.state.id, draft, shots: s, names, disclaimer: disclaimer(), topic: p.state.topic }, line = prescriberLine(draft, p.state.id), covers = [...new Set(tiktokCovers(p).map(x => x.text))];
+  const check = { kind, id: p.state.id, draft, shots: s, names, disclaimer: disclaimer(), topic: p.state.topic }, line = prescriberLine(draft, p.state.id), covers = tiktokCoverChoices(p);
   let text = await attempts<PostText>(p, d, dir, d.limits.postFixes, (last, problems) => ({
     name: "flat-post", schema: postSchema, tries: 2,
     input: {
@@ -1367,7 +1377,8 @@ async function post(p: Piece, d: Deps) {
     text = mended.post;
   }
   // only a moment that code offered: anything else is the first frame, which the checks see and judge as before
-  if (!covers.includes(text.tiktok_cover ?? "")) text = { ...text, tiktok_cover: "" };
+  // (the field is left out then, so a text written again word for word is still the same file)
+  if (!covers.some(c => c.text === text.tiktok_cover)) { const { tiktok_cover: _, ...rest } = text; text = rest; }
   p.write("post.json", text);
 }
 
