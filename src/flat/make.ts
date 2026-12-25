@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WE
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, ownCoverWords, coverPostProblem, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -1583,7 +1583,8 @@ export const makeSteps: FlatStep[] = [
       const post = p.json<PostText>("post.json"), check = { kind: p.state.kind, id: p.state.id, draft: p.json<Draft>("draft.json"), shots: p.json<Shots>("shots.json"), names: d.supported().names, disclaimer: disclaimer(), topic: p.state.topic };
       p.write("cover-spec.json", { format: d.limits[p.state.kind].format, ...post.cover });
       // the words a fallback cover may use: every one passed the post's safety rules for a cover (coverFallbackWords)
-      const fallback = coverFallbackWords(post, check);
+      const fallback = coverFallbackWords(post, check), own = ownCoverWords(post, check);
+      if (own) fallback.words = [own, ...fallback.words.filter(w => w !== own)];      // the writer's own words first, on another shot
       p.write("cover-fallback.json", { words: fallback.words, later: fallback.later });
       // a finished, voiced video never dies over its cover's words: a refused cover is replaced by a fixed-code one of the
       // script's own words, held to every cover rule. A piece with no cover that passes still stops (2026-12-16)
