@@ -701,9 +701,9 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
         props = { world, subject, text: sentences(S[w.si].text).find(x => x === ADVICE) ?? ADVICE };
       } else if (part === "warning") {
         world = calmPlace(i, meta.at(-1)?.world ?? "");
-        const text = S[w.si].text, cause = S[w.si].cause, line = sentences(text).find(x => x.includes(cause)) ?? text, after = line.slice(line.indexOf(cause) + cause.length).replace(/^[\s,;:]+/, "").replace(/[.!?]+$/, "");
-        const act = S[w.si].action ?? "", what = act && after.includes(act) ? warningEffect(after, act) : after, effect = line.startsWith(cause) && split(what).length >= 2 && what.length <= partMax(raw, "warning", "effect", 80) ? what : "";
-        props = { world, cause, ...(effect ? { effect } : {}), ...(act ? { action: act } : {}) };
+        const text = S[w.si].text, cause = S[w.si].cause, line = sentences(text).find(x => x.includes(cause)) ?? text;
+        const act = S[w.si].action ?? "", shown = warningHeadline(line, cause, act, partMax(raw, "warning", "cause", 110));
+        props = { world, cause: shown.cause, ...(shown.action ? { action: shown.action } : {}) };
       } else { world = "help"; props = { world, sign: S[w.si].cause, action: S[w.si].action ?? "" }; }
       shots.push({ id, scene: S[w.si].id, at: w.at, part, props });
       meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line, pose });
@@ -883,11 +883,15 @@ export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recen
   buildShots(d, t, raw, L, { kind: o.kind, recent, most: PLANS_MOST, before: o.before });
 
 /**
- * What can happen, from a warning that says what to do in the same sentence: "can be unsafe, so ask your prescriber first" is
- * "can be unsafe". Without it the screen kept only the cause, as a bare headline: "Changing blood pressure medicines on your
- * own" (2026-12-25: a finished Short stopped at the trust check for it).
+ * What a warning's screen says: its whole sentence, word for word. The cause alone stood as a bare headline, "Changing blood
+ * pressure medicines on your own", since the kit draws a separate effect as a ring of dots with no words, and a finished
+ * Short stopped at the trust check for it (2026-12-25). Nothing is ever cut out of the sentence, so it can't lose a "not", an
+ * "unless" or what to do. Only a sentence too long for the screen keeps its cause and action as before.
  */
-export const warningEffect = (after: string, action: string) => after.slice(0, after.indexOf(action)).replace(/[\s,;:]*(?:\b(?:so|and|then|so please|and please|please|instead|just)\b[\s,;:]*)*$/i, "").trim();
+export const warningHeadline = (line: string, cause: string, action: string, most: number): { cause: string; action: string } => {
+  const whole = line.trim().replace(/[.!]+$/, "");
+  return whole.length <= most && !/\?$/.test(whole) ? { cause: whole, action: "" } : { cause, action };
+};
 /**
  * Plain pictures with nothing of the body or of cells in them, best first: what a picture the final checks refused is
  * swapped for. Not a study paper, which could look like evidence, nor the lab or the calendar, which have giant cells behind them.

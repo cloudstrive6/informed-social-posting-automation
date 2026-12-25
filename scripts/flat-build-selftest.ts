@@ -519,7 +519,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const t = build.estimateTiming(d.scenes, 1, 60), r = build.buildShots(d, t, raw, L);
     assert.ok(r.plans.length, r.problems.join("; "));
     const s = r.plans[0].shots, warn = s.shots.filter(x => x.scene === "s8"), urgent = s.shots.filter(x => x.scene === "s9");
-    assert.deepEqual(warn.map(x => [x.part, x.at, x.props.cause, x.props.effect]), [["warning", 0, "Eating very fast after a long fast", "can leave you feeling sick and bloated"]]);
+    assert.deepEqual(warn.map(x => [x.part, x.at, x.props.cause, x.props.effect]), [["warning", 0, "Eating very fast after a long fast can leave you feeling sick and bloated", undefined]]);
     assert.deepEqual(urgent.map(x => [x.part, x.at, x.props.world, x.props.sign, x.props.action]), [["urgent-help", 0, "help", "Severe stomach pain that keeps getting worse", "call your local emergency number right away"]]);
     assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(s)).problems, []);
   });
@@ -1634,20 +1634,26 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(q.state.reason ?? "", /^gate: still failing after the one fix/);
     assert.equal(again.counts.render, 2, "one fix, never a loop");
   });
+  /** every text the kit really draws for this plan */
+  const drawn = async (d: Draft, t: Timing, shots: Shots): Promise<{ text: string; kind: string }[]> => { const dry: any = await import(pathToFileURL(join(ROOT, "src/flat/kit/lib/dry.mjs")).href); return (await dry.dryRun(kit.buildPlan(kitScript(d), t, clone(shots)).plan, { workers: 2 })).onscreen; };
   /** the good script with one warning scene, as the test above builds it */
   const warned = (text: string, cause: string, action = "") => changed(r => {
     r.scenes.splice(7, 0, { id: "s8", beat: "fix", care: "warning", limits: [], cause, corrects: "", action }); r.scenes[8].id = "s9"; r.scenes[9].id = "s10";
     for (const l of r.lines) if (l.scene === "s9") l.scene = "s10"; else if (l.scene === "s8") l.scene = "s9";
     r.lines.splice(7, 0, { n: 0, scene: "s8", text, pictures: [{ world: "consult", subject: "" }] }); r.key_warning = text;
   });
-  await test("builder: a warning that also says what to do keeps what can happen on screen (2026-12-26)", () => {
-    for (const [after, act, want] of [["can be unsafe, so ask your prescriber first", "ask your prescriber first", "can be unsafe"], ["can make you feel dizzy, so please take your time", "take your time", "can make you feel dizzy"],
-      ["can make you feel dizzy, so please take your time", "please take your time", "can make you feel dizzy"], ["may upset your stomach and then just wait", "wait", "may upset your stomach"], ["ask first", "ask first", ""]] as const)
-      assert.equal(build.warningEffect(after, act), want, after);
+  await test("builder: a warning that also says what to do keeps what can happen on screen (2026-12-26)", async () => {
+    const c = "Changing blood pressure medicines on your own", ask = "ask your prescriber first", h = (line: string, most = 110) => { const r = build.warningHeadline(line, c, ask, most); return [r.cause, r.action]; };
+    // the whole sentence, whatever it says: never cut mid-thought, and no "not" or "unless" lost
+    for (const x of ["can be unsafe, so ask your prescriber first", "is safe only when you ask your prescriber first", "isn't dangerous, but ask your prescriber first", "can be unsafe unless you ask your prescriber first", "can be unsafe"]) assert.deepEqual(h(`${c} ${x}.`), [`${c} ${x}`, ""], x);
+    assert.deepEqual(h(`So, ${c.toLowerCase()} can be unsafe.`), [`So, ${c.toLowerCase()} can be unsafe`, ""], "a cause later in the line");
+    assert.deepEqual(h(`${c} can be unsafe, so ask your prescriber first.`, 60), [c, ask], "too long for the screen: as before");
     const cause = "Changing blood pressure medicines on your own", d = warned(`${cause} can be unsafe, so ask your prescriber first.`, cause, "ask your prescriber first");
     assert.deepEqual(build.lineProblems(d, raw), []);
     const t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), plans = build.builderPlans(d, t, raw, L).plans; assert.ok(plans.length);
-    for (const p of plans) { const w = p.shots.shots.find(x => x.part === "warning")!; assert.deepEqual([w.props.cause, w.props.effect, w.props.action], [cause, "can be unsafe", "ask your prescriber first"]); }
+    for (const p of plans) { const w = p.shots.shots.find(x => x.part === "warning")!; assert.deepEqual([w.props.cause, w.props.effect, w.props.action], [`${cause} can be unsafe, so ask your prescriber first`, undefined, undefined]); }
+    // what the kit really draws, not only what the shot asks for: the bare cause is never a label of its own
+    const onscreen = await drawn(d, t, plans[0].shots), labels = onscreen.map(x => x.text.toLowerCase()); assert.ok(labels.some(x => x.includes("can be unsafe") && x.includes("on your own")), JSON.stringify(labels)); assert.ok(!labels.includes(cause.toLowerCase()));
   });
   await test("builder: a fault inside a warning's own words swaps no picture beside it (2026-12-26)", () => {
     const d = warned("Eating very fast after a long fast can leave you feeling sick and bloated.", "Eating very fast after a long fast"), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t), i = s.shots.findIndex(x => x.part === "warning"); assert.ok(i > 0);

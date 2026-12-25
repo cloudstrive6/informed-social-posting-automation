@@ -1092,6 +1092,7 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
       const plain = plainDraft(draft, faulted!, at, catalogue.raw, turn);
       if (plain) built.plans.push(...builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots)).map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })));
     }
+    built.plans = [...new Map(built.plans.map(x => [JSON.stringify([x.shots.shots.map(({ id: _id, ...y }) => y), x.shots.peak]), x])).values()];   // no plan twice
     if (built.plans.length) notePiece(p, "a picture the final checks refused was swapped for a plain one, since every plan showed it");
   }
   if (!built.plans.length && all.plans.some(x => !same(x.shots) && noted(x.shots)))
