@@ -667,10 +667,17 @@ const OTHER_PART = new RegExp("\\b(?:" + [
   "videos?|clips?|footage|films?|movies?|scenes?|shots?|frames?|pictur\\w+|images?|imagery|visual\\w*|draw\\w*|drew|re-?draw\\w*|re-?drew|show\\w*|animat\\w+|re-?animat\\w+|renders?|render\\w+|re-?render\\w*|illustrat\\w+|diagrams?|graphics?|storyboards?",
   "organs?|anatom\\w+|labels?|on[- _]?screen|burn(?:ed|t)[- ]in|re-?(?:record|shoot|cut)\\w*|record\\w*|upside|mirrored|blurr\\w*|colou?rs?|shapes?|hooks?|openings?|intros?|outros?|endings?",
   "shorts?|reels?|screens?|hears?|heard|hearing|listen\\w*|said|aloud|overlay\\w*|presenters?|speakers?|commentary|explanation|key warnings?|warnings?|drafts?|written source|at source|source text|flip\\w*|backwards?",
-  "(?:liver|kidney|heart|lung|stomach|gut|brain|pancreas|muscle|bone|cell|vein|arter(?:y|ie)|nerve|skin|intestine|bowel|colon|thyroid|eye|spine)s?\\b.*\\b(?:side|left|right|place|position|above|below|behind|looks?|upside)",
+  "(?:liver|kidney|heart|lung|stomach|gut|brain|pancreas|muscle|bone|cell|vein|arter(?:y|ie)|nerve|skin|intestine|bowel|colon|thyroid|eye|spine)s?\\b.*\\b(?:side|left|right(?!-population| population| for you)|place|position|above|below|behind|looks?|upside)",
   "both|re-?ma(?:k|d)e|re-?do(?:ne)?|twice|as well|too(?=\\s*(?:[.,;:!?)]|$))|piece|throughout|everywhere|elsewhere|seconds?|secs?|minutes?|mins?|timestamps?|timecodes?|\\d+(?:st|nd|rd|th) sec\\w*|s\\d+|\\d{1,2}:\\d\\d|\\d+(?:\\.\\d+)? ?s",
 ].join("|") + ")\\b", "i");
-const QUOTED = /"([^"]*)"|\u201c([^\u201d]*)\u201d/g;
+// single quotes count too, but never an apostrophe: one opens after a space or a bracket and closes before a space or a stop
+const QUOTED = /"([^"]*)"|\u201c([^\u201d]*)\u201d|(?<![^\s(\[:])['\u2018]((?:[^'\u2019]|['\u2019](?=[a-z]))+)['\u2019](?![a-z])/gi;
+/** the finding says the post left something out */
+const LEFT_OUT = /\b(?:leaves? out|left out|omits?|omitted|drops|doesn['\u2019]t (?:say|name|give|mention))\b/i;
+/** "The video states the full population": beside a post that left it out, this says the video has it right. Any word for the same fault, or a "not", keeps it a part of the video to look at */
+const VIDEO_HAS_IT = /(?<=^|[.;]\s+)the video(?: \([^)]*\))? (?:states|says|gives|names) (?![^.;]*\b(?:too|also|both|same|neither|nor|not|never|only|but|wrong\w*|false\w*|mislead\w*|repeats?|as well|leaves?|omits?|narrows?|it|this|that|so)\b|[^.;]*n['\u2019]t\b)[^.;]*(?=[.;]|$)/gi;
+/** the checker's own "no" to also_in_video, said again in words */
+const POST_ONLY = /,? so (?:this|the) fault is in the post only(?=[.;]|$)/gi;
 /** the post's own name for a thing may hold "video", "Short" or "reel": "the Reel caption", "tiktok:short" */
 const POST_NAMES = /(?<=\b(?:youtube|instagram|tiktok|facebook)):(?:short|long|reel)\b|\b(?:video|short|reel)(?:['\u2019]s)? (?=(?:title|description|caption|cover|tag|hashtag)s?\b)/gi;
 /** words that carry a meaning of their own, so two of them can be a claim */
@@ -698,12 +705,13 @@ export function aboutPost(i: Pick<Issue, "target" | "line" | "problem"> & Partia
   const inside = (text: string, x: string) => ` ${text} `.includes(` ${x} `);
   const plain = (s: string) => s.replace(QUOTED, " ").replace(/_/g, " ").replace(POST_NAMES, "");
   // a quote with a gap in it is two quotes
-  const quoted = (s: string) => [...s.matchAll(QUOTED)].flatMap(m => (m[1] ?? m[2]).split(/\.{3}|\u2026/)).map(bare).filter(Boolean);
+  const quoted = (s: string) => [...s.matchAll(QUOTED)].flatMap(m => (m[1] ?? m[2] ?? m[3]).split(/\.{3}|\u2026/)).map(bare).filter(Boolean);
   // a line with no quotes may be "place: the words", or the words alone. Words the post doesn't have are read as the checker's own
   const quotes = quoted(i.line), split = quotes.length ? -1 : i.line.indexOf(": "), rest = bare(split > 0 ? i.line.slice(split + 2) : i.line), words = !quotes.length && !!rest && inside(at.post, rest);
   const place = quotes.length ? plain(i.line) : words ? plain(split > 0 ? i.line.slice(0, split) : "") : plain(i.line);
   const said = [...quotes, ...(quotes.length || !rest ? [] : [rest]), ...quoted(i.problem), ...quoted(i.fix ?? "")];
-  if ([place, plain(i.problem), plain(i.fix ?? "")].some(x => OTHER_PART.test(x))) return false;
+  const problem = LEFT_OUT.test(i.problem) ? plain(i.problem).replace(POST_ONLY, "").replace(VIDEO_HAS_IT, " ") : plain(i.problem);
+  if ([place, problem, plain(i.fix ?? "")].some(x => OTHER_PART.test(x))) return false;
   if (said.some(x => inside(at.script, x) && (meaningful(x) > 1 || (check === "medical" && x.includes(" "))))) return false;
   // code sends a medicine action to the post when the checker named no place it knows (placeOf), so there the place must say it
   if (i.problem.startsWith(MEDICINE_ACTION) && !POST_PLACE.test(place)) return false;
@@ -748,7 +756,9 @@ export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shoul
       const part = /^([a-z_]+) didn't pass$/.exec(x)?.[1], blocker = /^issue (T\d+) is a blocker: /.exec(x)?.[1];
       if (part && POST_PARTS[name]?.includes(part) && found(c).some(mine)) continue;
       if (name === "copy" && /^(?:(?:youtube|instagram|tiktok|facebook):(?:short|long|reel): (?:facts|trust|cuts|settings)|the cover) didn't pass$/.test(x) && found(c).some(mine)) continue;
-      if (NO_PLACE.test(x) && found(c).length && found(c).every(mine)) continue;
+      // a verdict that names no place is about what blocks: a warning about a picture never holds back a new post text, and
+      // every check still runs again on it (2026-12-26: a finished Short stopped for one caption, beside a picture warning)
+      if (NO_PLACE.test(x) && (stops.length || (found(c).length && found(c).every(mine)))) continue;
       // the trust check held up another check's finding: that finding says what it is about
       const r = blocker ? raised(p).find(y => y.id === blocker) : undefined, by = r ? files.get(r.from.replace(/ check$/, "") as CheckName) : undefined;
       const of = r && by?.issues.find(i => `${i.severity}, ${i.line}: ${i.problem}` === r.issue);

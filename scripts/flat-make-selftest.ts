@@ -3937,6 +3937,21 @@ await test("post-only round: a finding needs proof that it is about the post, an
   for (const x of ["The Short says it too.", "The reel makes the claim as well.", "It is on the screen.", "The viewer hears it.", "It is said aloud.", "The overlay repeats it.", "The captions repeat it.", "The presenter says so.", "The commentary makes it.", "The key warning is wrong.", "It is wrong in the draft.", "The liver is on the left.", "The kidney looks backwards.", "Both make this claim."]) for (const check of ["copy", "medical", "trust"]) assert.equal(is(i(caption, x), check), false, `${check}: ${x}`);
   for (const fix of ["Fix both.", "Remake it.", "Fix the Short.", "Remove it from the caption and the screen.", "Edit the overlay.", "Flip the liver."]) assert.equal(is(i(caption, "The claim is wrong.", { fix }), "medical"), false, fix);
   for (const x of ["youtube:short", "Instagram Reel caption", "the Short's title", "youtube_short_description"]) assert.equal(is(i(x)), true, `the post's own name: ${x}`);
+  // 2026-12-26: a finished Short stopped for one caption that left out part of the trial's group. The checkers quote with single
+  // quotes, and say the video has it right: neither is a word about a fault in the video
+  { const trial = { post: "wegovy and your heart what did one trial find in adults with heart disease no diabetes", script: "in one trial adults with cardiovascular disease overweight or obesity no diabetes had fewer events" }, line = "TikTok caption: 'what did one trial find in adults with heart disease, no diabetes?'", fix = "Use: 'Wegovy and your heart: what did one trial find in adults with overweight or obesity, no diabetes? Ask whether Wegovy is right for you.'";
+    const yes = (problem: string, check = "medical", more: object = {}) => checks.aboutPost({ line, target: "post", also_in_video: "no", problem, fix, ...more } as any, check, trial);
+    for (const check of ["copy", "medical", "trust"]) {
+      for (const x of ["It leaves out overweight or obesity. The video states the full population, so this fault is in the post only.", "It leaves out overweight or obesity. The video (s1 and the on-screen limits) says the group was adults with cardiovascular disease and overweight or obesity, without diabetes. Read alone, it misleads.",
+        "It leaves out obesity. Read alone, it fits anyone with heart disease, which breaks the right-population rule."]) assert.equal(yes(x, check), true, `${check}: ${x}`);
+      // the same words with any sign that the video is at fault too, or with no omission, keep the stop
+      for (const x of ["It leaves out obesity. The video says it too.", "It leaves out obesity. The video says the same.", "It leaves out obesity. The video says so.", "It leaves out obesity. The video never says who was in it.", "It leaves out obesity, and the video says heart disease.", "It leaves out obesity. The video says only heart disease.", "It leaves out obesity. The video doesn't name the group.",
+        "It leaves out obesity. The video repeats the short version.", "It leaves out obesity. The voice says the full group.", "The claim is wrong. The video says fat turns to gas.", "It leaves out obesity. The heart is on the right."]) assert.equal(yes(x, check), false, `${check}: ${x}`);
+      for (const also_in_video of ["yes", "unsure", undefined]) assert.equal(yes("It leaves out obesity.", check, { also_in_video }), false, `${check}: ${also_in_video}`);
+      assert.equal(yes("It leaves out obesity.", check, { fix: "Say 'overweight or obesity' in the video." }), false, `${check}: a fix for the video`);
+      assert.equal(yes("It repeats 'overweight or obesity', which is wrong.", check), false, `${check}: single quotes find the script's own words too`);
+    }
+    assert.equal(yes("It isn't the trial's group, and it's wrong."), true, "an apostrophe opens no quote"); }
   // a medical finding is about a claim: the place alone proves nothing, and the claim may not be in the script too
   assert.equal(is(i("TikTok caption: \"Where does stored fat go?\""), "medical"), true);
   for (const x of ["tiktok:short", "TikTok caption", "TikTok caption: \"Most of it leaves as gas\"", "TikTok caption: \"as gas\""]) assert.equal(is(i(x), "medical"), false, x);

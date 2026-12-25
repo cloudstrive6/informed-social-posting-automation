@@ -79,9 +79,11 @@ def gaps(voice, music, talk):
 
 
 def second_gaps(voice, music, talk):
-    """Voice minus music over each 1 s of speech, every 100 ms, and whether there's enough speech to judge."""
+    """Voice minus music over each 1 s of speech, every 100 ms, and whether there's enough speech to judge: 0.6 s of it. A
+    second that is mostly a pause holds only the soft end of a word, and judging it pulled the music down 10 dB there, which the
+    mixer then refused as a gap (2026-12-26: a Short's quiet "test." before a pause failed at all 9 places and in all 4 moods)."""
     mean = lambda x: uniform_filter1d(np.where(talk, 10 ** (windows(x, 0.4) / 10), 0.0), 10)
-    return db(mean(voice)) - db(mean(music)), uniform_filter1d(talk.astype(float), 10) > 0.4
+    return db(mean(voice)) - db(mean(music)), uniform_filter1d(talk.astype(float), 10) > 0.55
 
 
 def five_second_gaps(voice, music, talk):
