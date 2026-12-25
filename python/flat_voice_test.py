@@ -2191,6 +2191,20 @@ class Job(Quiet):
         self.assertEqual(json.loads((self.dir / "heard.json").read_text())["warnings"], ["chunk 0: one ordinary word was heard differently"])
         self.assertEqual(self.hear(video, said, [one, said[1]], whole=[said[0].replace("take", "bake"), said[1]]), 6)
         self.assertEqual(json.loads((self.dir / "heard.json").read_text())["warnings"], [])
+        # the same swap at another word of the script, in the whole video's own hearing, is a second difference
+        twice = ["We take a day for your plan. We sleep.", "Now Foundayo helps your plan in 72 weeks."]
+        (self.dir / "script2.json").write_text(json.dumps({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(twice)]}))
+        twice = [c["text"] for c in text.chunks(twice)]
+        clip = self.video(twice, "twice.mp4")
+        for whole, code in (([twice[0].replace("plan", "pan"), twice[1]], 0), ([twice[0], twice[1].replace("plan", "pan")], 6), ([twice[0].replace("plan", "pan"), twice[1].replace("plan", "pan")], 6)):
+            ears = Ears(chunks={0: [twice[0].replace("plan", "pan")], 1: [twice[1]]}, whole=[whole], said=twice)
+            real_ears, voice.Ears = voice.Ears, lambda: ears
+            try:
+                got = voice.main(["--hear", str(clip), "--script", str(self.dir / "script2.json"), "--report", str(self.dir / "heard.json")])
+            finally:
+                voice.Ears = real_ears
+            self.assertEqual((got, len(json.loads((self.dir / "heard.json").read_text())["warnings"])), (code, 1 if code == 0 else 0), (whole, self.log.getvalue()))
+        video = self.video(said)
         # another check's problem beside the one word: the report carries no warning
         mix, _ = sf.read(str(self.dir / "mix.wav"))
         sf.write(str(self.dir / "n.wav"), mix.mean(axis=1)[:-5000], SR, subtype="PCM_24")
@@ -2199,7 +2213,9 @@ class Job(Quiet):
         self.assertEqual((report["ok"], report["warnings"], any(p.startswith("chunk") for p in report["problems"])), (False, [], False))
         # the rule itself
         self.assertEqual(text.one_ordinary_word("We walk to the shop.", "We walked to the shop."), ("walk", "walked"))
-        self.assertEqual(text.other_places("We walk to the shop.", "We walked to the shot.", ("walk", "walked")), [(["shop"], ["shot"])])
+        self.assertEqual(text.other_places("We walk to the shop.", "We walked to the shot.", ("walk", "walked"), 1), [(["shop"], ["shot"])])
+        self.assertEqual(text.other_places("We walk. They walk.", "We walked. They walked.", ("walk", "walked"), 1), [(["walk"], ["walked"])], "the pair is allowed once, at its own word")
+        self.assertEqual(text.other_places("We walk. They walk.", "We walk. They walked.", ("walk", "walked"), 1), [(["walk"], ["walked"])], "never at another word")
         for a, b in (("It is safe here.", "It is unsafe here."), ("Something changed.", "Nothing changed."), ("You should rest.", "You shan't rest."),
                      ("That is typical.", "That is atypical."), ("It is possible.", "It is impossible."), ("Your L D L went there.", "Your H D L went there."),
                      ("Take vitamin D now.", "Take vitamin B now."), ("It cost millions overall.", "It cost thousands overall."),
@@ -2208,7 +2224,9 @@ class Job(Quiet):
                      ("Levels rise quickly.", "Levels fall quickly."), ("Your kidney works.", "Your liver works."), ("It started well.", "It stopped well."),
                      ("We met Paris there.", "We met Harris there."), ("Hundreds came.", "Dozens came."), ("Everybody came.", "Nobody came."),
                      ("It was careful work.", "It was careless work."), ("We bought two tables.", "We bought two cables."),
-                     ("We bought tables, forty.", "We bought cables, forty.")):
+                     ("We bought tables, forty.", "We bought cables, forty."), ("People in their thirties eat late.", "People in their forties eat late."),
+                     ("Their twenties went well.", "Their nineties went well."), ("They are overweight here.", "They are underweight here."),
+                     ("It was hypertensive then.", "It was hypotensive then."), ("We saw the plan.", "We saw the unsafe."), ("A decade passed.", "A century passed.")):
             self.assertIsNone(text.one_ordinary_word(a, b), (a, b))
         for a, b in (("Do not eat late.", "Do now eat late."), ("Take it with food.", "Take it without food."), ("It lasts two hours.", "It lasts two years."),
                      ("Take two pills.", "Take two bills."), ("Ask about Wegovy today.", "Ask about Wegovia today."), ("We walk to the shop.", "We walk the shop."),

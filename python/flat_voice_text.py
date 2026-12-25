@@ -658,11 +658,11 @@ def tolerated(text, heard, protect=0):
 # Words that say how long, how often or when.
 HOW_OFTEN = set("second seconds minute minutes hour hours day days week weeks month months year years daily weekly monthly yearly "
                 "once twice times nightly hourly morning mornings evening evenings night nights afternoon noon midnight today tonight tomorrow "
-                "yesterday".split()) | MONTHS
+                "yesterday decade decades century centuries fortnight fortnights annual annually".split()) | MONTHS
 # Words that deny, or nearly do, beyond NEG.
 DENY = set("nothing nobody nowhere noone neither hardly barely rarely seldom scarcely shant oughtnt maynt few fewer little least "
            "everybody everyone everything everywhere somebody someone something somewhere anybody anyone anything anywhere all any some "
-           "both either each every most many much".split())
+           "both either each every most many much lack lacks lacked lacking unsafe avoid avoids avoided avoiding majority minority".split())
 # Words that say which way, how much or how sure: heard as another word, the health claim can reverse.
 DIRECTION = set("rise rises rose risen rising fall falls fell fallen falling raise raises raised raising reduce reduces reduced reducing "
                 "gain gains gained gaining lose loses lost losing loss losses high low up down upward downward rising great greater greatest "
@@ -671,13 +671,14 @@ DIRECTION = set("rise rises rose risen rising fall falls fell fallen falling rai
                 "open opens opened close closes closed on off in out with full empty hot cold heavy light strong weak add adds added remove "
                 "removes removed grow grows grew grown shrink shrinks shrank shrunk speed speeds slows slowed boost boosts boosted block blocks blocked "
                 "help helps helped hurt hurts harm harms harmed can could may might must should shall will would do does did need needs "
-                "true false real fake right wrong same different normal abnormal common rare likely unlikely".split())
+                "true false real fake right wrong same different normal abnormal common rare likely unlikely highest lowest safest fastest slowest "
+                "overweight underweight over under improve improves improved improving impair impairs impaired worsen worsens worsened".split())
 # Parts of the body and conditions: one heard as another names a different medical fact.
 BODY = set("liver livers kidney kidneys heart hearts lung lungs stomach gut guts bowel bowels intestine intestines brain brains pancreas muscle "
            "muscles bone bones thyroid blood skin nerve nerves vein veins artery arteries eye eyes fat sugar insulin diabetes obesity cancer "
-           "stroke nausea vomiting pain hunger appetite weight dose doses pill pills injection injections".split())
+           "stroke nausea vomiting pain hunger appetite weight dose doses pill pills injection injections leptin ghrelin hormone hormones".split())
 # Counting words beyond EXACT. Their plurals, ordinals and -fold forms are caught by counting_word().
-COUNTING = set("dozen couple single pair several double doubled doubles doubling triple tripled triples tripling quadruple quadrupled "
+COUNTING = set("percentage percentile dozen couple single pair several double doubled doubles doubling triple tripled triples tripling quadruple quadrupled "
                "halve halved halves halving half third quarter fold twofold threefold tenfold th st nd rd".split())
 DENY_START = ("un", "in", "im", "il", "ir", "non", "dis", "mis", "anti", "ab", "a", "de")
 
@@ -685,6 +686,7 @@ DENY_START = ("un", "in", "im", "il", "ir", "non", "dis", "mis", "anti", "ab", "
 def counting_word(w):
     """A number, size, ordinal or fraction in any form: "millions", "fortieth", "thirds", "dozens"."""
     base = {w} | {w[:-len(e)] for e in ("s", "es", "th", "ths", "ieth", "ieths") if w.endswith(e) and len(w) > len(e)}
+    base |= {w[:-3] + "y"} if w.endswith("ies") else set()            # thirties, forties
     return bool(base & (NUMBERISH | COUNTING | set(ORDINAL.values()) | (EXACT - NEG - TURN))) or w.endswith(("ieth", "ieths", "teenth", "teenths", "fold"))
 
 
@@ -700,6 +702,8 @@ def strict_word(w):
 def opposite_form(w, g):
     """One word is the other with a denying start: "safe" and "unsafe", "typical" and "atypical", "possible" and "impossible"."""
     short, long = sorted((w, g), key=len)
+    if {w[:5], g[:5]} == {"hyper", "hypot"} or {w[:4], g[:5]} == {"over", "under"} or {w[:5], g[:4]} == {"under", "over"}:
+        return True
     return any(long == p + short or (p in ("in", "im", "il", "ir") and long == p + short[0] + short) for p in DENY_START)
 
 
@@ -732,11 +736,18 @@ def one_ordinary_word(text, heard):
     return e[0], h[0]
 
 
-def other_places(text, heard, allowed=None):
+def word_count(text):
+    """How many words places() counts in this text."""
+    return len(canon([SAME.get(w, w) for w in norm(text)]))
+
+
+def other_places(text, heard, allowed=None, at=None):
     """The differing places that aren't an approved name heard with another spelling, and aren't `allowed` (one
-    (expected word, heard word) pair). For the finished video's one-word warning: nothing else anywhere may differ."""
+    (expected word, heard word) pair) at word number `at` of the text. The pair is allowed once, at that word only: the
+    same swap at another word is another difference. For the finished video's one-word warning: nothing else anywhere
+    may differ."""
     same = ([allowed[0]], [allowed[1]]) if allowed else None
-    return [(e, h) for _, e, h in places(text, heard) if not is_name(e) and (e, h) != same]
+    return [(e, h) for i, e, h in places(text, heard) if not is_name(e) and not ((e, h) == same and i == at)]
 
 
 def compare(text, heard):

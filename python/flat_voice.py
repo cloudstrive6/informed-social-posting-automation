@@ -816,8 +816,9 @@ def hear_video(video, script, ears):
         said = {c["n"]: c["text"] for c in chunks}
         pair = text.one_ordinary_word(said[n], heard_as[n]) if "words differ in 1 places" in why and all(ONE_WORD.fullmatch(p) for p in why) else None
         # nothing else may differ anywhere: no other chunk (a tolerated ending counts), and no other place in the whole video
+        at = sum(text.word_count(c["text"]) for c in chunks if c["n"] < n) + text.places(said[n], heard_as[n])[0][0] if pair else None
         if (pair and not any(text.other_places(said[m], heard_as[m]) for m in said if m != n)
-                and not text.other_places(" ".join(c["text"] for c in chunks), heard, pair)):
+                and not text.other_places(" ".join(c["text"] for c in chunks), heard, pair, at)):
             found, warn = {}, [f"chunk {n}: one ordinary word was heard differently"]
     return bad + [f"chunk {n}: {p}" for n, why in found.items() for p in why], len(chunks), warn
 
