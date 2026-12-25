@@ -16,7 +16,7 @@ import {
 import { ADVICE, FRAMEWORKS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type State, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
-import { catalogueFeatures, commands, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
+import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
@@ -1367,6 +1367,7 @@ async function technical(p: Piece, d: Deps) {
     ...gates.errors,
     ...(p.sha(p.video) === video && p.sha(p.cover) === cover && video && cover ? [] : ["a file changed during the technical check"]),
   ];
+  if (!problems.length) for (const w of hearWarnings(p)) warnPiece(p, "hear", w);        // one ordinary word heard differently never stops the video
   p.write("technical.json", {
     result: problems.length ? "FAIL" : "PASS", video, cover, problems, warnings: gates.warnings,
     measured: { seconds: m.seconds, frames: m.frames, loudness_lufs: m.lufs, true_peak_dbtp: m.peak, loudness_range_lu: m.range },
