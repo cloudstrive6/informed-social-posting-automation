@@ -1,6 +1,9 @@
 {
-  "claim": "ae8eafc1-a171-44ec-bb7b-4b7a5a4370cb",
   "at": "2026-12-25T09:05:57.959Z",
-  "status": "sending",
-  "slot": "2026-12-25T18:00:00.000Z"
+  "claim": "ae8eafc1-a171-44ec-bb7b-4b7a5a4370cb",
+  "status": "scheduled",
+  "slot": "2026-12-25T18:00:00.000Z",
+  "remote_id": "D4uY3666jH8",
+  "url": "https://youtube.com/shorts/D4uY3666jH8",
+  "published_at": "2026-12-25T18:00:00.000Z"
 }
