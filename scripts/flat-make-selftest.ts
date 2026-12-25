@@ -2496,6 +2496,10 @@ const VOICE_EXACT = "the voice alone is heard exactly; in the mix 3 word endings
 await allows("hear: a voice that is exact alone goes on with its warning, and only in exactly that shape", w => {
   w.tool.hear = edit("heard.json", x => { x.warnings = [VOICE_EXACT.replace("3 word", "9 word"), `${VOICE_EXACT} ${CANARY.script}`, VOICE_EXACT]; });
 }, (_w, p) => assert.deepEqual((p.state.warnings ?? []).filter(x => x.startsWith("hear: ")), [`hear: ${VOICE_EXACT}`]));
+const WHOLE_EXACT = "every word is heard exactly in the whole video; 2 short parts were heard differently on their own";
+await allows("hear: a whole video heard exactly goes on with its warning, and only in exactly that shape", w => {
+  w.tool.hear = edit("heard.json", x => { x.warnings = [`${WHOLE_EXACT}: ${CANARY.script}`, WHOLE_EXACT]; });
+}, (_w, p) => assert.deepEqual((p.state.warnings ?? []).filter(x => x.startsWith("hear: ")), [`hear: ${WHOLE_EXACT}`]));
 await allows("hear: one ordinary word heard differently is recorded as a warning, and the video goes on", w => {
   w.tool.hear = edit("heard.json", x => { x.warnings = [ONE_WORD]; });
 }, (_w, p) => assert.ok(p.state.warnings?.includes(`hear: ${ONE_WORD}`), JSON.stringify(p.state.warnings)));

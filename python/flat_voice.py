@@ -793,6 +793,26 @@ SOFT_WORDS = re.compile(r"words differ in \d+ places|words \d\.\d{3}")
 SOFT_MOST = 4                                       # soft places in one video: more than this is no longer a stray ending
 
 
+def voice_inside(video, narration):
+    """The narration's sound if it is inside the video from start to finish (sound.same_voice()), or None. The voice step
+    already passed this narration's own strict word check, so what is said in the video is what that check heard."""
+    import soundfile as sf
+    voice, sr = sf.read(str(narration), dtype="float64")
+    return voice if sr == sound.SR and voice.ndim == 1 and not sound.same_voice(sound.from_video(video), voice)[0] else None
+
+
+def whole_exact(video, narration, chunks, heard, found):
+    """Whether the listen to the whole finished video settles what the short parts heard differently (owner, 2026-12-25):
+    it heard every word of the script exactly, names, numbers and endings included, with nothing added, and the checked
+    narration is inside the video. A short part on its own gives the listener little to go on, and two finished Shorts
+    stopped on words it had heard right in the whole. A part that wasn't found, or half the parts or more heard
+    differently, is never settled this way. Returns how many parts, or 0."""
+    said = " ".join(c["text"] for c in chunks)
+    if text.places(said, heard) or text.compare(said, heard)[0] or 2 * len(found) >= len(chunks) or any("not found" in why for why in found.values()):
+        return 0
+    return len(found) if voice_inside(video, narration) is not None else 0
+
+
 def voice_proof(video, narration, script, ears, chunks, heard, heard_as, found):
     """Whether the finished mix's differences are only the listener's: the narration on its own is heard with no
     difference at all, that same narration is inside the video from start to finish (sound.same_voice()), and every
@@ -805,9 +825,8 @@ def voice_proof(video, narration, script, ears, chunks, heard, heard_as, found):
     whole = text.soft_places(" ".join(c["text"] for c in chunks), heard)
     if whole is None or None in soft or not 0 < sum(map(len, soft)) <= SOFT_MOST or len(whole) > SOFT_MOST:
         return 0
-    import soundfile as sf
-    voice, sr = sf.read(str(narration), dtype="float64")
-    if sr != sound.SR or voice.ndim != 1 or sound.same_voice(sound.from_video(video), voice)[0]:
+    voice = voice_inside(video, narration)
+    if voice is None:
         return 0
     alone, words = ears.hear(sound.to16(voice))     # every word exactly, a tolerated ending included
     said = " ".join(c["text"] for c in chunks)
@@ -832,7 +851,8 @@ def hear_video(video, script, ears, narration=None):
     nothing else differs in any other chunk or in the whole video's own hearing (text.other_places()). A name, number,
     unit, negation, direction or turning word, medical term, a missing or added word, and any second difference anywhere,
     a tolerated ending included, still stop the video.
-    With `narration`, one more case warns: voice_proof(), when the voice alone is heard perfectly."""
+    With `narration`, two more cases warn: whole_exact(), when the whole video is heard exactly, and voice_proof(), when
+    the voice alone is."""
     try:
         chunks = text.chunks([s["text"] for s in script["scenes"]])
     except text.TextProblem:
@@ -857,6 +877,9 @@ def hear_video(video, script, ears, narration=None):
                 and not text.other_places(" ".join(c["text"] for c in chunks), heard, pair, at)):
             found, warn = {}, [f"chunk {n}: one ordinary word was heard differently"]
     if found and not bad and narration:
+        parts = whole_exact(video, narration, chunks, heard, found)
+        if parts:
+            return [], len(chunks), [f"every word is heard exactly in the whole video; {parts} short parts were heard differently on their own"]
         soft = voice_proof(video, narration, script, ears, chunks, heard, heard_as, found)
         if soft:
             found, warn = {}, [f"the voice alone is heard exactly; in the mix {soft} word endings or sound-alikes were heard differently"]

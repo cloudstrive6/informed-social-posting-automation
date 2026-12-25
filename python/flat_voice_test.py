@@ -2142,8 +2142,8 @@ class Job(Quiet):
         soft = [said[0].replace("take", "takes").replace("plan", "plans"), said[1]]
 
         def run(mixed, alone=None, narration=good, proof=True, whole=None):
-            """`alone`: what the narration's own chunks are heard as."""
-            ears = Ears(chunks={i: [mixed[i], (alone or said)[i]] for i in (0, 1)}, whole=whole, said=said)
+            """`alone`: what the narration's own chunks are heard as. The whole mix is heard as `mixed`, unless `whole`."""
+            ears = Ears(chunks={i: [mixed[i], (alone or said)[i]] for i in (0, 1)}, whole=whole or [mixed], said=said)
             real, voice.Ears = voice.Ears, lambda: ears
             try:
                 got = voice.main(["--hear", str(video), "--script", str(self.dir / "script.json"), "--report", str(self.dir / "heard.json"), *(["--proof", str(narration)] if proof else [])])
@@ -2157,7 +2157,7 @@ class Job(Quiet):
         self.assertEqual(run(soft, proof=False)[0], 6, "no narration, no proof")
         self.assertEqual(run(soft, alone=soft)[0], 6, "the voice itself has the ending wrong")
         self.assertEqual(run(soft, alone=[said[0], said[1].replace("weeks", "week")])[0], 6, "a tolerated ending in the voice alone is no proof")
-        self.assertEqual(run(soft, whole=[said, [said[0].replace("take", "takes"), said[1]]])[0], 6, "the whole narration heard differently")
+        self.assertEqual(run(soft, whole=[soft, [said[0].replace("take", "takes"), said[1]]])[0], 6, "the whole narration heard differently")
         self.assertEqual(run(soft, whole=[[said[0], said[1].replace("seventy two", "seventy")]])[0], 6, "a number wrong in the whole mix")
         other = self.dir / "other.wav"
         sf.write(str(other), np.roll(mix.mean(axis=1), 9000), SR, subtype="PCM_24")
@@ -2179,6 +2179,49 @@ class Job(Quiet):
         for a, b in (("It raises sugar.", "It raised sugar."), ("Take one dose.", "Take one doses."), ("It is safe.", "It is unsafe."), ("We can go.", "We can't go."),
                      ("We walk.", "We talk."), ("Ask Dana now.", "Ask Danas now."), ("We walk home.", "We walk."), ("It increases.", "It increased.")):
             self.assertIsNone(text.soft_places(a, b), (a, b))
+
+    def test_hear_warns_when_the_whole_video_is_exact(self):
+        """Owner, 2026-12-25: when the listen to the whole video hears every word, and the checked voice is inside it, a
+        short part heard differently on its own warns. Any word wrong in the whole, and today's rules decide."""
+        scenes = [*self.SCENES, "We take your plan. We sleep for a day."]
+        said = [c["text"] for c in text.chunks(scenes)]
+        self.assertGreaterEqual(len(said), 3)
+        video = self.video(said)
+        script = self.dir / "three.json"
+        script.write_text(json.dumps({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
+        mix, _ = sf.read(str(self.dir / "mix.wav"))
+        good, other = self.dir / "voice.wav", self.dir / "other.wav"
+        sf.write(str(good), mix.mean(axis=1), SR, subtype="PCM_24")
+        sf.write(str(other), np.roll(mix.mean(axis=1), 9000), SR, subtype="PCM_24")
+
+        def run(parts, whole=None, proof=good):
+            """`parts`: {chunk: what it is heard as}, the same in the mix and alone, so only the whole can settle it."""
+            ears = Ears(chunks={i: [t, t] for i, t in parts.items()}, whole=[whole] if whole else None, said=said)
+            real, voice.Ears = voice.Ears, lambda: ears
+            try:
+                got = voice.main(["--hear", str(video), "--script", str(script), "--report", str(self.dir / "heard.json"), *(["--proof", str(proof)] if proof else [])])
+            finally:
+                voice.Ears = real
+            return got, json.loads((self.dir / "heard.json").read_text())
+        wrong = {0: said[0].replace("take", "bake").replace("plan", "pan")}
+        code, report = run(wrong)
+        self.assertEqual((code, report["ok"], report["problems"]), (0, True, []), self.log.getvalue())
+        self.assertEqual(report["warnings"], ["every word is heard exactly in the whole video; 1 short parts were heard differently on their own"])
+        self.assertEqual(run(wrong, proof=None)[0], 6, "no narration")
+        self.assertEqual(run(wrong, proof=other)[0], 6, "another narration")
+        self.assertEqual(run({**wrong, 1: said[1].replace("helps", "held")})[0], 6, "half the parts or more")
+        for name, whole in {
+            "the same words wrong": [wrong[0], *said[1:]], "a number": [said[0], said[1].replace("seventy two", "seventy"), *said[2:]],
+            "a name": [said[0], said[1].replace("Foundayo", "Foundeo"), *said[2:]], "an ending": [*said[:2], said[2].replace("plan", "plans"), *said[3:]],
+            "a missing word": [said[0].replace("for your", "your"), *said[1:]], "an added word": [said[0].replace("We sleep", "We all sleep"), *said[1:]],
+            "a negative": [said[0].replace("We sleep", "We never sleep"), *said[1:]],
+        }.items():
+            code, report = run(wrong, whole=whole)
+            self.assertEqual((code, report["ok"], report["warnings"]), (6, False, []), name)
+        real = voice.chunk_problems
+        self.addCleanup(setattr, voice, "chunk_problems", real)
+        voice.chunk_problems = lambda *a, **k: ({0: ["not found"]}, [])
+        self.assertEqual(run({})[0], 6, "a part that wasn't found")
 
     def test_hear_only_warns_about_one_ordinary_word(self):
         """Owner, 2026-12-25: one everyday word heard as one other word in the finished video is a warning, and the video

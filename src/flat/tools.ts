@@ -267,10 +267,11 @@ export function hearStopShown(p: Piece): string {
 
 /**
  * The listening check's warnings, which never stop the video (owner, 2026-12-25): one ordinary word heard differently in
- * one chunk, or up to 4 word endings or sound-alikes when the voice alone is heard exactly. Only a warning of exactly
- * those shapes is passed on, and at most one, since the log is public.
+ * one chunk, up to 4 word endings or sound-alikes when the voice alone is heard exactly, or short parts heard differently
+ * when the whole video is heard exactly. Only a warning of exactly
+ * these shapes is passed on, and at most one, since the log is public.
  */
-const HEAR_WARNING = /^chunk \d{1,3}: one ordinary word was heard differently$|^the voice alone is heard exactly; in the mix [1-4] word endings or sound-alikes were heard differently$/;
+const HEAR_WARNING = /^chunk \d{1,3}: one ordinary word was heard differently$|^the voice alone is heard exactly; in the mix [1-4] word endings or sound-alikes were heard differently$|^every word is heard exactly in the whole video; \d{1,3} short parts were heard differently on their own$/;
 export function hearWarnings(p: Piece): string[] {
   try {
     const w = p.json<Report>("heard.json").warnings;
