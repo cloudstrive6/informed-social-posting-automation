@@ -367,6 +367,16 @@ export const KIT_BEFORE: Record<Read, string> = {
   slow: "the visuals kit, with the voice's pace estimated and the slowest read the voice step accepts: ",
 };
 /**
+ * The box for a Short's on-screen limits: 4 lines (film.js), and a drawing's own note, such as "Simplified illustration, not
+ * to scale", takes one of them. So 3 are always free. A line holds about 36 characters.
+ */
+export const LIMIT_ROWS = 3, LIMIT_ROW = 36;
+/** Why a scene's limits are too long for the box, or undefined when they fit it for sure. */
+export function limitsSay(scene: string, limits: string[], read = ""): string | undefined {
+  const rows = limits.map(l => Math.ceil(l.length / LIMIT_ROW)), all = rows.reduce((a, b) => a + b, 0);
+  return all <= LIMIT_ROWS ? undefined : `limits ${scene}: ${read}its on-screen limits don't fit. Together they need about ${all} lines, and ${LIMIT_ROWS} always fit, with about ${LIMIT_ROW} characters in a line (${limits.map((l, i) => `"${l}" has ${l.length} characters, so ${rows[i]} ${rows[i] === 1 ? "line" : "lines"}`).join("; ")}). Say the same in fewer words, or say one of them out loud instead, and never drop who was studied or what it was compared with`;
+}
+/**
  * `scale` is the read's pace for the whole script, and `paces` each scene's pace at that read when they differ (readPaces:
  * the advice scene at its stray on top of the read, SCENE_STRAY, and at the slow read the last line at SCENE_SLOW). A message's word counts use the pace its
  * scene was really timed at (2026-12-16 review: they used the band's slow read for the last line too).
@@ -401,6 +411,10 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     if (cause && near) return `safety-gap ${near.id}: ${read}this ${near.care} scene comes straight after another warning, urgent or advice scene, so its ${cause[2]} can't be whole on screen before its first words${where(x)}. Put one calm scene (care none) between the two scenes`;
     if (cause && scene) return `limits ${scene.id}: ${read}this ${scene.care === "urgent" ? "urgent" : "warning"} scene brings new on-screen limits while the scene before it has other limits, so its ${cause[2]} can't be whole on screen before its first words${where(x)}. Give ${scene.id} exactly the same limits as the scene before it (one list that fits both), or give ${scene.id} no limits and say what its limit says in the spoken line`;
     if (/^shot a (title|text): leaves out/.test(x)) return `hook_text: ${x.replace(/^shot a (title|text): /, "")}. hook_text shows alone on screen, so it must hold its sentence's condition (start it at the sentence's first word) and any "not" beside it`;
+    // the kit only says "don't fit", so a writer had to guess what was too long (2026-12-26: a Short's 3 tries, and another's
+    // first). When the scene's limits need more lines than the box has for sure, the message says so, once for each scene
+    const tight = /^text-fits: shot ([a-z][a-z0-9]{0,11}): its words or limits don't fit/.exec(x), noted = tight && d.scenes.find(c => c.id === s.shots.find(y => y.id === tight[1])?.scene);
+    if (tight && noted && o.kind !== "long") { const say = limitsSay(noted.id, noted.limits, read); if (say) return say; }
     if (/^loop: something extra is on the last frame/.test(x)) return `limits ${last}: the last scene's limits would still be on the last frame, and the last frame must match the first so the video loops. Leave the last scene without limits: say what matters out loud, or in an earlier scene`;
     if (/^frame0: no large subject/.test(x)) return `line 1: the first frame needs one large subject, and here it is too small beside the hook text. Use a hook_text of 4 words or fewer, or give line 1 a first picture that fills the frame: a body world its scene names with no subject, or one organ or object in space`;
     if (/^reward: /.test(x) && o.kind === "long") return `${x}${where(x)}. In a long video the last line's first picture has one of the subjects that fill the wide frame (${LONG_REWARD_SUBJECTS.join(", ")}). If it has one already, leave the subject out of the other shot this names`;

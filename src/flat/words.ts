@@ -1059,11 +1059,13 @@ export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: stri
   const own = flat(o.topic?.target_keyword ?? "").toLowerCase();
   if (!tags.length && own.length >= 2 && own.length <= 60 && !postProblems({ ...p, tags: [own] }, o).some(x => x.startsWith("the tag"))) tags = [own];
   let gone = 0;
+  // an undeclared medicine that ends a sentence as a hashtag stays as a word, so the rules still stop it ("when you take #X")
+  const ended = (before: string) => /(?:^|\n|[.!?]["'\u2019\u201d)]*|#\w+)\s*$/.test(before);
   const cut = (s: string) => {
     let n = 0;
     const after = trailingTags(s);
     // a hashtag after the words goes whole; one inside a sentence only stops being a hashtag, so the sentence stays whole
-    const kept = s.replace(/#\w+/g, (h, i: number) => (out(h) || ++n > HASHTAGS_MOST ? (gone++, after.has(i) ? "" : openTags(h).trim()) : h));
+    const kept = s.replace(/#\w+/g, (h, i: number) => (out(h) || ++n > HASHTAGS_MOST ? (gone++, after.has(i) && (!strange(h) || ended(s.slice(0, i))) ? "" : openTags(h).trim()) : h));
     return kept === s ? s : kept.replace(/[ \t]{2,}/g, " ").replace(/ +([.,!?;:])/g, "$1").replace(/[ \t]+$/gm, "").replace(/^[ \t]+/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   };
   const strays = new Set<string>();

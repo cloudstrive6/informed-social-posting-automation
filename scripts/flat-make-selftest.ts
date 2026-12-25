@@ -3877,6 +3877,15 @@ await test("post-only round: a piece an older code stopped at the gate gets it w
   beginRun(p); await runJob(w);
   assert.deepEqual([p.state.status, p.state.postRounds?.length], ["ready", 2], String(p.state.reason));
 });
+await test("script: limits too long for their box are named with their lengths, once for each scene (2026-12-26)", () => {
+  const long = ["Six minute walk distance, a secondary result", "Adults with obesity and HFpEF (EF 45% or more)", "Average vs placebo, 52 weeks"], fits = ["STEP 9 trial, 68 weeks", "Adults with obesity and knee osteoarthritis"];
+  assert.equal(make.limitsSay("s1", fits), undefined); assert.equal(make.limitsSay("s1", []), undefined);
+  assert.match(make.limitsSay("s5", long)!, /^limits s5: its on-screen limits don't fit\. Together they need about 5 lines, and 3 always fit, .*"Average vs placebo, 52 weeks" has 28 characters, so 1 line\)/);
+  const d = draft(), s = shots0(), of = (id: string) => s.shots.filter((x: any) => x.scene === id), said = [...of("s2"), ...of("s2"), ...of("s3")].map((x: any) => `PROBLEM text-fits: shot ${x.id}: its words or limits don't fit (1 frames, from 3.00 s)`).join("\n");
+  d.scenes.find(x => x.id === "s2")!.limits = long;
+  const out = make.kitToWriter(said, d, s, 24); assert.equal(out.filter(x => /limits s2: its on-screen limits don't fit/.test(x)).length, 1);
+  assert.equal(out.filter(x => /text-fits: shot/.test(x)).length, of("s3").length, "a scene whose limits fit keeps the kit's own words");
+});
 await test("post: a tag or hashtag with a medicine the script never names is taken out after the tries, and in a sentence, title or cover it still stops the piece (2026-12-26)", () => {
   const d = { ...draft(), medicines: ["Wegovy"] } as any, base = postText("short") as any, all = ["Wegovy", "semaglutide", "tirzepatide"];
   const o = { kind: "short", id: "S1-x", draft: d, shots: { shots: [{ id: "a1" }] }, names: all, disclaimer: disclaimer(), topic: { ...topic, topic: "Wegovy (semaglutide) and stored fat" } } as any;
@@ -3884,7 +3893,8 @@ await test("post: a tag or hashtag with a medicine the script never names is tak
   const x = { ...base, tags: [...base.tags, "semaglutide"], social: { ...base.social, tiktok_caption: `${base.social.tiktok_caption} #Semaglutide` } };
   assert.equal(bad(x).length, 2); assert.ok(bad(x).every(words.mendablePostProblem)); const m = words.mendPost(x, o);
   assert.deepEqual([bad(m.post), m.post.tags, /semaglutide/i.test(m.post.social.tiktok_caption)], [[], base.tags, false]);
-  for (const y of [{ ...base, title: "Semaglutide and Fat", social: { ...base.social, youtube_short_title: "Semaglutide and Fat" } }, { ...base, social: { ...base.social, tiktok_caption: `Semaglutide moves fat. ${base.social.tiktok_caption}` } }, { ...base, cover: { ...base.cover, words: "semaglutide" } }]) assert.ok(bad(words.mendPost(y, o).post).length > 0, "left for the rules to stop");
+  for (const y of [{ ...base, title: "Semaglutide and Fat", social: { ...base.social, youtube_short_title: "Semaglutide and Fat" } }, { ...base, social: { ...base.social, tiktok_caption: `Semaglutide moves fat. ${base.social.tiktok_caption}` } }, { ...base, cover: { ...base.cover, words: "semaglutide" } },
+    { ...base, social: { ...base.social, facebook_caption: `${base.social.facebook_caption}\n\nSee what happens when you take #Semaglutide` } }]) assert.ok(bad(words.mendPost(y, o).post).length > 0, "left for the rules to stop");
 });
 await test("post-only round: TikTok's cover is the first frame until a rewrite picks a caption that code offered (2026-12-26)", async () => {
   let offered: string[] = [], pick = (c: string[]) => c.at(-1)!;
