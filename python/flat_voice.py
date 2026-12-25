@@ -88,9 +88,13 @@ class PauseMoved(WrongChunks):
     """The finished narration's word times failed only on timing.PAUSE_MOVED: its takes are dropped and the other good takes
     are tried, and when none is left the next round is made, as for a wrong chunk, within ROUNDS, TAKES and the job's cap
     (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little over MOVE_SOUND, which stays as it is). When
-    the rounds, the rebuilds or the cap run out after one, the job stops as it did before, with this reason."""
-    def __init__(self, path):
-        super().__init__({f: [timing.PAUSE_MOVED] for f in path})
+    the rounds, the rebuilds or the cap run out after one, the job stops as it did before, with this reason. The same for
+    timing.SCENE_SOUND (2026-12-25: real Shorts stopped on it with paid takes that had passed still untried), but only
+    for a narration that is one take, and it never buys a new take: when no paid one is left, the job stops. The checks
+    themselves are unchanged: the next take must pass every one of them."""
+    def __init__(self, path, why=timing.PAUSE_MOVED):
+        super().__init__({f: [why] for f in path})
+        self.why = why
 
 
 LOG = None
@@ -315,7 +319,8 @@ def ends_problems(said, heard):
     British spellings as places() does (voice team, 2026-12-21: a real Short opened with one, Whisper wrote the other
     spelling, and every take failed here while the word check found no difference)."""
     same = lambda ws: [text.SAME.get(w, w) for w in ws]
-    got = "".join(text.canon(text.fix_name_words(same(text.norm(text.heard_text(heard))))))
+    whole = text.canon(same(text.norm(" ".join(said))))
+    got = "".join(text.as_said(whole, text.canon(text.fix_name_words(same(text.norm(text.heard_text(heard)))))))
     first, last = ("".join(text.canon(same(text.norm(" ".join(part))))) for part in (said[:OPENING], said[-OPENING:]))
     bad = []
     if not got.startswith(first):
@@ -497,11 +502,11 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
     texts whose takes were dropped get new takes in the next round. Returns (what finish returned, results, chosen takes,
     rounds)."""
     res, sounds, todo, ns = {}, {}, [u["n"] for u in us], [u["n"] for u in us]
-    moved = False                                   # a take was dropped for a pause move (PauseMoved)
+    moved = ""                                      # why a take was last dropped for its timing (PauseMoved)
 
     def moved_stop(why):                            # after a pause move, the job stops with the reason it had before
         say(f"stopping: {why}")
-        return Stop(6, f"the finished narration failed: {timing.PAUSE_MOVED}")
+        return Stop(6, f"the finished narration failed: {moved}")
     for rnd in range(1, ROUNDS[kind] + 1):
         for n in todo:
             for k in range(TAKES[kind]):
@@ -538,11 +543,13 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
             try:
                 return finish(path, res, sounds), res, path, rnd
             except WrongChunks as e:
-                moved = moved or isinstance(e, PauseMoved)
+                moved = e.why if isinstance(e, PauseMoved) else moved
                 for name, why in e.takes.items():
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     dropped.add(res[name]["unit"])
                     say(name, "fails in the finished sound:", "; ".join(why))
+                if getattr(e, "why", None) == timing.SCENE_SOUND and (builds >= REBUILDS or not review(res, ns, refs)[0]):
+                    raise moved_stop("no other paid take is left to try") from None
                 if builds >= REBUILDS:
                     if rnd < ROUNDS[kind]:
                         say(f"round {rnd}: the finished sound was put together {REBUILDS} times, so the next round makes new takes")
@@ -668,7 +675,7 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
         checked = timing.check(script, times, len(y), y)
         bad += checked
         if checked:                                 # what the check saw, so a stop here can be judged (2026-12-10)
-            note_timing(checked, timing.scene_sound(times, y) if "a scene doesn't start and end with its sound" in checked else [])
+            note_timing(checked, timing.scene_sound(times, y) if timing.SCENE_SOUND in checked else [])
     except timing.TimingProblem as e:
         bad.append(str(e))
     n = sum(len(c["words"]) for c in chunks)
@@ -676,8 +683,8 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
               "match": round(match, 4), "lufs": round(level, 2), "true_peak_db": round(peak, 2), "takes_made": len(res),
               "takes_passed": sum(r["ok"] for r in res.values()), "warnings": sum(len(res[f]["warnings"]) for f in path)}
     say(json.dumps(report))
-    if bad == [timing.PAUSE_MOVED]:                 # only that: the other good takes are tried (PauseMoved)
-        raise PauseMoved(path)
+    if bad == [timing.PAUSE_MOVED] or (bad == [timing.SCENE_SOUND] and len(path) == 1):      # only that: the other good takes are tried (PauseMoved)
+        raise PauseMoved(path, bad[0])
     if bad:
         raise Stop(6, "the finished narration failed: " + "; ".join(bad))
     return y, times, report

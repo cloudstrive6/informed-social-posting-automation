@@ -1691,6 +1691,50 @@ class Job(Quiet):
         self.assertEqual((len(self.fake.sent), [x for x in self.outputs() if x != "voice.json"]), (3, []))
         self.assertIn({"scene": "s0", "expected": "for", "heard": ""}, [r for r in self.record() if "differences" in r][-1]["differences"])
 
+    def test_a_scene_sound_fault_drops_its_take_too(self):
+        """2026-12-25: real Shorts stopped on SCENE_SOUND with paid takes that had passed still untried. The take is dropped
+        and the next good one must pass every check itself. Beside any other problem it still stops at once."""
+        real = timing.check
+        self.addCleanup(setattr, timing, "check", real)
+        left = {"n": 1, "with": []}
+
+        def check(*a):
+            if left["n"]:
+                left["n"] -= 1
+                return [timing.SCENE_SOUND, *left["with"]]
+            return real(*a)
+        timing.check = check
+        self.assertEqual(self.run_job(), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 3, "nothing new is bought")
+        self.assertRegex(self.log.getvalue(), r"t00_r1_\d fails in the finished sound: a scene doesn't start and end with its sound")
+        left["n"], at = 99, len(self.log.getvalue())
+        self.assertEqual(self.run_job(), 6)
+        self.assertEqual(len(self.fake.sent), 3, "it never buys a new take")
+        self.assertIn("the finished narration failed: a scene doesn't start and end with its sound", self.log.getvalue()[at:])
+        self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
+        left.update({"n": 1, "with": ["the words don't rebuild the script"]})
+        self.assertEqual(self.run_job(), 6, "another problem beside it stops at once")
+
+    def test_a_spelling_of_the_same_sound_is_the_same_word(self):
+        """2026-12-25: 12 takes of a real Short were refused because Whisper wrote "tale" for "tail". Exactly the same
+        sound in the voice's own dictionary is the same word. A near sound, or a word that must be exact, never is."""
+        for a, b in (("tail", "tale"), ("heal", "heel"), ("cell", "sell"), ("break", "brake"), ("whole", "hole"), ("meet", "meat")):
+            self.assertTrue(text.same_sound(a, b), (a, b))
+        for a, b in (("pace", "pay"), ("from", "for"), ("gut", "got"), ("reach", "reached"), ("four", "for"), ("two", "to"), ("one", "won"),
+                     ("eight", "ate"), ("no", "know"), ("not", "knot"), ("read", "red"), ("pen", "pin"), ("safe", "save"), ("live", "life"), ("b", "be"),
+                     ("to", "two"), ("too", "two"), ("for", "four"), ("ate", "eight"), ("won", "one"), ("read", "reed"), ("bolus", "bola"), ("peroneal", "perineal"),
+                     ("ileum", "ilium"), ("vein", "vain"), ("weight", "wait"), ("week", "weak"), ("raise", "raze"), ("effective", "affective"), ("crease", "kris")):
+            self.assertFalse(text.same_sound(a, b), (a, b))
+            self.assertFalse(text.same_sound(b, a), (b, a))
+        said = "The long tail keeps it in your vein."
+        self.assertEqual((text.places(said, "The long tale keeps it in your vein."), text.compare(said, "The long tale keeps it in your vein.")), ([], ([], 1.0)))
+        self.assertEqual(text.as_said(["a", "tail", "here"], ["a", "tale", "tale", "here"]), ["a", "tale", "tale", "here"], "one word for one word only")
+        self.assertEqual(text.places(said, "The long tale keep it in your vein."), [(3, ["keeps"], ["keep"])], "every other word stays strict")
+        self.assertEqual(text.places(said, "The long tale tail keeps it in your vein.")[0][1:], ([], ["tale"]), "an added word is still one")
+        self.assertEqual(text.places("It takes four weeks.", "It takes for weeks."), [(2, ["four"], ["for"])])
+        self.assertEqual(voice.ends_problems("We break the tail".split(), "We brake the tale"), [])
+        self.assertTrue(voice.ends_problems("We break the tail".split(), "We brake the tell"))
+
     def test_a_pause_move_drops_its_take_within_the_caps(self):
         """Owner, 2026-12-21: real Shorts stopped on a pause moving a word a little over MOVE_SOUND, which stays. That take
         is dropped and the other good takes are tried; with none left the next round is made, as for a wrong chunk, within
@@ -2177,7 +2221,8 @@ class Job(Quiet):
         # the rule itself, on the shape of the real stop
         self.assertEqual(text.soft_places("They're cells. Parts reach them.", "Their cells. Parts reached them."), [(0, "theyre", "their"), (3, "reach", "reached")])
         for a, b in (("It raises sugar.", "It raised sugar."), ("Take one dose.", "Take one doses."), ("It is safe.", "It is unsafe."), ("We can go.", "We can't go."),
-                     ("We walk.", "We talk."), ("Ask Dana now.", "Ask Danas now."), ("We walk home.", "We walk."), ("It increases.", "It increased.")):
+                     ("We walk.", "We talk."), ("Ask Dana now.", "Ask Danas now."), ("We walk home.", "We walk."), ("It increases.", "It increased."),
+                     ("They call Baker now.", "They call Bakers now."), ("It is usual.", "It is unusual.")):
             self.assertIsNone(text.soft_places(a, b), (a, b))
 
     def test_hear_warns_when_the_whole_video_is_exact(self):
