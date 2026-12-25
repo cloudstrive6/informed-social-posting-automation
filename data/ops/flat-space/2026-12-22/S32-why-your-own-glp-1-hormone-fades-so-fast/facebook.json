@@ -1,6 +1,9 @@
 {
-  "claim": "619a96b1-9686-41fa-8376-760dee5d0199",
   "at": "2026-12-25T17:59:28.627Z",
-  "status": "sending",
-  "slot": "2026-12-25T18:00:00.000Z"
+  "claim": "619a96b1-9686-41fa-8376-760dee5d0199",
+  "status": "published",
+  "slot": "2026-12-25T18:00:00.000Z",
+  "remote_id": "2166891077522778",
+  "url": "https://www.facebook.com/reel/2166891077522778",
+  "published_at": "2026-12-25T17:59:39.947Z"
 }
