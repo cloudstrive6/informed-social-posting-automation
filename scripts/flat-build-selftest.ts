@@ -1634,6 +1634,28 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.match(q.state.reason ?? "", /^gate: still failing after the one fix/);
     assert.equal(again.counts.render, 2, "one fix, never a loop");
   });
+  /** the good script with one warning scene, as the test above builds it */
+  const warned = (text: string, cause: string, action = "") => changed(r => {
+    r.scenes.splice(7, 0, { id: "s8", beat: "fix", care: "warning", limits: [], cause, corrects: "", action }); r.scenes[8].id = "s9"; r.scenes[9].id = "s10";
+    for (const l of r.lines) if (l.scene === "s9") l.scene = "s10"; else if (l.scene === "s8") l.scene = "s9";
+    r.lines.splice(7, 0, { n: 0, scene: "s8", text, pictures: [{ world: "consult", subject: "" }] }); r.key_warning = text;
+  });
+  await test("builder: a warning that also says what to do keeps what can happen on screen (2026-12-26)", () => {
+    for (const [after, act, want] of [["can be unsafe, so ask your prescriber first", "ask your prescriber first", "can be unsafe"], ["can make you feel dizzy, so please take your time", "take your time", "can make you feel dizzy"],
+      ["can make you feel dizzy, so please take your time", "please take your time", "can make you feel dizzy"], ["may upset your stomach and then just wait", "wait", "may upset your stomach"], ["ask first", "ask first", ""]] as const)
+      assert.equal(build.warningEffect(after, act), want, after);
+    const cause = "Changing blood pressure medicines on your own", d = warned(`${cause} can be unsafe, so ask your prescriber first.`, cause, "ask your prescriber first");
+    assert.deepEqual(build.lineProblems(d, raw), []);
+    const t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), plans = build.builderPlans(d, t, raw, L).plans; assert.ok(plans.length);
+    for (const p of plans) { const w = p.shots.shots.find(x => x.part === "warning")!; assert.deepEqual([w.props.cause, w.props.effect, w.props.action], [cause, "can be unsafe", "ask your prescriber first"]); }
+  });
+  await test("builder: a fault inside a warning's own words swaps no picture beside it (2026-12-26)", () => {
+    const d = warned("Eating very fast after a long fast can leave you feeling sick and bloated.", "Eating very fast after a long fast"), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t), i = s.shots.findIndex(x => x.part === "warning"); assert.ok(i > 0);
+    assert.deepEqual(shotsAt(s, t, times[i].start, times[i].end), [s.shots[i].id], "the whole shot, and nothing it only touches");
+    assert.equal(build.plainDraft(d, s, [shotsAt(s, t, times[i].start, times[i].end)], raw), undefined);
+    assert.deepEqual(shotsAt(s, t, times[i - 1].start + 0.3, times[i].end - 0.3), [s.shots[i - 1].id, s.shots[i].id], "a range over two shots is both");
+    assert.deepEqual(shotsAt(s, t, times[i].start - 0.1, times[i].start + 0.1), [s.shots[i - 1].id, s.shots[i].id], "a short range at a cut is both sides of it");
+  });
   await test("builder: the plain swap changes only the shots it is given, and never when it can't (2026-12-25)", () => {
     const d = good(), t = build.estimateTiming(d.scenes, build.readPaces(d, "usual", 60), 60), s = build.builderPlans(d, t, raw, L).plans[0].shots, times = shotTimes(s, t);
     const flat = (x: Draft) => x.lines!.flatMap(l => l.pictures), looks = s.shots.filter(y => y.part === "open" || y.part === "look");

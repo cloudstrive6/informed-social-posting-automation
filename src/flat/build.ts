@@ -702,7 +702,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
       } else if (part === "warning") {
         world = calmPlace(i, meta.at(-1)?.world ?? "");
         const text = S[w.si].text, cause = S[w.si].cause, line = sentences(text).find(x => x.includes(cause)) ?? text, after = line.slice(line.indexOf(cause) + cause.length).replace(/^[\s,;:]+/, "").replace(/[.!?]+$/, "");
-        const act = S[w.si].action ?? "", effect = line.startsWith(cause) && split(after).length >= 2 && after.length <= partMax(raw, "warning", "effect", 80) && !(act && after.includes(act)) ? after : "";
+        const act = S[w.si].action ?? "", what = act && after.includes(act) ? warningEffect(after, act) : after, effect = line.startsWith(cause) && split(what).length >= 2 && what.length <= partMax(raw, "warning", "effect", 80) ? what : "";
         props = { world, cause, ...(effect ? { effect } : {}), ...(act ? { action: act } : {}) };
       } else { world = "help"; props = { world, sign: S[w.si].cause, action: S[w.si].action ?? "" }; }
       shots.push({ id, scene: S[w.si].id, at: w.at, part, props });
@@ -882,6 +882,12 @@ export function endMoves(plan: Shots, raw: unknown, kind: Kind = "short"): Shots
 export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recent: Shots[] = [], o: { before?: boolean; kind?: Kind } = {}): BuildResult =>
   buildShots(d, t, raw, L, { kind: o.kind, recent, most: PLANS_MOST, before: o.before });
 
+/**
+ * What can happen, from a warning that says what to do in the same sentence: "can be unsafe, so ask your prescriber first" is
+ * "can be unsafe". Without it the screen kept only the cause, as a bare headline: "Changing blood pressure medicines on your
+ * own" (2026-12-25: a finished Short stopped at the trust check for it).
+ */
+export const warningEffect = (after: string, action: string) => after.slice(0, after.indexOf(action)).replace(/[\s,;:]*(?:\b(?:so|and|then|so please|and please|please|instead|just)\b[\s,;:]*)*$/i, "").trim();
 /**
  * Plain pictures with nothing of the body or of cells in them, best first: what a picture the final checks refused is
  * swapped for. Not a study paper, which could look like evidence, nor the lab or the calendar, which have giant cells behind them.
