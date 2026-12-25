@@ -452,6 +452,9 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind:
   else if (kind === "long" && !LONG_REWARD_SUBJECTS.includes(last.pictures[0].subject)) out.push(`line ${last.n}: in a long video the reward's first picture needs a subject that fills the wide frame, so it is the largest picture after the hook: ${LONG_REWARD_SUBJECTS.filter(x => !pictureProblem({ world: last.pictures[0].world, subject: x }, d.scenes.at(-1)!.text, raw) || !pictureProblem({ world: "space", subject: x }, d.scenes.at(-1)!.text, raw)).join(", ") || LONG_REWARD_SUBJECTS.join(", ")} ("${last.pictures[0].subject}" is too small there)`);
   // the kit's safety parts show whole phrases, each with a longest length
   for (const s of d.scenes) {
+    // the screen shows the warning's whole sentence (warningHeadline), so one too long for it goes back before the voice
+    const said = s.care === "warning" && s.cause ? sentences(s.text).find(x => x.includes(s.cause))?.trim().replace(/[.!]+$/, "") : undefined;
+    if (said && s.cause.length <= partMax(raw, "warning", "cause", 110) && said.length > partMax(raw, "warning", "cause", 110)) out.push(`${s.id}: the warning's sentence has ${said.length} characters, and the screen shows it whole, at most ${partMax(raw, "warning", "cause", 110)}. Say it shorter, or put what to do in a sentence of its own`);
     if (s.care === "warning" && s.cause.length > partMax(raw, "warning", "cause", 110)) out.push(`${s.id}: the warning's cause has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "warning", "cause", 110)}`);
     if (s.care === "urgent") {
       if (s.cause.length > partMax(raw, "urgent-help", "sign", 150)) out.push(`${s.id}: the urgent sign has ${s.cause.length} characters, and the screen can show at most ${partMax(raw, "urgent-help", "sign", 150)}`);
@@ -890,7 +893,7 @@ export const builderPlans = (d: Draft, t: Timing, raw: unknown, L: Limits, recen
  */
 export const warningHeadline = (line: string, cause: string, action: string, most: number): { cause: string; action: string } => {
   const whole = line.trim().replace(/[.!]+$/, "");
-  return whole.length <= most && !/\?$/.test(whole) ? { cause: whole, action: "" } : { cause, action };
+  return whole.length <= most && !/\?$/.test(whole) ? { cause: whole, action: action && whole.toLowerCase().includes(action.toLowerCase()) ? "" : action } : { cause, action };
 };
 /**
  * Plain pictures with nothing of the body or of cells in them, best first: what a picture the final checks refused is
