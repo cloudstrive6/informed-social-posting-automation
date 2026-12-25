@@ -155,7 +155,7 @@ W["cell-surface"] = o => {
   const soft = (x, y, r, col) => K.shaded(lump(x, y, r, r * 0.8, 0.07, x), col, mix(col, "#000022", 0.45), r * 0.16, r * 0.16, 0.5, 0.16);
   return { base: c.sky[0], receptor, spot: { x: lay.hx, y: arc(lay.hx) }, inside: c.in[1], layers: [
     S(8, (w, h) => { K.ctx.fillStyle = P.lin(0, -h, 0, base + 200, [c.sky[0], c.sky[1], c.sky[2]]); K.ctx.fillRect(-w, -h, 2 * w, 2 * h); P.shafts(-hw * 1.2, -hh * 1.1, hh * 2.4, c.light, 0.22, 5, o.seed); }),
-    S(5, (w, h) => { for (const [x, y, r] of [[-w * 0.72, base - 330, 250], [w * 0.7, base - 420, 300], [w * 0.1, base - 210, 190]]) { K.shaded(lump(x, y, r, r * 0.86, 0.05, x), mix(c.far, c.sky[2], 0.3), c.sky[1], 30, 30, 0.5, 0.12); fill(oval(x + r * 0.1, y + r * 0.05, r * 0.32, r * 0.3), mix(c.far, c.sky[0], 0.4), 0.7); K.ctx.lineWidth = 8; K.ctx.strokeStyle = P.rgba(c.light, 0.35); lump(x, y, r * 0.96, r * 0.82, 0.05, x)(); K.ctx.stroke(); } }, { blur: 3 }),
+    /* nothing far behind the membrane: whole cells with nuclei stood here, behind a picture of their own molecules, and read as true size (2026-12-25, the anatomy check) */
     S(2.6, (w, h) => { fill(P.ground(range(9, i => { const x = (i / 4 - 1) * w; return [x, base - 90 + (x + 260) ** 2 / 9000]; }), h), mix(c.in[0], c.sky[1], 0.45)); for (let i = 0; i < 40; i++) { const x = ((i + 0.5) / 40 - 0.5) * 2 * w; fill(oval(x, base - 92 + (x + 260) ** 2 / 9000, 19, 19), mix(c.head[0], c.sky[1], 0.5)); } }),
     floaters(o, 26, [c.light, c.head[0], "#ffd83d"], 1.7, o.seed, [3, 9]),
     S(1.06, (w, h) => {                                    // the inside of the cell, with a few soft parts

@@ -20,7 +20,7 @@ K.CHANGES = {
   "drop-carries": { glide: "drop", calm: true, says: "a drop of water glides in, with the next place inside it" },
   "glass-carries": { glide: "lens", calm: true, says: "a magnifying glass glides in, with the next place inside it" },
   "red-cells": { pass: 1, says: "a crowd of red blood cells sweeps past" },
-  cells: { pass: 1, says: "large cells, chosen by the backdrop, sweep past" },
+  cells: { pass: 1, says: "plain slanted bands in the two places' colours sweep past and fill the frame for a moment; no cells or body parts are drawn" },
   fold: { pass: 1, says: "a fold of tissue crosses the lens" },
   bend: { pass: 1, says: "the camera follows a vessel round a bend" },
   nerve: { pass: 1, says: "a nerve fibre crosses the lens" },
@@ -56,7 +56,11 @@ const crowd = (h, v, step, one, back, seed) => {
 const strip = (h, v, w, seed, bow = 0) => { const e = s => range(9, i => { const y = lerp(-v, v, i / 8); return [s * h * w + 36 * Math.sin(i * 1.3 + seed + s) + bow * (1 - (y / v) ** 2) - bow / 2, y]; }); return () => { K.ctx.beginPath(); P.through(e(-1)); P.through(e(1).reverse(), false, false); K.ctx.closePath(); }; };
 const PAINT = {
   "red-cells": (h, v, c, seed) => crowd(h, v, 400, (x, y, r, q) => P.stamp(P.red(Math.floor(q * 9)), x, y, r / 290, q * 3), "#6f1a30", seed),
-  cells: (h, v, c, seed, topic) => crowd(h, v, 470, (x, y, r, q) => (topic === "fat-cells" ? P.stamp(P.fatCell(Math.floor(q * 3)), x, y, r / 290, q) : topic === "red-blood-cells" ? P.stamp(P.red(Math.floor(q * 9)), x, y, r / 290, q * 3) : P.stamp(P.cell("pass", [c[0], mix(c[0], "#081028", 0.62), mix(c[0], "#ffffff", 0.72), mix(c[1], "#5f55c9", 0.5)], Math.floor(q * 4)), x, y, r / 285, q * 6)), topic === "fat-cells" ? "#7d4130" : mix(c[0], "#081028", 0.55), seed),
+  /* plain slanted bands in the two places' colours, never cells: a frame full of red blood cells under a caption about something else read as the
+     wrong cell type, and as blood filling the bowel (2026-12-24 and 2026-12-25, Shorts stopped by the anatomy, medical and trust checks) */
+  cells: (h, v, c) => { const dark = "#081028", cols = [mix(c[0], dark, 0.45), c[0], mix(mix(c[0], c[1], 0.5), "#ffffff", 0.3), c[1], mix(c[1], dark, 0.45), mix(c[1], "#ffffff", 0.25), c[0]], n = cols.length, bw = 1.9 * h / n, sl = 0.07 * h;
+    cols.forEach((col, i) => { const x0 = -0.95 * h + i * bw - 1, x1 = x0 + bw + 2; fill(poly([[x0 + sl, -v], [x1 + sl, -v], [x1 - sl, v], [x0 - sl, v]]), col); });
+    A(0.18, () => { for (let i = 1; i < n; i++) { const x = -0.95 * h + i * bw; K.line([[x + sl, -v], [x - sl, v]], 26, dark); } }); },
   fold: (h, v, c, seed) => { const dark = "#14081f"; form(strip(h, v, 0.98, seed), c[0], mix(c[0], dark, 0.6), 40, [-h, -v, 2 * h, 2 * v], { n: 2600 }); for (let k = -5; k <= 5; k++) { const p = range(9, i => [k * h * 0.165 + 40 * Math.sin(i * 1.3 + seed + k * 0.6), lerp(-v, v, i / 8)]); curve(p, h * 0.1, mix(c[0], dark, 0.32)); curve(p.map(([x, y]) => [x - 14, y]), h * 0.06, mix(c[0], "#ffffff", 0.12)); curve(p.map(([x, y]) => [x - 24, y]), h * 0.012, mix(c[0], "#ffffff", 0.45)); } },
   bend: (h, v, c, seed) => { form(strip(h, v, 0.98, seed, 120), "#c8504a", "#5c1a2e", 46, [-h, -v, 2 * h, 2 * v], { n: 2600 }); const at = (k, j) => { const y = lerp(-v, v, j / 8); return [k * h + 120 * (1 - (y / v) ** 2) - 60, y]; }; for (const [k, w, col] of [[-0.86, 60, "#f0a08a"], [-0.6, 26, "#8f2f3c"], [0.6, 26, "#8f2f3c"], [0.86, 60, "#f0a08a"]]) curve(range(9, j => at(k, j)), w, col); const R = rng(seed); for (let i = 0; i < 46; i++) { const y = (R() * 2 - 1) * v; P.stamp(P.red(i), (R() * 1.06 - 0.53) * h + 120 * (1 - (y / v) ** 2) - 60, y, (62 + 40 * R()) / 290, R() * 3); } },
   nerve: (h, v, c, seed) => { form(strip(h, v, 0.96, seed, 60), "#4a63c9", "#16205c", 40, [-h, -v, 2 * h, 2 * v], { n: 2600 }); for (const k of [-0.62, 0, 0.62]) { curve(range(9, i => [k * h + 26 * Math.sin(i * 1.1 + seed + k), lerp(-v, v, i / 8)]), h * 0.16, "#8a4532"); curve(range(9, i => [k * h + 26 * Math.sin(i * 1.1 + seed + k) - 8, lerp(-v, v, i / 8)]), h * 0.11, "#f2955e"); for (let y = -v * 1.1, i = 0; y < v * 1.2; y += 330, i++) block(k * h - h * 0.19 + 20 * Math.sin(i + seed), y, h * 0.38, 250, h * 0.16, "#dbeaff", "#6f8fd0", 26, { n: 700 }); } },
