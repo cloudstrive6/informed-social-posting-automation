@@ -1085,9 +1085,9 @@ async function builtShots(p: Piece, d: Deps, draft: Draft, timing: Timing, fault
   // Not when the script is fixed too: the faulted plan's seconds and shots are the old words'
   if (!built.plans.length && checked.length && !p.state.fix.script && all.plans.some(x => shown(x.shots))) {
     const at = checked.map(f => shotsAt(faulted!, timing, f.at, f.until));
-    for (let turn = 0; turn < PLAIN_PICTURES.length && built.plans.length < PLANS_MOST; turn++) {
+    for (let turn = 0; turn < PLAIN_PICTURES.length; turn++) {   // the best few of each plain picture, PLANS_MOST in all
       const plain = plainDraft(draft, faulted!, at, catalogue.raw, turn);
-      if (plain) built.plans.push(...builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots)).map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })));
+      if (plain) built.plans.push(...builderPlans(plain, timing, catalogue.raw, L, recent, { kind }).plans.filter(x => !same(x.shots) && !noted(x.shots)).slice(0, Math.floor(PLANS_MOST / PLAIN_PICTURES.length)).map(x => ({ ...x, notes: [...x.notes, "a picture the final checks refused is a plain one"] })));
     }
     if (built.plans.length) notePiece(p, "a picture the final checks refused was swapped for a plain one, since every plan showed it");
   }
