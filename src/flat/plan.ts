@@ -191,7 +191,7 @@ export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
 /** Stopped because no more paid voice may run for it (make.ts voiceRefusal: its slot's limit, its own, or a voice that stopped): new code doesn't change that */
 const voiceLimitStop = (s: State) => s.status === "skipped" && [SLOT_VOICE_STOP, OWN_VOICE_STOP, VOICE_STOPPED].some(x => (s.reason ?? "").includes(x));
-/** Stopped at the last listen to its finished video: only that listen runs again, so it needs no start a new piece could use */
+/** Stopped at the last listen to its finished video. That runs again first; if it passes, the later checks follow, sharing the run with new pieces */
 const hearStop = (s: State) => s.status === "skipped" && /^technical: hear failed\b/.test(s.reason ?? "");
 /**
  * The finished pieces that continue on this code (retryable), which a run plans nothing new beside. One a voice
