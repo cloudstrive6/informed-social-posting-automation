@@ -2286,6 +2286,9 @@ class Job(Quiet):
         for heard in ("These trials used GIP-1 medicines.", "These trials used GL-1 medicines.", "These trials used GLP-2 medicines.", "These trials used medicines.",
                       "These trials used other medicines.", "These trials used GLB-1 medicines.", "These trials used JOP-1 medicines.", "These trials never used JLP1 medicines."):
             self.assertIsNone(text.soft_places(said, heard), heard)
+        for w in ("gip", "gap", "tip", "glb", "gop1", "glpp", "jop"):
+            self.assertFalse(text.glp_misheard(["g", "l", "p"], [w]), w)
+        self.assertFalse(text.glp_misheard(["c", "r", "p"], ["cup"]), "only G L P")
 
     def test_hear_warns_when_the_whole_video_is_exact(self):
         """Owner, 2026-12-25: when the listen to the whole video hears every word, and the checked voice is inside it, a
