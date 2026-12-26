@@ -225,6 +225,26 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       // plan.mjs still refuses a person on these lines: kit faults.mjs, "a person on an ordinary guarded line"
     }
   });
+  await test("builder: a blood vessel in a scene about sugar becomes a plain picture in code, and stays in any other scene", () => {
+    // 2026-12-27 S43: red cells alone under "keeping your blood sugar steady" read as the sugar's source
+    const at = (text: string, f: (r: ShortDraft) => void = () => {}) => changed(r => { r.lines[5].text = text; r.lines[5].pictures = [{ world: "inside-vessel", subject: "" }]; f(r); }), said = "Slower meals keep your blood sugar steady.";
+    const cases: [string, (r: ShortDraft) => void][] = [["as it is", () => {}],
+      // 2026-12-27 review: the lines beside it count whole, not only the picture next to it
+      ["the line before uses the arches first", r => { r.lines[4].pictures = [{ world: "landmark", subject: "" }, { world: "bedroom", subject: "" }]; }],
+      ["the line after uses the arches last", r => { r.lines[6].pictures = [{ world: "kitchen", subject: r.lines[6].pictures.find(p => p.world === "kitchen")?.subject ?? "meal" }, { world: "landmark", subject: "" }]; }]];
+    for (const [name, f] of cases) {
+      const d = at(said, f), got = build.guardVessels(d, raw), all = got.lines!, p = all[5].pictures[0], beside = [...all[4].pictures, ...all[6].pictures];
+      assert.ok(build.PLAIN_PICTURES.some(x => x.world === p.world && x.subject === p.subject), `${name}: ${JSON.stringify(p)}`);
+      assert.ok(!beside.some(y => y.world === p.world || (p.subject && y.subject === p.subject)), `${name}: nothing it shares with the lines beside it`);
+      assert.deepEqual(build.guardVessels(got, raw), got, "done once");
+      assert.deepEqual(all.map(l => l.text), d.lines!.map(l => l.text), "no word changes");
+      const had = new Set(build.lineProblems(d, raw)); assert.deepEqual(build.lineProblems(got, raw).filter(x => !had.has(x)), [], `${name}: no new problem`);
+    }
+    assert.deepEqual(build.builderProblems(build.guardVessels(at(said), raw), raw, L), []);
+    assert.equal(build.guardVessels(at("The signal travels in your blood after a meal."), raw).lines![5].pictures[0].world, "inside-vessel");
+    // a saved draft in the builder is left as it is, so a paid piece keeps its plans
+    const saved = at(said); assert.equal(build.guardPoses(saved, raw), saved);
+  });
   await test("builder: the fixture passes the check before the voice, at every pace", () => {
     assert.deepEqual(build.lineProblems(good(), raw), []);
     assert.deepEqual(build.builderProblems(good(), raw, L), []);

@@ -96,6 +96,29 @@ export function guardPoses(d: Draft, raw: unknown): Draft {
   const text = new Map(d.scenes.map(s => [s.id, s.text]));
   return { ...d, lines: d.lines.map(l => ({ ...l, pictures: l.pictures.map(p => shownPicture(p, text.get(l.scene) ?? l.text, raw)) })) };
 }
+/** A scene about sugar or glucose: the kit's vessel shows only red cells, so there it says the red cells are the sugar's source */
+export const SUGAR_WORDS = /\b(?:sugars?|glucose)\b/i;
+/**
+ * The writer's answer with a blood vessel in a scene about sugar changed to a plain picture in code, never a rewrite
+ * (2026-12-27 S43: "keeping your blood sugar steady" over red cells alone was a must-fix, on a finished and paid Short).
+ * Only the writer's answer goes through it, never a saved draft in the builder, so a piece whose voice is paid for keeps its
+ * plans. The plain picture shares no world and no subject with its own line or the lines beside it (two each side in a long
+ * video), and has a subject on the first and last lines. The bulb comes last: the red cells backdrop shows behind it. With no
+ * such picture the vessel stays, for the checks.
+ */
+export function guardVessels(d: Draft, raw: unknown, kind: Kind = "short"): Draft {
+  if (!d.lines?.some(l => l.pictures.some(p => p.world === "inside-vessel"))) return d;
+  const text = new Map(d.scenes.map(s => [s.id, s.text])), lines = d.lines.map(l => ({ ...l, pictures: [...l.pictures] })), far = kind === "long" ? 2 : 1;
+  const [bulb, first3] = [PLAIN_PICTURES.filter(p => p.world === "space"), PLAIN_PICTURES.filter(p => p.world !== "space")];
+  for (const [i, l] of lines.entries()) for (const j of l.pictures.keys()) {
+    const said = text.get(l.scene) ?? l.text;
+    if (l.pictures[j].world !== "inside-vessel" || !SUGAR_WORDS.test(said)) continue;
+    const near = lines.slice(Math.max(0, i - far), i + far + 1).flatMap(x => x.pictures), end = i === 0 || i === lines.length - 1;
+    const plain = [...first3.map((_, n) => first3[(n + i) % first3.length]), ...bulb].find(x => (!end || x.subject) && !near.some(y => y.world === x.world || (x.subject && y.subject === x.subject)) && !pictureProblem(x, said, raw));
+    if (plain) l.pictures[j] = { ...plain };
+  }
+  return { ...d, lines };
+}
 /** Why a person can't do this pose in this picture's world for this scene (plan.mjs checks the same), or "". Only worlds that need no subject, so the shot can fall back to a plain look */
 function poseProblem(p: Picture, sceneText: string, raw: unknown): string {
   const c = cat(raw), person = c.parts.person, pose = person?.poses?.[p.pose ?? ""], have = sceneTokens(sceneText);
