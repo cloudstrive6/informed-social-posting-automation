@@ -1531,6 +1531,30 @@ await allows("cover words: a vague cover is sent back with the reason, and one t
   assert.deepEqual(words.postProblems(p.json<any>("post.json"), { kind: "short", id: p.state.id, draft: p.json<any>("draft.json"), shots: p.json<any>("shots.json"), names, disclaimer: disclaimer(), topic }), [], used);
   assert.match(p.state.warnings!.join(), /the post writer's cover broke the post rules \(the cover is an empty phrase that fits any video/);
 });
+await test("cover words: a body part the video only mentions is refused, and the one it opens with is allowed (2026-12-27 S43)", () => {
+  const d = draft() as any, x = postText("short") as any, s = shots0() as any;
+  d.scenes[0].text = "Between meals, your liver releases sugar into your blood."; d.hook_text = "Between meals, your liver releases sugar"; d.answer_scene = d.scenes[0].id; d.scenes[1].text = "Your brain needs sugar the whole time.";
+  const shot = s.shots.find((y: any, i: number) => i > 0), check = { kind: "short" as const, draft: d, shots: s, names, disclaimer: disclaimer() };
+  const cover = (c: string, props: object) => { shot.props = props; x.cover = { words: c, shot: shot.id }; return words.postProblems(x, check).filter(y => y.startsWith("the cover")); };
+  assert.deepEqual(cover("Your brain", { world: "organ-space", subject: "brain" }), [words.COVER_OFF_SUBJECT]);
+  assert.deepEqual(cover("Your brain", { world: "liver-tissue" }), [words.COVER_OFF_SUBJECT, words.COVER_WRONG_PICTURE]);
+  assert.deepEqual(cover("your liver", { world: "liver-tissue" }), []); assert.deepEqual(cover("your liver", { world: "kitchen", subject: "meal" }), []);
+  assert.deepEqual(cover("your liver", { world: "organ-space", subject: "brain" }), [words.COVER_WRONG_PICTURE]);
+  const got = words.coverFallbackWords(x, check); assert.ok(got.words.includes("your liver")); assert.ok(![...got.words, ...got.later].some(w => /brain/i.test(w)), "never, not even as the last choice");
+  // a fixed cover is never put on the picture of another body part
+  for (const y of s.shots) y.props = { world: "organ-space", subject: "brain" };
+  x.cover = { words: "one two three four five", shot: shot.id }; const mended = words.postCoverFallback(x, check);
+  assert.ok(mended && !words.coverPictureClash(mended.post.cover.words, s.shots.find((y: any) => y.id === mended.post.cover.shot)), "other words are found");
+  // nor on a person shot while another will do
+  const mid = s.shots.filter((y: any, i: number) => i > 0 && d.scenes.some((z: any) => z.id === y.scene && z.care === "none" && !z.limits.length)); assert.ok(mid.length > 1);
+  mid[0].part = "person"; for (const y of mid) y.props = { world: "liver-tissue" }; x.cover.shot = mid[0].id;
+  assert.notEqual(words.postCoverFallback(x, check)!.post.cover.shot, mid[0].id);
+  // other words for the same body part count, and so does one the script comes back to
+  d.scenes[0].text = "Gastric emptying slows for a while."; d.hook_text = "Gastric emptying slows";
+  assert.deepEqual(cover("your stomach", { world: "inside-stomach" }), []); assert.deepEqual(cover("hepatic cells", { world: "organ-space", subject: "brain" }).filter(y => y === words.COVER_WRONG_PICTURE).length, 1);
+  assert.deepEqual(cover("Your brain", { world: "organ-space", subject: "brain" }), [words.COVER_OFF_SUBJECT]);
+  d.scenes[2].text = "Your brain reads that signal."; assert.deepEqual(cover("Your brain", { world: "organ-space", subject: "brain" }), []);
+});
 await test("cover fallback words: words that name nothing come last of all", () => {
   const d = draft() as any, x = postText("short") as any; d.scenes[3].text = "Twice more slowly now. Your blood carries the carbon there.";
   const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() });
@@ -2288,7 +2312,7 @@ await test("cover fallback words: the writer's own words come first when only th
 });
 await test("cover fallback words: never a medicine name or advice to act, and words that only repeat the title come last", () => {
   const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
-  d.medicines = ["tirzepatide"]; d.scenes[at].text = "Tirzepatide slows your stomach down. Skip the shot on holidays and nothing changes.";
+  d.medicines = ["tirzepatide"]; d.scenes[at].text = "Tirzepatide slows your stomach down. Skip the shot on holidays and nothing changes."; d.scenes[0].text += " It starts in your stomach.";
   const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() });
   const all = [...got.words, ...got.later];
   assert.ok(all.length > 0);
@@ -2315,7 +2339,7 @@ await test("cover fallback words: a run from mid-sentence is a noun phrase, neve
   d.scenes[at].text = "Fullness isn't only about stomach stretch.";
   assert.deepEqual(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).later.concat(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).words).filter(w => /^only/i.test(w)), []);
   // a sentence's own start keeps its subject, so it may hold a verb
-  d.scenes[at].text = "Your liver saves sugar for later.";
+  d.scenes[at].text = "Your liver saves sugar for later."; d.scenes[0].text += " It starts in your liver.";
   assert.ok(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).words.includes("Your liver saves sugar"));
 });
 await test("cover fallback words: never a drug class or receptor name (GLP-1 and the like)", () => {

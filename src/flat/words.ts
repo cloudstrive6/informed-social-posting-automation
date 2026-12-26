@@ -1100,6 +1100,19 @@ export function mendPost(p: PostText, o: PostCheck): { post: PostText; did: stri
 // ---------- cover words that say something ----------
 
 export const COVER_EMPTY = "the cover is an empty phrase that fits any video", COVER_NO_NOUN = "the cover names nothing from the script";
+export const COVER_OFF_SUBJECT = "the cover names a body part that the video isn't about", COVER_WRONG_PICTURE = "the cover's shot shows another body part than its words name";
+/** Body parts by the words that name them, and by the kit's pictures of them (subjects and worlds) */
+const BODY_PARTS: readonly [RegExp, readonly string[]][] = [
+  [/\b(?:livers?|hepatic)\b/i, ["liver", "liver-tissue"]], [/\bbrains?\b/i, ["brain"]], [/\bpancrea(?:s|tic)\b/i, ["pancreas", "pancreas-cells"]], [/\b(?:stomachs?|gastric)\b/i, ["stomach", "inside-stomach"]],
+  [/\b(?:guts?|intestines?|intestinal|bowels?)\b/i, ["gut", "inside-gut"]], [/\b(?:hearts?|cardiac|cardiovascular)\b/i, ["heart"]], [/\b(?:kidneys?|renal)\b/i, ["kidneys", "kidney"]], [/\blungs?\b/i, ["lungs", "air-sacs"]],
+  [/\bmuscles?\b/i, ["muscle-fibres"]], [/\bnerves?\b/i, ["nerves"]],
+];
+const bodyParts = (text: string) => BODY_PARTS.flatMap(([word], i) => (word.test(text) ? [i] : []));
+/** Whether a cover that names a body part would stand on a picture of a different one (2026-12-27 S43: "Your brain" over liver tissue). */
+export function coverPictureClash(cover: string, shot: Shots["shots"][number] | undefined): boolean {
+  const named = bodyParts(cover), shown = [shot?.props?.subject, shot?.props?.world], drawn = BODY_PARTS.flatMap(([, pictures], i) => (shown.some(x => typeof x === "string" && pictures.includes(x)) ? [i] : []));
+  return named.length > 0 && drawn.length > 0 && !named.some(i => drawn.includes(i));
+}
 /** phrases that say nothing about this video, wherever they stand on the cover */
 const EMPTY_COVER = /\b(how (?:it|this|that|they) works?|explained|the (?:real |whole |simple )?(?:truth|reason|secret|answer|story)|what happens next|here s (?:how|why|what)|this is (?:how|why|what)|did you know|(?:need|want) to know|you won t believe|find out|wait for it)\b/;
 /** words that are no thing a viewer could picture: general nouns, describing words, time and amount words, and verbs COVER_VERB doesn't list */
@@ -1186,18 +1199,27 @@ export function postProblems(p: PostText, o: PostCheck): string[] {
   need(!bare(title).includes(bare(cover)), "the cover repeats the title");
   // a word that first appears in the answer would give it away
   const end = o.draft.scenes.findIndex(s => s.id === o.draft.answer_scene);
-  const question = keyWords(`${title} ${end > 0 ? o.draft.scenes[0].text : ""}`), answer = keyWords(o.draft.scenes[end]?.text ?? "");
+  // the hook text is on screen from the first frame, so its words give nothing away, even when scene 1 is the answer (2026-12-27
+  // S43: every word of scene 1 was refused, "your liver" too, and what was left was a passing mention, "Your brain")
+  const question = keyWords(`${title} ${o.draft.hook_text} ${end > 0 ? o.draft.scenes[0].text : ""}`), answer = keyWords(o.draft.scenes[end]?.text ?? "");
   need(![...keyWords(cover)].some(w => answer.has(w) && !question.has(w)), "the cover gives the answer away");
   need(o.shots.shots.some(s => s.id === p.cover.shot), "the cover's shot doesn't exist");
+  const about = bodyParts([title, o.draft.hook_text, o.draft.scenes[0]?.text, o.draft.scenes[end]?.text, o.topic?.topic, o.topic?.sentence].filter(Boolean).join(" "));
+  // or one the script comes back to: named in 2 scenes or more
+  const returns = (i: number) => o.draft.scenes.filter(s => bodyParts(s.text).includes(i)).length >= 2;
+  need(bodyParts(cover).every(i => about.includes(i) || returns(i)), COVER_OFF_SUBJECT);
+  need(!coverPictureClash(cover, o.shots.shots.find(s => s.id === p.cover.shot)), COVER_WRONG_PICTURE);
   need(!EMPTY_COVER.test(bare(cover)), COVER_EMPTY);
   need(coverNouns(cover).length > 0, COVER_NO_NOUN);
   return [...new Set(out)];
 }
 
 /** The post rules for a cover that are about packaging only (fixable, not false or unsafe; the owner, 2026-12-16). */
-export const SOFT_COVER_RULES = ["the cover repeats the title", "the cover gives the answer away", COVER_EMPTY, COVER_NO_NOUN];
+export const SOFT_COVER_RULES = ["the cover repeats the title", "the cover gives the answer away", COVER_EMPTY, COVER_NO_NOUN, COVER_OFF_SUBJECT];
+/** The cover rules about the shot, not the words: a choice of words alone isn't refused for them. */
+const SHOT_COVER_RULES = ["the cover's shot doesn't exist", COVER_WRONG_PICTURE];
 /** never the last word of a fallback cover: a small linking word, or a verb or adverb that leaves the phrase hanging */
-const COVER_END = /^(a|an|the|between|stored|of|to|and|or|but|so|your|my|our|their|its|his|her|is|isn't|are|aren't|was|were|be|been|that|this|these|those|with|for|in|on|at|by|from|into|after|before|during|while|how|when|if|about|only|can|may|will|would|should|could|might|it|you|they|we|has|have|had|does|do|did|than|as|like|more|less|most|both|each|every|all|some|any|one|too|very|not|no|also|still|then|there|here|here's|what|which|who|why|just|even|tells|tell|makes|make|helps|help|lowers|lower|raises|raise|releases|release|sends|send|slows|slow|binds|bind|says|say|gets|get|keeps|keep|works|work|starts|start|goes|go|comes|come|takes|take|gives|give|shows|show|leaves|leave|reaches|reach|builds|build|signals|rises|rise|drops|drop|falls|fall|needs|need|means|mean|feel|feels|sense|senses|lets|let|see|sees|think|thinks|stores|store|saves|save|uses|use|turns|turn|changes|change|stops|stop|fits|fit|runs|run|knows|know)$/i;
+const COVER_END = /^(a|an|the|between|stored|of|to|and|or|but|so|your|my|our|their|its|his|her|is|isn't|are|aren't|was|were|be|been|that|this|these|those|with|for|in|on|at|by|from|into|after|before|during|while|how|when|if|about|only|can|may|will|would|should|could|might|it|you|they|we|has|have|had|does|do|did|than|as|like|more|less|most|both|each|every|all|some|any|one|too|very|not|no|also|still|then|there|here|here's|what|which|who|why|just|even|tells|tell|makes|make|helps|help|lowers|lower|raises|raise|releases|release|sends|send|slows|slow|steady|binds|bind|says|say|gets|get|keeps|keep|works|work|starts|start|goes|go|comes|come|takes|take|gives|give|shows|show|leaves|leave|reaches|reach|builds|build|signals|rises|rise|drops|drop|falls|fall|needs|need|means|mean|feel|feels|sense|senses|lets|let|see|sees|think|thinks|stores|store|saves|save|uses|use|turns|turn|changes|change|stops|stop|fits|fit|runs|run|knows|know)$/i;
 /**
  * A word that makes a run a claim rather than a name: a common verb in any form, or an -ed or -ing word. A run with one
  * is a fallback cover only when it starts a sentence or the hook, so it keeps its own subject; cut from mid-sentence it
@@ -1236,9 +1258,9 @@ export function coverFallbackWords(p: PostText, o: PostCheck): { words: string[]
   runs.sort((a, b) => Number(b.start) - Number(a.start) || a.n - b.n || a.at - b.at);
   const words: string[] = [], later: string[] = [], soft = new Map<string, string[]>();
   for (const { w } of runs) {
-    const left = postProblems({ ...p, cover: { ...p.cover, words: w } }, o).filter(x => x.startsWith("the cover") && x !== "the cover's shot doesn't exist");
-    // a safety rule, or any medicine name at all (even one the script declared): never used
-    if (left.some(x => !SOFT_COVER_RULES.includes(x)) || medicinesIn(w).length || COVER_CLASS.test(w)) continue;
+    const left = postProblems({ ...p, cover: { ...p.cover, words: w } }, o).filter(x => x.startsWith("the cover") && !SHOT_COVER_RULES.includes(x));
+    // a body part the video isn't about, a safety rule, or any medicine name at all (even one the script declared): never used
+    if (left.some(x => !SOFT_COVER_RULES.includes(x) || x === COVER_OFF_SUBJECT) || medicinesIn(w).length || COVER_CLASS.test(w)) continue;
     if (left.length) { later.push(w); soft.set(w, left); } else words.push(w);
   }
   // words that name nothing are the very last choice: only a script with no better words at all ever gets them
@@ -1264,7 +1286,7 @@ export function coverCaption(w: string, scene: string): boolean {
 }
 
 /** The cover rules of postProblems whose text holds no words of the post, so they may go to the public log. */
-export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover repeats the title", "the cover gives the answer away", "the cover's shot doesn't exist", COVER_EMPTY, COVER_NO_NOUN];
+export const SAFE_COVER_RULES = ["the cover has more than 4 words", "the cover repeats the title", "the cover gives the answer away", "the cover's shot doesn't exist", COVER_EMPTY, COVER_NO_NOUN, COVER_OFF_SUBJECT, COVER_WRONG_PICTURE];
 /**
  * A cover problem the post step may mend after the writer's tries (section 7a, the owner's ruling 2026-12-16): the kit's
  * own ("the cover: ...") and the packaging rules of postProblems. The safety rules on the cover (plain words, never, act,
@@ -1274,7 +1296,7 @@ export const coverPostProblem = (x: string) => x.startsWith("the cover: ") || SA
 /** The writer's cover words, when they keep every post rule for a cover but the one about its shot. */
 export function ownCoverWords(p: PostText, o: PostCheck): string | undefined {
   const w = p.cover.words.trim();
-  return w && !medicinesIn(w).length && !COVER_CLASS.test(w) && !COVER_START.test(w.split(/\s+/)[0].replace(/[^\w']/g, "")) && !postProblems(p, o).some(x => x.startsWith("the cover") && x !== "the cover's shot doesn't exist") ? w : undefined;
+  return w && !medicinesIn(w).length && !COVER_CLASS.test(w) && !COVER_START.test(w.split(/\s+/)[0].replace(/[^\w']/g, "")) && !postProblems(p, o).some(x => x.startsWith("the cover") && !SHOT_COVER_RULES.includes(x)) ? w : undefined;
 }
 /**
  * A fixed-code cover when the post writer's tries ran out on mendable cover problems alone (the owner, 2026-12-16: a
@@ -1284,9 +1306,11 @@ export function ownCoverWords(p: PostText, o: PostCheck): string | undefined {
  */
 export function postCoverFallback(p: PostText, o: PostCheck): { post: PostText; soft: string[] } | undefined {
   const plain = o.draft.scenes.filter(s => s.care === "none" && !s.limits.length), got = coverFallbackWords(p, o);
-  const ok = o.shots.shots.filter((sh, i) => i > 0 && plain.some(s => s.id === sh.scene) && !["medicine", "warning", "advice", "urgent-help"].includes(sh.part));
-  const shot = ok.find(sh => sh.id === p.cover.shot) ?? ok[0];
-  const words = got.words[0] ?? got.later[0];
+  const ok = o.shots.shots.filter((sh, i) => i > 0 && plain.some(s => s.id === sh.scene) && !["medicine", "warning", "advice", "urgent-help"].includes(sh.part))
+    .sort((a, b) => Number(a.part === "person") - Number(b.part === "person"));      // the kit refuses a cover on a person shot, so those come last
+  // the first words that have a picture they don't clash with
+  const fair = (w: string) => ok.filter(sh => !coverPictureClash(w, sh));
+  const words = [...got.words, ...got.later].find(w => fair(w).length), shot = words ? fair(words).find(sh => sh.id === p.cover.shot && sh.part !== "person") ?? fair(words)[0] : undefined;
   if (!shot || !words) return undefined;
   const post = { ...p, cover: { ...p.cover, words, shot: shot.id } };
   return postProblems(post, o).some(x => x.startsWith("the cover") && !SOFT_COVER_RULES.includes(x)) ? undefined : { post, soft: got.soft.get(words) ?? [] };

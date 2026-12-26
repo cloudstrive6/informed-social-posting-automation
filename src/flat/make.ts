@@ -20,7 +20,7 @@ import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WE
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import {
-  bare, coverFallbackWords, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPictureClash, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -413,7 +413,9 @@ export function kitToWriter(said: string, d: Draft, s: Shots, duration: number, 
     const cause = /^cause-first: shot ([a-z][a-z0-9]{0,11}): a caption shows without its whole (cause|sign)/.exec(x), scene = cause && newLimits(cause[1]), near = cause && !scene && afterSafety(cause[1]);
     if (cause && near) return `safety-gap ${near.id}: ${read}this ${near.care} scene comes straight after another warning, urgent or advice scene, so its ${cause[2]} can't be whole on screen before its first words${where(x)}. Put one calm scene (care none) between the two scenes`;
     if (cause && scene) return `limits ${scene.id}: ${read}this ${scene.care === "urgent" ? "urgent" : "warning"} scene brings new on-screen limits while the scene before it has other limits, so its ${cause[2]} can't be whole on screen before its first words${where(x)}. Give ${scene.id} exactly the same limits as the scene before it (one list that fits both), or give ${scene.id} no limits and say what its limit says in the spoken line`;
-    if (/^shot a (title|text): leaves out/.test(x)) return `hook_text: ${x.replace(/^shot a (title|text): /, "")}. hook_text shows alone on screen, so it must hold its sentence's condition (start it at the sentence's first word) and any "not" beside it`;
+    if (/^shot a (title|text): leaves out/.test(x)) return `hook_text: ${x.replace(/^shot a (title|text): /, "")}. hook_text shows alone on screen, so it must hold its sentence's condition (start it at the sentence's first word) and any "not" beside it. If that takes too many words, reword line 1 so its condition comes first and is short ("After meals, ..."), and keep line 1 two or three words longer than hook_text`;
+    const title = /^read-time: shot a props\.(?:title|text): fully bright for ([\d.]+) s, needs ([\d.]+) s/.exec(x);
+    if (title) { const more = Math.max(1, Math.ceil((Number(title[2]) - Number(title[1])) / perIn(d.scenes[0]?.id))) + 1; return `hook_text: ${read}it is fully bright for ${title[1]} s, and reading it needs ${title[2]} s${where(x)}. Make line 1 about ${more} words longer, or hook_text shorter. Keep its condition ("After meals") and any "not" in it either way`; }
     // the kit only says "don't fit", so a writer had to guess what was too long (2026-12-26: a Short's 3 tries, and another's
     // first). When the scene's limits need more lines than the box has for sure, the message says so, once for each scene
     const tight = /^text-fits: shot ([a-z][a-z0-9]{0,11}): its words or limits don't fit/.exec(x), noted = tight && d.scenes.find(c => c.id === s.shots.find(y => y.id === tight[1])?.scene);
@@ -1636,7 +1638,9 @@ export const makeSteps: FlatStep[] = [
       // the words a fallback cover may use: every one passed the post's safety rules for a cover (coverFallbackWords)
       const fallback = coverFallbackWords(post, check), own = ownCoverWords(post, check);
       if (own) fallback.words = [own, ...fallback.words.filter(w => w !== own)];      // the writer's own words first, on another shot
-      p.write("cover-fallback.json", { words: fallback.words, later: fallback.later });
+      // the kit may put any of these words on any shot, so words that would clash with one of the pictures aren't offered
+      const safe = (w: string) => !check.shots.shots.some((s, i) => i > 0 && coverPictureClash(w, s));
+      p.write("cover-fallback.json", { words: fallback.words.filter(safe), later: fallback.later.filter(safe) });
       // a finished, voiced video never dies over its cover's words: a refused cover is replaced by a fixed-code one of the
       // script's own words, held to every cover rule. A piece with no cover that passes still stops (2026-12-16)
       const used = await commands.cover(d.exec, p);

@@ -721,6 +721,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     const out = kitToWriter(said, d, s, t.duration);
     assert.equal(out.length, 4);
     assert.match(out[0], /^the visuals kit, with the voice's pace estimated: hook_text: leaves out its condition \(5 words before it\)/);
+    assert.match(kitToWriter("PROBLEM read-time: shot a props.title: fully bright for 1.45 s, needs 1.53 s: choose a phrase said earlier in its shot (1 frames, from 1.43 s)\n1 problems", d, s, t.duration)[0], /hook_text: it is fully bright for 1\.45 s, and reading it needs 1\.53 s.*Make line 1 about 2 words longer/);
     assert.match(out[1], /limits s9: the last scene's limits would still be on the last frame/);
     assert.match(out[2], /last line: the end of the video would hold still for more than 2 s\. The last line is one shot, and the picture can't change during it\. Make the last line shorter: 8 short words or fewer always fit/);
     // 2026-12-15: with the word times, the writer hears how long the last line is and how many words to cut. Captions
