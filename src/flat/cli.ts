@@ -148,8 +148,10 @@ const commands: Record<string, () => Promise<void>> = {
       // the same slot's own attempt only: same date, kind and mode, never reused before (planWork checked its window)
       if (!src || src.date !== x.date || src.kind !== x.kind || src.mode !== mode || src.reusedFrom) { fresh.push({ date: x.date, piece: x.piece, kind: x.kind }); continue; }
       const p = Piece.create(pieces(), { date: x.date, piece: x.piece, kind: x.kind, mode, topic: structuredClone(src.topic) });
+      // marked from the start, whatever plan-push then manages to copy: the topic is the same, so the two never both book
+      // (planWork). inheritWork marks it "work" once the script is copied
+      p.state.reusedFrom = { date: src.date, piece: src.piece, keeps: "topic" }; p.save();
       if (x.keep === "topic") {
-        p.state.reusedFrom = { date: src.date, piece: src.piece, keeps: "topic" }; p.save();
         log.info(`${x.date} ${x.piece}: keeps ${src.piece}'s approved topic and writes a fresh script`);
         f.made.push({ date: x.date, piece: x.piece });
       } else f.made.push({ date: x.date, piece: x.piece, from: x.from });

@@ -3846,6 +3846,22 @@ await test("resume: a piece the gate stopped after its fix round books after a r
   assert.equal(p.state.fixRound, 1);
   const code = "new-code"; p.state.code = "old-code"; p.save();
   assert.deepEqual([plan.retryable(p.state, code), plan.regateOnly(p.state), plan.finishedFirst([p.state], code)], [true, true, []], "retried, but holds no planning");
+  const planned = plan.planWork({ mode: "real", now: Date.parse(`${p.state.date}T00:00:00Z`) - 36 * 3600_000, states: [p.state], none: [], items: [], dates: [p.state.date], code });
+  assert.deepEqual(planned.resume, [{ date: p.state.date, piece: p.state.piece }]);
+  assert.ok(planned.fresh.some(f => f.piece === plan.replacementId(p.state.piece)), "and a new piece starts for its slot in the same run");
+  // never with the old piece's topic, script or voice while that piece may still book: the same video would go out twice
+  const at = (states: any[], c = code) => plan.planWork({ mode: "real", now: Date.parse(`${p.state.date}T00:00:00Z`) - 36 * 3600_000, states, none: [], items: [], dates: [p.state.date], code: c });
+  const fell = { ...p.state, reason: "gate: still failing after the one fix: it stopped at render (render: render failed (exit 1))", fixStop: "render: render failed (exit 1)" } as any, next = plan.replacementId(p.state.piece);
+  assert.equal(plan.reuseOf(fell), "work"); assert.equal(plan.regateOnly(fell), true);
+  const beside = at([fell]).fresh.find(f => f.piece === next)!; assert.ok(beside); assert.deepEqual([beside.from, beside.keep], [undefined, undefined]);
+  assert.equal(at([{ ...fell, retriedOn: code }]).fresh.find(f => f.piece === next)?.keep, "work", "once it was judged again, its work is kept as before");
+  const copy = (status: string, more: object = {}) => ({ ...fell, piece: next, id: `${next}-x`, status, reason: undefined, fixStop: undefined, reusedFrom: { date: fell.date, piece: fell.piece, keeps: "work" }, ...more });
+  for (const status of ["making", "paused", "ready"]) assert.ok(!at([fell, copy(status)]).resume.some(r => r.piece === fell.piece), `not judged again while its copy is ${status}`);
+  assert.ok(at([fell, copy("skipped", { reason: "script: x", steps: {}, fixRound: 0 })]).resume.some(r => r.piece === fell.piece), "its copy stopped for good");
+  // and a copy the gate stopped never continues once the piece it came from is alive or booked again
+  const stopped = copy("skipped", { reason: fell.reason, code: "older-code" }); assert.equal(plan.retryable(stopped as any, code), true);
+  for (const status of ["making", "paused", "ready", "queued"]) assert.ok(!at([{ ...fell, status, reason: undefined, fixStop: undefined }, stopped]).resume.some(r => r.piece === next), `the source is ${status}`);
+  assert.deepEqual(at([fell, stopped]).resume.map(r => r.piece), [next], "both stopped: only one of them continues");
   setShould("warn");   // the rule change
   const before = JSON.stringify(w.counts);
   let atGate = "";
