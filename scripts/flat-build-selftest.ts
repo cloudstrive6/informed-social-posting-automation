@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { ADVICE_BRIGHT, ADVICE_SECONDS, READ_TIME, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, onScreen, shotsAt, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
+import { ADVICE_BRIGHT, ADVICE_SECONDS, READ_TIME, beforeVoiceProblems, builderRules, plansBeforeVoice, builtPlanProblems, endOnly, LAST_LINE_WORDS, keepOtherScenes, kitToWriter, makeSteps, NOTE_FAULT, onScreen, shotsAt, RENDER_FAULT_NEAR, renderRefusal, shotProblems, shotTimes, type Deps } from "../src/flat/make.js";
 import { kitAnswer } from "../src/flat/tools.js";
 import { reuseOf } from "../src/flat/plan.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
@@ -1320,6 +1320,37 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.ok(tried[0].scene !== tried.at(-1).scene || tried[0].at !== tried.at(-1).at, "another place for the peak");
     assert.deepEqual([shots.peak.scene, shots.peak.at], [tried.at(-1).scene, tried.at(-1).at]);
     assert.equal(w.counts["flat-shots"], undefined);
+  });
+  /** the fixture with an oxygen molecule on its fifth line */
+  const oxygen = () => { const r = builderShort(); r.lines[4].text = "Your body also uses the oxygen you breathe in all day."; r.lines[4].pictures = [{ world: "organ-space", subject: "oxygen" }, { world: "lab", subject: "" }]; return r; };
+  await test("builder: plain pictures take the molecules' place, and nothing else changes", () => {
+    const d = draftFromLines(oxygen()), all = build.plainMolecules(d, raw, true)!;
+    assert.ok(all, "swapped");
+    assert.ok(!all.lines!.some(l => l.pictures.some(p => p.subject === "oxygen")));
+    assert.deepEqual(all.scenes, d.scenes, "the words and the limits stay");
+    all.lines!.forEach((l, i) => l.pictures.forEach((p, j) => { if (d.lines![i].pictures[j].subject !== "oxygen") assert.deepEqual(p, d.lines![i].pictures[j]); }));
+    assert.equal(build.plainMolecules(good(), raw, true), undefined, "none to swap");
+    const bare = { ...d, scenes: d.scenes.map(s => ({ ...s, limits: [] })) };
+    assert.equal(build.plainMolecules(bare, raw, false), undefined, "with no limits anywhere only `all` swaps");
+    assert.ok(build.plainMolecules(bare, raw, true));
+  });
+  await test("builder: only a refusal molecules can cause is one their plain pictures may answer", () => {
+    const at = "the visuals kit, with the voice's pace estimated";
+    for (const x of [`${at}: scale-note: molecules show without a note`, `${at} and the fastest read the voice step accepts: limits s3: at a fast read the on-screen limit text that comes in at 12.4 s is fully bright`, `${at}: molecule-overlap: two molecules touch`]) assert.ok(NOTE_FAULT.test(x), x);
+    for (const x of [`${at}: scene s8: it says the action word 'walk'`, `${at}: reward: shot p: the last line's own subject`, "finding f1 needs one answer in \"settled\"", "line 1: scale-note: "]) assert.ok(!NOTE_FAULT.test(x), x);
+  });
+  if (fixtures) for (const [name, fault, done] of [["only the molecules' notes stop it", "scale-note: molecules show without a 'not to scale' note", true], ["anything else stops it", "motion: nothing moves", false]] as const) await test(`builder: after the writer's last fix, plain pictures are tried when ${name}`, async () => {
+    const w = fixtures.world();
+    builderOn(w, { ...fixtures.limits, scriptFixes: 0 });
+    const { p } = fixtures.newPiece(w);
+    w.answer["flat-writer"] = (_o: unknown, task: any) => ({ ...oxygen(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) });
+    w.tool.validate = (_p: unknown, a: string[]) => (readFileSync(a[3], "utf8").includes('"oxygen"') ? 1 : 0);
+    const real = w.deps.exec;
+    w.deps.exec = async (c: any, a: any, o: any) => { const r = await real(c, a, o); if (/validate\.mjs$/.test(a[0] ?? "") && r.code) r.out = Buffer.from(r.out.toString().replace("shot a1: the kit refused it", fault)); return r; };
+    await fixtures.runJob(w, "script");
+    assert.equal(w.counts["flat-writer"], 3, `the writer's own tries come first: ${p.state.reason}`);
+    assert.equal(p.has("draft.json"), done, String(p.state.reason));
+    if (done) assert.ok(!JSON.stringify((p.json("draft.json") as Draft).lines).includes("oxygen\"")); else assert.equal(p.state.status, "skipped");
   });
   if (fixtures) await test("builder: a script the kit refuses before the voice goes back to the writer with the reason, and no voice is paid for", async () => {
     const w = fixtures.world();

@@ -988,6 +988,27 @@ export const warningHeadline = (line: string, cause: string, action: string, mos
  */
 export const PLAIN_PICTURES: Picture[] = [{ world: "desk", subject: "notebook" }, { world: "landmark", subject: "" }, { world: "path", subject: "" }, { world: "space", subject: "bulb" }];
 /**
+ * The draft with its molecule pictures swapped for plain ones, or undefined when it has none or one can't be. A molecule
+ * brings its own small "not to scale" note, so the notes on screen can change faster than they can be read (2026-12-28 S23:
+ * refused on every try for that, and passed with plain pictures). `all` false: only in scenes with limits of their own and
+ * the scenes beside them. The words, the limits and every other picture stay.
+ */
+export function plainMolecules(d: Draft, raw: unknown, all: boolean): Draft | undefined {
+  if (!d.lines?.length) return undefined;
+  const c = cat(raw), text = new Map(d.scenes.map(s => [s.id, s.text])), lines = d.lines.map(l => ({ ...l, pictures: [...l.pictures] }));
+  const beside = new Set(d.scenes.flatMap((_, i) => (d.scenes.slice(Math.max(0, i - 1), i + 2).some(s => s.limits.length) ? [d.scenes[i].id] : [])));
+  let swapped = 0;
+  for (const [i, l] of lines.entries()) for (const j of l.pictures.keys()) {
+    if (c.subjects[l.pictures[j].subject]?.group !== "molecule" || (!all && !beside.has(l.scene))) continue;
+    const near = lines.slice(Math.max(0, i - 1), i + 2).flatMap(x => x.pictures), end = i === 0 || i === lines.length - 1;
+    const plain = PLAIN_PICTURES.map((_, n) => PLAIN_PICTURES[(n + swapped) % PLAIN_PICTURES.length]).find(p => (!end || p.subject) && !near.some(x => x.world === p.world || (p.subject && x.subject === p.subject)) && !pictureProblem(p, text.get(l.scene) ?? l.text, raw));
+    if (!plain) return undefined;
+    l.pictures[j] = { ...plain }; swapped++;
+  }
+  return swapped ? { ...d, lines } : undefined;
+}
+
+/**
  * The draft with only the refused pictures swapped for plain ones, or undefined when one can't be (2026-12-25: finished,
  * voiced Shorts stopped because every plan showed the same wrong picture, though a plain one would have been true).
  * `faults`: for each second a must-fix names, the shots on screen at that second itself. Every one of them is swapped but

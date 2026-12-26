@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, END_PLANS, guardPoses, guardVessels, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, plainMolecules, END_PLANS, guardPoses, guardVessels, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -47,7 +47,9 @@ export type FlatStep = Step<Deps>;
 async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: (last?: T, problems?: string[]) => Task,
   check: (t: T, n: number) => string[] | Promise<string[]>, later?: (problem: string) => boolean, tidy: (t: T) => T = t => t,
   /** stop before another paid try when this round made no progress on the round before (sameProblems) */
-  stuck?: (before: string[], now: string[]) => boolean): Promise<T> {
+  stuck?: (before: string[], now: string[]) => boolean,
+  /** after the last try, versions code can make of it without an agent; the first that passes the same check is the answer */
+  rescue?: (t: T, problems: string[]) => T[]): Promise<T> {
   let last: T | undefined, problems: string[] = [];
   for (let n = 0; n <= fixes; n++) {
     const file = `${dir}/try-${n}.json`;
@@ -60,6 +62,7 @@ async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: 
     if (!problems.length) return last;
     // problems a later step also handles are given back to fix while there are tries left, but never stop the last one
     if (n === fixes && later && problems.every(later)) return last;
+    if (n === fixes) for (const x of rescue?.(last, problems) ?? []) { const left = await check(x, n); if (!left.length || (later && left.every(later))) return x; }
     if (n > 0 && n < fixes && stuck?.(before, problems)) throw new Skip(`no progress after ${n} ${n === 1 ? "fix" : "fixes"}, the same problems twice: ${problems.slice(0, 6).join("; ")}`);
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
@@ -179,7 +182,9 @@ async function script(p: Piece, d: Deps) {
       // voice can't read) never switches it off (2026-12-15 review: a last try with only such a problem skipped it)
       if (!builder || found.some(f => !later?.(f))) return found;
       return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
-    }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)));
+    }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
+    // only the small notes or the molecules themselves are left: plain pictures in place of molecules, never new words
+    (x, problems) => (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
 
     const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
       previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
@@ -363,6 +368,8 @@ export function endOnly(said: string, duration: number): boolean {
  * by one frame and 2.54 s passed. Longer lines pass only when a second move happens to count.
  */
 export const END_LINE_SECONDS = 2.6, LAST_LINE_WORDS = 8;
+/** A refusal before the voice that molecule pictures can cause: they touch, or their "not to scale" note crowds the limits */
+export const NOTE_FAULT = /^the visuals kit, with the voice's pace estimated[^:]*: (?:molecule-overlap: |scale-note: |limits \w+: .*on-screen limit)/;
 /** How a refusal before the voice starts, by the read of the estimated word times. */
 export const KIT_BEFORE: Record<Read, string> = {
   usual: "the visuals kit, with the voice's pace estimated: ",
