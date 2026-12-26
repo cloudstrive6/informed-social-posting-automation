@@ -70,7 +70,7 @@ export class DrawChecks {
   /** a composition never comes back within 2 places, or takes more than its share. A scene change never happens twice running */
   repeats() {
     const { visits, joins } = this.info, count = new Map();
-    visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
+    visits.forEach((v, i) => { count.set(v.sig, (count.get(v.sig) || 0) + 1); for (const d of [1, 2]) if (visits[i - d]?.sig === v.sig && !(i - d === 0 && i === visits.length - 1 && joins.at(-1)?.loop && v.name === visits[0].name) /* a Short that ends where it began shows the same room again, on purpose */) this.bad("repeat", "the same composition comes back too soon", Math.round(v.t0 * 60)); });
     for (const n of count.values()) if (n > Math.max(2, Math.ceil(visits.length / 5))) this.bad("repeat", "one composition is used too often", 0);
     const free = joins.filter(j => !j.hold), share = new Map(); for (const j of free) share.set(j.kind, (share.get(j.kind) || 0) + 1);
     const GENTLE = ["cell-carries", "tissue-opens", "glass-carries", "drop-carries"], RING = ["carry", "out", ...GENTLE, "into-part", "out-of-part", "through-lens", "through-arch"], fits = j => (j.hold ? ["cells"] : j.loop ? ["cells", "whip"] : j.calm || j.medicine ? [...GENTLE, "cells"] : j.quick ? RING : [...RING, ...COVERS]);   /* a cover only for a plain change: never beside care or medicine, or between the opening's quick shots. The loop is always a cover that fills the frame (cells, or a whip after cells): a ring there showed the first place inside the last one (2026-12-25) */

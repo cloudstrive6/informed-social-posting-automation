@@ -434,6 +434,15 @@ await draw("no-rhythm", "a camera that zooms in and out on a route into the lung
 await draw("no-rhythm", "a camera that zooms in and out in a breathing scene", [A, restful], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], cam: [a[0].cam[0], a[0].cam[1], a[0].cam[2] + 0.03 * Math.sin(K.now * 2), 0] }; return real(...a);') + timed);
 await draw("in-frame", "a subject cut off by the edge", ["look", A], wrap("subject", 'if (a[5]?.id === "hero") a[2] -= 620; return real(...a);'));
 
+/* ---------- the loop back to the same place. A Short that ends where it began shows the same room: the same view and the same things in it.
+   A desk whose books changed at the loop was refused by the picture check twice (2026-12-26). Another visit to that place keeps its own things */
+if (runs("loop-same-place")) { const d = (text, subject) => L(text, "look", { world: "desk", subject }), LOOK = ["transitions", "change"];   // look-only ids
+  const same = async (name, lines, want) => { const p = plan(build("short", { lines, pad: false })); if (!p.plan) return result(false, `loop-same-place: ${name}`, p.problems[0]);
+    const r = await dryRun(p.plan, { workers: 2 }), vs = r.info.visits, a = vs[0], z = vs.at(-1), bad = r.problems.filter(q => !LOOK.includes(q.id));
+    result(!bad.length && vs.length >= 3 && z.name === a.name && typeof a.room === "string" && z.room === a.room && z.view === a.view && r.info.joins.at(-1).loop && want(vs, a), `loop-same-place: ${name}`, JSON.stringify({ bad: bad.slice(0, 2).map(q => `${q.id}: ${q.msg}`), rooms: vs.map(v => [v.name, v.room, v.layout]) })); };
+  await same("the last scene is the same room as the first, and a visit in between keeps its own things", [{ ...d("A notebook can help you keep track of your day.", "notebook"), camera: "fast-push" }, FILL[1], d("Some people write a few plain notes each night.", "book"), FILL[2], d("So keep the notebook where you can see it.", "notebook")], (vs, a) => a.name === "desk" && vs.slice(1, -1).some(v => v.name === a.name && v.room !== a.room));
+  await same("a room that ends on advice keeps the same table as it opened with", [L("A calm talk can start with one plain question.", "look", { world: "consult", subject: "clipboard", camera: "fast-push" }), FILL[1], FILL[2], ...lineFor("advice")]   /* the catalogue's advice example is in the consult room */, (vs, a) => a.name === "consult" && a.room.endsWith("|true")); }
+
 /* an action never shows before its cause or sign, or without it: labels, numbers, the phone, captions and the loop */
 const lateSign = 'r.causeFirst = false; r.texts.forEach(b => { b.t = b.cause ? s.t0 + 3 : s.t0; b.quick = b.cause = b.after = false; })';
 await draw("cause-first", "an urgent action before its sign, when the script says the action first", [A, "urgent-help"], act("urgent-help", lateSign));
