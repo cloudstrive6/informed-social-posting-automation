@@ -90,8 +90,8 @@ class PauseMoved(WrongChunks):
     (owner, 2026-12-21: real Shorts stopped on a pause moving a word a little over MOVE_SOUND, which stays as it is). When
     the rounds, the rebuilds or the cap run out after one, the job stops as it did before, with this reason. The same for
     timing.SCENE_SOUND (2026-12-25: real Shorts stopped on it with paid takes that had passed still untried), but only
-    for a narration that is one take, and it never buys a new take: when no paid one is left, the job stops. The checks
-    themselves are unchanged: the next take must pass every one of them."""
+    for a narration that is one take. Until 2026-12-26 it never bought a new take, and three Shorts stopped with 3 to 6 of
+    their 12 takes made. The checks themselves are unchanged: the next take must pass every one of them."""
     def __init__(self, path, why=timing.PAUSE_MOVED):
         super().__init__({f: [why] for f in path})
         self.why = why
@@ -538,7 +538,6 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
         path, missing, gaps = review(res, ns, refs)
         say(f"round {rnd}: {sum(x['ok'] for x in res.values())} of {len(res)} takes pass; texts with no good take {missing}; neighbours that don't fit {gaps}")
         builds, dropped = 0, set()                  # this round's own count of builds, and the texts whose takes it dropped
-        scene_fault = False                         # a take failed on SCENE_SOUND: from then on, only takes already paid for
         while path:
             builds += 1
             try:
@@ -549,9 +548,6 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     dropped.add(res[name]["unit"])
                     say(name, "fails in the finished sound:", "; ".join(why))
-                scene_fault = scene_fault or getattr(e, "why", None) == timing.SCENE_SOUND
-                if scene_fault and (builds >= REBUILDS or not review(res, ns, refs)[0]):      # whatever the last one failed on
-                    raise moved_stop("no other paid take is left to try") from None
                 if builds >= REBUILDS:
                     if rnd < ROUNDS[kind]:
                         say(f"round {rnd}: the finished sound was put together {REBUILDS} times, so the next round makes new takes")

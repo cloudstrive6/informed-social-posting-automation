@@ -1640,7 +1640,7 @@ class Job(Quiet):
         timing.check = lambda *a: ["a scene doesn't start and end with its sound"]
         self.assertEqual(self.run_job(), 6)
         rows = [r for r in self.record() if "timing_check" in r]
-        self.assertEqual(len(rows), 3, "one for each paid take tried (2026-12-25)")
+        self.assertEqual(len(rows), voice.TAKES["short"] * voice.ROUNDS["short"], "one for each paid take tried, in every round")
         self.assertTrue(all(r["timing_check"] == ["a scene doesn't start and end with its sound"] and len(r["scenes"]) == 2 for r in rows), rows)
         self.assertEqual([r["scene"] for r in rows[0]["scenes"]], ["s0", "s1"])
         self.assertTrue(all(set(r) == {"scene", "start", "end", "quiet_before", "quiet_after", "sound_at_start", "sound_at_end", "ok", "chunks"} for r in rows[0]["scenes"]))
@@ -1693,7 +1693,9 @@ class Job(Quiet):
 
     def test_a_scene_sound_fault_drops_its_take_too(self):
         """2026-12-25: real Shorts stopped on SCENE_SOUND with paid takes that had passed still untried. The take is dropped
-        and the next good one must pass every check itself. Beside any other problem it still stops at once."""
+        and the next good one must pass every check itself. 2026-12-26: three more stopped with 3 to 6 of their 12 takes made,
+        so the next round makes new ones, as after a pause move, within ROUNDS, TAKES and the job's cap. Beside any other
+        problem it still stops at once."""
         real = timing.check
         self.addCleanup(setattr, timing, "check", real)
         left = {"n": 1, "with": []}
@@ -1707,21 +1709,27 @@ class Job(Quiet):
         self.assertEqual(self.run_job(), 0, self.log.getvalue())
         self.assertEqual(len(self.fake.sent), 3, "nothing new is bought")
         self.assertRegex(self.log.getvalue(), r"t00_r1_\d fails in the finished sound: a scene doesn't start and end with its sound")
+        most = voice.TAKES["short"] * voice.ROUNDS["short"]
+        left["n"] = 3                                                       # every round 1 take: round 2 is made, and books
+        self.addCleanup(setattr, voice, "REBUILDS", voice.REBUILDS)
+        voice.REBUILDS = 9
+        self.assertEqual(self.run_job(), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 6, "one more round, and no more")
+        voice.REBUILDS = 3
         left["n"], at = 99, len(self.log.getvalue())
         self.assertEqual(self.run_job(), 6)
-        self.assertEqual(len(self.fake.sent), 3, "it never buys a new take")
+        self.assertEqual(len(self.fake.sent), most, "never more takes than the caps allow")
         self.assertIn("the finished narration failed: a scene doesn't start and end with its sound", self.log.getvalue()[at:])
         self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
         left.update({"n": 1, "with": ["the words don't rebuild the script"]})
         self.assertEqual(self.run_job(), 6, "another problem beside it stops at once")
-        # nothing new is bought after it, whatever the next takes fail on, and whether the rebuilds or the takes run out first
-        self.addCleanup(setattr, voice, "REBUILDS", voice.REBUILDS)
+        # it never goes past the caps, whatever the next takes fail on, and whether the rebuilds or the takes run out first
         right = text.chunks(self.SCENES)[0]["text"]
         for most, faults, chunks in ((3, 1, {0: [right] + [self.dropped()] * 98}), (2, 99, None), (9, 99, None)):
             voice.REBUILDS = most
             left.update({"n": faults, "with": []})
             self.assertEqual(self.run_job(chunks=chunks), 6, most)
-            self.assertEqual(len(self.fake.sent), 3, most)
+            self.assertLessEqual(len(self.fake.sent), voice.TAKES["short"] * voice.ROUNDS["short"], most)
         # a narration of more than one take: the check can't say whose sound it was, so it stops at once, as before
         voice.REBUILDS = 3
         left.update({"n": 1, "with": []})
