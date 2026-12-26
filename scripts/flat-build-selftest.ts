@@ -225,6 +225,26 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       // plan.mjs still refuses a person on these lines: kit faults.mjs, "a person on an ordinary guarded line"
     }
   });
+  await test("builder: a blood vessel in a scene about sugar becomes a plain picture in code, and stays in any other scene", () => {
+    // 2026-12-27 S43: red cells alone under "keeping your blood sugar steady" read as the sugar's source
+    const at = (text: string, f: (r: ShortDraft) => void = () => {}) => changed(r => { r.lines[5].text = text; r.lines[5].pictures = [{ world: "inside-vessel", subject: "" }]; f(r); }), said = "Slower meals keep your blood sugar steady.";
+    const cases: [string, (r: ShortDraft) => void][] = [["as it is", () => {}],
+      // 2026-12-27 review: the lines beside it count whole, not only the picture next to it
+      ["the line before uses the arches first", r => { r.lines[4].pictures = [{ world: "landmark", subject: "" }, { world: "bedroom", subject: "" }]; }],
+      ["the line after uses the arches last", r => { r.lines[6].pictures = [{ world: "kitchen", subject: r.lines[6].pictures.find(p => p.world === "kitchen")?.subject ?? "meal" }, { world: "landmark", subject: "" }]; }]];
+    for (const [name, f] of cases) {
+      const d = at(said, f), got = build.guardVessels(d, raw), all = got.lines!, p = all[5].pictures[0], beside = [...all[4].pictures, ...all[6].pictures];
+      assert.ok(build.PLAIN_PICTURES.some(x => x.world === p.world && x.subject === p.subject), `${name}: ${JSON.stringify(p)}`);
+      assert.ok(!beside.some(y => y.world === p.world || (p.subject && y.subject === p.subject)), `${name}: nothing it shares with the lines beside it`);
+      assert.deepEqual(build.guardVessels(got, raw), got, "done once");
+      assert.deepEqual(all.map(l => l.text), d.lines!.map(l => l.text), "no word changes");
+      const had = new Set(build.lineProblems(d, raw)); assert.deepEqual(build.lineProblems(got, raw).filter(x => !had.has(x)), [], `${name}: no new problem`);
+    }
+    assert.deepEqual(build.builderProblems(build.guardVessels(at(said), raw), raw, L), []);
+    assert.equal(build.guardVessels(at("The signal travels in your blood after a meal."), raw).lines![5].pictures[0].world, "inside-vessel");
+    // a saved draft in the builder is left as it is, so a paid piece keeps its plans
+    const saved = at(said); assert.equal(build.guardPoses(saved, raw), saved);
+  });
   await test("builder: the fixture passes the check before the voice, at every pace", () => {
     assert.deepEqual(build.lineProblems(good(), raw), []);
     assert.deepEqual(build.builderProblems(good(), raw, L), []);
@@ -277,6 +297,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
   const timed: [string, (r: ShortDraft) => void, RegExp][] = [
     ["an advice scene of only the advice line, before a last line too long to stay on its shot", r => { r.lines.splice(8, 1); r.lines[8].text = "Hunger is a long and patient conversation between your gut and your brain, every single day."; }, /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot of its last words \(1\.45 to 6 s\) cut at a word start, at every pace the voice may take\. From its first word to the next scene it lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one, and it needs 4\.55 s or more at the fast pace and about 1[12]\.\d\d s or less at the slow one\. The calm words after the advice line fits with \d+ to \d+ words of the usual length \(it has 0\).*Give the advice scene the advice line plus about 18 to 20 calm words/],
     ["an advice scene of 40 calm words", r => { r.lines[8].text = "They can explain what fits your health, your other medicines, and the plans you have for living well, and they can help you weigh the choices, the costs, the timing and the support around you."; }, /^advice-time s8: the advice scene is the advice shot \(4\.55 to 6\.5 s\) alone, or that shot and then a calm shot .* it lasts [\d.]+ s at the fast pace and 1[3-9]\.\d\d s at the slow one.*\(it has 3\d\)/],
+    // its limits are the scene before's, so it can't share that shot, and 4 words may be spoken in under a shot's 1.2 s (2026-12-27)
+    ["a 4-word scene that keeps the limits of the scene before", r => { r.scenes[2].limits = [...r.scenes[3].limits]; r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^shot-time s4: this scene needs a shot of its own of at least 1\.2 s\. Its 4 words are guessed at [\d.]+ s, and the voice may say them faster\. Make it at least 5 words, or join it to the scene beside it \(a scene with limits can't share the shot before it\)/],
     ["a scene with new limits of 4 words", r => { r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); r.lines[4].pictures[0] = { world: "landmark", subject: "" }; r.lines[2].pictures[1] = { world: "lab", subject: "" }; }, /^new-limits-time s4: a scene that brings new limits needs a first shot of at least 2 s, and this scene lasts [\d.]+ s \(4 words\), with 0\.25 s to spare before the voice/],
     ["a warning of 6 words", r => { Object.assign(r.scenes[6], { care: "warning", cause: "Eating too fast" }); r.lines[6].text = "Eating too fast can upset you."; r.key_warning = "Eating too fast can upset you."; }, /^warning-time s7: a warning scene is one shot for the whole scene, and that shot lasts 3\.2 to 7\.6 s, with 0\.25 s to spare before the voice, at every pace the voice may take\. This scene lasts [\d.]+ s at the fast pace and [\d.]+ s at the slow one\. This scene fits with \d+ to \d+ words of the usual length \(it has 6\)/],
     // 2026-12-16, a local run: a 24-word warning passed the builder (its shot may last 16 s), and the kit refused every plan after a slow voice for "no new content"
@@ -290,6 +312,15 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
   for (const [name, change, why] of timed) await test(`builder refuses before the voice, with the rule and its numbers: ${name}`, () => {
     const found = build.builderProblems(changed(change), raw, L);
     assert.ok(found.some(x => why.test(x)), `expected ${why}, got: ${found.join(" | ").slice(0, 600)}`);
+  });
+  await test("builder: a short scene that shares its shot with the scene after it isn't refused, before the voice or after it", () => {
+    // 2026-12-27 review: the check read the scene's own time only, and refused a paid piece that had plans
+    const d = changed(r => { r.lines[4].text = "That signal fades."; r.lines[4].pictures.splice(1); r.lines[5].text = "Slower meals give that signal more time."; r.scenes[4].limits = []; r.scenes[5].limits = []; r.rehook_scene = "s7"; });
+    const own = (x: string[]) => x.filter(y => /^shot-time s5: this scene needs/.test(y));
+    assert.deepEqual(own(build.builderProblems(d, raw, L)), []);
+    // and after the voice the check never speaks: only the cuts decide
+    const short = changed(r => { r.scenes[2].limits = [...r.scenes[3].limits]; r.lines[3].text = "It reaches brain cells."; r.lines[3].pictures.pop(); });
+    for (const pace of [0.7, 0.85, 1, 1.2]) for (const x of [d, short]) assert.ok(!build.buildShots(x, build.estimateTiming(x.scenes, pace, 60), raw, L).problems.some(y => /this scene needs a shot of its own/.test(y)));
   });
   await test("builder: the advice shot shows the fixed advice line, never the calm sentence beside it", () => {
     // 2026-12-15 review (M2): the shot took the scene's first sentence, so a calm sentence written first went on screen in its place

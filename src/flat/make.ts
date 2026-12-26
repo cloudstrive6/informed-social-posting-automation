@@ -8,7 +8,7 @@ import { log } from "../lib/log.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
-import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, END_PLANS, guardPoses, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
+import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, END_PLANS, guardPoses, guardVessels, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
@@ -134,7 +134,7 @@ async function script(p: Piece, d: Deps) {
   const builder = L.builder[kind];
   const recent = builder && p.has("recent-in.json") ? p.json<Shots[]>("recent-in.json") : [];
   // a pose on a scene the person guard keeps a person out of becomes a plain look in code, never a rewrite (guardPoses)
-  const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? guardPoses(draftFromLines(x as unknown as ShortDraft), catalogue.raw) : x);
+  const shape = (x: Draft): Draft => straightAll(builder && !Array.isArray((x as Partial<Draft>).beats) ? guardVessels(guardPoses(draftFromLines(x as unknown as ShortDraft), catalogue.raw), catalogue.raw, kind) : x);
   // a look-only finding of the kit (lib/look.mjs) gets the writer's first try only; after that it never refuses a draft,
   // and the render records it as a warning (the owner, 2026-12-16: a Short posts on time while the look improves)
   const kitBefore = async (x: Draft, look: Look): Promise<string[]> => {
@@ -290,7 +290,7 @@ export const builderRules = (L: Limits, kind: Kind = "short", raw?: unknown) => 
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${twoPictures(kind)} words or more`,
   worlds_least: LONG_WORLDS_LEAST, worlds_in_a_row: "a line never uses a world that either of the two lines before it uses",
   advice_scene: adviceScene(adviceRest(raw, "long")),
-  scene_shortest: "a shot lasts 2.2 to 5.5 s, so a scene has 10 words or more, or 8 or fewer with the same limits as the scene before, to stay on its shot; inside a scene a sentence under 10 words shares its shot with the sentence beside it, and the two together stay under about 15 words",
+  scene_shortest: "a shot lasts 2.2 to 5.5 s, so a scene has 10 words or more, or 8 or fewer when neither it nor the scene before has limits, to stay on that scene's shot; inside a scene a sentence under 10 words shares its shot with the sentence beside it, and the two together stay under about 15 words",
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
   last_scene: `one line of 10 to ${LONG_LAST_LINE_WORDS} words, with no limits, whose first picture has one of these subjects: ${LONG_REWARD_SUBJECTS.join(", ")}`,
   pace: `about 3.2 words a second; a long video lasts ${L.long.seconds[0]} to ${L.long.seconds[1]} s`,

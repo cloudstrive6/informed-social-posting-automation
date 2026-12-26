@@ -247,7 +247,12 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
   // a real piece isn't continued while its kind is switched off, or the owner has paused the format. A piece skipped at a
   // retryable step on older code continues too, once (retryable)
-  const resume = states.filter(s => (unfinished(s) || retryable(s, code)) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
+  // a skipped piece whose topic or work another piece carries on is left alone while that one is alive or booked: both
+  // passing would post the same video twice (2026-12-27 review)
+  const carriedOn = (s: State) => s.status === "skipped" && states.some(x => x.reusedFrom?.date === s.date && x.reusedFrom.piece === s.piece && (x.status !== "skipped" || retryable(x, code)));
+  // and the other way round: a skipped copy never continues once the piece it came from is alive or booked again
+  const sourceLives = (s: State) => !!s.reusedFrom && states.some(x => x.date === s.reusedFrom!.date && x.piece === s.reusedFrom!.piece && x.status !== "skipped");
+  const resume = states.filter(s => (unfinished(s) || (retryable(s, code) && !carriedOn(s) && !sourceLives(s))) && (o.mode === "test" || flatQuota(s.kind) > 0)).map(s => ({ date: s.date, piece: s.piece }));
   // a finish-only run: no topics, no replacements, no new pieces; only saved pieces past their voice and finished video
   if (o.finishOnly) return { resume: resume.filter(r => finishedVideo(states.find(s => s.date === r.date && s.piece === r.piece)!)), fresh: [] };
   // a finished piece that continues on this code gets the run's starts first: no topics or new pieces are planned beside it
@@ -284,8 +289,10 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
     const out: Work["fresh"] = [];
     // a slot whose latest attempt failed (skipped, or no topic) gets a replacement with a fresh topic, up to REPLACEMENTS,
     // while its posting time still leaves the lead and a safe make time. The failed pieces' records stay as they are.
-    // a piece that continues (retryable) hasn't failed its slot: it gets no replacement beside it
-    const failed = (id: string) => states.some(s => s.date === date && s.piece === id && s.status === "skipped" && !retryable(s, code)) || o.none.some(n => n.date === date && n.piece === id);
+    // a piece that continues (retryable) hasn't failed its slot: it gets no replacement beside it. One that is only judged
+    // again (regateOnly) has: it can't be repaired any more, and after each code change every such piece kept its slot from a
+    // new Short for a whole run (2026-12-27: 2 of 3 slots). If it does pass, booking gives each piece its own free slot
+    const failed = (id: string) => states.some(s => s.date === date && s.piece === id && s.status === "skipped" && (!retryable(s, code) || regateOnly(s))) || o.none.some(n => n.date === date && n.piece === id);
     for (const id of [...used].filter(id => id[0] === letter[kind] && Number(id.slice(1)) <= REPLACES).sort()) {
       const tries = attemptsAt(id), next = tries.findIndex(x => !used.has(x) && !queued.has(x));
       const at = Date.parse(targetsFor(kind, Number(id.slice(1)) - 1, date)[0]?.slot ?? "");
@@ -295,7 +302,8 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
       if (gate) { gaveUp.push({ date, piece: id, gate }); continue; }
       if (next > 0 && failed(tries[next - 1]) && at >= o.now + (LIMITS.leadHours + LIMITS.makeHours[kind]) * 3600_000) {
         const before = states.find(s => s.date === date && s.piece === tries[next - 1]);
-        const keep = reuseOf(before);
+        // beside a piece that is judged again and may still book, only a new topic: never the same video twice
+        const keep = retryable(before, code) ? undefined : reuseOf(before);
         out.push({ date, piece: tries[next], kind, ...(keep ? { from: { date, piece: tries[next - 1] }, keep } : {}) });
       }
     }

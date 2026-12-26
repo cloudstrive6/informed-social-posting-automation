@@ -96,6 +96,29 @@ export function guardPoses(d: Draft, raw: unknown): Draft {
   const text = new Map(d.scenes.map(s => [s.id, s.text]));
   return { ...d, lines: d.lines.map(l => ({ ...l, pictures: l.pictures.map(p => shownPicture(p, text.get(l.scene) ?? l.text, raw)) })) };
 }
+/** A scene about sugar or glucose: the kit's vessel shows only red cells, so there it says the red cells are the sugar's source */
+export const SUGAR_WORDS = /\b(?:sugars?|glucose)\b/i;
+/**
+ * The writer's answer with a blood vessel in a scene about sugar changed to a plain picture in code, never a rewrite
+ * (2026-12-27 S43: "keeping your blood sugar steady" over red cells alone was a must-fix, on a finished and paid Short).
+ * Only the writer's answer goes through it, never a saved draft in the builder, so a piece whose voice is paid for keeps its
+ * plans. The plain picture shares no world and no subject with its own line or the lines beside it (two each side in a long
+ * video), and has a subject on the first and last lines. The bulb comes last: the red cells backdrop shows behind it. With no
+ * such picture the vessel stays, for the checks.
+ */
+export function guardVessels(d: Draft, raw: unknown, kind: Kind = "short"): Draft {
+  if (!d.lines?.some(l => l.pictures.some(p => p.world === "inside-vessel"))) return d;
+  const text = new Map(d.scenes.map(s => [s.id, s.text])), lines = d.lines.map(l => ({ ...l, pictures: [...l.pictures] })), far = kind === "long" ? 2 : 1;
+  const [bulb, first3] = [PLAIN_PICTURES.filter(p => p.world === "space"), PLAIN_PICTURES.filter(p => p.world !== "space")];
+  for (const [i, l] of lines.entries()) for (const j of l.pictures.keys()) {
+    const said = text.get(l.scene) ?? l.text;
+    if (l.pictures[j].world !== "inside-vessel" || !SUGAR_WORDS.test(said)) continue;
+    const near = lines.slice(Math.max(0, i - far), i + far + 1).flatMap(x => x.pictures), end = i === 0 || i === lines.length - 1;
+    const plain = [...first3.map((_, n) => first3[(n + i) % first3.length]), ...bulb].find(x => (!end || x.subject) && !near.some(y => y.world === x.world || (x.subject && y.subject === x.subject)) && !pictureProblem(x, said, raw));
+    if (plain) l.pictures[j] = { ...plain };
+  }
+  return { ...d, lines };
+}
 /** Why a person can't do this pose in this picture's world for this scene (plan.mjs checks the same), or "". Only worlds that need no subject, so the shot can fall back to a plain look */
 function poseProblem(p: Picture, sceneText: string, raw: unknown): string {
   const c = cat(raw), person = c.parts.person, pose = person?.poses?.[p.pose ?? ""], have = sceneTokens(sceneText);
@@ -147,6 +170,8 @@ export const VOICE_PACE = { lead: 0.13, word: 0.096, letter: 0.0321, comma: 0.1,
  * long one's, mostly through the pause after it (0.03 to 1.08 s in the real narrations).
  */
 export const BEFORE_MARGIN = 0.25;
+/** The fewest words a Short's middle scene may have when it can't share the shot before it, checked before the voice. */
+export const OWN_SHOT_WORDS = 5;
 /**
  * The longest a warning scene may last before the voice, from its first word to the next scene's. The catalogue lets the
  * warning shot last far longer, but the kit also wants new content at least every 6.6 s, and a warning scene is one shot
@@ -646,7 +671,15 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     if (part === "look" && brings(si)) {
       let k = si + 1; while (k < nS && rides(si, k)) k++;
       const room = time(k < nS ? first(k) : n) - time(first(si)), need = k < nS && has(k) && key(k) !== key(si) ? NEW_LIMITS_SECONDS.beforeMore : NEW_LIMITS_SECONDS.alone;
-      if (room < need + spare - 1e-6) problems.push(`new-limits-time ${S[si].id}: a scene that brings new limits needs a first shot of at least ${need} s${need > NEW_LIMITS_SECONDS.alone ? " (the next scene changes the limits again)" : ""}, and this scene lasts ${fmt(room)} s (${count(si)} words)${spare ? `, with ${spare} s to spare before the voice` : ""}. Make it at least ${Math.ceil((need + spare) * 3.6)} words, or give it the same limits as the scene before`);
+      if (room < need + spare - 1e-6) problems.push(`new-limits-time ${S[si].id}: a scene that brings new limits needs a first shot of at least ${need} s${need > NEW_LIMITS_SECONDS.alone ? " (the next scene changes the limits again)" : ""}, and this scene lasts ${fmt(room)} s (${count(si)} words)${spare ? `, with ${spare} s to spare before the voice` : ""}. Make it at least ${Math.ceil((need + spare) * 3.6)} words${kind === "short" && count(si) < OWN_SHOT_WORDS ? "" : ", or give it the same limits as the scene before"}`);
+    }
+    // a middle scene that can't stay on the shot before needs a shot of its own. The time guessed before the voice isn't enough
+    // here: a 4-word scene was guessed at 1.53 s and spoken in 1.13 s, after the voice was paid for (2026-12-27). Only before
+    // the voice: after it, the cuts themselves decide, so this never refuses a paid piece that has a plan
+    if (o.before && kind === "short" && part === "look" && si > 0 && si < nS - 1 && !brings(si) && (isRe(S[si].id) || cuts2.has(si - 1) || !rides(si - 1, si))) {
+      let k = si + 1; while (k < nS - 1 && rides(si, k) && !isRe(S[k].id)) k++;   // the scenes after it that may share its shot
+      const own = time(first(k)) - time(first(si));
+      if (own < calmLo + spare - 1e-6 || (k === si + 1 && count(si) < OWN_SHOT_WORDS)) problems.push(`shot-time ${S[si].id}: this scene needs a shot of its own of at least ${calmLo} s. Its ${count(si)} words are guessed at ${fmt(own)} s, and the voice may say them faster. Make it at least ${Math.max(OWN_SHOT_WORDS, count(si) + 1)} words, or join it to the scene beside it${has(si) ? " (a scene with limits can't share the shot before it)" : ""}`);
     }
     const onAdvice = si === nS - 1 && si > 0 && partOf(si - 1) === "advice" && rides(si - 1, si) && T - time(first(si - 1)) >= adviceLo - 1e-6 && T - time(first(si - 1)) <= secs("advice")[1] + 1e-6;
     if (part === "look" && si === nS - 1 && (span < calmLo + spare - 1e-6 || span > calmHi + 1e-6) && !onAdvice) problems.push(`reward-time ${S[si].id}: the last line is one shot of ${calmLo} to ${calmHi} s, and it lasts ${fmt(span)} s (${count(si)} words). ${span > calmHi ? (kind === "short" ? `Shorten it to at most ${LAST_LINE_WORDS} short words` : `Shorten it to at most ${LONG_LAST_LINE_WORDS} words`) : `Make it at least ${kind === "short" ? 5 : 10} words`}`);
@@ -884,7 +917,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
   if (why.length) return { plans: [], problems: [...new Set(why)].slice(0, 4) };
   // no legal cuts: say where a plan stops, with the scene's own numbers
   const si = reach >= 0 && reach < n ? W[reach].si : 0, stuck = Math.min(nS - 1, reach >= 0 && reach < n && W[reach].at === 0 ? si : si + 1);
-  return { plans: [], problems: [`shot-time ${S[stuck].id}: no legal shot holds this scene. It lasts ${fmt(sceneSpan(stuck))} s (${count(stuck)} words), its care is ${S[stuck].care}, and a shot lasts ${calmLo} to ${calmHi} s. A scene under ${calmLo} s can only stay on the shot before when it has 8 words or fewer and the same limits and care. Make it at least ${kind === "short" ? 5 : 10} words, or give it the same limits as the scene before${kind === "long" ? `. Inside a scene, a sentence under 10 words shares its shot with the sentence beside it, and the two together must stay under ${calmHi} s (about 15 words)` : ""}`] };
+  return { plans: [], problems: [`shot-time ${S[stuck].id}: no legal shot holds this scene. It lasts ${fmt(sceneSpan(stuck))} s (${count(stuck)} words), its care is ${S[stuck].care}, and a shot lasts ${calmLo} to ${calmHi} s. A scene under ${calmLo} s can only stay on the shot before when it has 8 words or fewer, the same care, and neither scene has limits (never the re-hook). Make it at least ${kind === "short" ? 5 : 10} words${kind === "long" ? `. Inside a scene, a sentence under 10 words shares its shot with the sentence beside it, and the two together must stay under ${calmHi} s (about 15 words)` : ""}`] };
 }
 
 /** Every plan for a script and its word times, best first: the one call both the check before the voice and the build after it use. */

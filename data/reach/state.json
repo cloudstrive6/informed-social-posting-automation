@@ -153,7 +153,11 @@
     "20975054850",
     "20972486470",
     "17988185540",
-    "20976389132"
+    "20976389132",
+    "17994615642",
+    "20981635481",
+    "20980879732",
+    "20979035512"
   ],
   "report_types": [
     "channel_annotations_a1",
@@ -177,7 +181,7 @@
     "playlist_province_a2",
     "playlist_traffic_source_a2"
   ],
-  "checked_at": "2026-12-25T17:54:25.998Z",
+  "checked_at": "2026-12-26T16:57:29.390Z",
   "src_backfilled": true,
-  "last_report_date": "2026-12-23"
+  "last_report_date": "2026-12-24"
 }

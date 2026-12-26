@@ -1,8 +1,8 @@
 {
-  "run_at": "2026-12-25T17:54:52.471Z",
-  "previous_snapshot": "2026-12-24.json",
+  "run_at": "2026-12-26T16:57:52.034Z",
+  "previous_snapshot": "2026-12-25.json",
   "youtube_rows_compared": 209,
-  "youtube_rows_changed": 143,
-  "reach_last_report_date": "2026-12-23",
+  "youtube_rows_changed": 138,
+  "reach_last_report_date": "2026-12-24",
   "reach_lag_days": 2
 }
