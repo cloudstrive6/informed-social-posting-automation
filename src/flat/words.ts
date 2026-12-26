@@ -1231,6 +1231,10 @@ const COVER_VERB = /^(is|isn't|are|aren't|was|wasn't|were|be|been|am|has|have|ha
 const COVER_CLASS = /\b(glp|gip|sglt|dpp|gcg)-?\d*\b|agonist|incretin|inhibitor|analog(ue)?s?\b/i;
 /** never the first word of a fallback cover: a phrase that starts mid-thought ("When blood", "is teamwork") */
 const COVER_START = /^(its|their|his|her|a|an|only|not|never|no|when|if|is|isn't|are|aren't|was|and|or|but|so|between|as|than|of|to|for|with|from|in|on|at|by|about|into|after|before|during|while|how|that|those|these|this|which|who|what|think|here's|here|there|you|it|they|we|also|still|then|can|may|will|just|even|fast|slow|more|less|most)$/i;
+/** before "of": only a share of what follows, so a cover may not start after it */
+const COVER_SHARE = /^(part|parts|half|third|thirds|quarter|quarters|fraction|bit|piece|side|share)$/i;
+/** a describing word that can't end a cover cut before the thing it describes */
+const COVER_LOOSE = /^(real|simple|true|false|hidden|big|bigger|small|smaller|large|larger|long|longer|short|shorter|high|higher|good|better|best|bad|worse|new|newer|old|older|same|different|other|another|next|first|second|third|last|whole|full|early|late|main|quick|quicker|slower|faster|easy|hard|strange|few|several|many|much)$/i;
 /**
  * Words of the script for a fallback cover (the cover step's `cover.mjs --fallback`), checked here by every cover rule of
  * the post (postProblems) with the post's own shot: any plain-words, never, act or name problem rejects the words, since
@@ -1250,6 +1254,10 @@ export function coverFallbackWords(p: PostText, o: PostCheck): { words: string[]
       if (/[.,;:!?]/.test(raw.slice(i, i + n - 1).join(" ")) || COVER_END.test(last) || /ly$/i.test(last) || COVER_START.test(lead) || seen.has(w.toLowerCase())) continue;
       // mid-sentence, only a run with no verb (a noun phrase): a cut-off claim without its subject can read as false
       if (!(first && i === 0) && w.split(" ").some(x => COVER_VERB.test(x.replace(/[^\w']/g, "")))) continue;
+      // "The reason" from "part of the reason" says more than the video does (2026-12-28 S1, refused by the copy check)
+      if ([1, 2, 3].some(b => i - b > 0 && /^of$/i.test(raw[i - b]) && COVER_SHARE.test(raw[i - b - 1].replace(/[^\w']/g, "")) && !/[.,;:!?]/.test(raw.slice(i - b, i).join(" ")))) continue;
+      // "your small" from "your small intestine": the word it describes was cut off
+      if (i + n < raw.length && !/[.,;:!?]$/.test(raw[i + n - 1]) && COVER_LOOSE.test(last)) continue;
       seen.add(w.toLowerCase()); runs.push({ w, start: first && i === 0, n, at: runs.length });
     }
   };

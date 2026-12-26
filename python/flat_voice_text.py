@@ -613,12 +613,41 @@ def same_sound(w, g):
     return bool(a) and a == b and not strict_word(w) and not strict_word(g) and not {w, g} & SAME_SOUND_NEVER
 
 
-def as_said(ws, gs):
-    """The heard words, with one that only sounds like the script's word in that place written as the script's word."""
-    out = list(gs)
+def inside_number(ws, i):
+    """Whether the script's "and" at `i` is inside one number under a thousand, as in "a hundred and fifty minutes". Never
+    when it could join two numbers or two things: "a hundred and two thousand", "one in a hundred and one in ten", or
+    "between a hundred and fifty" unless another "and" and number follow ("between a hundred and fifty and three hundred")."""
+    if not (i >= 2 and ws[i] == "and" and ws[i - 1] == "hundred" and ws[i - 2] in ONES[1:10]):
+        return False
+    end = i + 1
+    while end < len(ws) and ws[end] in NUMBERISH:
+        end += 1
+    last, after = ws[i + 1:end], ws[end:end + 2]
+    if not (last and last[0] in {*ONES[1:], *TENS[2:]} and (len(last) == 1 or (len(last) == 2 and last[0] in TENS[2:] and last[1] in ONES[1:10]))):
+        return False
+    if after[:1] == ["in"] or after[:1] == ["point"]:
+        return False
+    return "between" not in ws[max(0, i - 6):i] or (len(after) == 2 and after[0] == "and" and after[1] in NUMBERISH)
+
+
+def number_ands(t):
+    """False when this text has a mark between a "hundred" and the next "and", so they aren't one number."""
+    return not re.search(r"\bhundred\s*[^\w\s]+\s*and\b", t.lower())
+
+
+def as_said(ws, gs, ands=False):
+    """The heard words, with one that only sounds like the script's word in that place written as the script's word. With
+    `ands` (number_ands() of the script), an "and" inside one number that isn't in the heard words is put back: Whisper
+    writes "a hundred and fifty" as "150", which has none (2026-12-26 UTC: all 12 takes of one Short were refused for it).
+    Every word of the number itself must still be there."""
+    out, put = list(gs), []
     for op, i, j, k, m in difflib.SequenceMatcher(None, ws, gs, autojunk=False).get_opcodes():
         if op == "replace" and j - i == m - k:
             out[k:m] = [w if same_sound(w, g) else g for w, g in zip(ws[i:j], gs[k:m])]
+        elif ands and op == "delete" and j - i == 1 and inside_number(ws, i) and gs[max(0, k - 2):k] == ws[i - 2:i] and gs[k:k + 1] == ws[i + 1:i + 2]:
+            put.append(k)
+    for k in reversed(put):
+        out.insert(k, "and")
     return out
 
 
@@ -633,7 +662,7 @@ def places(text, heard):
     different spaces (healthcare, health care), an approved name's known spellings and the fixed British spellings are
     allowed, and a spelling of the same sound (same_sound()). A space that can reverse the meaning (a typical, atypical) counts."""
     a, b = canon([SAME.get(w, w) for w in norm(text)]), canon(fix_name_words([SAME.get(w, w) for w in norm(heard_text(heard))]))
-    b, out = as_said(a, b), []
+    b, out = as_said(a, b, number_ands(text)), []
     for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op == "equal":
             continue
@@ -824,7 +853,7 @@ def compare(text, heard):
     """Compares the read text with what Whisper wrote. Returns (problem codes, letter match). Codes never hold words."""
     said = heard_text(heard)
     ws = canon(norm(text))
-    gs = as_said(ws, canon(norm(said)))
+    gs = as_said(ws, canon(norm(said)), number_ands(text))
     fixed = fix_name_words(gs)
     want, got = "".join(ws), "".join(fixed)
     ratio = difflib.SequenceMatcher(None, got, want, autojunk=False).ratio()

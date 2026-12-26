@@ -2342,6 +2342,16 @@ await test("cover fallback words: a run from mid-sentence is a noun phrase, neve
   d.scenes[at].text = "Your liver saves sugar for later."; d.scenes[0].text += " It starts in your liver.";
   assert.ok(words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }).words.includes("Your liver saves sugar"));
 });
+// 2026-12-28 S1: "the reason", cut from "part of the reason", said more than the video does, and "your small" was next in line
+await test("cover fallback words: never what follows \"part of\", and never a describing word cut from its thing", () => {
+  const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
+  const all = (text: string) => { d.scenes[at].text = text; const got = words.coverFallbackWords(x, { kind: "short", draft: d, shots: shots0(), names, disclaimer: disclaimer() }); return [...got.words, ...got.later]; };
+  const part = all("Here's part of the reason why."); assert.ok(!part.includes("the reason")); assert.ok(part.includes("part of the reason"), "with its share, the words stay a choice");
+  assert.ok(!all("That's part of the real reason.").some(w => /reason/.test(w) && !/part of/.test(w)), "nor with a word between");
+  assert.ok(all("Most of your blood sugar comes from food.").includes("blood sugar"), "a harmless name stays a choice");
+  assert.ok(all("Here is the reason why.").includes("the reason"), "nothing was cut off here");
+  const small = all("Food leaves your small plate."); assert.ok(!small.includes("your small")); assert.ok(small.includes("your small plate") || small.includes("small plate"));
+});
 await test("cover fallback words: never a drug class or receptor name (GLP-1 and the like)", () => {
   const d = draft() as any, x = postText("short") as any, at = d.scenes.findIndex((s: any, i: number) => i > 0 && s.care === "none" && !s.limits.length);
   d.scenes[at].text = "Gut GLP-1 builds as a meal goes on. GIP and SGLT2 inhibitors differ.";

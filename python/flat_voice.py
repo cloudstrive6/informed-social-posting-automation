@@ -320,8 +320,10 @@ def ends_problems(said, heard):
     spelling, and every take failed here while the word check found no difference)."""
     same = lambda ws: [text.SAME.get(w, w) for w in ws]
     whole = text.canon(same(text.norm(" ".join(said))))
-    got = "".join(text.as_said(whole, text.canon(text.fix_name_words(same(text.norm(text.heard_text(heard)))))))
-    first, last = ("".join(text.canon(same(text.norm(" ".join(part))))) for part in (said[:OPENING], said[-OPENING:]))
+    got = "".join(text.as_said(whole, text.canon(text.fix_name_words(same(text.norm(text.heard_text(heard))))), text.number_ands(" ".join(said))))
+    # "a hundred" is read as "one hundred", so an opening that ends on its "a" takes the "hundred" with it
+    split = len(said) > OPENING and said[OPENING - 1].lower() == "a" and re.match(r"(hundred|thousand|million)\b", said[OPENING].lower())
+    first, last = ("".join(text.canon(same(text.norm(" ".join(part))))) for part in (said[:OPENING + bool(split)], said[-OPENING:]))
     bad = []
     if not got.startswith(first):
         bad.append("something was heard before the script's first word" if first in got else f"the first {OPENING} words aren't heard exactly")

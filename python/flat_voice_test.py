@@ -575,6 +575,30 @@ class Words(Quiet):
                           ("two point five six", "two and a half six"), ("one and a half", "one")):
             self.assertNotEqual(text.compare(said, got)[0], [], (said, got))     # another value, or a missing word, still fails
 
+    def test_an_and_inside_a_number(self):
+        """2026-12-26 UTC: a Short's 12 takes all said "a hundred and fifty minutes" right, Whisper wrote "150 minutes", and
+        the missing "and" refused every one. Only that "and" is excused: the number, and an "and" joining two things, stay strict."""
+        check = lambda said, got: (text.compare(said, got)[0], text.changes(said, got), voice.ends_problems(said.split(), got))
+        for said, got in (("Aim for at least a hundred and fifty minutes a week if you can.", "Aim for at least 150 minutes a week if you can."),
+                          ("Most healthy grown adults should aim for a hundred and fifty minutes.", "Most healthy grown adults should aim for 150 minutes."),
+                          ("Most healthy adults aim for a hundred and fifty.", "Most healthy adults aim for 150."),
+                          ("A hundred and fifty minutes is the goal for most adults.", "150 minutes is the goal for most adults."),
+                          ("Aim for a hundred and fifty minutes each week, not more.", "Aim for 150 minutes each week, not more."),
+                          ("In all two hundred and five people took part in it.", "In all 205 people took part in it."),
+                          ("In all two hundred and fifty five people took part in it.", "In all 255 people took part in it."),
+                          ("Aim for between a hundred and fifty and three hundred minutes a week.", "Aim for between 150 and 300 minutes a week."),
+                          ("Aim for a hundred and fifty minutes a week if you can.", "Aim for a hundred and fifty minutes a week if you can.")):
+            self.assertEqual(check(said, got), ([], 0, []), (said, got))
+        for said, got in (("they did a hundred and fifty minutes", "they did 115 minutes"), ("they did a hundred and fifty minutes", "they did 100 minutes"),
+                          ("they did a hundred and fifty minutes", "they did 50 minutes"), ("they did a hundred and fifty minutes", "they did 250 minutes"),
+                          ("they did a hundred and fifty minutes", "they did 155 minutes"), ("they did a hundred and fifty five minutes", "they did 150 minutes"),
+                          ("took a hundred and two thousand units", "took 102,000 units"), ("took a hundred and two hundred units", "took 100 200 units"),
+                          ("one in a hundred and one in ten had it", "one in 101 in ten had it"), ("tested a hundred. And five got better", "tested 105 got better"),
+                          ("between a hundred and fifty people", "between 150 people"), ("between about a hundred and fifty people", "between about 150 people"),
+                          ("a hundred people and fifty dogs", "a hundred people fifty dogs"), ("five thousand and ten thousand steps", "5,000 10,000 steps"),
+                          ("a hundred and many more", "a hundred many more"), ("bread and a hundred and fifty minutes", "bread 150 minutes")):
+            self.assertGreater(text.changes(said, got), 0, (said, got))
+
     def test_odd_whisper_text_never_crashes(self):
         for h in ("", "1950s", "1/2", "8:30", "$1.50", "007", "99999999", "caf\u00e9 5\u00b5g", "...", "- -", "21th"):
             text.compare("a day", h)
