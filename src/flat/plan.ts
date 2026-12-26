@@ -191,12 +191,15 @@ export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
 /** Stopped because no more paid voice may run for it (make.ts voiceRefusal: its slot's limit, its own, or a voice that stopped): new code doesn't change that */
 const voiceLimitStop = (s: State) => s.status === "skipped" && [SLOT_VOICE_STOP, OWN_VOICE_STOP, VOICE_STOPPED].some(x => (s.reason ?? "").includes(x));
+/** Stopped at the last listen to its finished video: only that listen runs again, so it needs no start a new piece could use */
+const hearStop = (s: State) => s.status === "skipped" && /^technical: hear failed\b/.test(s.reason ?? "");
 /**
  * The finished pieces that continue on this code (retryable), which a run plans nothing new beside. One a voice
  * limit stopped still goes on, but never holds planning: it held a whole run and stopped on the same limit (2026-12-26 S51).
+ * Nor does one the last listen stopped (2026-12-26: 2026-12-28 S11 held a run alone, and was misheard the same way again).
  */
 export const finishedFirst = (states: State[], code: string, holds: Ref[] = []): Ref[] =>
-  states.filter(s => finishedVideo(s) && !voiceLimitStop(s) && ((retryable(s, code) && !regateOnly(s)) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
+  states.filter(s => finishedVideo(s) && !voiceLimitStop(s) && !hearStop(s) && ((retryable(s, code) && !regateOnly(s)) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
     .map(s => ({ date: s.date, piece: s.piece }));
 /**
  * A finished piece paused in the middle of its fix round (a usage hold, Claude's limit or time; review 10): its kept set
