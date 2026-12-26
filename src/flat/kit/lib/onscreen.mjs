@@ -5,14 +5,16 @@
 // The kit never draws a "line" (a large line that replaces the captions), because its captions never stop.
 import { squash } from "./text.mjs";
 
-const base = id => String(id).split("#")[0], row = id => Number(String(id).split("#")[1] || 0), SEEN = 0.02, low = s => squash(s).toLowerCase();
+const base = id => String(id).split("#")[0], row = id => Number(String(id).split("#")[1] || 0), SEEN = 0.02, GONE = 6 /* frames */, low = s => squash(s).toLowerCase();
 
 export class OnScreen {
   constructor(plan) { this.plan = plan; this.items = new Map(); this.problems = []; this.frames = 0; }
   /** the scene at a frame: the last one whose shot has started */
   sceneAt(i) { const s = this.plan.shots.filter(x => x.t0 <= i / 60 + 1e-6).at(-1) || this.plan.shots[0]; return this.plan.scenes[s.scene].id; }
   put(key, kind, scene, parts, i) {
-    const q = this.items.get(key); if (!q) { this.items.set(key, { kind, scene, parts, first: i, last: i }); return; }
+    let q = this.items.get(key);
+    if (q && kind !== "caption" && i - q.last > GONE) { this.items.delete(key); this.items.set(`${key}@${q.first}`, q); q = null; }   // it left the screen and has come back (a limit when the video loops): each time it's up is its own row, so no row covers the time between
+    if (!q) { this.items.set(key, { kind, scene, parts: parts.map(x => [...x]), first: i, last: i }); return; }
     q.last = i; for (const [n, s] of parts) { const old = q.parts.find(p => p[0] === n); if (!old) q.parts.push([n, s]); else if (old[1] !== s) this.put(`${key}~${s}`, kind, scene, [[n, s]], i); }   // the same place now says something else, so it's listed separately
   }
   frame(i, rec) {
