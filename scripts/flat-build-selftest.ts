@@ -201,6 +201,21 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["Whatever your condition, you may notice it after lunch.", { world: "space", subject: "", pose: "thinking" }, { world: "space", subject: "" }],
   ];
   const guardedShort = (text: string, picture: Picture) => { const r = posed(builderShort()); r.lines[5] = { ...r.lines[5], text, pictures: [picture, { world: picture.world === "path" ? "space" : "path", subject: "", pose: "" }] }; return r; };
+  await test("builder: a scene whose two short sentences share one shot still shows what acts out its action word", () => {
+    // 2026-12-28 S13: the shot kept the first sentence's meal and dropped the second's shoe, so the kit refused "walk" on three tries
+    const d = changed(r => {
+      const i = r.lines.findIndex(l => l.scene === "s7"), after = r.lines.filter(l => l.scene !== "s7").slice(i);
+      r.lines = [...r.lines.slice(0, i), { n: 0, scene: "s7", text: "Your meal goes further.", pictures: [{ world: "kitchen", subject: "meal" }] }, { n: 0, scene: "s7", text: "An easy walk counts.", pictures: [{ world: "path", subject: "shoe" }] }, ...after];
+    });
+    assert.deepEqual(build.builderProblems(d, raw, L), []);
+    let plans = 0, shared = 0;
+    for (const { name, t } of sweep(d)) for (const plan of build.buildShots(d, t, raw, L, { most: 4 }).plans) {
+      const own = plan.shots.shots.filter(x => x.scene === "s7"); plans++; if (own.length === 1) shared++;
+      assert.ok(own.some(x => x.props.subject === "shoe"), `${name}: ${JSON.stringify(own)}`);
+      assert.deepEqual(kit.buildPlan(kitScript(d), t, clone(plan.shots)).problems.filter((x: string) => /acts it out/.test(x)), [], name);
+    }
+    assert.ok(plans > 0 && shared > 0, `${plans} plans, ${shared} with one shot for both sentences`);
+  });
   await test("builder: only a plain object stands in for a dropped walking pose, never a person-like subject", () => {
     // a planted person-like subject that walks, listed first and held by the path, as a later catalogue might add one
     const planted = clone(raw) as any;

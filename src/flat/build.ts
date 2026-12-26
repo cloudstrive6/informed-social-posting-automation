@@ -19,7 +19,7 @@ import { medicinesIn, sentences, SHORT_WORDS_LEAST, spokenWords, voiceGate, word
 
 // ---------- the catalogue, as the builder reads it ----------
 
-interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }>; poses?: Record<string, { needs: string[]; worlds: string[]; acts?: string[] }>; avoid?: string[] }
+interface PartSpec { seconds?: number[]; shortSeconds?: number[]; props?: Record<string, { values?: string[] }>; poses?: Record<string, { needs: string[]; worlds: string[]; acts?: string[] }>; avoid?: string[]; acts?: string[] }
 interface Cat {
   parts: Record<string, PartSpec>; worlds: string[];
   worldGuide: Record<string, { kind?: string; needs?: string[]; holds?: string[]; must?: boolean }>;
@@ -741,6 +741,11 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
   };
   const withFore = targets.length && nS > 1 && !brings(1) ? hookCuts() : null;
 
+  // ---- the action words each scene says, and what acts each one out (plan.mjs refuses a plan where no shot does) ----
+  const sayActs = S.map(s => [...new Set(tokensOf(s.text).filter(w => (c.actionWords ?? []).includes(w)))]);
+  const subjectActs = (subject: string, w: string) => !!c.subjects[subject]?.acts?.includes(w);
+  const poseActs = (pose: string, w: string) => !!c.parts.person?.poses?.[pose]?.acts?.includes(w);
+
   // ---- one plan for a set of cuts ----
   const assemble = (cuts: number[], fore: number, peak: { si: number; at: number }): Built | string => {
     const m = cuts.length, notes: string[] = [];
@@ -778,6 +783,16 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
       shots.push({ id, scene: S[w.si].id, at: w.at, part, props });
       meta.push({ si: w.si, care, fore: isFore, world, subject, line: w.line, pose });
       if (runs.at(-1) !== world) runs.push(world);
+    }
+    // two short sentences can share one shot, and the picture that acts a word out may be the one left out (2026-12-28 S13:
+    // "walk" with its shoe dropped, so the kit refused the script three times). Then a calm shot of that scene takes it
+    for (const [si, acts] of sayActs.entries()) for (const w of acts) {
+      const own = [...meta.keys()].filter(i => meta[i].si === si);
+      if (own.some(i => subjectActs(meta[i].subject, w) || poseActs(meta[i].pose, w))) continue;
+      const x = lines.filter((_, i) => spans[i].si === si).flatMap(l => l.pictures).find(p => subjectActs(p.subject, w));
+      const i = x && own.findLast(i => i > fore && shots[i].part === "look" && meta[i].care === "none" && meta[i - 1]?.world !== x.world && meta[i + 1]?.world !== x.world
+        && !targets.slice(0, fore).some(y => y.line === meta[i].line && y.picture.world === meta[i].world));
+      if (x && i !== undefined) { shots[i].props = { world: x.world, subject: x.subject }; Object.assign(meta[i], { world: x.world, subject: x.subject, pose: "" }); }
     }
     if (long) {
       const stays: { world: string; i: number }[] = [];
@@ -821,6 +836,11 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     // a picture with a pose becomes the kit's `person` shot (2026-12-21, the owner: people "so viewers can relate to them"): never the
     // first shot, a foreshadow, a care shot or a foreshadow's return, and never two in a row. Otherwise it stays a plain look at its world
     for (let i = 1; i < m; i++) if (meta[i].pose && free(i) && !mustLook.has(i) && shots[i - 1].part !== "person") { shots[i].part = "person"; shots[i].props = { world: meta[i].world, pose: meta[i].pose }; }
+    // the kit's own rule, here so that another plan is tried in place of one it would refuse
+    for (const [si, acts] of sayActs.entries()) for (const w of acts) {
+      const own = [...meta.keys()].filter(i => meta[i].si === si), by = own.length ? own : [...meta.keys()].filter(i => meta[i].si < si).slice(-1);
+      if (!by.some(i => (shots[i].part === "person" ? poseActs(meta[i].pose, w) : subjectActs(meta[i].subject, w)) || c.parts[shots[i].part]?.acts?.includes(w))) return `acts ${S[si].id}: it says "${w}", and no shot acts it out`;
+    }
     for (let i = 1; i < m; i++) {
       const rehook = isRe(S[meta[i].si].id) && W[cuts[i]].at === 0;
       if (rehook && shots[i].part === shots[i - 1].part) return "rehook: its shot can't change to a different part from the shot before";
