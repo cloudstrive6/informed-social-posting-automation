@@ -267,7 +267,7 @@ export function buildPlan(script, timing, shots) {
     const world = props.world; delete props.world;
     if (m.s.part === "signal" && props.bind.t + 1 > m.t1) bad(`${where}: there's no time left to show the signal fitting`);
     const camera = props.camera, fore = props.foreshadow === true; delete props.camera; delete props.foreshadow;
-    const view = placeView(world, scene.text);
+    const view = placeView(world, m.s.part === "signal" ? `${props.signal?.text ?? ""} ${props.receptor?.text ?? ""}` : scene.text);   // a signal shot shows its own hormone's receptor, whatever else its scene names
     return { id: m.s.id, part: m.s.part, world, ...(view === undefined ? {} : { view }), props, camera, fore, acts: acted(m).filter(w => sceneWords[si].has(w)), t0: m.t0, t1: m.t1, pause: i && m.s.at === 0 ? Math.max(0, m.t0 - ts[si - 1].words.at(-1).end) : 0, scene: si, care: scene.care, peak: peak?.shot === i ? peak.t : null, limits, form, words: ts.flatMap(q => q.words).filter(w => w.start >= m.t0 - 0.01 && w.start < m.t1).map(w => w.start) };
   });
   if (problems.length) return { problems, plan: null };
@@ -339,9 +339,14 @@ export function habitProblems(plan, recent) {
 export const OWN_PARTS = { lungs: ["air-sacs"], liver: ["liver-tissue"], kidneys: ["kidney"], pancreas: ["pancreas-cells"], stomach: ["inside-stomach"], gut: ["inside-gut"], heart: ["inside-vessel"], brain: ["nerves"] };
 /** A place with two layouts that mean different things: the scene's words choose, never the video's id (which seeds the free
  * choices, so the same shots saved under another id drew other cells). The pancreas shows its island of hormone cells, and
- * the enzyme cells alone only when the scene speaks of enzymes and of no hormone. undefined: the layouts mean the same */
+ * the enzyme cells alone only when the scene speaks of enzymes and of no hormone. The outside of a cell shows the kind of
+ * receptor its scene names: 1 the many-pass kind (glucagon, GLP-1 and the like), 2 the two-part kind that crosses once on
+ * each side (insulin and the like), 0 a plain one when the scene names neither kind or both. A signal shot is read by its own
+ * signal and receptor words only, so a hormone named beside it never chooses (2026-12-27: the many-pass
+ * receptor stood under a label that named insulin). undefined: the layouts mean the same */
 const ENZYME = /\b(?:enzymes?|digestive juices?|acinar|lipase|amylase|trypsin)\b/i, HORMONE = /\b(?:hormon\w*|insulin|glucagon|amylin|somatostatin|islets?|beta cells?|alpha cells?)\b/i;
-export const placeView = (world, text) => (world === "pancreas-cells" ? (ENZYME.test(text) && !HORMONE.test(text) ? 1 : 0) : undefined);
+const MANY_PASS = /\b(?:glucagon|glp[- ]?1|gip|amylin|incretins?|semaglutide|tirzepatide|liraglutide|dulaglutide|exenatide|adrenaline|epinephrine|ghrelin|histamine)\b/i, TWO_PART = /\b(?:insulin|igf(?:[- ]?1)?)\b/i;
+export const placeView = (world, text) => (world === "pancreas-cells" ? (ENZYME.test(text) && !HORMONE.test(text) ? 1 : 0) : world === "cell-surface" ? (MANY_PASS.test(text) === TWO_PART.test(text) ? 0 : MANY_PASS.test(text) ? 1 : 2) : undefined);
 /** Every piece of text each shot may draw: its own phrases, its scene's limits and the fixed labels. */
 export function allowedText(plan) {
   const fixed = CAT.fixedLabels.map(squash), walk = o => (Array.isArray(o) ? o.flatMap(walk) : o && typeof o === "object" ? [...(typeof o.text === "string" ? [o.text] : []), ...Object.entries(o).filter(([k, v]) => k !== "text" || typeof v !== "string").flatMap(([, v]) => walk(v))] : []);

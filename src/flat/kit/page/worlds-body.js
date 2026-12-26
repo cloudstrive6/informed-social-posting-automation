@@ -143,11 +143,21 @@ W["cell-surface"] = o => {
   const c = pick(o, { sky: ["#0a1f4d", "#1d5c8c", "#63c9c4"], in: ["#0f6a70", "#073b4d"], head: ["#a9e2cf", "#4fa596"], tail: "#2c8c8a", rec: ["#f0925f", "#8a4030", "#ffd0a0"], light: "#c8fff0", far: "#2a78a0" }, { sky: ["#1b1747", "#4d3f94", "#b98fd8"], in: ["#3c3c8f", "#1c1c52"], head: ["#b9d8ff", "#5f77c9"], tail: "#4a58b0", rec: ["#f4b04f", "#8f5a20", "#ffe2a0"], light: "#ffe3f4", far: "#6a56ad" });
   const { hw, hh, lay } = o, base = lay.hy + lay.hr * 0.42, arc = x => base + (x - lay.hx) ** 2 / (o.wide ? 5200 : 3600);
   const receptor = (k, lit = 0) => K.unlocked(() => receptorNow(k, lit));   /* it lights by mixing palette colours, drawn unlocked: a mix put on the palette rose in visible steps */
-  const receptorNow = (k, lit = 0) => {                       // seven bundles through the membrane with a round pocket on top
-    const L = K.lock, dark = L(c.rec[1]), col = mix(L(c.rec[0]), L(c.rec[2]), lit * 0.7); K.ctx.save(); K.ctx.scale(k, k);
-    for (const i of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) K.shaded(P.rr(i * 34 - 17, -24, 34, 168, 17), i % 1 && Math.floor(i) % 2 ? col : mix(col, dark, 0.16), dark, 7, 6, 0.5, 0.2);
+  /* the kind its scene names (plan.mjs placeView). 1: seven bundles side by side through the membrane with a round pocket on top, the many-pass kind.
+     2: two halves joined above the membrane, each crossing it once, with a foot inside the cell, the two-part kind (insulin's). Otherwise a
+     plain one: one body through the membrane and a pocket, which claims neither kind. All three keep the same size and pocket place */
+  const receptorNow = (k, lit = 0) => {
+    const L = K.lock, dark = L(c.rec[1]), col = mix(L(c.rec[0]), L(c.rec[2]), lit * 0.7), shade = mix(col, dark, 0.16), post = (x, w, y1, cl) => K.shaded(P.rr(x - w / 2, -24, w, y1 + 24, Math.min(17, w / 2)), cl, dark, 7, 6, 0.5, 0.2); K.ctx.save(); K.ctx.scale(k, k);
     const cup = [[-96, -20], [-118, -62], [-112, -112], [-84, -128], [-62, -108], [-48, -74], [0, -56], [48, -74], [62, -108], [84, -128], [112, -112], [118, -62], [96, -20], [0, 6]];
-    form(blob(cup), mix(col, L("#ffffff"), 0.06), dark, 13, [-118, -128, 236, 140], { n: 500 }); A(0.45, () => curve([[-100, -58], [-97, -92], [-84, -108]], 9, L("#ffffff"))); K.ctx.restore();
+    if (o.view === 2) {
+      for (const s of [-1, 1]) { post(s * 30, 34, 112, s < 0 ? col : shade); K.shaded(P.rr(s * 30 - (s < 0 ? 38 : 22), 100, 60, 38, 18), s < 0 ? shade : col, dark, 7, 6, 0.5, 0.2); }   /* the feet end above the signal part's label, which starts 142 below the spot */
+      for (const s of [-1, 1]) form(blob([[8, -14], [10, -52], [48, -74], [62, -108], [84, -128], [112, -112], [118, -62], [96, -20], [50, 0]].map(([x, y]) => [s * x, y])), mix(col, L("#ffffff"), s < 0 ? 0.06 : 0), dark, 13, [s < 0 ? -118 : 8, -128, 110, 128], { n: 300 });
+      fill(P.rr(-16, -40, 32, 12, 6), dark);
+    } else {
+      if (o.view === 1) for (const i of [-3, -2, -1, 0, 1, 2, 3]) post(i * 32, 32, 144, i % 2 ? col : shade); else post(0, 84, 144, shade);
+      form(blob(cup), mix(col, L("#ffffff"), 0.06), dark, 13, [-118, -128, 236, 140], { n: 500 });
+    }
+    A(0.45, () => curve([[-100, -58], [-97, -92], [-84, -108]], 9, L("#ffffff"))); K.ctx.restore();
   };
   const rowOf = (yOff, n, spread, rad) => range(n, i => { const x = ((i + 0.5) / n - 0.5) * 2 * spread; return [x, arc(x) + yOff, i, rad]; });
   const heads = rowOf(0, o.wide ? 64 : 46, hw * 1.45, 25), feet = rowOf(112, o.wide ? 64 : 46, hw * 1.45, 24);

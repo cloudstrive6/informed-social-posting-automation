@@ -407,6 +407,16 @@ if (runs("place-view: the pancreas's cells follow the words, not the video's id"
   } finally { await kit.close(); }
   result(!wrong.length, "place-view: the pancreas's cells follow the words, not the video's id", `${wrong.length} wrong: ${wrong.slice(0, 3).join("; ")}`);
 }
+if (runs("place-view: the cell's receptor is the kind the words name")) {
+  const kit = await openKit(), page = await kit.page(), wrong = [], P = text => L(text, "look", { world: "cell-surface" });
+  try {
+    for (const [what, lines, want] of [["glucagon", [P("Glucagon reaches its receptor on a liver cell.")], 1], ["insulin", [P("Insulin reaches its receptor on a muscle cell.")], 2], ["both in one scene", [P("Glucagon and insulin each have a receptor on the cell.")], 0], ["neither", [P("A receptor sits in the skin of the cell.")], 0], ["two scenes in one visit that name different kinds", [P("Glucagon reaches its receptor on a liver cell."), P("Insulin reaches its receptor on the same cell.")], 0], ["a signal shot beside another hormone's name", [L("Leptin binds to its receptor on the cell, even when insulin is high.", "signal", { world: "cell-surface", signal: "Leptin", receptor: "its receptor on the cell", bind: "binds to", result: "insulin is high" })], 0], ["an insulin signal shot", [L("Insulin binds to its receptor on the cell, and then the cell gets the message.", "signal", { world: "cell-surface", signal: "Insulin", receptor: "its receptor on the cell", bind: "binds to", result: "the cell gets the message" })], 2], ["GLP 1 with a space", [P("GLP 1 reaches its receptor on the cell.")], 1]]) for (let k = 0; k < 4; k++) {
+      const p = plan(build("short", { id: `kit-receptor-${k}`, lines: lines.length > 1 ? [...lines, ...lineFor("items", "notes")] : [FILL[0], FILL[1], ...lines, FILL[2]] })); if (!p.plan) { wrong.push(`${what}: ${p.problems[0]}`); break; }
+      const got = (await page.evaluate(q => K.openDry(q), p.plan)).visits.filter(v => v.name === "cell-surface").map(v => v.view); if (got.length !== 1 || got[0] !== want) wrong.push(`${what}, id ${k}: receptor ${got}`);
+    }
+  } finally { await kit.close(); }
+  result(!wrong.length, "place-view: the cell's receptor is the kind the words name, and a plain one when they name both kinds or neither", wrong.slice(0, 3).join("; "));
+}
 /* a fixed two-word unit: "blood cells" stays on one caption card wherever it falls in a sentence */
 if (runs("captions: blood cells stay together")) {
   const fill = ["Each", "day", "the", "body", "keeps", "on", "making", "new", "and", "fresh", "ones", "too"]; let split = 0, n = 0;
