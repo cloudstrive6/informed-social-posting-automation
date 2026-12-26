@@ -1,142 +1,163 @@
 {
-  "at": "2026-12-25T21:22:11.237Z",
-  "summary": "Christmas Day radar for the GLP-1 focus. Glemway (CagriSema) is still the top opportunity. It was approved 17 Dec, reached select telehealth in late December and goes to pharmacies in early January. Coverage of it is still mostly trade press plus one Noom blog, and I found almost no Glemway-specific \"what to expect\" videos. Its momentum has held at 96–97 across 11 snapshots. Reports describe the pen as a single-use device with two chambers and one needle, but I could not find public step-by-step Instructions for Use. The pen how-to should wait until the official IFU is live. Foundayo for type 2 diabetes (US 11 Dec) is the second search lane. Five new items this snapshot. (1) A ScienceDaily story, \"Ozempic may become less effective every time you stop and restart it\", is a MOUSE study (JCI Insight). It is only usable as a careful myth-check that frames this as an animal result, never as advice on stopping or restarting. (2) A human hindbrain cell atlas (Molecular Metabolism) that explains where nausea comes from. (3) A Neurology target-trial emulation on semaglutide and seizures. (4) A JAMA Netw Open study on GLP-1 and alcohol-related hospital visits. (5) A PCOS meta-analysis of RCTs. The January \"new start\" season begins in about 7 days, which boosts \"what to expect\" and first-month searches for tirzepatide, Foundayo and Glemway. Christmas dinner topics have peaked, so turn them into \"the morning after\" and \"back on track\" moments for 26–28 Dec. Rejected: compounded or gray-market sources, retatrutide buying, and any stop/restart \"cycling\" protocol.",
+  "at": "2026-12-26T05:59:40.481Z",
+  "summary": "Snapshot 2026-12-26. Glemway (CagriSema) is still the biggest opportunity, and it is growing. Novo-linked telehealth launches went nationwide on 25 Dec (Ro and Hers both have Glemway pen pages), and HCP Live, Labroots and Denkstrom covered the approval on 23–25 Dec. The full US Prescribing Information is now public on DailyMed, FDA accessdata and novo-pi.com. It includes the Instructions for Use (pull the cap straight off, press, and watch the yellow bar until it stops, which can take up to 10 s; inject in the lower abdomen or thigh, or someone else injects in the back of the upper arm; single-use weekly pen). So the \"What to Expect\" long video and the pen how-to can both be made from label sources. YouTube coverage is still thin: searches found only Noom and GoodRx text pages, and no established creator videos.\n\nThere is one new label event to act on fast. On 17 Dec the FDA updated the Zepbound label so that more strengths can be kept as long-term maintenance doses, and it added a missed-dose restart note. NewsNation and AOL UK picked it up on 25 Dec. It suits a \"label change\" format, but it has to be framed without any amounts or self-titration (caution).\n\nRising news hooks with fixable framing:\n- The Penn stop-and-restart mouse study is recirculating (ScienceDaily, 25 Dec). It was published in April 2026, it's a mouse study, and it has to be framed without any stop advice.\n- A \"68 tirzepatide deaths\" pancreatitis headline. These are FAERS reports and don't show the drug caused the deaths. Teach the label's warning sign instead.\n- A hindbrain cell map published 24 Dec in Molecular Metabolism. It's a fresh mechanism hook for the evergreen \"tirzepatide nausea\" search.\n- Cannabis plus GLP-1 stomach trouble (NY Post, Cleveland.com). Expert opinion only.\n\nSeasonal: New Year \"starting Mounjaro in January\" demand opens in about 5 days. Post-Christmas symptom moments are peaking until 3 Jan.\n\nRejected:\n- Ro's cash-price launch release as buying guidance.\n- Compounded-tirzepatide \"best provider\" lists and price indexes.\n- Trisha Paytas before/after coverage.\n- Retatrutide black-market and Health Canada peptide seizures as how-to-buy content.\n- BRP3 and quad-agonist rat studies.\n- Breast cancer survival claims.\n- Novo's import complaint.\n\nOzempic- and Wegovy-only items stay within the 1-a-week limit.",
   "candidates": [
     {
-      "topic": "Glemway (CagriSema: cagrilintide + semaglutide), FDA-approved 17 Dec 2026: what to expect when you start, from the US Prescribing Information and Medication Guide",
-      "angle": "The first week and first month in plain words, taken from the label only: what the once-weekly pen routine feels like, the common stomach side effects and when the label says they are most likely, and what the amylin half adds compared with semaglutide alone. Trial headline goes in chapter 2, numbers word for word from the label (news quotes 20.4% vs 22.7%, so use the label figure). Boxed warning copied exactly. No amounts, titration, prices or telehealth brands.",
+      "topic": "Glemway (CagriSema: semaglutide + cagrilintide), FDA-approved 17 Dec 2026: what to expect when you start, from the US Prescribing Information and Medication Guide",
+      "angle": "The first week and first month on Glemway, from the label only. The 15–30 s beat covers the weekly single-use pen and the stomach side effects most common early on and during dose increases. The trial headline goes in chapter 2, taken word for word from the label (news reports quote different 68-week averages). Copy the boxed warning exactly. No amounts, prices, pharmacies or telehealth brands. Watch-next: Side Effects. Link the old CagriSema video (xJIzArEd9sk) to this one.",
       "keywords": [
         "glemway",
         "cagrisema",
         "glemway what to expect",
         "glemway side effects",
-        "cagrisema results",
-        "glemway weight loss"
+        "glemway results",
+        "cagrisema weight loss",
+        "glemway first week"
       ],
       "stage": "rising",
       "momentum": 97,
-      "predicted_peak": "5–20 days (pharmacy launch early January plus New Year resolution searches)",
-      "why_now": "Approved 17 Dec. Telehealth availability in late December, broad pharmacy availability in early January, during the peak weight-loss search season. Mostly trade press and one Noom blog so far, with few creator videos. Our old CagriSema video already gets 'cagrisema' searches.",
+      "predicted_peak": "5–21 days (nationwide access in late Dec, peak with New Year intent through mid-January)",
+      "why_now": "Approved 17 Dec. Telehealth launches went nationwide on 25 Dec, the full PI is on DailyMed, and HCP Live, Labroots and Denkstrom covered it on 23–25 Dec. Our old CagriSema video already gets 'cagrisema' search views. The only lane that has broken out (EloraTZP, 35% of long-form) is a fast turn on a newly named drug. Seen in 6+ snapshots at a steady 96–97.",
       "competition": "low",
       "evidence": [
         {
-          "source": "HCPLive",
-          "signal": "FDA approves Glemway, the first GLP-1 + amylin combination for obesity",
-          "url": "https://www.hcplive.com/view/fda-approves-glemway-first-glp-1-ra-amylin-analog-combination-obesity"
+          "source": "FDA accessdata: Glemway Prescribing Information",
+          "signal": "Full US label with Medication Guide is public (Initial U.S. Approval: 2026)",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/220573s000lbl.pdf"
         },
         {
-          "source": "AJMC",
-          "signal": "Approval details: REDEFINE 1, boxed thyroid warning, physical-function data on the label",
-          "url": "https://www.ajmc.com/view/fda-approves-glemway-first-glp-1-amylin-combination-for-obesity"
+          "source": "DailyMed: Glemway",
+          "signal": "Label live on DailyMed; read the printed revision date from here",
+          "url": "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=74b84f50-f8c6-43f9-97a0-5e3f83b4990e&type=display"
         },
         {
-          "source": "FDA GovDelivery",
-          "signal": "FDA announcement bulletin",
-          "url": "https://content.govdelivery.com/accounts/USFDA/bulletins/436e2d0"
+          "source": "HCP Live (23 Dec)",
+          "signal": "Diabetes Dialogue: Glemway approval adds amylin to semaglutide",
+          "url": "https://news.google.com/rss/articles/CBMipAFBVV95cUxQaXR0Z0ZQMVd6bG1xNVo1Z2M2UEIzRU1jWnpRRDgteGNvQjJtSUNLelNyMnB5SDkydmtwZlFxcjc2TXJaeG81b2dHVmlCRTltVUN4cWMyNXZQNVQzZ1RLM1BPT1pNS1lacTFSMFh2RzhJTEZEbHVnY1RpT1k0ai1TdFJKY0VzSEdPLUxsZzlmYnc4RWdSOWNmLXhhOUlHRjNtYzgxQg?oc=5"
         },
         {
           "source": "Noom blog",
-          "signal": "Early consumer content already targeting 'Glemway side effects', so search demand is forming",
+          "signal": "Text-only 'Glemway side effects: what to expect' ranking in search. No strong YouTube competitor found.",
           "url": "https://www.noom.com/blog/weight-management/glemway-side-effects/"
         }
       ],
       "safety": "ok",
-      "formats": [
-        "long"
-      ]
-    },
-    {
-      "topic": "Glemway side effects in the first weeks: nausea, constipation and vomiting, when the label says they are most likely, and what may make them easier",
-      "angle": "A calm 'Is this normal?' moment for people starting Glemway in January. Sentence 2 gives the plain answer from the Medication Guide (stomach side effects are most common early and around dose increases). Self-care tips sourced to the NHS. Only once the Glemway long video is live, and it links to that video. At most 1 a day.",
-      "keywords": [
-        "glemway side effects",
-        "glemway nausea",
-        "cagrisema side effects",
-        "glemway constipation"
-      ],
-      "stage": "emerging",
-      "momentum": 86,
-      "predicted_peak": "10–25 days (first weeks after the January pharmacy launch)",
-      "why_now": "First patients start in late December and early January, and symptom searches follow first doses by days. Noom is already targeting this phrase.",
-      "competition": "low",
-      "evidence": [
-        {
-          "source": "Noom",
-          "signal": "Glemway side effects explainer (5.9% stopped because of side effects in REDEFINE 1)",
-          "url": "https://www.noom.com/blog/weight-management/glemway-side-effects/"
-        },
-        {
-          "source": "PharmExec",
-          "signal": "Approval and launch-timing coverage",
-          "url": "https://www.pharmexec.com/view/fda-approves-glemway-weight-loss"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short",
-        "long"
-      ]
-    },
-    {
-      "topic": "How to use the Glemway pen (single-use, two chambers, one needle), per the Glemway Instructions for Use",
-      "angle": "Why the pen has two chambers (semaglutide and cagrilintide are stored separately for stability) and the steps exactly as the official Instructions for Use describe them, with no amounts. HOLD until the official IFU is public. Links to and from the Glemway What to Expect video.",
-      "keywords": [
-        "glemway pen",
-        "how to use glemway pen",
-        "glemway injection",
-        "cagrisema pen"
-      ],
-      "stage": "emerging",
-      "momentum": 84,
-      "predicted_peak": "7–30 days (first injections in January)",
-      "why_now": "Device how-tos beat our usual views 10x–195x in this niche, and this is a new kind of pen nobody has used before. Trade press already covers how the two chambers work.",
-      "competition": "low",
-      "evidence": [
-        {
-          "source": "R&D World",
-          "signal": "Explains the two-chamber pen design and why the two medicines are kept apart",
-          "url": "https://www.rdworldonline.com/novo-glemway-two-chamber-pen-chemistry/"
-        },
-        {
-          "source": "PharmTech",
-          "signal": "What dual-peptide GLP-1 injections mean for manufacturing",
-          "url": "https://www.pharmtech.com/view/glemway-approval-what-dual-peptide-glp-1-injections-mean-for-manufacturers"
-        }
-      ],
-      "safety": "caution",
       "formats": [
         "long",
         "short"
       ]
     },
     {
-      "topic": "Foundayo (orforglipron) for type 2 diabetes: what to expect when you start, now the US label includes T2D (11 Dec)",
-      "angle": "The second practical Foundayo long video: what changes for someone with type 2 diabetes (any time of day, with or without food), why low blood sugar risk mainly applies to people also on insulin or a sulfonylurea, and the first-week stomach effects. Title starts 'Foundayo (Orforglipron)' and links both ways with ssb7Zcs3KSY.",
+      "topic": "How to use the Glemway pen: pull the cap straight off, press and watch the yellow bar, injection sites (Glemway Instructions for Use)",
+      "angle": "A calm, step-by-step walkthrough of the new single-use weekly pen, taken only from the published Instructions for Use. Cover the checks before injecting (expiry, damage, cloudy or discoloured medicine), pulling the cap straight off rather than twisting it, and holding until the yellow bar stops (up to 10 s, even after a second click). Sites: lower abdomen or thigh, or the back of the upper arm if someone else injects. No amounts. Links both ways with Glemway What to Expect.",
       "keywords": [
-        "foundayo",
-        "foundayo type 2 diabetes",
-        "foundayo for diabetes",
-        "orforglipron diabetes",
-        "foundayo pill review"
+        "glemway pen",
+        "how to use glemway pen",
+        "glemway injection",
+        "glemway pen yellow bar",
+        "glemway injection site",
+        "glemway pen click"
       ],
-      "stage": "rising",
-      "momentum": 88,
-      "predicted_peak": "5–21 days",
-      "why_now": "US approval for T2D on 11 Dec and EU approval on 16 Dec. Our Foundayo What to Expect video is growing at about 50 min a day from search, and January is when people start new treatments.",
-      "competition": "medium",
+      "stage": "emerging",
+      "momentum": 90,
+      "predicted_peak": "7–28 days (as first prescriptions arrive in late Dec and January)",
+      "why_now": "The Instructions for Use are now public. The playbook's rule (make it only once the IFU is public) is met. First-time users will search the pen mechanics in their first week, and Hers already has a 'Glemway Pen' page. Device how-tos beat channel averages by 10–195x in this niche.",
+      "competition": "low",
       "evidence": [
         {
-          "source": "Healio",
-          "signal": "Foundayo approved for treatment of type 2 diabetes",
-          "url": "https://www.healio.com/news/endocrinology/20261211/foundayo-approved-for-treatment-of-type-2-diabetes"
+          "source": "FDA accessdata: Glemway label incl. IFU",
+          "signal": "Cap pulled straight off; press and watch the yellow bar up to 10 s; abdomen, thigh, upper arm; single-use weekly pen",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/220573Orig1s000lbl.pdf"
         },
         {
-          "source": "FDA GovDelivery",
-          "signal": "FDA bulletin on the T2D approval",
-          "url": "https://content.govdelivery.com/accounts/USFDA/bulletins/4361427"
+          "source": "Novo Nordisk PI",
+          "signal": "Manufacturer-hosted Glemway PI",
+          "url": "https://www.novo-pi.com/glemway.pdf"
+        },
+        {
+          "source": "Hers: Glemway Pen page",
+          "signal": "Telehealth already building pen-search pages, so search demand is forming",
+          "url": "https://www.forhers.com/weight-loss/glemway-pen"
         }
       ],
       "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Glemway side effects in the first weeks: nausea, constipation, vomiting, and what may make them easier (US label)",
+      "angle": "A 'Is this normal on Glemway?' Short series, and a chapter in the long video. Explain why stomach effects cluster early and around dose increases, what the label lists as common, the warning signs that mean calling a prescriber (pancreatitis and gallbladder signs, quoted exactly), and simple self-care tips from a public-health source (e.g. NHS). Shorts go out only once the long video is live, and each links to it.",
+      "keywords": [
+        "glemway side effects",
+        "glemway nausea",
+        "glemway constipation",
+        "cagrisema side effects",
+        "is nausea normal on glemway"
+      ],
+      "stage": "emerging",
+      "momentum": 86,
+      "predicted_peak": "7–30 days",
+      "why_now": "New users are starting this week through telehealth. Felt-symptom searches follow every launch (as with 'foundayo pill nausea', 876 views). Noom and GoodRx already rank text pages for 'Glemway side effects'.",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "FDA accessdata: Glemway PI",
+          "signal": "Adverse reactions and warnings sections",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/220573s000lbl.pdf"
+        },
+        {
+          "source": "GoodRx: Glemway",
+          "signal": "Consumer explainer on uses and side effects already indexed",
+          "url": "https://www.goodrx.com/glemway/what-is"
+        },
+        {
+          "source": "Noom",
+          "signal": "Side-effects explainer quoting REDEFINE 1 discontinuation (verify against the label)",
+          "url": "https://www.noom.com/blog/weight-management/glemway-side-effects/"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "long",
+        "carousel"
+      ]
+    },
+    {
+      "topic": "Zepbound label update (17 Dec 2026): you can now stay on more dose levels long term. What changed and what to ask your prescriber",
+      "angle": "Explain the label change without giving any amounts or self-titration steps. The updated label now lets prescribers keep people on lower or middle dose levels as a long-term maintenance option, rather than always moving up. It also adds guidance for prescribers when weekly doses are missed. Frame it as a conversation to have with your prescriber, plus tirzepatide tips for keeping results. Never say which dose or how to change it. Every number and phrase comes from the dated Zepbound PI (Revised: 12/2026).",
+      "keywords": [
+        "zepbound label update",
+        "zepbound maintenance dose",
+        "zepbound stay on lowest dose",
+        "zepbound lowest dose long term",
+        "zepbound new label"
+      ],
+      "stage": "emerging",
+      "momentum": 82,
+      "predicted_peak": "3–10 days",
+      "why_now": "FDA label update dated 17 Dec. NewsNation and AOL UK ran 'Zepbound patients can now stay on lowest dose' on 25 Dec, and MLQ.ai ran it on 24 Dec. It's a fresh label change on the most-searched drug, and creators haven't covered it yet. Label changes beat channel averages in this niche.",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "FDA accessdata: Zepbound PI (2026)",
+          "signal": "Current label; check the printed 'Revised: 12/2026' date",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806s037lbl.pdf"
+        },
+        {
+          "source": "NewsNation (25 Dec)",
+          "signal": "'Zepbound patients can now stay on lowest dose for long-term results'",
+          "url": "https://news.google.com/rss/articles/CBMifEFVX3lxTE5sV01IeVMwOWh5RVJjYmRvYldDenJRUUh0aDBGTlQyd3UtekFSNmQ0TmR3QnFTcWl2SzR5OGFxVWg2WDBLWnItaTdxSHRIM0drNEt6eGxQallmZmEzODJWVjNZVHVYdWF4WkdmcmpGcU9fQUdVU0dJV1RWRVPSAYIBQVVfeXFMTXRwR1VaZkJ3eGYzVjRicmNpS3lwaE1qWENreWdWWXlPd3VWRk03djlMZGJadVJ5QTREdXFQbklDeDVwNzhKOGI4QVptc3RiMHlaaHdxZzlsVmp6bVo1akI2azVEUGdPY3hZTTFwejRzdjhHR0xGczZRSU41ZzhwaUxEUQ?oc=5"
+        },
+        {
+          "source": "MLQ.ai (24 Dec)",
+          "signal": "FDA approved updated label 17 Dec; maintenance doses and missed-dose restart guidance",
+          "url": "https://mlq.ai/news/fda-lets-zepbound-patients-stay-on-25-75-or-125-mg-doses-long-term/"
+        }
+      ],
+      "safety": "caution",
       "formats": [
         "long",
         "short"
@@ -144,29 +165,30 @@
     },
     {
       "topic": "Starting Mounjaro or Zepbound in January 2027: what to expect in your first month, week by week",
-      "angle": "New Year starters: what the first injection week feels like, when appetite changes tend to show up, and how stomach effects usually develop according to the label. Practical protein, fluid and pen habits. The trial headline only in chapter 2. Links to Months 2–6 (Aqv2dOU-SmM).",
+      "angle": "A New Year starter's guide to tirzepatide from the label. Week 1 is the pen and early appetite changes. Weeks 2–4 cover stomach effects and how to make them easier (protein, fluids, smaller meals, eating slower). Then what's normal on the scale. The trial headline goes in chapter 2. Watch-next: Months 2–6 (Aqv2dOU-SmM).",
       "keywords": [
+        "starting mounjaro",
         "mounjaro first month",
         "zepbound first week",
-        "tirzepatide what to expect",
-        "starting mounjaro",
-        "tirzepatide results"
+        "what to expect on mounjaro",
+        "tirzepatide week by week",
+        "mounjaro uk"
       ],
       "stage": "emerging",
       "momentum": 85,
-      "predicted_peak": "7–21 days (1–20 January)",
-      "why_now": "The New Year resolution cycle starts in a week, and searches for starting weight-loss medicines peak in January. Lane A practical tirzepatide content is our base earner.",
+      "predicted_peak": "1–3 weeks (New Year resolutions, peak 1–15 Jan)",
+      "why_now": "The yearly January spike in weight-loss medicine searches opens in about 5 days. Lane A practical tirzepatide sits next to the big Mounjaro videos in suggestions, and 'what to expect' formats keep search viewers.",
       "competition": "medium",
       "evidence": [
         {
-          "source": "Previous radar snapshots",
-          "signal": "Seasonal hook flagged earlier (momentum 84) as January approaches",
-          "url": "https://www.healio.com/news/endocrinology/20261211/foundayo-approved-for-treatment-of-type-2-diabetes"
+          "source": "FDA accessdata: Zepbound PI",
+          "signal": "Label basis for side-effect timing ('most during dose escalation')",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806s037lbl.pdf"
         },
         {
-          "source": "PubMed / J Manag Care Spec Pharm",
-          "signal": "EHR study on early GLP-1 discontinuation in obesity: why the first months matter",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43226293/"
+          "source": "ABC30 Fresno (23 Dec)",
+          "signal": "Mainstream 'diet tips while taking a GLP-1' pieces before New Year",
+          "url": "https://news.google.com/rss/articles/CBMiTkFVX3lxTE1GNVNNWUdRZzRONHlSZzMxRWtndHBKdjVzS2wtai1UZnEwT1BvM0tVcDlmWlJuNUpha0xkbDVSSEZiSTYxeXJGY01wNWtfdw?oc=5"
         }
       ],
       "safety": "ok",
@@ -176,275 +198,97 @@
       ]
     },
     {
-      "topic": "Does stopping and restarting Ozempic make it work less well? What the new mouse study (JCI Insight) does and doesn't show",
-      "angle": "A careful myth-check of a viral headline. In mice put on and off semaglutide in two-week cycles, the regained weight was almost all fat, and they never got back down to their lowest weight. Say clearly that this is a mouse result and that human trials are needed. Pair it with the human SURMOUNT-4 regain data. Never advise on stopping, restarting or cycling; say talk to your prescriber before any change. Links to Stopping and Keeping Results.",
+      "topic": "Foundayo (orforglipron) for type 2 diabetes: what to expect when you start it for blood sugar (FDA added T2D on 11 Dec 2026)",
+      "angle": "The second practical Foundayo long video, titled 'Foundayo (Orforglipron): …'. Covers the daily pill for blood sugar, what the first weeks feel like, eating questions, and the label's low-blood-sugar note when it's combined with other diabetes medicines (in the closing block). Links both ways with ssb7Zcs3KSY.",
       "keywords": [
-        "stopping and restarting ozempic",
-        "ozempic less effective after restarting",
-        "restart wegovy",
-        "stop start semaglutide",
-        "weight cycling glp-1"
+        "foundayo",
+        "foundayo type 2 diabetes",
+        "orforglipron diabetes",
+        "foundayo pill review",
+        "foundayo blood sugar"
       ],
-      "stage": "emerging",
-      "momentum": 80,
-      "predicted_peak": "3–10 days",
-      "why_now": "ScienceDaily ran it on 25 Dec, and holidays are when doses get missed. The headline overstates an animal result, so a careful explainer fills a gap before creators pick it up.",
+      "stage": "rising",
+      "momentum": 87,
+      "predicted_peak": "1–3 weeks",
+      "why_now": "The Foundayo cluster is our fastest-growing lane (ssb7Zcs3KSY about 50 min a day, 93% of views from search). Fierce Pharma's 23 Dec review shows oral GLP-1s reshaping prescribing. The new T2D indication widens who searches for it.",
       "competition": "low",
       "evidence": [
         {
-          "source": "ScienceDaily",
-          "signal": "'Ozempic may become less effective every time you stop and restart it' (mouse study, JCI Insight)",
-          "url": "https://www.sciencedaily.com/releases/2026/12/261218015849.htm"
+          "source": "Fierce Pharma (23 Dec)",
+          "signal": "Doctors' obesity preferences shifting as oral GLP-1s launched in 2026",
+          "url": "https://news.google.com/rss/articles/CBMivgFBVV95cUxPeU1HRGlzNG9PYXdhT0ZxYVR6cXF2QTB1MTB2TjVXWlR4M1ZRX2dUVm4tNGFFNEtTczhJZHg3Z2dfU2tXc2tINEpmY0JLV3lQMnppRV92eTZBQUVRNUhsVzMweU8wZWMwdnYwZV93UC10UjN1TTh0N2gzbmxQcHVMbTEwNkxsbHJSbEtHZy1tUW1vTm1GMlh3MVhscmg0RURuR29Ea281Q1hKTGRIZXkyMUxrQUpaUU5nQUhINlJ3?oc=5"
         },
         {
-          "source": "PubMed / EClinicalMedicine",
-          "signal": "Human cohort on factors behind stopping and restarting GLP-1s",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43214483/"
-        }
-      ],
-      "safety": "caution",
-      "formats": [
-        "short",
-        "long"
-      ]
-    },
-    {
-      "topic": "Missed a Mounjaro or Wegovy dose over the holidays? Why the label and UK pharmacists say check with your prescriber before restarting",
-      "angle": "A calm practical moment: say what the label's missed-dose section says (no amounts), and call your prescriber or pharmacist if you've missed several weeks. No self-restart instructions.",
-      "keywords": [
-        "missed mounjaro dose",
-        "missed wegovy dose",
-        "forgot zepbound injection",
-        "restarting mounjaro after break"
-      ],
-      "stage": "emerging",
-      "momentum": 80,
-      "predicted_peak": "2–10 days (27 Dec – 5 Jan)",
-      "why_now": "Travel, supply gaps and festive disruption mean doses get missed, and the mouse study headline adds worry. Pairs with the topic above.",
-      "competition": "low",
-      "evidence": [
-        {
-          "source": "ScienceDaily",
-          "signal": "Stop/restart topic in the news on 25 Dec",
-          "url": "https://www.sciencedaily.com/releases/2026/12/261218015849.htm"
-        }
-      ],
-      "safety": "caution",
-      "formats": [
-        "short"
-      ]
-    },
-    {
-      "topic": "The morning after Christmas dinner on tirzepatide: still full, queasy or backed up on Boxing Day",
-      "angle": "A recognition-question Short. The meal is never the cause. Sentence 2 is the plain answer: slower stomach emptying means a big meal can stay with you longer. Two calm tips, and the warning signs in the closing block. Links to Side Effects.",
-      "keywords": [
-        "mounjaro still full next day",
-        "tirzepatide nausea after big meal",
-        "zepbound constipation",
-        "mounjaro bloated"
-      ],
-      "stage": "peaking",
-      "momentum": 78,
-      "predicted_peak": "0–3 days",
-      "why_now": "Christmas dinner has peaked, and the morning after is the next search moment. Our holiday symptom Shorts beat the median by 3–4x.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "Own analytics",
-          "signal": "Holiday diarrhea Short 199 views, backed up after the holidays 171 (median 48)",
-          "url": "https://www.sciencedaily.com/releases/2026/12/261218015849.htm"
+          "source": "Drugs Aging (23 Dec)",
+          "signal": "Review of oral GLP-1s in older adults: polypharmacy and real-world use",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43231381/"
         }
       ],
       "safety": "ok",
       "formats": [
+        "long",
         "short"
       ]
     },
     {
-      "topic": "Why GLP-1 medicines make you nauseous: new human brain-cell map finds where nausea comes from, separate from where appetite is controlled",
-      "angle": "Explains how GLP-1 nausea works using the first single-cell map of the human hindbrain (370,000+ cells). Many GLP-1-receptor neurons lack the GDF15 receptor that triggers nausea, which is why future drugs may feel easier. Practical label tips for today. Early research, not a new treatment.",
-      "keywords": [
-        "why does ozempic cause nausea",
-        "tirzepatide nausea",
-        "glp-1 nausea brain",
-        "mounjaro nausea"
-      ],
-      "stage": "emerging",
-      "momentum": 72,
-      "predicted_peak": "5–14 days",
-      "why_now": "MedicalXpress ran it on 24 Dec with no creator coverage yet. It gives a fresh hook for the evergreen 'tirzepatide nausea' search phrase.",
-      "competition": "low",
-      "evidence": [
-        {
-          "source": "MedicalXpress",
-          "signal": "Brain cell map points to obesity drugs with fewer nausea-related side effects (Molecular Metabolism)",
-          "url": "https://medicalxpress.com/news/2026-12-brain-cell-obesity-drugs-nausea.html"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short",
-        "long"
-      ]
-    },
-    {
-      "topic": "Tirzepatide nausea: why it happens and when it usually eases (label: mostly during dose increases, decreasing over time)",
-      "angle": "Felt-symptom search video. Explain the label wording, slower stomach emptying, and NHS-sourced eating tips (smaller meals, stop when full, go easy on fatty food). Signs that mean call your doctor go in the closing block.",
+      "topic": "Tirzepatide nausea: why it happens and when it usually eases. New human 'brain cell map' shows where the drug's receptors sit in the hindbrain",
+      "angle": "Use the new 370,000-cell map of the human hindbrain (Molecular Metabolism, 24 Dec) as a fresh mechanism hook. It shows that the same brainstem area handling fullness also sits near nausea circuits, which helps explain why queasiness happens. The label says it mostly happens during dose increases and eases over time. Practical tips follow. Be clear that 'nausea-free drugs' are future research, not available now.",
       "keywords": [
         "tirzepatide nausea",
         "mounjaro nausea",
+        "why does mounjaro make you nauseous",
         "zepbound nausea how long",
-        "mounjaro sickness"
+        "glp-1 nausea brain"
       ],
       "stage": "evergreen",
-      "momentum": 77,
-      "predicted_peak": "evergreen; spike 1–20 January with new starters",
-      "why_now": "New January starters mean a wave of nausea searches. The brain-map study gives a fresh hook.",
-      "competition": "high",
+      "momentum": 79,
+      "predicted_peak": "evergreen; news hook 3–7 days",
+      "why_now": "Penn press release and Medical Xpress on 24 Dec refresh an evergreen search that has held steady at 77 for 7 snapshots. Felt-symptom searches beat channel averages by 10x or more.",
+      "competition": "medium",
       "evidence": [
         {
-          "source": "MedicalXpress",
-          "signal": "New nausea mechanism research as a fresh hook",
+          "source": "Penn Medicine news",
+          "signal": "Brain cell map points to obesity drugs with fewer side effects",
+          "url": "https://www.pennmedicine.org/news/brain-cell-map-points-to-obesity-drugs-with-fewer-side-effects"
+        },
+        {
+          "source": "Medical Xpress (24 Dec)",
+          "signal": "Hindbrain atlas, GLP-1R vs GDF15R neurons",
           "url": "https://medicalxpress.com/news/2026-12-brain-cell-obesity-drugs-nausea.html"
         }
       ],
       "safety": "ok",
       "formats": [
         "short",
-        "long"
-      ]
-    },
-    {
-      "topic": "Tirzepatide hair shedding: is it normal, why it's reported more in women (label 7.1% vs 1.3% in women), and does it grow back?",
-      "angle": "Calm 'Is this normal?' Short. Sentence 2 is the plain answer (label rates, often linked to rapid weight loss), with protein and when to see a clinician in the closing block. Links to Hair Loss.",
-      "keywords": [
-        "tirzepatide hair loss",
-        "mounjaro hair loss",
-        "zepbound hair shedding",
-        "does hair grow back after mounjaro"
-      ],
-      "stage": "evergreen",
-      "momentum": 75,
-      "predicted_peak": "evergreen; 2–4 months after the January start wave",
-      "why_now": "Steady felt-symptom search demand (a 10x+ format in this niche). Held at momentum 75 across 12 snapshots.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "Previous radar snapshots",
-          "signal": "Seen 12 times, stable",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43231421/"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short"
-      ]
-    },
-    {
-      "topic": "How to use the Mounjaro KwikPen or Zepbound pen: injection sites, rotating sites, and a drop of blood or a bruise afterwards (Instructions for Use)",
-      "angle": "Device how-to from the current IFU only (Zepbound 'Revised: 12/2026', Mounjaro 'Revised: 8/2026'), no amounts. A calm explanation of the small spot of blood or redness. Made for first-time January users.",
-      "keywords": [
-        "how to use mounjaro pen",
-        "zepbound pen how to",
-        "mounjaro injection sites",
-        "mounjaro kwikpen",
-        "bleeding after mounjaro injection"
-      ],
-      "stage": "evergreen",
-      "momentum": 77,
-      "predicted_peak": "evergreen; spike 1–15 January",
-      "why_now": "Device how-tos beat channel norms by 10x–195x, and January brings a wave of first injections.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "Own analytics",
-          "signal": "Injection site reel was our top Facebook post (18 plays, 10 shares)",
-          "url": "https://www.rdworldonline.com/novo-glemway-two-chamber-pen-chemistry/"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
         "long",
-        "short"
+        "carousel"
       ]
     },
     {
-      "topic": "Glemway vs Zepbound (CagriSema vs tirzepatide): what the REDEFINE 4 randomized head-to-head found",
-      "angle": "Allowed because it is a new randomized result. Say exactly what was compared, the primary endpoint, and what it means for a conversation with your doctor. Approved drugs, no 'which is better for you'. Links to Zepbound vs Wegovy.",
+      "topic": "Glemway vs Zepbound (CagriSema vs tirzepatide): what the REDEFINE 4 head-to-head found",
+      "angle": "An approved-drug head-to-head against tirzepatide, made only because REDEFINE 4 is a randomized result. Explain the design, the population and what the two mechanisms (amylin plus GLP-1 vs GIP plus GLP-1) mean for how each drug feels. Verify every number against the published trial and both labels before scripting. Watch-next: Zepbound vs Wegovy.",
       "keywords": [
         "glemway vs zepbound",
         "cagrisema vs tirzepatide",
+        "glemway vs mounjaro",
         "redefine 4",
-        "glemway vs mounjaro"
+        "which is stronger glemway or zepbound"
       ],
       "stage": "rising",
       "momentum": 72,
-      "predicted_peak": "7–21 days",
-      "why_now": "Glemway is newly approved and people will search for comparisons with the market leader. But head-to-heads lose search viewers for us, so it ranks below the what-to-expect topics.",
+      "predicted_peak": "1–4 weeks",
+      "why_now": "People who just heard about Glemway immediately compare it with the market leader. Seen in 9 snapshots, though momentum is easing from 82 to 72. Investor and news framing ('Novo bets on Glemway against Lilly') is everywhere.",
       "competition": "medium",
       "evidence": [
         {
-          "source": "PharmaLive",
-          "signal": "FDA greenlights Glemway, comparison context",
-          "url": "https://www.pharmalive.com/fda-greenlights-novos-glemway-formerly-cagrisema/"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "long"
-      ]
-    },
-    {
-      "topic": "Mounjaro and the contraceptive pill: why tirzepatide can make oral birth control less reliable, and when the label advises a backup method",
-      "angle": "Label-exact explainer for women starting tirzepatide in January. Say when the label advises a backup or non-oral method (around starting and dose increases) and tell people to ask their prescriber. Pairs with the new PCOS meta-analysis as context only.",
-      "keywords": [
-        "mounjaro and the pill",
-        "tirzepatide birth control",
-        "zepbound contraception",
-        "mounjaro contraceptive pill"
-      ],
-      "stage": "evergreen",
-      "momentum": 66,
-      "predicted_peak": "evergreen",
-      "why_now": "Steady UK/US search demand. The PCOS meta-analysis of RCTs (23 Dec) adds a fertility angle.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "PubMed / Endocrine",
-          "signal": "GLP-1 RAs in PCOS: meta-analysis of RCTs on metabolic and reproductive outcomes",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43231421/"
-        }
-      ],
-      "safety": "ok",
-      "formats": [
-        "short",
-        "long"
-      ]
-    },
-    {
-      "topic": "GLP-1 medicines and alcohol: new JAMA Network Open comparison with alcohol-use-disorder medicines on alcohol-related ER visits",
-      "angle": "Promising early research pillar for 'dry January': why many people on GLP-1s say they want less alcohol, what the new comparative cohort found, and clear wording that this is observational and not an approved use. Use as long-form context or a TikTok item, not a YouTube Short topic.",
-      "keywords": [
-        "ozempic alcohol cravings",
-        "mounjaro alcohol",
-        "glp-1 alcohol use disorder",
-        "dry january ozempic"
-      ],
-      "stage": "emerging",
-      "momentum": 62,
-      "predicted_peak": "7–14 days (Dry January)",
-      "why_now": "New JAMA Netw Open paper (1 Dec) plus the All of Us cohort (13 Dec) and the Dry January seasonal hook.",
-      "competition": "medium",
-      "evidence": [
-        {
-          "source": "PubMed / JAMA Netw Open",
-          "signal": "GLP-1 RAs vs AUD medications on alcohol-related ED visits and hospitalizations",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43231482/"
+          "source": "Foreign Policy Journal (23 Dec)",
+          "signal": "Novo bets on Glemway against Lilly; framing of comparison demand",
+          "url": "https://news.google.com/rss/articles/CBMigwJBVV95cUxQYzBnQnRVNlhLS29yc2txYkNGVVRzbU5zS0VULThvVm93WjBQREFxZmhGaklCRmlEbWtyUzBUU2g2RjhBOFRFaENiVm9zVFY5bW5lVGNBLVl1bGNNb3NBYWE5dGo2ckN4TWxWMUdLakk2azJfWVRoT1JoVVBmaktITVZkWkd5cTNlOURrWnl0X0t3ZTBhNDYtMWJfWXU5Sk5zX19ISjNpMUhGbndhUlNzTVVWRWRfZ2JEYmpDclIyOGJIb2JzcWFaZWdUb2pLTmtSdktYb3NFS2JGcENnZDBhRndOeHptS2FGcmJYTWtXREtOUUowNjdzYzZMdkVUSHFMV3U4?oc=5"
         },
         {
-          "source": "PubMed / Addict Behav Rep",
-          "signal": "GLP-1 RA use and acute substance use events in the All of Us cohort",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43225582/"
+          "source": "Diabetes Obes Metab (21 Dec)",
+          "signal": "CagriSema CV-prevention modelling from REDEFINE 1 (a model, not outcomes data)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43224849/"
         }
       ],
       "safety": "caution",
@@ -453,75 +297,314 @@
       ]
     },
     {
-      "topic": "Can you boost your own GLP-1? Protein, fibre and eating order, and what they can and can't do compared with the medicine",
-      "angle": "Natural-support pillar for New Year: modest real effects on your body's own GLP-1 after meals, never presented as a replacement for the medicine. Vegetable-oil preloading study only as a small detail, framed as a study in healthy adults.",
+      "topic": "Tirzepatide hair shedding: is it normal, why it's reported more in women (label 7.1% vs 1.3% on placebo in women), and does it grow back?",
+      "angle": "A calm 'Is this normal?' explainer. The label figures, why rapid weight loss can bring temporary shedding (telogen effluvium), protein and gentle care, and when to see a doctor. Shorts → Hair Loss long video.",
       "keywords": [
-        "natural glp-1",
-        "boost glp-1 naturally",
-        "foods that increase glp-1",
-        "eating order blood sugar"
+        "tirzepatide hair loss",
+        "mounjaro hair loss",
+        "zepbound hair loss",
+        "does hair grow back after mounjaro",
+        "hair shedding glp-1"
       ],
-      "stage": "rising",
-      "momentum": 62,
-      "predicted_peak": "7–20 days (January resolutions)",
-      "why_now": "New Scientist coverage on 22 Dec plus resolution season. Risk of 'nature's Ozempic' bait, so the honest framing sets us apart.",
-      "competition": "high",
+      "stage": "evergreen",
+      "momentum": 75,
+      "predicted_peak": "evergreen; spikes 4–12 weeks after the January starts",
+      "why_now": "Steady demand across 12 snapshots. Felt-symptom searches are one of the strongest formats in this niche. January starters will reach the shedding window by Feb–March.",
+      "competition": "medium",
       "evidence": [
         {
-          "source": "PubMed / NPJ Sci Food",
-          "signal": "Vegetable-oil preloading changes after-meal glucose and insulin in healthy adults",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43223951/"
+          "source": "FDA accessdata: Zepbound PI",
+          "signal": "Alopecia rates by sex in label adverse reactions",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806s037lbl.pdf"
         }
       ],
-      "safety": "caution",
+      "safety": "ok",
       "formats": [
         "short",
         "carousel"
       ]
     },
     {
-      "topic": "Semaglutide and seizure risk: Neurology target-trial emulation (23 Dec)",
-      "angle": "Only as a calm, scoped reassurance or context item if the result is clearly reported. It is observational, so verify the direction of the finding before any use. Low audience fit as a stand-alone topic.",
+      "topic": "How to use the Mounjaro KwikPen or Zepbound pen: injection sites, rotating sites, and a drop of blood or red spot afterwards, per the Instructions for Use",
+      "angle": "A device how-to for New Year starters, taken only from the IFU. Covers the steps, rotating sites, what's normal afterwards (a small drop of blood, a red spot) and when to call. No amounts. Watch-next: Vial vs Pen ↔ Pen how-to.",
       "keywords": [
-        "ozempic seizures",
-        "semaglutide seizure risk"
+        "how to use mounjaro pen",
+        "zepbound pen how to use",
+        "mounjaro injection site",
+        "tirzepatide injection site reaction",
+        "mounjaro kwikpen"
       ],
-      "stage": "emerging",
-      "momentum": 40,
-      "predicted_peak": "3–10 days if picked up by news",
-      "why_now": "New paper in a top neurology journal, with no news pickup yet.",
-      "competition": "low",
+      "stage": "evergreen",
+      "momentum": 77,
+      "predicted_peak": "1–3 weeks (January starters)",
+      "why_now": "Device how-tos outperform 10–195x in this niche. First injections spike in early January.",
+      "competition": "medium",
       "evidence": [
         {
-          "source": "PubMed / Neurology",
-          "signal": "Semaglutide and risk of adult-onset seizure: target trial emulation",
-          "url": "https://pubmed.ncbi.nlm.nih.gov/43233415/"
+          "source": "FDA accessdata: Zepbound PI with IFU",
+          "signal": "Instructions for Use attached to label",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806s037lbl.pdf"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Is it bad to take a break from Ozempic? The Penn stop-and-restart study (in mice) and what human trials show",
+      "angle": "Correct the viral headline. It's a mouse study (JCI Insight, April 2026, recirculated by ScienceDaily on 25 Dec): mice given semaglutide on and off regained weight in each break and ended about 20% heavier than mice on steady treatment. Human context: SURMOUNT-4 regain on placebo. Say plainly that this doesn't prove humans become 'resistant'. Never advise stopping, pausing or restarting; send people to their prescriber. Watch-next: Stopping.",
+      "keywords": [
+        "ozempic stop and restart",
+        "does ozempic stop working",
+        "taking a break from ozempic",
+        "restarting wegovy less effective",
+        "glp-1 break weight regain"
+      ],
+      "stage": "rising",
+      "momentum": 70,
+      "predicted_peak": "3–7 days",
+      "why_now": "ScienceDaily ran it on 25 Dec and UA.NEWS repeated it. Many people pause over the holidays because of cost or supply, then search this in January. Counts as the one weekly Ozempic or Wegovy item unless it's framed as GLP-1-wide.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "ScienceDaily (25 Dec)",
+          "signal": "'Ozempic may become less effective every time you stop and restart it'",
+          "url": "https://www.sciencedaily.com/releases/2026/12/261218015849.htm"
+        },
+        {
+          "source": "Penn Medicine",
+          "signal": "Original release: preclinical, JCI Insight, 2-weeks-on/2-weeks-off design",
+          "url": "https://www.pennmedicine.org/news/stopping-and-restarting-glp1s-may-make-it-less-effective"
         }
       ],
       "safety": "caution",
       "formats": [
+        "short",
         "long"
       ]
     },
     {
-      "topic": "REJECT: stop-start or 'cycling' semaglutide protocols drawn from the mouse study, compounded or online Glemway/CagriSema sources, retatrutide buying, cash-price shopping for Glemway",
-      "angle": "Do not produce. These break the never-cover list: dosing, self-titration, gray-market sources and pricing.",
+      "topic": "Mounjaro, Zepbound and Ozempic eye warning (NAION): what the label says, and the 900,000-person studies (a small absolute rise)",
+      "angle": "A label and safety-labelling explainer. What NAION is, what the label now says, the small absolute numbers (about 2 extra cases per 10,000 in year one in the Yale study), and which symptoms (sudden vision change) mean seeing a doctor right away. Reassuring, not alarming.",
       "keywords": [
-        "cycling ozempic",
-        "compounded cagrisema",
-        "buy retatrutide",
-        "glemway price"
+        "ozempic eye warning",
+        "mounjaro vision",
+        "naion glp-1",
+        "semaglutide eye side effect",
+        "tirzepatide blurry vision"
+      ],
+      "stage": "rising",
+      "momentum": 72,
+      "predicted_peak": "1–2 weeks",
+      "why_now": "Homenewshere ran 'real talk about GLP-1s and possible vision loss' on 23 Dec. Seen in 6 snapshots. Labelling changes are a proven 10x-plus format.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Homenewshere (23 Dec)",
+          "signal": "Local coverage of GLP-1s and possible vision loss",
+          "url": "https://news.google.com/rss/articles/CBMilAFBVV95cUxPX0ZjbWxwY0xDRk5vaG1lVWRDY2JUSzlnbnZyXy1RT01xRE9GSTU1RkRjUC1iaGtQUEdLVHRvLTc2Nk9HVHBzYl9GSnprc0dGQ3FLZFRDZkFjVFhOc1cxSmthZ2pkV2dKTE1XVVhHLTJ5aVo2NDdEY2lkaTdoWEFaSXkzbEgzZWlKUUxnQ2NwMENfa19r?oc=5"
+        },
+        {
+          "source": "Retina (24 Dec)",
+          "signal": "GLP-1 RAs and anti-VEGF injection burden, a cohort study (context only)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43237333/"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "long",
+        "short"
+      ]
+    },
+    {
+      "topic": "Backed up, still full or queasy after Christmas on tirzepatide: what's normal and what helps (the meal isn't the cause)",
+      "angle": "Calm symptom-moment Shorts with result-first hooks: fullness after a few bites, reflux, constipation after the holidays. Self-care tips come from an NHS source. The meal is never the cause. Stomach → Side Effects long video.",
+      "keywords": [
+        "mounjaro constipation",
+        "tirzepatide constipation",
+        "full after a few bites mounjaro",
+        "mounjaro after christmas",
+        "zepbound heartburn"
+      ],
+      "stage": "peaking",
+      "momentum": 76,
+      "predicted_peak": "0–7 days (holiday window ends 3 Jan)",
+      "why_now": "The Sun's 'Fat jabs ruined my Christmas' (25 Dec) and Semafor's 'Weight loss drugs reshape Christmas dining' show peak interest. Our holiday Shorts were our best (199, 184 and 171 views).",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "The Sun (25 Dec)",
+          "signal": "First-person story about barely managing a bowl of cereal at Christmas",
+          "url": "https://news.google.com/rss/articles/CBMilAFBVV95cUxOVmNjNC1CaFZOWlRhOTExMVA4Q3lDOXhwOUR3NUprSmtBazgtOHpybklzNm9ja1pVRWxwUUdHNTkxX1NJaHJVVmpXcFE2ZTZKRWREMW9GN3NuVzFWTFdqRmxtNEZxTVpQOVktZmZrbEp4eHJMdHpzZUY2NEs5czEyNFJjeS1tYjhuRkM0NXRBRVdzOTlR?oc=5"
+        },
+        {
+          "source": "Semafor (25 Dec)",
+          "signal": "Weight loss drugs reshape Christmas dining",
+          "url": "https://news.google.com/rss/articles/CBMijgFBVV95cUxOVkxyTURHblQ0eXJKNG5MeXM5S09sakx5WUw1RE8yOXRnR21KY2psZzJlMmpObnpEdEhVV0VickNnc2lmeE9qTE1tdUYxRVBuRFJwaVNxSFNyUzBLcWkzd2ZtdkltT1lWSWZpT0JKaG56NHMwNTNRSW9CUm5PVVlYZWNYT0FYOUYwOV9HcDVB?oc=5"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "carousel"
+      ]
+    },
+    {
+      "topic": "Mounjaro and pancreatitis: what the '68 deaths' headlines mean, and the warning sign the label tells you to watch for",
+      "angle": "Calm context. FAERS reports don't show the drug caused the deaths. The label describes pancreatitis as uncommon. The new STEP-programme pooled analysis (Diabetes Metab, 25 Dec) covers gallbladder events and pancreatitis on semaglutide. Quote the Medication Guide's warning sign exactly (severe stomach pain that won't go away, with or without vomiting/nausea; QA has held two items for misquoting it). No 'stop your medicine' line beyond the label's own wording.",
+      "keywords": [
+        "mounjaro pancreatitis",
+        "tirzepatide pancreatitis symptoms",
+        "ozempic pancreatitis deaths",
+        "glp-1 pancreatitis risk",
+        "zepbound stomach pain"
+      ],
+      "stage": "rising",
+      "momentum": 64,
+      "predicted_peak": "3–10 days",
+      "why_now": "Health and Me ran 'Ozempic, Mounjaro linked to 68 US deaths associated with pancreatitis' on 25 Dec, and a fresh STEP pooled safety paper came out the same day. Fear headlines create search demand for calm answers.",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "Health and Me (25 Dec)",
+          "signal": "68 US deaths headline (FAERS-based)",
+          "url": "https://news.google.com/rss/articles/CBMiygFBVV95cUxPYkhTX0tLR0dDeFBPRFc4TkRwbUVFaE1EaWRwM0c4S3BVZEVmUTRyNHNJcVVjclh6T1NfOVBuNEx5alVQNVJjc0NWMERmOVJWMmRBQUVMUGpiaWI3b1B6OHFxVHUycXZGZ1VTWjhQWk5rLXVZRzNKb19HTy1jOVpITVlPdi1HTlpVd1dRU2xaSVNkXzFONUEzZ2NfdkQ5UU5xX2R2Vmw3WWxGeGl6VTFYVWpYRGJjSDYtSmVzMkRqUVN4T0MwVE1ja1ZB?oc=5"
+        },
+        {
+          "source": "Diabetes Metab (25 Dec)",
+          "signal": "Gallbladder events and acute pancreatitis with semaglutide 2.4 mg across STEP",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43241917/"
+        },
+        {
+          "source": "Medical News Today expert Q&A",
+          "signal": "Context on pancreatitis risk",
+          "url": "https://www.medicalnewstoday.com/amp/articles/expert-qa-weight-loss-drugs-cause-pancreatitis-side-effects-risk"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "short",
+        "long"
+      ]
+    },
+    {
+      "topic": "Mounjaro and the contraceptive pill: why tirzepatide can make oral birth control less reliable, and when the label advises a backup method",
+      "angle": "A practical label explainer. Slower stomach emptying can affect pills taken by mouth, and the label gives advice on a backup method for a period after starting and after each dose increase (quote it exactly, no amounts). Talk to your prescriber.",
+      "keywords": [
+        "mounjaro and the pill",
+        "tirzepatide birth control",
+        "zepbound contraception",
+        "mounjaro pregnancy",
+        "mounjaro contraceptive pill uk"
+      ],
+      "stage": "evergreen",
+      "momentum": 66,
+      "predicted_peak": "evergreen; January starters",
+      "why_now": "Seen in 11 snapshots. It's a high-value search for the many women among New Year starters, and a strong UK search ('mounjaro uk').",
+      "competition": "medium",
+      "evidence": [
+        {
+          "source": "FDA accessdata: Zepbound PI",
+          "signal": "Drug interactions: oral hormonal contraceptives",
+          "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806s037lbl.pdf"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "carousel"
+      ]
+    },
+    {
+      "topic": "Cannabis and GLP-1 medicines: why some people feel more bloated or queasy when using both",
+      "angle": "Covered by the NY Post and Cleveland.com, but the evidence is clinician opinion and mechanism only. Both can affect gut motility and nausea, and there are no trial data. A short, non-judgemental 'tell your prescriber about everything you use' piece. TikTok-first, with no claims of harm or safety.",
+      "keywords": [
+        "weed on ozempic",
+        "cannabis and mounjaro",
+        "smoking weed on glp-1",
+        "edibles on zepbound"
+      ],
+      "stage": "emerging",
+      "momentum": 58,
+      "predicted_peak": "3–10 days",
+      "why_now": "NY Post on 25 Dec and Cleveland.com on 23 Dec. A curiosity question with a young-adult skew on TikTok.",
+      "competition": "low",
+      "evidence": [
+        {
+          "source": "New York Post (25 Dec)",
+          "signal": "GLP-1s plus cannabis may spike digestion issues, experts warn",
+          "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxPSTVqbzdZUFNxcjlrTTFJVlUtNWdramg2NWx2YkJiMzBqaE5PNWtpRFpfMHU1LTdvOWw3MThtdFFTd2VKUEI0X2dRYzQ2ZXJqU0NrbVh1RHlYWlpmZ29DcWZQWlJQYVdtc2JuNmExeS04U2RkbGhLRTFvMUgtcGVaZklpZjFnZDVJNFU3SlBhMUpFTGh4MVZ4TzNhTHktRGJlN01HdlM2aUJWYllmeE93OTVmdFRVZw?oc=5"
+        },
+        {
+          "source": "Cleveland.com (23 Dec)",
+          "signal": "What happens when you smoke weed on weight-loss drugs",
+          "url": "https://news.google.com/rss/articles/CBMingFBVV95cUxNaThwd0toN2hfSllYSlEwUk1ya2pDbG9JNlQ0NlVuSXdzeGZYSkVJLVA5VF93R1U0NGFUOXFpY2hadnBhOUQyYXMwM1JPU2syVmhWeDl5ZXo5RGp6ZElKaTJQRHBBdUpBYkxCLVVVSkJrOHVycG9kRVZHTUJfYnhOTzZvREJXNjZIalBYR2JLblhPM3FwOUE5dVc4YV9Gd9IBsgFBVV95cUxQNkEzZ2NfdkQ5UU5xX2R2Vmw3WWxGeGl6VTFYVWpYRGJjSDYtSmVzMkRqUVN4T0MwVE1ja1ZB?oc=5"
+        }
+      ],
+      "safety": "caution",
+      "formats": [
+        "short"
+      ]
+    },
+    {
+      "topic": "Can you boost your own GLP-1? Protein, fibre and eating order, and what they can and can't do compared with the medicine",
+      "angle": "The natural-support pillar. Explain the real, modest effects of protein, fibre and eating vegetables or protein first on your own GLP-1 and on blood sugar after meals. Say clearly that they don't replace the medicine. Pairs well with the Beef/protein and GLP-1 protein-powder news.",
+      "keywords": [
+        "boost glp-1 naturally",
+        "natural ozempic",
+        "foods that increase glp-1",
+        "eating order blood sugar",
+        "protein glp-1"
+      ],
+      "stage": "rising",
+      "momentum": 62,
+      "predicted_peak": "1–3 weeks (New Year healthy-eating intent)",
+      "why_now": "New Scientist's piece (22 Dec) plus product launches aimed at GLP-1 users (Laboratoire PYC, 24 Dec). January 'natural' searches are about to spike.",
+      "competition": "high",
+      "evidence": [
+        {
+          "source": "Nutraceutical Business Review (24 Dec)",
+          "signal": "Protein and fibre powder launched for GLP-1 users",
+          "url": "https://news.google.com/rss/articles/CBMikgFBVV95cUxON21OSGJFbi1hX25ITnJBMkNpVjRkUWFDM0ticlE0TFg4OXJLTTRRcnVFRVhQWm5XVXdYSE4yYmpJcXNnOXdLLV9nc3Z6NDE4c3kzWDVxQ2h3LXR1NmVrVjhrcHFpQ0FsZzBFeXdMWjFoT3lyZHQzZjdCMmVGaEZldjhFMmlfbXhGS05lZzF2djNfdw?oc=5"
+        },
+        {
+          "source": "NPJ Sci Food",
+          "signal": "Oil preloading changes the glucose and insulin response to a meal (small study in healthy adults)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/43223951/"
+        }
+      ],
+      "safety": "ok",
+      "formats": [
+        "short",
+        "carousel"
+      ]
+    },
+    {
+      "topic": "REJECT: Ro's Glemway cash-price launch as buying guidance, compounded-tirzepatide 'best provider' lists and price indexes, Trisha Paytas before/after, retatrutide and illicit-peptide seizures, BRP3 and quad-agonist rat studies, breast cancer survival claims",
+      "angle": "Do not cover. These involve gray-market or compounded sourcing, price and telehealth shopping, before/after body content, unapproved pipeline drugs, animal-only results presented as breakthroughs, or cancer claims, all outside the brand guardrails.",
+      "keywords": [
+        "compounded tirzepatide provider",
+        "glemway cash price",
+        "retatrutide buy",
+        "trisha paytas glp-1"
       ],
       "stage": "peaking",
       "momentum": 5,
       "predicted_peak": "n/a",
-      "why_now": "The mouse study and Glemway launch will produce bait content around cycling and buying.",
+      "why_now": "High news volume on 23–25 Dec, but every item breaks a never-cover rule.",
       "competition": "high",
       "evidence": [
         {
-          "source": "ScienceDaily",
-          "signal": "Stop/restart headline could be misread as a dosing protocol",
-          "url": "https://www.sciencedaily.com/releases/2026/12/261218015849.htm"
+          "source": "Ro press release (25 Dec)",
+          "signal": "Cash-price nationwide launch (pricing and telehealth brand: off-limits)",
+          "url": "https://news.google.com/rss/articles/CBMiQkFVX3lxTE51RDlGUm1qNFllekRpaEd2OVk1eEZaU0dON3dwMUl1YTE3OUJ0eHhNbXM1ck5yNzUzS2RoWGN4cDRhUQ?oc=5"
+        },
+        {
+          "source": "The Ritz Herald (25 Dec)",
+          "signal": "'Best telehealth provider for compounded tirzepatide' list",
+          "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxONXhuT1BOaWFBODJYcEgwSzFYallJREMyNjlFWE9MTS02UzVfTTlXZ2RWN1c5eTRuTFBGSXRLYWRuNzhROWc5TlE0MUpwR2dSbjFHM29SSDh2TkFyWUVYeC1iR0RrOWg5MF9nUzVsN3dnS3oxa01GbGlESE1rTGI2bUU0b25qdUNBYXhvVHJOZ1ptOHItdnl0Mm1aSE5McTlVVDVxR18ycGE3bVdFSnpvMURkMWprUQ?oc=5"
         }
       ],
       "safety": "reject",
