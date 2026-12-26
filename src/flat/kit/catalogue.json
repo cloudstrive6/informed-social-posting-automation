@@ -48,7 +48,7 @@
     "backdrop": {
       "required": true,
       "allowed": "a name from 'backdrops'",
-      "use": "Which cells pass close to the lens in some scene changes, and drift behind the 'drifting-cells', 'lab' and 'calendar-pages' worlds. It isn't any shot's background: each shot's own 'world' is. Choose it by the video's topic. If it has 'needs', the script must say one of those words. 'mixed-cells' suits every video.",
+      "use": "Which cells pass close to the lens in some scene changes, and drift behind the 'drifting-cells', 'lab' and 'calendar-pages' worlds. It isn't any shot's background: each shot's own 'world' is. Choose it by the video's topic. If it has 'needs', the script must say one of those words. If it has 'formats', only a video of one of those formats may use it. 'mixed-cells' suits every video.",
       "example": "mixed-cells"
     },
     "rehook": {
@@ -454,7 +454,7 @@
   },
   "backdrops": {
     "mixed-cells": {"for": "any topic. Use it unless one of the others fits better", "needs": []},
-    "fat-cells": {"for": "a video about body fat", "needs": ["fat", "adipose"]},
+    "fat-cells": {"for": "a long video about body fat. Never a Short: its cells stand bigger than a person or an organ behind every other place", "needs": ["fat", "adipose"], "formats": ["16:9"]},
     "red-blood-cells": {"for": "a video about blood, blood vessels or the heart", "needs": ["blood", "bloodstream", "vessel", "vessels", "sugar", "glucose", "circulation", "heart", "cardiovascular", "stroke"]}
   },
   "parts": {

@@ -44,7 +44,7 @@ const says = (have: Set<string>, need: string[] | undefined) => !need?.length ||
  * measured again. A place the owner approves as drawn (PALETTE_ALLOWED in src/flat/kit/lib/film.mjs: muscle-fibres,
  * fat, inside-stomach, liver-tissue) is never refused, so it isn't here.
  */
-export const OFF_PALETTE_PLACES: readonly string[] = ["drifting-cells"];
+export const OFF_PALETTE_PLACES: readonly string[] = [];
 /**
  * Pictures with a colour outside the ink-teal and blue, named to the writer when the kit's check finds a Short all one
  * colour (film-colours, which the kit's check runs on the frames it reads; kitToWriter in make.ts): each has at least

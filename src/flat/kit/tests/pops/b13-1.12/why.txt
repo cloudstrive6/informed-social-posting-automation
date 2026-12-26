@@ -1,2 +1,4 @@
 S13 topic, pace 1.12: patches flash near 640, 1560 at 3.60 s
 Stand-in voice word times; the plan is the builder's own of 2026-12-15, kept as it was when the render refused it.
+Since 2026-12-26 the fat-cells backdrop is for long videos only, so this plan's backdrop was changed to mixed-cells; everything else is as it was.
+Since the whole-video look checks run before any frame is drawn, this plan is refused there for a still stretch (expect.txt); it was already so before the backdrop change.

@@ -280,11 +280,14 @@ is rendered.
 
 - **Places outside the palette (`film-palette`).** The kit picks one of 3 palette variants from the video's id, and some
   places are drawn in a colour family more than two steps from the rest of the video in some variant.
-  `src/flat/kit/tests/palette-places.mjs` measures it with the kit's own drawing and checks: for every variant, backdrop
-  and two framings, a test video visits every place in turn, and a second set visits every place with each subject it
-  holds. A place the check refuses in any of them is in `OFF_PALETTE_PLACES` (`src/flat/build.ts`): since 2026-12-16
-  only `drifting-cells` (variant 1 on the fat-cells backdrop, family 3: it takes the backdrop's colour). A Short's
-  builder never uses it, the writer isn't offered it, and a picture that names it gets the reason in the writer's terms.
+  `src/flat/kit/tests/palette-places.mjs` measures it with the kit's own drawing and checks: for every variant, every backdrop
+  the format may use and two framings, a test video visits every place in turn, and a second set visits every place with each subject it
+  holds. A place the check refuses in any of them is in `OFF_PALETTE_PLACES` (`src/flat/build.ts`): from 2026-12-16
+  to 2026-12-26 only `drifting-cells` (variant 1 on the fat-cells backdrop, family 3: it takes the backdrop's colour).
+  Since 2026-12-26 the fat-cells backdrop is for long videos only (`formats` in the catalogue: its cells stood bigger than
+  a person or an organ behind other places, and the anatomy check refused the Shorts that used it), so the list is empty
+  and `drifting-cells` is offered again. A Short's
+  builder never uses a listed place, the writer isn't offered it, and a picture that names it gets the reason in the writer's terms.
   The numbers are saved in `src/flat/kit/tests/palette-places.json`.
   - The owner approves places as they are drawn, after seeing their frames, on the check's own exception list
     (`PALETTE_ALLOWED` in `src/flat/kit/lib/film.mjs`), which exempts that place's own settled shots and nothing else
@@ -293,7 +296,7 @@ is rendered.
     (variant 0, every backdrop, family 9 against the video's 6), `liver-tissue` (variant 0 every backdrop, and variant 2 in
     one framing, families 9 and 10) and `fat` (variant 1, family 11). `drifting-cells` on the fat-cells backdrop was not
     approved. Another place is approved by adding its name there and measuring again.
-  - Topics that lose a picture: every topic loses the drifting cells, the neutral place that suited any topic.
+  - Topics that lose a picture: none since 2026-12-26 (before that, every topic lost the drifting cells).
 - **One colour all the way through (`film-colours`).** The check reads one frame every 2 s and needs a second group of
   colour beside the ink-teal and blue. Whether a plan has it depends on how long its warmer pictures stay on screen and
   in which variant, so no list of places predicts it: on the survey's saved plans, a passing Short (t02) had no picture
@@ -310,7 +313,10 @@ is rendered.
   fails at once until the file is saved again with `node src/flat/kit/tests/palette-places.mjs --save` (about 35
   minutes); `FLAT_REMEASURE=1` makes the self-test measure instead.
 - **Long videos** (reported only, their builder doesn't read this yet): on the 16:9 frame the same measure (one framing) refuses `inside-gut` in every
-  variant and `drifting-cells` on the fat-cells backdrop in variant 2.
+  variant and `drifting-cells` on the fat-cells backdrop in variant 2. The fat-cells backdrop's scale fault (cells bigger than a
+  person or an organ) is the same drawing in 16:9 and is open until long videos start. Also open until then: with the
+  list empty, long drafts are offered `drifting-cells` again, and a long video about fat still gets the fat-cells
+  backdrop, where the measure refuses that place in variant 2.
 
 ## What the builder leaves out
 

@@ -59,7 +59,7 @@ export function measure(looks, g) {
  * shots, and they don't set the video's main family. Nothing else about the check changes. Approved one by one after seeing
  * their frames; this list is the only place the exception lives. 2026-12-15, muscle-fibres: "Allow them as is."
  * 2026-12-16, fat, inside-stomach and liver-tissue in Shorts, as drawn: "Yes, should be alright for now" (drifting-cells,
- * which takes the fat-cells backdrop's colour, was not approved). */
+ * which takes the fat-cells backdrop's colour, was not approved; since 2026-12-26 Shorts can't use that backdrop). */
 export const PALETTE_ALLOWED = ["muscle-fibres", "fat", "inside-stomach", "liver-tissue"];
 /** One palette for the whole video: each place's colour family, from the looks taken while it is settled (none during a scene change).
  * looks: one per EVERY frames, in order. placeAt(frame): the place's name, or null during a change. Returns {main, places: {name: family}} */

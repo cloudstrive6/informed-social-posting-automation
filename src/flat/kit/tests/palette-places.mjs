@@ -121,9 +121,11 @@ export async function measureOnce(kit, places, { kind = "short", backdrop = "mix
 export async function measurePlaces({ kind = "short", places = PLACES[kind], backdrops = Object.keys(CAT.backdrops), variants = [...Array(VARIANTS).keys()], turns = 2, keep = null, log = () => {} } = {}) {
   const kit = await openKit({ onFrame: async (q, body) => { kit.onLook?.(Number(q.get("i")), body); if (kit.keep) { fs.writeFileSync(kit.keep, body); kit.keep = null; } } }), runs = [];
   try {
-    for (const variant of variants) for (const backdrop of backdrops) for (let t = 0; t < turns; t++) { const r = await measureOnce(kit, places, { kind, backdrop, variant, turn: t * 3, keep }); runs.push(r); log(r); }
+    const format = kind === "short" ? "9:16" : "16:9";   /* a backdrop kept to one format is measured only there */
+    for (const variant of variants) for (const backdrop of backdrops.filter(k => (CAT.backdrops[k].formats ?? [format]).includes(format))) for (let t = 0; t < turns; t++) { const r = await measureOnce(kit, places, { kind, backdrop, variant, turn: t * 3, keep }); runs.push(r); log(r); }
   } finally { await kit.close(); }
   const hues = Object.fromEntries(variants.map(v => { const of = runs.filter(r => r.variant === v); return [v, Object.fromEntries(places.filter(n => of.some(r => r.hues[n])).map(n => { const l = of.filter(r => r.hues[n]).map(r => r.hues[n]); return [n, l[0].map((_, i) => +(l.reduce((a, x) => a + x[i], 0) / l.length).toFixed(1))]; }))]; }));
+  if (!runs.length) throw new Error(`nothing to measure: no ${kind} video may use ${backdrops.join(", ")}`);
   return { runs, refused: [...new Set(runs.flatMap(r => r.refused))].sort(), hues };
 }
 
@@ -131,7 +133,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes(
   // measure everything the builder's lists need and save it (about 40 minutes)
   const t0 = Date.now(), r = await measureAll({ log: x => console.log(`${x.kind} ${x.backdrop} variant ${x.variant} turn ${x.turn}: main ${x.main}; refused ${x.refused.join(", ") || "none"}`) });
   fs.writeFileSync(SAVED, `${JSON.stringify(r, null, 1)}\n`);
-  console.log(`saved: refused ${r.short.refused.join(", ")}; long videos (reported only): ${r.long.refused.join(", ")} (${((Date.now() - t0) / 60000).toFixed(0)} min)`);
+  console.log(`saved: refused ${r.short.refused.join(", ") || "none"}; long videos (reported only): ${r.long.refused.join(", ")} (${((Date.now() - t0) / 60000).toFixed(0)} min)`);
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2), opt = n => { const i = a.indexOf(`--${n}`); return i >= 0 ? a[i + 1] : undefined; }, kind = a.find(x => x === "short" || x === "long") || "short";
   const t0 = Date.now(), r = await measurePlaces({ kind, places: a.includes("--pictures") ? pictures(kind) : opt("places")?.split(",") ?? PLACES[kind], backdrops: opt("backdrops")?.split(",") ?? Object.keys(CAT.backdrops), turns: Number(opt("turns") ?? 2), ...(opt("variants") ? { variants: opt("variants").split(",").map(Number) } : {}),

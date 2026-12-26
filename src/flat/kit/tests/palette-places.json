@@ -1,11 +1,9 @@
 {
- "fingerprint": "de14a45a8ad44c27",
+ "fingerprint": "ee00f45a6bc71971",
  "measured": "2026-12-26",
  "turns": 2,
  "short": {
-  "refused": [
-   "drifting-cells"
-  ],
+  "refused": [],
   "accentLeast": 40,
   "accents": [
    "kitchen/fruit",
@@ -532,19 +530,19 @@
      0
     ],
     "drifting-cells": [
-     286.2,
-     0,
-     21.5,
+     330.2,
      0,
      0,
      0,
-     0.1,
-     263.4,
-     0.1,
+     0,
+     0,
+     0.2,
+     328.3,
      0,
      0,
      0,
-     1.1
+     0,
+     1.7
     ],
     "inside-gut": [
      0,
@@ -712,19 +710,19 @@
      0
     ],
     "lab": [
-     280.9,
-     1,
-     1.1,
+     319.1,
+     0.8,
      0,
      0,
      0,
      0,
-     275.4,
+     0,
+     314.8,
      0,
      0,
      0,
      0,
-     3.4
+     3.5
     ],
     "calendar-pages": [
      186.7,
@@ -802,14 +800,14 @@
      0
     ],
     "space": [
-     312.5,
-     0,
-     11.1,
+     324.1,
      0,
      0,
      0,
      0,
-     301.4,
+     0,
+     0,
+     324.1,
      0,
      0,
      0,
@@ -1344,19 +1342,19 @@
      0
     ],
     "drifting-cells": [
-     216,
-     0,
-     19,
+     235.9,
      0,
      0,
      0,
      0,
-     185.5,
-     0.1,
+     0,
+     0,
+     218.8,
      0,
      0,
      0,
-     11.4
+     0,
+     17.2
     ],
     "inside-gut": [
      152.5,
@@ -1524,14 +1522,14 @@
      0
     ],
     "lab": [
-     330.7,
+     353.7,
      0,
      0,
      0,
      0,
      0,
-     0.3,
-     330.3,
+     0.2,
+     353.5,
      0,
      0,
      0,
@@ -1614,14 +1612,14 @@
      0
     ],
     "space": [
-     310.8,
+     323.3,
      0.2,
-     10.1,
+     0,
      0,
      0,
      1.3,
      1.4,
-     297.8,
+     320.4,
      0,
      0,
      0,
@@ -2156,14 +2154,14 @@
      0
     ],
     "drifting-cells": [
-     277.3,
-     0,
-     20.2,
+     323.1,
      0,
      0,
-     11.9,
-     44,
-     201.2,
+     0,
+     0,
+     17.9,
+     66,
+     239.2,
      0,
      0,
      0,
@@ -2336,14 +2334,14 @@
      0
     ],
     "lab": [
-     295.6,
-     0.3,
-     0.1,
+     321.6,
      0,
      0,
      0,
-     11.7,
-     279.7,
+     0,
+     0,
+     12,
+     305.8,
      0,
      0,
      0,
@@ -2426,14 +2424,14 @@
      0
     ],
     "space": [
-     314.8,
-     0,
-     12.3,
+     326.3,
      0,
      0,
      0,
      0,
-     302.5,
+     0,
+     0,
+     326.3,
      0,
      0,
      0,
@@ -2468,457 +2466,454 @@
  "families": {
   "drifting-cells": {
    "looks": {
-    "2": 2,
-    "3": 24,
-    "4": 34,
-    "5": 64,
+    "5": 10,
     "6": 158,
     "7": 48,
     "8": 12
    },
-   "refused": 2,
-   "runs": 27
+   "refused": 0,
+   "runs": 18
   },
   "inside-gut": {
    "looks": {
-    "7": 183,
-    "8": 132
+    "7": 122,
+    "8": 88
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "inside-stomach": {
    "looks": {
-    "6": 114,
-    "7": 150,
-    "8": 9,
-    "9": 69
+    "6": 76,
+    "7": 100,
+    "8": 6,
+    "9": 46
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "inside-vessel": {
    "looks": {
-    "6": 87,
-    "7": 237
+    "6": 58,
+    "7": 158
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "cell-surface": {
    "looks": {
-    "6": 306
+    "6": 204
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "fat": {
    "looks": {
-    "7": 210,
-    "11": 105
+    "7": 140,
+    "11": 70
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "muscle-fibres": {
    "looks": {
-    "7": 129,
-    "8": 159,
-    "10": 27,
-    "11": 9
+    "7": 86,
+    "8": 106,
+    "10": 18,
+    "11": 6
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "nerves": {
    "looks": {
-    "7": 315
+    "7": 210
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "pancreas-cells": {
    "looks": {
-    "6": 96,
-    "7": 255
+    "6": 64,
+    "7": 170
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "liver-tissue": {
    "looks": {
-    "7": 3,
-    "8": 207,
-    "9": 93,
-    "10": 21
+    "7": 2,
+    "8": 138,
+    "9": 62,
+    "10": 14
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "kidney": {
    "looks": {
-    "7": 324
+    "7": 216
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "air-sacs": {
    "looks": {
-    "6": 306
+    "6": 204
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "organ-space": {
    "looks": {
-    "6": 90,
-    "7": 180
+    "6": 60,
+    "7": 120
    },
    "refused": 0,
-   "runs": 18
+   "runs": 12
   },
   "lab": {
    "looks": {
-    "6": 324
+    "6": 216
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "calendar-pages": {
    "looks": {
-    "6": 306
+    "6": 204
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "kitchen": {
    "looks": {
-    "6": 123,
-    "7": 147
+    "6": 82,
+    "7": 98
    },
    "refused": 0,
-   "runs": 18
+   "runs": 12
   },
   "desk": {
    "looks": {
-    "6": 102,
-    "7": 168
+    "6": 68,
+    "7": 112
+   },
+   "refused": 0,
+   "runs": 12
+  },
+  "consult": {
+   "looks": {
+    "6": 206,
+    "7": 10
    },
    "refused": 0,
    "runs": 18
   },
-  "consult": {
-   "looks": {
-    "6": 309,
-    "7": 15
-   },
-   "refused": 0,
-   "runs": 27
-  },
   "bedroom": {
    "looks": {
-    "6": 324
+    "6": 216
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "path": {
    "looks": {
-    "6": 324
+    "6": 216
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "landmark": {
    "looks": {
-    "6": 324
+    "6": 216
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "space": {
    "looks": {
-    "6": 297
+    "6": 198
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "help": {
    "looks": {
-    "6": 432
+    "6": 288
    },
    "refused": 0,
-   "runs": 27
+   "runs": 18
   },
   "desk/calendar": {
    "looks": {
-    "6": 153
+    "6": 102
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/stomach": {
    "looks": {
-    "6": 48,
-    "7": 96
+    "6": 32,
+    "7": 64
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/clock": {
    "looks": {
-    "6": 24,
-    "7": 111
+    "6": 16,
+    "7": 74
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/gut": {
    "looks": {
-    "6": 42,
-    "7": 84
+    "6": 28,
+    "7": 56
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/cuff": {
    "looks": {
-    "6": 75,
-    "7": 69
+    "6": 50,
+    "7": 46
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/brain": {
    "looks": {
-    "6": 48,
-    "7": 96
+    "6": 32,
+    "7": 64
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/dumbbell": {
    "looks": {
-    "6": 33,
-    "7": 111
+    "6": 22,
+    "7": 74
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/pancreas": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/shoe": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/liver": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/label": {
    "looks": {
-    "6": 39,
-    "7": 96
+    "6": 26,
+    "7": 64
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "kitchen/water": {
    "looks": {
-    "6": 48,
-    "7": 96
+    "6": 32,
+    "7": 64
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/study": {
    "looks": {
-    "6": 39,
-    "7": 96
+    "6": 26,
+    "7": 64
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "kitchen/hot-drink": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/clipboard": {
    "looks": {
-    "7": 144
+    "7": 96
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/kidneys": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/talk": {
    "looks": {
-    "6": 90,
-    "7": 45
+    "6": 60,
+    "7": 30
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/lungs": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "kitchen/toast": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/heart": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "kitchen/soup": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/notebook": {
    "looks": {
-    "6": 6,
-    "7": 138
+    "6": 4,
+    "7": 92
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "kitchen/meal": {
    "looks": {
-    "6": 45,
-    "7": 90
+    "6": 30,
+    "7": 60
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/book": {
    "looks": {
-    "7": 135
-   },
-   "refused": 0,
-   "runs": 9
-  },
-  "organ-space/cell": {
-   "looks": {
-    "6": 114,
-    "7": 21
-   },
-   "refused": 0,
-   "runs": 9
-  },
-  "desk/bulb": {
-   "looks": {
-    "6": 51,
-    "7": 102
-   },
-   "refused": 0,
-   "runs": 9
-  },
-  "organ-space/carbon-dioxide": {
-   "looks": {
-    "6": 78,
-    "7": 39
-   },
-   "refused": 0,
-   "runs": 9
-  },
-  "kitchen/fruit": {
-   "looks": {
-    "7": 42,
-    "8": 51,
-    "9": 42,
-    "10": 18
-   },
-   "refused": 0,
-   "runs": 9
-  },
-  "organ-space/water-molecule": {
-   "looks": {
-    "6": 78,
-    "7": 39
-   },
-   "refused": 0,
-   "runs": 9
-  },
-  "kitchen/jug": {
-   "looks": {
-    "6": 45,
     "7": 90
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
+  },
+  "organ-space/cell": {
+   "looks": {
+    "6": 76,
+    "7": 14
+   },
+   "refused": 0,
+   "runs": 6
+  },
+  "desk/bulb": {
+   "looks": {
+    "6": 34,
+    "7": 68
+   },
+   "refused": 0,
+   "runs": 6
+  },
+  "organ-space/carbon-dioxide": {
+   "looks": {
+    "6": 52,
+    "7": 26
+   },
+   "refused": 0,
+   "runs": 6
+  },
+  "kitchen/fruit": {
+   "looks": {
+    "7": 28,
+    "8": 34,
+    "9": 28,
+    "10": 12
+   },
+   "refused": 0,
+   "runs": 6
+  },
+  "organ-space/water-molecule": {
+   "looks": {
+    "6": 52,
+    "7": 26
+   },
+   "refused": 0,
+   "runs": 6
+  },
+  "kitchen/jug": {
+   "looks": {
+    "6": 30,
+    "7": 60
+   },
+   "refused": 0,
+   "runs": 6
   },
   "desk/home": {
    "looks": {
-    "6": 33,
-    "7": 102
+    "6": 22,
+    "7": 68
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "kitchen/small-cup": {
    "looks": {
-    "7": 135
+    "7": 90
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "desk/fat-store": {
    "looks": {
-    "6": 42,
-    "7": 111
+    "6": 28,
+    "7": 74
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   },
   "organ-space/oxygen": {
    "looks": {
-    "6": 78,
-    "7": 39
+    "6": 52,
+    "7": 26
    },
    "refused": 0,
-   "runs": 9
+   "runs": 6
   }
  }
 }

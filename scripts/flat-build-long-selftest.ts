@@ -25,7 +25,7 @@ const kitScript = (d: Draft) => ({ id: "selftest", kind: "long", ...(d.hook_text
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const WORDS = "your body makes this signal after each meal and the brain reads it slowly over time while cells answer with small steady changes that people rarely notice until later".split(" ");
-/** places a scene may use (the kitchen only when its sentence says "meal"; drifting-cells is off the palette since 2026-12-16). The last two are also where code shows a warning or the advice line */
+/** places a scene may use (the kitchen only when its sentence says "meal"; drifting-cells was off the palette from 2026-12-16 to 2026-12-26). The last two are also where code shows a warning or the advice line */
 const QUIET: Picture[] = [{ world: "lab", subject: "" }, { world: "path", subject: "" }, { world: "landmark", subject: "" }, { world: "calendar-pages", subject: "" }, { world: "bedroom", subject: "" }, { world: "kitchen", subject: "meal" }, { world: "desk", subject: "book" }];
 const NEUTRAL: Picture[] = [...QUIET, { world: "space", subject: "bulb" }, { world: "consult", subject: "" }];
 const WARNING = "Stomach pain that keeps getting worse can be a sign of something serious, so tell your doctor soon.";

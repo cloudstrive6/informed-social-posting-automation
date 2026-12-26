@@ -78,7 +78,9 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
   const wide = shots.format === "16:9", allWords = new Set(scenes.flatMap(s => [...tokens(s.text), ...tokens(s.text.replace(/-/g, " "))])), hasAny = need => !need.length || need.some(w => allWords.has(w));
   const sceneWords = scenes.map(s => new Set([...tokens(s.text), ...tokens(s.text.replace(/-/g, " "))])), inScene = (i, need) => !need.length || need.some(w => sceneWords[i].has(w));
+  const backdropFits = k => hasAny(CAT.backdrops[k].needs) && (CAT.backdrops[k].formats ?? [shots.format]).includes(shots.format);   // a backdrop may be kept to one format
   if (!hasAny(CAT.backdrops[shots.backdrop].needs)) bad("shots: the backdrop doesn't fit the script's topic. Use mixed-cells");
+  else if (!backdropFits(shots.backdrop)) bad(`shots: the '${shots.backdrop}' backdrop isn't for a ${shots.format} video. Use ${Object.keys(CAT.backdrops).filter(backdropFits).join(" or ")}`);
   const ti = new Map(ts.map((s, i) => [s.id, i])), seenIds = new Set(), used = {};
   const metas = list.map((s, i) => {
     const where = `shot ${typeof s?.id === "string" ? s.id.slice(0, 20) : i + 1}`;
@@ -279,7 +281,7 @@ export function buildPlan(script, timing, shots) {
   if (problems.length) return { problems, plan: null };
   return { problems, plan: {
     id: script.id, seed, format: shots.format, W: wide ? 1920 : 1080, H: wide ? 1080 : 1920, N, T: N / FPS, loop: script.kind === "short",
-    notes, hook: !!(slot && out[0].props[slot]), hookText: slot && out[0].props[slot] ? String(typeof out[0].props[slot] === "string" ? out[0].props[slot] : out[0].props[slot].text ?? "") : "", backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), molecules: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "molecule"), fits: Object.keys(CAT.backdrops).filter(k => hasAny(CAT.backdrops[k].needs)), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
+    notes, hook: !!(slot && out[0].props[slot]), hookText: slot && out[0].props[slot] ? String(typeof out[0].props[slot] === "string" ? out[0].props[slot] : out[0].props[slot].text ?? "") : "", backdrop: shots.backdrop, organs: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "anatomy" && k !== "cell"), molecules: Object.keys(CAT.subjects).filter(k => CAT.subjects[k].group === "molecule"), fits: Object.keys(CAT.backdrops).filter(backdropFits), shots: out, captions: ts.flatMap(s => makeCaptions(s, wide)), peak: { t: peak.t }, scenes: ts.map((s, i) => ({ id: s.id, start: s.start, end: s.end, care: care(i), limits: scenes[i].limits || [] })),
   } };
 }
 

@@ -269,7 +269,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     ["the re-hook's line in the world of the line before it", r => { r.lines[4].pictures = [{ world: "calendar-pages", subject: "" }, { world: "desk", subject: "notebook" }]; r.lines[3].pictures = [{ world: "cell-surface", subject: "" }, { world: "landmark", subject: "" }]; r.lines[2].pictures[1] = { world: "lab", subject: "" }; r.lines[3].pictures[1] = { world: "calendar-pages", subject: "" }; }, /^line 5: it uses the world "calendar-pages", and so does line 4/],
     ["an audit that wasn't counted", r => { r.audit.sentences = 9; }, /^audit: it says 9 sentences in 9 scenes, and there are 10 lines in 9 scenes/],
   ];
-  for (const [name, change, why] of planted) await test(`builder refuses, with the rule: ${name}`, () => {
+  // the palette case only runs while the measured list holds its place (it is empty since 2026-12-26)
+  for (const [name, change, why] of planted.filter(([n]) => n !== "a place the palette check refuses" || build.OFF_PALETTE_PLACES.includes("drifting-cells"))) await test(`builder refuses, with the rule: ${name}`, () => {
     const found = build.builderProblems(changed(change, !/number order|wasn't counted/.test(name)), raw, L);
     assert.ok(found.some(x => why.test(x)), `expected ${why}, got: ${found.join(" | ").slice(0, 500)}`);
   });
@@ -625,7 +626,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
 
   // ---- the two colour checks of the finished video (film-palette and film-colours), answered before any frame is drawn ----
   await test("builder: a place the palette check refuses is never offered to the writer nor built, and naming it gets the reason", () => {
-    assert.ok(build.OFF_PALETTE_PLACES.length > 0, "the measured list has places");
+    // the measured list may be empty (since 2026-12-26 it is: the one place it held was only refused on a backdrop Shorts no longer use); the loops below then check nothing, and the next test still holds the list to the measure
     const schema = JSON.stringify(shortDraftSchema(build.pictureWorlds(raw), build.pictureSubjects(raw))), t = build.estimateTiming(good().scenes, 1, 60);
     for (const w of build.OFF_PALETTE_PLACES) {
       assert.ok(raw.parts.look.props.world.values.includes(w), `${w} is a catalogue world`);

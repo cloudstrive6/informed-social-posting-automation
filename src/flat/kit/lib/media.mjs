@@ -49,7 +49,7 @@ export async function checkVideo(file, { W, H, N, audio = false, segment = false
   if (segment) return bad;                                 // the joined file is cleaned of metadata, so only it is checked for that
   const okTags = new Set(["major_brand", "minor_version", "compatible_brands", "language", "vendor_id", "handler_name"]);
   for (const t of [j.format.tags, ...j.streams.map(s => s.tags)]) for (const [k, x] of Object.entries(t || {})) if (!okTags.has(k) || (k === "handler_name" && !["", "VideoHandler", "SoundHandler"].includes(x))) bad.push(`unexpected metadata: ${k.slice(0, 30)}`);
-  if (await holds(file, ["x264 -", "Lavf", "Lavc"])) bad.push("the file names its encoder");
+  if (await holds(file, /x264 -|Lavc libx264|Lav[fc]\d{2,3}\.\d/)) bad.push("the file names its encoder");   // a real tag carries its version ("Lavf60.16.100") or, with bitexact on, reads "Lavc libx264"; the bare 4 letters turn up by chance in compressed picture data
   return bad;
 }
-async function holds(file, words) { let tail = ""; for await (const d of fs.createReadStream(file)) { const s = tail + d.toString("latin1"); if (words.some(w => s.includes(w))) return true; tail = s.slice(-16); } return false; }
+async function holds(file, re) { let tail = ""; for await (const d of fs.createReadStream(file)) { const s = tail + d.toString("latin1"); if (re.test(s)) return true; tail = s.slice(-16); } return false; }

@@ -55,6 +55,8 @@ function catalogueProblems(cat) {
   }
   for (const [k, w] of Object.entries(cat.worldGuide)) if (!w.shows || !w["good-for"] || !w["could-suggest"] || !w.never) out.push(`worlds.${k}: not fully explained`);
   for (const [k, b] of Object.entries(cat.backdrops)) if (!b.for) out.push(`backdrops.${k}: not explained`);
+  for (const [k, b] of Object.entries(cat.backdrops)) if (b.formats !== undefined && !(Array.isArray(b.formats) && b.formats.length && b.formats.every(f => Object.hasOwn(cat.formats, f)))) out.push(`backdrops.${k}: formats must list known formats`);
+  for (const f of Object.keys(cat.formats)) if (!Object.values(cat.backdrops).some(b => !(b.needs || []).length && (b.formats ?? [f]).includes(f))) out.push(`backdrops: no backdrop fits any ${f} video`);
   const seen = new Map(); for (const list of ["parts", "worldGuide", "subjects", "backdrops", "formats"]) for (const n of Object.keys(cat[list])) { if (seen.has(n)) out.push(`${n} is in both ${seen.get(n)} and ${list}, so its count isn't clear`); seen.set(n, list); }
   /* the names the producer reads */
   const list = x => Array.isArray(x) && x.length > 0 && x.every(v => typeof v === "string" && v);
@@ -75,6 +77,7 @@ if (runs("catalogue")) {
   const broken = (name, want, change) => { const c = clone(CAT); change(c); const got = catalogueProblems(c); result(got.some(p => want.test(p)), `catalogue: ${name}`, JSON.stringify(got.slice(0, 2))); };
   for (const k of Object.keys(CAT.fields)) broken(`"${k}" isn't explained`, new RegExp(`fields: ${k} isn't`), c => { delete c.fields[k]; });
   for (const k of Object.keys(CAT.fields.shots.each)) broken(`a shot's "${k}" isn't explained`, new RegExp(`shots.${k} isn't`), c => { delete c.fields.shots.each[k]; });
+  broken("a backdrop kept to an unknown format", /backdrops.fat-cells: formats must list known formats/, c => { c.backdrops["fat-cells"].formats = ["16x9"]; }); broken("a format with no backdrop for any topic", /no backdrop fits any 9:16 video/, c => { c.backdrops["mixed-cells"].formats = ["16:9"]; });
   broken("a field has no example", /fields.backdrop: no example/, c => { delete c.fields.backdrop.example; }); broken("a field's example isn't the tested one", /isn't from the tested/, c => { c.fields.backdrop.example = "planets"; });
   broken("the whole example is wrong", /example: shot c/, c => { c.example.shots.shots[2].props.items[0] = "words nobody says"; }); broken("a part's example is wrong", /parts.look: its example fails/, c => { c.parts.look.example.props.text = "words nobody says"; });
   broken("a part has no example", /parts.number: no example/, c => { delete c.parts.number.example; }); broken("a prop type isn't explained", /propTypes: highlight/, c => { delete c.propTypes.highlight; });
@@ -108,6 +111,9 @@ choice("a subject the scene never mentions", /never mentions/, f => { P(f, 0).su
 choice("a clock dial in a scene about weight", /could mislead/, f => { P(f, 0).subject = "clock"; }, one("Your weight can change from morning to night, and that is normal at any time.", "look", { world: "desk", subject: "notebook" }));
 choice("an unknown backdrop", /unknown backdrop/, f => { f.shots.backdrop = "stars"; });
 choice("a backdrop off the topic", /doesn't fit/, f => { f.shots.backdrop = "fat-cells"; });
+{ const fat = () => build("short", { backdrop: "fat-cells", lines: [L("Fat is a living tissue that your body uses in many ways.", "look", { world: "drifting-cells", text: "a living tissue" }), ...lineFor("items")] });
+  choice("the fat-cells backdrop in a Short", /'fat-cells' backdrop isn't for a 9:16 video\. Use mixed-cells/, () => {}, fat);
+  if (runs("choice: a Short about fat is never offered the fat-cells backdrop")) { const p = plan({ ...fat(), shots: { ...fat().shots, backdrop: "mixed-cells" } }); result(!!p.plan && !p.plan.fits.includes("fat-cells") && p.plan.fits.includes("mixed-cells"), "choice: a Short about fat is never offered the fat-cells backdrop", JSON.stringify(p.plan ? p.plan.fits : p.problems.slice(0, 2))); } }
 choice("a shot that's too short", /lasts/, f => { f.shots.shots.splice(1, 0, { id: "q", scene: "g1", at: 1, part: "look", props: { world: "consult" } }); });
 choice("a chapter in a Short", /isn't allowed in 9:16/, f => { Object.assign(shot(f, 1), { part: "chapter", props: { world: "space", title: "write down what you notice" } }); });
 choice("a Short in 16:9", /can't use/, f => { f.shots.format = "16:9"; });
@@ -428,7 +434,7 @@ await draw("wrong-place", "lungs inside their own air sacs", [A, lungs], wrap("l
 choice("the lungs in the air-sacs world", /made of smaller parts of the lungs/, f => { const a = f.shots.shots.find(s => s.part === "advice"); a.props.subject = "lungs"; a.props.world = "air-sacs"; }, example);
 await draw("wrong-place", "a crowd of fat cells sweeping across the lungs", [A, lungs], p => after(`if (t > ${p.shots[1].t0 + 1} && t < ${p.shots[1].t0 + 1.4}) K.log({ k: "pass", id: "pass", kind: "cells", a: 1, topic: "fat-cells", cover: 0 })`));
 await draw("wrong-place", "lungs among fat cells", [A, lungs], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], topic: "fat-cells" }; return real(...a);'));
-if (runs("wrong-place: a fat video")) { const p = plan(build("short", { backdrop: "fat-cells", lines: [L("Fat is a living tissue that your body uses in many ways.", "look", { world: "drifting-cells", text: "a living tissue" }), lungs, ...lineFor("items")] })), got = p.plan ? (await dryRun(p.plan, { workers: 2 })).problems.filter(q => q.id === "wrong-place") : [{ msg: p.problems[0] }]; result(p.plan && !got.length, "wrong-place: in a video about fat, the lungs' places leave the fat cells out", got[0]?.msg || ""); }
+if (runs("wrong-place: a fat video")) { const p = plan(build("long", { backdrop: "fat-cells", lines: [L("Fat is a living tissue that your body uses in many ways.", "look", { world: "drifting-cells", text: "a living tissue" }), lungs, ...lineFor("items")] })), got = p.plan ? (await dryRun(p.plan, { workers: 2 })).problems.filter(q => q.id === "wrong-place") : [{ msg: p.problems[0] }]; result(p.plan && !got.length, "wrong-place: in a video about fat, the lungs' places leave the fat cells out", got[0]?.msg || ""); }
 await draw("no-rhythm", "lungs that swell and shrink", [A, lungs], wrap("subject", 'if (a[0] === "lungs") a[4] *= 1 + 0.04 * Math.sin(a[1] * 2); return real(...a);'));
 await draw("no-rhythm", "a camera that zooms in and out on a route into the lungs", [A, L("Blood takes it to your lungs, with or without the medicine.", "routes", { world: "space", a: "with", b: "without the medicine", end: "lungs" }, { limits: ["Amount and speed aren't compared."] })], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], cam: [a[0].cam[0], a[0].cam[1], a[0].cam[2] + 0.03 * Math.sin(K.now * 2), 0] }; return real(...a);') + timed);
 await draw("no-rhythm", "a camera that zooms in and out in a breathing scene", [A, restful], wrap("log", 'if (a[0].k === "world") a[0] = { ...a[0], cam: [a[0].cam[0], a[0].cam[1], a[0].cam[2] + 0.03 * Math.sin(K.now * 2), 0] }; return real(...a);') + timed);
@@ -519,8 +525,10 @@ choice("a re-hook with the same framing", /needs the other framing/, f => { F(f,
 if (runs("habit: producer")) {
   const p = plan(fast()).plan, them = { format: "9:16", backdrop: p.backdrop, peak: {}, shots: [{ props: { world: p.shots[0].world } }, { props: { world: "desk" } }] }, x = habitProblems(p, [them, them]);
   result(x.some(m => /also opened in/.test(m)), "habit: the producer's own shots.json files are read as recent history", JSON.stringify(x));
-  const fat = build("short", { lines: [L("Fat is a living tissue that your body uses in many ways.", "look", { world: "fat", text: "a living tissue" }), ...FILL] }), q = plan(fat).plan, same = { ...habit(q), id: "old", first: "kitchen", main: "kitchen", worlds: ["kitchen"] };
+  const fat = build("short", { lines: [L("Your blood is a living tissue that your body uses in many ways.", "look", { world: "drifting-cells", text: "a living tissue" }), ...FILL] }), q = plan(fat).plan,   /* a blood Short: two backdrops fit it. A fat Short has only one, since fat-cells is for long videos */ same = { ...habit(q), id: "old", first: "kitchen", main: "kitchen", worlds: ["kitchen"] };
   result(habitProblems(q, [same, { ...same, id: "old2" }]).some(m => /backdrop/.test(m)) && !habitProblems(p, [{ ...same, backdrop: p.backdrop }, { ...same, id: "o2", backdrop: p.backdrop }]).some(m => /backdrop/.test(m)), "habit: the same backdrop 3 times only fails when another one fits");
+  { const lean = plan(build("short", { lines: [L("Fat is a living tissue that your body uses in many ways.", "look", { world: "drifting-cells", text: "a living tissue" }), ...FILL] })).plan, was = { ...habit(lean), id: "m1", first: "kitchen", main: "kitchen", worlds: ["kitchen"], backdrop: "mixed-cells" }, got = habitProblems(lean, [was, { ...was, id: "m2" }]);
+    result(lean.backdrop === "mixed-cells" && !got.some(m => /backdrop/.test(m)), "habit: a Short about fat, after 2 videos on mixed-cells, isn't asked for another backdrop", JSON.stringify(got)); }
 }
 await draw("change", "a Short with no useful change for 2.3 s", [A, "items", B, "notes"], "K.hooks.time = t => (t > 6 && t < 8.3 ? 6 : t);");
 await draw("camera", "a slow zoom", [A, "items", B, "notes"], wrap("log", 'if (a[0].k === "world" && K.now > 3 && K.now < 9) a[0] = { ...a[0], cam: [0, 0, 0.05 + 0.0002 * Math.round(K.now * 60), 0] }; return real(...a);') + timed);
