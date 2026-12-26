@@ -816,14 +816,29 @@ def one_ordinary_word(text, heard):
 SOUND_ALIKE = ({"theyre", "their", "there"}, {"youre", "your"}, {"its"}, {"to", "too"}, {"whos", "whose"})
 
 
+def letters_misheard(e, h):
+    """A term the voice spells out, letter by letter ("g l p"), written by the listener as one short made-up word with the
+    same last letter and at least one more in its place ("jlp", "gop"). Never another spelled-out term ("g i p" stays
+    letters, and so does any in LETTERS), a real word the listener knows how to split, or a shorter or longer one."""
+    if len(e) < 3 or any(len(x) != 1 for x in e) or len(h) != 1:
+        return False
+    w = h[0]
+    return (w.isalpha() and len(w) == len(e) and w != "".join(e) and w.upper() not in LETTERS and w[-1] == e[-1]
+            and sum(a == b for a, b in zip(w, e)) == len(e) - 1)
+
+
 def soft_places(text, heard):
     """The differing places if every one of them is only an ending ("reach" heard as "reached") or a sound-alike
     ("they're" heard as "their"), one word for one word, or None. A strict word (strict_word()), a name in the script
-    (named()) or an opposite is never soft, and neither is a missing or added word. An approved name heard with another
+    (named()) or an opposite is never soft, and neither is a missing or added word. A spelled-out term may be
+    letters_misheard(). An approved name heard with another
     spelling isn't counted, as in other_places(). Only used with the narration heard alone: flat_voice.voice_proof()."""
     out = []
     for i, e, h in places(text, heard):
         if is_name(e):
+            continue
+        if letters_misheard(e, h):
+            out.append((i, " ".join(e), h[0]))
             continue
         if len(e) != 1 or len(h) != 1:
             return None
