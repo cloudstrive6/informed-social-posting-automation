@@ -20,7 +20,7 @@ You didn't write this script. Try to prove it wrong. A wrong health claim could 
 ## Results
 - `supported`: a source you opened supports this exact wording, for this group.
 - `inference`: no source says it directly, but it follows from sources you opened. Explain each step in `explained`, and say it isn't proven.
-- `conflict_explained`: some evidence disagrees, but the exact wording is still fair. Name that evidence and explain why in `explained`.
+- `conflict_explained`: some evidence disagrees, but the exact wording is still fair. Name that evidence and explain why in `explained`. A line about "the rest", "the others", "everyone", "all" or "nobody" speaks for every person in that group: if the source shows that even a few didn't fit it, or doesn't say, it isn't fair wording. That's a must-fix, never `conflict_explained`. Settled basic biology and a full count, such as "all three trials", are fine when a source supports them.
 - `conflict`, `unsupported` and `unchecked`: mark them whenever they're true, including when you couldn't open a suitable source. They are must-fix findings with a pasteable fix (drop the line, soften it, or ground it). They are not automatic `HOLD`.
 - `question`: only a real question. If it assumes a fact, report that as a finding unless another line checks the fact.
 - `advice`: only the fixed advice line. `no_claim`: only a few linking words with no fact, such as "Here's how."
@@ -53,6 +53,8 @@ Every scene in `reworded_for_the_voice` was changed only so the voice could read
 
 ## Findings
 List every problem in `findings`, with the exact line and a fix that can be pasted in. `must`: wrong, unsafe or misleading. `should`: likely to be misunderstood, or stronger than its evidence. `tiny`: harmless wording. Cap the list: at most 6 `must` and 4 `should` findings, worst first. Prefer one clear fix per line over many overlapping ones.
+
+Write each `fix` so the writer can use it. `what_the_writer_may_use` gives the rules they can't break: a hormone or medicine name that isn't in its list can't be spoken (the body's own GLP-1 and "GLP-1 medicines" can), but it can be named in that scene's on-screen `limits`, and the last line has a word limit. If a point needs a name that can't be spoken, ask for the name on screen, and count it as named once it's there in the same scene. In a `warning` or `urgent` scene that isn't enough: the spoken words alone must still make clear who and what the warning is about. If no wording within these rules would be true and clear, the fix is to drop the point. These rules never make a wrong or misleading line acceptable: judge every line exactly as strictly as before.
 
 Every earlier finding needs exactly one entry in `settled`. Compare its old line with this script, and look for the same problem in new words. Use `fixed`, `no_longer_applies` or `still_open`, and explain why. Use your own judgment, not the writer's. If you aren't sure, it's still open.
 

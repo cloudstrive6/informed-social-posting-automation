@@ -208,6 +208,9 @@ async function script(p: Piece, d: Deps) {
         ...(current.hook_text ? [{ scene: "hook", text: current.hook_text }] : []),
       ],
       advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
+      // so a fix is one the writer can use (2026-12-26: a Short spent its 5 drafts on fixes that named insulin out loud, or
+      // made the last line longer than it may be)
+      what_the_writer_may_use: { medicine_and_hormone_names_in_spoken_lines: SPOKEN_NAMES, names_on_screen: "hormones and medicine classes can be named in the scene's limits, and a medicine only if the script declares it", ...(kind === "short" ? { last_line_words: `5 to ${LAST_LINE_WORDS}`, all_on_screen_limits_of_a_scene: `${LIMIT_ROWS} lines of about ${LIMIT_ROW} characters` } : {}) },
     };
     if (!p.has(file)) {
       const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input });
@@ -374,7 +377,7 @@ export const LIMIT_ROWS = 3, LIMIT_ROW = 36;
 /** Why a scene's limits are too long for the box, or undefined when they fit it for sure. */
 export function limitsSay(scene: string, limits: string[], read = ""): string | undefined {
   const rows = limits.map(l => Math.ceil(l.length / LIMIT_ROW)), all = rows.reduce((a, b) => a + b, 0);
-  return all <= LIMIT_ROWS ? undefined : `limits ${scene}: ${read}its on-screen limits don't fit. Together they need about ${all} lines, and ${LIMIT_ROWS} always fit, with about ${LIMIT_ROW} characters in a line (${limits.map((l, i) => `"${l}" has ${l.length} characters, so ${rows[i]} ${rows[i] === 1 ? "line" : "lines"}`).join("; ")}). Say the same in fewer words, or say one of them out loud instead, and never drop who was studied or what it was compared with`;
+  return all <= LIMIT_ROWS ? undefined : `limits ${scene}: ${read}its on-screen limits don't fit. Together they need about ${all} lines, and ${LIMIT_ROWS} always fit, with about ${LIMIT_ROW} characters in a line (${limits.map((l, i) => `"${l}" has ${l.length} characters, so ${rows[i]} ${rows[i] === 1 ? "line" : "lines"}`).join("; ")}). Say the same in fewer words, or say one of them out loud instead, and never drop who was studied, what it was compared with, how long it lasted, or that a result is an average or a secondary one`;
 }
 /**
  * `scale` is the read's pace for the whole script, and `paces` each scene's pace at that read when they differ (readPaces:

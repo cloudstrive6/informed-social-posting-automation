@@ -109,8 +109,10 @@ let fault: (r: Req) => Response | undefined = () => undefined;
 const ok = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 200, headers });
 const down = () => new Response("down", { status: 503 });
 const onMain = (path: string): any => { try { return JSON.parse(git(bare, "show", `main:${path}`)); } catch { return undefined; } };
+/** Storing TikTok's file with Post for Me: these two calls create no post, so they may come before the claim. */
+const stores = (r: Req) => /^https:\/\/api\.postforme\.dev\/v1\/media\/create-upload-url$|^https:\/\/pfm\.test\/put$/.test(r.url);
 /** requests that could create or change something on a platform */
-const changes = () => reqs.filter(r => r.method !== "GET" && !/oauth2\.googleapis\.com|api\.telegram\.org/.test(r.url));
+const changes = () => reqs.filter(r => r.method !== "GET" && !stores(r) && !/oauth2\.googleapis\.com|api\.telegram\.org/.test(r.url));
 const calls = (re: RegExp) => reqs.filter(r => re.test(`${r.method} ${r.url}`));
 /**
  * Each platform refuses a request without its sign-in (HTTP 401), as the real one would. The keys are all "fake".
@@ -138,7 +140,8 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   reqs.push(r);
   const unsigned = signInProblem(r);
   if (unsigned) { broken.push(`${r.method} ${r.url.split("?")[0].slice(0, 80)} without ${unsigned}'s sign-in`); return new Response('{"error":{"code":401}}', { status: 401 }); }
-  const platform = r.method !== "GET" && PLATFORM.find(([re]) => re.test(r.url))?.[1];
+  // TikTok's file goes to Post for Me's storage first, which is on no account and creates no post
+  const platform = r.method !== "GET" && !stores(r) && PLATFORM.find(([re]) => re.test(r.url))?.[1];
   if (platform && checkClaims) {
     const claimed = flat.some(i => onMain(recordFile(i, platform))?.status === "sending" && onMain(itemFile(i)).posts.some((p: PostTarget) => p.platform === platform && p.status === "sending"));
     if (!claimed) broken.push(`${r.method} ${r.url.slice(0, 80)} before its claim was on main`);
@@ -772,8 +775,6 @@ try {
     ["Instagram can't use the video address", "instagram:reel", /status_code/, () => ok({ status_code: "ERROR", status: "bad url" }), 1],
     ["Instagram's publish call fails", "instagram:reel", /media_publish/, down, 1],
     ["Instagram returns no id", "instagram:reel", /media_publish/, () => ok({}), 1],
-    ["the TikTok upload address call fails", "tiktok:short", /create-upload-url/, down, 1],
-    ["the TikTok upload fails", "tiktok:short", /pfm\.test\/put/, down, 1],
     ["the TikTok post call fails", "tiktok:short", /^POST .*\/social-posts$/, down, 1],
     ["TikTok says it failed", "tiktok:short", /social-post-results/, () => ok({ data: [{ success: false, error: "x" }] }), 1],
     ["TikTok gives no id", "tiktok:short", /social-post-results/, () => ok({ data: [{ success: true }] }), 1],
@@ -797,6 +798,21 @@ try {
     assert.deepEqual(changes(), []);
     assert.equal(statuses(i)[platform], "unclear");
     assert.equal(alerts(/unclear whether it's out/), 1);
+  });
+  // TikTok's file goes up before the claim: a stored file is no post, so a failure there waits and is tried again
+  for (const [name, re, answer] of [
+    ["upload address call fails", /create-upload-url/, down], ["upload address is missing", /create-upload-url/, () => ok({})],
+    ["upload fails", /pfm\.test\/put/, down], ["upload is refused", /pfm\.test\/put/, () => new Response("no", { status: 403 })],
+  ] as [string, RegExp, () => Response][]) await test(`before the claim, TikTok's ${name}: nothing is posted, it waits, then posts once`, async () => {
+    const i = make("short", { posts: ["tiktok:short"], slot: at(0) }); start([i]);
+    fault = r => (re.test(`${r.method} ${r.url}`) ? answer() : undefined);
+    await cycle();
+    assert.equal(statuses(i).tiktok, "pending"); assert.equal(record(i, "tiktok"), undefined, "no claim");
+    assert.equal(calls(/^POST .*\/social-posts$/).length, 0);
+    fault = () => undefined; clock += 6 * 60_000;
+    await cycle(); clock += HOUR; await cycle();
+    assert.equal(calls(/^POST .*\/social-posts$/).length, 1, "posted once");
+    assert.deepEqual([statuses(i).tiktok, record(i, "tiktok").status], ["published", "published"]);
   });
   await test("Facebook doesn't confirm the Reel: unclear, with its id", async () => {
     const i = make("short", { posts: ["facebook:reel"], slot: at(0) }); start([i]);
@@ -1322,7 +1338,7 @@ try {
     return i;
   }
   const reads = () => calls(/^GET .*is_ai_generated/).length;
-  const othersSent = () => calls(/postforme|video_reels/).length;
+  const othersSent = () => calls(/postforme|video_reels/).filter(r => !stores(r)).length;
   const unreadable = (r: Req) => (r.method === "GET" && /is_ai_generated/.test(r.url) ? new Response("no", { status: 400 }) : undefined);
 
   for (const value of [false, undefined]) await test(`stopped after Instagram was saved, and its label is ${value}: nothing else is sent`, async () => {
@@ -1413,7 +1429,7 @@ try {
         return pushToMain(m, change);
       };
       await publishDue();
-      assert.deepEqual([calls(/^POST .*postforme|pfm\.test/).length, record(i, "tiktok")], [0, undefined]);
+      assert.deepEqual([calls(/^POST .*postforme|pfm\.test/).filter(r => !stores(r)).length, record(i, "tiktok")], [0, undefined]);
     }
   });
 
@@ -1750,7 +1766,7 @@ try {
     label = false;
     await publishDue(); // no pull: the alerts file stays
     assert.equal(reads(), 4, "read just before the claim, not in the background");
-    const created = calls(/^(POST|PUT) .*(postforme|pfm\.test|video_reels|rupload)/).length; // the account lookup before it only reads
+    const created = calls(/^(POST|PUT) .*(\/social-posts|video_reels|rupload)/).length; // what's before it only reads, or stores the file
     assert.deepEqual([created, record(i, "tiktok")?.status, record(i, "tiktok")?.claim, record(i, "instagram").label, statuses(i).tiktok], [0, "held", "none", "missing", "held"]);
   });
   await test("Instagram uses its own fixed Graph version, whatever META_GRAPH_VERSION says", async () => {

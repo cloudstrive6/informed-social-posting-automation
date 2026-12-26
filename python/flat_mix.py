@@ -68,6 +68,7 @@ GAP, CARE_GAP, BEFORE_PEAK_GAP, PEAK_GAP, SECOND_GAP, PEAK_SECOND_GAP = 21.4, 22
 # PEAK_SECOND_GAP), and aims to rise PEAK_RISE_AIM over the 5 s before it. If the voice there can't allow that, the bars
 # before the peak are lowered, but no 5 s may go further under the voice than BEFORE_PEAK_MOST.
 PEAK_RISE_AIM, PEAK_MOST_LIFT, BEFORE_PEAK_MAX_CUT, BEFORE_PEAK_MOST, PEAK_STEP = 3.3, 7.0, 2.0, 22.7, 5.3
+SOFT_UNDER, SOFT_LIFT, SOFT_JOIN = 2.0, 8.0, 0.12                 # soft words (see lift_soft_words)
 EFFECT_UNDER = {"peak": 12.5, "hook": 13.5, "reveal": 14.0, "change": 14.5, "move": 15.0, "label": 15.0}  # at weight 1, under the loud voice
 EFFECT_MARGIN, MAX_SOFTEN, TOO_SOON, SOON = 0.7, 6.0, 0.30, 0.70
 EARLY, EARLY_GAP = 0.35, 0.08     # the peak's and hook's effects may move up to 0.35 s early, into a word gap of 80 ms or more
@@ -165,7 +166,42 @@ def read_inputs(a):
     n = int(slot[2])
     turn = day * 3 + n - 1 if a.kind == "short" else day + n - 1  # Shorts take turns with Shorts, and long videos with long videos
     seed = int.from_bytes(hashlib.sha256(f"{day_text}/{script['id']}".encode()).digest()[:8], "big")
-    return voice, scenes, words, sorted(hits, key=lambda h: h["t"]), turn, seed
+    return lift_soft_words(voice, words), scenes, words, sorted(hits, key=lambda h: h["t"]), turn, seed
+
+
+def lift_soft_words(voice, words):
+    """Bring up words that trail off, as a sound mixer does with a slow fader: a word more than SOFT_UNDER below the middle
+    word is raised towards it, by SOFT_LIFT at most. Each word is measured over its own times, so a pause never counts as
+    soft speech. Between two words the gain is the smaller of theirs, and a pause gets none, so breaths aren't raised. No
+    peak passes the loudest one already there, and the words, pace and tone don't change. Music has to stay under the softest
+    word and still not vanish: with words 14 dB down, no music level does both (2026-12-26: a Short failed at all 9 places)."""
+    k = me.blocks(voice, me.K_WEIGHT)
+    n, spans = len(k), []
+    for a, b in words:
+        i, j = max(0, round(a * 100)), min(n, max(round(b * 100), round(a * 100) + 3))
+        if j > i:
+            part = np.sort(k[i:j])
+            spans.append((i, j, float(me.db(part[len(part) // 2:].mean()))))   # its louder half: a word's edges are quiet
+    if not spans:
+        return voice
+    middle = np.median([x[2] for x in spans])
+    ups = [float(np.clip(middle - SOFT_UNDER - x[2], 0, SOFT_LIFT)) for x in spans]
+    if max(ups) <= 0:
+        return voice
+    lift = np.zeros(n)
+    for (i, j, _), up in zip(spans, ups):
+        lift[i:j] = np.maximum(lift[i:j], up)
+    for (_, j, _), (i, _, _), up, then in zip(spans, spans[1:], ups, ups[1:]):
+        if 0 < i - j <= SOFT_JOIN * 100:                             # words said together; a longer gap is a pause
+            lift[j:i] = min(up, then)
+    lift = gaussian_filter1d(lift, 4, truncate=2)
+    peak = np.abs(voice)
+    top = float(peak.max())
+    loudest = np.maximum.reduceat(peak, np.arange(0, len(voice), len(voice) // n))[:n]
+    room = 20 * np.log10(top / np.maximum(loudest, 1e-9))            # how far each 10 ms can rise before it passes that peak
+    room = gaussian_filter1d(minimum_filter1d(room, 15), 3, truncate=2)   # smooth, and never more than the room anywhere near
+    gain = np.interp(np.arange(len(voice)) / SR, np.arange(n) / 100 + 0.005, np.minimum(lift, room))
+    return voice * (10 ** (gain / 20)).astype(np.float32)
 
 
 class Library:

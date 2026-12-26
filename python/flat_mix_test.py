@@ -230,8 +230,8 @@ class GoodMixes(Base):
         self.stops(f, "no peak")
 
     def test_quiet_words(self):
-        """Words 6 dB quieter: the music stays clear of them, and an effect on one is softened or dropped."""
-        quiet = ((8.0, 11.0, 0.5),)
+        """Words 12 dB quieter (lifted, and still softer than the rest): the music stays clear of them, and an effect on one is softened or dropped."""
+        quiet = ((8.0, 11.0, 0.25),)
         f = write_piece(self.root, seconds=50, quiet=quiet, care=())
         word = next(w for s in fake_voice(50, 1, quiet)[1] for w in s if 9.0 < w[0] < 10)
         edit(f, "hits", lambda h: h + [{"t": word[0], "kind": "reveal", "weight": 1.0}])
@@ -242,15 +242,73 @@ class GoodMixes(Base):
         hit = next(h for h in report["hits"] if h["t"] == word[0])
         self.assertTrue(not hit["played"] or "softened" in hit["why"], hit)
 
+    def test_words_that_trail_off_are_lifted(self):
+        """Words 12 dB quieter for 3 s stopped the video until 2026-12-26. Lifted first, they and the music both stay clear."""
+        code, report = run(write_piece(self.root, seconds=50, quiet=((8.0, 11.0, 0.25),), care=()))
+        self.assertEqual((code, report["problems"]), (0, []))
+        self.assertGreaterEqual(report["closest_second"], 17.0)
+
     def test_very_quiet_words_stop_the_video(self):
-        """Words 12 dB quieter for 3 s: no music level suits both them and the rest, so there's no mix."""
-        f = write_piece(self.root, seconds=50, quiet=((8.0, 11.0, 0.25),), care=())
+        """Words 20 dB quieter for 3 s: lifting them as far as it goes still leaves no music level for both them and the rest,
+        so there's no mix."""
+        f = write_piece(self.root, seconds=50, quiet=((8.0, 11.0, 0.1),), care=())
         code, report = run(f)
         self.assertEqual(code, 1)
         self.assertIn("music almost disappears", report["problems"])
         self.assertGreaterEqual(report["closest_second"], 17.0)
         self.assertFalse((f / "mix.wav").exists())
         self.assertNotIn("sha256", report)
+
+
+class SoftWords(unittest.TestCase):
+    """Words that trail off are brought up before the mix, and nothing else changes."""
+
+    def level(self, x, a, b):
+        return float(me.db((x[round(a * SR):round(b * SR)].astype(float) ** 2).mean() + 1e-20))
+
+    def spoken(self, spans, level, seconds):
+        """A tone for each word, over a steady quiet breath."""
+        t = np.arange(round(seconds * SR)) / SR
+        x = 0.002 * np.sin(2 * np.pi * 900 * t)
+        for (a, b), g in zip(spans, level):
+            x += g * np.sin(2 * np.pi * 700 * t) * np.clip(np.minimum((t - a) / 0.02, (b - t) / 0.02), 0, 1)
+        return x.astype(np.float32)
+
+    def test_soft_words_come_up_and_the_rest_stays(self):
+        voice, scenes = fake_voice(30, 1, ((8.0, 11.0, 0.25),))
+        voice, words = voice.astype(np.float32), [tuple(w) for s in scenes for w in s]
+        out = fm.lift_soft_words(voice, words)
+        self.assertEqual(len(out), len(voice))
+        soft = [w for w in words if 8.2 < w[0] and w[1] < 10.8]
+        up = np.median([self.level(out, *w) - self.level(voice, *w) for w in soft])
+        self.assertTrue(4 < up <= fm.SOFT_LIFT + 0.1, up)
+        self.assertTrue(np.all(np.abs(out) >= np.abs(voice) - 1e-6), "nothing is lowered")
+        self.assertLessEqual(np.abs(out).max(), np.abs(voice).max() + 1e-6)
+
+    def test_even_speech_and_its_pauses_are_left_alone(self):
+        spans = [(0.5 + i, 0.9 + i) for i in range(12)]              # 0.4 s words and 0.6 s pauses with breath in them
+        voice = self.spoken(spans, [0.1] * 12, 13)
+        self.assertLess(np.abs(fm.lift_soft_words(voice, spans) - voice).max(), 1e-6)
+
+    def test_a_pause_beside_a_soft_word_isnt_raised(self):
+        spans = [(0.5 + i, 0.9 + i) for i in range(12)]
+        voice = self.spoken(spans, [0.1] * 6 + [0.02] + [0.1] * 5, 13)
+        out = fm.lift_soft_words(voice, spans)
+        self.assertGreater(self.level(out, 6.55, 6.85) - self.level(voice, 6.55, 6.85), 6)
+        for a, b in ((6.05, 6.35), (7.05, 7.4)):
+            self.assertLess(abs(self.level(out, a, b) - self.level(voice, a, b)), 0.1)
+
+    def test_a_peak_in_a_soft_word_never_clips(self):
+        spans = [(0.5 + i, 0.9 + i) for i in range(12)]
+        voice = self.spoken(spans, [0.1] * 6 + [0.02] + [0.1] * 5, 13)
+        voice[round(6.7 * SR)] = np.abs(voice).max() * 0.95
+        out, top = fm.lift_soft_words(voice, spans), np.abs(voice).max()
+        self.assertLessEqual(np.abs(out).max(), top * 1.0001)
+        self.assertLess(int((np.abs(out) > top * 0.9999).sum()), int((np.abs(voice) > top * 0.9999).sum()) + 3)
+
+    def test_silence(self):
+        silent = np.zeros(5 * SR, np.float32)
+        self.assertTrue(np.array_equal(fm.lift_soft_words(silent, []), silent))
 
 
 class OutputFile(Base):
@@ -802,7 +860,7 @@ class PeakCheck(Base):
 
     def test_a_problem_away_from_the_peak_exits_5(self):
         """Very quiet words late in the piece: no music level suits them, wherever the peak goes."""
-        f = write_piece(self.root, seconds=50, quiet=((36.0, 39.0, 0.25),), care=(), pid="S3-test", peak=0.2)
+        f = write_piece(self.root, seconds=50, quiet=((36.0, 39.0, 0.1),), care=(), pid="S3-test", peak=0.2)
         code, report = run(f, check=True)
         self.assertEqual(code, 5, report)
         self.assertIn("music almost disappears", report["away_from_peak"])

@@ -59,11 +59,21 @@ async function waitResult(postId: string) {
   return { id: postId, url: undefined };
 }
 
-/** flat-space: one try at each step, exactly these bytes and settings, and the post counts only once TikTok confirms it. */
-export async function tiktokOnce(account: string, bytes: Buffer, body: { caption: string; media: object; configuration: object }) {
-  const { upload_url, media_url } = await postJson<{ upload_url: string; media_url: string }>("/media/create-upload-url", {}, true);
-  const put = await http(upload_url, { method: "PUT", timeoutMs: 30 * 60_000, retries: 0, headers: { "content-type": "video/mp4" }, body: bytes as any });
+/**
+ * flat-space: put exactly these bytes in Post for Me's storage. A stored file is on no account and posts nothing by itself,
+ * so this runs before the claim and may be tried again (2026-12-25: a dropped connection here, after the claim, left a
+ * Short off TikTok for good).
+ */
+export async function tiktokUpload(bytes: Buffer): Promise<string> {
+  const { upload_url, media_url } = await postJson<{ upload_url?: string; media_url?: string }>("/media/create-upload-url", {}, true);
+  if (!upload_url || !media_url) throw new Error("Post for Me gave no upload address");
+  const put = await http(upload_url, { method: "PUT", timeoutMs: 4 * 60_000, retries: 0, headers: { "content-type": "video/mp4" }, body: bytes as any });
   if (!put.ok) throw new Error(`Post for Me upload ${put.status}: ${(await put.text()).slice(0, 300)}`);
+  return media_url;
+}
+
+/** flat-space: one try, exactly this uploaded file and these settings, and the post counts only once TikTok confirms it. */
+export async function tiktokOnce(account: string, media_url: string, body: { caption: string; media: object; configuration: object }) {
   const post = await postJson<{ id?: string }>("/social-posts", {
     caption: body.caption, social_accounts: [account], media: [{ url: media_url, ...body.media }],
     account_configurations: [{ social_account_id: account, configuration: body.configuration }],
