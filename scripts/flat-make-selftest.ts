@@ -4355,15 +4355,16 @@ await test("post-only round: when lost runs use up the piece's runs in it, the f
   assert.deepEqual([p.state.status, p.state.reason, kept.hasKept(p)], ["skipped", "too many runs", false]);
   assert.deepEqual({ post: p.sha("post.json"), cover: p.sha(p.cover) }, was); untouched(h);
 });
-await test("plan: a finished piece a voice limit stopped goes on, but new pieces are planned beside it", async () => {
+await test("plan: a finished piece a voice limit or the last listen stopped goes on, but new pieces are planned beside it", async () => {
   // 2026-12-26: S51 held a whole run, then stopped again on its slot's limit
   setShould("block");
   const w = world(); newPiece(w); const p = await runJob(w), code = "new-code", { addDays } = await import("../src/lib/time.js"), settings = await import("../src/flat/settings.js");
   Object.assign(p.state, { status: "skipped", code: "old-code", fixRound: undefined });
   const ref = { date: p.state.date, piece: p.state.piece }, next = addDays(ref.date, 1), now = Date.parse(`${ref.date}T00:00:00Z`) - 36 * 3600_000;
-  const work = (why: string) => { p.state.reason = `gate: the checks want the script's words changed, which needs a new voice, and ${why}`; return plan.planWork({ mode: "real", now, states: [p.state], none: [], items: [], dates: [ref.date, next], code }); };
+  const work = (why: string) => { p.state.reason = why.startsWith("technical: ") ? why : `gate: the checks want the script's words changed, which needs a new voice, and ${why}`; return plan.planWork({ mode: "real", now, states: [p.state], none: [], items: [], dates: [ref.date, next], code }); };
   const other = work("something else"); assert.deepEqual([other.waitFor, other.fresh], [[ref], []], "any other finished piece still goes first");
-  for (const why of [`${settings.SLOT_VOICE_STOP}: spent`, `${settings.OWN_VOICE_STOP} $0.50`, `${settings.VOICE_STOPPED} (exit 3)`]) {
+  const file = work("technical: the video is 59 fps"); assert.equal(plan.retryable(p.state, code), file.waitFor !== undefined, "any other fault in the file holds as before");
+  for (const why of [`${settings.SLOT_VOICE_STOP}: spent`, `${settings.OWN_VOICE_STOP} $0.50`, `${settings.VOICE_STOPPED} (exit 3)`, "technical: hear failed (exit 6)"]) {
     const got = work(why); assert.deepEqual([got.resume, got.waitFor], [[ref], undefined], why);
     assert.ok(got.fresh.length > 0, `${why}: new pieces beside it`);
     assert.ok(got.fresh.every(x => x.date !== ref.date || Number(x.piece[1]) !== Number(ref.piece[1])), `${why}: none in its own slot`);
