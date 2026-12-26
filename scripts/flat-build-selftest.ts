@@ -186,7 +186,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.equal(build.pictureProblem({ world: "desk", subject: "fat-store" }, "Spare fuel is stored as fat.", raw), "");
     for (const x of ["On average, fat mass fell most.", "The scans showed less fat."]) assert.match(build.pictureProblem({ world: "desk", subject: "fat-store" }, x, raw), /is about how much fat was measured/);
     assert.equal(build.pictureProblem({ world: "desk", subject: "fat-store" }, "Muscle mass matters, and spare fuel is stored as fat.", raw), "");
-    // the backdrop: fat cells only when nothing else fits, and no blood cells in a video that goes inside the gut
+    assert.deepEqual([build.backdropIn({}, "9:16"), build.backdropIn({ formats: ["16:9"] }, "9:16"), build.backdropIn({ formats: ["16:9"] }, "16:9")], [true, false, true], "a backdrop the kit keeps for long videos is never given to a Short");
+    // the backdrop: fat cells last, and no blood cells in a video that goes inside the gut
     const topical = (k: string) => k !== "mixed-cells", all = ["mixed-cells", "fat-cells", "red-blood-cells"];
     assert.deepEqual(build.backdropOrder(all, ["space", "lab"], topical), ["red-blood-cells", "mixed-cells", "fat-cells"]);
     assert.deepEqual(build.backdropOrder(all, ["space", "inside-gut"], topical), ["mixed-cells", "red-blood-cells", "fat-cells"]);

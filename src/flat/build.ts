@@ -24,7 +24,7 @@ interface Cat {
   parts: Record<string, PartSpec>; worlds: string[];
   worldGuide: Record<string, { kind?: string; needs?: string[]; holds?: string[]; must?: boolean }>;
   subjects: Record<string, { group: string; needs?: string[]; avoid?: string[]; acts?: string[] }>;
-  backdrops: Record<string, { needs?: string[] }>; cameraGuide: Record<string, { framing: string }>; actionWords?: string[];
+  backdrops: Record<string, { needs?: string[]; formats?: string[] }>; cameraGuide: Record<string, { framing: string }>; actionWords?: string[];
 }
 const cat = (raw: unknown) => raw as Cat;
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -484,6 +484,8 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind:
 
 // ---------- the builder ----------
 
+/** Whether the kit offers this backdrop in this format: with no list of its own, in every one */
+export const backdropIn = (b: { formats?: string[] }, format: string): boolean => !b.formats || b.formats.includes(format);
 /** Places inside the gut: a crowd of blood cells drifting through the change into one reads as blood filling it */
 export const HOLLOW_WORLDS: readonly string[] = ["inside-gut", "inside-stomach"];
 /**
@@ -844,7 +846,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     shots.forEach((s, i) => { s.props.camera = moves[i]; });
 
     // the backdrop: one that fits the script's words, and not the one both of the last 2 videos used
-    const all = new Set(S.flatMap(s => [...sceneTokens(s.text)])), fits = Object.keys(c.backdrops).filter(k => says(all, c.backdrops[k].needs));
+    const all = new Set(S.flatMap(s => [...sceneTokens(s.text)])), fits = Object.keys(c.backdrops).filter(k => says(all, c.backdrops[k].needs) && backdropIn(c.backdrops[k], K.format));
     const lastTwo = (o.recent ?? []).slice(-2).map(r => r.backdrop), tired = lastTwo.length === 2 && lastTwo[0] === lastTwo[1] ? lastTwo[0] : undefined;
     const backdrop = backdropOrder(fits, shots.map(s => String(s.props.world ?? "")), k => (c.backdrops[k].needs ?? []).length > 0).find(k => k !== tired) ?? fits[0] ?? "mixed-cells";
     notes.push(`${m} shots, ${fore} foreshadow, ${share.size} worlds`);
