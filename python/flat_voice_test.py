@@ -347,8 +347,13 @@ class Words(Quiet):
         for said, heard in (("on Foundayo today", "on Foundio today"), ("on Foundayo today", "on foundio today"), ("health care helps", "healthcare helps"),
                             ("coming in to land", "coming into land"), ("counselling helps", "Counseling helps."), ("diarrhoea and fibre", "diarrhea and fiber"),
                             ("the N H S says", "The NHS says"), ("it's okay", "It's OK"), ("weight related", "weight-related"), ("into tirzepatide", "into terseptide"),
-                            ("seventy two weeks", "72 weeks"), ("one hundred people", "a hundred people")):
+                            ("seventy two weeks", "72 weeks"), ("one hundred people", "a hundred people"),
+                            ("it's called cyclic A M P named", "It's called cyclic AMP, named"), ("the A C E test", "the ACE test")):
             self.assertEqual(text.changes(said, heard), 0, (said, heard))
+        for said, heard in (("called cyclic A M P named", "called cyclic amp named"), ("called cyclic A M P named", "called cyclic AMPS named"), ("called cyclic A M P named", "called cyclic ANP named"),
+                            ("called cyclic amp named", "called cyclic A M P named"), ("a typical case", "ATYPICAL case"),
+                            ("cyclic A M P called A M P now", "cyclic amp called AMP now")):
+            self.assertGreater(text.changes(said, heard), 0, (said, heard))      # only the same letters, written as capitals
         for a, b in text.SAME.items():                                      # spellings only, never two different words
             self.assertNotEqual(a, b)
             self.assertNotIn(b, text.SAME)

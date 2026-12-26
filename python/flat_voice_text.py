@@ -622,6 +622,12 @@ def as_said(ws, gs):
     return out
 
 
+def heard_as_letters(term, text, heard):
+    """Whether a term read out letter by letter was written as capitals ("AMP") every time the script says it."""
+    said = " ".join(norm(text)).count(" ".join(term))
+    return 0 < said <= len(re.findall(rf"\b{term.upper()}\b", heard))
+
+
 def places(text, heard):
     """Each place that differs, word by word, as (its first word's number in the text, expected words, heard words). Only
     different spaces (healthcare, health care), an approved name's known spellings and the fixed British spellings are
@@ -633,6 +639,8 @@ def places(text, heard):
             continue
         short, split = sorted((a[i:j], b[k:m]), key=len)
         risky = len(short) < len(split) and any(x in ("a", "un", "in", "im", "non", "dis", "not", "no", "under", "over") for x in split[:-1]) and "to" not in split
+        if risky and split == a[i:j] and all(len(x) == 1 for x in split) and heard_as_letters("".join(split), text, heard):
+            risky = False                           # letters read out one by one, written as capitals: "A M P" and "AMP" (2026-12-27, 12 takes of one Short)
         if "".join(a[i:j]) != "".join(b[k:m]) or risky:
             out.append((i, a[i:j], b[k:m]))
     return out

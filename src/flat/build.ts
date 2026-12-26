@@ -120,9 +120,15 @@ export function pictureProblem(picture: Picture, sceneText: string, raw: unknown
   if (!w.holds?.includes(s.group)) return `the world "${p.world}" can't hold the subject "${p.subject}"${w.holds?.length ? "" : " (it holds no subject)"}. Worlds that can: ${pictureWorlds(raw).filter(x => c.worldGuide[x]?.holds?.includes(s.group)).join(", ")}`;
   if (!says(have, s.needs)) return `the subject "${p.subject}" needs its scene to say one of: ${s.needs!.slice(0, 8).join(", ")}`;
   if (s.avoid?.some(x => tokensOf(sceneText).includes(x))) return `the subject "${p.subject}" could mislead in a scene that says "${s.avoid.find(x => tokensOf(sceneText).includes(x))}"`;
+  // the store shows one chain of stored fuel. Beside a measured amount of fat it read as what the body scan saw (2026-12-27 S32)
+  const measured = p.subject === "fat-store" ? FAT_MEASURED.exec(sceneText)?.[0] : undefined;
+  if (measured) return `the subject "fat-store" shows stored fuel, and a scene that says "${measured}" is about how much fat was measured. Use another subject, such as a clipboard`;
   if (OWN_PARTS[p.subject]?.includes(p.world)) return `"${p.world}" is made of smaller parts of the ${p.subject}, so the ${p.subject} can't be shown in it`;
   return "";
 }
+
+/** Words that make a line about a measured amount of fat, never the store itself */
+export const FAT_MEASURED = /\bfat mass\b|\b(?:body )?scan(?:s|ned)?\b/i;
 
 // ---------- the voice's pace, estimated ----------
 
@@ -478,6 +484,18 @@ export function lineProblems(d: Draft, raw: unknown, recent: Shots[] = [], kind:
 
 // ---------- the builder ----------
 
+/** Places inside the gut: a crowd of blood cells drifting through the change into one reads as blood filling it */
+export const HOLLOW_WORLDS: readonly string[] = ["inside-gut", "inside-stomach"];
+/**
+ * The backdrops that fit, best first. The one a video uses drifts behind every space, lab and calendar shot, whatever that
+ * shot says. The fat cells came out larger than a person, a brain and a microscope, and both Shorts that used them were
+ * stopped by the anatomy check, twice each (2026-12-23 S3, 2026-12-27 S32), so they come last. Blood cells come last too in
+ * a video that goes inside the gut (2026-12-24 S1).
+ */
+export function backdropOrder(fits: string[], worlds: string[], topical: (k: string) => boolean): string[] {
+  const late = (k: string) => (k === "fat-cells" ? 2 : k === "red-blood-cells" && worlds.some(w => HOLLOW_WORLDS.includes(w)) ? 1 : 0);
+  return [...fits.filter(topical), ...fits.filter(k => !topical(k))].sort((a, b) => late(a) - late(b));
+}
 type Ending = "any" | "own" | "ride";
 /** the hand-held move: the kit's film adds its sway for that shot only */
 export const SWAY = "handheld-drift";
@@ -828,8 +846,7 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
     // the backdrop: one that fits the script's words, and not the one both of the last 2 videos used
     const all = new Set(S.flatMap(s => [...sceneTokens(s.text)])), fits = Object.keys(c.backdrops).filter(k => says(all, c.backdrops[k].needs));
     const lastTwo = (o.recent ?? []).slice(-2).map(r => r.backdrop), tired = lastTwo.length === 2 && lastTwo[0] === lastTwo[1] ? lastTwo[0] : undefined;
-    const topical = fits.filter(k => (c.backdrops[k].needs ?? []).length > 0);
-    const backdrop = [...topical, ...fits].find(k => k !== tired) ?? fits[0] ?? "mixed-cells";
+    const backdrop = backdropOrder(fits, shots.map(s => String(s.props.world ?? "")), k => (c.backdrops[k].needs ?? []).length > 0).find(k => k !== tired) ?? fits[0] ?? "mixed-cells";
     notes.push(`${m} shots, ${fore} foreshadow, ${share.size} worlds`);
     return { shots: { backdrop, format: K.format, peak: { scene: S[peak.si].id, at: peak.at }, ...(kind === "short" && d.rehook_scene ? { rehook: d.rehook_scene } : {}), shots }, notes };
   };

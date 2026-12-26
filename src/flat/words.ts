@@ -64,13 +64,22 @@ export function spokenNameProblems(d: { scenes: { id: string; text: string }[] }
   return out;
 }
 
+/** Two names of one hormone */
+const SAME_HORMONE: Readonly<Record<string, string>> = { epinephrine: "adrenaline", norepinephrine: "noradrenaline", oestrogen: "estrogen" };
 /**
  * The topic's one checked fact is what the narration must say, so it can't need a medicine name the voice isn't reliable
  * on (SPOKEN_NAMES; voice team, 2026-12-10). The title may still name the medicine.
  */
 export function factNameProblems(sentence: string, reliable: string[]): string[] {
   const fact = /will understand (.+) about /.exec(sentence)?.[1] ?? "", ok = reliable.map(n => n.toLowerCase());
-  return medicinesIn(fact).filter(m => !ok.includes(m)).map(m => `the one checked fact names "${m}", which ${HARD_NAME}: say the fact without the name, such as "the newer weekly shot" (the title may still name it)`);
+  // how one hormone acts on another can't be told when neither may be said: the lines can only say "a hormone" and "another
+  // hormone" (2026-12-27 S21, amylin and glucagon: 6 calls, and the notes that named them were refused). Insulin and glucagon
+  // are told apart by what each does to blood sugar, so those two together are fine
+  const hidden = [...new Set(hormonesIn(fact).map(h => SAME_HORMONE[h] ?? h))].filter(h => !ok.includes(h));
+  return [
+    ...medicinesIn(fact).filter(m => !ok.includes(m)).map(m => `the one checked fact names "${m}", which ${HARD_NAME}: say the fact without the name, such as "the newer weekly shot" (the title may still name it)`),
+    ...(hidden.length > 1 && hidden.some(h => h !== "insulin" && h !== "glucagon") ? [`the one checked fact is about how ${hidden.length} hormones work together (${hidden.join(", ")}), and the voice may say none of their names, so viewers couldn't tell them apart: choose a fact about one hormone, or about the body`] : []),
+  ];
 }
 
 /**

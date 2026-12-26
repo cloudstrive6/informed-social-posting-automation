@@ -1858,6 +1858,11 @@ await test("spoken names: a topic whose checked fact needs a hard name is refuse
   assert.deepEqual(words.factNameProblems(base, settings.SPOKEN_NAMES), []);
   assert.match(words.factNameProblems(base.replace("the newer weekly shot", "tirzepatide"), settings.SPOKEN_NAMES)[0], /^the one checked fact names "tirzepatide", which isn't reliable in speech yet: say the fact without the name/);
   assert.deepEqual(words.factNameProblems(base.replace("the newer weekly shot", "Wegovy"), settings.SPOKEN_NAMES), []);
+  // one hormone nobody may say can still be described; how two of them work together can't (2026-12-27 S21)
+  const two = (fact: string) => words.factNameProblems(`After this, someone curious about sleep will understand that ${fact} about why nights feel calm.`, settings.SPOKEN_NAMES);
+  assert.deepEqual(two("melatonin rises after dark"), []);
+  assert.match(two("melatonin lowers cortisol after dark")[0], /^the one checked fact is about how 2 hormones work together \(melatonin, cortisol\)/);
+  assert.deepEqual([two("adrenaline, also called epinephrine, rises in the morning"), two("insulin and glucagon balance blood sugar")], [[], []], "one hormone under two names, and the pair that blood sugar tells apart");
 });
 await blocks("a writer that keeps saying a hard medicine name", w => {
   w.answer["flat-writer"] = (o: any) => { o.medicines = ["tirzepatide"]; o.scenes[2].text = "But how does that carbon leave, on tirzepatide?"; };

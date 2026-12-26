@@ -182,6 +182,15 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     assert.deepEqual(shown("Lunch today is a bowl of rice and beans.", "eating"), { world: "space", subject: "", pose: "eating" }, "an everyday line keeps its person");
     assert.equal(build.pictureProblem({ world: "space", subject: "", pose: "waiting" }, "The bus comes back in an hour.", raw), "", "and so does an everyday wait");
     assert.match(build.pictureProblem({ world: "space", subject: "", pose: "waiting" }, "Check your schedule.", raw), /needs its scene to say/, "\"schedule\" alone no longer calls for a waiting person");
+    // the fuel store is never the picture of a measured amount of fat (2026-12-27 S32)
+    assert.equal(build.pictureProblem({ world: "desk", subject: "fat-store" }, "Spare fuel is stored as fat.", raw), "");
+    for (const x of ["On average, fat mass fell most.", "The scans showed less fat."]) assert.match(build.pictureProblem({ world: "desk", subject: "fat-store" }, x, raw), /is about how much fat was measured/);
+    assert.equal(build.pictureProblem({ world: "desk", subject: "fat-store" }, "Muscle mass matters, and spare fuel is stored as fat.", raw), "");
+    // the backdrop: fat cells only when nothing else fits, and no blood cells in a video that goes inside the gut
+    const topical = (k: string) => k !== "mixed-cells", all = ["mixed-cells", "fat-cells", "red-blood-cells"];
+    assert.deepEqual(build.backdropOrder(all, ["space", "lab"], topical), ["red-blood-cells", "mixed-cells", "fat-cells"]);
+    assert.deepEqual(build.backdropOrder(all, ["space", "inside-gut"], topical), ["mixed-cells", "red-blood-cells", "fat-cells"]);
+    assert.deepEqual(build.backdropOrder(["mixed-cells", "fat-cells"], ["space"], topical), ["mixed-cells", "fat-cells"]);
   });
   // ordinary lines that trip the person guard keep a plain look, and build with no problem for the writer (2026-12-22)
   const guarded: [string, Picture, Picture][] = [
