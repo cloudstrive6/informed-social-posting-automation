@@ -369,7 +369,7 @@ export function endOnly(said: string, duration: number): boolean {
  */
 export const END_LINE_SECONDS = 2.6, LAST_LINE_WORDS = 8;
 /** A refusal before the voice that molecule pictures can cause: they touch, or their "not to scale" note crowds the limits */
-export const NOTE_FAULT = /^the visuals kit, with the voice's pace estimated[^:]*: (?:molecule-overlap: |scale-note: |limits \w+: .*on-screen limit)/;
+export const NOTE_FAULT = /^the visuals kit, with the voice's pace estimated[^:]*: (?:molecule-overlap: |scale-note: |limits(?: \w+)?: .*on-screen limit)/;
 /** How a refusal before the voice starts, by the read of the estimated word times. */
 export const KIT_BEFORE: Record<Read, string> = {
   usual: "the visuals kit, with the voice's pace estimated: ",

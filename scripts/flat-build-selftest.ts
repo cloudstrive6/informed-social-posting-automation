@@ -1336,7 +1336,7 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
   });
   await test("builder: only a refusal molecules can cause is one their plain pictures may answer", () => {
     const at = "the visuals kit, with the voice's pace estimated";
-    for (const x of [`${at}: scale-note: molecules show without a note`, `${at} and the fastest read the voice step accepts: limits s3: at a fast read the on-screen limit text that comes in at 12.4 s is fully bright`, `${at}: molecule-overlap: two molecules touch`]) assert.ok(NOTE_FAULT.test(x), x);
+    for (const x of [`${at}: scale-note: molecules show without a note`, `${at} and the fastest read the voice step accepts: limits s3: at a fast read the on-screen limit text that comes in at 12.4 s is fully bright`, `${at}: molecule-overlap: two molecules touch`, `${at} and the fastest read the voice step accepts: limits: at a fast read the on-screen limit text that comes in at 4.1 s is fully bright`]) assert.ok(NOTE_FAULT.test(x), x);
     for (const x of [`${at}: scene s8: it says the action word 'walk'`, `${at}: reward: shot p: the last line's own subject`, "finding f1 needs one answer in \"settled\"", "line 1: scale-note: "]) assert.ok(!NOTE_FAULT.test(x), x);
   });
   if (fixtures) for (const [name, fault, done] of [["only the molecules' notes stop it", "scale-note: molecules show without a 'not to scale' note", true], ["anything else stops it", "motion: nothing moves", false]] as const) await test(`builder: after the writer's last fix, plain pictures are tried when ${name}`, async () => {
