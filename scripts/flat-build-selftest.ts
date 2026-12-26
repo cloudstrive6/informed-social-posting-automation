@@ -225,6 +225,24 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       // plan.mjs still refuses a person on these lines: kit faults.mjs, "a person on an ordinary guarded line"
     }
   });
+  await test("builder: loose cells on a line that names an organ become a plain picture, never an organ's inside", () => {
+    // 2026-12-28 S1: loose cells under "your meal stays in your stomach" read as what the stomach holds
+    const at = (text: string, f: (r: ShortDraft) => void = () => {}) => changed(r => { r.lines[5].text = text; r.lines[5].pictures = [{ world: "drifting-cells", subject: "" }]; f(r); });
+    const said = "Your meal stays in your stomach for a while.", swap = (d: Draft) => build.guardVessels(d, raw), world = (d: Draft) => swap(d).lines![5].pictures[0].world;
+    for (const text of [said, "Your stomach feels full sooner.", "Your liver stores some of it.", "Your brain gets a signal."]) {
+      const all = swap(at(text)).lines!, p = all[5].pictures[0];
+      assert.ok(build.PLAIN_PICTURES.some(x => x.world === p.world && x.subject === p.subject), `${text} ${JSON.stringify(p)}`);
+      assert.ok(![...all[4].pictures, ...all[6].pictures].some(y => y.world === p.world), "not a neighbour's");
+    }
+    // a line about cells, or one that names no organ, keeps them
+    for (const text of ["Cells in your stomach make acid.", "This takes a little time.", "Insulin helps sugar move along."]) assert.equal(world(at(text)), "drifting-cells", text);
+    // the change never leaves a Short with too few different worlds
+    const few = at(said, r => { const five = ["lab", "desk", "path", "landmark", "space"]; r.lines.forEach((l, i) => { if (i !== 5) l.pictures = [{ world: i === 4 || i === 6 ? "lab" : five.slice(1, 4)[i % 3], subject: "" }]; }); });
+    const worlds = (d: Draft) => new Set(d.lines!.flatMap(l => l.pictures.map(p => p.world))).size;
+    assert.equal(worlds(few), 5); assert.ok(worlds(swap(few)) >= 5);
+    const got = swap(at("Your meal stays in your stomach longer.")); assert.deepEqual(swap(got), got, "done once");
+    assert.deepEqual(build.builderProblems(got, raw, L), []);
+  });
   await test("builder: a blood vessel in a scene about sugar becomes a plain picture in code, and stays in any other scene", () => {
     // 2026-12-27 S43: red cells alone under "keeping your blood sugar steady" read as the sugar's source
     const at = (text: string, f: (r: ShortDraft) => void = () => {}) => changed(r => { r.lines[5].text = text; r.lines[5].pictures = [{ world: "inside-vessel", subject: "" }]; f(r); }), said = "Slower meals keep your blood sugar steady.";

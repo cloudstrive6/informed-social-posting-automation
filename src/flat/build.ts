@@ -98,6 +98,8 @@ export function guardPoses(d: Draft, raw: unknown): Draft {
 }
 /** A scene about sugar or glucose: the kit's vessel shows only red cells, so there it says the red cells are the sugar's source */
 export const SUGAR_WORDS = /\b(?:sugars?|glucose)\b/i;
+/** A line about cells may show loose ones, and one that names an organ may not */
+const CELL_WORDS = /\bcell(?:s|ular)?\b/i, ORGAN_WORDS = /\b(?:stomachs?|guts?|intestines?|bowels?|livers?|kidneys?|pancreas|lungs?|nerves?|hearts?|brains?|muscles?)\b/i;
 /**
  * The writer's answer with a blood vessel in a scene about sugar changed to a plain picture in code, never a rewrite
  * (2026-12-27 S43: "keeping your blood sugar steady" over red cells alone was a must-fix, on a finished and paid Short).
@@ -105,16 +107,24 @@ export const SUGAR_WORDS = /\b(?:sugars?|glucose)\b/i;
  * plans. The plain picture shares no world and no subject with its own line or the lines beside it (two each side in a long
  * video), and has a subject on the first and last lines. The bulb comes last: the red cells backdrop shows behind it. With no
  * such picture the vessel stays, for the checks.
+ * Loose cells on a line that names an organ, and no cells, change the same way (2026-12-28 S1: "your meal stays in your
+ * stomach" over drifting cells was a must-fix). Never to an organ's own place: that could mislead beside a medicine or a
+ * feeling. They stay where the change would leave a video short of different worlds.
  */
 export function guardVessels(d: Draft, raw: unknown, kind: Kind = "short"): Draft {
-  if (!d.lines?.some(l => l.pictures.some(p => p.world === "inside-vessel"))) return d;
+  if (!d.lines?.some(l => l.pictures.some(p => p.world === "inside-vessel" || p.world === "drifting-cells"))) return d;
   const text = new Map(d.scenes.map(s => [s.id, s.text])), lines = d.lines.map(l => ({ ...l, pictures: [...l.pictures] })), far = kind === "long" ? 2 : 1;
   const [bulb, first3] = [PLAIN_PICTURES.filter(p => p.world === "space"), PLAIN_PICTURES.filter(p => p.world !== "space")];
+  // the lines the builder's own count of different worlds takes
+  const care = new Map(d.scenes.map(s => [s.id, s.care])), counted = (x: Line) => { const c = care.get(x.scene); return c === "none" || c === "breathing" || (c === "advice" && x.text !== ADVICE); };
   for (const [i, l] of lines.entries()) for (const j of l.pictures.keys()) {
     const said = text.get(l.scene) ?? l.text;
-    if (l.pictures[j].world !== "inside-vessel" || !SUGAR_WORDS.test(said)) continue;
+    const loose = l.pictures[j].world === "drifting-cells" && !l.pictures[j].pose && ORGAN_WORDS.test(l.text) && !CELL_WORDS.test(l.text);
+    if (!loose && (l.pictures[j].world !== "inside-vessel" || !SUGAR_WORDS.test(said))) continue;
+    const others = new Set(lines.flatMap((x, a) => (counted(x) ? x.pictures.filter((_, b) => a !== i || b !== j).map(p => p.world) : [])));
+    const fewer = (world: string) => loose && !others.has("drifting-cells") && others.has(world) && others.size < (kind === "short" ? WORLDS_LEAST : LONG_WORLDS_LEAST);
     const near = lines.slice(Math.max(0, i - far), i + far + 1).flatMap(x => x.pictures), end = i === 0 || i === lines.length - 1;
-    const plain = [...first3.map((_, n) => first3[(n + i) % first3.length]), ...bulb].find(x => (!end || x.subject) && !near.some(y => y.world === x.world || (x.subject && y.subject === x.subject)) && !pictureProblem(x, said, raw));
+    const plain = [...first3.map((_, n) => first3[(n + i) % first3.length]), ...bulb].find(x => (!end || x.subject) && !near.some(y => y.world === x.world || (x.subject && y.subject === x.subject)) && !fewer(x.world) && !pictureProblem(x, said, raw));
     if (plain) l.pictures[j] = { ...plain };
   }
   return { ...d, lines };
