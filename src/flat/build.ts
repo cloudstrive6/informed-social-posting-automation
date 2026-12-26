@@ -785,12 +785,13 @@ export function buildShots(d: Draft, t: Timing, raw: unknown, L: Limits, o: { ki
       if (runs.at(-1) !== world) runs.push(world);
     }
     // two short sentences can share one shot, and the picture that acts a word out may be the one left out (2026-12-28 S13:
-    // "walk" with its shoe dropped, so the kit refused the script three times). Then a calm shot of that scene takes it
+    // "walk" with its shoe dropped, so the kit refused the script three times). Then the calm shot on screen while the word is said takes it
     for (const [si, acts] of sayActs.entries()) for (const w of acts) {
       const own = [...meta.keys()].filter(i => meta[i].si === si);
       if (own.some(i => subjectActs(meta[i].subject, w) || poseActs(meta[i].pose, w))) continue;
       const x = lines.filter((_, i) => spans[i].si === si).flatMap(l => l.pictures).find(p => subjectActs(p.subject, w));
-      const i = x && own.findLast(i => i > fore && shots[i].part === "look" && meta[i].care === "none" && meta[i - 1]?.world !== x.world && meta[i + 1]?.world !== x.world
+      const at = W.findIndex(q => q.si === si && tokensOf(q.w).includes(w));
+      const i = x && own.find(i => cuts[i] <= at && at < (cuts[i + 1] ?? n) && i > fore && shots[i].part === "look" && meta[i].care === "none" && meta[i - 1]?.world !== x.world && meta[i + 1]?.world !== x.world
         && !targets.slice(0, fore).some(y => y.line === meta[i].line && y.picture.world === meta[i].world));
       if (x && i !== undefined) { shots[i].props = { world: x.world, subject: x.subject }; Object.assign(meta[i], { world: x.world, subject: x.subject, pose: "" }); }
     }

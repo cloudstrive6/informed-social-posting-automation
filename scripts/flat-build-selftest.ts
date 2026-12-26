@@ -216,6 +216,19 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     }
     assert.ok(plans > 0 && shared > 0, `${plans} plans, ${shared} with one shot for both sentences`);
   });
+  await test("builder: the picture that acts out a word comes up by the end of its own sentence, never over a later one", () => {
+    const d = changed(r => {
+      const i = r.lines.findIndex(l => l.scene === "s7"), after = r.lines.filter(l => l.scene !== "s7").slice(i);
+      r.lines = [...r.lines.slice(0, i), { n: 0, scene: "s7", text: "Your meal helps.", pictures: [{ world: "kitchen", subject: "meal" }] }, { n: 0, scene: "s7", text: "A walk counts too.", pictures: [{ world: "path", subject: "shoe" }] },
+        { n: 0, scene: "s7", text: "Your notebook can hold the plans you make for each day.", pictures: [{ world: "desk", subject: "notebook" }, { world: "calendar-pages", subject: "" }] }, ...after];
+    });
+    let plans = 0;
+    for (const { name, t } of sweep(d)) for (const plan of build.buildShots(d, t, raw, L, { most: 4 }).plans) {
+      const own = plan.shots.shots.filter(x => x.scene === "s7"); plans++;   // words 3 to 6 are the walk
+      assert.ok(own.some(x => x.props.subject === "shoe" && x.at <= 6) && !own.some(x => x.props.subject === "shoe" && x.at > 6), `${name}: ${JSON.stringify(own)}`);
+    }
+    assert.ok(plans > 0, "no plan at all");
+  });
   await test("builder: only a plain object stands in for a dropped walking pose, never a person-like subject", () => {
     // a planted person-like subject that walks, listed first and held by the path, as a later catalogue might add one
     const planted = clone(raw) as any;
