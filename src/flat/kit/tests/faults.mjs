@@ -3,7 +3,7 @@
 // This file tests the shot choices, the catalogue, the drawing and the hits. faults-files.mjs tests the pixels, words, covers and files.
 import { spawnSync } from "node:child_process"; import { readFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
 import { openKit } from "../lib/browser.mjs";
-import { DrawChecks, CHECKS } from "../lib/checks.mjs";
+import { DrawChecks, CHECKS, READ_TIME } from "../lib/checks.mjs";
 import { dryRun } from "../lib/dry.mjs";
 import { FILM_LIMITS } from "../lib/film.mjs";
 import { BAR, careZones, checkHits, makeHits, peakPlace } from "../lib/music.mjs";
@@ -417,6 +417,31 @@ if (runs("place-view: the cell's receptor is the kind the words name")) {
   } finally { await kit.close(); }
   result(!wrong.length, "place-view: the cell's receptor is the kind the words name, and a plain one when they name both kinds or neither", wrong.slice(0, 3).join("; "));
 }
+/* a molecule as the subject, in a close-up too short to read its scale note: the note waits for the limits before it to leave, the molecule waits for the note, and the note stays over the plain shot after it (2026-12-28 S23: 18 frames of a molecule with no note, and a note fully bright for 0.53 s) */
+if (runs("scale-note: a short molecule close-up after limits")) {
+  const first = L("If you feel faint after a meal, sit down and rest for a while.", "look", { world: "consult", subject: "clipboard", camera: "fast-push" }, { limits: ["Made-up example for testing only."] });
+  const mol = { text: "Your cells use oxygen you breathe in, and then they get on with the work of the day.", shots: [["", "look", { world: "space", subject: "oxygen" }], ["you breathe", "look", { world: "drifting-cells" }]] };
+  const p = plan(build("short", { lines: [first, mol, FILL[1], FILL[2]] })); let bad = p.problems, shared = false;
+  if (p.plan) { const r = await dryRun(p.plan, { workers: 2 }); bad = r.problems.filter(q => q.id === "scale-note" || q.id === "read-time" || q.id === "limits" || q.id === "one-note" || q.id === "text-overlap").map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(1)} s`); const m = p.plan.shots.findIndex(q => q.props.subject === "oxygen"); shared = m >= 0 && p.plan.shots[m + 1].t0 - p.plan.shots[m].t0 < 2; }
+  result(p.plan && shared && !bad.length, "scale-note: a short molecule close-up after limits keeps its note long enough to read, and never shows without it", !p.plan ? bad[0] : !shared ? "the fixture's close-up isn't short" : bad.slice(0, 3).join("; "));
+}
+/* the same close-up in the cases an independent review found (2026-12-28): the note never gets stuck, never comes before its molecule or on frame 0, never sits over the advice, and the molecule never outstays it before limits */
+if (runs("scale-note: where the note may stay")) {
+  const SRC = { ...FILL[1], limits: ["Made-up example for testing only."] }, SEEN = /not to scale/i, IDS = ["scale-note", "one-note", "text-overlap", "loop", "limits", "note-early"];
+  const short = { text: "Your cells use oxygen you breathe in, and then they get on with the work of the day.", shots: [["", "look", { world: "space", subject: "oxygen" }], ["you breathe", "look", { world: "drifting-cells" }]] };
+  const brief = L("Cells use oxygen.", "look", { world: "space", subject: "oxygen" }), alone = L("Your cells use the oxygen that you breathe in.", "look", { world: "space", subject: "oxygen" }), ADV = "Not personal advice, so ask your prescriber what would suit you best this year.", advice = { text: ADV, shots: [["", "advice", { world: "consult", subject: "talk", text: ADV }]], care: "advice" };
+  const cases = [
+    ["two plain shots share the next place", [FILL[0], SRC, short, FILL[2], FILL[4], FILL[3]], (r, p, at) => { const rows = r.onscreen.filter(x => SEEN.test(x.text || "")); return rows.length && Math.max(...rows.map(x => x.end)) < p.N / 60 - 3 ? "" : `the note shows until ${rows.length ? Math.max(...rows.map(x => x.end)).toFixed(1) : "never"} s of ${(p.N / 60).toFixed(1)}`; }],
+    ["a hook before it and limits after it", [FILL[0], alone, SRC, FILL[4], FILL[3]], (r, p, at) => { const early = r.onscreen.filter(x => SEEN.test(x.text || "") && x.start < at - 0.5); return early.length ? `the note shows from ${early[0].start.toFixed(2)} s, before its molecule at ${at.toFixed(2)} s` : ""; }],
+    ["the advice after it", [FILL[0], SRC, brief, advice], (r, p, at) => { const a = p.shots.find(q => q.part === "advice"), over = r.onscreen.filter(x => SEEN.test(x.text || "") && x.end > a.t0 + 0.6); return over.length ? `the note is still up ${(over[0].end - a.t0).toFixed(2)} s into the advice` : ""; }],
+  ];
+  const wrong = [];
+  for (const [what, lines, also] of cases) { const p = plan(build("short", { lines })); if (!p.plan) { wrong.push(`${what}: ${p.problems[0]}`); continue; }
+    const r = await dryRun(p.plan, { workers: 2 }), bad = r.problems.filter(q => IDS.includes(q.id)).map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(1)} s`), at = p.plan.shots.find(q => q.props.subject === "oxygen").t0, more = also(r, p.plan, at);
+    if (bad.length || more) wrong.push(`${what}: ${[...bad, more].filter(Boolean).slice(0, 2).join("; ")}`); }
+  result(!wrong.length, "scale-note: the note stays over a whole plain place only, never before its molecule, on frame 0 or over the advice, and never gets stuck", wrong.slice(0, 3).join(" | "));
+}
+if (runs("scale-note: the page's reading time")) { const page = readFileSync(new URL("../page/film.js", import.meta.url), "utf8").match(/K\.NOTE_READ = ([\d.]+);/); result(page && Number(page[1]) === READ_TIME.limitLeast, "scale-note: the page's reading time for a note is the check's own", `page ${page?.[1]}, check ${READ_TIME.limitLeast}`); }
 /* a fixed two-word unit: "blood cells" stays on one caption card wherever it falls in a sentence */
 if (runs("captions: blood cells stay together")) {
   const fill = ["Each", "day", "the", "body", "keeps", "on", "making", "new", "and", "fresh", "ones", "too"]; let split = 0, n = 0;

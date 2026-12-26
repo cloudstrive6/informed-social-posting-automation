@@ -30,8 +30,9 @@ function layout(V, kind, wide) {
   return { kind, lay, R, sets, ok: ok && hr >= (V.shots[0].act.track || V.shots[0].act.view !== undefined ? 130 : wide ? 190 : 200) && (!wide || kind === "top" || th <= bottom - top), footY: V.bottom - (wide ? 20 : 24) };
 }
 
+K.NOTE_READ = 2;   // seconds a note must be fully bright (lib/checks.mjs READ_TIME.limitLeast; the faults test compares them)
 /* ---------- plan the whole film once */
-K.setup = p => {
+K.setup = (p, keep = new Set()) => {   // keep: plain shots that keep the scale note of the shots before them (see the end of this function)
   plan = p; K.T = p.T; K.W = p.W; K.H = p.H; cards = new Map(); K.onWorld = null;
   const variant = p.seed % K.VARIANTS.length; if (K.LOCK.variant !== variant) { K.LOCK.variant = variant; P.clearSprites(); }   // one palette variant for the whole video
   const wide = p.W > p.H, R = K.rng(p.seed), seedOf = k => (p.seed ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0;
@@ -43,7 +44,7 @@ K.setup = p => {
   });
   /* one note box at a time: a shot's small fixed label (such as 'Not to scale') joins its limits' box. Shots in a row with the same limits, or with no limits but labels of their own, share one box with all their labels, so it never flickers. Only the limits decide when the frame is covered */
   { let run = []; const done = () => { const feet0 = [...new Set(run.flatMap(s => [].concat(s.act.foot || [])))], GENERIC = "Simplified illustration, not to scale", feet = feet0.filter(f => f !== GENERIC || !feet0.some(g => g !== GENERIC && /scale|simplif/i.test(g))), all = [...run[0].limits, ...feet]; for (const s of run) { s.rows = noteRows(all, wide); s.note = s.rows.length ? noteBox(s.rows, wide) : null; s.rkey = all.join("|"); } run = []; };
-    shots.forEach((s, i) => { const b = shots[i - 1]; if (run.length && !(b.key === s.key && (s.key || (b.act.foot && s.act.foot)))) done(); run.push(s); }); done(); }
+    shots.forEach((s, i) => { const b = shots[i - 1]; if (run.length && !(keep.has(i) || b.key === s.key && (s.key || (b.act.foot && s.act.foot)))) done(); run.push(s); }); done(); }
 
   /* visits: shots that can share one place */
   visits = [];
@@ -127,6 +128,10 @@ K.setup = p => {
   visits.forEach((v, i) => { const s = v.shots[0]; if (!s.rows.length) return; const last = notes.at(-1); if (last && last.end === i - 1 && !joins[i - 1].swap) last.end = i; else notes.push({ start: i, end: i, rows: s.rows, box: s.note, sh: s.i }); });
   for (const n of notes) { n.in = n.start ? joins[n.start - 1].newNote : -9; n.fin = n.start ? joins[n.start - 1].fin : undefined; const j = joins[n.end]; if (j && j.swap) n.fout = j.fout; n.out = j && j.swap ? j.oldNote : 1e9; }
   if (p.loop && joins.at(-1).newNote !== undefined) { const fin = joins.at(-1).fin || 0.16; notes.push({ rows: shots[0].rows, box: shots[0].note, in: Math.min(joins.at(-1).newNote, (p.N - 1) / 60 - fin - 0.001), fin: joins.at(-1).fin, out: 1e9, sh: 0, loop: true, key: notes.find(n => n.start === 0)?.in }); }   /* the loop's limits are the first frame's own, fully up by the last frame: the same box, words and name, so the last frame meets the first by construction (2026-12-15). They were read at the start, so they need no reading time of their own */
+  /* a scale note needs its reading time too. When a box that holds only a scale note (no limits) leaves before it can be read, it stays over the next place as well, if that place is plain: no limits or labels of its own, not the advice, not a warning's cause, and not the video's last place. Whole places only, and later ones only: a place before it would show the note with no molecule yet, and frame 0 never carries it. Nothing changes for a video whose scale notes could already be read (2026-12-28 S23: a 1.3 s molecule close-up after a place with limits had its note fully bright for 0.53 s) */
+  if (keep.size < 9) for (const n of notes) { if (n.loop || n.in === undefined || shots[n.sh].key || !visits.slice(n.start, n.end + 1).some(v => v.shots.some(q => q.act.scaleNote))) continue;
+    const next = visits[n.end + 1], bright = n.out - (Math.max(n.in, 0) + (n.fin ?? 0.16)), plainPlace = next && n.end + 1 < visits.length - 1 && next.shots.every(q => !q.key && !q.act.foot && q.part !== "advice" && !q.act.causeFirst && !keep.has(q.i));
+    if (bright < K.NOTE_READ - 0.07 && plainPlace)   /* the frame check measures about 0.05 s more than this and allows 0.02 s: a note it passes is never moved */ return K.setup(p, new Set([...keep, ...next.shots.map(q => q.i)])); }
   if (!K.ctx.dry) dark = null;
   return { shots: shots.map(s => ({ id: s.id, part: s.part, world: s.world, move: s.move || null, fore: s.fore, visit: s.visit.i, t0: s.t0, t1: s.t1, show: s.show, full: s.full, hide: s.hide, gone: s.gone, fits: s.visit.fits, calm: s.calm, events: s.events })),
     look: { mixes: Object.fromEntries(visits.map(v => [v.name, v.mix])), font: "Montserrat", captions: "white capitals, the spoken word in yellow, a dark outline and a soft shadow" }, visits: visits.map(v => ({ name: v.name, room: v.room, view: v.view, mix: v.mix, layout: v.layout, sig: v.sig, t0: v.t0, t1: v.t1, shots: v.shots.map(s => s.i), beats: v.beats.map(b => b.t) })), joins: joins.map(j => ({ B: j.B, t0: j.t0, t1: j.t1, loop: j.loop, swap: j.swap, hold: j.hold, kind: j.kind, calm: !!j.calm, medicine: !!j.medicine, quick: !!j.quick, a: j.a.i, b: j.b.i })) };
@@ -227,7 +232,10 @@ K.heroAt = v => {
 function heroLayer(v) {
   const art = K.ART[v.hero]; if (!art && !K.ctx.dry) throw new Error("unknown subject"); const { x, y, r } = K.heroAt(v), inside = v.name === "organ-space", talk = v.hero === "talk", fixed = art.medicine || v.steady;
   const mid = (Math.max(...art.hull.map(h => h[1] + h[2])) + Math.min(...art.hull.map(h => h[1] - h[2]))) / 2; v.heroC = [x, y + r * mid / 100, r * (art.tall ? (Math.max(...art.hull.map(h => h[1] + h[2])) - Math.min(...art.hull.map(h => h[1] - h[2]))) / 2 : Math.max(...art.hull.map(h => Math.hypot(h[0], h[1] - mid) + h[2]))) / 100 + (art.tall ? 57 : 30)];   /* a tall subject (a person) is framed by its height, not a circle round it, with a wider margin: it stands a little larger than before and stays smaller than a typical reward subject, which must be the largest picture after the hook (2026-12-21) */   // its middle and reach, for the camera
-  return { Z: 1.1, logs: true, draw: t => {
+  /* a molecule as the subject shows only while its scale note does, as a molecule part does: after a place with limits the note can only come when those have left, and before limits it leaves just ahead of the change */
+  const mol = (plan.molecules || []).includes(v.hero) && v.shots.some(q => q.act.scaleNote), noteIn = mol && v.from?.newNote > v.from.t1 ? v.from.newNote : undefined,   /* only a note that comes after the change has ended: any other is up before its place is */ noteOut = mol && v.to?.labels ? v.to.oldNote : undefined;
+  return { Z: 1.1, logs: true, draw: t => { const was = K.molFade; if (mol) K.molFade = Math.min(was ?? 1, noteIn === undefined ? 1 : pr(t, noteIn + 0.16, 0.12), noteOut === undefined ? 1 : 1 - pr(t, noteOut - 0.16, 0.12)); try { return heroDraw(t); } finally { K.molFade = was; } } };
+  function heroDraw(t) {
     let up = 0, tip = 0, grow = 0, side = 0; if (v.i === 0) { const e = 1 - sm((t + 0.1) / 1.4); side = 46 * e; tip += 0.07 * e; }   /* the hook's subject itself glides in from frame 0, and the loop's last frame meets it */
     const c = K.ctx, s = v.shots.filter(q => q.t0 <= t + 0.2).at(-1) || v.shots[0], walk = v.hero === "shoe" && s.acts?.some(w => w.startsWith("walk"));
     if (walk) { const ph = t * 0.9, f = ph - Math.floor(ph); up += r * 0.15 * Math.max(0, Math.sin(f * K.TAU)); tip += 0.15 * Math.sin(f * K.TAU + 1.2);   // a step, heel to toe
@@ -242,7 +250,7 @@ function heroLayer(v) {
     const named = art.medicine ? Math.min(...v.shots.map(q => q.props.name?.t ?? 1e9)) : -1e9;   // a medicine is never shown before its name is said
     K.subject(v.hero, t, x + side, y - up, r * (art.medicine ? 0.84 : 1) * (1 + grow), { rot: tip, steady: fixed || v.calm && v.steady, id: "hero", scene: s.scene, a: art.medicine ? pr(t, named, 0.3) : 1, ...(s.act?.figure ? { ...s.act.figure, look: K.personLook(plan.seed) } : {}) }); K.phoneOff = 0;
     const q = v.shots.find(z => z.act.search !== undefined); if (q && !c.dry) { const u = sm((t - q.t0) / Math.max(1.4, q.t1 - q.t0 - 1)), k = r / 100, rows = q.act.search ? [-44, -27, -10, 7] : [-42, -25, -8, 9]; A(0.4, () => at(x, y - up, k, tip - 0.035, () => rows.forEach((yy, i) => { const w = clamp(u * 4 - i); if (w > 0) P.fill(P.rr(-50, yy - 5, 92 * w, 14, 6), C.hi); }))); }   // a marker pen moves along its lines
-  } };
+  }
 }
 
 /* ---------- drawing */
