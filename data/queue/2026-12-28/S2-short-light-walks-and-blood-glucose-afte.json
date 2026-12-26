@@ -1,0 +1,137 @@
+{
+  "id": "S2-short-light-walks-and-blood-glucose-afte",
+  "date": "2026-12-28",
+  "kind": "short",
+  "format": "flat-space",
+  "status": "ready",
+  "approved_by": "automation",
+  "plan": {
+    "id": "S2",
+    "kind": "short",
+    "topic": "Short light walks and blood glucose after meals: small randomized crossover studies found that breaking up long sitting with short, light walking bouts led to a lower rise in blood glucose after a meal than sitting still",
+    "angle": "Open with an everyday moment: after a meal, does a short, easy walk really make a difference? Explain what the crossover studies did: the same adults sat for long periods, or broke up sitting with brief light walks. Their blood glucose after meals rose less on the walking days, on average. Keep it gentle and doable, with no exercise targets, no personal promises and no talk of medicines. Close on walking as one easy habit that fits around daily life.",
+    "working_title": "Short Walks After Meals: Do They Lower Blood Glucose?",
+    "target_keyword": "walking after meals blood glucose",
+    "trend_stage": "evergreen",
+    "why": "This is a practical, positive habit that people share, and it suits viewers with prediabetes, type 2 diabetes or an interest in metabolic health. Crossover trials and a meta-analysis on PubMed state the lower rise in glucose after meals plainly. It doesn't repeat the food-order or glucose-uptake videos, and it doesn't need any medicine or hormone named.",
+    "pillar": "get-the-most"
+  },
+  "package": {
+    "title": "Is Walking After Meals Pointless for Blood Sugar?",
+    "description": "Is walking after meals pointless for blood sugar? In small randomized crossover studies, mostly in adults with overweight, short, easy walks every twenty to thirty minutes led to smaller blood sugar rises after meals, on average, compared with sitting still.\n\nWorking muscles can draw sugar from your blood, which may help explain the smaller rise. One easy habit is breaking up long sitting after meals with short bouts of walking, again and again.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#walking #bloodsugar #bloodglucose #aftermeals",
+    "tags": [
+      "walking after meals blood glucose",
+      "walking after meals",
+      "blood sugar",
+      "blood glucose",
+      "walking breaks",
+      "breaking up sitting",
+      "sitting still",
+      "short walks",
+      "working muscles",
+      "randomized crossover studies"
+    ],
+    "social": {
+      "youtube_short_title": "Is Walking After Meals Pointless for Blood Sugar?",
+      "youtube_short_description": "Is walking after meals pointless for blood sugar? In small randomized crossover studies, mostly in adults with overweight, short, easy walks every twenty to thirty minutes led to smaller blood sugar rises after meals, on average, compared with sitting still.\n\nWorking muscles can draw sugar from your blood, which may help explain the smaller rise. One easy habit is breaking up long sitting after meals with short bouts of walking, again and again.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#walking #bloodsugar #bloodglucose #aftermeals",
+      "instagram_caption": "Is walking after meals pointless for blood sugar? 🚶 In small randomized crossover studies, mostly in adults with overweight, strolling breaks led to smaller blood sugar rises after meals, on average, compared with sitting still.\n\nOn one day, the same adults sat for hours. On another day, they took a short, easy walk every twenty to thirty minutes. Working muscles can draw sugar from your blood, which may help explain the smaller rise.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#walking #bloodsugar #bloodglucose #aftermeals",
+      "tiktok_caption": "Is walking after meals pointless for blood sugar? On average, vs sitting still, small studies (mostly adults with overweight) found smaller rises with walking breaks. Not medical advice. #walking #bloodsugar #aftermeals",
+      "facebook_caption": "Is walking after meals pointless for blood sugar? In small randomized crossover studies, mostly in adults with overweight, strolling breaks led to smaller blood sugar rises after meals, on average, compared with sitting still.\n\nOn one day, the same adults sat for hours. On another day, they took a short, easy walk every twenty to thirty minutes. Working muscles can draw sugar from your blood, which may help explain the smaller rise. One easy habit is breaking up long sitting after meals with short bouts of walking, again and again.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#walking #bloodsugar #aftermeals",
+      "threads_caption": ""
+    }
+  },
+  "media": {
+    "video": "S2-short-light-walks-and-blood-glucose-afte.mp4",
+    "thumbnail": "S2-short-light-walks-and-blood-glucose-afte-cover.jpg",
+    "duration": 36.1,
+    "tiktok_cover_ms": 0
+  },
+  "release_tag": "content-2026-12-28",
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-27T01:00:00.000Z",
+      "status": "scheduled",
+      "attempts": 1,
+      "remote_id": "vRU7zrvcQ28",
+      "url": "https://youtube.com/shorts/vRU7zrvcQ28",
+      "published_at": "2026-12-27T01:00:00.000Z"
+    },
+    {
+      "platform": "instagram",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-27T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "tiktok",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-27T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "facebook",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-27T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-12-26T19:51:27.658Z",
+  "release": {
+    "item": "2026-12-28/S2-short-light-walks-and-blood-glucose-afte",
+    "video": "68184465178021dd27636cb585f77b01e49377863353d6ed157cf1c6b3577eb6",
+    "cover": "9c893036563932e880e178d16680e0c2ff319a6ca053cbb7cd7bb2ebd53f0c9c",
+    "posts": {
+      "youtube:short": "48445245053a0f5588fe7911b4b0c087d8d2c9d7435cecea5aa10a8965e5ddfe",
+      "instagram:reel": "833d9a91ff604da6e5748e204301b588090144db810c1354a9db0d831d5b4611",
+      "tiktok:short": "11b3f617a4a3f047761f7a43d87c4b9aa60d93730579babced88e779aea2cff7",
+      "facebook:reel": "f133c8843575577a2694465193574a016f6f01ff86ca3ab9bf515c3f701674bb"
+    },
+    "checks": {
+      "medical": {
+        "result": "PASS",
+        "video": "68184465178021dd27636cb585f77b01e49377863353d6ed157cf1c6b3577eb6"
+      },
+      "picture": {
+        "result": "PASS",
+        "video": "68184465178021dd27636cb585f77b01e49377863353d6ed157cf1c6b3577eb6"
+      },
+      "trust": {
+        "result": "PASS",
+        "video": "68184465178021dd27636cb585f77b01e49377863353d6ed157cf1c6b3577eb6"
+      },
+      "technical": {
+        "result": "PASS",
+        "video": "68184465178021dd27636cb585f77b01e49377863353d6ed157cf1c6b3577eb6"
+      },
+      "copy": {
+        "result": "PASS",
+        "video": "68184465178021dd27636cb585f77b01e49377863353d6ed157cf1c6b3577eb6",
+        "posts": {
+          "youtube:short": "48445245053a0f5588fe7911b4b0c087d8d2c9d7435cecea5aa10a8965e5ddfe",
+          "instagram:reel": "833d9a91ff604da6e5748e204301b588090144db810c1354a9db0d831d5b4611",
+          "tiktok:short": "11b3f617a4a3f047761f7a43d87c4b9aa60d93730579babced88e779aea2cff7",
+          "facebook:reel": "f133c8843575577a2694465193574a016f6f01ff86ca3ab9bf515c3f701674bb"
+        },
+        "cover": "9c893036563932e880e178d16680e0c2ff319a6ca053cbb7cd7bb2ebd53f0c9c"
+      }
+    },
+    "score": {
+      "result": "FAIL_SCORE_ONLY",
+      "override": "2026-12-01"
+    },
+    "approved": {
+      "by": "automation",
+      "at": "2026-12-26T19:51:27.658Z"
+    }
+  },
+  "archive_url": "b2://informed-lab-media/content/2026-12-28/S2-short-light-walks-and-blood-glucose-afte/"
+}
