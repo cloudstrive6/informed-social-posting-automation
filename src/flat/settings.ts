@@ -172,6 +172,8 @@ export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, 
 export const VOICE_SLOT_PIECES = 2;
 /** Every stop at a slot's voice limit says this, so the planner, the report and the run's outcome know it. */
 export const SLOT_VOICE_STOP = "the slot's paid voice limit";
+/** How the other two refusals of a paid voice begin: the piece's own limit, and a voice run that stopped (plan.ts reads them) */
+export const OWN_VOICE_STOP = "this piece's voice may have cost up to", VOICE_STOPPED = "the voice stopped before";
 /**
  * The voice's exit codes that stop a piece's voice for good: it's never started again automatically after these. Exit 6
  * (the finished narration failed) isn't one: it's recorded as "failed", at the job's full cap (make.ts, the voice step's

@@ -13,7 +13,7 @@ import {
   draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
-import { ADVICE, FRAMEWORKS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { ADVICE, FRAMEWORKS, SAME_PLANS, OWN_VOICE_STOP, SLOT_VOICE_STOP, VOICE_STOPPED, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type State, type Step } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WEAK_PEAK, weakPeakOnly, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
@@ -1513,9 +1513,9 @@ export const pieceVoiceLimit = (s: Pick<State, "mode" | "kind">): number => (s.m
 export async function voiceRefusal(p: Piece, d: Deps): Promise<string | undefined> {
   const cost = VOICE_COST[p.state.kind], before = await d.voiceRecords.read(p.state);
   const stop = before.find(r => r.result === "stopped");
-  if (stop) return `the voice stopped before (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`;
+  if (stop) return `${VOICE_STOPPED} (exit ${stop.exit}: ${VOICE_STOPS[stop.exit] ?? "a stop"}), so it never starts again by itself`;
   const spent = voiceSpent(before), limit = pieceVoiceLimit(p.state);
-  if (spent + cost.job > limit + 1e-9) return `this piece's voice may have cost up to $${spent.toFixed(2)}, and another run could pass its $${limit.toFixed(2)} limit`;
+  if (spent + cost.job > limit + 1e-9) return `${OWN_VOICE_STOP} $${spent.toFixed(2)}, and another run could pass its $${limit.toFixed(2)} limit`;
   return slotVoiceRefusal(p.state, d);
 }
 

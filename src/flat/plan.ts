@@ -12,7 +12,7 @@ import type { CoveredTopic } from "../plan/planDay.js";
 import { sourceUrl, type Agent } from "./agent.js";
 import { longDays, slotDay } from "./release.js";
 import { topicCheckSchema, topicsSchema, type Topic, type TopicCheck } from "./schema.js";
-import { flatQuota, LIMITS, SAME_PLANS, SLOT_VOICE_STOP, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { flatQuota, LIMITS, SAME_PLANS, OWN_VOICE_STOP, SLOT_VOICE_STOP, VOICE_STOPPED, SPOKEN_NAMES, weekHasRoom, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, publicReason, skipPiece, type Piece, type State } from "./state.js";
 import type { Supported } from "./tools.js";
 import { noHashtags, straightAll, topicProblems } from "./words.js";
@@ -189,9 +189,14 @@ export interface Work { resume: Ref[]; /** finished pieces this run continues fi
 export const finishOnlyRun = (env: NodeJS.ProcessEnv = process.env) => env.FLAT_FINISH_ONLY === "true";
 /** A saved piece that already has its paid voice and its finished video: what a finish-only run may continue. */
 export const finishedVideo = (s: State) => !!s.steps?.voice && !!s.steps?.finish;
-/** The finished pieces that continue on this code (retryable), which a run plans nothing new beside. */
+/** Stopped because no more paid voice may run for it (make.ts voiceRefusal: its slot's limit, its own, or a voice that stopped): new code doesn't change that */
+const voiceLimitStop = (s: State) => s.status === "skipped" && [SLOT_VOICE_STOP, OWN_VOICE_STOP, VOICE_STOPPED].some(x => (s.reason ?? "").includes(x));
+/**
+ * The finished pieces that continue on this code (retryable), which a run plans nothing new beside. One a voice
+ * limit stopped still goes on, but never holds planning: it held a whole run and stopped on the same limit (2026-12-26 S51).
+ */
 export const finishedFirst = (states: State[], code: string, holds: Ref[] = []): Ref[] =>
-  states.filter(s => finishedVideo(s) && ((retryable(s, code) && !regateOnly(s)) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
+  states.filter(s => finishedVideo(s) && !voiceLimitStop(s) && ((retryable(s, code) && !regateOnly(s)) || midFixRound(s)) && holds.filter(h => h.date === s.date && h.piece === s.piece).length < HOLD_RUNS)
     .map(s => ({ date: s.date, piece: s.piece }));
 /**
  * A finished piece paused in the middle of its fix round (a usage hold, Claude's limit or time; review 10): its kept set
