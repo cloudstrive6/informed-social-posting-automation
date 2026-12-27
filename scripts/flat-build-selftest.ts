@@ -262,6 +262,11 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
       assert.ok(build.PLAIN_PICTURES.some(x => x.world === p.world && x.subject === p.subject), `${text} ${JSON.stringify(p)}`);
       assert.ok(![...all[4].pictures, ...all[6].pictures].some(y => y.world === p.world), "not a neighbour's");
     }
+    // 2026-12-28 S51: a hormone, the blood, and the line right after one that ends in the blood, even one about cells
+    const after = (before: string, text: string) => at(text, r => { r.lines[4].text = before; });
+    for (const text of ["This partner hormone is your body's own.", "Both are released into your blood.", "Beta cells release it into your bloodstream."]) assert.notEqual(world(at(text)), "drifting-cells", text);
+    for (const before of ["When you eat, both are released into your blood.", "It then travels in the bloodstream."]) assert.notEqual(world(after(before, "This takes a little time.")), "drifting-cells", before);
+    for (const before of ["That shows up in your blood sugar.", "It shows in blood tests."]) assert.equal(world(after(before, "This takes a little time.")), "drifting-cells", before);
     // a line about cells, or one that names no organ, keeps them
     for (const text of ["Cells in your stomach make acid.", "This takes a little time.", "Insulin helps sugar move along."]) assert.equal(world(at(text)), "drifting-cells", text);
     // the change never leaves a Short with too few different worlds
