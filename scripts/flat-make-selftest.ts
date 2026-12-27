@@ -4879,11 +4879,11 @@ await test("slots: launch lead time, and never a slot the posting check would re
   assert.deepEqual([pub.slotProblems(asItem(early)).length, pub.slotProblems(asItem(first)).length], [0, 1]);
   resetConfig();
 });
-await test("launch: channel.json makes three Shorts a day and up to three long videos a week, one a day", () => {
+await test("launch: channel.json has flat space Shorts paused by the owner (0 a day since 2026-12-27; the launch amount was 3), and the amounts still mean three Shorts a day and up to three long videos a week, one a day", () => {
   const file = JSON.parse(readFileSync(join(REPO, "config/channel.json"), "utf8"));
   // long videos are off for the launch (2026-12-08): the kit's dry run is never clean on a long yet. Turn back on with longPerWeek 3
-  assert.deepEqual([file.videos.format, file.videos.shortPerDay, file.videos.longPerWeek], ["flat-space", 3, 0]);
-  setVideos({ ...copyOf(launchVideos), longPerWeek: 3 });
+  assert.deepEqual([file.videos.format, file.videos.shortPerDay, file.videos.longPerWeek], ["flat-space", 0, 0]);
+  setVideos({ ...copyOf(launchVideos), shortPerDay: 3, longPerWeek: 3 });
   assert.deepEqual([settings.flatQuota("short"), settings.flatQuota("long")], [3, 1]);
   assert.deepEqual([config.schedule.short, config.schedule.long], [["08:00", "13:00", "20:00"], ["14:00"]], "the launch's slots are 13:00 UTC for a Short and 19:00 UTC for a long video in December");
   resetConfig();

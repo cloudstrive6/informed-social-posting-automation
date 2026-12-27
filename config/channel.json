@@ -69,7 +69,7 @@
   "videos": {
     "_comment": "The one format setting for Shorts and long videos. flat-space: made by flat.yml, and the original pipeline makes carousels only. flat-vector: made by daily.yml (also needs the owner to un-pause it). Flat-space amounts: shortPerDay 0 to 3, and longPerWeek 0 to 3 (the most in any 7 days, at most one a day); anything else counts as 0.",
     "format": "flat-space",
-    "shortPerDay": 3,
+    "shortPerDay": 0,
     "longPerWeek": 0
   },
   "schedule": {
