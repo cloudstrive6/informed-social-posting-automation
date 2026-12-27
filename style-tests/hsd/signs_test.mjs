@@ -18,4 +18,8 @@ t('About twenty five of them, up to 1,500 a day.', ['25', '1500 a day'], ['About
 for (const [v, bad, good] of [['No more than 30 grams a day.', 'More than 30 grams', 'No more than 30 grams'], ['Never drink more than 4 cups.', 'More than 4 cups', 'Up to 4 cups'], ['Aim for no less than 7 hours.', 'Less than 7 hours', 'At least 7 hours'], ['It is not over 40 degrees.', 'Over 40 degrees', 'Not over 40 degrees'],
   ["You shouldn't have more than 4 cups.", 'More than 4 cups', 'No more than 4 cups'], ['Rest for 30 minutes at most.', '30 minutes', '30 minutes at most'], ['It takes 30 minutes or so.', '30 minutes', 'About 30 minutes'], ['A maximum of 3 days.', '3 days', 'Up to 3 days'], ['Wait 2 hours or longer.', '2 hours', 'At least 2 hours']]) t(v, [bad], [good]);
 t('That is not true. More than 30 grams is common.', ['30 grams', 'Up to 30 grams'], ['More than 30 grams']);
+t('Do not sit longer than 30 minutes.', ['Longer than 30 minutes', '30 minutes'], ['Up to 30 minutes', 'No longer than 30 minutes']);
+t('It is no bigger than 2 millimeters.', ['Bigger than 2 mm', '2 mm'], ['No bigger than 2 mm']);
+t('It is not small: it is more than 20 feet long.', ['Up to 20 feet', '20 feet'], ['More than 20 feet']);
+t('You do not feel it, but over 100,000 beats pass each day.', ['Up to 100,000 beats', '100,000 beats'], ['Over 100,000 beats']);
 console.log('sign tests passed');
