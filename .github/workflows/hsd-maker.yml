@@ -54,7 +54,7 @@ jobs:
       - name: Attack the box; the run stops here if one door is open (no keys)
         run: bash box_test.sh
       - name: The small tests (no keys)
-        run: node store_test.mjs; node signs_test.mjs; bash round_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+        run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
       - name: Bring in the script, voice and recent people (private store keys)
         run: (cd ../.. && npx tsx src/hero/cli.ts film-pull); ../../node_modules/.bin/tsx store.mjs people
         env:
