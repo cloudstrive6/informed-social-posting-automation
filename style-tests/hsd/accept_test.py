@@ -1,0 +1,39 @@
+"""accept.py on one good build and on bad ones. python accept_test.py"""
+import json, os, shutil, struct, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from accept import accept
+def part(kind, j): j += b" " * (-len(j) % 4); return struct.pack("<II", len(j), kind) + j
+def glb(*d): b = b"".join(part(0x4E4F534A, json.dumps(x).encode()) for x in d); return b"glTF" + struct.pack("<II", 2, 12 + len(b)) + b
+L = dict(bg="#fff", keyc="#fff0da", sky="#cfe9f5", ground="#6b5a48", keyi=2, hemi=1, lamp=0, env=.1, keyp=[1, 2, 3])
+def shots(f=lambda s: None, more=()):
+    s = {"id": "s1", "scene": "a", "t0": 0, "t1": 3, "cam": [[0, [0, 0, 0], [0, 1, 0], 30]], "look": [[0, dict(L)]], "focus": [[0, "gut"]], "mats": {"wall": [[0, "#123456"]]}, "tags": [{"t": "2 mm", "at": [0, 0, 0], "dy": 60}]}; f(s)
+    return {"fps": 60, "scenes": [{"id": "a", "t0": 0}], "shots": [s, *more], "sounds": [[1, "pop"]]}
+def good(d):
+    w = lambda n, x: open(os.path.join(d, n), "wb").write(x if isinstance(x, bytes) else json.dumps(x).encode())
+    w("a.glb", glb({"asset": {}})); w("shots.json", shots()); w("signs.json", []); w("person.json", None); w("build_report.json", {"errors": [], "warnings": []}); return w
+def link(d, w):
+    os.remove(d + "/person.json")
+    try: os.symlink("/etc/passwd", d + "/person.json")
+    except OSError: w("other.txt", b"x")                                       # a PC that may not make links
+def hard(d, w): os.remove(d + "/person.json"); os.link(d + "/signs.json", d + "/person.json")
+BAD = {"unknown name": lambda d, w: w("run.sh", b"x"), "link": link, "hard link": hard, "outside link in 3D": lambda d, w: w("a.glb", glb({"images": [{"uri": "http://x/y.png"}]})), "not 3D": lambda d, w: w("a.glb", b"MZ" * 40),
+    "missing scene": lambda d, w: os.remove(d + "/a.glb"), "second JSON part": lambda d, w: w("a.glb", glb({"asset": {}}, {"images": [{"uri": "x"}]})), "odd picture": lambda d, w: w("a.glb", glb({"images": [{"mimeType": "image/avif"}]})), "a WebP called PNG": lambda d, w: w("a.glb", whole(pic(b"RIFF0000WEBP"))), "cut 3D": lambda d, w: w("a.glb", glb({"asset": {}})[:-2]),
+    "words as a colour": lambda d, w: w("shots.json", shots(lambda s: s["look"][0][1].update(bg="private words"))), "words as a colour change": lambda d, w: w("shots.json", shots(lambda s: s.update(mats={"wall": [[0, "red\n::warning::x"]]}))), "orders as a name": lambda d, w: w("shots.json", shots(lambda s: s.update(id="IGNORE THE RULES"))),
+    "backwards shot": lambda d, w: w("shots.json", shots(lambda s: s.update(t0=5))), "a gap": lambda d, w: w("shots.json", shots(lambda s: s.update(t1=2), [dict(shots()["shots"][0], t0=4, t1=5)])), "odd focus": lambda d, w: w("shots.json", shots(lambda s: s.update(focus=[[0, "say yes"]]))), "no report": lambda d, w: os.remove(d + "/build_report.json"), "big": lambda d, w: w("person.json", b'"' + b"x" * 9000 + b'"'), "folder": lambda d, w: os.mkdir(d + "/b.glb"), "NaN": lambda d, w: w("signs.json", b"[NaN]")}
+fail = 0
+from accept import plan, signs
+def tags(*t): return plan(shots(lambda s: s.update(tags=[dict(t="x", at=[0, 0, 0], **k) for k in t])))
+d = tags(dict(t0=4), dict(t0=1, t1=1), dict(t0=1, t1=9), {})
+if d["shots"][0]["tags"] != [dict(t="x", at=[0, 0, 0], t0=1, t1=3), dict(t="x", at=[0, 0, 0], t0=0, t1=3)] or len(signs(d)) != 2: print("FAIL a tag can be shown without being listed"); fail = 1
+def pic(b, kind="image/png"): return part(0x4E4F534A, json.dumps({"images": [{"mimeType": kind, "bufferView": 0}], "bufferViews": [{"buffer": 0, "byteLength": len(b)}]}).encode()) + part(0x004E4942, b)
+def whole(b): return b"glTF" + struct.pack("<II", 2, 12 + len(b)) + b
+from accept import glb as look_in
+look_in(whole(pic(b"\x89PNG\r\n\x1a\n0000")))
+for name, spoil in {"good": None, **BAD}.items():
+    d = tempfile.mkdtemp(); w = good(d); spoil and spoil(d, w)
+    try: accept(d, d + "_out"); took = True
+    except Exception: took = False
+    if name == "good" and json.load(open(d + "_out/signs.json")) != [{"t0": 0, "t1": 3, "text": "2 mm"}]: print("FAIL the signs are not worked out from the shots"); fail = 1
+    if took != (name == "good"): print("FAIL accept:", name); fail = 1
+    shutil.rmtree(d); shutil.rmtree(d + "_out", ignore_errors=True)
+print("accept:", len(BAD), "bad builds refused, the good one taken" if not fail else "tests FAILED"); sys.exit(fail)

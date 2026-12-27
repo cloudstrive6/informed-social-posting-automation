@@ -1,10 +1,10 @@
 """narration.wav + audio/music.wav + audio/sfx.wav -> audio/mix.wav.
-Levels: music about 20 dB under the voice in the phone band (300 to 3400 Hz) by the music team's check, effects 10 dB under it at their loudest, voice untouched.
+Levels: music about 22 dB under the voice in the phone band (300 to 3400 Hz) by the music team's check, effects 10 dB under it at their loudest, voice untouched.
 The final level is one fixed gain to about -14 LUFS with a limiter (set by ffmpeg in the workflow)."""
 import sys, json, numpy as np, soundfile as sf
 from scipy import signal
 SR = 48000
-GAP = 26.0     # by this measure; the music team's own check then reads about 20 dB under the voice in the phone band
+GAP = 28.5     # by this measure; the music team's own check then reads about 22 dB under the voice in the phone band
 v, sr = sf.read(sys.argv[1], always_2d=True); assert sr == SR
 m, _ = sf.read("audio/music.wav", always_2d=True); x, _ = sf.read("audio/sfx.wav", always_2d=True)
 n = min(len(m), len(x)); v = np.pad(v[:n], ((0, max(0, n - len(v))), (0, 0))); v = np.repeat(v[:, :1], 2, 1); m, x = m[:n], x[:n]

@@ -17,7 +17,7 @@ try{
     const t0=Date.now(),n0=Math.round(s*f),n1=Math.round(e*f);for(let i=n0;i<n1;i++){await p.evaluate(t=>renderAt(t),i/f);const j=await p.screenshot({type:'jpeg',quality:95});if(!ff.stdin.write(j))await new Promise(r=>ff.stdin.once('drain',r))}
     ff.stdin.end();await new Promise(r=>ff.on('close',r));console.log(out,n1-n0,'frames',((Date.now()-t0)/(n1-n0)).toFixed(0),'ms/frame')}
   if(mode=='check'){ // measure every shot and write scenes/screen_report.json: what the frame shows against what the shot says it is about
-    const P=await p.evaluate(()=>plan()),W=[],E=[],rows=[];
+    const P=await p.evaluate(()=>plan()),W=[],E=(await p.evaluate(()=>fits())),rows=[];
     for(const s of P.shots){const ts=[0.1,0.3,0.5,0.7,0.9].map(k=>s.t0+k*(s.t1-s.t0)).concat(P.keys.filter(k=>k>=s.t0&&k+0.15<s.t1).map(k=>k+0.15)),R=[];
       for(const t of ts)R.push(await p.evaluate(t=>probe(t),t));rows.push(...R);const f=[...new Set(R.map(x=>x.focus))].filter(Boolean),at=x=>x.t.toFixed(1)+' s';
       if(R.some(x=>x.focus&&!x.found))E.push(`shot ${s.id}: its focus '${R.find(x=>x.focus&&!x.found).focus}' is not in the scene that was built`);
@@ -33,11 +33,18 @@ try{
       if(flat.length>=2&&flat.length>=R.length*0.3)E.push(`shot ${s.id}: the frame is one flat colour at ${flat.slice(0,3).map(at).join(', ')}. Something is filling the view or the camera is inside a shape: check the size of every object near the camera and where the camera stands`);
       else if(all<0.12)W.push(`shot ${s.id}: almost the whole frame is empty background (${Math.round(all*100)}% filled). Move the camera closer`);}
     fs.writeFileSync(path.join(here,'scenes','screen_report.json'),JSON.stringify({errors:E,warnings:W,samples:rows},null,1));console.log('SCREEN_CHECK',E.length,'errors',W.length,'warnings');for(const x of E.concat(W))console.log(' -',x)}
+  if(mode=='cover'){ // cover <seconds> <script.json> <out.jpg>: the words come from the script file, never from the command line
+    const words=JSON.parse(fs.readFileSync(a[1],'utf8')).cover.words,px=await p.evaluate((t,w)=>cover(t,w),+a[0],words);if(!px)throw new Error('the cover words do not fit');
+    await p.screenshot({path:path.resolve(a[2]),type:'jpeg',quality:93});console.log('COVER',px,'px')}
   if(mode=='sheet'){ // contact sheets for the picture review: three moments of every shot, 8 to a sheet, each stamped with its time
     const P=await p.evaluate(()=>plan()),dir=path.join(here,'sheets');fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir);let n=0;const list=[];
     await p.evaluate(()=>{const d=document.createElement('div');d.id='stamp';d.style.cssText='position:absolute;left:0;top:0;z-index:99;background:#000;color:#fff;font:600 54px sans-serif;padding:6px 16px';document.body.appendChild(d)});
     for(const s of P.shots)for(const k of (s.t1-s.t0>3.2?[0.08,0.3,0.55,0.8,0.96]:[0.12,0.5,0.9])){const t=s.t0+k*(s.t1-s.t0);await p.evaluate((t,l)=>{renderAt(t);document.getElementById('stamp').textContent=l},t,`${t.toFixed(1)} s  shot ${s.id}`);
       await p.screenshot({path:path.join(dir,`f${String(n++).padStart(3,'0')}.jpg`),type:'jpeg',quality:88});list.push({n:n-1,t:+t.toFixed(2),shot:s.id})}
     await new Promise(r=>spawn('ffmpeg',['-v','error','-y','-framerate','1','-i',path.join(dir,'f%03d.jpg'),'-vf','scale=384:-2,tile=4x2:padding=6:color=white','-q:v','3',path.join(dir,'sheet%02d.jpg')],{stdio:'inherit'}).on('close',r));
-    for(const f of fs.readdirSync(dir))if(f.startsWith('f'))fs.unlinkSync(path.join(dir,f));fs.writeFileSync(path.join(dir,'frames.json'),JSON.stringify(list));console.log('SHEETS',fs.readdirSync(dir).filter(f=>f.endsWith('.jpg')).length,'sheets',n,'frames')}
+    for(const f of fs.readdirSync(dir))if(f.startsWith('f'))fs.unlinkSync(path.join(dir,f));
+    // full-size looks: the first two seconds, and every shot with the person in it (small sheets once hid a hand sunk in a table)
+    const full=[0.05,0.9,1.8].map(t=>({t,shot:(P.shots.find(s=>t<s.t1)||P.shots[0]).id}));for(const s of P.shots)if(s.person)for(const k of [0.35,0.75])full.push({t:s.t0+k*(s.t1-s.t0),shot:s.id});
+    const big=[];for(const f of full.slice(0,16)){await p.evaluate((t,l)=>{renderAt(t);document.getElementById('stamp').textContent=l},f.t,`${f.t.toFixed(1)} s  shot ${f.shot}`);const n=`full${String(big.length).padStart(2,'0')}.jpg`;await p.screenshot({path:path.join(dir,n),type:'jpeg',quality:86});big.push({file:n,t:+f.t.toFixed(2),shot:f.shot})}
+    fs.writeFileSync(path.join(dir,'full.json'),JSON.stringify(big));fs.writeFileSync(path.join(dir,'frames.json'),JSON.stringify(list));console.log('SHEETS',fs.readdirSync(dir).filter(f=>/^sheet/.test(f)).length,'sheets',n,'frames',big.length,'full size')}
 }finally{await b.close();srv.close()}

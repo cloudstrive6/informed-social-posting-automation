@@ -1,335 +1,206 @@
-name: Automatic maker test (Hero Science Diorama)
-# A test only. It runs when its own branch is pushed, makes one test video and posts nothing.
-# The scenes are written by Claude from the script (maker.mjs), built by Blender, measured, reviewed and corrected at most twice. No person checks them.
-# Jobs that call Claude get only the Claude sign-in and never run the code it wrote. Jobs that run that code get no key at all.
-# Voice: the approved flat space voice step (python/flat_voice.py), which has its own cost cap of 25 US cents for a Short.
-# The finished narration is kept in a cache keyed by the script, so pushing again never pays for the same words twice.
-# Only the step that makes the voice gets the Gemini key. Picture: drawn on the processor, split across runners, and timed.
-
+name: Hero Science Diorama film
+# Makes the film for one Hero Science Diorama Short. Only another workflow can start it (flat-hero.yml): a push, a person or a timer cannot.
+# It is given a checked script and a finished voice, and gives back six files. It never posts, books or releases anything.
+#
+# Claude writes a new scenes file for every script; Blender builds it. That file is code an AI wrote, so it only ever runs inside
+# box.sh: no network, no keys, no repo, a user of its own that owns nothing. box_test.sh attacks the box first in every run, and stops the
+# run if one door is open. What comes out is taken as data only (accept.py). An independent review looks at the pictures; there are at
+# most two corrections, and a build that is still blocked stops the run.
+#
+# This repo is public. The script, voice, pictures and reports move between jobs only through the private store: no artifacts, no caches,
+# and the log shows counts only. Each step gets only the key it needs.
 on:
-  push:
-    branches: [claude/hsd-maker]
-    paths: ["style-tests/hsd/**", ".github/workflows/hsd-maker.yml", ".github/actions/hsd-build/**"]
+  workflow_call:
+    inputs:
+      piece: { type: string, required: true }
+      date: { type: string, required: true }
+      mode: { type: string, required: true }
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: { required: true }
+      B2_KEY_ID: { required: true }
+      B2_APPLICATION_KEY: { required: true }
 
-permissions:
-  contents: read
+permissions: {}
 
-concurrency:
-  group: hsd-maker
-  cancel-in-progress: true
+env: # values reach the commands as variables, never as text inside them
+  PIECE_ID: ${{ inputs.piece }}
+  CONTENT_DATE: ${{ inputs.date }}
+  FLAT_MODE: ${{ inputs.mode }}
 
-env:
-  PARTS: "4"
+defaults:
+  run:
+    shell: bash
+    working-directory: style-tests/hsd
 
 jobs:
-  voice:
-    if: github.ref == 'refs/heads/claude/hsd-maker'
+  make:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Was this script voiced already?
-        id: kept
-        uses: actions/cache@v4
-        with:
-          path: voice-out
-          key: hsd-voice-${{ hashFiles('style-tests/hsd/voice_script.json', 'python/flat_voice*.py', 'python/flat_voice*.json') }}
-      - name: Tools (every package and hash is locked)
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
-      - name: The pinned Whisper model (no keys)
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: '"$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --whisper'
-      - name: Check the words only (no keys, nothing paid)
-        if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --script style-tests/hsd/voice_script.json --work "$RUNNER_TEMP/words" --text-only || { cat "$RUNNER_TEMP/words/text_report.txt" 2>/dev/null; exit 1; }
-      - name: Voice (Gemini key for this step only)
-        if: steps.kept.outputs.cache-hit != 'true'
-        env:
-          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
-          HF_HUB_OFFLINE: "1"
-        run: |
-          mkdir -p voice-out
-          "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --script style-tests/hsd/voice_script.json --work "$RUNNER_TEMP/voice" --out voice-out/narration.wav --timing voice-out/timing.json
-          cp "$RUNNER_TEMP/voice/voice.json" voice-out/voice.json
-      - name: If the voice failed, show which words were heard differently (this test script is public anyway)
-        if: failure()
-        run: cat "$RUNNER_TEMP/voice/word_diffs.json" 2>/dev/null | head -c 3000 || true
-      - uses: actions/upload-artifact@v4
-        with: { name: voice, path: voice-out, retention-days: 3 }
-
-  plan:
-    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    permissions:
+      contents: write # the AI meter's own branch only
     outputs:
-      parts: ${{ steps.m.outputs.parts }}
+      shelf: ${{ steps.shelf.outputs.shelf }}
     steps:
-      - id: m
-        run: echo "parts=$(python3 -c "import json;print(json.dumps(list(range($PARTS))))")" >> "$GITHUB_OUTPUT"
-
-  write:
-    needs: voice
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { name: voice, path: style-tests/hsd/voice-out }
-      - name: Claude writes this video's scenes from its script
-        working-directory: style-tests/hsd
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - name: This run's own shelf in the private store
+        id: shelf
+        run: S="$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; echo "shelf=$S" >> "$GITHUB_OUTPUT"; echo "HSD_SHELF=$S" >> "$GITHUB_ENV"; echo "FILM_DIR=$RUNNER_TEMP/film" >> "$GITHUB_ENV"
+      - name: Tools (no keys)
+        run: (cd ../.. && npm ci > /dev/null); bash tools.sh page; bash tools.sh blender
+      - name: Attack the box; the run stops here if one door is open (no keys)
+        run: bash box_test.sh
+      - name: The small tests (no keys)
+        run: node store_test.mjs; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+      - name: Bring in the script, voice and recent people (private store keys)
+        run: (cd ../.. && npx tsx src/hero/cli.ts film-pull); ../../node_modules/.bin/tsx store.mjs people
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          python3 make_timeline.py voice-out/timing.json
-          node maker.mjs write
-      - uses: actions/upload-artifact@v4
-        with:
-          name: work-1
-          path: |
-            style-tests/hsd/work
-            style-tests/hsd/scenes
-            style-tests/hsd/sheets
-            style-tests/hsd/timeline.json
-          retention-days: 3
-
-  build1:
-    needs: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: work-1, path: style-tests/hsd }
-      - uses: ./.github/actions/hsd-build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: built-1
-          path: |
-            style-tests/hsd/work
-            style-tests/hsd/scenes
-            style-tests/hsd/sheets
-            style-tests/hsd/timeline.json
-          retention-days: 3
-
-  review1:
-    needs: build1
-    outputs:
-      next: ${{ steps.v.outputs.next }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { name: built-1, path: style-tests/hsd }
-      - name: Independent picture review, then the verdict, then one correction if it is needed
-        id: v
-        working-directory: style-tests/hsd
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Line up the words (no keys)
+        run: cp "$FILM_DIR"/{script.json,narration.wav,timing.json} . && python3 -I make_timeline.py timing.json
+      - name: Claude writes this video's scenes (Claude sign-in)
+        run: ../../node_modules/.bin/tsx maker.mjs write
         env:
+          INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          rm -f work/look.json; if ls sheets/sheet*.jpg > /dev/null 2>&1; then node maker.mjs look; else echo "no pictures to review"; fi
-          set +e; NEED_LOOK=1 node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
-          N=film; if [ "$V" = 4 ] || { [ "$V" = 3 ] && [ 1 = 1 ]; }; then node maker.mjs fix; N=fix; fi
-          echo "next=$N" >> "$GITHUB_OUTPUT"; echo "round 1: verdict $V, next: $N" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: work-2
-          path: |
-            style-tests/hsd/work
-            style-tests/hsd/scenes
-            style-tests/hsd/sheets
-            style-tests/hsd/timeline.json
-          retention-days: 3
-
-  build2:
-    needs: review1
-    if: needs.review1.outputs.next == 'fix'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: work-2, path: style-tests/hsd }
-      - uses: ./.github/actions/hsd-build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: built-2
-          path: |
-            style-tests/hsd/work
-            style-tests/hsd/scenes
-            style-tests/hsd/sheets
-            style-tests/hsd/timeline.json
-          retention-days: 3
-
-  review2:
-    needs: build2
-    outputs:
-      next: ${{ steps.v.outputs.next }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { name: built-2, path: style-tests/hsd }
-      - name: Independent picture review, then the verdict, then one correction if it is needed
-        id: v
-        working-directory: style-tests/hsd
+      - name: Build 1, sealed off (no keys)
+        run: bash round.sh build
+      - name: Review 1 (Claude sign-in)
+        id: r1
+        run: bash round.sh review 1
         env:
+          INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          rm -f work/look.json; if ls sheets/sheet*.jpg > /dev/null 2>&1; then node maker.mjs look; else echo "no pictures to review"; fi
-          set +e; NEED_LOOK=1 node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
-          N=film; if [ "$V" = 4 ] || { [ "$V" = 3 ] && [ 2 = 1 ]; }; then node maker.mjs fix; N=fix; fi
-          echo "next=$N" >> "$GITHUB_OUTPUT"; echo "round 2: verdict $V, next: $N" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: work-3
-          path: |
-            style-tests/hsd/work
-            style-tests/hsd/scenes
-            style-tests/hsd/sheets
-            style-tests/hsd/timeline.json
-          retention-days: 3
-
-  build3:
-    needs: review2
-    if: needs.review2.outputs.next == 'fix'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: work-3, path: style-tests/hsd }
-      - uses: ./.github/actions/hsd-build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: built-3
-          path: |
-            style-tests/hsd/work
-            style-tests/hsd/scenes
-            style-tests/hsd/sheets
-            style-tests/hsd/timeline.json
-          retention-days: 3
-
-  gate:
-    # The last build decides. Anything that must not be posted stops the run here; how it looks never does.
-    needs: [review1, build2, review2, build3]
-    if: always() && needs.review1.result == 'success'
-    outputs:
-      from: ${{ steps.g.outputs.from }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - id: g
-        run: |
-          F=built-1; [ "${{ needs.build2.result }}" = success ] && F=built-2; [ "${{ needs.build3.result }}" = success ] && F=built-3
-          [ "$F" = built-2 ] && [ "${{ needs.review2.result }}" = success ] && W=work-3 || W=""; [ "$F" = built-1 ] && W=work-2
-          echo "from=$F" >> "$GITHUB_OUTPUT"; echo "look=$W" >> "$GITHUB_OUTPUT"; echo "using $F" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/download-artifact@v4
-        with: { name: "${{ steps.g.outputs.from }}", path: style-tests/hsd }
-      - uses: actions/download-artifact@v4
-        if: steps.g.outputs.look != ''
-        with: { name: "${{ steps.g.outputs.look }}", path: style-tests/hsd }
-      - name: The final build gets its own picture review when it has none yet
-        if: steps.g.outputs.look == ''
-        working-directory: style-tests/hsd
+      - name: Build 2, sealed off (no keys)
+        if: steps.r1.outputs.next == 'fix'
+        run: bash round.sh build
+      - name: Review 2 (Claude sign-in)
+        id: r2
+        if: steps.r1.outputs.next == 'fix'
+        run: bash round.sh review 2
         env:
+          INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          rm -f work/look.json; if ls sheets/sheet*.jpg > /dev/null 2>&1; then node maker.mjs look; else echo "no pictures to review"; fi
-      - name: Verdict
-        working-directory: style-tests/hsd
-        run: |
-          set +e; NEED_LOOK=1 node maker.mjs verdict | tee verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
-          cp verdict.txt work/verdict.txt; [ "$V" != 4 ] || { echo "This video must not be made: see the BLOCK lines." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
-      - uses: actions/upload-artifact@v4
-        with: { name: scene3d, path: style-tests/hsd/scenes, retention-days: 3 }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: maker-report
-          path: |
-            style-tests/hsd/work
-            style-tests/hsd/sheets
-          retention-days: 7
+      - name: Build 3, sealed off (no keys)
+        if: steps.r2.outputs.next == 'fix'
+        run: bash round.sh build
+      - name: Review 3 (Claude sign-in)
+        if: steps.r2.outputs.next == 'fix'
+        run: bash round.sh review 3
+        env:
+          INFORMED_METER_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - name: Pack the scenes (no keys)
+        run: tar -cf built.tar script.json narration.wav timing.json timeline.json scenes work
+      - name: Pack the report, whatever happened (no keys)
+        if: always()
+        run: mkdir -p work scenes sheets && tar -cf report.tar --exclude='*.glb' work scenes sheets
+      - name: Put the scenes on the shelf (private store keys)
+        run: ../../node_modules/.bin/tsx store.mjs send built.tar
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Put the report on the shelf, whatever happened (private store keys)
+        if: always()
+        run: ../../node_modules/.bin/tsx store.mjs send report.tar
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
 
-  render:
-    needs: [voice, plan, gate]
-    # a correction round that was not needed is skipped, and GitHub would skip this job with it unless told otherwise
-    if: always() && needs.gate.result == 'success' && needs.voice.result == 'success'
+  draw:
+    needs: make
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
-        part: ${{ fromJson(needs.plan.outputs.parts) }}
-    defaults:
-      run:
-        working-directory: style-tests/hsd
+        part: [0, 1, 2, 3]
+    env:
+      HSD_SHELF: ${{ needs.make.outputs.shelf }}
+      PART: ${{ matrix.part }}
+      PARTS: "4"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
-        with: { name: voice, path: style-tests/hsd/voice-out }
-      - uses: actions/download-artifact@v4
-        with: { name: scene3d, path: style-tests/hsd/scenes }
-      - run: npm ci
-      - run: command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
-      - name: Draw this part and time it
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Tools (no keys)
+        run: (cd ../.. && npm ci > /dev/null); bash tools.sh page
+      - name: Fetch the scenes (private store keys)
+        run: ../../node_modules/.bin/tsx store.mjs fetch built.tar
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Draw this part, and the cover with the first one (no keys)
         run: |
-          python3 make_timeline.py voice-out/timing.json
-          read S E <<< "$(python3 -c "import json;d=json.load(open('timeline.json'))['dur'];n=$PARTS;p=${{ matrix.part }};f=round(d*60);print(100+(f*p//n)/60,100+(f*(p+1)//n)/60)")"
-          T0=$(date +%s)
-          HSD_CHROME="$(command -v google-chrome)" node render.mjs clip "$S" "$E" 60 "part-${{ matrix.part }}.mp4" | tee render.log
-          T1=$(date +%s)
-          grep -q "ms/frame" render.log
-          echo "part ${{ matrix.part }}: $(tail -1 render.log); whole step $((T1-T0)) s on $(nproc) cores" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with: { name: "part-${{ matrix.part }}", path: "style-tests/hsd/part-*.mp4", retention-days: 3 }
+          tar -xf built.tar --no-same-owner; F="part-$PART.mp4"
+          read -r S E <<< "$(python3 -I -c "import json,sys;d=json.load(open('timeline.json'))['dur'];p,n=map(int,sys.argv[1:]);f=round(d*60);print((f*p//n)/60,(f*(p+1)//n)/60)" "$PART" "$PARTS")"
+          # what the page prints can hold private words, so it goes to a file and only the timing line is shown
+          if [ "$PART" = 0 ]; then node render.mjs cover "$(cat work/cover_t.txt)" script.json cover.jpg > cover.log 2>&1 || { echo "the cover could not be drawn"; exit 1; }; F="$F cover.jpg"; fi
+          node render.mjs clip "$S" "$E" 60 "part-$PART.mp4" > draw.log 2>&1 || { echo "this part could not be drawn"; exit 1; }
+          grep -E "^part-[0-9]\.mp4 [0-9]+ frames [0-9]+ ms/frame$" draw.log | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
+          tar -cf "part-$PART.tar" $F
+      - name: Put this part on the shelf (private store keys)
+        run: ../../node_modules/.bin/tsx store.mjs send "part-$PART.tar"
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
 
   assemble:
-    needs: render
-    if: always() && needs.render.result == 'success'
+    needs: [make, draw]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: style-tests/hsd
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      HSD_SHELF: ${{ needs.make.outputs.shelf }}
+      PARTS: "4"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: style-tests/hsd/in }
-      - name: Join the parts, add music and effects, set the level
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with: { python-version: "3.12" } # the locked packages are for 3.12
+      - name: Tools (no keys)
+        run: (cd ../.. && npm ci > /dev/null); bash tools.sh sound; echo "FILM_DIR=$RUNNER_TEMP/film" >> "$GITHUB_ENV"
+      - name: Fetch the parts (private store keys)
+        run: for f in built $(seq -f 'part-%g' 0 $((PARTS - 1))); do ../../node_modules/.bin/tsx store.mjs fetch "$f.tar"; done
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Join, add the sound, check and pack the six files (no keys)
         run: |
-          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
-          python3 -m venv "$RUNNER_TEMP/a" && "$RUNNER_TEMP/a/bin/pip" install -q numpy==1.26.4 scipy==1.17.1 soundfile==0.14.0
-          python3 make_timeline.py in/voice/timing.json
-          mkdir -p scenes && cp in/scene3d/shots.json scenes/shots.json
-          "$RUNNER_TEMP/a/bin/python" build_audio.py
-          "$RUNNER_TEMP/a/bin/python" mix.py in/voice/narration.wav | tee -a "$GITHUB_STEP_SUMMARY"
-          for p in $(seq 0 $((PARTS-1))); do echo "file 'in/part-$p/part-$p.mp4'"; done > parts.txt
-          I=$(ffmpeg -hide_banner -i audio/mix.wav -af loudnorm=print_format=json -f null - 2>&1 | python3 -c "import sys,json,re;print(json.loads(re.search(r'\{[^{}]*\}', sys.stdin.read(), re.S).group(0))['input_i'])")
-          G=$(python3 -c "print(round(-14 - float('$I'), 2))")
-          ffmpeg -v error -y -f concat -safe 0 -i parts.txt -i audio/mix.wav -vf format=yuv420p -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:v libx264 -crf 16 -preset slow -af "volume=${G}dB,alimiter=limit=0.84:level=false" -c:a aac -b:a 192k -ar 48000 -shortest -movflags +faststart final.mp4
-          # the parts are already in TV range; a second conversion here once made every film grey (white 218, not 235)
-          "$RUNNER_TEMP/a/bin/python" white_check.py final.mp4
-          mkdir out && cp final.mp4 in/voice/narration.wav in/voice/timing.json in/voice/voice.json audio/music_level.wav audio/sfx_level.wav audio/mix.wav timeline.json out/
-          echo "mix was $I LUFS, gain $G dB; $(ffprobe -v error -show_entries format=duration -of csv=p=0 final.mp4) s" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with: { name: final, path: style-tests/hsd/out, retention-days: 3 }
+          for f in built.tar part-*.tar; do tar -xf "$f" --no-same-owner; done
+          bash assemble.sh "$PARTS"; COVER_T="$(cat work/cover_t.txt)" ../../node_modules/.bin/tsx maker.mjs pack final.mp4 cover.jpg "$FILM_DIR"
+      - name: Give the film back (private store keys)
+        run: (cd ../.. && npx tsx src/hero/cli.ts film-push); ../../node_modules/.bin/tsx store.mjs person
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+
+  clear:
+    needs: [make, draw, assemble]
+    if: always() && needs.make.outputs.shelf != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - run: cd ../.. && npm ci > /dev/null
+      - name: Take this run's files, and old ones, off the shelf (private store keys)
+        run: ../../node_modules/.bin/tsx store.mjs clear
+        env:
+          HSD_SHELF: ${{ needs.make.outputs.shelf }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}

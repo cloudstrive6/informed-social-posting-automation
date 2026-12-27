@@ -1,18 +1,23 @@
-# Style test: 3D hero science look
+# Hero Science Diorama: the film's maker
 
-A test of a 3D look for Shorts. It runs only from the `hsd-style-test` workflow on its own branch. It posts nothing and is not part of the daily pipeline.
+Makes the film for one Short from a checked script and a finished voice. `.github/workflows/hsd-maker.yml` runs it, and only another workflow can start that. It posts nothing.
 
-- `script.json`: the words, shots and sources. `voice_script.json`: the same words in the voice step's contract.
-- `main.js`, `index.html`: the scenes (Three.js), drawn frame by frame by `render.mjs` on the processor.
-- `make_timeline.py`: word times from the voice step to shot lengths and captions.
-- `build_audio.py`, `mix.py`: music, code-made effects and levels.
+1. `make_timeline.py`: word times to line lengths and captions. It stops when the words and the voice do not match, or a label or note would not fit.
+2. `maker.mjs write` (Claude, `agent_scenes.md`): a new scenes file for this script, with its own person, place, props and acting. No templates.
+3. `round.sh build`: `screen_scenes.py` refuses a bad file, `box.sh` runs it in Blender with no network, keys or repo (`run_scenes.py`, `hsd_lib.py`, `people.py`), `accept.py` takes the result as data only, and `render.mjs` measures and photographs it.
+4. `round.sh review` (Claude, `agent_look.md`): an independent look at the pictures, then the verdict. Two corrections at most.
+5. `render.mjs clip` in four parts, `assemble.sh` for music, effects and level, `maker.mjs pack` for the six files.
+
+Tests: `box_test.sh` (Linux; attacks the box), `accept_test.py`, `screen_test.py`, `make_timeline_test.py`, `store_test.mjs`. The run repeats them before Claude starts.
+`people_check.mjs` stops a person who is too close to one in a recent video. `store.mjs` is the maker's own shelf in the private store.
+`main.js`, `scenes_stomach.py`, `script.json` and `voice_script.json` are the first test film.
 
 ## Third-party files here
 
 | File | Source | Licence |
 |---|---|---|
 | `fonts/Oswald-Bold.ttf` | Oswald by Vernon Adams | SIL Open Font License 1.1 (`fonts/OFL.txt`) |
-| `assets/person_rigged.glb` | Built with MPFB (MakeHuman) from its bundled base mesh, clothes and hair | CC0 1.0 assets |
+| `assets/person_kit.npz` | A bare adult body, its joints and face shapes from MakeHuman's base mesh and targets. No ready-made faces, hair or clothes | CC0 1.0 |
 | `audio/music.flac` | This project's own music, recorded instruments from VSCO 2: Community Edition | CC0 1.0 samples |
 | three, puppeteer-core (npm) | Rendering | MIT, Apache-2.0 |
 

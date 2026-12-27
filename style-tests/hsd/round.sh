@@ -1,0 +1,32 @@
+#!/bin/bash
+# One round of making the scenes. The keys are given step by step in the workflow; "build" never gets one.
+#   round.sh build            screens the file Claude wrote, builds it in the box, takes the result as data, measures and photographs it
+#   round.sh review <1|2|3>   independent picture review, verdict, and a correction when one is needed and left. Writes next=fix|film for the workflow
+set -euo pipefail
+cd "$(dirname "$0")"; B=${RUNNER_TEMP:?}/box
+none() { echo "{\"errors\":[\"$1\"],\"warnings\":[]}"; }
+if [ "$1" = build ]; then
+  rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json
+  python3 -I screen_scenes.py work/scenes.py > work/screen.txt || true
+  if grep -qx SCREEN_OK work/screen.txt; then
+    cp run_scenes.py hsd_lib.py people.py assets/person_kit.npz timeline.json work/scenes.py "$B/in/"; chmod -R a+rX "$B/in"
+    BLENDER_DIR="$RUNNER_TEMP/blender" bash box.sh "$B/in" "$B/out" 900 /blender/blender -b --factory-startup -P /in/run_scenes.py -- /in/person_kit.npz /in/timeline.json /out /in/scenes.py > work/build.log 2>&1 || true
+    if python3 -I accept.py "$B/out" scenes && [ -s scenes/shots.json ] && [ "$(python3 -c "import json;print(len(json.load(open('scenes/build_report.json'))['errors']))")" = 0 ]; then
+      timeout 900 node render.mjs check > work/check.log 2>&1 || none "the built scenes could not be opened and measured" > scenes/screen_report.json
+      timeout 900 node render.mjs sheet > work/sheet.log 2>&1 || rm -rf sheets
+    fi
+  else echo "the file was refused by the screen"; fi
+  rm -rf "$B"; [ -s scenes/build_report.json ] || none "the scenes file was not built: it was refused by the screen, or Blender stopped" > scenes/build_report.json
+elif [ "$1" = review ]; then
+  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look; else echo "no pictures to review"; fi
+  V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; case "$V" in 0|3|4) ;; *) exit 1 ;; esac
+  # a build that may be filmed is kept, in case a later correction makes it worse
+  if [ "$V" != 4 ]; then rm -rf good; mkdir good; cp -r scenes work good/; fi
+  D=film; if { [ "$V" = 4 ] && [ "$N" -lt 3 ]; } || { [ "$V" = 3 ] && [ "$N" = 1 ]; }; then ../../node_modules/.bin/tsx maker.mjs fix; D=fix; fi
+  echo "next=$D" >> "$GITHUB_OUTPUT"; echo "round $N: verdict $V, next: $D" | tee -a "$GITHUB_STEP_SUMMARY"
+  if [ "$D" = film ]; then
+    if [ ! -d good ]; then echo "This video must not be made: its last build is still blocked." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
+    [ "$V" != 4 ] || { rm -rf scenes work; cp -r good/scenes good/work .; echo "an earlier build that passed is used" | tee -a "$GITHUB_STEP_SUMMARY"; }
+    ../../node_modules/.bin/tsx maker.mjs moment > work/cover_t.txt
+  fi
+else exit 2; fi

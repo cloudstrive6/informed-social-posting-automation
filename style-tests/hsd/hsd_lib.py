@@ -9,7 +9,7 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 PERSON, TLP, OUT = ARGS[:3]
 os.makedirs(OUT, exist_ok=True)
 TL = json.load(open(TLP, encoding="utf-8")); WORDS = [w for s in TL["shots"] for w in s["words"]]; DUR = float(TL["dur"])
-LINES = [dict(t0=float(s["t0"]), t1=float(s["t1"]), text=" ".join(w[1] for w in s["words"]), note=s.get("note")) for s in TL["shots"]]
+LINES = [dict(t0=float(s["t0"]), t1=float(s["t1"]), text=" ".join(w[1] for w in s["words"]), note=s.get("note"), lab=s["lab"]) for s in TL["shots"]]
 FPS = 30
 REPORT = dict(errors=[], warnings=[])
 def error(msg): REPORT["errors"].append(str(msg)); print("CHECK_ERROR", msg)
@@ -99,120 +99,21 @@ def linear(o):
     if o.animation_data and o.animation_data.action:
         for fc in o.animation_data.action.fcurves:
             for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+def _settle_modifiers():
+    """Bake bevels and the like into the shapes; the exporter can then keep the faces' expressions."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    for o in list(bpy.context.scene.objects):
+        if o.type != "MESH" or not o.modifiers or any(m.type == "ARMATURE" for m in o.modifiers): continue
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data = me
 def export(name, dur):
+    _settle_modifiers()
     sc = bpy.context.scene; sc.frame_start = 0; sc.frame_end = int(math.ceil(dur * FPS)) + 1
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_animations=True, export_animation_mode="SCENE", export_frame_range=True,
-                              export_force_sampling=True, export_apply=True, export_yup=True, export_skins=True, export_optimize_animation_size=True, export_cameras=False)
+                              export_force_sampling=True, export_apply=False, export_yup=True, export_skins=True, export_morph_normal=False, export_def_bones=False, export_optimize_animation_size=True, export_cameras=False)
     size = os.path.getsize(os.path.join(OUT, name + ".glb")); print("SCENE_OK", name, size, "bytes", round(time.time() - T00, 1), "s")
     if size > 30e6: error(f"scene {name}: the file is {size / 1e6:.0f} MB, over 30 MB; use fewer or simpler shapes")
 
-# ------------------------------------------------------------------ the person and their acting
-REST_R, REST_L = (-0.27, -0.02, 0.87), (0.27, -0.02, 0.87)
-class Actor:
-    """The one everyday person (1.72 m tall, faces -y, toward the camera). Their own space: x is their left (+) and right (-),
-    -y is in front of them, z is up from the floor. Hands rest at REST_R and REST_L. Mouth about (0, -0.13, 1.545), belly (0, -0.19, 1.13)."""
-    def __init__(self, loc=(0, 0, 0), rz=0.0):
-        before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=PERSON)
-        for o in set(bpy.data.objects) - before:
-            if o.type == "MESH" and o.parent is None: bpy.data.objects.remove(o)
-        self.rig = rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-        for a in list(bpy.data.actions): bpy.data.actions.remove(a)
-        rig.animation_data_clear(); rig.animation_data_create(); rig.rotation_mode = "XYZ"; rig.location = (0, 0, 0); rig.rotation_euler = (0, 0, 0)
-        for pb in rig.pose.bones: pb.rotation_mode = "QUATERNION"; pb.rotation_quaternion = Quaternion(); pb.location = (0, 0, 0)
-        bpy.context.view_layer.update(); self.M = Matrix.Identity(4); self._face()
-        rig.location = loc; rig.rotation_euler = (0, 0, rz); bpy.context.view_layer.update(); self.M = rig.matrix_world.copy()
-        self.R = self.target("handR", REST_R); self.L = self.target("handL", REST_L)
-        for bone, tg in (("lowerarm02.R", self.R), ("lowerarm02.L", self.L)):
-            c = rig.pose.bones[bone].constraints.new("IK"); c.target = tg; c.chain_count = 4
-        self.samples = []; self.baked = False; self.n = 0
-        if CUR: CUR["actors"].append(self)
-    def place(self, p):
-        """A point given in the person's own space, as a place in the room (where they stand now)."""
-        return self.M @ Vector(p)
-    def target(self, name, loc):
-        e = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(e); e.location = self.M @ Vector(loc); return e
-    def attach(self, o, bone):
-        """Fix an object to a bone ("head", "spine03" for the chest and belly, "lowerarm02.R" or ".L" for a hand), keeping its place in the room."""
-        bpy.context.view_layer.update(); w = o.matrix_world.copy(); o.parent = self.rig; o.parent_type = "BONE"; o.parent_bone = bone; bpy.context.view_layer.update(); o.matrix_world = w
-    def _face(self):
-        rig = self.rig; names = [b.name for b in rig.data.bones]
-        self.face = bpy.data.objects.new("face", None); bpy.context.scene.collection.objects.link(self.face); self.attach(self.face, "head")
-        def on(o):
-            bpy.context.view_layer.update(); w = o.matrix_world.copy(); o.parent = self.face; o.matrix_world = w; return o
-        white, dark, brow = mat("eye_white", (0.96, 0.96, 0.94), 0.25), mat("eye_dark", (0.05, 0.04, 0.04), 0.2), mat("brow", (0.09, 0.06, 0.05), 0.7)
-        self.lids, self.browo = [], []; cs = []
-        for s, sx in (("L", 1), ("R", -1)):
-            c = (rig.data.bones["eye." + s].head_local.copy() if "eye." + s in names else Vector((0.031 * sx, -0.118, 1.607))); cs.append(c)
-            on(ball("eye" + s, white, c, 0.0135, (1.15, 0.8, 1.0), 20)); on(ball("pupil" + s, dark, c + Vector((0, -0.0075, 0)), 0.0072, (1, 0.6, 1), 16))
-            b = box("brow" + s, brow, (c.x - 0.017, c.y - 0.012, c.z + 0.019), (c.x + 0.017, c.y - 0.004, c.z + 0.0245), 0.002); on(b); self.browo.append((b, b.location.copy(), sx))
-            ld = ball("lid" + s, mat("lid", (0.55, 0.36, 0.27), 0.6), c + Vector((0, 0.001, 0)), 0.0148, segs=20); ld.scale = (1.2, 0.95, 0.02); self.lids.append(on(ld))   # blink() keys this scale
-        mid = (cs[0] + cs[1]) / 2; self.mc = mid + Vector((0, -0.012, -0.066)); lip = mat("lip", (0.42, 0.13, 0.13), 0.5); w, h = 0.011, 0.0034
-        self.lips = [on(box("lip" + n, lip, (-w, -0.003, -h), (w, 0.003, h), 0.0015)) for n in ("C", "L", "R")]
-        self._mouth_pose(0.0, 0.0)
-    def _mouth_pose(self, smile, open_):
-        """smile -1 (corners down) to 1 (corners up); open_ 0 to 1."""
-        w = 0.011; a = max(-1, min(1, smile)) * 0.75; c, l, r = self.lips; drop = Vector((0, 0, -0.006 * open_))
-        c.location = self.mc + drop; c.scale = (1, 1, 1 + 2.4 * open_)
-        for o, sx in ((l, 1), (r, -1)):
-            o.location = self.mc + drop * 0.5 + Vector((sx * (w + math.cos(a) * w), 0, math.sin(a) * w)); o.rotation_euler = (0, -sx * a, 0)
-    def blink(self, times):
-        for l in self.lids:
-            sx, sy = l.scale.x, l.scale.y; l.keyframe_insert("scale", frame=0)
-            for t in times:
-                for dt, z in ((-0.07, 0.02), (0.0, 1.05), (0.06, 1.05), (0.14, 0.02)): l.scale = (sx, sy, z); l.keyframe_insert("scale", frame=(t + dt) * FPS)
-    def turn(self, bone, t, rx=0.0, ry=0.0, rz=0.0):
-        """Rotate a bone from its rest pose about the body's own axes (x: nod forward, z: turn), and key it."""
-        pb = self.rig.pose.bones[bone]; Rr = pb.bone.matrix_local.to_3x3()
-        Rw = Matrix.Rotation(rz, 3, "Z") @ Matrix.Rotation(ry, 3, "Y") @ Matrix.Rotation(rx, 3, "X")
-        pb.rotation_quaternion = (Rr.inverted() @ Rw @ Rr).to_quaternion(); pb.keyframe_insert("rotation_quaternion", frame=t * FPS)
-    def act(self, dur, fn, step=2):
-        """fn(t) -> dict of what the body does at scene time t. All keys are optional:
-        handR, handL: where each hand is, in the person's own space.  head=(nod, turn): radians; nod + looks down, turn + is toward their left.
-        spine=(lean, twist): lean + bends forward.  jaw: 0 shut to 0.25 wide open.  smile: -1 to 1.  brow: metres up, 0.012 is surprised, -0.006 a frown.
-        shrug: 0 to 0.25.  Breathing and a slight sway are added for you."""
-        n = int(math.ceil(dur * FPS)) + 1
-        for f in list(range(0, n, step)) + [n]:
-            t = f / FPS; d = fn(t) or {}; br = 0.012 * math.sin(t * 2.2)
-            hr, hl = d.get("handR", REST_R), d.get("handL", REST_L)
-            self.R.location = self.M @ Vector(hr); self.R.keyframe_insert("location", frame=f)
-            self.L.location = self.M @ Vector(hl); self.L.keyframe_insert("location", frame=f)
-            hx, hz = d.get("head", (0, 0)); self.turn("head", t, rx=hx * 0.7 + br, rz=hz * 0.65); self.turn("neck01", t, rx=hx * 0.3, rz=hz * 0.35)
-            sx, sy = d.get("spine", (0, 0)); sway = 0.012 * math.sin(t * 1.3 + 1)
-            for b, k in (("spine03", 0.45), ("spine02", 0.35), ("spine04", 0.2)): self.turn(b, t, rx=sx * k + br * 0.6, ry=(sy + sway) * k)
-            jaw = d.get("jaw", 0.0); self.turn("jaw", t, rx=jaw)
-            sh = d.get("shrug", 0.0); self.turn("clavicle.R", t, ry=sh); self.turn("clavicle.L", t, ry=-sh)
-            smile, brow = d.get("smile", 0.0), d.get("brow", 0.0); self._mouth_pose(smile, min(1.0, jaw / 0.2))
-            for o in self.lips: o.keyframe_insert("location", frame=f); o.keyframe_insert("rotation_euler", frame=f); o.keyframe_insert("scale", frame=f)
-            for b, base, _ in self.browo: b.location = base + Vector((0, 0, brow)); b.keyframe_insert("location", frame=f)
-            self.samples.append((t, tuple(hr), tuple(hl), jaw, smile, brow))
-        self.n = n; self.fn = fn
-    def hand(self, side, t):
-        """Where the "R" or "L" hand is in the room at scene time t (after act()), for things the hand holds."""
-        return self.M @ Vector((self.fn(t) or {}).get("hand" + side, REST_R if side == "R" else REST_L))
-    def bake(self):
-        if self.baked: return
-        rig = self.rig; bpy.ops.object.select_all(action="DESELECT"); bpy.context.view_layer.objects.active = rig; rig.select_set(True)
-        bpy.ops.object.mode_set(mode="POSE"); bpy.ops.pose.select_all(action="SELECT")
-        bpy.ops.nla.bake(frame_start=0, frame_end=max(1, self.n), step=1, only_selected=True, visual_keying=True, clear_constraints=True, use_current_action=True, bake_types={"POSE"})
-        bpy.ops.object.mode_set(mode="OBJECT")
-        for e in (self.R, self.L): bpy.data.objects.remove(e)
-        self.baked = True
-    def check(self, sid):
-        S = self.samples
-        if not S: warn(f"scene {sid}: the person never acts (no act() call), so they stand frozen"); return
-        run = None; flagged = []
-        for t, hr, hl, *_ in S + [(1e9, REST_R, REST_L)]:
-            out = all(abs(h[0]) > 0.33 and 0.85 < h[2] < 1.4 and h[1] > -0.32 for h in (hr, hl))
-            if out and run is None: run = t
-            if not out and run is not None:
-                if t - run >= 0.4 or t > 1e8 and S[-1][0] - run >= 0.4: flagged.append((run, min(t, S[-1][0])))
-                run = None
-        for a, b in flagged[:3]: warn(f"scene {sid}, {a:.1f} to {b:.1f} s (scene time): both arms are held out to the sides, which reads as a stiff T-pose. Keep the elbows in, or give each hand something to do")
-        dur = S[-1][0]
-        if dur >= 1.5 and max(s[3] for s in S) < 0.04 and max(abs(s[4]) for s in S) < 0.2 and (max(s[5] for s in S) - min(s[5] for s in S)) < 0.004:
-            warn(f"scene {sid}: the person's face never moves in {dur:.1f} s (no jaw, smile or brow). Give the face a reaction to what the line says")
-        far = [s[0] for s in S if (Vector(s[1]) - Vector((-0.19, 0, 1.43))).length > 0.74 or (Vector(s[2]) - Vector((0.19, 0, 1.43))).length > 0.74]
-        if far: warn(f"scene {sid}, {far[0]:.1f} s (scene time): a hand target is out of the arm's reach, so the arm will stretch straight and look broken")
+# ------------------------------------------------------------------ the person: people.py makes a new one from each script's own design
 def chew(t, t0, n=6, gap=0.26, amp=0.11):
     """Jaw value for n chews starting at t0."""
     v = 0.0
@@ -326,9 +227,12 @@ class Tube:
 SCENES, SHOTS, DONE = [], [], {}
 CUR = None
 LOOK_KEYS = ("bg", "keyc", "keyi", "hemi", "sky", "ground", "lamp", "keyp", "env")
+HEX = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 def look(bg, keyc="#fff0da", keyi=2.5, hemi=1.0, sky="#cfe9f5", ground="#6b5a48", lamp=0.0, keyp=(2.4, -3.2, 4.6), env=0.14):
     """The light of a shot. bg: sky/backdrop colour. keyc, keyi: colour and strength of the main light, which shines from direction keyp
     (so -y, +z is from the camera side, above). hemi, sky, ground: soft fill from above and below. lamp: strength of one warm point lamp at the shot's lampPos. env: reflections."""
+    for c in (bg, keyc, sky, ground):
+        if not isinstance(c, str) or not HEX.fullmatch(c): raise ValueError(f"look(): colours are written as '#rrggbb', not {c!r}")
     return dict(bg=bg, keyc=keyc, keyi=keyi, hemi=hemi, sky=sky, ground=ground, lamp=lamp, keyp=tuple(keyp), env=env)
 def begin(sid, t0, t1):
     """Start a new empty scene that plays from video time t0 to t1. Returns its length. Inside a scene, every keyframe time is scene time (0 = t0)."""
@@ -363,33 +267,31 @@ def end():
     if bad: error(f"scene {sid}: object names may only use letters, digits and _ (found {bad[:4]})")
     export(sid, CUR["dur"]); CUR["names"] = {o.name for o in bpy.data.objects}; CUR["person"] = bool(CUR["actors"])
     SCENES.append(dict(id=sid, t0=CUR["t0"])); DONE[sid] = CUR; CUR = None
-def shot(id, t0, t1, cam, look, lab, focus=None, tags=(), mats=None, note=None, lampPos=None, scene=None):
-    """One camera shot, in video time. cam: [[t, (x,y,z) camera, (x,y,z) looks at, lens angle], ...] (two or more keys make a move; lens 30 is normal).
-    look: [[t, look(...)], ...]. lab: [[t, "label in the pill"], ...]. focus: the name of the object this shot is about, or "person", or [[t, name], ...].
+def shot(id, t0, t1, cam, look, lab=None, focus=None, tags=(), mats=None, note=None, lampPos=None, scene=None):
+    """One camera shot, in video time. The label pill and the small print come from the script by themselves (lab and note given here are ignored). cam: [[t, (x,y,z) camera, (x,y,z) looks at, lens angle], ...] (two or more keys make a move; lens 30 is normal).
+    look: [[t, look(...)], ...]. focus: the name of the object this shot is about, or "person", or [[t, name], ...].
     tags: [dict(t="2 mm", at=(x,y,z), dx=0, dy=60, t0=.., t1=.., big=1)] small signs pinned to a point. mats: {material name: [[t, "#colour"], ...]} colour changes.
-    note: small print at the bottom. lampPos: where the warm lamp is."""
+    lampPos: where the warm lamp is."""
     sid = scene or (CUR["id"] if CUR else (SCENES[-1]["id"] if SCENES else None)); w = f"shot {id}"
     S = DONE.get(sid) or CUR
     if S is None or S["id"] != sid: raise ValueError(f"{w}: it has no scene; call shot() between begin() and end(), or right after end()")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", str(id)): raise ValueError("a shot id is 1 to 16 letters, digits, _ or -")
+    if any(not HEX.fullmatch(str(b)) for v in (mats or {}).values() for _, b in v): raise ValueError(f"{w}: colours in mats are written as '#rrggbb'")
     if not t0 < t1: raise ValueError(f"{w}: t0 {t0} must be before t1 {t1}")
     cam = [[float(c[0]), tuple(map(float, c[1])), tuple(map(float, c[2])), float(c[3])] for c in cam]
     if any(len(c[1]) != 3 or len(c[2]) != 3 or not 10 <= c[3] <= 70 for c in cam) or [c[0] for c in cam] != sorted(c[0] for c in cam): raise ValueError(f"{w}: each cam key is [time, (x,y,z), (x,y,z), lens 10 to 70], in time order")
     for k in look:
         miss = [x for x in LOOK_KEYS if x not in k[1]]
         if miss: raise ValueError(f"{w}: a look is missing {miss}; make looks with look(...)")
-    lab = [[float(a), str(b)] for a, b in lab]
-    for _, b in lab:
-        if len(b) > 26: warn(f"{w}: the label '{b}' is {len(b)} characters; over 26 runs off the pill")
     foc = [[t0, focus]] if isinstance(focus, str) else [[float(a), str(b)] for a, b in (focus or [])]
     if not foc: warn(f"{w}: no focus named, so the build cannot check that the subject is in frame")
-    d = dict(id=str(id), scene=sid, t0=float(t0), t1=float(t1), lab=lab, cam=[[c[0], list(c[1]), list(c[2]), c[3]] for c in cam], look=[[float(a), dict(b, keyp=list(b["keyp"]))] for a, b in look], focus=foc)
+    d = dict(id=str(id), scene=sid, t0=float(t0), t1=float(t1), cam=[[c[0], list(c[1]), list(c[2]), c[3]] for c in cam], look=[[float(a), dict(b, keyp=list(b["keyp"]))] for a, b in look], focus=foc)
     tg = []
     for g in tags:
         if len(str(g["t"])) > 18: warn(f"{w}: the tag '{g['t']}' is long; keep tags to a number and a unit or two or three words")
         tg.append(dict(g, at=list(map(float, g["at"]))))
     if tg: d["tags"] = tg
     if mats: d["mats"] = {k: [[float(a), str(b)] for a, b in v] for k, v in mats.items()}
-    if note: d["note"] = str(note)
     if lampPos: d["lampPos"] = list(map(float, lampPos))
     SHOTS.append(d)
 SOUNDS = []
@@ -397,6 +299,7 @@ def sound(t, kind="pop"):
     """A small sound effect at VIDEO time t, on a thing the viewer sees happen: "pop" (appear, drop), "tick", "thud" (hit, shut), "whoosh" (fast move)."""
     if kind not in ("pop", "tick", "thud", "whoosh"): raise ValueError(f"sound kind '{kind}' is not one of pop, tick, thud, whoosh")
     SOUNDS.append([round(float(t), 3), kind])
+from people import Actor
 def finish():
     """Check the whole video and write shots.json and build_report.json."""
     SHOTS.sort(key=lambda s: s["t0"]); SCENES.sort(key=lambda s: s["t0"])
@@ -417,10 +320,16 @@ def finish():
         for m in s.get("mats", {}):
             if m not in bpy.data.materials and False: pass
         if s["t1"] - s["t0"] > 6.5: warn(f"shot {s['id']} holds one view for {s['t1'] - s['t0']:.1f} s; cut or change the view at least every 5 s or so")
-    for ln in LINES:                                               # small print the script requires is put on screen whatever the scene writer did
-        if ln["note"]:
-            for s in SHOTS:
-                if s["t0"] < ln["t1"] - 0.05 and s["t1"] > ln["t0"] + 0.05 and not s.get("note"): s["note"] = ln["note"]
+    signs = []                                                     # every painted word that is not a caption, the label or the small print
+    for s in SHOTS:
+        for g in s.get("tags", []):
+            a, b = max(s["t0"], float(g.get("t0", s["t0"]))), min(s["t1"], float(g.get("t1", s["t1"])), DUR)
+            if b > a: signs.append(dict(t0=round(a, 3), t1=round(b, 3), text=str(g["t"])))
+            if len(str(g["t"]).split()) > 4: error(f"shot {s['id']}: the tag '{g['t']}' has more than four words")
+    json.dump(signs, open(os.path.join(OUT, "signs.json"), "w", encoding="utf-8", newline="\n"), indent=1)
+    people = {json.dumps(a.facts, sort_keys=True): a.facts for S in DONE.values() for a in S["actors"]}
+    if len(people) > 1: error("the person changes between scenes. Write the design once, at the top of the file, and use it in every scene")
+    json.dump(next(iter(people.values()), None), open(os.path.join(OUT, "person.json"), "w", encoding="utf-8", newline="\n"))
     json.dump(dict(fps=FPS, scenes=SCENES, shots=SHOTS, sounds=sorted(SOUNDS)[:40]), open(os.path.join(OUT, "shots.json"), "w", encoding="utf-8", newline="\n"), indent=1)
     REPORT["scenes"] = [s["id"] for s in SCENES]; REPORT["seconds"] = round(time.time() - T00, 1)
     json.dump(REPORT, open(os.path.join(OUT, "build_report.json"), "w", encoding="utf-8", newline="\n"), indent=1)

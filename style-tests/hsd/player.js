@@ -29,7 +29,7 @@ function keyed(keys, t) {                                           // keys: [[t
 }
 const CA = new THREE.Color(), CB = new THREE.Color(), mixc = (a, b, k) => CA.set(a).lerp(CB.set(b), k), lerp = (a, b, k) => a + (b - a) * k;
 window.renderAt = t => {
-  const tt = Math.min(TL.dur - 0.001, Math.max(0, t >= 100 ? t - 100 : t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], loc = tt - sh.t0;
+  const tt = Math.min(TL.dur - 0.001, Math.max(0, t >= 100 ? t - 100 : t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene];
   for (const id in SC) SC[id].root.visible = id === sh.scene; S.mixer.setTime(Math.min(S.dur - 0.001, Math.max(0, tt - S.t0)));
   { const ck = sh.cam.map(c => [c[0], c]), [a, b, k] = keyed(ck, tt), pa = b2t(a[1]).lerp(b2t(b[1]), k), la = b2t(a[2]).lerp(b2t(b[2]), k);
     cam.fov = lerp(a[3], b[3], k); cam.position.copy(pa); cam.lookAt(la); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -41,8 +41,9 @@ window.renderAt = t => {
   for (const n in (sh.mats || {})) { const m = S.mats[n]; if (!m) continue; const [a, b, k] = keyed(sh.mats[n], tt); m.color.copy(mixc(a, b, k)); if (m.emissive && m.emissiveIntensity > 0 || n === 'lamp_bulb' || n === 'win_glass') { m.emissive.copy(m.color); m.emissiveIntensity = n === 'lamp_bulb' ? (m.color.r > 0.6 ? 1.6 : 0) : 0.85; } }
   renderer.render(scene, cam);
   let w = null; for (const x of WORDS) if (tt >= x[0]) w = x; const age = w ? tt - w[0] : 0, q = Math.min(1, age / 0.10), pop = w ? 0.72 + 0.28 * (1 - Math.pow(1 - q, 3)) + 0.06 * Math.sin(q * Math.PI) : 1;
-  let lab = sh.lab[0][1]; for (const l of sh.lab) if (tt >= l[0]) lab = l[1];
-  $('lab').innerHTML = `<span>${lab}</span>`; $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`; $('note').textContent = sh.note && loc > 0.4 ? sh.note : '';
+  const ln = TL.shots.find(x => tt < x.t1) || TL.shots[TL.shots.length - 1];      // the label and the small print are the script's own, never the scene file's
+  $('lab').replaceChildren(Object.assign(document.createElement('span'), { textContent: ln.lab })); $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`;
+  $('note').replaceChildren(...(ln.note_lines || []).map(x => Object.assign(document.createElement('div'), { textContent: x })));
   $('tags').innerHTML = ''; for (const g of (sh.tags || [])) { if ((g.t0 !== undefined && tt < g.t0) || (g.t1 !== undefined && tt > g.t1)) continue;
     const p = b2t(g.at).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d); }
 };
@@ -68,5 +69,18 @@ window.probe = t => {
   for (let y = 0; y < 96; y++) for (let x = 0; x < 54; x++) { const i = (y * 54 + x) * 4; if (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bg) + Math.abs(d[i + 2] - bb) > 60) { all++; if (y >= 72) low++; } }
   out.fillLow = +(low / (24 * 54)).toFixed(2); out.fill = +(all / (96 * 54)).toFixed(2); return out;
 };
-window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ id: s.id, t0: s.t0, t1: s.t1 })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
+// The widest a label, note, caption word or sign gets, so nothing is ever drawn off the frame or cut.
+window.fits = () => {
+  const out = [], wide = (el, most, what) => { const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); if (q.width > most) out.push(`${what} is ${Math.round(q.width)} px wide, over ${most}`); };
+  TL.shots.forEach((l, i) => { renderAt((l.t0 + l.t1) / 2); wide($('lab').firstChild, 860, `line ${i + 1}: the label`); [...$('note').children].forEach(d => wide(d, 860, `line ${i + 1}: the note`)); });
+  for (const w of WORDS) { $('cap').style.transform = 'none'; $('cap').textContent = w[1]; wide($('cap'), 1040, `the caption word at ${w[0]} s`); }
+  return out;
+};
+// The cover: the film's own frame at t with the cover's words on it, as large as they fit in three lines.
+window.cover = (t, words) => {
+  renderAt(t); for (const id of ['lab', 'cap', 'note', 'tags', 'band']) $(id).style.display = 'none'; const c = $('cover'), d = c.firstElementChild; c.style.display = 'block'; d.textContent = words;
+  for (let px = 190; px >= 70; px -= 4) { d.style.fontSize = px + 'px'; if (d.scrollWidth <= 940 && d.getBoundingClientRect().height <= px * 1.08 * 3 + 4) return px; }
+  return 0;
+};
+window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ id: s.id, t0: s.t0, t1: s.t1, person: !!SC[s.scene].root.getObjectByName('spine03') })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
 await Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;
