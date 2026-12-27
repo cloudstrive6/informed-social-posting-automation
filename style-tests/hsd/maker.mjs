@@ -10,6 +10,7 @@
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { createHash } from 'crypto'; import { createRequire } from 'module'; import { pathToFileURL, fileURLToPath } from 'url';
 import { clean, repeats } from './people_check.mjs';
 import { tooSure } from './signs_check.mjs';
+import { rules } from './rules.mjs';
 const here = process.env.HSD_DIR || path.dirname(fileURLToPath(import.meta.url)), root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), work = path.join(here, 'work');
 const J = f => JSON.parse(fs.readFileSync(f, 'utf8')), has = f => fs.existsSync(f), LOCAL = process.env.HSD_LOCAL === '1' && process.env.GITHUB_ACTIONS !== 'true';
 const read = (f, or) => { try { return J(path.join(here, f)); } catch { return or; } };
@@ -49,7 +50,7 @@ async function faults() {                                           // everythin
   return { unshown: l.lines.filter(x => x.shows !== 'yes').length, block: block.map(String), lookOnly: lookOnly.map(String) };
 }
 if (cmd === 'verdict') {
-  const f = await faults(); console.log(JSON.stringify({ blocking: f.block.length, look: f.lookOnly.length })); if (LOCAL) { for (const x of f.block) console.log('BLOCK', x); for (const x of f.lookOnly) console.log('LOOK', x); }
+  const f = await faults(); console.log(JSON.stringify({ blocking: f.block.length, look: f.lookOnly.length })); if (f.block.length) console.log('RULES', JSON.stringify(rules(f.block, read('scenes/signs.json', []) || [], script))); if (LOCAL) { for (const x of f.block) console.log('BLOCK', x); for (const x of f.lookOnly) console.log('LOOK', x); }
   fs.writeFileSync(path.join(work, 'verdict.json'), JSON.stringify(f, null, 1)); process.exit(f.block.length ? 4 : f.unshown ? 5 : f.lookOnly.length ? 3 : 0);
 }
 if (cmd === 'moment') {
