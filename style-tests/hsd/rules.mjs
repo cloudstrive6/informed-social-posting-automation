@@ -3,7 +3,7 @@
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const flat = t => String(t ?? '').toLowerCase().replace(/[^\p{L}\p{N}%.]/gu, '');
 const RULES = [
-  ['stray', /^the word "([\s\S]*)" is painted in the picture/], ['screen-focus', /^shot \S+: its focus '/], ['screen-sign-lost', /^shot \S+: the tag '.*' points at something far outside/], ['screen-flat', /^shot \S+: the frame is one flat colour/],
+  ['stray', /^the word "([\s\S]*)" is painted in the picture/], ['screen-fit', /^(line \d+: the (label|note)|the caption word at \S+ s) is /], ['screen-sign-lost', /^shot \S+: the tag '.*' points at something far outside/], ['screen-flat', /^shot \S+: the frame is one flat colour/],
   ['screen-not-measured', /^(the build was never measured|the built scenes could not be opened)/], ['not-reviewed', /^the pictures were never reviewed/], ['code', /^not allowed in the file: /], ['person-repeat', /^the person is too close to one/],
   ['sign-new-word', /^the tag "[\s\S]*" has a word that is not in the script/], ['sign-too-sure', /^the tag "[\s\S]*" gives a number in another way/], ['sign-number', /^sign \d+ has a number or unit/], ['sign-medicine', /^sign \d+ names a medicine/], ['sign-damaged', /^sign \d+ is damaged/], ['sign-publisher-other', /^sign \d+\b/],
   ['sign-list', /^(the sign rules could not be loaded|the build left no list|the film doesn't list)/], ['reviewer-safety', /^safety, shot /], ['reviewer-broken', /^broken, shot /], ['build', /^(the scenes file was not built|the build left no report)/],
@@ -14,7 +14,8 @@ export function strayKind(word, signs = [], script) {
   const w = flat(word), tags = signs.map(s => flat(s.text));
   if (/^inform(ed)?$/.test(w)) return 'logo';
   if (script) { const s = script.shots ?? []; if (s.some(x => flat(x.lab) === w)) return 'label'; if (s.some(x => x.note && (flat(x.note) === w || x.note.split(' / ').some(n => flat(n) === w)))) return 'note'; if (s.some(x => String(x.text).split(/\s+/).some(y => flat(y).replace(/\.$/, '') === w.replace(/\.$/, '')))) return 'caption-word'; }
-  if (tags.some(t => t.includes(w))) return 'part-of-a-tag'; if (tags.some(t => t && w.includes(t))) return 'more-than-a-tag';
+  const plain = t => ` ${String(t ?? '').toLowerCase().replace(/[^\p{L}\p{N}%.]+/gu, ' ').trim()} `;
+  if (w && signs.some(s => plain(s.text).includes(plain(word)))) return 'part-of-a-tag'; if (tags.some(t => t && w.includes(t))) return 'more-than-a-tag';
   return [...w].length < 3 ? 'one-or-two-letters' : /^[\d.%]+$/.test(w) ? 'number' : 'other';
 }
 export function rules(block, signs, script) {
