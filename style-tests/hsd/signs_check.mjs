@@ -3,7 +3,7 @@ const HEDGE = /^(about|around|roughly|approximately|nearly|almost|over|under|bel
 const NUMBER = /^(\d[\d.,]*%?|half|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|trillion)$/, DIGIT = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
 export function tooSure(signs, known) {
   const w = t => String(t).toLowerCase().match(/\d[\d.,]*%?|[a-z]+/g)?.map(x => x.replace(/[.,%]+$/, '')).map(x => DIGIT.includes(x) ? String(DIGIT.indexOf(x)) : x) || [];
-  const softAt = (a, i) => [1, 2, 3].some(n => i >= n && HEDGE.test(a.slice(i - n, i).join(' '))) || /^(or|and)$/.test(a[i + 1] || '') && /^(less|more|fewer|so)$/.test(a[i + 2] || '');
+  const softAt = (a, i) => [1, 2, 3].some(n => i >= n && HEDGE.test(a.slice(i - n, i).join(' '))) || [1, 2, 3].some(n => /^(or|and) (less|more|fewer|so)$/.test(a.slice(i + n, i + n + 2).join(' ')));      // "about 32", "32 square meters or more"
   const said = known.map(w);
   return signs.flatMap(s => { const a = w(s?.text), bad = a.filter((x, i) => {
     if (!NUMBER.test(x) || softAt(a, i)) return false;
