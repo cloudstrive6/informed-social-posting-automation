@@ -2257,6 +2257,10 @@ class Job(Quiet):
         self.assertNotIn("takes", self.log.getvalue())
         self.assertEqual(run(soft, proof=False)[0], 6, "no narration, no proof")
         self.assertEqual(sorted(json.loads((self.dir / "heard-words.json").read_text(encoding="utf-8"))), ["mix"], "nothing left from the video before")
+        (self.dir / "heard-words.json").unlink()
+        (self.dir / "heard-words.json").mkdir()             # it can't be written now
+        self.assertEqual(run(soft)[0], 0, "a note that can't be written never stops a passing video")
+        (self.dir / "heard-words.json").rmdir()
         self.assertEqual(run(soft, alone=soft)[0], 6, "the voice itself has the ending wrong")
         self.assertEqual(run(soft, alone=[said[0], said[1].replace("weeks", "week")])[0], 6, "a tolerated ending in the voice alone is no proof")
         self.assertEqual(run(soft, whole=[soft, [said[0].replace("take", "takes"), said[1]]])[0], 6, "the whole narration heard differently")

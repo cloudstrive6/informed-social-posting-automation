@@ -931,7 +931,10 @@ def run_hear(args):
     problems += heard
     if sha() != before:
         problems.append("the video changed while it was being checked")
-    report.with_name("heard-words.json").write_text(json.dumps(HEARD_WORDS, ensure_ascii=False), encoding="utf-8")
+    try:                                            # only a note: failing to write it never stops a video
+        report.with_name("heard-words.json").write_text(json.dumps(HEARD_WORDS, ensure_ascii=False), encoding="utf-8")
+    except (OSError, TypeError, ValueError):
+        say("the private note of the heard words couldn't be written")
     part = report.with_name(report.name + ".part")
     part.write_text(json.dumps({"ok": not problems, "problems": problems, "sha256": before, "warnings": [] if problems else warnings}), encoding="utf-8")
     os.replace(part, report)
