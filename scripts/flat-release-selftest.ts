@@ -252,8 +252,9 @@ if (part && Number(part[1]) > Number(part[2])) throw new Error(`there is no part
 let seen = 0;
 /** every test still runs after a failure, and all the failures are listed at the end */
 const failed: string[] = [];
-async function test(name: string, fn: () => unknown) {
-  if (part ? seen++ % Number(part[2]) !== Number(part[1]) - 1 : !name.includes(only)) return;
+/** `after`: it uses what the test before it made, so both run in the same part */
+async function test(name: string, fn: () => unknown, after = false) {
+  if (part ? (after ? seen - 1 : seen++) % Number(part[2]) !== Number(part[1]) - 1 : !name.includes(only)) return;
   const { log, warn, error } = console, out: string[] = [];
   console.log = console.warn = console.error = (...a: unknown[]) => { out.push(a.join(" ")); };
   try { await fn(); assert.deepEqual(broken, []); assert.deepEqual(told.filter(t => /nothing (else )?(will|can) post\b(?! from it while)/i.test(t)), [], "a message promises too much"); passed.push(name); }
@@ -432,7 +433,7 @@ try {
     await cycle();
     assert.deepEqual(changes().map(r => r.url), []);
     assert.ok(alerts(/can't post/) > 50, "the owner is told why");
-  });
+  }, true);
 
   await test("the automation switch is off unless it's exactly true", () => {
     for (const flatSpace of [undefined, null, {}, [], "on", { automationMayApprove: "true" }, { automationMayApprove: 1 }, { automationMayApprove: null }, { automationMayApprove: false }]) {
