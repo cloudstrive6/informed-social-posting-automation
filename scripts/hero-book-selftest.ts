@@ -264,8 +264,8 @@ await test("a check that gives no result is asked once more, and stops the piece
   const plain = heroWorld(); await whole(plain);
   assert.deepEqual(CHECKERS.slice(1, 4).map(x => w.counts[x]), CHECKERS.slice(1, 4).map(x => plain.counts[x]), "the other checks aren't asked again (trust is: it answers what medical found)");
   const w2 = heroWorld(); w2.answer["flat-medical"] = o => { o.looked_at = []; };
-  const p2 = await whole(w2); assert.equal(p2.state.status, "skipped");
-  const w3 = heroWorld(); w3.answer["flat-medical"] = o => { o.looked_at = []; }; w3.answer["flat-trust"] = o => { o.issues = [issue("must")]; o.verdict = "REVISE"; };
+  const p2 = await whole(w2); assert.equal(p2.state.status, "skipped"); assert.match(p2.state.reason!, /^gate: .*medical check gave no result/);
+  const w3 = heroWorld(); w3.answer["flat-medical"] = o => { o.looked_at = []; }; w3.answer["flat-trust"] = o => { o.issues = [issue("must")]; };
   const p3 = await whole(w3); assert.equal(p3.state.status, "skipped"); assert.equal(p3.state.hero!.asked, undefined, "a must-fix is never asked away");
 });
 

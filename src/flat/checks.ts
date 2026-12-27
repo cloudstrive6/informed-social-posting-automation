@@ -1027,5 +1027,5 @@ export const checkSteps: FlatStep[] = [
     name: "trust", needs: "claude", minutes: () => 20, out: () => [fileFor("trust")], run: trust,
     in: (p, d) => [basis("trust")(p, d), hashOf(raised(p))],
   },
-  { name: "gate", needs: "claude", minutes: () => 1, in: p => [CHECKS.map(n => p.sha(fileFor(n))), p.sha("technical.json"), p.state.fixRound, ...(p.state.postRounds?.length ? [p.state.postRounds.length] : [])], out: () => ["gate.json"], run: gate },
+  { name: "gate", needs: "claude", minutes: () => 1, in: p => [CHECKS.map(n => p.sha(fileFor(n))), p.sha("technical.json"), p.state.fixRound, ...(p.state.hero?.asked ? ["asked"] : []), ...(p.state.postRounds?.length ? [p.state.postRounds.length] : [])], out: () => ["gate.json"], run: gate },
 ];
