@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { config, DATA, env, ROOT } from "../lib/config.js";
-import { isFlat, isPulled, itemFile, parseObject, PLATFORMS, pullFile, readRecord, recordFile, refOf, RELEASE_FORMATS, releaseFormat, savedRefs, validRef, type PostRecord } from "../lib/flat.js";
+import { isFlat, isPulled, itemFile, parseObject, PLATFORMS, pullFile, readRecord, recordFile, refOf, releaseFormat, savedRefs, validRef, type PostRecord } from "../lib/flat.js";
 import { listDirs, writeJson, writeText } from "../lib/fsx.js";
 import { http, sleep } from "../lib/http.js";
 import { loadItems, type ContentItem, type PostTarget } from "../lib/items.js";
@@ -559,7 +559,7 @@ export async function tidyFlat(items: ContentItem[]) {
       if (!isPulled(item) && (!item.posts.length || !["ready", "held", "failed"].includes(item.status))) await alertOwner(`bad:${name}`, `${name} can't post: its posts or status are missing or damaged.${booked ? " Its YouTube video is still booked, so pull it if that's wrong." : ""}`);
       if (item.status !== "ready" || isPulled(item)) { await holdPosts(item); continue; }
       const problems = releaseProblems(item);
-      if (problems.length && (booked || !item.posts.length || item.posts.some(p => p.status === "pending")) && RELEASE_FORMATS.some(formatApproved)) {
+      if (problems.length && (booked || !item.posts.length || item.posts.some(p => p.status === "pending")) && formatApproved(releaseFormat(item))) {
         await alertOwner(`check:${name}:${sha256(problems.join()).slice(0, 12)}`, `${name} can't post${booked ? " anywhere else. Its YouTube video is still booked, so pull it if that's wrong" : ""}: ${problems.join("; ").slice(0, 1500)}`);
       }
     } catch (e) {

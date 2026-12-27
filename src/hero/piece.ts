@@ -23,7 +23,7 @@ import { sceneNotesSchema, type Draft, type PostText, type SceneNotes, type Shot
 import { LIMITS, type Limits } from "../flat/settings.js";
 import { Piece, Skip, stable, type State } from "../flat/state.js";
 import { commands, hearWarnings, reportProblems } from "../flat/tools.js";
-import { medicinesIn, type Timing } from "../flat/words.js";
+import { actProblems, hormonesIn, labelNameProblems, labelTimeProblems, medicinesIn, nameProblems, neverProblems, plainProblems, type Timing } from "../flat/words.js";
 import { LABEL_LETTERS, NOTE_BOX, noteFits, signProblems, type Sign } from "./signs.js";
 
 /** What the maker gets as script.json. It sends the same file back, unchanged. */
@@ -45,7 +45,9 @@ export const heroLimits: Limits = {
   ...LIMITS, builder: { short: false, long: false },
   // the writer reads this object, so the box is said in words too
   short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them` } },
-  noteProblem: limits => (noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
+  noteProblem: (limits, said) => [...(noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
+    // it is up for as long as the scene is spoken: about 6 letters can be read for each spoken word
+    ...(limits.length && noteOf(limits).length > said.split(/\s+/).length * 6 ? [`its limits can't be read in the time the scene takes. They may have at most 6 letters for each spoken word in the scene`] : [])],
 };
 
 export function newHeroPiece(root: string, o: { date: string; piece: string; mode: State["mode"]; topic: Topic }): Piece {
@@ -55,6 +57,10 @@ export function newHeroPiece(root: string, o: { date: string; piece: string; mod
   p.save();
   return p;
 }
+
+const SMALL_WORDS = new Set("a an the of in on at to into onto from and or your you its it is are after before under inside with by for as".split(" "));
+const stem = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(?<=..)s$/, "").replace(/(?<=..)e$/, "");
+const stems = (t: string) => t.split(/[\s-]+/).map(stem).filter(Boolean);
 
 /** A word as the film's captions show it. */
 const shown = (w: string) => w.replace(/[^\w'-]/g, "");
@@ -72,6 +78,13 @@ export function sceneNoteProblems(x: SceneNotes, draft: Draft, opened: string[])
     const numbers = (t: string): string[] => t.match(/\d+(?:\.\d+)?/g) ?? [];
     for (const n of numbers(s.label)) if (!numbers(said).includes(n)) out.push(`${s.scene}: the label has a number the scene doesn't say`);
     if (medicinesIn(s.label).length) out.push(`${s.scene}: the label names a medicine`);
+    // the rules for every other word on screen, and no claim of its own: its words come from the script or a sourced fact.
+    // A line that is corrected later is never where a label's words come from
+    const at = `${s.scene}: its label`;
+    out.push(...plainProblems(at, s.label), ...neverProblems(at, s.label), ...actProblems(at, s.label), ...nameProblems(at, s.label, [], []),
+      ...labelNameProblems({ scenes: [{ id: s.scene, text: said, limits: [s.label] }] }));
+    const wrong = new Set(draft.scenes.map(x => x.corrects).filter(Boolean)), from = new Set(stems([...draft.scenes.filter(x => !wrong.has(x.id)).map(x => x.text), ...x.picture_facts.map(f => f.fact)].join(" ")));
+    if (s.label.split(/[\s-]+/).some(w => !SMALL_WORDS.has(w.toLowerCase()) && !from.has(stem(w)))) out.push(`${s.scene}: the label has a word that isn't in the script or your picture facts, or only in a line that is corrected later`);
     if (i && s.label.toLowerCase() === x.scenes[i - 1].label.toLowerCase()) out.push(`${s.scene}: the same label as the scene before`);
     if (!said.split(/\s+/).map(shown).includes(s.stress)) out.push(`${s.scene}: \`stress\` isn't one word of the scene`);
   });
@@ -124,32 +137,52 @@ export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen
   ];
 }), ...signs.map(s => ({ kind: "label" as const, scene: draft.scenes[Math.max(0, t.shots.findLastIndex(x => x.t0 <= s.t0))].id, text: s.text, start: s.t0, end: Math.min(s.t1, t.dur) }))];
 
+/** What the maker says about its own files: which video and cover its lists describe, and the words it drew on the cover. */
+export interface CoverReport { tiktok_cover_ms?: unknown; words?: unknown; video_sha256?: unknown; cover_sha256?: unknown }
+
+/** The moment TikTok shows as its cover: the maker's choice when it's in a plain scene, else the first frame, as in flat space. */
+export function tiktokMoment(ms: unknown, t: Timeline, draft: Draft): number {
+  if (!Number.isInteger(ms) || (ms as number) <= 0) return 0;
+  const i = t.shots.findIndex(x => (ms as number) / 1000 >= x.t0 && (ms as number) / 1000 < x.t1), s = draft.scenes[i];
+  return s && s.care === "none" && !s.limits.length && !draft.scenes.some(x => x.corrects === s.id) ? ms as number : 0;
+}
+
 /** Everything the film must agree with. An empty list means it was made from this script and this voice. */
-export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft; timing: Timing; timeline: Timeline; signs: unknown; tiktokCoverMs: unknown }): string[] {
+export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft; timing: Timing; timeline: Timeline; signs: unknown; report: CoverReport; video: string | undefined; cover: string | undefined }): string[] {
   const { given, draft, timing, timeline } = o, out: string[] = [];
   if (stable(o.back) !== stable(given)) out.push("the film wasn't made from this piece's script");
+  if (!o.video || o.report?.video_sha256 !== o.video || !o.cover || o.report.cover_sha256 !== o.cover) out.push("its lists don't belong to this video and cover");
+  if (o.report?.words !== given.cover.words) out.push("the cover's words aren't the ones it was given");
   const list = timeline?.shots;
   if (!Array.isArray(list) || list.length !== given.shots.length || list.some(x => !Array.isArray(x?.words) || !x.words.length)) return [...out, "the film's scenes aren't the script's"];
   if (!(Math.abs(timeline.dur - timing.duration) <= 0.001)) out.push("the film and the voice have different lengths");
   list.forEach((x, i) => { if (x.lab !== given.shots[i].lab || (x.note ?? "") !== (given.shots[i].note ?? "")) out.push(`${draft.scenes[i].id}: its label or note on screen isn't the script's`); });
+  // each scene's label and note stay up from its own start to the next one's, and every caption word is on time
+  list.forEach((x, i) => {
+    const said = timing.scenes[i].words, from = i ? list[i - 1].t1 : 0;
+    if (!(Math.abs(x.t0 - from) <= 0.05 && Math.abs(x.t0 - (i ? timing.scenes[i].start : 0)) <= 0.5 && x.t1 > x.t0) || (i === list.length - 1 && !(Math.abs(x.t1 - timeline.dur) <= 0.05))) out.push(`${draft.scenes[i].id}: the scene is at the wrong time`);
+    if (x.words.length !== said.length || x.words.some((w, n) => !(Math.abs(w[0] - said[n].start) <= 0.15))) out.push(`${draft.scenes[i].id}: a caption is at the wrong time`);
+  });
   const signs = signProblems(o.signs, { seconds: timing.duration, known: [...draft.scenes.flatMap(s => [s.text, ...s.limits]), ...given.picture_facts] });
-  out.push(...signs, ...onScreenProblems(heroOnScreen(timeline, draft, signs.length ? [] : o.signs as Sign[]), draft, timing));
-  const ms = o.tiktokCoverMs;
-  if (!Number.isInteger(ms) || (ms as number) < 0 || (ms as number) >= timing.duration * 1000) out.push("TikTok's cover moment isn't in the film");
+  const seen = heroOnScreen(timeline, draft, signs.length ? [] : o.signs as Sign[]);
+  // a word naming one hormone is never up while the voice describes another
+  const hormones = seen.filter(x => x.kind !== "caption").map(x => ({ scene: x.scene, names: hormonesIn(x.text), start: x.start, end: x.end })).filter(x => x.names.length);
+  out.push(...signs, ...onScreenProblems(seen, draft, timing), ...labelTimeProblems(hormones, timing));
   return [...new Set(out)];
 }
 
 async function takeFilm(p: Piece) {
   const missing = FILM_FILES.filter(f => !p.has(`film/${f}`));
   if (missing.length) throw new Skip(`the film came back without ${missing.join(", ")}`);
-  const draft = p.json<Draft>("draft.json"), timeline = p.json<Timeline>("film/timeline.json"), signs = p.json<Sign[]>("film/signs.json"), ms = p.json<{ tiktok_cover_ms?: unknown }>("film/cover.json").tiktok_cover_ms;
-  const problems = filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft, timing: p.json("timing.json"), timeline, signs, tiktokCoverMs: ms });
+  const read = <T>(f: string): T => { try { return p.json<T>(`film/${f}`); } catch { throw new Skip(`the film's ${f} can't be read`); } };
+  const draft = p.json<Draft>("draft.json"), timeline = read<Timeline>("timeline.json"), signs = read<Sign[]>("signs.json"), report = read<CoverReport>("cover.json");
+  const problems = filmProblems({ given: p.json("film-script.json"), back: read("script.json"), draft, timing: p.json("timing.json"), timeline, signs, report, video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") });
   if (problems.length) throw new Skip(`the film can't be used: ${problems.slice(0, 8).join("; ")}`);
   p.write("on-screen.json", heroOnScreen(timeline, draft, signs));
   mkdirSync(p.path("final"), { recursive: true });
   copyFileSync(p.path("film/cover.jpg"), p.path(p.cover));
   copyFileSync(p.path("film/final.mp4"), p.path(p.video));
-  p.state.hero = { tiktokCoverMs: ms as number };
+  p.state.hero = { ...p.state.hero, tiktokCoverMs: tiktokMoment(report.tiktok_cover_ms, timeline, draft) };
 }
 
 /** The flat space technical check, without the reports of the kit's own drawing, mixing and cover tools, which didn't run. */

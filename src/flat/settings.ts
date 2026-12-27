@@ -141,7 +141,7 @@ export const SPOKEN_NAMES: string[] = ["Wegovy"];
 export const ANSWER_GRACE = 0.6;
 
 /** `noteProblem`: another format's rule for what fits on screen as a scene's note. Flat space has its own, in the kit. */
-export type Limits = typeof LIMITS & { noteProblem?: (limits: string[]) => string[] };
+export type Limits = typeof LIMITS & { noteProblem?: (limits: string[], said: string) => string[] };
 
 /**
  * The script frameworks (the owner's chosen course frameworks, 2026-12-07), adapted to health. Each beat

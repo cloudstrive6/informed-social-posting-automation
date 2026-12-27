@@ -313,6 +313,8 @@ export function anatomySamples(times: { id: string; start: number; end: number }
     if (i > 0 && (organShot(i) || organShot(i - 1))) add(x.start, `${times[i - 1].id}>${x.id}`, "change");
     add((x.start + x.end) / 2, x.id, "middle");
     if (x.end - x.start > 3) add(x.start + 0.8 * (x.end - x.start), x.id, "late");
+    // a hero shot is a whole scene, with cuts and camera moves inside it, so it's seen every 1.5 s
+    if (shots[i]?.part === "hero-scene") for (let t = x.start + 0.75; t < x.end; t += 1.5) add(t, x.id, "late");
   });
   return out.sort((a, b) => a.t - b.t);
 }
@@ -953,6 +955,17 @@ export function forbiddenName(i: Pick<Issue, "severity" | "problem" | "fix" | "t
 async function gate(p: Piece, d: Deps) {
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
   if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
+  // a finished film from elsewhere has no fix round, but a check that gave no result says nothing about it: that check is
+  // asked once more, when nothing else stands in the way
+  if (p.state.hero && !p.state.hero.asked) {
+    const silent = files.filter(c => c.result === "NO_RESULT" && !c.failed).map(c => c.check);
+    if (silent.length && standing(p, d).blocking.every(b => silent.some(n => b.startsWith(`${n}: `) || b.startsWith(`the ${n} check`)))) {
+      p.state.hero.asked = true; p.state.rerun = silent;
+      p.save();
+      p.write("gate.json", { result: "FIX" } satisfies GateFile);
+      return;
+    }
+  }
   if (p.state.fixRound !== 0) return settle(p, d);
   const { fix, rerun, why } = planFix(files);
   if (why) return settle(p, d, why);

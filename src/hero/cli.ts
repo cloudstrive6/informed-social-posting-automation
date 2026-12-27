@@ -10,7 +10,7 @@
  *   run voice    the voice key, and the private store for its claim and cost records
  *   run local    no keys: takes the film in, and checks the file
  *   save         the private store
- *   give         no keys: what the film's maker gets, in HERO_OUT
+ *   give         no keys: what the film's maker gets, in HERO_OUT. Save after it, and before the film: it counts the try
  *   take         no keys: what it sent back, from HERO_IN
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
@@ -34,10 +34,10 @@ import { coveredTopics, pickTopic, titleWordsRefused } from "../flat/plan.js";
 import { connectedPosting } from "../flat/posting.js";
 import { finalizePiece, slotDay, type FinalizeDeps } from "../flat/release.js";
 import type { Topic } from "../flat/schema.js";
-import { readLedger } from "../flat/score.js";
+import { readLedger, saveRecords } from "../flat/score.js";
 import { heroQuota, type Mode } from "../flat/settings.js";
-import { b2Store, claimOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
-import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
+import { b2Store, claimOnce, putOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
+import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "../flat/state.js";
 import { unapprovedNames } from "../flat/tools.js";
 import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, waitsForFilm } from "./piece.js";
 
@@ -62,7 +62,7 @@ function ref(): Ref {
   if (env.PIECE_ID[0] !== "S") throw new Error("only Shorts are made in this format");
   return { date: env.CONTENT_DATE, piece: env.PIECE_ID };
 }
-const open = () => { const { date, piece } = ref(), p = Piece.open(pieces(), date, piece); if (!p.state.hero) throw new Error("this isn't a hero piece"); return p; };
+const open = () => { const { date, piece } = ref(), p = Piece.open(pieces(), date, piece); if (!p.state.hero || p.state.mode !== modeOf(env.FLAT_MODE)) throw new Error("this isn't a hero piece of this kind of run"); return p; };
 const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? store : undefined);
 const heroDeps = (p?: Piece): Deps => ({
   ...deps(p), limits: heroLimits, posting: heroPosting, voiceRecords: voiceStore(),
@@ -78,6 +78,8 @@ export function notReady(): string | undefined {
 
 /** New pieces a posting date may start beyond its daily number, when the first ones fail. After that the date stays as it is. */
 export const EXTRA_TRIES = 2;
+/** Times one piece may be handed to the film's maker, and times a day that no topic may pass, before the owner is told and it stops. */
+export const FILM_TRIES = 2, TOPIC_TRIES = 2;
 const DAYS_AHEAD = 2, DAYS_KEPT = 5, FIRST_ID = 60, LAST_ID = 89;
 const isLive = (i: ContentItem) => i.status === "ready" && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status));
 
@@ -101,24 +103,25 @@ export function planHero(o: { mode: Mode; today: string; states: State[]; items:
   return {};
 }
 
-interface PlanFile { states: State[]; flat: State[]; work?: Ref; fresh?: Topic; why?: string }
+interface PlanFile { states: State[]; flat: State[]; /** runs today in which no topic passed */ none: number; work?: Ref; fresh?: Topic; why?: string }
 const planFile = () => join(privateDir(), "hero-plan.json");
 const dates = () => Array.from({ length: 21 }, (_, i) => addDays(localDate(config.audience.timezone), i - 15));
 const output = (name: string, value: string) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`); };
 
 const commands: Record<string, () => Promise<void>> = {
   "plan-pull": async () => {
-    const mode = modeOf(env.HERO_MODE);
-    // the flat space pieces too, so the two formats never take the same topic
-    saveJson(planFile(), { states: await savedStates(store(), mode, dates()), flat: await savedStates(b2Store(), "real", dates()) } satisfies PlanFile);
+    const mode = modeOf(env.FLAT_MODE);
+    // the flat space pieces too, so this format never takes a topic flat space is making
+    saveJson(planFile(), { none: (await store().list(`none/${mode}/${localDate(config.audience.timezone)}/`)).length, states: await savedStates(store(), mode, dates()), flat: await savedStates(b2Store(), "real", dates()) } satisfies PlanFile);
   },
   plan: async () => {
-    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.HERO_MODE), off = mode === "real" ? notReady() : undefined;
+    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.FLAT_MODE), off = mode === "real" ? notReady() : undefined;
     // said before any AI is used, so a switched-off format costs nothing
     if (off) { log.warn(`nothing is made: ${off}`); return; }
     const items = loadItems(), work = planHero({ mode, today: localDate(config.audience.timezone), states: f.states, items, quota: heroQuota("short") });
     if (work.resume) { f.work = work.resume; saveJson(planFile(), f); log.info(`${work.resume.date} ${work.resume.piece}: continues`); return; }
     if (!work.fresh) { log.info("no date has room"); return; }
+    if (f.none >= TOPIC_TRIES) { log.warn("no topic passed today, so the next try is tomorrow"); return; }
     const d = heroDeps(), radarFile = join(DATA, "radar", "latest.json"), names = (texts: string[]) => unapprovedNames(d.exec, texts);
     const radar = existsSync(radarFile) ? (loadJson<{ candidates?: { safety: string }[] }>(radarFile).candidates ?? []).filter(c => c.safety === "ok") : [];
     const covered = coveredTopics(existsSync(coveredPath) ? loadJson<CoveredTopic[]>(coveredPath) : [], items, [...f.states, ...f.flat], Date.now());
@@ -128,14 +131,15 @@ const commands: Record<string, () => Promise<void>> = {
     log.info(`${work.fresh.date} ${work.fresh.piece}: new`);
   },
   "plan-push": async () => {
-    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.HERO_MODE);
+    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.FLAT_MODE);
+    if (f.why) await putOnce(store(), `none/${mode}/${localDate(config.audience.timezone)}/${run()}.json`, { why: f.why });
     if (!f.work) { output("piece", ""); return; }
     assertPieceId(f.work.piece); assertContentDate(f.work.date);
     if (f.fresh) await savePiece(store(), newHeroPiece(pieces(), { ...f.work, mode, topic: f.fresh }), run());
     output("piece", f.work.piece); output("date", f.work.date);
   },
   pull: async () => {
-    const { date, piece } = ref(), mode = modeOf(env.HERO_MODE), s = store();
+    const { date, piece } = ref(), mode = modeOf(env.FLAT_MODE), s = store();
     if (!(await restorePiece(s, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
     const p = open();
     await voiceStore().copyDays(mode, [date]);
@@ -155,9 +159,20 @@ const commands: Record<string, () => Promise<void>> = {
     await runSteps(p, heroSteps, heroDeps(p), needs);
     log.info(`${p.state.piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""} (${p.state.calls} Claude calls so far)`);
   },
-  save: async () => { await savePiece(store(), open(), run()); },
+  save: async () => {
+    const p = open();
+    await savePiece(store(), p, run());
+    // the scores go beside flat space's, so every video is measured against all of the channel's
+    await saveRecords(b2Store(), p, Date.now());
+  },
   give: async () => {
-    const p = open(), wait = waitsForFilm(p);
+    const p = open();
+    // counted before the film starts, so a film job that dies is counted too. The next save step keeps the count
+    if (waitsForFilm(p)) {
+      if ((p.state.hero!.films ?? 0) >= FILM_TRIES) skipPiece(p, `no film came back after ${FILM_TRIES} tries`);
+      else { p.state.hero!.films = (p.state.hero!.films ?? 0) + 1; p.save(); }
+    }
+    const wait = waitsForFilm(p);
     output("film", wait ? "true" : "false");
     if (!wait) { log.info(`${p.state.piece}: no film is needed now`); return; }
     if (!env.HERO_OUT) throw new Error("HERO_OUT is missing");
@@ -178,10 +193,11 @@ const commands: Record<string, () => Promise<void>> = {
   },
   finish: async () => {
     const { notify } = await import("../notify/telegram.js"), { esc } = await import("../lib/html.js");
-    const { date, piece } = ref(), mode = modeOf(env.HERO_MODE), s = store();
+    const { date, piece } = ref(), mode = modeOf(env.FLAT_MODE), s = store();
     if (mode !== "real") throw new Error("this is a test run, so nothing may be released");
     await restorePiece(s, pieces(), mode, date, piece);
     const p = open();
+    if (p.state.status === "queued") { log.info(`${date} ${piece}: already queued`); return; }
     let problem: string | undefined;
     if (p.state.status !== "ready") problem = p.state.reason ?? (waitsForFilm(p) ? "it has no film yet" : `it stopped at ${p.state.step ?? "the start"}`);
     else {
