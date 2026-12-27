@@ -1,0 +1,333 @@
+name: Automatic maker test (Hero Science Diorama)
+# A test only. It runs when its own branch is pushed, makes one test video and posts nothing.
+# The scenes are written by Claude from the script (maker.mjs), built by Blender, measured, reviewed and corrected at most twice. No person checks them.
+# Jobs that call Claude get only the Claude sign-in and never run the code it wrote. Jobs that run that code get no key at all.
+# Voice: the approved flat space voice step (python/flat_voice.py), which has its own cost cap of 25 US cents for a Short.
+# The finished narration is kept in a cache keyed by the script, so pushing again never pays for the same words twice.
+# Only the step that makes the voice gets the Gemini key. Picture: drawn on the processor, split across runners, and timed.
+
+on:
+  push:
+    branches: [claude/hsd-maker]
+    paths: ["style-tests/hsd/**", ".github/workflows/hsd-maker.yml", ".github/actions/hsd-build/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hsd-maker
+  cancel-in-progress: true
+
+env:
+  PARTS: "4"
+
+jobs:
+  voice:
+    if: github.ref == 'refs/heads/claude/hsd-maker'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Was this script voiced already?
+        id: kept
+        uses: actions/cache@v4
+        with:
+          path: voice-out
+          key: hsd-voice-${{ hashFiles('style-tests/hsd/voice_script.json', 'python/flat_voice*.py', 'python/flat_voice*.json') }}
+      - name: Tools (every package and hash is locked)
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+      - name: The pinned Whisper model (no keys)
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: '"$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --whisper'
+      - name: Check the words only (no keys, nothing paid)
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --script style-tests/hsd/voice_script.json --work "$RUNNER_TEMP/words" --text-only || { cat "$RUNNER_TEMP/words/text_report.txt" 2>/dev/null; exit 1; }
+      - name: Voice (Gemini key for this step only)
+        if: steps.kept.outputs.cache-hit != 'true'
+        env:
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          HF_HUB_OFFLINE: "1"
+        run: |
+          mkdir -p voice-out
+          "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --script style-tests/hsd/voice_script.json --work "$RUNNER_TEMP/voice" --out voice-out/narration.wav --timing voice-out/timing.json
+          cp "$RUNNER_TEMP/voice/voice.json" voice-out/voice.json
+      - name: If the voice failed, show which words were heard differently (this test script is public anyway)
+        if: failure()
+        run: cat "$RUNNER_TEMP/voice/word_diffs.json" 2>/dev/null | head -c 3000 || true
+      - uses: actions/upload-artifact@v4
+        with: { name: voice, path: voice-out, retention-days: 3 }
+
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      parts: ${{ steps.m.outputs.parts }}
+    steps:
+      - id: m
+        run: echo "parts=$(python3 -c "import json;print(json.dumps(list(range($PARTS))))")" >> "$GITHUB_OUTPUT"
+
+  write:
+    needs: voice
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: voice, path: style-tests/hsd/voice-out }
+      - name: Claude writes this video's scenes from its script
+        working-directory: style-tests/hsd
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          python3 make_timeline.py voice-out/timing.json
+          node maker.mjs write
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-1
+          path: |
+            style-tests/hsd/work
+            style-tests/hsd/scenes
+            style-tests/hsd/sheets
+            style-tests/hsd/timeline.json
+          retention-days: 3
+
+  build1:
+    needs: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: work-1, path: style-tests/hsd }
+      - uses: ./.github/actions/hsd-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-1
+          path: |
+            style-tests/hsd/work
+            style-tests/hsd/scenes
+            style-tests/hsd/sheets
+            style-tests/hsd/timeline.json
+          retention-days: 3
+
+  review1:
+    needs: build1
+    outputs:
+      next: ${{ steps.v.outputs.next }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: built-1, path: style-tests/hsd }
+      - name: Independent picture review, then the verdict, then one correction if it is needed
+        id: v
+        working-directory: style-tests/hsd
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          test -d sheets && ls sheets/sheet*.jpg > /dev/null 2>&1 && node maker.mjs look || echo "no pictures to review"
+          set +e; node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
+          N=film; if [ "$V" = 4 ] || { [ "$V" = 3 ] && [ 1 = 1 ]; }; then node maker.mjs fix; N=fix; fi
+          echo "next=$N" >> "$GITHUB_OUTPUT"; echo "round 1: verdict $V, next: $N" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-2
+          path: |
+            style-tests/hsd/work
+            style-tests/hsd/scenes
+            style-tests/hsd/sheets
+            style-tests/hsd/timeline.json
+          retention-days: 3
+
+  build2:
+    needs: review1
+    if: needs.review1.outputs.next == 'fix'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: work-2, path: style-tests/hsd }
+      - uses: ./.github/actions/hsd-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-2
+          path: |
+            style-tests/hsd/work
+            style-tests/hsd/scenes
+            style-tests/hsd/sheets
+            style-tests/hsd/timeline.json
+          retention-days: 3
+
+  review2:
+    needs: build2
+    outputs:
+      next: ${{ steps.v.outputs.next }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: built-2, path: style-tests/hsd }
+      - name: Independent picture review, then the verdict, then one correction if it is needed
+        id: v
+        working-directory: style-tests/hsd
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          test -d sheets && ls sheets/sheet*.jpg > /dev/null 2>&1 && node maker.mjs look || echo "no pictures to review"
+          set +e; node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
+          N=film; if [ "$V" = 4 ] || { [ "$V" = 3 ] && [ 2 = 1 ]; }; then node maker.mjs fix; N=fix; fi
+          echo "next=$N" >> "$GITHUB_OUTPUT"; echo "round 2: verdict $V, next: $N" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-3
+          path: |
+            style-tests/hsd/work
+            style-tests/hsd/scenes
+            style-tests/hsd/sheets
+            style-tests/hsd/timeline.json
+          retention-days: 3
+
+  build3:
+    needs: review2
+    if: needs.review2.outputs.next == 'fix'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: work-3, path: style-tests/hsd }
+      - uses: ./.github/actions/hsd-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-3
+          path: |
+            style-tests/hsd/work
+            style-tests/hsd/scenes
+            style-tests/hsd/sheets
+            style-tests/hsd/timeline.json
+          retention-days: 3
+
+  gate:
+    # The last build decides. Anything that must not be posted stops the run here; how it looks never does.
+    needs: [review1, build2, review2, build3]
+    if: always() && needs.review1.result == 'success'
+    outputs:
+      from: ${{ steps.g.outputs.from }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - id: g
+        run: |
+          F=built-1; [ "${{ needs.build2.result }}" = success ] && F=built-2; [ "${{ needs.build3.result }}" = success ] && F=built-3
+          [ "$F" = built-2 ] && [ "${{ needs.review2.result }}" = success ] && W=work-3 || W=""; [ "$F" = built-1 ] && W=work-2
+          echo "from=$F" >> "$GITHUB_OUTPUT"; echo "look=$W" >> "$GITHUB_OUTPUT"; echo "using $F" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ steps.g.outputs.from }}", path: style-tests/hsd }
+      - uses: actions/download-artifact@v4
+        if: steps.g.outputs.look != ''
+        with: { name: "${{ steps.g.outputs.look }}", path: style-tests/hsd }
+      - name: The final build gets its own picture review when it has none yet
+        if: steps.g.outputs.look == ''
+        working-directory: style-tests/hsd
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          rm -f work/look.json; test -d sheets && node maker.mjs look
+      - name: Verdict
+        working-directory: style-tests/hsd
+        run: |
+          set +e; node maker.mjs verdict | tee verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
+          cp verdict.txt work/verdict.txt; [ "$V" != 4 ] || { echo "This video must not be made: see the BLOCK lines." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with: { name: scene3d, path: style-tests/hsd/scenes, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maker-report
+          path: |
+            style-tests/hsd/work
+            style-tests/hsd/sheets
+          retention-days: 7
+
+  render:
+    needs: [voice, plan, gate]
+    # a correction round that was not needed is skipped, and GitHub would skip this job with it unless told otherwise
+    if: always() && needs.gate.result == 'success' && needs.voice.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJson(needs.plan.outputs.parts) }}
+    defaults:
+      run:
+        working-directory: style-tests/hsd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: voice, path: style-tests/hsd/voice-out }
+      - uses: actions/download-artifact@v4
+        with: { name: scene3d, path: style-tests/hsd/scenes }
+      - run: npm ci
+      - run: command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+      - name: Draw this part and time it
+        run: |
+          python3 make_timeline.py voice-out/timing.json
+          read S E <<< "$(python3 -c "import json;d=json.load(open('timeline.json'))['dur'];n=$PARTS;p=${{ matrix.part }};f=round(d*60);print(100+(f*p//n)/60,100+(f*(p+1)//n)/60)")"
+          T0=$(date +%s)
+          HSD_CHROME="$(command -v google-chrome)" node render.mjs clip "$S" "$E" 60 "part-${{ matrix.part }}.mp4" | tee render.log
+          T1=$(date +%s)
+          grep -q "ms/frame" render.log
+          echo "part ${{ matrix.part }}: $(tail -1 render.log); whole step $((T1-T0)) s on $(nproc) cores" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.part }}", path: "style-tests/hsd/part-*.mp4", retention-days: 3 }
+
+  assemble:
+    needs: render
+    if: always() && needs.render.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: style-tests/hsd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: style-tests/hsd/in }
+      - name: Join the parts, add music and effects, set the level
+        run: |
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          python3 -m venv "$RUNNER_TEMP/a" && "$RUNNER_TEMP/a/bin/pip" install -q numpy==1.26.4 scipy==1.17.1 soundfile==0.14.0
+          python3 make_timeline.py in/voice/timing.json
+          mkdir -p scenes && cp in/scene3d/shots.json scenes/shots.json
+          "$RUNNER_TEMP/a/bin/python" build_audio.py
+          "$RUNNER_TEMP/a/bin/python" mix.py in/voice/narration.wav | tee -a "$GITHUB_STEP_SUMMARY"
+          for p in $(seq 0 $((PARTS-1))); do echo "file 'in/part-$p/part-$p.mp4'"; done > parts.txt
+          I=$(ffmpeg -hide_banner -i audio/mix.wav -af loudnorm=print_format=json -f null - 2>&1 | python3 -c "import sys,json,re;print(json.loads(re.search(r'\{[^{}]*\}', sys.stdin.read(), re.S).group(0))['input_i'])")
+          G=$(python3 -c "print(round(-14 - float('$I'), 2))")
+          ffmpeg -v error -y -f concat -safe 0 -i parts.txt -i audio/mix.wav -vf "scale=in_range=pc:out_range=tv,format=yuv420p" -color_range tv -c:v libx264 -crf 16 -preset slow -af "volume=${G}dB,alimiter=limit=0.84:level=false" -c:a aac -b:a 192k -ar 48000 -shortest -movflags +faststart final.mp4
+          mkdir out && cp final.mp4 in/voice/narration.wav in/voice/timing.json in/voice/voice.json audio/music_level.wav audio/sfx_level.wav audio/mix.wav timeline.json out/
+          echo "mix was $I LUFS, gain $G dB; $(ffprobe -v error -show_entries format=duration -of csv=p=0 final.mp4) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: final, path: style-tests/hsd/out, retention-days: 3 }

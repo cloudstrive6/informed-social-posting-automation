@@ -20,19 +20,13 @@ def whoosh(d=0.32):                # cut: band-passed noise swell
 def thud(d=0.25):                  # big piece pushed back
     t = np.arange(int(d * SR)) / SR; return (np.sin(2 * np.pi * (140 * t - 120 * t * t)) + 0.3 * np.sin(2 * np.pi * 1300 * t) * np.exp(-t * 60)) * np.exp(-t * 16)
 events = []
-# cut 2: the same clocks as cut2() in main.js (shot starts come from word times)
+# cuts and sound moments come from this video's own scenes (scenes/shots.json), so nothing here belongs to one story
 W = [w for sh in TL["shots"] for w in sh["words"]]
-at = lambda word: [w[0] for w in W if w[1].lower() == word][0]
-S = TL["shots"]; T = dict(b=S[1]["t0"], c1=S[2]["t0"], c2=at("funnel") - 0.1, d1=S[3]["t0"], d1b=at("two") - 0.1, d2=at("most") - 0.1, e=S[4]["t0"], end=TL["dur"])
-for k in ("b", "c1", "c2", "d1", "d1b", "d2", "e"): put(T[k] - 0.12, whoosh(), 0.5); events.append((round(T[k], 2), "cut"))
-for i in range(6):                 # build_video.py scene_c: one crumb drips every 0.36 s from 0.3 s into the funnel shot
-    t = T["c2"] + 0.3 + i * 0.36 + 0.2
-    if t < T["d1"] - 0.05: put(t, pop(1400 + 120 * (i % 3)), 0.55, 0.2 * (-1) ** i); events.append((round(t, 2), "crumb"))
-put(0.5, pop(1100, 0.12), 0.6); events.append((0.5, "bite")); put(at("stomach") - 0.05, pop(1800, 0.14), 0.7); events.append((round(at("stomach") - 0.05, 2), "window opens"))
-put(at("exit") + 0.12, thud(0.2), 0.7); events.append((round(at("exit") + 0.12, 2), "bite meets the exit"))
-for w0, d in (("grinds", 0.1), ("solid", 0.12), ("down", 0.08)):       # scene_d: the wall squeezes the bite on these words
-    put(at(w0) + d, thud(0.2), 0.7); put(at(w0) + d + 0.03, pop(900, 0.1), 0.4); events.append((round(at(w0) + d, 2), "squeeze"))
-put(at("pushed") - 0.05, thud(), 0.8); events.append((round(at("pushed") - 0.05, 2), "exit closes, sent back"))
+import os
+SH = json.load(io.open("scenes/shots.json", encoding="utf-8")) if os.path.exists("scenes/shots.json") else {"shots": [], "sounds": []}
+for s in SH["shots"][1:]: put(s["t0"] - 0.12, whoosh(), 0.5); events.append((round(s["t0"], 2), "cut"))
+for t, kind in SH.get("sounds", [])[:40]:
+    x, g = {"pop": (pop(1400, 0.1), 0.55), "tick": (pop(2000, 0.06), 0.4), "thud": (thud(0.22), 0.7), "whoosh": (whoosh(0.4), 0.45)}.get(kind, (pop(), 0.5)); put(float(t), x, g); events.append((round(float(t), 2), kind))
 for w in W:
     if w[2]: put(w[0], pop(2200, 0.12), 0.35); events.append((w[0], "key word"))
 sfx *= 0.5 / max(1e-9, np.abs(sfx).max()); sf.write("audio/sfx.wav", sfx, SR, subtype="PCM_24")

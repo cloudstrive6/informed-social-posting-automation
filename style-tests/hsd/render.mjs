@@ -1,7 +1,7 @@
 // Processor-only renderer (SwiftShader). HSD_CHROME = path to Chrome. node render.mjs still 2 12 22 32 | clip 10 15 24 out.mp4 | info
 import http from 'http';import fs from 'fs';import path from 'path';import {spawn} from 'child_process';import {createRequire} from 'module';
-const puppeteer=createRequire(import.meta.url)('puppeteer-core');
-const here=path.dirname((await import('url')).fileURLToPath(import.meta.url)),kit=path.join(path.dirname((await import('url')).fileURLToPath(import.meta.url)),'node_modules');
+const puppeteer=createRequire(process.env.HSD_PPTR||import.meta.url)('puppeteer-core');
+const here=path.dirname((await import('url')).fileURLToPath(import.meta.url)),kit=process.env.HSD_KIT||path.join(path.dirname((await import('url')).fileURLToPath(import.meta.url)),'node_modules');
 const type={'.js':'text/javascript','.html':'text/html','.ttf':'font/ttf','.json':'application/json'};
 const srv=http.createServer((q,r)=>{const u=decodeURIComponent(q.url.split('?')[0]);const f=u.startsWith('/nm/')?kit+u.slice(3):path.join(here,u);
   if(f.includes('..')||!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':type[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r)}).listen(0,'127.0.0.1');
@@ -16,4 +16,26 @@ try{
   if(mode=='clip'){const[s,e,fps,out]=a,f=+fps;const ff=spawn('ffmpeg',['-v','error','-y','-f','image2pipe','-c:v','mjpeg','-r',fps,'-i','-','-c:v','libx264','-crf','17','-preset','fast','-threads','3','-pix_fmt','yuv420p','-r',fps,path.join(here,out)],{stdio:['pipe','inherit','inherit']});
     const t0=Date.now(),n0=Math.round(s*f),n1=Math.round(e*f);for(let i=n0;i<n1;i++){await p.evaluate(t=>renderAt(t),i/f);const j=await p.screenshot({type:'jpeg',quality:95});if(!ff.stdin.write(j))await new Promise(r=>ff.stdin.once('drain',r))}
     ff.stdin.end();await new Promise(r=>ff.on('close',r));console.log(out,n1-n0,'frames',((Date.now()-t0)/(n1-n0)).toFixed(0),'ms/frame')}
+  if(mode=='check'){ // measure every shot and write scenes/screen_report.json: what the frame shows against what the shot says it is about
+    const P=await p.evaluate(()=>plan()),W=[],E=[],rows=[];
+    for(const s of P.shots){const ts=[0.1,0.3,0.5,0.7,0.9].map(k=>s.t0+k*(s.t1-s.t0)).concat(P.keys.filter(k=>k>=s.t0&&k+0.15<s.t1).map(k=>k+0.15)),R=[];
+      for(const t of ts)R.push(await p.evaluate(t=>probe(t),t));rows.push(...R);const f=[...new Set(R.map(x=>x.focus))].filter(Boolean),at=x=>x.t.toFixed(1)+' s';
+      if(R.some(x=>x.focus&&!x.found))E.push(`shot ${s.id}: its focus '${R.find(x=>x.focus&&!x.found).focus}' is not in the scene that was built`);
+      const seen=R.filter(x=>x.found&&x.rect),hid=seen.filter(x=>x.h<0.004),big=seen.filter(x=>x.h>=0.004);
+      if(seen.length&&hid.length>=seen.length*0.6)W.push(`shot ${s.id}: '${hid[0].focus}' is hidden or a speck for most of the shot (for example at ${at(hid[0])}). Name the thing the viewer is looking at, and change the focus over time with [[t, name], ...] when the subject changes`);
+      else{const out=big.filter(x=>x.inFrame<0.5);if(big.length&&out.length>=big.length*0.4)W.push(`shot ${s.id}: '${out[0].focus}' is partly or wholly out of frame (for example at ${at(out[0])}, ${Math.round(out[0].inFrame*100)}% in frame). Aim the camera at it`);
+        const mx=Math.max(0,...big.map(x=>x.h));if(big.length&&mx<0.045)W.push(`shot ${s.id}: '${big[0].focus}' is never taller than ${Math.round(mx*100)}% of the frame, too small to read on a phone. Move the camera closer or make it bigger`);
+        const cov=big.filter(x=>x.capOver>0.3);if(cov.length>=2)W.push(`shot ${s.id}: the caption sits on '${cov[0].focus}' (for example at ${at(cov[0])}, the word "${cov[0].cap}"). Captions fill 66% to 78% of the frame height: frame the subject so its centre is above 55%`);}
+      const off=[...new Set(R.flatMap(x=>x.tagsOff))];if(off.length)W.push(`shot ${s.id}: the tag '${off[0]}' runs off the frame or into the caption or logo area. Move its point or its dx, dy`);
+      const low=R.reduce((a,x)=>a+x.fillLow,0)/R.length,all=R.reduce((a,x)=>a+x.fill,0)/R.length;
+      if(low<0.1)W.push(`shot ${s.id}: the bottom quarter of the frame is empty (${Math.round(low*100)}% filled). Put the floor, a surface or part of the subject there, or move the camera`);
+      if(all<0.12)W.push(`shot ${s.id}: almost the whole frame is empty background (${Math.round(all*100)}% filled). Move the camera closer`);}
+    fs.writeFileSync(path.join(here,'scenes','screen_report.json'),JSON.stringify({errors:E,warnings:W,samples:rows},null,1));console.log('SCREEN_CHECK',E.length,'errors',W.length,'warnings');for(const x of E.concat(W))console.log(' -',x)}
+  if(mode=='sheet'){ // contact sheets for the picture review: three moments of every shot, 8 to a sheet, each stamped with its time
+    const P=await p.evaluate(()=>plan()),dir=path.join(here,'sheets');fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir);let n=0;const list=[];
+    await p.evaluate(()=>{const d=document.createElement('div');d.id='stamp';d.style.cssText='position:absolute;left:0;top:0;z-index:99;background:#000;color:#fff;font:600 54px sans-serif;padding:6px 16px';document.body.appendChild(d)});
+    for(const s of P.shots)for(const k of (s.t1-s.t0>3.2?[0.08,0.3,0.55,0.8,0.96]:[0.12,0.5,0.9])){const t=s.t0+k*(s.t1-s.t0);await p.evaluate((t,l)=>{renderAt(t);document.getElementById('stamp').textContent=l},t,`${t.toFixed(1)} s  shot ${s.id}`);
+      await p.screenshot({path:path.join(dir,`f${String(n++).padStart(3,'0')}.jpg`),type:'jpeg',quality:88});list.push({n:n-1,t:+t.toFixed(2),shot:s.id})}
+    await new Promise(r=>spawn('ffmpeg',['-v','error','-y','-framerate','1','-i',path.join(dir,'f%03d.jpg'),'-vf','scale=384:-2,tile=4x2:padding=6:color=white','-q:v','3',path.join(dir,'sheet%02d.jpg')],{stdio:'inherit'}).on('close',r));
+    for(const f of fs.readdirSync(dir))if(f.startsWith('f'))fs.unlinkSync(path.join(dir,f));fs.writeFileSync(path.join(dir,'frames.json'),JSON.stringify(list));console.log('SHEETS',fs.readdirSync(dir).filter(f=>f.endsWith('.jpg')).length,'sheets',n,'frames')}
 }finally{await b.close();srv.close()}

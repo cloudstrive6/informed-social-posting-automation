@@ -46,4 +46,27 @@ window.renderAt = t => {
   $('tags').innerHTML = ''; for (const g of (sh.tags || [])) { if ((g.t0 !== undefined && tt < g.t0) || (g.t1 !== undefined && tt > g.t1)) continue;
     const p = b2t(g.at).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d); }
 };
+// What is on screen at t, measured for the checks: where the shot's subject is, whether the caption covers it, and how empty the frame is.
+const PC = document.createElement('canvas'); PC.width = 54; PC.height = 96; const PX = PC.getContext('2d', { willReadFrequently: true });
+window.probe = t => {
+  renderAt(t); const tt = Math.min(TL.dur - 0.001, Math.max(0, t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], out = { t: +tt.toFixed(2), shot: sh.id };
+  let name = null; for (const f of (sh.focus || [])) if (name === null || tt >= f[0] - 1e-6) name = f[1];
+  const box = new THREE.Box3(); let found = false;
+  if (name === 'person') { const h = S.root.getObjectByName('head'), b = S.root.getObjectByName('spine03');
+    if (h && b) { found = true; const a = h.getWorldPosition(new V3()), c = b.getWorldPosition(new V3()); box.setFromPoints([a.clone().add(new V3(0.2, 0.22, 0.2)), a.clone().sub(new V3(0.2, 0.05, 0.2)), c.clone().add(new V3(0.25, 0, 0.2)), c.clone().sub(new V3(0.25, 0.25, 0.2))]); } }
+  else if (name) { const o = S.root.getObjectByName(name.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')); if (o) { found = true; box.setFromObject(o); } }
+  out.focus = name; out.found = found;
+  if (found && !box.isEmpty()) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, behind = 0;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const p = new V3(x, y, z).project(cam); if (p.z > 1) behind++; const px = (p.x + 1) / 2 * W, py = (1 - p.y) / 2 * H; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+    const area = Math.max(1, (x1 - x0) * (y1 - y0)), ix0 = Math.max(0, x0), iy0 = Math.max(0, y0), ix1 = Math.min(W, x1), iy1 = Math.min(H, y1), vis = behind ? 0 : Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
+    out.rect = [x0, y0, x1, y1].map(Math.round); out.inFrame = +(vis / area).toFixed(2); out.h = +((y1 - y0) / H).toFixed(3); out.cy = +(((y0 + y1) / 2) / H).toFixed(2);
+    const c = $('cap'); if (c.textContent) { const r = document.createRange(); r.selectNodeContents(c); const q = r.getBoundingClientRect(), ov = Math.max(0, Math.min(ix1, q.right) - Math.max(ix0, q.left)) * Math.max(0, Math.min(iy1, q.bottom) - Math.max(iy0, q.top)); out.cap = c.textContent; out.capOver = +(vis ? ov / vis : 0).toFixed(2); } }
+  out.tagsOff = [...$('tags').children].filter(d => { const q = d.getBoundingClientRect(); return q.left < 20 || q.right > W - 20 || q.top < 250 || q.bottom > 1290; }).map(d => d.textContent);
+  PX.drawImage(renderer.domElement, 0, 0, 54, 96); const d = PX.getImageData(0, 0, 54, 96).data, n = {}; let best = 0, bk = 0;
+  for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); n[k] = (n[k] || 0) + 1; if (n[k] > best) { best = n[k]; bk = k; } }
+  const br = (bk >> 8) * 16 + 8, bg = ((bk >> 4) & 15) * 16 + 8, bb = (bk & 15) * 16 + 8; let low = 0, all = 0;
+  for (let y = 0; y < 96; y++) for (let x = 0; x < 54; x++) { const i = (y * 54 + x) * 4; if (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bg) + Math.abs(d[i + 2] - bb) > 60) { all++; if (y >= 72) low++; } }
+  out.fillLow = +(low / (24 * 54)).toFixed(2); out.fill = +(all / (96 * 54)).toFixed(2); return out;
+};
+window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ id: s.id, t0: s.t0, t1: s.t1 })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
 await Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;

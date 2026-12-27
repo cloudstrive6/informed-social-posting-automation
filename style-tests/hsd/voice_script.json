@@ -3,23 +3,23 @@
  "scenes": [
   {
    "id": "s1",
-   "text": "Some of your lunch is still in your stomach. Hours after you ate it."
+   "text": "Sugar from your lunch is in your blood. But without a signal, your muscles let only a little of it in."
   },
   {
    "id": "s2",
-   "text": "A big meal can take three to four hours to leave."
+   "text": "A muscle cell keeps most of its sugar doors packed away inside."
   },
   {
    "id": "s3",
-   "text": "Why so slow? The exit works like a funnel that lets only a little through at a time."
+   "text": "After a meal, insulin is the main signal. It arrives at the cell, and the doors move to the surface."
   },
   {
    "id": "s4",
-   "text": "Your stomach grinds solid food down to bits about two millimeters wide or smaller. Most bigger pieces get pushed back for another round."
+   "text": "Now sugar passes from the blood into the muscle, where it is stored or burned."
   },
   {
    "id": "s5",
-   "text": "So it is not slow. It is thorough."
+   "text": "So insulin does not carry sugar. It brings the doors to the surface."
   }
  ]
 }
