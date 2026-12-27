@@ -1,0 +1,44 @@
+name: Film maker box check (no keys)
+# Proves on GitHub's own machines that the maker's sealed box is shut and that Blender works inside it. It has no keys, calls no AI,
+# makes no film and posts nothing. It runs only when its own branch is pushed.
+on:
+  push:
+    branches: [claude/hsd-box-check]
+permissions:
+  contents: read
+concurrency:
+  group: hsd-box-check
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+    working-directory: style-tests/hsd
+jobs:
+  box:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      N: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Tools
+        run: bash tools.sh page; bash tools.sh blender
+      - name: Attack the box
+        run: bash box_test.sh
+      - name: The small tests
+        run: node store_test.mjs; python3 make_timeline_test.py; python3 screen_test.py
+      - name: Build a real scenes file in the box, measure and photograph it
+        run: |
+          mkdir -p work; cp check/scenes.py work/; cp check/{script,timing}.json .; python3 -I make_timeline.py timing.json
+          bash round.sh build; sed -n '/BUILD_/p' work/build.log; tail -3 work/check.log
+          python3 -c "import json;r=json.load(open('scenes/build_report.json'));print(len(r['errors']),'errors');assert not r['errors']"; ls sheets/sheet01.jpg sheets/full00.jpg
+      - name: Draw a short piece and the cover
+        if: env.N == '1' || env.N == '2'
+        run: node render.mjs clip 4 5 60 piece.mp4; node render.mjs cover 5 script.json cover.jpg; ls -l piece.mp4 cover.jpg
