@@ -1,9 +1,10 @@
 {
-  "at": "2026-12-27T00:57:54.776Z",
   "claim": "1491419e-50f8-4a7c-9511-6711e1aad21e",
+  "at": "2026-12-27T00:57:54.776Z",
   "status": "published",
   "slot": "2026-12-27T01:00:00.000Z",
   "remote_id": "18130718522292462",
   "url": "https://www.instagram.com/reel/DhbsYYPO9Sv/",
-  "published_at": "2026-12-27T00:58:52.075Z"
+  "published_at": "2026-12-27T00:58:52.075Z",
+  "label": "yes"
 }
