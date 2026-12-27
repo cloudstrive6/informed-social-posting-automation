@@ -396,6 +396,17 @@ await test("the workflow: no artifacts or caches, real runs only from its own ev
   assert.match(code, /cli\.ts run voice[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save[\s\S]*?cli\.ts give[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save/);
 });
 
+await test("the topic radar runs for this format only while it is switched on", async () => {
+  const { radarWanted } = await import("../src/lib/aiBudget.js"), quota = (config as any).videos;
+  try {
+    (config as any).videos = { ...quota, shortPerDay: 0, longPerWeek: 0 };
+    const only = () => { config.paused = { ...config.paused!, formats: [...config.paused!.formats, "carousel"] }; return radarWanted(); };
+    switches(); assert.equal(only(), true);
+    switches({ approved: false }); assert.equal(only(), false);
+    switches({ perDay: 0 }); assert.equal(only(), false);
+  } finally { (config as any).videos = quota; switches(); }
+});
+
 await test("the plan: goes on with an open piece first, then the first date with room, and it stops after its extra tries", () => {
   const s = (piece: string, status: string, date = "2026-12-03", mode = "real") => ({ piece, status, date, mode }) as any, o = { mode: "real" as const, today: "2026-12-03", items: [] as any[], quota: 1 };
   assert.deepEqual(cli.planHero({ ...o, states: [] }), { fresh: { date: "2026-12-03", piece: "S60" } });
