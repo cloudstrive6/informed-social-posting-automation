@@ -342,6 +342,7 @@ await test("the plan: goes on with an open piece first, then the first date with
 });
 
 process.chdir(REPO);
-rmSync(base, { recursive: true, force: true });
+// Windows can hold a file for a moment: a leftover temp folder is no test result
+try { rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* left for the system to clear */ }
 if (failed.length) { console.error(`hero-book-selftest: ${passed} passed, ${failed.length} FAILED: ${failed.join(" | ")}`); process.exit(1); }
 console.log(`hero-book-selftest: ${passed} tests passed`);
