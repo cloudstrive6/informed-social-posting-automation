@@ -1,6 +1,9 @@
 {
-  "claim": "bf157617-fe18-47ae-9945-a900d0db499a",
   "at": "2026-12-27T00:58:57.691Z",
-  "status": "sending",
-  "slot": "2026-12-27T01:00:00.000Z"
+  "claim": "bf157617-fe18-47ae-9945-a900d0db499a",
+  "status": "published",
+  "slot": "2026-12-27T01:00:00.000Z",
+  "remote_id": "v_pub_file~v2-1.7723781516879939605",
+  "url": "https://www.tiktok.com/@informedlab",
+  "published_at": "2026-12-27T01:00:00.797Z"
 }
