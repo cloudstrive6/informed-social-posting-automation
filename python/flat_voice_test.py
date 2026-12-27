@@ -2276,6 +2276,20 @@ class Job(Quiet):
                      ("They call Baker now.", "They call Bakers now."), ("It is usual.", "It is unusual.")):
             self.assertIsNone(text.soft_places(a, b), (a, b))
 
+    def test_a_spelled_out_term_misheard_in_the_mix(self):
+        """2026-12-28 S11 and S33: "GLP" written "JLP" and "GOP" in the mix, and heard exactly in the voice alone. Whether
+        the voice alone is exact is voice_proof()'s own check (above); this is only which mishearings may be asked about."""
+        said = "These trials used G L P one medicines."
+        for heard in ("These trials used JLP1 medicines.", "These trials used GOP-1 medicines."):
+            soft = text.soft_places(said, heard)
+            self.assertEqual([(w, len(g)) for _, w, g in soft or []], [("g l p", 3)], heard)
+        for heard in ("These trials used GIP-1 medicines.", "These trials used GL-1 medicines.", "These trials used GLP-2 medicines.", "These trials used medicines.",
+                      "These trials used other medicines.", "These trials used GLB-1 medicines.", "These trials used JOP-1 medicines.", "These trials never used JLP1 medicines."):
+            self.assertIsNone(text.soft_places(said, heard), heard)
+        for w in ("gip", "gap", "tip", "glb", "gop1", "glpp", "jop"):
+            self.assertFalse(text.glp_misheard(["g", "l", "p"], [w]), w)
+        self.assertFalse(text.glp_misheard(["c", "r", "p"], ["cup"]), "only G L P")
+
     def test_hear_warns_when_the_whole_video_is_exact(self):
         """Owner, 2026-12-25: when the listen to the whole video hears every word, and the checked voice is inside it, a
         short part heard differently on its own warns. Any word wrong in the whole, and today's rules decide."""

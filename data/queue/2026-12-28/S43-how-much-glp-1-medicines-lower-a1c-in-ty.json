@@ -1,0 +1,136 @@
+{
+  "id": "S43-how-much-glp-1-medicines-lower-a1c-in-ty",
+  "date": "2026-12-28",
+  "kind": "short",
+  "format": "flat-space",
+  "status": "ready",
+  "approved_by": "automation",
+  "plan": {
+    "id": "S43",
+    "kind": "short",
+    "topic": "How much GLP-1 medicines lower A1C in type 2 diabetes as a group: meta-analyses of randomized trials report GLP-1 receptor agonists lower A1C by about 1 percentage point on average compared with placebo",
+    "angle": "Earlier videos explained what A1C measures, and one covered a single trial. This one answers the group-level question: on average, how much do these medicines move A1C? Meta-analyses of randomized trials put it at about 1 percentage point lower than placebo, and it varies by trial and person. Show one number, framed as an average and never as a promise. Keep it encouraging and add no dosing or advice to change medicines. End with the line to talk to your doctor or prescriber about whether any medicine is right for you.",
+    "working_title": "GLP-1 Medicines and A1C: How Much Do They Lower It?",
+    "target_keyword": "glp-1 a1c reduction",
+    "trend_stage": "evergreen",
+    "why": "People with type 2 diabetes want a realistic sense of what these medicines do for A1C. This class-level average is new for the channel, and meta-analysis abstracts report it plainly.",
+    "pillar": "results"
+  },
+  "package": {
+    "title": "GLP-1 Medicines and A1C: How Much Do They Lower It?",
+    "description": "How much do GLP-1 medicines lower A1C? In type 2 diabetes trials, they lowered A1C about one point more than placebo, on average. But about one point is a group average. Two people on the same medicine can see different A1C drops, and higher starting A1C often meant bigger drops. Averages are guides, never promises.\n\nTalk to your doctor or prescriber about whether a GLP-1 medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #A1C #Type2Diabetes",
+    "tags": [
+      "GLP-1",
+      "GLP-1 medicines",
+      "A1C",
+      "type 2 diabetes",
+      "glp-1 a1c reduction",
+      "GLP-1 receptor agonists",
+      "randomized trials",
+      "meta-analyses",
+      "placebo"
+    ],
+    "social": {
+      "youtube_short_title": "GLP-1 Medicines and A1C: How Much Do They Lower It?",
+      "youtube_short_description": "How much do GLP-1 medicines lower A1C? In type 2 diabetes trials, they lowered A1C about one point more than placebo, on average. But about one point is a group average. Two people on the same medicine can see different A1C drops, and higher starting A1C often meant bigger drops. Averages are guides, never promises.\n\nTalk to your doctor or prescriber about whether a GLP-1 medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #A1C #Type2Diabetes",
+      "instagram_caption": "How much do GLP-1 medicines lower A1C? In type 2 diabetes trials, about one point more than placebo, on average. That's a group average, and results vary from person to person.\n\nHigher starting A1C often meant bigger drops. Eating habits and the specific medicine matter too. Averages are guides, never promises.\n\nTalk to your doctor or prescriber about whether a GLP-1 medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #A1C #Type2Diabetes",
+      "tiktok_caption": "How much do GLP-1 medicines lower A1C in type 2 diabetes? Results vary from person to person. Not medical advice: talk to your doctor or prescriber about whether a GLP-1 medicine is right for you.\n\n#GLP1 #A1C #Type2Diabetes",
+      "facebook_caption": "How much do GLP-1 medicines lower A1C? In type 2 diabetes trials, they lowered A1C about one point more than placebo, on average.\n\nThat number is a group average. Two people on the same medicine can see different A1C drops, and higher starting A1C often meant bigger drops. Eating habits and the specific medicine matter too. Averages are guides, never promises.\n\nTalk to your doctor or prescriber about whether a GLP-1 medicine is right for you.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#GLP1 #A1C #Type2Diabetes",
+      "threads_caption": ""
+    }
+  },
+  "media": {
+    "video": "S43-how-much-glp-1-medicines-lower-a1c-in-ty.mp4",
+    "thumbnail": "S43-how-much-glp-1-medicines-lower-a1c-in-ty-cover.jpg",
+    "duration": 37.1,
+    "tiktok_cover_ms": 6875
+  },
+  "release_tag": "content-2026-12-28",
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-27T13:00:00.000Z",
+      "status": "scheduled",
+      "attempts": 1,
+      "remote_id": "emaBWBad4so",
+      "url": "https://youtube.com/shorts/emaBWBad4so",
+      "published_at": "2026-12-27T13:00:00.000Z"
+    },
+    {
+      "platform": "instagram",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-27T13:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "tiktok",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-27T13:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "facebook",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-27T13:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-12-27T01:02:38.792Z",
+  "release": {
+    "item": "2026-12-28/S43-how-much-glp-1-medicines-lower-a1c-in-ty",
+    "video": "f9eb2054f731c2df12d24356310436d08d0c212a455a7279637508204a09b11c",
+    "cover": "ef171903517c81c2943e17d4f3bfc85cce19c7afd5dc8ada0fd66a886484c34c",
+    "posts": {
+      "youtube:short": "a4121cb7aa1ea2c1ab9ed0c82d886c568890751e12121e3693f12d660855f058",
+      "instagram:reel": "33042d483fc031451362ddb198eb7bf4f15456820e20bb07c9c8b30103465d33",
+      "tiktok:short": "1452474a7ee5dd73a82ad347b979c8e289c42a83ea813d15b3b5fa95beb6ef8a",
+      "facebook:reel": "3433ee52cd572f6adad595f9e2d748760091d81c1004226ef04d374ee921a0db"
+    },
+    "checks": {
+      "medical": {
+        "result": "PASS",
+        "video": "f9eb2054f731c2df12d24356310436d08d0c212a455a7279637508204a09b11c"
+      },
+      "picture": {
+        "result": "PASS",
+        "video": "f9eb2054f731c2df12d24356310436d08d0c212a455a7279637508204a09b11c"
+      },
+      "trust": {
+        "result": "PASS",
+        "video": "f9eb2054f731c2df12d24356310436d08d0c212a455a7279637508204a09b11c"
+      },
+      "technical": {
+        "result": "PASS",
+        "video": "f9eb2054f731c2df12d24356310436d08d0c212a455a7279637508204a09b11c"
+      },
+      "copy": {
+        "result": "PASS",
+        "video": "f9eb2054f731c2df12d24356310436d08d0c212a455a7279637508204a09b11c",
+        "posts": {
+          "youtube:short": "a4121cb7aa1ea2c1ab9ed0c82d886c568890751e12121e3693f12d660855f058",
+          "instagram:reel": "33042d483fc031451362ddb198eb7bf4f15456820e20bb07c9c8b30103465d33",
+          "tiktok:short": "1452474a7ee5dd73a82ad347b979c8e289c42a83ea813d15b3b5fa95beb6ef8a",
+          "facebook:reel": "3433ee52cd572f6adad595f9e2d748760091d81c1004226ef04d374ee921a0db"
+        },
+        "cover": "ef171903517c81c2943e17d4f3bfc85cce19c7afd5dc8ada0fd66a886484c34c"
+      }
+    },
+    "score": {
+      "result": "FAIL_SCORE_ONLY",
+      "override": "2026-12-01"
+    },
+    "approved": {
+      "by": "automation",
+      "at": "2026-12-27T01:02:38.792Z"
+    }
+  },
+  "archive_url": "b2://informed-lab-media/content/2026-12-28/S43-how-much-glp-1-medicines-lower-a1c-in-ty/"
+}

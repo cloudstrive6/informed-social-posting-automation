@@ -816,14 +816,29 @@ def one_ordinary_word(text, heard):
 SOUND_ALIKE = ({"theyre", "their", "there"}, {"youre", "your"}, {"its"}, {"to", "too"}, {"whos", "whose"})
 
 
+def glp_misheard(e, h):
+    """"G L P", spelled out by the voice, written by the listener as one three-letter made-up word with only its G or its L
+    different ("jlp", "gop"): the one term seen misheard in a finished mix. Never another term (LETTERS), a real word
+    ("gap") or a strict one."""
+    if list(e) != ["g", "l", "p"] or len(h) != 1:
+        return False
+    w = h[0]
+    return (w.isalpha() and len(w) == 3 and w[2] == "p" and (w[0] == "g") != (w[1] == "l")
+            and w.upper() not in LETTERS and not strict_word(w) and w not in sounds())
+
+
 def soft_places(text, heard):
     """The differing places if every one of them is only an ending ("reach" heard as "reached") or a sound-alike
     ("they're" heard as "their"), one word for one word, or None. A strict word (strict_word()), a name in the script
-    (named()) or an opposite is never soft, and neither is a missing or added word. An approved name heard with another
+    (named()) or an opposite is never soft, and neither is a missing or added word. "G L P" may be
+    glp_misheard(). An approved name heard with another
     spelling isn't counted, as in other_places(). Only used with the narration heard alone: flat_voice.voice_proof()."""
     out = []
     for i, e, h in places(text, heard):
         if is_name(e):
+            continue
+        if glp_misheard(e, h):
+            out.append((i, " ".join(e), h[0]))
             continue
         if len(e) != 1 or len(h) != 1:
             return None

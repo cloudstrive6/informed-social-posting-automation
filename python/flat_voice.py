@@ -825,7 +825,8 @@ def voice_proof(video, narration, script, ears, chunks, heard, heard_as, found):
     difference at all, that same narration is inside the video from start to finish (sound.same_voice()), and every
     place the mix is heard differently, in a chunk or in the whole video, is an ending or a sound-alike
     (text.soft_places()), at most SOFT_MOST. Returns how many places, or 0 when any part isn't proven. The strict words
-    are still checked in the mix itself, since the mix is what the viewer hears."""
+    are still checked in the mix itself, since the mix is what the viewer hears. Only "G L P" may be written with one
+    letter different there (text.glp_misheard()): the voice alone is what proves it."""
     if len(heard_as) != len(chunks) or not all(SOFT_WORDS.fullmatch(p) for why in found.values() for p in why):
         return 0
     soft = [text.soft_places(c["text"], heard_as[c["n"]]) for c in chunks]
