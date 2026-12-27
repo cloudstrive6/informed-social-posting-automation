@@ -7,7 +7,7 @@
  *   post     flat space's post text and cover words
  *   voice    flat space's paid voice, with its one-time claim, its cost cap and its records
  *   handover what the maker gets. The piece then waits
- *   film     what came back: final.mp4, cover.jpg, cover.json, timeline.json, and the script it was made from
+ *   film     what came back: final.mp4, cover.jpg, cover.json, timeline.json, signs.json, and the script it was made from
  *   then flat space's own final checks, gate and score
  *
  * A must-fix in the words is settled before the film is made. Nothing after the film can change it, so there is no fix
@@ -20,10 +20,11 @@ import { onScreenProblems, runGates, makeSteps, type Deps, type FactFile, type F
 import { coverProblems, fileProblems, measure } from "../flat/media.js";
 import { scoreSteps } from "../flat/score.js";
 import { sceneNotesSchema, type Draft, type PostText, type SceneNotes, type Shots, type Topic } from "../flat/schema.js";
-import { LIMITS } from "../flat/settings.js";
+import { LIMITS, type Limits } from "../flat/settings.js";
 import { Piece, Skip, stable, type State } from "../flat/state.js";
 import { commands, hearWarnings, reportProblems } from "../flat/tools.js";
 import { medicinesIn, type Timing } from "../flat/words.js";
+import { LABEL_LETTERS, NOTE_BOX, noteFits, signProblems, type Sign } from "./signs.js";
 
 /** What the maker gets as script.json. It sends the same file back, unchanged. */
 export interface FilmScript {
@@ -33,11 +34,19 @@ export interface FilmScript {
 export interface Timeline { dur: number; shots: { s: number; lab: string; note?: string; t0: number; t1: number; words: [number, string, number][] }[] }
 
 /** The files the maker sends back, under the piece's film/ folder. */
-export const FILM_FILES = ["final.mp4", "cover.jpg", "cover.json", "timeline.json", "script.json"] as const;
+export const FILM_FILES = ["final.mp4", "cover.jpg", "cover.json", "timeline.json", "signs.json", "script.json"] as const;
 const film = (p: Piece) => FILM_FILES.map(f => p.sha(`film/${f}`));
 
-/** Flat space's limits, but the writer's plain format: the builder format plans pictures from flat space's own picture kit. */
-export const heroLimits = { ...LIMITS, builder: { short: false, long: false } };
+/**
+ * Flat space's limits, but the writer's plain format: the builder format plans pictures from flat space's own picture kit.
+ * 8 scenes at most, since every scene is a set to build. The words, and the 50 s most for safety lines, stay as they are.
+ */
+export const heroLimits: Limits = {
+  ...LIMITS, builder: { short: false, long: false },
+  // the writer reads this object, so the box is said in words too
+  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them` } },
+  noteProblem: limits => (noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
+};
 
 export function newHeroPiece(root: string, o: { date: string; piece: string; mode: State["mode"]; topic: Topic }): Piece {
   const p = Piece.create(root, { ...o, kind: "short" });
@@ -57,6 +66,7 @@ export function sceneNoteProblems(x: SceneNotes, draft: Draft, opened: string[])
   if (x.scenes.map(s => s.scene).join() !== draft.scenes.map(s => s.id).join()) return ["`scenes` needs exactly one entry for each scene, in order"];
   x.scenes.forEach((s, i) => {
     const said = draft.scenes[i].text, words = s.label.trim().split(/\s+/);
+    if (s.label.trim().length > LABEL_LETTERS) out.push(`${s.scene}: the label has more than ${LABEL_LETTERS} letters`);
     if (words.length > 4) out.push(`${s.scene}: the label has more than 4 words`);
     if (/[.!?:;]/.test(s.label)) out.push(`${s.scene}: the label is a name, with no sentence marks`);
     const numbers = (t: string): string[] => t.match(/\d+(?:\.\d+)?/g) ?? [];
@@ -104,25 +114,26 @@ export function filmScript(p: Piece): FilmScript {
   };
 }
 
-/** What the film shows over the picture: the captions word by word, each scene's label, and its small notes. */
-export const heroOnScreen = (t: Timeline, draft: Draft): OnScreen[] => t.shots.flatMap((x, i) => {
+/** Every word the film shows: the captions word by word, each scene's label, its small notes, and the signs in the picture. */
+export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen[] => [...t.shots.flatMap((x, i) => {
   const scene = draft.scenes[i].id, limits = draft.scenes[i].limits;
   return [
     { kind: "caption" as const, scene, text: x.words.map(w => w[1]).join(" "), start: x.words[0][0], end: x.t1 },
     { kind: "label" as const, scene, text: x.lab, start: x.t0, end: x.t1 },
     ...(limits.length && x.note === noteOf(limits) ? limits : x.note ? [x.note] : []).map(text => ({ kind: "limit" as const, scene, text, start: x.t0, end: x.t1 })),
   ];
-});
+}), ...signs.map(s => ({ kind: "label" as const, scene: draft.scenes[Math.max(0, t.shots.findLastIndex(x => x.t0 <= s.t0))].id, text: s.text, start: s.t0, end: Math.min(s.t1, t.dur) }))];
 
 /** Everything the film must agree with. An empty list means it was made from this script and this voice. */
-export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft; timing: Timing; timeline: Timeline; tiktokCoverMs: unknown }): string[] {
+export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft; timing: Timing; timeline: Timeline; signs: unknown; tiktokCoverMs: unknown }): string[] {
   const { given, draft, timing, timeline } = o, out: string[] = [];
   if (stable(o.back) !== stable(given)) out.push("the film wasn't made from this piece's script");
   const list = timeline?.shots;
   if (!Array.isArray(list) || list.length !== given.shots.length || list.some(x => !Array.isArray(x?.words) || !x.words.length)) return [...out, "the film's scenes aren't the script's"];
   if (!(Math.abs(timeline.dur - timing.duration) <= 0.001)) out.push("the film and the voice have different lengths");
   list.forEach((x, i) => { if (x.lab !== given.shots[i].lab || (x.note ?? "") !== (given.shots[i].note ?? "")) out.push(`${draft.scenes[i].id}: its label or note on screen isn't the script's`); });
-  out.push(...onScreenProblems(heroOnScreen(timeline, draft), draft, timing));
+  const signs = signProblems(o.signs, { seconds: timing.duration, known: [...draft.scenes.flatMap(s => [s.text, ...s.limits]), ...given.picture_facts] });
+  out.push(...signs, ...onScreenProblems(heroOnScreen(timeline, draft, signs.length ? [] : o.signs as Sign[]), draft, timing));
   const ms = o.tiktokCoverMs;
   if (!Number.isInteger(ms) || (ms as number) < 0 || (ms as number) >= timing.duration * 1000) out.push("TikTok's cover moment isn't in the film");
   return [...new Set(out)];
@@ -131,10 +142,10 @@ export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft
 async function takeFilm(p: Piece) {
   const missing = FILM_FILES.filter(f => !p.has(`film/${f}`));
   if (missing.length) throw new Skip(`the film came back without ${missing.join(", ")}`);
-  const draft = p.json<Draft>("draft.json"), timeline = p.json<Timeline>("film/timeline.json"), ms = p.json<{ tiktok_cover_ms?: unknown }>("film/cover.json").tiktok_cover_ms;
-  const problems = filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft, timing: p.json("timing.json"), timeline, tiktokCoverMs: ms });
+  const draft = p.json<Draft>("draft.json"), timeline = p.json<Timeline>("film/timeline.json"), signs = p.json<Sign[]>("film/signs.json"), ms = p.json<{ tiktok_cover_ms?: unknown }>("film/cover.json").tiktok_cover_ms;
+  const problems = filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft, timing: p.json("timing.json"), timeline, signs, tiktokCoverMs: ms });
   if (problems.length) throw new Skip(`the film can't be used: ${problems.slice(0, 8).join("; ")}`);
-  p.write("on-screen.json", heroOnScreen(timeline, draft));
+  p.write("on-screen.json", heroOnScreen(timeline, draft, signs));
   mkdirSync(p.path("final"), { recursive: true });
   copyFileSync(p.path("film/cover.jpg"), p.path(p.cover));
   copyFileSync(p.path("film/final.mp4"), p.path(p.video));

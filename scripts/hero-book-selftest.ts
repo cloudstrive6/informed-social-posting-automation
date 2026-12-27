@@ -11,6 +11,7 @@ import { base, CANARY, draft, fileSha, limits, newPiece, REPO, SOURCE, topic, wo
 const { config } = await import("../src/lib/config.js");
 const hero = await import("../src/hero/piece.js");
 const cli = await import("../src/hero/cli.js");
+const signs = await import("../src/hero/signs.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
 const { heroQuota } = await import("../src/flat/settings.js");
@@ -43,7 +44,7 @@ const sceneNotes = (i: any) => ({
 const heroWorld = (): World => {
   const w = world();
   // the real posting code, so the hashes in the checks are the ones the publisher works out
-  w.deps = { ...w.deps, limits: { ...limits, builder: { short: false, long: false } }, posting: connectedPosting((async () => undefined) as any, async () => undefined, "hero-diorama") };
+  w.deps = { ...w.deps, limits: { ...hero.heroLimits, long: limits.long }, posting: connectedPosting((async () => undefined) as any, async () => undefined, "hero-diorama") };
   w.answer["flat-scenes"] = (_o, t) => sceneNotes(t.input);
   w.answer["flat-post"] = o => { o.cover.shot = "h1"; };
   return w;
@@ -61,16 +62,16 @@ async function wordsOf(w: World, mode?: "real" | "test") {
   for (const needs of ["claude", "voice", "claude"] as const) await runSteps(p, hero.heroSteps, w.deps, needs);
   return p;
 }
-type Film = { script: any; timeline: any; cover: any };
+type Film = { script: any; timeline: any; cover: any; signs: any };
 /** The film's maker: captions one word at a time, and its labels and notes from the script it was given. */
 function filmed(p: PieceT, change: (f: Film) => void = () => undefined, leave: string[] = []) {
   const script = p.json<any>("film-script.json"), t = p.json<any>("timing.json");
-  const f: Film = { script, cover: { tiktok_cover_ms: 1500 }, timeline: { dur: t.duration, shots: script.shots.map((s: any, i: number) => ({
+  const f: Film = { script, cover: { tiktok_cover_ms: 1500 }, signs: [{ t0: 1, t1: 2, text: "Blood" }], timeline: { dur: t.duration, shots: script.shots.map((s: any, i: number) => ({
     s: i, lab: s.lab, ...(s.note ? { note: s.note } : {}), t0: i ? t.scenes[i].start - 0.05 : 0, t1: t.scenes[i + 1] ? t.scenes[i + 1].start - 0.05 : t.duration,
     words: t.scenes[i].words.map((w: any) => { const x = w.w.replace(/[^\w'-]/g, ""); return [w.start, x, s.key.includes(x.toLowerCase()) ? 1 : 0]; }) })) } };
   change(f);
   mkdirSync(p.path("film"), { recursive: true });
-  for (const [name, x] of Object.entries({ "script.json": f.script, "timeline.json": f.timeline, "cover.json": f.cover })) if (!leave.includes(name)) writeFileSync(p.path(`film/${name}`), JSON.stringify(x));
+  for (const [name, x] of Object.entries({ "script.json": f.script, "timeline.json": f.timeline, "cover.json": f.cover, "signs.json": f.signs })) if (!leave.includes(name)) writeFileSync(p.path(`film/${name}`), JSON.stringify(x));
   for (const name of ["final.mp4", "cover.jpg"]) if (!leave.includes(name)) writeFileSync(p.path(`film/${name}`), `${name} ${n}`);
 }
 async function checked(w: World, p: PieceT) { for (const needs of ["local", "claude"] as const) await runSteps(p, hero.heroSteps, w.deps, needs); return p; }
@@ -213,7 +214,7 @@ await test("a film that doesn't match the script and voice is refused, and the r
   const w = heroWorld(), p = await wordsOf(w);
   const problems = (change: (f: Film) => void) => {
     filmed(p, change);
-    return hero.filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft: p.json("draft.json"), timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), tiktokCoverMs: p.json<any>("film/cover.json").tiktok_cover_ms }).join("; ");
+    return hero.filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft: p.json("draft.json"), timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), tiktokCoverMs: p.json<any>("film/cover.json").tiktok_cover_ms }).join("; ");
   };
   assert.equal(problems(() => undefined), "");
   const bad: [string, (f: Film) => void, RegExp][] = [
@@ -222,7 +223,7 @@ await test("a film that doesn't match the script and voice is refused, and the r
     ["a caption at the wrong time", f => { f.timeline.shots[2].words[0][0] = 0; }, /wrong time/],
     ["another label", f => { f.timeline.shots[0].lab = "Heart"; }, /label or note/], ["a note left out", f => { delete f.timeline.shots[1].note; }, /label or note.*limit isn't on screen/],
     ["another length", f => { f.timeline.dur += 1; }, /different lengths/], ["a shot missing", f => { f.timeline.shots.pop(); }, /scenes aren't the script's/],
-    ["TikTok's cover after the end", f => { f.cover.tiktok_cover_ms = 9e6; }, /cover moment/], ["no cover moment", f => { f.cover = {}; }, /cover moment/],
+    ["TikTok's cover after the end", f => { f.cover.tiktok_cover_ms = 9e6; }, /cover moment/], ["no list of signs", f => { f.signs = null; }, /list its signs/], ["a sign with an unknown number", f => { f.signs[0].text = "about 40 mm"; }, /number or unit/], ["no cover moment", f => { f.cover = {}; }, /cover moment/],
   ];
   for (const [name, change, why] of bad) assert.match(problems(change), why, name);
   filmed(p, f => { f.timeline.shots[0].lab = "Heart"; });
@@ -234,7 +235,32 @@ await test("a film that doesn't match the script and voice is refused, and the r
 await test("several notes on one scene are shown as one line, and every one still counts", () => {
   const d = draft(); d.scenes[1].limits = ["Adults only.", "One trial"];
   const t: any = { dur: 9, shots: d.scenes.map((s, i) => ({ s: i, lab: "x", t0: i, t1: i + 1, words: [[i, "a", 0]], ...(s.limits.length ? { note: hero.noteOf(s.limits) } : {}) })) };
-  assert.deepEqual(hero.heroOnScreen(t, d).filter(x => x.kind === "limit").map(x => x.text), ["Adults only.", "One trial"]);
+  assert.deepEqual(hero.heroOnScreen(t, d, []).filter(x => x.kind === "limit").map(x => x.text), ["Adults only.", "One trial"]);
+});
+
+await test("signs: numbers and units must come from the script or the facts, and no medicine is named", () => {
+  const known = ["It is about one millimetre wide.", "Food stays for 2 to 4 hours, 90 percent of it.", "A cell is 10 micrometres across, in 1,500 rows."];
+  const bad = (text: string, more: object = {}) => signs.signProblems([{ t0: 0, t1: 2, text, ...more }], { seconds: 20, known }).length > 0;
+  for (const x of ["Blood", "about 1 mm", "1mm", "4 hours", "4 h", "90%", "10 micrometres", "1500 rows"]) assert.ok(!bad(x), x);
+  for (const x of ["2 mm", "1 cm", "1 m", "90 mm", "10 hours", "10 µm", "Zepbound", "Ozempic", ""]) assert.ok(bad(x), x);
+  for (const more of [{ t0: 3 }, { t0: -1 }, { t0: 20, t1: 21 }, { t1: "2" }]) assert.ok(bad("Blood", more), JSON.stringify(more));
+  assert.deepEqual(signs.signProblems([], { seconds: 20, known }), []);
+});
+
+await test("signs reach the medical and trust checks, which are told to look for unlisted words", async () => {
+  const w = heroWorld(), seen: Record<string, any> = {};
+  for (const name of ["flat-medical", "flat-trust"]) w.answer[name] = (_o, t) => { seen[name] = t.input; };
+  assert.equal((await whole(w)).state.status, "ready");
+  for (const name of ["flat-medical", "flat-trust"]) assert.ok(seen[name].on_screen_words.some((x: any) => x.text === "Blood"), name);
+  assert.match(seen["flat-medical"].words_drawn_in_the_film, /must/);
+});
+
+await test("a note that doesn't fit its box goes back to the writer before the voice", async () => {
+  assert.ok(signs.noteFits("Get medical help now if you have trouble breathing")); assert.ok(signs.noteFits("x".repeat(36))); assert.ok(!signs.noteFits("x".repeat(37)));
+  assert.ok(!signs.noteFits("Adults with obesity and knee osteoarthritis / One trial lasting 68 weeks"));
+  const long = "Adults with obesity and knee osteoarthritis in one trial that lasted 68 weeks";
+  const w = heroWorld(); w.answer["flat-writer"] = o => { o.scenes[1].limits = [long]; };
+  assert.equal((await wordsOf(w)).state.status, "skipped"); assert.equal(w.counts.voice, undefined); assert.ok(w.counts["flat-writer"] > 1);
 });
 
 await test("a checked file that changes afterwards can't be booked, and neither can a test run", async () => {

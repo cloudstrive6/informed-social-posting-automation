@@ -203,6 +203,8 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
           title: postAsMade(p).title, cover_words: postAsMade(p).cover.words,
           spoken: spoken(p), captions: onScreen.filter(x => x.kind === "caption"), on_screen_words: onScreen.filter(x => x.kind !== "caption"),
           claims_and_sources: claims(p), earlier_findings: earlier, posts: bodies(p, d), prescriber_line: lineFor(p),
+          // another studio made this film, so its list of words is only as good as what it says it drew
+          ...(p.state.hero ? { words_drawn_in_the_film: "`captions` and `on_screen_words` should list every readable word in the pictures. A readable word or number that isn't in them is a `must` issue, with target `shots`." } : {}),
         } }),
       });
       return { r: reply.out, frames: look.frames, pictures: images.length, ...(reply.evidenceDigest ? { evidenceDigest: reply.evidenceDigest, opened: reply.opened } : {}) };

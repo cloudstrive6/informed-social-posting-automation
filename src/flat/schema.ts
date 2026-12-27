@@ -212,7 +212,7 @@ const careList = list(obj({ scene: text(2, 5), care: oneOf(...CARE) }), 1, 140);
 /** What a hero film's maker gets beside the script: each scene's label, its one word to stress, and how things really look. */
 export interface SceneNotes { scenes: { scene: string; label: string; stress: string }[]; picture_facts: { fact: string; source: string }[] }
 export const sceneNotesSchema = obj({
-  scenes: list(obj({ scene: text(2, 5), label: text(2, 28), stress: text(1, 40) }), 1, 20),
+  scenes: list(obj({ scene: text(2, 5), label: text(2, 26), stress: text(1, 40) }), 1, 20),
   picture_facts: list(obj({ fact: text(15, 400), source: text(10, 500) }), 3, 12),
 });
 
