@@ -51,7 +51,7 @@ export const OFF_PALETTE_PLACES: readonly string[] = [];
  * ACCENT_LEAST patches a settled look in a hue family outside 4 to 8, in at least two of the three palette variants.
  * A first setting, measured with the list above (palette-places.json) and kept equal to it by the same test.
  */
-export const ACCENT_PICTURES: readonly string[] = ["kitchen/fruit", "kitchen/hot-drink", "kitchen/jug", "kitchen/meal", "kitchen/small-cup", "kitchen/soup", "kitchen/toast", "kitchen/water", "organ-space/brain", "organ-space/gut"];
+export const ACCENT_PICTURES: readonly string[] = ["inside-gut", "kitchen/fruit", "kitchen/hot-drink", "kitchen/jug", "kitchen/meal", "kitchen/small-cup", "kitchen/soup", "kitchen/toast", "kitchen/water", "organ-space/brain", "organ-space/gut"];
 export const ACCENT_LEAST = 40;
 
 /** The worlds a sentence's picture may use: the ones the `look` part offers (the `open` part offers the same), less the places the palette check refuses. */
