@@ -288,6 +288,7 @@ def shot(id, t0, t1, cam, look, lab=None, focus=None, tags=(), mats=None, note=N
     d = dict(id=str(id), scene=sid, t0=float(t0), t1=float(t1), cam=[[c[0], list(c[1]), list(c[2]), c[3]] for c in cam], look=[[float(a), dict(b, keyp=list(b["keyp"]))] for a, b in look], focus=foc)
     tg = []
     for g in tags:
+        if any(re.sub(r"\W", "", str(g["t"])).lower() == re.sub(r"\W", "", ln["lab"]).lower() and ln["t0"] < t1 and ln["t1"] > t0 for ln in LINES): continue      # it only repeats the label pill, so it is left out
         if len(str(g["t"])) > 18: warn(f"{w}: the tag '{g['t']}' is long; keep tags to a number and a unit or two or three words")
         tg.append(dict(g, at=list(map(float, g["at"]))))
     if tg: d["tags"] = tg

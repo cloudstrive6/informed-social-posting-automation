@@ -19,10 +19,10 @@ if [ "$1" = build ]; then
   rm -rf "$B"; [ -s scenes/build_report.json ] || none "the scenes file was not built: it was refused by the screen, or Blender stopped" > scenes/build_report.json
 elif [ "$1" = review ]; then
   N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look; else echo "no pictures to review"; fi
-  V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; case "$V" in 0|3|4) ;; *) exit 1 ;; esac
+  V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; case "$V" in 0|3|4|5) ;; *) exit 1 ;; esac
   # a build that may be filmed is kept, in case a later correction makes it worse
   if [ "$V" != 4 ]; then rm -rf good; mkdir good; cp -r scenes work good/; fi
-  D=film; if { [ "$V" = 4 ] && [ "$N" -lt 3 ]; } || { [ "$V" = 3 ] && [ "$N" = 1 ]; }; then ../../node_modules/.bin/tsx maker.mjs fix; D=fix; fi
+  D=film; if { { [ "$V" = 4 ] || [ "$V" = 5 ]; } && [ "$N" -lt 3 ]; } || { [ "$V" = 3 ] && [ "$N" = 1 ]; }; then ../../node_modules/.bin/tsx maker.mjs fix; D=fix; fi
   echo "next=$D" >> "$GITHUB_OUTPUT"; echo "round $N: verdict $V, next: $D" | tee -a "$GITHUB_STEP_SUMMARY"
   if [ "$D" = film ]; then
     if [ ! -d good ]; then echo "This video must not be made: its last build is still blocked." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
