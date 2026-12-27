@@ -1,100 +1,202 @@
 /**
- * Commands that check and book one finished Hero Science Diorama Short. Each runs in its own workflow step, with only the
- * keys it needs, like src/flat/cli.ts:
+ * Commands for Hero Science Diorama Shorts (src/hero/piece.ts). Each runs in its own workflow step, with only the keys that
+ * step needs, like src/flat/cli.ts:
  *
- *   prepare      no keys: turns the maker's folder (HERO_IN) into a piece and checks that its files agree
- *   pull         the private store: the scoring kit, the score history and the channel's recent videos
- *   run local    no keys: the listening and file checks
- *   run claude   the subscription login: the fact check, the final checks and the score
- *   finish       GitHub, the private archive and Telegram: uploads and queues a piece that passed everything
+ *   plan-pull    the private store: which pieces exist
+ *   plan         the subscription login: continues a piece, or picks and checks a topic for one new piece
+ *   plan-push    the private store: saves the new piece, and says which piece this run works on
+ *   pull         the private store: brings the piece, the scoring kit and the records back
+ *   run claude   the subscription login: the words before the film, and the final checks after it
+ *   run voice    the voice key, and the private store for its claim and cost records
+ *   run local    no keys: takes the film in, and checks the file
+ *   save         the private store
+ *   give         no keys: what the film's maker gets, in HERO_OUT
+ *   take         no keys: what it sent back, from HERO_IN
+ *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
- * A piece is never saved to the private store, because the flat space run would pick it up there. A run that stops is
- * simply started again. This log is public, so it only prints ids, step names and statuses.
+ * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
+ * it only prints ids, step names and statuses.
  */
-import { existsSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { config } from "../lib/config.js";
+import { config, DATA } from "../lib/config.js";
 import { HERO_DIORAMA } from "../lib/flat.js";
 import { loadItems, type ContentItem } from "../lib/items.js";
 import { log } from "../lib/log.js";
 import { addDays, localDate } from "../lib/time.js";
 import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
-import { coveredPath } from "../plan/planDay.js";
+import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
 import { publishedVideos, RECENT_VIDEOS, type RecentForTrust } from "../flat/checks.js";
 import { assetSha, deps, modeOf, privateDir } from "../flat/cli.js";
-import type { Deps } from "../flat/make.js";
+import { voiceClaim, type Deps } from "../flat/make.js";
+import { coveredTopics, pickTopic, titleWordsRefused } from "../flat/plan.js";
 import { connectedPosting } from "../flat/posting.js";
-import { finalizePiece, type FinalizeDeps } from "../flat/release.js";
+import { finalizePiece, slotDay, type FinalizeDeps } from "../flat/release.js";
+import type { Topic } from "../flat/schema.js";
 import { readLedger } from "../flat/score.js";
-import { heroQuota } from "../flat/settings.js";
-import { b2Store, fetchKit, recentVideos } from "../flat/store.js";
-import { beginRun, loadJson, Pause, Piece, runSteps, saveJson } from "../flat/state.js";
-import { heroPiece, heroSteps } from "./piece.js";
+import { heroQuota, type Mode } from "../flat/settings.js";
+import { b2Store, claimOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
+import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
+import { unapprovedNames } from "../flat/tools.js";
+import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, waitsForFilm } from "./piece.js";
 
 const env = process.env;
+type Ref = { date: string; piece: string };
 const pieces = () => join(privateDir(), "hero");
+const run = () => `${env.GITHUB_RUN_ID ?? "local"}-${env.GITHUB_RUN_ATTEMPT ?? "1"}`;
 export const heroPosting = connectedPosting(undefined, undefined, HERO_DIORAMA);
 
-function ref() {
+/** The same private store, under hero/. */
+export function heroStore(s: Store): Store {
+  const at = (k: string) => `hero/${k}`;
+  return {
+    get: k => s.get(at(k)), put: (k, d) => s.put(at(k), d), list: async k => (await s.list(at(k))).map(x => x.slice("hero/".length)),
+    download: (k, f) => s.download(at(k), f), upload: (k, f) => s.upload(at(k), f), remove: k => s.remove(at(k)),
+  };
+}
+const store = () => heroStore(b2Store());
+
+function ref(): Ref {
   assertPieceId(env.PIECE_ID); assertContentDate(env.CONTENT_DATE);
   if (env.PIECE_ID[0] !== "S") throw new Error("only Shorts are made in this format");
   return { date: env.CONTENT_DATE, piece: env.PIECE_ID };
 }
-const heroDeps = (p: Piece): Deps => ({ ...deps(p), posting: heroPosting });
-const open = () => { const { date, piece } = ref(); return Piece.open(pieces(), date, piece); };
+const open = () => { const { date, piece } = ref(), p = Piece.open(pieces(), date, piece); if (!p.state.hero) throw new Error("this isn't a hero piece"); return p; };
+const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? store : undefined);
+const heroDeps = (p?: Piece): Deps => ({
+  ...deps(p), limits: heroLimits, posting: heroPosting, voiceRecords: voiceStore(),
+  claimVoice: x => claimOnce(store(), voiceClaim(x), run()), keepTakes: x => keepTakes(store(), x),
+});
 
 /** Why a real run may not start: every one of these is the owner's to change (config/channel.json). undefined means it may. */
-export function notReady(items: Pick<ContentItem, "date" | "id">[], o: { date: string; piece: string }): string | undefined {
+export function notReady(): string | undefined {
   if (!heroPosting.connected) return "the owner hasn't let the automation approve this format (heroDiorama.automationMayApprove)";
   if (!heroQuota("short")) return "the owner hasn't approved this format, or set how many a day (paused.approvedFormats, heroDiorama.shortPerDay)";
-  if (items.some(i => i.date === o.date && i.id.split("-")[0] === o.piece)) return "this id is already used on this date";
   return undefined;
 }
 
+/** New pieces a posting date may start beyond its daily number, when the first ones fail. After that the date stays as it is. */
+export const EXTRA_TRIES = 2;
+const DAYS_AHEAD = 2, DAYS_KEPT = 5, FIRST_ID = 60, LAST_ID = 89;
+const isLive = (i: ContentItem) => i.status === "ready" && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status));
+
+/** What one run works on: a piece that isn't finished, else one new one for the first date with room, else nothing. */
+export function planHero(o: { mode: Mode; today: string; states: State[]; items: ContentItem[]; quota: number }): { resume?: Ref; fresh?: Ref } {
+  const states = o.states.filter(s => s.mode === o.mode), old = addDays(o.today, -DAYS_KEPT);
+  const going = states.filter(s => (s.status === "making" || s.status === "paused" || s.status === "ready") && s.date >= old).sort((a, b) => (a.date + a.piece).localeCompare(b.date + b.piece))[0];
+  if (going) return { resume: { date: going.date, piece: going.piece } };
+  const free = (date: string): Ref | undefined => {
+    const used = new Set([...states.filter(s => s.date === date).map(s => s.piece), ...o.items.filter(i => i.date === date).map(i => String(i.id).split("-")[0])]);
+    for (let n = FIRST_ID; n <= LAST_ID; n++) if (!used.has(`S${n}`)) return { date, piece: `S${n}` };
+    return undefined;
+  };
+  if (o.mode === "test") return { fresh: free(addDays(o.today, 1)) };
+  for (let n = 0; n <= DAYS_AHEAD; n++) {
+    const date = addDays(o.today, n);
+    const booked = o.items.filter(i => i.kind === "short" && isLive(i) && i.posts.some(x => slotDay(x.slot) === date)).length;
+    if (booked >= o.quota || states.filter(s => s.date === date).length >= o.quota + EXTRA_TRIES) continue;
+    return { fresh: free(date) };
+  }
+  return {};
+}
+
+interface PlanFile { states: State[]; flat: State[]; work?: Ref; fresh?: Topic; why?: string }
+const planFile = () => join(privateDir(), "hero-plan.json");
+const dates = () => Array.from({ length: 21 }, (_, i) => addDays(localDate(config.audience.timezone), i - 15));
+const output = (name: string, value: string) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`); };
+
 const commands: Record<string, () => Promise<void>> = {
-  prepare: async () => {
-    const { date, piece } = ref(), mode = modeOf(env.HERO_MODE);
-    if (!env.HERO_IN) throw new Error("HERO_IN is missing");
+  "plan-pull": async () => {
+    const mode = modeOf(env.HERO_MODE);
+    // the flat space pieces too, so the two formats never take the same topic
+    saveJson(planFile(), { states: await savedStates(store(), mode, dates()), flat: await savedStates(b2Store(), "real", dates()) } satisfies PlanFile);
+  },
+  plan: async () => {
+    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.HERO_MODE), off = mode === "real" ? notReady() : undefined;
     // said before any AI is used, so a switched-off format costs nothing
-    const why = mode === "real" ? notReady(loadItems(), { date, piece }) : undefined;
-    if (why) { log.error(`${piece}: not started: ${why}`); process.exitCode = 1; return; }
-    const { supported } = await import("../flat/tools.js");
-    const p = heroPiece(pieces(), env.HERO_IN, { date, piece, mode, names: supported().names });
-    beginRun(p); p.save();
-    log.info(`${piece}: the maker's files agree`);
+    if (off) { log.warn(`nothing is made: ${off}`); return; }
+    const items = loadItems(), work = planHero({ mode, today: localDate(config.audience.timezone), states: f.states, items, quota: heroQuota("short") });
+    if (work.resume) { f.work = work.resume; saveJson(planFile(), f); log.info(`${work.resume.date} ${work.resume.piece}: continues`); return; }
+    if (!work.fresh) { log.info("no date has room"); return; }
+    const d = heroDeps(), radarFile = join(DATA, "radar", "latest.json"), names = (texts: string[]) => unapprovedNames(d.exec, texts);
+    const radar = existsSync(radarFile) ? (loadJson<{ candidates?: { safety: string }[] }>(radarFile).candidates ?? []).filter(c => c.safety === "ok") : [];
+    const covered = coveredTopics(existsSync(coveredPath) ? loadJson<CoveredTopic[]>(coveredPath) : [], items, [...f.states, ...f.flat], Date.now());
+    const { topic, reasons } = await pickTopic({ kind: "short", agent: d.agent, supported: d.supported(), radar, covered, limits: heroLimits, names, refusedInTitles: await titleWordsRefused(names) });
+    if (!topic) { f.why = reasons.join("; ").slice(0, 2000); saveJson(planFile(), f); log.error("no topic passed the check"); process.exitCode = 1; return; }
+    f.work = work.fresh; f.fresh = topic; saveJson(planFile(), f);
+    log.info(`${work.fresh.date} ${work.fresh.piece}: new`);
+  },
+  "plan-push": async () => {
+    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.HERO_MODE);
+    if (!f.work) { output("piece", ""); return; }
+    assertPieceId(f.work.piece); assertContentDate(f.work.date);
+    if (f.fresh) await savePiece(store(), newHeroPiece(pieces(), { ...f.work, mode, topic: f.fresh }), run());
+    output("piece", f.work.piece); output("date", f.work.date);
   },
   pull: async () => {
-    const store = b2Store(), p = open(), today = localDate(config.audience.timezone), dates = Array.from({ length: 20 }, (_, i) => addDays(today, i - 15));
-    p.write(RECENT_VIDEOS, { this_format: await recentVideos(store, dates, p.state), published_by_the_channel: publishedVideos(loadJson(coveredPath)) } satisfies RecentForTrust);
-    saveJson(join(privateDir(), "ledger.json"), await readLedger(store));
-    await fetchKit(store, join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
+    const { date, piece } = ref(), mode = modeOf(env.HERO_MODE), s = store();
+    if (!(await restorePiece(s, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
+    const p = open();
+    await voiceStore().copyDays(mode, [date]);
+    // one run is several jobs, and each brings the piece back: only the first one counts
+    if (env.HERO_FIRST === "true") beginRun(p);
+    p.write(RECENT_VIDEOS, { this_format: await recentVideos(s, dates(), p.state), published_by_the_channel: publishedVideos(loadJson(coveredPath)) } satisfies RecentForTrust);
+    saveJson(join(privateDir(), "ledger.json"), await readLedger(b2Store()));
+    await fetchKit(b2Store(), join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
+    await savePiece(s, p, run());
   },
   run: async () => {
     const needs = process.argv[3];
-    if (needs !== "claude" && needs !== "local") throw new Error("run needs claude or local");
+    if (needs !== "claude" && needs !== "voice" && needs !== "local") throw new Error("run needs claude, voice or local");
     const p = open();
+    // the film isn't here yet: the piece waits as it is
+    if (needs === "local" && waitsForFilm(p) && !p.has("film/final.mp4")) { log.info(`${p.state.piece}: waits for its film`); return; }
     await runSteps(p, heroSteps, heroDeps(p), needs);
     log.info(`${p.state.piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""} (${p.state.calls} Claude calls so far)`);
-    if (p.state.status === "skipped" || p.state.status === "paused") process.exitCode = 1;
+  },
+  save: async () => { await savePiece(store(), open(), run()); },
+  give: async () => {
+    const p = open(), wait = waitsForFilm(p);
+    output("film", wait ? "true" : "false");
+    if (!wait) { log.info(`${p.state.piece}: no film is needed now`); return; }
+    if (!env.HERO_OUT) throw new Error("HERO_OUT is missing");
+    mkdirSync(env.HERO_OUT, { recursive: true });
+    copyFileSync(p.path("film-script.json"), join(env.HERO_OUT, "script.json"));
+    for (const f of ["narration.wav", "timing.json"]) copyFileSync(p.path(f), join(env.HERO_OUT, f));
+    log.info(`${p.state.piece}: ready to film`);
+  },
+  take: async () => {
+    const p = open();
+    if (!env.HERO_IN) throw new Error("HERO_IN is missing");
+    if (!waitsForFilm(p)) throw new Error("this piece isn't waiting for a film");
+    const missing = FILM_FILES.filter(f => !existsSync(join(env.HERO_IN!, f)));
+    if (missing.length) throw new Error(`the film came back without ${missing.join(", ")}`);
+    mkdirSync(p.path("film"), { recursive: true });
+    for (const f of FILM_FILES) copyFileSync(join(env.HERO_IN, f), p.path(`film/${f}`));
+    log.info(`${p.state.piece}: the film is in`);
   },
   finish: async () => {
     const { notify } = await import("../notify/telegram.js"), { esc } = await import("../lib/html.js");
-    const p = open(), s = p.state, name = `${s.date} ${s.piece}`;
+    const { date, piece } = ref(), mode = modeOf(env.HERO_MODE), s = store();
+    if (mode !== "real") throw new Error("this is a test run, so nothing may be released");
+    await restorePiece(s, pieces(), mode, date, piece);
+    const p = open();
     let problem: string | undefined;
-    if (s.status !== "ready") problem = s.reason ?? `it stopped at ${s.step ?? "the start"}`;
+    if (p.state.status !== "ready") problem = p.state.reason ?? (waitsForFilm(p) ? "it has no film yet" : `it stopped at ${p.state.step ?? "the start"}`);
     else {
       const { archiveItem } = await import("../publish/b2.js"), { uploadToRelease } = await import("../publish/storage.js");
       const f: FinalizeDeps = { items: loadItems, assetSha, upload: uploadToRelease, archive: archiveItem };
-      try { problem = await finalizePiece(p, heroDeps(p), f, modeOf(env.HERO_MODE)); }
-      catch (e) { problem = (e as Error).message; }
+      try { problem = await finalizePiece(p, heroDeps(p), f, mode); } catch (e) { problem = (e as Error).message; }
+      await savePiece(s, p, run());
     }
-    const queued = (p.state.status as string) === "queued", warnings = s.warnings ?? [];
-    log.info(`${name}: ${queued ? "queued" : "not queued"}`);
+    const queued = (p.state.status as string) === "queued", warnings = p.state.warnings ?? [];
+    log.info(`${date} ${piece}: ${queued ? "queued" : "not queued"}`);
     if (problem || warnings.length) {
-      await notify([`InforMed ${name} (Hero Science Diorama): ${queued ? "booked" : "NOT booked"}`, ...(problem ? [esc(problem.slice(0, 700))] : []), ...warnings.slice(0, 6).map(w => esc(`For the next video: ${w}`.slice(0, 300)))].join("\n"));
+      await notify([`InforMed ${date} ${piece} (Hero Science Diorama): ${queued ? "booked" : "NOT booked"}`, ...(problem ? [esc(problem.slice(0, 700))] : []), ...warnings.slice(0, 6).map(w => esc(`For the next video: ${w}`.slice(0, 300)))].join("\n"));
     }
-    if (!queued) process.exitCode = 1;
+    // a pause goes on by itself in the next run
+    if (!queued && p.state.status !== "paused") process.exitCode = 1;
   },
 };
 

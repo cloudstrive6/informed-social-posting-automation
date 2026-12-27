@@ -1377,7 +1377,8 @@ async function post(p: Piece, d: Deps) {
     },
   }), async x => {
     const own = postProblems(x, check);
-    if (own.length) return own;
+    // a hero film's cover is drawn from the film itself, by its maker
+    if (own.length || p.state.hero) return own;
     // the cover is drawn and checked now, so its rules are met before the render (2026-12-16, first real run). Its problems
     // are given back while there are tries, but never stop the last one: the cover step then draws a fixed-code cover
     return (await commands.coverTry(d.exec, p, { format: d.limits[kind].format, ...x.cover })).map(m => `${COVER_PROBLEM}${m}`);

@@ -822,7 +822,8 @@ function cantFinish(p: Piece, d: Deps, first: string[] = [], firstCalls = 0): st
  * each one: a finding that stopped the piece is never just asked about a second time. Returns whether the round started.
  */
 function startPostRound(p: Piece, d: Deps): boolean {
-  if (p.state.fixRound !== 1) return false;
+  // this side can't draw the cover's words again on a film made elsewhere
+  if (p.state.hero || p.state.fixRound !== 1) return false;
   let code: string;
   try { code = flatCodeHash(); } catch { return false; } // with no code to count by, there's no round
   const used = p.state.postRounds ?? [];
@@ -884,7 +885,7 @@ export function oldAnswers(p: Piece, d: Deps, mode: ShouldFindings = shouldFindi
  */
 export function reaskOld(p: Piece, d: Deps, steps: FlatStep[]): boolean {
   const s = p.state;
-  if (s.status !== "making" || s.fixRound !== 1 || s.retriedOn === undefined || hasKept(p)) return false;
+  if (s.hero || s.status !== "making" || s.fixRound !== 1 || s.retriedOn === undefined || hasKept(p)) return false;
   let code: string;
   try { code = flatCodeHash(); } catch { return false; } // with no code to count by, nothing is asked
   if (s.retriedOn !== code || s.reasks?.some(r => r.code === code) || s.postRounds?.includes(code)) return false;

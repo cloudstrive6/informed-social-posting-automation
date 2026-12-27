@@ -258,7 +258,7 @@ await test("agent: only web checkers get web tools, and they can only open allow
   for (const name of agents.ALL_AGENTS) {
     const q2 = fakeQuery([okResult]);
     await agents.makeAgent(q2.run, ENV)(task(name));
-    assert.deepEqual(q2.seen[0].tools, ["flat-topic-check", "flat-fact-check", "flat-medical"].includes(name) ? ["WebSearch", "WebFetch"] : [], name);
+    assert.deepEqual(q2.seen[0].tools, ["flat-topic-check", "flat-fact-check", "flat-medical", "flat-scenes"].includes(name) ? ["WebSearch", "WebFetch"] : [], name);
   }
   await assert.rejects(agents.makeAgent(fakeQuery([okResult]).run, ENV)(task("ops-engineer")), /unknown/);
 });

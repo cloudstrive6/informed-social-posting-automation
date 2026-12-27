@@ -19,7 +19,7 @@ import { schemaProblems, type Schema } from "./schema.js";
 import { Pause, pastLimitRun, RelayDown, type Piece } from "./state.js";
 
 /** Agents that open sources. They never get private material: lessons, the scoring kit or its reports. */
-const WEB = ["flat-topic-check", "flat-fact-check", "flat-medical"] as const;
+const WEB = ["flat-topic-check", "flat-fact-check", "flat-medical", "flat-scenes"] as const;
 /** Agents that get the private kit or lessons. They never get the web. */
 const PRIVATE = ["flat-topic", "flat-writer", "flat-shots", "flat-post", "flat-picture", "flat-anatomy", "flat-copy", "flat-trust", "flat-predict", "flat-panel", "flat-review", "flat-visual", "flat-lessons", "flat-lessons-check"] as const;
 /** Blind agents get no brand, niche or goal text, only what they judge. */

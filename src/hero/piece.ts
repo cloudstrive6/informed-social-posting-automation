@@ -1,115 +1,144 @@
 /**
- * A finished Hero Science Diorama Short, brought into the flat space pipeline's own piece record, so the pipeline's own
- * reviewers, gate, score and release code judge it exactly as they judge a flat space Short. Nothing here decides that a
- * video is good: this file only converts the maker's files, checks that they agree with each other, and lists the steps.
+ * One Hero Science Diorama Short, from its topic to a finished, checked file. It is an ordinary flat space piece whose
+ * pictures are made somewhere else, so every rule about words and safety is the flat space one, run by the same code:
  *
- * The maker's folder holds: final.mp4, cover.jpg, narration.wav, script.json, timing.json, timeline.json and package.json.
+ *   script   flat space's writer and independent fact check, with every rewrite round, before anything is paid for
+ *   scenes   a label for each scene, and checked facts about how things really look, for the film's maker
+ *   post     flat space's post text and cover words
+ *   voice    flat space's paid voice, with its one-time claim, its cost cap and its records
+ *   handover what the maker gets. The piece then waits
+ *   film     what came back: final.mp4, cover.jpg, cover.json, timeline.json, and the script it was made from
+ *   then flat space's own final checks, gate and score
  *
- * There is no fix round here: this side can't draw or voice the video again. So the piece starts with its one fix round and
- * its post-only round used, and the gate books it, books it with warnings, or stops it, by the owner's standing rules.
+ * A must-fix in the words is settled before the film is made. Nothing after the film can change it, so there is no fix
+ * round: the gate books it, books it with warnings, or stops it, by the owner's standing rules.
  */
 import { copyFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { sourceUrl } from "../flat/agent.js";
 import { checkSteps } from "../flat/checks.js";
-import { addFindings, onScreenProblems, runGates, warnPiece, type Deps, type FactFile, type FlatStep, type OnScreen, type Technical } from "../flat/make.js";
+import { onScreenProblems, runGates, makeSteps, type Deps, type FactFile, type FlatStep, type OnScreen, type Technical } from "../flat/make.js";
 import { coverProblems, fileProblems, measure } from "../flat/media.js";
 import { scoreSteps } from "../flat/score.js";
-import { CARE, factSchema, type Care, type Draft, type FactResult, type PostText, type Shots, type Topic } from "../flat/schema.js";
-import { ADVICE, LIMITS, SPOKEN_NAMES } from "../flat/settings.js";
-import { flatCodeHash, loadJson, Piece, Skip, type State } from "../flat/state.js";
+import { sceneNotesSchema, type Draft, type PostText, type SceneNotes, type Shots, type Topic } from "../flat/schema.js";
+import { LIMITS } from "../flat/settings.js";
+import { Piece, Skip, stable, type State } from "../flat/state.js";
 import { commands, hearWarnings, reportProblems } from "../flat/tools.js";
-import { coverPostProblem, disclaimer, factProblems, isCheckerGap, mendablePostProblem, mendPost, postProblems, scriptFile, sentences, timingProblems, type Timing } from "../flat/words.js";
+import { medicinesIn, type Timing } from "../flat/words.js";
 
-export interface HeroScript {
-  title: string; shots: { s: number; lab: string; text: string; note?: string; care?: string }[];
-  /** what the video answers, for the reviewers and the queue. The maker's topic step writes it */
-  topic: Topic;
-  medicines?: string[]; key_warning?: string; sources?: string[];
+/** What the maker gets as script.json. It sends the same file back, unchanged. */
+export interface FilmScript {
+  id: string; title: string; shots: { s: number; lab: string; text: string; key: string[]; note?: string; care: string }[];
+  picture_facts: string[]; cover: { words: string }; medicines: string[]; key_warning: string; topic: Topic;
 }
-export interface HeroTimeline { dur: number; shots: { s: number; lab: string; note?: string; t0: number; t1: number; words: [number, string, number][] }[] }
-export interface HeroPackage { title: string; description: string; tags: string[]; social: PostText["social"] & { threads_caption?: string }; cover: { words: string }; tiktok_cover_ms: number }
+export interface Timeline { dur: number; shots: { s: number; lab: string; note?: string; t0: number; t1: number; words: [number, string, number][] }[] }
 
-export const HERO_FILES = ["final.mp4", "cover.jpg", "narration.wav", "script.json", "timing.json", "timeline.json", "package.json"] as const;
-const id = (i: number) => `s${i + 1}`;
-const text = (v: unknown, name: string, most: number): string => {
-  if (typeof v !== "string" || !v.trim() || v.length > most) throw new Skip(`${name} is missing or too long`);
-  return v.trim();
-};
+/** The files the maker sends back, under the piece's film/ folder. */
+export const FILM_FILES = ["final.mp4", "cover.jpg", "cover.json", "timeline.json", "script.json"] as const;
+const film = (p: Piece) => FILM_FILES.map(f => p.sha(`film/${f}`));
 
-/** The maker's script as the draft every reviewer reads. A line shown on screen under the picture is a limit. */
-export function heroDraft(s: HeroScript): Draft {
-  if (!Array.isArray(s.shots) || !s.shots.length || s.shots.length > 20) throw new Skip("the script needs 1 to 20 shots");
-  const scenes = s.shots.map((x, i) => {
-    const care = x.care ?? "none";
-    if (!(CARE as readonly string[]).includes(care)) throw new Skip(`shot ${i + 1} has an unknown care value`);
-    return { id: id(i), text: text(x.text, `shot ${i + 1}'s words`, 400), limits: x.note === undefined ? [] : [text(x.note, `shot ${i + 1}'s note`, 120)], care: care as Care, cause: "", corrects: "" };
+/** Flat space's limits, but the writer's plain format: the builder format plans pictures from flat space's own picture kit. */
+export const heroLimits = { ...LIMITS, builder: { short: false, long: false } };
+
+export function newHeroPiece(root: string, o: { date: string; piece: string; mode: State["mode"]; topic: Topic }): Piece {
+  const p = Piece.create(root, { ...o, kind: "short" });
+  // its one fix round is used from the start, and `hero` alone rules out a post-only round (checks.ts)
+  p.state.hero = { tiktokCoverMs: 0 }; p.state.fixRound = 1;
+  p.save();
+  return p;
+}
+
+/** A word as the film's captions show it. */
+const shown = (w: string) => w.replace(/[^\w'-]/g, "");
+/** Every small line that must stay on screen while the scene is shown. The maker shows one line for each scene. */
+export const noteOf = (limits: string[]) => limits.map(x => x.trim()).join(" / ");
+
+export function sceneNoteProblems(x: SceneNotes, draft: Draft, opened: string[]): string[] {
+  const out: string[] = [];
+  if (x.scenes.map(s => s.scene).join() !== draft.scenes.map(s => s.id).join()) return ["`scenes` needs exactly one entry for each scene, in order"];
+  x.scenes.forEach((s, i) => {
+    const said = draft.scenes[i].text, words = s.label.trim().split(/\s+/);
+    if (words.length > 4) out.push(`${s.scene}: the label has more than 4 words`);
+    if (/[.!?:;]/.test(s.label)) out.push(`${s.scene}: the label is a name, with no sentence marks`);
+    const numbers = (t: string): string[] => t.match(/\d+(?:\.\d+)?/g) ?? [];
+    for (const n of numbers(s.label)) if (!numbers(said).includes(n)) out.push(`${s.scene}: the label has a number the scene doesn't say`);
+    if (medicinesIn(s.label).length) out.push(`${s.scene}: the label names a medicine`);
+    if (i && s.label.toLowerCase() === x.scenes[i - 1].label.toLowerCase()) out.push(`${s.scene}: the same label as the scene before`);
+    if (!said.split(/\s+/).map(shown).includes(s.stress)) out.push(`${s.scene}: \`stress\` isn't one word of the scene`);
   });
-  const medicines = s.medicines ?? [];
-  if (!Array.isArray(medicines) || medicines.some(m => typeof m !== "string")) throw new Skip("the script's medicines aren't a list of names");
+  x.picture_facts.forEach((f, i) => { const u = sourceUrl(f.source); if (!u || !opened.includes(u)) out.push(`picture fact ${i + 1}: its source isn't an allowed page you opened`); });
+  return out;
+}
+
+async function scenes(p: Piece, d: Deps) {
+  const draft = p.json<Draft>("draft.json"), fact = p.json<FactFile>("facts.json");
+  let last: SceneNotes | undefined, problems: string[] = [];
+  const opened = new Set<string>();
+  for (let n = 0; n < 3; n++) {
+    const file = `scenes/try-${n}-${p.sha("draft.json")!.slice(0, 12)}.json`;
+    if (!p.has(file)) {
+      const r = await d.agent<SceneNotes>({ name: "flat-scenes", schema: sceneNotesSchema, input: {
+        title: draft.title, scenes: draft.scenes.map(s => ({ scene: s.id, text: s.text, shown_under_the_picture: s.limits })),
+        sources_already_used: [...new Set(fact.out.claims.flatMap(c => c.sources.map(s => s.url)))], previous: last ?? null, problems_to_fix: problems,
+      } });
+      p.write(file, { out: r.out, opened: r.opened });
+    }
+    const r = p.json<{ out: SceneNotes; opened: string[] }>(file);
+    for (const u of r.opened) opened.add(u);
+    last = r.out; problems = sceneNoteProblems(last, draft, [...opened]);
+    if (!problems.length) {
+      p.write("scenes.json", last);
+      // one shot for each scene, so the reviewers look closely at every cut
+      p.write("shots.json", { format: "short", peak: { scene: "s1", at: 0 }, shots: last.scenes.map((s, i) => ({ id: `h${i + 1}`, scene: s.scene, at: 0, part: "hero-scene", props: { world: s.label } })) } satisfies Shots);
+      return;
+    }
+  }
+  throw new Skip(`after 2 fixes: ${problems.slice(0, 6).join("; ")}`);
+}
+
+export function filmScript(p: Piece): FilmScript {
+  const draft = p.json<Draft>("draft.json"), notes = p.json<SceneNotes>("scenes.json"), post = p.json<PostText>("post.json");
   return {
-    title: text(s.title, "the script's title", 100), sentence: text(s.topic?.sentence, "the topic's sentence", 400), medicines,
-    // this script wasn't written to a framework, so it names no framework, beat or answer scene
-    framework: "none" as unknown as Draft["framework"], beats: [], hook_text: "", rehook_scene: "", rehooks: [],
-    answer_scene: "", key_warning: s.key_warning ?? "", scenes, settled: [],
+    id: p.state.id, title: draft.title,
+    shots: draft.scenes.map((s, i) => ({ s: i, lab: notes.scenes[i].label, text: s.text, key: [notes.scenes[i].stress.toLowerCase()], ...(s.limits.length ? { note: noteOf(s.limits) } : {}), care: s.care })),
+    picture_facts: notes.picture_facts.map(f => f.fact), cover: { words: post.cover.words }, medicines: draft.medicines, key_warning: draft.key_warning, topic: p.state.topic,
   };
 }
 
-/** One shot per scene, starting at its first word, so the reviewers look closely at every cut. */
-export const heroShots = (s: HeroScript): Shots => ({
-  format: "short", peak: { scene: "s1", at: 0 },
-  shots: s.shots.map((x, i) => ({ id: `h${i + 1}`, scene: id(i), at: 0, part: "hero-scene", props: { world: x.lab } })),
+/** What the film shows over the picture: the captions word by word, each scene's label, and its small notes. */
+export const heroOnScreen = (t: Timeline, draft: Draft): OnScreen[] => t.shots.flatMap((x, i) => {
+  const scene = draft.scenes[i].id, limits = draft.scenes[i].limits;
+  return [
+    { kind: "caption" as const, scene, text: x.words.map(w => w[1]).join(" "), start: x.words[0][0], end: x.t1 },
+    { kind: "label" as const, scene, text: x.lab, start: x.t0, end: x.t1 },
+    ...(limits.length && x.note === noteOf(limits) ? limits : x.note ? [x.note] : []).map(text => ({ kind: "limit" as const, scene, text, start: x.t0, end: x.t1 })),
+  ];
 });
 
-/** What the page drew over the picture: the captions word by word, each scene's label, and its small note. */
-export const heroOnScreen = (t: HeroTimeline): OnScreen[] => t.shots.flatMap((x, i) => [
-  { kind: "caption" as const, scene: id(i), text: x.words.map(w => w[1]).join(" "), start: x.words[0][0], end: x.t1 },
-  { kind: "label" as const, scene: id(i), text: x.lab, start: x.t0, end: x.t1 },
-  ...(x.note ? [{ kind: "limit" as const, scene: id(i), text: x.note, start: x.t0, end: x.t1 }] : []),
-]);
-
-/** Stray tags and hashtags and a long TikTok caption are put right by the same code as in flat space (make.ts post), so they never stop a finished video. */
-export function heroPost(post: PostText, o: { id: string; script: HeroScript; draft: Draft; names: string[] }): { post: PostText; did: string[] } {
-  const check = { kind: "short" as const, id: o.id, draft: o.draft, shots: heroShots(o.script), names: o.names, disclaimer: disclaimer(), topic: o.script.topic };
-  return postProblems(post, check).some(mendablePostProblem) ? mendPost(post, check) : { post, did: [] };
-}
-
-/** Everything that must agree before any AI is used. An empty list means the files belong together. */
-export function heroProblems(o: { id: string; script: HeroScript; draft: Draft; timing: Timing; timeline: HeroTimeline; post: PostText; names: string[]; tiktokCoverMs: number }): string[] {
-  const { script, draft, timing, timeline } = o, out = timingProblems(draft, timing, "short", LIMITS);
-  if (timing.scenes.length !== draft.scenes.length) return out;
-  if (!Array.isArray(timeline.shots) || timeline.shots.length !== script.shots.length || timeline.shots.some(x => !Array.isArray(x.words) || !x.words.length)) return [...out, "the timeline's shots aren't the script's"];
-  if (Math.abs(timeline.dur - timing.duration) > 0.001) out.push("the timeline and the voice have different lengths");
-  timeline.shots.forEach((x, i) => { if (x.lab !== script.shots[i].lab || (x.note ?? "") !== (script.shots[i].note ?? "")) out.push(`${id(i)}: its label or note on screen isn't the script's`); });
-  out.push(...onScreenProblems(heroOnScreen(timeline), draft, timing));
-  // the same fixed post rules as flat space. Only the packaging rules for a cover the kit draws are left out
-  out.push(...postProblems(o.post, { kind: "short", id: o.id, draft, shots: heroShots(script), names: o.names, disclaimer: disclaimer(), topic: script.topic }).filter(x => !coverPostProblem(x)));
-  if (!Number.isInteger(o.tiktokCoverMs) || o.tiktokCoverMs < 0 || o.tiktokCoverMs >= timing.duration * 1000) out.push("TikTok's cover moment isn't in the video");
+/** Everything the film must agree with. An empty list means it was made from this script and this voice. */
+export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft; timing: Timing; timeline: Timeline; tiktokCoverMs: unknown }): string[] {
+  const { given, draft, timing, timeline } = o, out: string[] = [];
+  if (stable(o.back) !== stable(given)) out.push("the film wasn't made from this piece's script");
+  const list = timeline?.shots;
+  if (!Array.isArray(list) || list.length !== given.shots.length || list.some(x => !Array.isArray(x?.words) || !x.words.length)) return [...out, "the film's scenes aren't the script's"];
+  if (!(Math.abs(timeline.dur - timing.duration) <= 0.001)) out.push("the film and the voice have different lengths");
+  list.forEach((x, i) => { if (x.lab !== given.shots[i].lab || (x.note ?? "") !== (given.shots[i].note ?? "")) out.push(`${draft.scenes[i].id}: its label or note on screen isn't the script's`); });
+  out.push(...onScreenProblems(heroOnScreen(timeline, draft), draft, timing));
+  const ms = o.tiktokCoverMs;
+  if (!Number.isInteger(ms) || (ms as number) < 0 || (ms as number) >= timing.duration * 1000) out.push("TikTok's cover moment isn't in the film");
   return [...new Set(out)];
 }
 
-/** Make the piece from the maker's folder. It throws, with nothing left to post, if the files don't belong together. */
-export function heroPiece(root: string, from: string, o: { date: string; piece: string; mode: State["mode"]; names: string[] }): Piece {
-  const read = <T>(f: string) => loadJson<T>(join(from, f));
-  const script = read<HeroScript>("script.json"), timing = read<Timing>("timing.json"), timeline = read<HeroTimeline>("timeline.json"), pack = read<HeroPackage>("package.json");
-  const topic = script.topic;
-  for (const k of ["topic", "angle", "working_title", "target_keyword", "pillar", "why", "trend_stage"] as const) text(topic?.[k], `the topic's ${k}`, 400);
-  const draft = heroDraft(script), shots = heroShots(script);
-  const { threads_caption: _none, ...social } = pack.social;
-  const given: PostText = { title: pack.title, description: pack.description, tags: pack.tags, social, cover: { words: pack.cover?.words ?? "", shot: "h1" } };
-  const p = Piece.create(root, { date: o.date, piece: o.piece, kind: "short", mode: o.mode, topic });
-  const { post, did } = heroPost(given, { id: p.state.id, script, draft, names: o.names });
-  const problems = heroProblems({ id: p.state.id, script, draft, timing, timeline, post, names: o.names, tiktokCoverMs: pack.tiktok_cover_ms });
-  if (problems.length) throw new Skip(`the maker's files can't be used: ${problems.slice(0, 8).join("; ")}`);
+async function takeFilm(p: Piece) {
+  const missing = FILM_FILES.filter(f => !p.has(`film/${f}`));
+  if (missing.length) throw new Skip(`the film came back without ${missing.join(", ")}`);
+  const draft = p.json<Draft>("draft.json"), timeline = p.json<Timeline>("film/timeline.json"), ms = p.json<{ tiktok_cover_ms?: unknown }>("film/cover.json").tiktok_cover_ms;
+  const problems = filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft, timing: p.json("timing.json"), timeline, tiktokCoverMs: ms });
+  if (problems.length) throw new Skip(`the film can't be used: ${problems.slice(0, 8).join("; ")}`);
+  p.write("on-screen.json", heroOnScreen(timeline, draft));
   mkdirSync(p.path("final"), { recursive: true });
-  copyFileSync(join(from, "final.mp4"), p.path(p.video));
-  copyFileSync(join(from, "cover.jpg"), p.path(p.cover));
-  copyFileSync(join(from, "narration.wav"), p.path("narration.wav"));
-  p.write("draft.json", draft); p.write("script.json", scriptFile(p.state.id, "short", draft)); p.write("shots.json", shots);
-  p.write("timing.json", timing); p.write("post.json", post); p.write("on-screen.json", heroOnScreen(timeline)); p.write("sources.json", script.sources ?? []);
-  Object.assign(p.state, { hero: { tiktokCoverMs: pack.tiktok_cover_ms }, fixRound: 1, postRounds: [flatCodeHash()] });
-  p.save();
-  if (did.length) warnPiece(p, "post", `code took out ${did.join(", ")}`);
-  return p;
+  copyFileSync(p.path("film/cover.jpg"), p.path(p.cover));
+  copyFileSync(p.path("film/final.mp4"), p.path(p.video));
+  p.state.hero = { tiktokCoverMs: ms as number };
 }
 
 /** The flat space technical check, without the reports of the kit's own drawing, mixing and cover tools, which didn't run. */
@@ -129,59 +158,31 @@ async function technical(p: Piece, d: Deps) {
     measured: { seconds: m.seconds, frames: m.frames, loudness_lufs: m.lufs, true_peak_dbtp: m.peak, loudness_range_lu: m.range },
     on_screen: problems.length ? [] : seen,
   } satisfies Technical);
-  if (problems.length) throw new Skip(problems.slice(0, 6).join("; "));
+  if (problems.length) throw new Skip(`failed: ${problems.slice(0, 6).join("; ")}`);
 }
 
-/** The writer's framework rule for its last scene. It says nothing about whether the words are true. */
-const REWARD = "the reward (the last scene) must be a checked, useful claim";
-/**
- * What the fact check found that stops a finished video. A should-fix goes on the piece's record instead: the medical check
- * must settle it and the trust check must answer it, and the gate then judges it by the owner's setting for should-fixes.
- */
-export function factStops(problems: string[], r: FactResult): string[] {
-  const onlyShould = r.verdict === "REVISE" && r.findings.some(f => f.severity === "should") && !r.findings.some(f => f.severity === "must");
-  return problems.filter(x => x !== REWARD && x !== "an open should-fix" && !(onlyShould && x === "the verdict is REVISE"));
-}
+const flat = (name: string): FlatStep => {
+  const s = makeSteps.find(x => x.name === name);
+  if (!s) throw new Error(`flat space has no ${name} step`);
+  return s;
+};
+const shas = (p: Piece, ...names: string[]) => names.map(n => p.sha(n));
 
-/** The flat space fact check of every spoken line and note, by its own agent, with sources it opened itself. */
-async function facts(p: Piece, d: Deps) {
-  const draft = p.json<Draft>("draft.json");
-  const input = {
-    kind: "short", title: draft.title, sentence: draft.sentence, scenes: draft.scenes, framework: "none", beats: [],
-    lines_to_check: draft.scenes.flatMap(s => [...sentences(s.text), ...s.limits].map(text => ({ scene: s.id, text }))),
-    advice_line: ADVICE, earlier_findings: [], reworded_for_the_voice: [], sources_the_maker_named: p.json("sources.json"),
-    what_the_writer_may_use: { medicine_and_hormone_names_in_spoken_lines: SPOKEN_NAMES },
-  };
-  const ask = async (file: string, more: object = {}): Promise<FactFile> => {
-    if (!p.has(file)) {
-      const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input: { ...input, ...more } });
-      p.write(file, { out: r.out, opened: r.opened, searches: r.searches, ...(r.evidenceDigest ? { evidenceDigests: [r.evidenceDigest] } : {}) } satisfies FactFile);
-    }
-    return p.json<FactFile>(file);
-  };
-  const problemsOf = (f: FactFile) => factProblems(draft, f.out, f.opened, f.searches, []);
-  let fact = await ask("fact/first.json");
-  const gaps = problemsOf(fact).filter(isCheckerGap);
-  if (gaps.length) {
-    // gaps in the checker's own record go back to it once, and all it listed the first time still counts (make.ts script)
-    const first = fact, again = await ask("fact/record.json", { your_last_check: first.out, fix_your_record: gaps });
-    const listed = [...(Array.isArray(first.out.medicine_actions) ? first.out.medicine_actions : []), ...(Array.isArray(again.out.medicine_actions) ? again.out.medicine_actions : [])];
-    fact = {
-      out: { ...again.out, ...(Array.isArray(again.out.medicine_actions) ? { medicine_actions: listed } : {}) }, opened: [...new Set([...first.opened, ...again.opened])], searches: first.searches + again.searches,
-      evidenceDigests: [...(first.evidenceDigests ?? []), ...(again.evidenceDigests ?? [])],
-    };
-    addFindings(p, "facts-first", first.out.findings);
-  }
-  const stops = factStops(problemsOf(fact), fact.out);
-  if (stops.length) throw new Skip(`the fact check stopped it: ${stops.slice(0, 6).join("; ")}`);
-  addFindings(p, "facts", fact.out.findings);
-  p.write("facts.json", fact);
-}
-
-/** Every step, in order. From the medical check on, they are the flat space steps themselves. */
+/** Every step, in order. "film" is the first one after the voice that needs no key, so a run with the login stops there and waits. */
 export const heroSteps: FlatStep[] = [
-  { name: "technical", needs: "local", minutes: () => 30, in: p => ["final", "narration.wav", "draft.json", "timing.json", "on-screen.json"].map(f => (f === "final" ? [p.sha(p.video), p.sha(p.cover)] : p.sha(f))), out: () => ["technical.json"], run: technical },
-  { name: "facts", needs: "claude", minutes: () => 25, in: p => [p.sha("draft.json"), p.sha("sources.json")], out: () => ["facts.json"], run: facts },
+  flat("script"),
+  { name: "scenes", needs: "claude", minutes: () => 25, in: p => shas(p, "draft.json", "facts.json"), out: () => ["scenes.json", "shots.json"], run: scenes },
+  flat("post"),
+  flat("voice"),
+  flat("timing"),
+  {
+    name: "handover", needs: "claude", minutes: () => 1, in: p => shas(p, "draft.json", "scenes.json", "post.json", "timing.json"), out: () => ["film-script.json"],
+    run: async p => { p.write("film-script.json", filmScript(p)); },
+  },
+  { name: "film", needs: "local", minutes: () => 5, in: p => [film(p), shas(p, "film-script.json", "draft.json", "timing.json")], out: p => [p.video, p.cover, "on-screen.json"], run: takeFilm },
+  { name: "technical", needs: "local", minutes: () => 30, in: (p, d) => [shas(p, p.video, p.cover, "narration.wav", "draft.json", "timing.json", "on-screen.json"), d.kit().hash], out: () => ["technical.json", "gates.json", "heard.json"], run: technical },
   ...checkSteps,
   ...scoreSteps.filter(s => s.name !== "lessons"),
 ];
+/** The words, voice and handover are done, and only the film is missing. */
+export const waitsForFilm = (p: Piece) => p.state.status === "making" && !!p.state.steps.handover && !p.state.steps.film;
