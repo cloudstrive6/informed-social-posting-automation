@@ -800,6 +800,19 @@ SOFT_WORDS = re.compile(r"words differ in \d+ places|words \d\.\d{3}")
 SOFT_MOST = 4                                       # soft places in one video: more than this is no longer a stray ending
 
 
+# What the listener heard differently in a finished video, for the private piece only, never a log (2026-12-27: two Shorts
+# passed on one computer and stopped on another, and only the count of words was kept). It changes no decision.
+HEARD_WORDS = {}
+
+
+def note_heard(where, chunks, heard, heard_as, problems):
+    """Keep the words that differ: in the whole listen, and in each part, a tolerated difference included."""
+    said = " ".join(c["text"] for c in chunks)
+    HEARD_WORDS[where] = {"whole": text.differences(said, heard), "problems": problems,
+                          "parts": {str(c["n"]): text.differences(c["text"], heard_as[c["n"]]) for c in chunks
+                                    if c["n"] in heard_as and text.places(c["text"], heard_as[c["n"]])}}
+
+
 def voice_inside(video, narration):
     """The narration's sound if it is inside the video from start to finish (sound.same_voice()), or None. The voice step
     already passed this narration's own strict word check, so what is said in the video is what that check heard."""
@@ -838,6 +851,7 @@ def voice_proof(video, narration, script, ears, chunks, heard, heard_as, found):
         return 0
     alone, words = ears.hear(sound.to16(voice))     # every word exactly, a tolerated ending included
     said = " ".join(c["text"] for c in chunks)
+    note_heard("alone", chunks, alone, {}, [])
     if text.compare(said, alone)[0] or text.places(said, alone):
         return 0
     parts = {}
@@ -845,6 +859,7 @@ def voice_proof(video, narration, script, ears, chunks, heard, heard_as, found):
         bad, _ = chunk_problems(chunks, voice, words, ears, heard_as=parts)
     except timing.TimingProblem:
         return 0
+    note_heard("alone", chunks, alone, parts, [f"chunk {n}: {p}" for n, why in bad.items() for p in why])
     if bad or len(parts) != len(chunks) or any(text.places(c["text"], parts[c["n"]]) for c in chunks):
         return 0
     return sum(map(len, soft))
@@ -867,6 +882,7 @@ def hear_video(video, script, ears, narration=None):
         return ["the script has words the voice can't read"], 0, []
     know_chunks(script, chunks)
     y = sound.from_video(video)
+    HEARD_WORDS.clear()
     heard, words = ears.hear(sound.to16(y))
     bad = [f"whole video: {p}" for p in text.compare(" ".join(c["text"] for c in chunks), heard)[0]]
     heard_as = {}
@@ -874,6 +890,7 @@ def hear_video(video, script, ears, narration=None):
         found, _ = chunk_problems(chunks, y, words, ears, names_heard=not any(p.startswith("whole video: medicine name") for p in bad), heard_as=heard_as)
     except timing.TimingProblem as e:
         return bad + [str(e)], len(chunks), []
+    note_heard("mix", chunks, heard, heard_as, bad + [f"chunk {n}: {p}" for n, why in found.items() for p in why])
     warn = []
     if not bad and len(found) == 1 and len(heard_as) == len(chunks):
         (n, why), = found.items()
@@ -914,6 +931,7 @@ def run_hear(args):
     problems += heard
     if sha() != before:
         problems.append("the video changed while it was being checked")
+    report.with_name("heard-words.json").write_text(json.dumps(HEARD_WORDS, ensure_ascii=False), encoding="utf-8")
     part = report.with_name(report.name + ".part")
     part.write_text(json.dumps({"ok": not problems, "problems": problems, "sha256": before, "warnings": [] if problems else warnings}), encoding="utf-8")
     os.replace(part, report)
