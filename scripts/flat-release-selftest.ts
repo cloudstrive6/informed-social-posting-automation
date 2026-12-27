@@ -245,12 +245,15 @@ const raw = (re: RegExp) => calls(re).map(r => r.raw!.toString());
 /** Private with no publish time. A booked video is already "private", so that alone proves nothing. */
 const assertUnbooked = (name = "") => assert.deepEqual([videos.YT1.privacyStatus, videos.YT1.publishAt], ["private", undefined], name);
 const passed: string[] = [];
-/** `npx tsx scripts/flat-release-selftest.ts pull` runs only the tests with "pull" in their name. */
+/** `npx tsx scripts/flat-release-selftest.ts pull` runs only the tests with "pull" in their name; `2/4` runs the second of four equal parts. */
 const only = process.argv[2] ?? "";
+const part = /^([1-9]\d*)\/([1-9]\d*)$/.exec(only);
+if (part && Number(part[1]) > Number(part[2])) throw new Error(`there is no part ${only}`);
+let seen = 0;
 /** every test still runs after a failure, and all the failures are listed at the end */
 const failed: string[] = [];
 async function test(name: string, fn: () => unknown) {
-  if (!name.includes(only)) return;
+  if (part ? seen++ % Number(part[2]) !== Number(part[1]) - 1 : !name.includes(only)) return;
   const { log, warn, error } = console, out: string[] = [];
   console.log = console.warn = console.error = (...a: unknown[]) => { out.push(a.join(" ")); };
   try { await fn(); assert.deepEqual(broken, []); assert.deepEqual(told.filter(t => /nothing (else )?(will|can) post\b(?! from it while)/i.test(t)), [], "a message promises too much"); passed.push(name); }
