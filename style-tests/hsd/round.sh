@@ -18,7 +18,7 @@ if [ "$1" = build ]; then
   else echo "the file was refused by the screen"; fi
   rm -rf "$B"; [ -s scenes/build_report.json ] || none "the scenes file was not built: it was refused by the screen, or Blender stopped" > scenes/build_report.json
 elif [ "$1" = review ]; then
-  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look; else echo "no pictures to review"; fi
+  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look || { echo "the picture review failed"; [ -d good ] || exit 1; }; else echo "no pictures to review"; fi
   V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?
   # only signs at fault: they are left out, and the film is judged again without them
   if [ "$V" = 4 ] && ../../node_modules/.bin/tsx maker.mjs trim; then V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; fi

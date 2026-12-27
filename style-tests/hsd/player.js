@@ -98,4 +98,4 @@ window.cover = (t, words) => {
   return 0;
 };
 window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ id: s.id, t0: s.t0, t1: s.t1, person: !!SC[s.scene].root.getObjectByName('spine03') })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
-await Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;
+await Promise.all([...[...document.fonts].map(f => f.load()), document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;

@@ -10,7 +10,7 @@
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { createHash } from 'crypto'; import { createRequire } from 'module'; import { pathToFileURL, fileURLToPath } from 'url';
 import { clean, repeats } from './people_check.mjs';
 import { tooSure } from './signs_check.mjs';
-import { ruleOf, rules, strayKind } from './rules.mjs';
+import { ours, ruleOf, rules } from './rules.mjs';
 const here = process.env.HSD_DIR || path.dirname(fileURLToPath(import.meta.url)), root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), work = path.join(here, 'work');
 const J = f => JSON.parse(fs.readFileSync(f, 'utf8')), has = f => fs.existsSync(f), LOCAL = process.env.HSD_LOCAL === '1' && process.env.GITHUB_ACTIONS !== 'true';
 const read = (f, or) => { try { return J(path.join(here, f)); } catch { return or; } };
@@ -39,16 +39,14 @@ async function signFaults() {
   const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)));
   return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
-const norm = t => String(t).toLowerCase().replace(/[^\p{L}\p{N}%.]/gu, '');
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
   const b = read('scenes/build_report.json', { errors: ['the build left no report'], warnings: [] }), s = read('scenes/screen_report.json', { errors: ['the build was never measured'], warnings: [] }), l = read('work/look.json', { findings: [], lines: [], painted: [] });
   const code = has(path.join(work, 'screen.txt')) ? fs.readFileSync(path.join(work, 'screen.txt'), 'utf8').split('\n').filter(x => x.startsWith('line ') || x.startsWith('the file')) : [];
   const unseen = process.env.NEED_LOOK && !has(path.join(work, 'look.json')) ? ['the pictures were never reviewed, so this build may not be filmed'] : [], recent = read('work/recent_people.json', []);
-  // a scene cannot hold text, so what a reviewer reads there is a tag, or our own label, note, caption or logo read by mistake. Those come from the checked script
-  const listed = read('scenes/signs.json', []) || [], stray = (l.painted || []).filter(x => /[\p{L}\p{N}]/u.test(String(x)) && !listed.some(t => norm(t.text) === norm(x)) && !['logo', 'label', 'note', 'caption-word', 'part-of-a-tag'].includes(strayKind(x, listed, script)));
+  const gone = read('work/left_out.json', []), stray = (l.painted || []).filter(x => /[\p{L}\p{N}]/u.test(String(x)) && !ours(x, [...(read('scenes/signs.json', []) || []), ...gone].map(t => t.text), script));
   const block = [...unseen, ...code.map(x => 'not allowed in the file: ' + x), ...b.errors, ...(b.errors.length ? [] : [...s.errors, ...await signFaults(), ...repeats(read('scenes/person.json', null), Array.isArray(recent) ? recent : [])]),
     ...stray.map(x => `the word "${x}" is painted in the picture but is not one of the tags. Remove it, or make it a tag`), ...l.findings.filter(f => f.kind !== 'look').map(f => `${f.kind}, shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`)];
-  const lookOnly = [...read('work/left_out.json', []).map(x => `a tag was left out of the film: ${x}`), ...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
+  const lookOnly = [...gone.map(x => `a tag was left out of the film: ${x.why}`), ...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
   return { unshown: l.lines.filter(x => x.shows !== 'yes').length, block: block.map(String), lookOnly: lookOnly.map(String) };
 }
 if (cmd === 'verdict') {
@@ -61,12 +59,12 @@ if (cmd === 'trim') {
   for (const x of f.block) {
     const r = ruleOf(x), n = Number(/^sign (\d+)/.exec(x)?.[1]), t = r === 'screen-sign-lost' ? /the tag '([\s\S]*)' points at/.exec(x)?.[1] : ['sign-new-word', 'sign-too-sure'].includes(r) ? /^the tag "([\s\S]*)" (has a word|gives a number)/.exec(x)?.[1] : n ? signs[n - 1]?.text : undefined;
     if (t === undefined || !signs.some(s => s.text === t)) { console.log('TRIM not possible: something else is at fault too'); process.exit(1); }
-    drop.add(t); said.push(x);
+    drop.add(t); said.push({ text: t, why: x });
   }
   if (!drop.size) process.exit(1);
   const plan = read('scenes/shots.json', null), rep = read('scenes/screen_report.json', null);
   for (const s of plan.shots) if (s.tags) s.tags = s.tags.filter(g => !drop.has(g.t));
-  rep.errors = rep.errors.filter(x => !said.includes(x));
+  rep.errors = rep.errors.filter(x => !said.some(y => y.why === x));
   for (const [file, v] of [['scenes/shots.json', plan], ['scenes/signs.json', signs.filter(x => !drop.has(x.text))], ['scenes/screen_report.json', rep], ['work/left_out.json', [...read('work/left_out.json', []), ...said]]]) fs.writeFileSync(path.join(here, file), JSON.stringify(v));
   console.log('TRIMMED', drop.size, 'signs'); process.exit(0);
 }

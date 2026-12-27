@@ -9,6 +9,15 @@ const RULES = [
   ['sign-list', /^(the sign rules could not be loaded|the build left no list|the film doesn't list)/], ['reviewer-safety', /^safety, shot /], ['reviewer-broken', /^broken, shot /], ['build', /^(the scenes file was not built|the build left no report)/],
 ];
 export const ruleOf = text => RULES.find(([, r]) => r.test(String(text)))?.[0] ?? 'build-or-other';
+const split = t => String(t ?? '').toLowerCase().match(/[\p{L}\p{N}%]+(?:[.'\u2019][\p{L}\p{N}%]+)*/gu) || [];
+/** One letter wrong, missing or extra: a small word misread on a small picture. */
+const near = (a, b) => { if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false; let i = 0; while (i < a.length && a[i] === b[i]) i++; let j = 0; while (j < Math.min(a.length, b.length) - i && a.at(-1 - j) === b.at(-1 - j)) j++; return Math.max(a.length, b.length) - i - j <= 1; };
+/** A scene cannot hold text, so what is read there should be ours: a sign (kept or left out), a label, a note, the captions, the logo or the time stamp, whole, in part or misread by a letter. */
+export function ours(painted, signs, script) {
+  if (/^\d+(\.\d+)?\s*s(\s+shot\s+\w+)?$/i.test(String(painted).trim())) return true;
+  const known = [...new Set(['informed', ...signs, ...(script?.shots ?? []).flatMap(s => [s.lab, s.note, s.text])].flatMap(split))];
+  return split(painted).every(w => known.includes(w) || known.some(k => !/\d/.test(k + w) && near(k, w)));
+}
 /** What sort of word was called stray: one of our own words on screen, a tag read in part, or something else. */
 export function strayKind(word, signs = [], script) {
   const w = flat(word), tags = signs.map(s => flat(s.text));

@@ -18,11 +18,12 @@ is() { local v=0; "$T" "$H/maker.mjs" verdict > "$D/out" 2>&1 || v=$?; [ "$v" = 
 trims() { local v=0; "$T" "$H/maker.mjs" trim > "$D/out" 2>&1 || v=$?; [ "$v" = "$1" ] || { echo "FAIL $2: trim $v, not $1"; cat "$D/out"; exit 1; }; }
 left() { [ "$(node -p "JSON.stringify(require('$HSD_DIR/scenes/signs.json').map(x=>x.text))")" = "$1" ] && [ "$(node -p "JSON.stringify(require('$HSD_DIR/scenes/shots.json').shots[0].tags.map(x=>x.t))")" = "$1" ] || { echo "FAIL: the wrong signs are left"; exit 1; }; }
 case "${1:-all}" in all|a)
-  set_up '["About 5 liters"]' '["ABOUT 5 LITERS","Your heart","AT REST","InforMed","pumps","LITERS"]' '[]' '[]'; is 0 "our own words read back"
-  set_up '["5 liters","Cures heart disease","About 5 liters"]' '[]' '[]' '[]'; is 4 "two bad signs"; trims 0 "two bad signs"; is 3 "after leaving them out"; left '["About 5 liters"]' ;; esac
+  set_up '["About 5 liters"]' '["ABOUT 5 LITERS","Your heart","AT REST","InforMed","pumps","LITERS","It pumps","YOUR","Your hearts","1.3 s shot a1","minute."]' '[]' '[]'; is 0 "our own words read back"
+  set_up '["5 liters","Cures heart disease","About 5 liters"]' '["5 LITERS","CURES HEART DISEASE","ABOUT 5 LITERS"]' '[]' '[]'; is 4 "two bad signs"; trims 0 "two bad signs"; is 3 "after leaving them out"; left '["About 5 liters"]' ;; esac
 case "${1:-all}" in all|b)
   set_up '["About 5 liters"]' '["cures"]' '[]' '[]'; is 4 "a claim in the picture"; trims 1 "a claim in the picture"
+  for w in '9 liters' 'unsafe' '治愈' 'heart cure'; do set_up '["About 5 liters"]' "[\"$w\"]" '[]' '[]'; is 4 "stray $w"; done
   set_up '["5 liters"]' '[]' '["shot a1: the frame is one flat colour at 1 s"]' '[]'; is 4 "a flat frame too"; trims 1 "a flat frame too"
   set_up '["5 liters"]' '[]' '[]' '[{"kind":"safety","shot":"a1","t":1,"what":"x","fix":"y"}]'; is 4 "a safety finding too"; trims 1 "a safety finding too"; left '["5 liters"]'
-  set_up '["About 5 liters"]' '[]' "[\"shot a1: the tag 'About 5 liters' points at something far outside the picture\"]" '[]'; is 4 "a lost sign"; trims 0 "a lost sign"; is 3 "a lost sign left out"; left '[]' ;; esac
+  set_up '["About 5 liters"]' '["ABOUT 5 LITERS"]' "[\"shot a1: the tag 'About 5 liters' points at something far outside the picture\"]" '[]'; is 4 "a lost sign"; trims 0 "a lost sign"; is 3 "a lost sign left out"; left '[]' ;; esac
 echo "left-out sign tests passed (${1:-all})"
