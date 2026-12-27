@@ -25,6 +25,7 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 - No text on objects. No real logos.
 - Anatomy must be honest for a simple model: right organ, right order, right direction of flow, and sizes that make sense next to each other in one shot (a cell is never as big as an organ in the same picture unless the shot is clearly a zoom).
 - Body insides are shown as clean cut-open models, never as gore.
+- `picture_facts` in the task are checked facts about how things really look and sit. Every picture must agree with them.
 - A label or tag is never stronger than the voice. If the voice says "most", "can" or "about", the label may not say it as always or exactly.
 - What the picture shows must match the words at that moment. If the line says something has mostly gone, dropped, emptied or grown, the amount on screen must visibly be that: near empty, clearly lower, clearly bigger. Never the same amount as before.
 - A body part drawn on or in the person sits where it really is (the stomach high under the left ribs, not at the navel; the heart left of centre in the chest; the liver on the person's right).

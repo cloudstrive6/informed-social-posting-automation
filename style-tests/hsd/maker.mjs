@@ -9,7 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), work = path.join(here
 fs.mkdirSync(work, { recursive: true });
 const cmd = process.argv[2];
 const script = J(path.join(here, 'script.json')), TL = J(path.join(here, 'timeline.json'));
-const brief = { title: script.title, length_seconds: TL.dur, lines: TL.shots.map((s, i) => ({ n: i + 1, t0: s.t0, t1: s.t1, text: script.shots[i].text, words: s.words.map(w => [w[0], w[1].toLowerCase()]) })) };
+const brief = { title: script.title, length_seconds: TL.dur, picture_facts: script.picture_facts || [], lines: TL.shots.map((s, i) => ({ n: i + 1, t0: s.t0, t1: s.t1, text: script.shots[i].text, words: s.words.map(w => [w[0], w[1].toLowerCase()]) })) };
 const faults = () => {                                              // everything the program and the reviewer found, as plain lines
   const b = has(path.join(here, 'scenes/build_report.json')) ? J(path.join(here, 'scenes/build_report.json')) : { errors: ['the build left no report'], warnings: [] };
   const s = has(path.join(here, 'scenes/screen_report.json')) ? J(path.join(here, 'scenes/screen_report.json')) : { errors: [], warnings: [] };

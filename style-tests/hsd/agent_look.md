@@ -14,6 +14,8 @@ Sort each finding:
 - **broken** (the video must not be posted): a frame that is empty, black or one flat colour; the subject of the line is missing or cannot be found; geometry so torn or tangled that the picture cannot be read; the person folded, stretched or inside furniture.
 - **look** (worth fixing, never a reason to hold the video): shapes that pass through each other or through a wall; a notch or tear in a model; stiff or arms-out poses; a face that does not react when the line has a feeling; a caption sitting on the thing the line is about; an empty lower part of the frame; a subject too small; the logo or label crossing a prop; the same view held too long; a last picture that repeats the first; a clause with nothing new to see.
 
+`picture_facts` in the task are checked facts. A picture that contradicts one is a safety finding.
+
 Also answer, for each script line: does the picture show what the words say at that moment (yes, partly, no)?
 
 Be exact and do not pad. If a sheet is too small to be sure, say so in the finding and mark it look. At most 12 findings, the most serious first. If there is nothing to fix, return an empty list.

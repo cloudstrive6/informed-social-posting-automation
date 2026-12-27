@@ -3,23 +3,23 @@
  "scenes": [
   {
    "id": "s1",
-   "text": "Sugar from your lunch is in your blood. But without a signal, your muscles let only a little of it in."
+   "text": "You might think your stomach absorbs your food. It actually absorbs very little."
   },
   {
    "id": "s2",
-   "text": "A muscle cell keeps most of its sugar doors packed away inside."
+   "text": "Most of the work happens in the next part, a long folded tube called the small intestine."
   },
   {
    "id": "s3",
-   "text": "After a meal, insulin is the main signal. It arrives at the cell, and the doors move to the surface."
+   "text": "Its wall is covered in tiny fingers, each about one millimeter tall or less."
   },
   {
    "id": "s4",
-   "text": "Now sugar passes from the blood into the muscle, where it is stored or burned."
+   "text": "Food is broken down into very small pieces. They pass through the fingers, and most go into your blood."
   },
   {
    "id": "s5",
-   "text": "So insulin does not carry sugar. It brings the doors to the surface."
+   "text": "Why so many folds and fingers? More surface. Laid out flat, your gut lining would cover about half a badminton court."
   }
  ]
 }
