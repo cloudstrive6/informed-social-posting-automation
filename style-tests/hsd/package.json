@@ -1,0 +1,1 @@
+{"name":"hsd-render-timing","private":true,"type":"module","dependencies":{"three":"0.187.0","puppeteer-core":"^24.0.0"}}

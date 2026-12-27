@@ -186,7 +186,7 @@ jobs:
     if: needs.words.outputs.film == 'true'
     uses: ./.github/workflows/hsd-maker.yml
     permissions:
-      contents: read
+      contents: write # the most its jobs may ask for: only the one that calls Claude does, for the AI meter's own branch
     with:
       piece: ${{ needs.plan.outputs.piece }}
       date: ${{ needs.plan.outputs.date }}

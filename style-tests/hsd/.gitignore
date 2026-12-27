@@ -1,0 +1,17 @@
+work/
+scenes/
+sheets/
+timeline.json
+voice-out/
+build3d.log
+*.tar
+/narration.wav
+/timing.json
+/final.mp4
+/cover.jpg
+/part-*.mp4
+/parts.txt
+*.log
+good/
+stills/
+/script.json

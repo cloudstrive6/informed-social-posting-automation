@@ -396,6 +396,22 @@ await test("the workflow: no artifacts or caches, real runs only from its own ev
   assert.match(code, /cli\.ts run voice[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save[\s\S]*?cli\.ts give[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save/);
 });
 
+await test("the film's workflow: started only by another one, no artifacts, one job that may write, and no key beside code an AI wrote", () => {
+  const y = readFileSync(join(REPO, ".github/workflows/hsd-maker.yml"), "utf8"), code = y.split("\n").filter(l => !l.trim().startsWith("#")).join("\n"), caller = readFileSync(join(REPO, ".github/workflows/flat-hero.yml"), "utf8");
+  assert.match(code, /^on:\n  workflow_call:\n/m); assert.ok(!/^  (?:push|schedule|workflow_dispatch|repository_dispatch|pull_request\w*):/m.test(code));
+  assert.ok(!/upload-artifact|download-artifact|actions\/cache|secrets: inherit/.test(code)); assert.match(code, /^permissions: \{\}$/m);
+  const jobs = code.slice(code.indexOf("\njobs:\n") + 7).split(/\n  (?=[a-z]+:\n)/).filter(x => x.trim());
+  assert.deepEqual(jobs.filter(j => /^\s+contents: write/m.test(j)).map(j => j.trim().split(":")[0]), ["make"]);
+  for (const j of jobs) assert.ok(/^\s+contents: (?:read|write)\b/m.test(j), "every job says what it may do");
+  const steps = code.split(/\n      - /).slice(1);
+  for (const x of steps) if (/secrets\.|github\.token/.test(x)) assert.ok(!/round\.sh build|box\.sh|box_test\.sh|render\.mjs|assemble\.sh/.test(x), x.slice(0, 60));
+  assert.ok(steps.some(x => x.includes("box_test.sh")), "the box is attacked in every run"); assert.ok(code.indexOf("box_test.sh") < code.indexOf("maker.mjs write"));
+  // what it asks for is what it is given, by name
+  const asks = [...code.slice(0, code.indexOf("\npermissions:")).matchAll(/^      ([A-Z][A-Z0-9_]+): \{/gm)].map(m => m[1]).sort(), film = caller.slice(caller.indexOf("\n  film:"), caller.indexOf("\n  checks:"));
+  assert.deepEqual([...film.matchAll(/^      ([A-Z][A-Z0-9_]+): \$\{\{ secrets\.\1 \}\}/gm)].map(m => m[1]).sort(), asks);
+  for (const k of ["piece", "date", "mode"]) assert.ok(new RegExp(`^      ${k}: \\{ type: string, required: true`, "m").test(code) && new RegExp(`^      ${k}: `, "m").test(film), k);
+});
+
 await test("the topic radar runs for this format only while it is switched on", async () => {
   const { radarWanted } = await import("../src/lib/aiBudget.js"), quota = (config as any).videos;
   try {
