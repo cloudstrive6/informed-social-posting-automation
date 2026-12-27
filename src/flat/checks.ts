@@ -956,9 +956,9 @@ async function gate(p: Piece, d: Deps) {
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
   if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
   // a finished film from elsewhere has no fix round, but a check that gave no result says nothing about it: that check is
-  // asked once more, when nothing else stands in the way
+  // asked once more, when nothing else stands in the way. One that names a must-fix has said something: it is never asked away
   if (p.state.hero && !p.state.hero.asked) {
-    const silent = files.filter(c => c.result === "NO_RESULT" && !c.failed).map(c => c.check);
+    const silent = files.filter(c => c.result === "NO_RESULT" && !c.failed && !c.issues.some(i => i.severity === "must")).map(c => c.check);
     if (silent.length && standing(p, d).blocking.every(b => silent.some(n => b.startsWith(`${n}: `) || b.startsWith(`the ${n} check`)))) {
       p.state.hero.asked = true; p.state.rerun = silent;
       p.save();
