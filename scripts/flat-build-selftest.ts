@@ -268,8 +268,8 @@ export async function builderTests(test: Test, fixtures?: { world: () => any; ne
     for (const before of ["When you eat, both are released into your blood.", "It then travels in the bloodstream.", "It enters your bloodstream.", "It moves through your blood vessels."]) assert.notEqual(world(after(before, "This takes a little time.")), "drifting-cells", before);
     for (const before of ["That shows up in your blood sugar.", "It shows in blood tests."]) assert.equal(world(after(before, "This takes a little time.")), "drifting-cells", before);
     // an advice scene never gets the bulb, which its calm shot can't use
-    const care = changed(() => {}), calm = care.lines.findIndex(l => l.scene === care.scenes.find(s => s.care === "advice")!.id && l.text !== build.ADVICE);
-    assert.ok(calm > 0 && calm < care.lines.length - 1);
+    const care = changed(() => {}), calm = care.lines!.findIndex(l => l.scene === care.scenes.find(s => s.care === "advice")!.id && l.text !== ADVICE);
+    assert.ok(calm > 0 && calm < care.lines!.length - 1);
     const advice = changed(r => { r.lines[calm].text = "They can explain what fits your hormones."; r.lines[calm].pictures = [{ world: "drifting-cells", subject: "" }, { world: "path", subject: "" }]; r.lines[calm + 1].pictures = [{ world: "desk", subject: "notebook" }, { world: "landmark", subject: "" }]; });
     assert.ok(!swap(advice).lines![calm].pictures.some(p => p.world === "space"));
     // a line about cells, or one that names no organ, keeps them
