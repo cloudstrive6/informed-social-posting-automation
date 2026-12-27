@@ -30,15 +30,12 @@ while True:                        # setFall(loc + 0.2): a bead leaves the funne
     t = T["c2"] + k * 0.62 + 0.30 - 0.2 + 0.16; k += 1
     if t > T["d1"] - 0.05: break
     if t > T["c2"]: put(t, pop(1400 + 120 * (k % 3)), 0.6, 0.2 * (-1) ** k); events.append((round(t, 2), "bead"))
-for j in range(3):                 # grind(): piece j is squeezed at 0.45 + 0.22 j, then every 0.95 s
-    n = 0
-    while True:
-        t = T["d1"] + 0.45 + 0.22 * j + 0.95 * n; n += 1
-        if t > T["d2"] - 0.1: break
-        put(t, thud(0.18), 0.45, 0.15 * (j - 1)); events.append((round(t, 2), "squeeze"))
+put(0.5, pop(1100, 0.12), 0.6); events.append((0.5, "bite")); put(1.05, pop(1800, 0.14), 0.7); events.append((1.05, "window opens"))
+for t0 in (0.62, 1.38, 2.1):       # crack(): the piece splits at these times into the grind shot
+    put(T["d1"] + t0, thud(0.2), 0.7); put(T["d1"] + t0 + 0.03, pop(900, 0.1), 0.4); events.append((round(T["d1"] + t0, 2), "crack"))
 n = 0
-while True:                        # sentBack(loc + 0.1): the piece hits the ring 0.42 through each 1.12 s cycle
-    t = T["d2"] + (n + 0.45) * 1.12 - 0.1; n += 1
+while True:                        # sentBack(loc + 0.05): the piece hits the closed ring 0.4 through each 1.3 s cycle
+    t = T["d2"] + (n + 0.4) * 1.3 - 0.05; n += 1
     if t > T["e"] - 0.1: break
     put(t, thud(), 0.8); events.append((round(t, 2), "sent back"))
 for w in W:
