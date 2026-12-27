@@ -245,7 +245,7 @@ const WALL = std('#e9dcc6', { roughness: 0.95 }), SKY = new THREE.MeshBasicMater
   for (const [x, z] of [[-0.17, 0.1], [-0.08, 0.17], [-0.11, 0.08]]) { const c = new THREE.Mesh(beadGeo, beadMat); c.scale.setScalar(0.018); c.position.set(x, 0.84, z); setting.add(c); }
   const fork = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.008, 0.2), std('#c9d0d6', { metalness: 0.8, roughness: 0.3 })); fork.position.set(0.1, 0.812, 0.14); fork.rotation.y = 0.3; setting.add(fork);
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.12, 20), std('#7fd3c6', { roughness: 0.4 })); cup.position.set(0.2, 0.866, -0.14); setting.add(cup); tb.add(setting);
-  const sh = contact(0.6, 0.6); sh.position.set(0, 0.01, 0); tb.add(sh); K.add(tb);
+  const sh = contact(0.6, 0.6); sh.position.set(0, 0.01, 0); tb.add(sh); K.add(tb); K.userData.tb = tb;
   const ps = contact(0.5, 0.75); ps.position.set(PX, 0.011, 0); K.add(ps);
   // the window on the torso: the meal, still inside
   const lens = new THREE.Group(); lens.position.copy(LENS);
@@ -255,8 +255,12 @@ const WALL = std('#e9dcc6', { roughness: 0.95 }), SKY = new THREE.MeshBasicMater
   const mim = mini.children.find(c => c.isInstancedMesh);
   const lamp = new THREE.PointLight('#ffb36b', 0, 9, 1.6); lamp.position.set(1.6, 2.6, 1.2); K.add(lamp);
   const bite = new THREE.Mesh(beadGeo, new THREE.MeshBasicMaterial({ color: '#ffb347', toneMapped: false, depthTest: false })); bite.scale.setScalar(0.035); bite.renderOrder = 20; const bg = glow(PAL.amberHot, 0.5, 0.8); bg.material.depthTest = false; bg.renderOrder = 19; bg.scale.setScalar(9); bite.add(bg); K.add(bite);
-  K.userData = { hh, mh, setting, mim, mfull: mim.count, lamp, lens, bite };
+  Object.assign(K.userData, { hh, mh, setting, mim, mfull: mim.count, lamp, lens, bite });
 }
+// the opening's acting and props, built for this script by Blender (act_opening.py), played here
+let ACT = null; try { const g = await new GLTFLoader().loadAsync('assets/scene_opening.glb'); ACT = { root: g.scene, mixer: new THREE.AnimationMixer(g.scene), dur: g.animations[0].duration }; g.animations.forEach(c => ACT.mixer.clipAction(c).play());
+  g.scene.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; const m = o.material; m.envMapIntensity = 2.2; if (m.name === 'hair') { m.transparent = false; m.alphaTest = 0.35; m.side = THREE.DoubleSide; } });
+  g.scene.scale.setScalar(1.1); g.scene.position.set(PX, 0, 0); g.scene.visible = false; K.add(g.scene); } catch (e) { console.warn('no Blender scene, using the code-built opening'); }
 const S2 = stomach('cut'); S2.scale.setScalar(0.84); S2.position.set(-0.9, 0.5, 0); IN.add(S2); const S2IM = S2.children.find(c => c.isInstancedMesh), S2FULL = S2IM.count;
 const EX2 = frame(0.87).P.clone().multiplyScalar(0.84).add(S2.position);
 { const back = glow('#3fd0c4', 12, 0.36); back.position.set(0, 1.3, -3); IN.add(back);
@@ -314,10 +318,10 @@ function cut2(tt) { tt = Math.min(TL.dur - 0.001, Math.max(0, tt)); const q = SE
   const kit = id === 'a' || id === 'e' || id === 'c2'; K.visible = kit; IN.visible = id === 'b' || id === 'c1'; G.forEach((g, i) => g.visible = (i === 3 && id[0] === 'd') || (i === 2 && id === 'c2'));
   if (PERSON.parent !== K) { K.add(PERSON); PERSON.rotation.y = 0; } PERSON.position.set(PX, 0, 0); PERSON.visible = id !== 'c2';
   G[2].scale.setScalar(id === 'c2' ? 0.3 : 1); G[2].position.set(id === 'c2' ? 0.62 : 0, id === 'c2' ? 0.805 : 0, id === 'c2' ? -0.3 : 0); if (FLOOR2) FLOOR2.visible = id !== 'c2'; SPOT2.forEach(s => s.visible = id !== 'c2'); K.userData.setting.visible = id !== 'c2'; K.userData.lens.visible = id !== 'c2';
-  [...CHUNK, ...GBIT, ...PIECE, SAMPLE, RULER, BACKP].forEach(o => o.visible = false); FLASH.material.opacity = 0; CRACK.material.opacity = 0; setRing(0); G[3].userData.grind.BIG.forEach(o => o.visible = false); G[3].userData.grind.BITS.forEach(o => o.visible = false);
+  [...CHUNK, ...GBIT, ...PIECE, SAMPLE, RULER, BACKP].forEach(o => o.visible = false); if (ACT) ACT.root.visible = false; K.userData.tb.visible = true; FLASH.material.opacity = 0; CRACK.material.opacity = 0; setRing(0); G[3].userData.grind.BIG.forEach(o => o.visible = false); G[3].userData.grind.BITS.forEach(o => o.visible = false);
   key.color.set('#ffe6c8'); key.intensity = 2.4; hemi.intensity = 0.95; K.userData.lamp.intensity = 0; setWave(null); let note = '', tag = null; scene.background = BG[0];
-  if (id === 'a') { const hrs = sm((tt - (at('hours') - 0.25)) / 1.3); kitchen(0.04 + 0.5 * hrs, 1 - 0.1 * hrs, 0); const eat = sm(tt / 0.4) * (1 - sm((tt - 0.7) / 0.45)); idle(tt, 0, eat);
-    const u = K.userData, sw = sm((tt - 0.55) / 0.6), open = sm((tt - 1.05) / 0.22); u.bite.visible = tt > 0.45 && tt < 1.2; u.bite.position.set(lerp(PX + 0.03, LENS.x, sw), lerp(1.74, LENS.y + 0.1, sw), 0.3); u.lens.scale.setScalar(Math.max(0.001, open * (1 + 0.18 * Math.sin(open * Math.PI))));
+  if (id === 'a') { const hrs = sm((tt - (at('hours') - 0.25)) / 1.3); kitchen(0.04 + 0.5 * hrs, 1 - 0.1 * hrs, 0); const eat = ACT ? 0 : sm(tt / 0.4) * (1 - sm((tt - 0.7) / 0.45)); idle(tt, 0, eat); if (ACT) { ACT.root.visible = true; PERSON.visible = false; K.userData.tb.visible = false; ACT.mixer.setTime(Math.min(ACT.dur - 0.001, tt)); }
+    const u = K.userData, sw = sm((tt - 0.6) / 0.55), open = sm((tt - 1.1) / 0.22); u.bite.visible = tt > 0.58 && tt < 1.22; u.bite.position.set(lerp(PX, LENS.x, sw), lerp(1.66, LENS.y + 0.1, sw), 0.3); u.lens.scale.setScalar(Math.max(0.001, open * (1 + 0.18 * Math.sin(open * Math.PI))));
     const z = sm(k * 1.15); cam.position.set(lerp(-0.1, LENS.x + 0.08, z), lerp(1.5, 1.3, z), lerp(5.4, 3.3, z)); cam.lookAt(lerp(-0.2, LENS.x, z), lerp(1.42, 1.22, z), 0); }
   if (id === 'b') { const u = IN.userData, hr = 4 * sm(k * 1.08); u.ghost.visible = true; u.gh.rotation.z = -(hr / 12) * Math.PI * 2; u.arc.geometry.dispose(); u.arc.geometry = new THREE.RingGeometry(1.55, 2.02, 64, 1, Math.PI / 2 - (hr / 12) * Math.PI * 2, (hr / 12) * Math.PI * 2 + 0.001);
     S2IM.count = Math.round(S2FULL * (1 - 0.5 * sm(k))); S2.rotation.y = 0; u.pass.forEach((p, i) => { const ph = (tt * 0.5 + i / 5) % 1; p.position.copy(onCurve(0.84 + 0.16 * ph, 0)); }); u.eg.material.opacity = 0.25;
