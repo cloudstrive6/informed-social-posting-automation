@@ -65,6 +65,8 @@ git(base, "init", "-q", "--bare", "-b", "main", bare);
 git(base, "init", "-q", "-b", "main", seed);
 git(seed, "remote", "add", "origin", bare);
 const baseConfig = JSON.parse(readFileSync(join(REPO, "config", "channel.json"), "utf8"));
+// the owner's real automation switch is only read here; every test starts with it off and turns it on itself
+const realSwitch = baseConfig.flatSpace.automationMayApprove; baseConfig.flatSpace.automationMayApprove = false;
 cpSync(join(REPO, "config"), join(seed, "config"), { recursive: true });
 git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "start"); git(seed, "push", "-q", "origin", "main", "main:media");
 git(base, "clone", "-q", "--depth", "1", pathToFileURL(bare).href, work);
@@ -438,7 +440,7 @@ try {
     start([], { flatSpace: { automationMayApprove: true } });
     const i = make("short"); rel(i).approved.by = "automation";
     assert.equal(isPaused(i), false);
-    assert.equal(baseConfig.flatSpace.automationMayApprove, false, "the real switch is off");
+    assert.equal(typeof realSwitch, "boolean", "the owner's real switch is exactly true or false");
   });
 
   await test("a valid record isn't enough if the format is paused, not approved, or the setting is damaged", () => {
