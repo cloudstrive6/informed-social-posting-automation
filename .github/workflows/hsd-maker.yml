@@ -326,7 +326,9 @@ jobs:
           for p in $(seq 0 $((PARTS-1))); do echo "file 'in/part-$p/part-$p.mp4'"; done > parts.txt
           I=$(ffmpeg -hide_banner -i audio/mix.wav -af loudnorm=print_format=json -f null - 2>&1 | python3 -c "import sys,json,re;print(json.loads(re.search(r'\{[^{}]*\}', sys.stdin.read(), re.S).group(0))['input_i'])")
           G=$(python3 -c "print(round(-14 - float('$I'), 2))")
-          ffmpeg -v error -y -f concat -safe 0 -i parts.txt -i audio/mix.wav -vf "scale=in_range=pc:out_range=tv,format=yuv420p" -color_range tv -c:v libx264 -crf 16 -preset slow -af "volume=${G}dB,alimiter=limit=0.84:level=false" -c:a aac -b:a 192k -ar 48000 -shortest -movflags +faststart final.mp4
+          ffmpeg -v error -y -f concat -safe 0 -i parts.txt -i audio/mix.wav -vf format=yuv420p -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:v libx264 -crf 16 -preset slow -af "volume=${G}dB,alimiter=limit=0.84:level=false" -c:a aac -b:a 192k -ar 48000 -shortest -movflags +faststart final.mp4
+          # the parts are already in TV range; a second conversion here once made every film grey (white 218, not 235)
+          "$RUNNER_TEMP/a/bin/python" white_check.py final.mp4
           mkdir out && cp final.mp4 in/voice/narration.wav in/voice/timing.json in/voice/voice.json audio/music_level.wav audio/sfx_level.wav audio/mix.wav timeline.json out/
           echo "mix was $I LUFS, gain $G dB; $(ffprobe -v error -show_entries format=duration -of csv=p=0 final.mp4) s" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

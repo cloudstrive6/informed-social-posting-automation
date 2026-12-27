@@ -49,6 +49,10 @@ def fin(o, m, name, smooth=True):
     if smooth:
         for p in o.data.polygons: p.use_smooth = True
     return o
+def settle(o):
+    """Put an object's size and turn into the shape itself, so scale 1 and rotation 0 always mean "as made". A lump that kept its
+    7 cm as object scale grew to a metre when a scenes file keyed scale=1 on it, and filled the screen twice."""
+    e = o.rotation_euler.to_matrix().to_4x4(); o.data.transform(e @ Matrix.Diagonal((*o.scale, 1))); o.scale = (1, 1, 1); o.rotation_euler = (0, 0, 0); o.data.update(); return o
 def box(name, m, lo, hi, bevel=0.0):
     c = [(a + b) / 2 for a, b in zip(lo, hi)]; bpy.ops.mesh.primitive_cube_add(size=1, location=c); o = bpy.context.object; o.scale = [b - a for a, b in zip(lo, hi)]
     bpy.ops.object.transform_apply(scale=True)
@@ -61,16 +65,16 @@ def cyl(name, m, loc, r, depth, rot=(0, 0, 0), verts=40, r2=None, fill="NGON"):
 def torus(name, m, loc, R, r, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=48, minor_segments=12, location=loc, rotation=rot); return fin(bpy.context.object, m, name)
 def ball(name, m, loc, r, scale=(1, 1, 1), segs=24):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, segments=segs, ring_count=max(8, segs // 2), location=loc); o = fin(bpy.context.object, m, name); o.scale = scale; return o
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, segments=segs, ring_count=max(8, segs // 2), location=loc); o = fin(bpy.context.object, m, name); o.scale = scale; return settle(o)
 def disc(name, m, loc, r, scale=(1, 1, 1), verts=48):
-    bpy.ops.mesh.primitive_circle_add(radius=r, vertices=verts, fill_type="NGON", location=loc); o = fin(bpy.context.object, m, name, False); o.scale = scale; return o
+    bpy.ops.mesh.primitive_circle_add(radius=r, vertices=verts, fill_type="NGON", location=loc); o = fin(bpy.context.object, m, name, False); o.scale = scale; return settle(o)
 def lump(name, r, seed, m, loc=(0, 0, 0), rough=0.28):
     """An uneven rounded lump (food, a stone, a clot...). `seed` changes its shape."""
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1, location=loc); o = bpy.context.object
     for v in o.data.vertices:
         n = noise.noise(v.co * 1.6 + Vector((seed * 3.1, seed * 1.7, seed))); v.co = v.co * (1 + rough * n) * Vector((1.0, 0.92, 0.84))
     o.scale = (r, r, r); o.rotation_euler = (seed * 1.3, seed * 2.1, seed * 0.7)
-    return fin(o, m, name)
+    return settle(fin(o, m, name))
 def mesh(name, m, verts, faces, smooth=True):
     """Any shape you design: verts [(x,y,z)], faces [(i,j,k[,l])]. `m` is one material or a list (then set polygon.material_index yourself)."""
     me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in verts], [], [tuple(f) for f in faces]); me.update()
@@ -141,7 +145,7 @@ class Actor:
             c = (rig.data.bones["eye." + s].head_local.copy() if "eye." + s in names else Vector((0.031 * sx, -0.118, 1.607))); cs.append(c)
             on(ball("eye" + s, white, c, 0.0135, (1.15, 0.8, 1.0), 20)); on(ball("pupil" + s, dark, c + Vector((0, -0.0075, 0)), 0.0072, (1, 0.6, 1), 16))
             b = box("brow" + s, brow, (c.x - 0.017, c.y - 0.012, c.z + 0.019), (c.x + 0.017, c.y - 0.004, c.z + 0.0245), 0.002); on(b); self.browo.append((b, b.location.copy(), sx))
-            self.lids.append(on(ball("lid" + s, mat("lid", (0.55, 0.36, 0.27), 0.6), c + Vector((0, 0.001, 0)), 0.0148, (1.2, 0.95, 0.02), 20)))
+            ld = ball("lid" + s, mat("lid", (0.55, 0.36, 0.27), 0.6), c + Vector((0, 0.001, 0)), 0.0148, segs=20); ld.scale = (1.2, 0.95, 0.02); self.lids.append(on(ld))   # blink() keys this scale
         mid = (cs[0] + cs[1]) / 2; self.mc = mid + Vector((0, -0.012, -0.066)); lip = mat("lip", (0.42, 0.13, 0.13), 0.5); w, h = 0.011, 0.0034
         self.lips = [on(box("lip" + n, lip, (-w, -0.003, -h), (w, 0.003, h), 0.0015)) for n in ("C", "L", "R")]
         self._mouth_pose(0.0, 0.0)

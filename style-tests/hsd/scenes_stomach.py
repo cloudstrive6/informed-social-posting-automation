@@ -4,7 +4,8 @@ import math
 from mathutils import Vector
 T = dict(a=0.0, b=LINES[1]["t0"], c1=LINES[2]["t0"], c2=at("funnel") - 0.1, d=LINES[3]["t0"], d1b=at("two") - 0.1, d2=at("most") - 0.1, e=LINES[4]["t0"], end=DUR)
 _lump = lump
-def lump(name, r, seed, m=None, loc=(0, 0, 0)): return _lump(name, r, seed, m or mat("food", (1.0, 0.40, 0.05), 0.55), loc)
+def lump(name, r, seed, m=None, loc=(0, 0, 0)):          # this file keys the size itself, so it starts from a lump of radius 1
+    o = _lump(name, 1, seed, m or mat("food", (1.0, 0.40, 0.05), 0.55), loc); o.scale = (r, r, r); return o
 # ------------------------------------------------------------------ this script's kitchen
 def clock(c, r, face_y=-1):
     """A wall clock facing the viewer; returns (hour hand, minute hand). Turning a hand about Y by +a moves it clockwise."""

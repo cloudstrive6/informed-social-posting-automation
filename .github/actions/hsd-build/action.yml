@@ -9,9 +9,9 @@ runs:
       shell: bash
       run: |
         B=blender-4.5.10-linux-x64; mkdir -p blender-dl && cd blender-dl
-        if [ ! -f "$B.tar.xz" ]; then curl -fsSL -o "$B.tar.xz" "https://download.blender.org/release/Blender4.5/$B.tar.xz"; fi
-        curl -fsSL -o sums.txt "https://download.blender.org/release/Blender4.5/blender-4.5.10.sha256"
-        grep " $B.tar.xz" sums.txt | sha256sum -c -
+        if [ ! -f "$B.tar.xz" ]; then curl -fsSL --retry 4 --retry-all-errors --retry-delay 10 -o "$B.tar.xz" "https://download.blender.org/release/Blender4.5/$B.tar.xz"; fi
+        # the hash Blender published for this file; pinned here so a build never depends on fetching it again (that got a 403 once)
+        echo "198a4248b38899af661aa9241cebd746394eaddbfafbeb53152440de80b118f7  $B.tar.xz" | sha256sum -c -
         tar -xf "$B.tar.xz" -C "$RUNNER_TEMP"
     - uses: actions/setup-node@v4
       with: { node-version: 22 }

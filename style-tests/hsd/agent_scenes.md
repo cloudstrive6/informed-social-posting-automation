@@ -12,10 +12,10 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 2. Pick ONE hero object for the whole Short (the thing the story follows) and keep it near the centre of every shot. Give it one strong colour that nothing else has.
 3. Choose where this really happens to an everyday person: a place that fits THIS script (a bus stop, a bed, a gym, a desk, a garden, a kitchen only if the script is about eating). Open there with the event already under way: motion in the first half second, never a person standing and waiting.
 4. Set the scale for each clause: room, body part, inside the body, cell. Go inside only when the words are about the inside. Come back out for what the person feels or does.
-5. If the script has a wrong belief, stage it as if true for 2 to 4 seconds, then break it on screen.
+5. If the script has a wrong belief, stage it as if true for 2 to 4 seconds, then break it on screen. Something must already be moving in the first frame, and the first second must show the wrong belief or the odd thing itself, never a person standing still.
 6. Turn each abstract idea into a physical stand-in that fits the look (a signal as a glowing dot that travels, pressure as a squeeze, a gate that opens). Turn numbers into something counted or measured, with at most a short tag.
 7. Cuts are hard cuts. Across a cut keep the hero object at about the same place on screen and change only the scale, so the cut reads as a jump in or out.
-8. Show the person's face when the line has a feeling, and make the face act: brows, smile or frown, jaw. Show only as much person as the line needs.
+8. Show the person's face when the line has a feeling, and make the face act: brows, smile or frown, jaw. Show only as much person as the line needs. The resting face is warm (`smile` about 0.3), never blank or stern. Give the video one peak moment where face, body and picture all react together.
 9. End on the opening object or place in its changed state. The last shot must be its own picture, not a repeat of the first.
 
 ## Rules that stop a video being posted
@@ -83,7 +83,7 @@ Shots must cover the whole video with no gap: the first starts at 0, each starts
 - `mat(name, (r, g, b), rough=0.6, metal=0.0, alpha=1.0, emit=0.0)`: a material. alpha under 1 is see-through; emit makes it glow.
 - `box(name, m, (x0, y0, z0), (x1, y1, z1), bevel=0.0)`, `cyl(name, m, centre, radius, depth, rot=(0,0,0), verts=40, r2=None, fill="NGON")` (r2 makes a cone or cup; fill="NOTHING" leaves it open), `ball(name, m, centre, r, scale=(1,1,1))`, `torus(name, m, centre, R, r, rot)`, `disc(name, m, centre, r, scale)`, `lump(name, r, seed, m, loc)` (an uneven rounded lump), `mesh(name, m, verts, faces)` (any shape from your own points).
 - `group(name, [parts], loc=None)`: an empty that carries parts so they move as one. Key the group.
-- `K(obj, t, loc=None, rot=None, scale=None)`: key an object at scene time t. To hide something, key `scale=0.0005`, never 0. `linear(obj)` makes its motion even instead of eased.
+- `K(obj, t, loc=None, rot=None, scale=None)`: key an object at scene time t. `scale=1` is always the size you made it, 1.2 is a fifth bigger. To hide something, key `scale=0.0005`, never 0. `linear(obj)` makes its motion even instead of eased.
 - For motion along a path or with a formula, loop over frames: `for f in range(0, int(dur * FPS) + 2): t = f / FPS; K(obj, t, loc=...)`.
 
 ### The person
