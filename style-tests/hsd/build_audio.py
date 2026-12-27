@@ -2,9 +2,10 @@
 mix.py sets the levels against the voice."""
 import json, io, numpy as np, soundfile as sf
 SR = 48000
+START = 9.0   # seconds into the piece: past its sparse opening, so the level under the voice is steady
 TL = json.load(io.open("timeline.json", encoding="utf-8")); N = int(TL["dur"] * SR)
-bed, sr = sf.read("audio/music.flac", always_2d=True); assert sr == SR and len(bed) >= N, "the music file is too short"
-bed = bed[:N].copy(); f = int(0.05 * SR); bed[:f] *= np.linspace(0, 1, f)[:, None]; o = int(1.6 * SR); bed[-o:] *= np.linspace(1, 0, o)[:, None] ** 2
+bed, sr = sf.read("audio/music.flac", always_2d=True); assert sr == SR and len(bed) >= N + int(START * SR), "the music file is too short"
+bed = bed[int(START * SR):int(START * SR) + N].copy(); f = int(0.05 * SR); bed[:f] *= np.linspace(0, 1, f)[:, None]; o = int(1.6 * SR); bed[-o:] *= np.linspace(1, 0, o)[:, None] ** 2
 sf.write("audio/music.wav", bed, SR, subtype="PCM_24")
 rng = np.random.default_rng(7); sfx = np.zeros((N, 2))
 def put(t, x, g=1.0, pan=0.0):
