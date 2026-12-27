@@ -100,8 +100,8 @@ export function guardPoses(d: Draft, raw: unknown): Draft {
 export const SUGAR_WORDS = /\b(?:sugars?|glucose)\b/i;
 /** A line about cells may show loose ones, and one that names an organ may not */
 const CELL_WORDS = /\bcell(?:s|ular)?\b/i, ORGAN_WORDS = /\b(?:stomachs?|guts?|intestines?|bowels?|livers?|kidneys?|pancreas|lungs?|nerves?|hearts?|brains?|muscles?)\b/i;
-/** Whole cells under a line about a hormone or the blood, or right after one that ends in the blood, say that the cells themselves travel there */
-const HORMONE_WORDS = /\bhormones?\b/i, BLOOD_WORDS = /\bblood(?:stream)?\b/i, IN_BLOOD = /\b(?:in|into|through) (?:the |your )?blood(?:stream)?\b(?! (?:sugar|glucose|pressure|vessels?|cells?|tests?)\b)/i;
+/** Whole cells under a line about a hormone or the blood, or right after one that goes into the blood, say that the cells themselves travel there */
+const HORMONE_WORDS = /\bhormones?\b/i, BLOOD_WORDS = /\bblood(?:stream)?\b/i, IN_BLOOD = /\b(?:in|into|through|around|enters?|reach(?:es)?) (?:the |your )?blood(?:stream)?\b(?! (?:sugar|glucose|pressure|cells?|tests?)\b)/i;
 /**
  * The writer's answer with a blood vessel in a scene about sugar changed to a plain picture in code, never a rewrite
  * (2026-12-27 S43: "keeping your blood sugar steady" over red cells alone was a must-fix, on a finished and paid Short).
@@ -112,8 +112,9 @@ const HORMONE_WORDS = /\bhormones?\b/i, BLOOD_WORDS = /\bblood(?:stream)?\b/i, I
  * Loose cells on a line that names an organ, and no cells, change the same way (2026-12-28 S1: "your meal stays in your
  * stomach" over drifting cells was a must-fix). Never to an organ's own place: that could mislead beside a medicine or a
  * feeling. They stay where the change would leave a video short of different worlds.
- * Loose cells on a line about a hormone or the blood, or right after one that ends in the blood, change too (2026-12-28 S51:
+ * Loose cells on a line about a hormone or the blood, or right after one that goes into the blood, change too (2026-12-28 S51:
  * whole cells after "both are released into your blood" were a must-fix twice, because the fix round keeps the pictures).
+ * An advice scene never gets the bulb: its calm shot can't be in space.
  */
 export function guardVessels(d: Draft, raw: unknown, kind: Kind = "short"): Draft {
   if (!d.lines?.some(l => l.pictures.some(p => p.world === "inside-vessel" || p.world === "drifting-cells"))) return d;
@@ -129,7 +130,7 @@ export function guardVessels(d: Draft, raw: unknown, kind: Kind = "short"): Draf
     const others = new Set(lines.flatMap((x, a) => (counted(x) ? x.pictures.filter((_, b) => a !== i || b !== j).map(p => p.world) : [])));
     const fewer = (world: string) => loose && !others.has("drifting-cells") && others.has(world) && others.size < (kind === "short" ? WORLDS_LEAST : LONG_WORLDS_LEAST);
     const near = lines.slice(Math.max(0, i - far), i + far + 1).flatMap(x => x.pictures), end = i === 0 || i === lines.length - 1;
-    const plain = [...first3.map((_, n) => first3[(n + i) % first3.length]), ...bulb].find(x => (!end || x.subject) && !near.some(y => y.world === x.world || (x.subject && y.subject === x.subject)) && !fewer(x.world) && !pictureProblem(x, said, raw));
+    const plain = [...first3.map((_, n) => first3[(n + i) % first3.length]), ...bulb].find(x => (!end || x.subject) && !(x.world === "space" && care.get(l.scene) === "advice") && !near.some(y => y.world === x.world || (x.subject && y.subject === x.subject)) && !fewer(x.world) && !pictureProblem(x, said, raw));
     if (plain) l.pictures[j] = { ...plain };
   }
   return { ...d, lines };
