@@ -62,6 +62,9 @@ window.probe = t => {
     const area = Math.max(1, (x1 - x0) * (y1 - y0)), ix0 = Math.max(0, x0), iy0 = Math.max(0, y0), ix1 = Math.min(W, x1), iy1 = Math.min(H, y1), vis = behind ? 0 : Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
     out.rect = [x0, y0, x1, y1].map(Math.round); out.inFrame = +(vis / area).toFixed(2); out.h = +((y1 - y0) / H).toFixed(3); out.cy = +(((y0 + y1) / 2) / H).toFixed(2);
     const c = $('cap'); if (c.textContent) { const r = document.createRange(); r.selectNodeContents(c); const q = r.getBoundingClientRect(), ov = Math.max(0, Math.min(ix1, q.right) - Math.max(ix0, q.left)) * Math.max(0, Math.min(iy1, q.bottom) - Math.max(iy0, q.top)); out.cap = c.textContent; out.capOver = +(vis ? ov / vis : 0).toFixed(2); } }
+  const hb = S.root.getObjectByName('head'); if (hb) {                // the label may not sit on the person's head
+    const a = hb.getWorldPosition(new V3()), q = $('lab').firstElementChild.getBoundingClientRect(), up = a.clone().add(new V3(0, .2, 0)).project(cam), lo = a.clone().project(cam), side = Math.abs(up.y - lo.y) / 2 * H * .45, X = (lo.x + 1) / 2 * W, top = (1 - up.y) / 2 * H, chin = (1 - lo.y) / 2 * H;
+    if (lo.z < 1 && chin > q.top && top < q.bottom && X + side > q.left && X - side < q.right) out.labOnHead = true; }
   out.tagsOff = [...$('tags').children].filter(d => { const q = d.getBoundingClientRect(); return q.left < 20 || q.right > W - 20 || q.top < 250 || q.bottom > 1290; }).map(d => d.textContent);
   PX.drawImage(renderer.domElement, 0, 0, 54, 96); const d = PX.getImageData(0, 0, 54, 96).data, n = {}; let best = 0, bk = 0;
   for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); n[k] = (n[k] || 0) + 1; if (n[k] > best) { best = n[k]; bk = k; } }
