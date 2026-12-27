@@ -84,8 +84,11 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-12-27T18:00:00.000Z",
-      "status": "sending",
-      "attempts": 1
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "2173885410155014",
+      "url": "https://www.facebook.com/reel/2173885410155014",
+      "published_at": "2026-12-27T17:59:07.841Z"
     }
   ],
   "created_at": "2026-12-27T10:37:48.000Z",
