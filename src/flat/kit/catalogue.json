@@ -116,7 +116,7 @@
     "truck": {"framing": "wide", "does": "slides sideways past the subject. Near things pass faster, for depth"},
     "whip-pan": {"framing": "wide", "does": "arrives with a fast sideways whip, then settles"},
     "orbit": {"framing": "close", "does": "a quarter arc round the subject, with a slight roll"},
-    "rack-focus": {"framing": "close", "does": "a soft shape close to the lens slides away, so the eye moves to the subject"},
+    "rack-focus": {"framing": "close", "does": "a slow, slight move in on the subject, so the eye settles on it"},
     "handheld-drift": {"framing": "close", "does": "small, natural hand movement, close to the subject"},
     "static-locked": {"framing": "close", "does": "a still camera. Only for medicine, and calm warning or urgent shots, and only in long videos (16:9)"}
   },
