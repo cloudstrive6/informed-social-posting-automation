@@ -20,23 +20,29 @@ def whoosh(d=0.32):                # cut: band-passed noise swell
 def thud(d=0.25):                  # big piece pushed back
     t = np.arange(int(d * SR)) / SR; return (np.sin(2 * np.pi * (140 * t - 120 * t * t)) + 0.3 * np.sin(2 * np.pi * 1300 * t) * np.exp(-t * 60)) * np.exp(-t * 16)
 events = []
-for i, sh in enumerate(TL["shots"]):
-    if i: put(sh["t0"] - 0.12, whoosh(), 0.5); events.append((round(sh["t0"], 2), "cut"))
-    if sh["s"] == 2:               # same clock as setFall in main.js: release every 0.62 s, 0.30 s into each period, clip starts at +0.2
-        k = 0
-        while True:
-            t = sh["t0"] + k * 0.62 + 0.30 - 0.2 + 0.16; k += 1
-            if t > sh["t1"] - 0.05: break
-            if t > sh["t0"]: put(t, pop(1400 + 120 * (k % 3)), 0.6, 0.2 * (-1) ** k); events.append((round(t, 2), "bead"))
-    if sh["s"] == 3:               # same clock as setGrind: a big piece turns back 0.55 through each 1/0.75 s cycle, two pieces half a cycle apart
-        for j in (0, 1):
-            k = 0
-            while True:
-                t = sh["t0"] + (k + 0.55 - j * 0.5) / 0.75; k += 1
-                if t > sh["t1"] - 0.1: break
-                if t > sh["t0"]: put(t, thud(), 0.7); events.append((round(t, 2), "push back"))
-    for w in sh["words"]:
-        if w[2]: put(w[0], pop(2200, 0.12), 0.35); events.append((w[0], "key word"))
+# cut 2: the same clocks as cut2() in main.js (shot starts come from word times)
+W = [w for sh in TL["shots"] for w in sh["words"]]
+at = lambda word: [w[0] for w in W if w[1].lower() == word][0]
+S = TL["shots"]; T = dict(b=S[1]["t0"], c1=S[2]["t0"], c2=at("funnel") - 0.1, d1=S[3]["t0"], d1b=at("two") - 0.1, d2=at("most") - 0.1, e=S[4]["t0"], end=TL["dur"])
+for k in ("b", "c1", "c2", "d1", "d1b", "d2", "e"): put(T[k] - 0.12, whoosh(), 0.5); events.append((round(T[k], 2), "cut"))
+k = 0
+while True:                        # setFall(loc + 0.2): a bead leaves the funnel 0.30 s into each 0.62 s period
+    t = T["c2"] + k * 0.62 + 0.30 - 0.2 + 0.16; k += 1
+    if t > T["d1"] - 0.05: break
+    if t > T["c2"]: put(t, pop(1400 + 120 * (k % 3)), 0.6, 0.2 * (-1) ** k); events.append((round(t, 2), "bead"))
+for j in range(3):                 # grind(): piece j is squeezed at 0.45 + 0.22 j, then every 0.95 s
+    n = 0
+    while True:
+        t = T["d1"] + 0.45 + 0.22 * j + 0.95 * n; n += 1
+        if t > T["d2"] - 0.1: break
+        put(t, thud(0.18), 0.45, 0.15 * (j - 1)); events.append((round(t, 2), "squeeze"))
+n = 0
+while True:                        # sentBack(loc + 0.1): the piece hits the ring 0.42 through each 1.12 s cycle
+    t = T["d2"] + (n + 0.45) * 1.12 - 0.1; n += 1
+    if t > T["e"] - 0.1: break
+    put(t, thud(), 0.8); events.append((round(t, 2), "sent back"))
+for w in W:
+    if w[2]: put(w[0], pop(2200, 0.12), 0.35); events.append((w[0], "key word"))
 sfx *= 0.5 / max(1e-9, np.abs(sfx).max()); sf.write("audio/sfx.wav", sfx, SR, subtype="PCM_24")
 json.dump(sorted(events), io.open("audio/sfx_events.json", "w", encoding="utf-8", newline="\n"))
 print(len(events), "effects")

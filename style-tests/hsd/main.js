@@ -217,4 +217,110 @@ window.renderAt = t => {
     showText(m.s, m.lab, w ? w[1] : '', w ? !!w[2] : false, pop, m.s === 3); $('note').textContent = m.note && loc > 0.4 ? m.note : ''; return; }
   const s = Math.min(3, Math.floor(t / 10)), k = (t % 10) / 10; PERSON.position.x = 0; setPose(2.4); setWave(null); G[1].userData.s.rotation.z = 0.05; G[0].userData.s.rotation.y = 0.42; setFall(0.62 + 0.32); setGrind(0.3); draw(s, k); showText(s, SHOTS[s].lab, SHOTS[s].cap, SHOTS[s].key); $('note').textContent = '';
 };
+// ================= cut 2 (2026-12-27): designed from the script, clause by clause =================
+// Hero object: the meal. Kitchen after lunch -> inside -> the exit -> a funnel on the same table -> grinding -> sent back -> kitchen at dusk.
+const K = new THREE.Group(), IN = new THREE.Group(); scene.add(K, IN); K.visible = IN.visible = false;
+const PPAR = PERSON.parent, lerp = (a, b, k) => a + (b - a) * k, sm = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
+const PX = -0.45, LENS = new V3(PX + 0.07, 1.27, 0.26);
+const WALL = std('#e9dcc6', { roughness: 0.95 }), SKY = new THREE.MeshBasicMaterial({ color: '#bfe6ff', toneMapped: false });
+{ // the kitchen: built for this script (lunch, hours passing, a funnel on the table)
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 11), WALL); wall.position.set(0, 4, -2.2); wall.receiveShadow = true; K.add(wall);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), std('#9c7650', { map: TEX.floor, roughness: 0.85 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; K.add(fl);
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(16, 0.16, 0.05), std('#f6efe2')); skirt.position.set(0, 0.08, -2.17); K.add(skirt);
+  const win = new THREE.Group(); win.position.set(0.62, 2.45, -2.18); const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.35), SKY); win.add(pane);
+  for (const [w, h, x, y] of [[1.26, 0.08, 0, 0.71], [1.26, 0.08, 0, -0.71], [0.08, 1.5, -0.59, 0], [0.08, 1.5, 0.59, 0], [0.05, 1.35, 0, 0], [1.1, 0.05, 0, 0.1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), std('#fbf6ec')); b.position.set(x, y, 0.03); b.castShadow = true; win.add(b); }
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.2), std('#fbf6ec')); sill.position.set(0, -0.76, 0.1); win.add(sill); K.add(win);
+  const clock = new THREE.Group(); clock.position.set(-0.6, 3.0, -2.16);
+  clock.add(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 40).rotateX(Math.PI / 2), std('#fdfaf3', { roughness: 0.5 })));
+  const rimc = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.03, 10, 48), std('#2c3e50', { roughness: 0.4 })); clock.add(rimc);
+  for (let i = 0; i < 12; i++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.02, i % 3 ? 0.05 : 0.09, 0.01), std('#2c3e50')); const a = i / 12 * Math.PI * 2; t.position.set(Math.sin(a) * 0.29, Math.cos(a) * 0.29, 0.03); t.rotation.z = -a; clock.add(t); }
+  const hand = (len, w, col) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.012), std(col)); m.position.y = len / 2 - 0.03; g.add(m); g.position.z = 0.04; clock.add(g); return g; };
+  const hh = hand(0.19, 0.035, '#2c3e50'), mh = hand(0.27, 0.022, '#d9772e'); K.add(clock);
+  const tb = new THREE.Group(); tb.position.set(0.62, 0, -0.3); const wood = std(PAL.wood, { roughness: 0.6 });
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.05, 48), wood); top.position.y = 0.78; top.castShadow = top.receiveShadow = true; tb.add(top);
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.76, 16), wood); leg.position.y = 0.38; leg.castShadow = true; tb.add(leg);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.04, 32), wood); base.position.y = 0.02; tb.add(base);
+  const setting = new THREE.Group(); const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.13, 0.025, 32), std('#f6f2ea', { roughness: 0.35 })); plate.position.set(-0.12, 0.818, 0.12); setting.add(plate);
+  for (const [x, z] of [[-0.17, 0.1], [-0.08, 0.17], [-0.11, 0.08]]) { const c = new THREE.Mesh(beadGeo, beadMat); c.scale.setScalar(0.018); c.position.set(x, 0.84, z); setting.add(c); }
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.008, 0.2), std('#c9d0d6', { metalness: 0.8, roughness: 0.3 })); fork.position.set(0.1, 0.812, 0.14); fork.rotation.y = 0.3; setting.add(fork);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.12, 20), std('#7fd3c6', { roughness: 0.4 })); cup.position.set(0.2, 0.866, -0.14); setting.add(cup); tb.add(setting);
+  const sh = contact(0.6, 0.6); sh.position.set(0, 0.01, 0); tb.add(sh); K.add(tb);
+  const ps = contact(0.5, 0.75); ps.position.set(PX, 0.011, 0); K.add(ps);
+  // the window on the torso: the meal, still inside
+  const lens = new THREE.Group(); lens.position.copy(LENS);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 48), new THREE.MeshBasicMaterial({ color: '#2a0f16', toneMapped: false })); lens.add(disc);
+  const lr = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.012, 10, 64), new THREE.MeshBasicMaterial({ color: '#fff3df', toneMapped: false })); lr.position.z = 0.004; lens.add(lr);
+  const mini = stomach('glass'); mini.scale.setScalar(0.088); mini.position.set(-1.1 * 0.088, -0.9 * 0.088, 0.03); lens.add(mini); lens.add(glow(PAL.amber, 0.7, 0.35)); K.add(lens);
+  const mim = mini.children.find(c => c.isInstancedMesh);
+  const lamp = new THREE.PointLight('#ffb36b', 0, 9, 1.6); lamp.position.set(1.6, 2.6, 1.2); K.add(lamp);
+  K.userData = { hh, mh, setting, mim, mfull: mim.count, lamp, lens };
+}
+const S2 = stomach('glass'); S2.scale.setScalar(0.84); S2.position.set(-0.9, 0.5, 0); IN.add(S2); const S2IM = S2.children.find(c => c.isInstancedMesh), S2FULL = S2IM.count;
+const EX2 = frame(0.87).P.clone().multiplyScalar(0.84).add(S2.position);
+{ const back = glow('#3fd0c4', 12, 0.36); back.position.set(0, 1.3, -3); IN.add(back);
+  const ghost = new THREE.Group(); ghost.position.set(0, 1.3, -2.4); const gm = o => new THREE.MeshBasicMaterial({ color: '#cfeef0', transparent: true, opacity: o, depthWrite: false, toneMapped: false });
+  ghost.add(new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.03, 8, 96), gm(0.45)));
+  for (let i = 0; i < 12; i++) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.05, i % 3 ? 0.18 : 0.34), gm(0.45)); const a = i / 12 * Math.PI * 2; t.position.set(Math.sin(a) * 2.2, Math.cos(a) * 2.2, 0); t.rotation.z = -a; ghost.add(t); }
+  const arc = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.02, 64, 1, 0, 0.01), new THREE.MeshBasicMaterial({ color: PAL.amber, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); ghost.add(arc);
+  const gh = new THREE.Group(), ghm = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 1.6), gm(0.7)); ghm.position.y = 0.8; gh.add(ghm); ghost.add(gh); IN.add(ghost);
+  const pass = [...Array(5)].map(() => { const m = new THREE.Mesh(beadGeo, beadMat); m.scale.setScalar(0.04); S2.add(m); return m; });
+  const eg = glow(PAL.amberHot, 1.4, 0); eg.position.copy(frame(0.87).P); S2.add(eg);
+  IN.userData = { ghost, arc, gh, pass, eg }; }
+// inside the cutaway (group 3): pieces that really break up, a size check, and a piece thrown back
+const CS = G[3].userData.s, lumpM = new THREE.MeshStandardMaterial({ color: '#c9561a', emissive: '#a83a08', emissiveIntensity: 0.35, roughness: 0.6, flatShading: true });
+const CHUNK = [0.5, 0.6, 0.7].map(u => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), lumpM); m.userData.u = u; CS.add(m); return m; });
+const GBIT = [...Array(24)].map((_, i) => { const m = new THREE.Mesh(beadGeo, beadMat); m.scale.setScalar(0.034); m.userData = { c: i % 3, n: Math.floor(i / 3) % 4, k: Math.floor(i / 12) }; CS.add(m); return m; });
+const SAMPLE = new THREE.Mesh(beadGeo, beadMat); SAMPLE.scale.setScalar(0.034); SAMPLE.position.copy(onCurve(0.79, 0.0)); CS.add(SAMPLE);
+const RULER = new THREE.Mesh(new THREE.PlaneGeometry(0.068 * 9, 0.11), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthTest: false, map: canvasTex(900, 162, (x, w, h) => { x.fillStyle = 'rgba(250,246,236,0.96)'; x.fillRect(0, 0, w, h); for (let i = 0; i <= 18; i++) { const px = i * 50; x.fillStyle = (i === 8 || i === 10) ? '#e07a1a' : '#22323f'; x.fillRect(px - (i === 8 || i === 10 ? 4 : 2), 0, i === 8 || i === 10 ? 8 : 4, i % 2 ? 50 : 86); } x.fillStyle = 'rgba(224,122,26,0.25)'; x.fillRect(400, 0, 100, h); }, [1, 1], true) }));
+RULER.renderOrder = 9; RULER.position.copy(SAMPLE.position).add(new V3(0, -0.105, 0.06)); CS.add(RULER);
+const BACKP = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), lumpM); CS.add(BACKP);
+const FLASH = glow('#fff1cf', 1.3, 0); FLASH.position.copy(frame(0.87).P); CS.add(FLASH);
+const FLOOR2 = G[2].children.find(c => c.geometry && c.geometry.parameters && c.geometry.parameters.radiusTop === 2.3), SPOT2 = G[2].children.filter(c => c.isSprite && c.scale.x > 5);
+const WORDS = TL.shots.flatMap(s => s.words), at = (w, n = 0) => WORDS.filter(x => x[1].toLowerCase() === w)[n][0];
+const T = { b: TL.shots[1].t0, c1: TL.shots[2].t0, c2: at('funnel') - 0.1, d1: TL.shots[3].t0, d1b: at('two') - 0.1, d2: at('most') - 0.1, e: TL.shots[4].t0, end: TL.dur };
+const SEQ = [['a', 0, T.b, 'After lunch'], ['b', T.b, T.c1, 'Inside your stomach'], ['c1', T.c1, T.c2, 'The exit'], ['c2', T.c2, T.d1, 'Kitchen model'], ['d1', T.d1, T.d1b, 'Inside your stomach'], ['d1b', T.d1b, T.d2, 'How small'], ['d2', T.d2, T.e, 'Too big'], ['e', T.e, T.end, 'Hours later']];
+const DAY = [new THREE.Color('#bfe6ff'), new THREE.Color('#ffd08a'), new THREE.Color('#3d4378')], KEYC = [new THREE.Color('#fff1dc'), new THREE.Color('#ffb37a'), new THREE.Color('#8f9fd8')], WALLC = [new THREE.Color('#e9dcc6'), new THREE.Color('#e8c9a6'), new THREE.Color('#8f8aa3')];
+const tri = (arr, d, out) => d < 0.5 ? out.copy(arr[0]).lerp(arr[1], d * 2) : out.copy(arr[1]).lerp(arr[2], d * 2 - 1);
+function kitchen(day, mealLeft, lampOn) { const u = K.userData; tri(DAY, day, SKY.color); tri(KEYC, day, key.color); tri(WALLC, day, WALL.color);
+  const hrs = 12.5 + 4.3 * day; u.hh.rotation.z = -(hrs / 12) * Math.PI * 2; u.mh.rotation.z = -(hrs % 1) * Math.PI * 2;
+  u.mim.count = Math.max(6, Math.round(u.mfull * mealLeft)); u.lamp.intensity = lampOn * 14; key.intensity = lerp(2.6, 1.0, day); hemi.intensity = lerp(1.5, 0.75, day); key.position.set(3.5, 5.5, 5); key.target.position.set(0, 1, 0); }
+function idle(t, nod = 0) { setPose(0); const br = Math.sin(t * 2.2); for (const n of ['spine03', 'spine02']) addRot(BONE(n), -0.008 * br, 0.012 * Math.sin(t * 0.7), 0); addRot(BONE('head'), 0.16 * nod + 0.01 * br, 0.05 * Math.sin(t * 0.5), 0); addRot(BONE('upperarm01R'), 0.012 * br, 0, 0); addRot(BONE('upperarm01L'), 0.012 * br, 0, 0); }
+function grind(loc) { // wall squeezes pass; at each one the pieces shrink and shed bits that drift to the exit
+  CHUNK.forEach((m, j) => { const steps = Math.max(0, Math.min(4, Math.floor((loc - 0.45 - j * 0.22) / 0.95) + 1)), ph = ((loc - 0.45 - j * 0.22) / 0.95) % 1, sq = loc > 0.45 + j * 0.22 ? Math.exp(-ph * 9) : 0;
+    const u = m.userData.u + 0.025 * Math.sin(loc * 1.7 + j * 2); m.position.copy(onCurve(u, (j - 1) * 0.07)); m.rotation.set(loc * 1.4 + j, loc * 0.9, j); const sc = Math.max(0.3, 1 - 0.19 * steps); m.scale.set(sc * (1 + 0.25 * sq), sc * (1 - 0.3 * sq), sc); m.visible = true; });
+  GBIT.forEach(b => { const { c, n, k } = b.userData, born = 0.45 + c * 0.22 + n * 0.95, age = loc - born; b.visible = age > 0; if (!b.visible) return; const u0 = CHUNK[c].userData.u, u = Math.min(1, u0 + 0.05 + age * 0.085), burst = Math.min(1, age * 5);
+    b.position.copy(onCurve(u, ((c - 1) * 0.07 + (k ? 0.09 : -0.07) * burst) * Math.max(0.15, 1 - Math.max(0, u - 0.78) * 9))); b.position.z -= 0.02 * k; }); }
+function sentBack(loc) { const P = 1.12, ph = (loc % P) / P; let u, off = 0;
+  if (ph < 0.42) u = 0.66 + 0.185 * sm(ph / 0.42); else if (ph < 0.5) { u = 0.845; } else { const q = (ph - 0.5) / 0.5; u = 0.845 - 0.27 * (1 - Math.pow(1 - q, 2.4)); off = -0.16 * Math.sin(q * Math.PI); }
+  BACKP.position.copy(onCurve(u, off)); BACKP.rotation.set(loc * 3, loc * 2, 0); const hit = ph >= 0.42 && ph < 0.56 ? Math.sin((ph - 0.42) / 0.14 * Math.PI) : 0; BACKP.scale.set(1 - 0.25 * hit, 1 + 0.15 * hit, 1); FLASH.material.opacity = 0.9 * hit; FLASH.scale.setScalar(1.0 + 0.9 * hit);
+  GBIT.forEach((b, i) => { b.visible = i < 9; if (!b.visible) return; const p = (loc * 0.42 + i / 9) % 1; b.position.copy(onCurve(0.74 + 0.26 * p, 0.03 * Math.sin(i * 2.3) * Math.max(0.15, 1 - Math.max(0, 0.74 + 0.26 * p - 0.8) * 9))); }); }
+function text2(lab, tt, note, tag) { let w = null; for (const x of WORDS) if (tt >= x[0]) w = x; const age = w ? tt - w[0] : 0, q = Math.min(1, age / 0.10), pop = w ? 0.72 + 0.28 * (1 - Math.pow(1 - q, 3)) + 0.06 * Math.sin(q * Math.PI) : 1;
+  $('lab').innerHTML = `<span>${lab}</span>`; $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`; $('cap').style.opacity = 1; $('note').textContent = note || '';
+  $('tags').innerHTML = ''; if (tag) { const p = tag.at.clone().project(cam), d = document.createElement('div'); d.className = 'tag'; d.textContent = tag.t; d.style.left = ((p.x + 1) / 2 * 1080 + tag.dx) + 'px'; d.style.top = ((1 - p.y) / 2 * 1920 + tag.dy) + 'px'; $('tags').appendChild(d); } }
+const EX3 = frame(0.87).P.clone().multiplyScalar(0.84).add(new V3(-0.8, 0.14, 0)), SMP = () => SAMPLE.getWorldPosition(new V3());
+function cut2(tt) { tt = Math.min(TL.dur - 0.001, Math.max(0, tt)); const q = SEQ.find(s => tt < s[2]) || SEQ[SEQ.length - 1], [id, t0, t1, lab] = q, loc = tt - t0, k = loc / (t1 - t0), e = sm(k) * 0.5 + k * 0.5;
+  const kit = id === 'a' || id === 'e' || id === 'c2'; K.visible = kit; IN.visible = id === 'b' || id === 'c1'; G.forEach((g, i) => g.visible = (i === 3 && id[0] === 'd') || (i === 2 && id === 'c2'));
+  if (PERSON.parent !== K) { K.add(PERSON); PERSON.rotation.y = 0; } PERSON.position.set(PX, 0, 0); PERSON.visible = id !== 'c2';
+  G[2].scale.setScalar(id === 'c2' ? 0.3 : 1); G[2].position.set(id === 'c2' ? 0.62 : 0, id === 'c2' ? 0.805 : 0, id === 'c2' ? -0.3 : 0); if (FLOOR2) FLOOR2.visible = id !== 'c2'; SPOT2.forEach(s => s.visible = id !== 'c2'); K.userData.setting.visible = id !== 'c2'; K.userData.lens.visible = id !== 'c2';
+  [...CHUNK, ...GBIT, SAMPLE, RULER, BACKP].forEach(o => o.visible = false); FLASH.material.opacity = 0; G[3].userData.grind.BIG.forEach(o => o.visible = false); G[3].userData.grind.BITS.forEach(o => o.visible = false);
+  key.color.set('#ffe6c8'); key.intensity = 2.4; hemi.intensity = 0.95; K.userData.lamp.intensity = 0; setWave(null); let note = '', tag = null; scene.background = BG[0];
+  if (id === 'a') { const hrs = sm((tt - (at('hours') - 0.25)) / 1.3); kitchen(0.04 + 0.5 * hrs, 1 - 0.1 * hrs, 0); idle(tt);
+    cam.position.set(lerp(0.1, LENS.x + 0.1, e), lerp(1.55, 1.22, e), lerp(7.4, 1.95, e)); cam.lookAt(lerp(0.1, LENS.x, e), lerp(1.6, 1.14, e), 0); }
+  if (id === 'b') { const u = IN.userData, hr = 4 * sm(k * 1.08); u.ghost.visible = true; u.gh.rotation.z = -(hr / 12) * Math.PI * 2; u.arc.geometry.dispose(); u.arc.geometry = new THREE.RingGeometry(1.55, 2.02, 64, 1, Math.PI / 2 - (hr / 12) * Math.PI * 2, (hr / 12) * Math.PI * 2 + 0.001);
+    S2IM.count = Math.round(S2FULL * (1 - 0.3 * sm(k))); S2.rotation.y = 0.25 - 0.2 * e; u.pass.forEach((p, i) => { const ph = (tt * 0.5 + i / 5) % 1; p.position.copy(onCurve(0.84 + 0.16 * ph, 0)); }); u.eg.material.opacity = 0.25;
+    cam.position.set(0.3 - 0.3 * e, 1.2, 11.2 - 1.2 * e); cam.lookAt(0, 0.82, 0); key.position.set(4, 6, 6); key.target.position.set(0, 0.5, 0); }
+  if (id === 'c1') { const u = IN.userData; u.ghost.visible = false; S2IM.count = Math.round(S2FULL * 0.7); S2.rotation.y = 0.05; let pulse = 0; u.pass.forEach((p, i) => { const ph = (tt * 0.55 + i / 5) % 1; p.position.copy(onCurve(0.80 + 0.2 * ph, 0)); pulse = Math.max(pulse, Math.exp(-Math.pow((ph - 0.35) * 9, 2))); }); u.eg.material.opacity = 0.2 + 0.6 * pulse;
+    cam.position.set(EX2.x - 0.1 + 0.3 * e, EX2.y + 0.9 - 0.3 * e, 6.6 - 1.7 * e); cam.lookAt(EX2.x - 0.42 + 0.14 * e, EX2.y + 0.5 - 0.14 * e, 0); key.position.set(4, 6, 6); key.target.position.set(1, 0, 0); }
+  if (id === 'c2') { kitchen(0.3, 1, 0); setFall(loc + 0.2, true); const ry = 0.805 + 1.7 * 0.3; cam.position.set(0.62 + 0.35 - 0.2 * e, ry + 0.34, 2.75 - 0.45 * e); cam.lookAt(0.62 - 0.1, ry - 0.02, -0.3); }
+  if (id[0] === 'd') { scene.background = BG[3]; key.position.set(3, 5, 7); key.target.position.set(0, 0, 0); }
+  if (id === 'd1') { setWave(tt); grind(loc); const a = onCurve(0.62).multiplyScalar(0.84).add(new V3(-0.8, 0.14, 0)); cam.position.set(lerp(-0.2, a.x + 0.2, e), lerp(0.4, a.y + 0.25, e), lerp(11.6, 6.4, e)); cam.lookAt(lerp(0.1, a.x + 0.1, e), lerp(0.5, a.y + 0.1, e), 0); }
+  if (id === 'd1b') { setWave(tt); grind(T.d1b - T.d1 + loc); SAMPLE.visible = RULER.visible = true; RULER.material.opacity = sm(loc / 0.25); const s = SMP(); cam.position.set(s.x + 0.1, s.y + 0.16 - 0.04 * e, 3.3 - 0.5 * e); cam.lookAt(s.x, s.y + 0.12, 0); }
+  if (id === 'd2') { setWave(tt); BACKP.visible = true; sentBack(loc + 0.1); tag = { t: 'Exit ring', at: EX3, dx: 40, dy: -170 }; cam.position.set(EX3.x - 0.5 + 0.2 * e, EX3.y + 0.75, 5.6 - 0.6 * e); cam.lookAt(EX3.x - 0.42, EX3.y + 0.42, 0); }
+  if (id === 'e') { const nod = Math.exp(-Math.pow((tt - at('thorough') - 0.22) * 4.5, 2)); kitchen(1, 0.1, 1); idle(tt, nod); note = loc > 0.4 ? 'Not personal advice' : '';
+    cam.position.set(lerp(LENS.x + 0.1, 0.12, e), lerp(1.22, 1.5, e), lerp(1.95, 6.6, e)); cam.lookAt(lerp(LENS.x, 0.1, e), lerp(1.14, 1.5, e), 0); }
+  cam.updateMatrixWorld(); renderer.render(scene, cam); text2(lab, tt, note, tag); }
+const OLD_RENDER = window.renderAt;
+window.renderAt = t => { if (t >= 100) return cut2(t - 100); K.visible = IN.visible = false; if (PERSON.parent !== PPAR) { PPAR.add(PERSON); PERSON.rotation.y = Math.PI; } PERSON.visible = true; G[2].scale.setScalar(1); G[2].position.set(0, 0, 0); if (FLOOR2) FLOOR2.visible = true; SPOT2.forEach(s => s.visible = true); key.color.set('#ffe6c8'); OLD_RENDER(t); };
+window.SEQ = SEQ;
 document.fonts.ready.then(() => { renderAt(0); window.ready = true; });
