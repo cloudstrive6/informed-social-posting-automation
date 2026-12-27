@@ -29,6 +29,8 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 - A label or tag is never stronger than the voice. If the voice says "most", "can" or "about", the label may not say it as always or exactly.
 - What the picture shows must match the words at that moment. If the line says something has mostly gone, dropped, emptied or grown, the amount on screen must visibly be that: near empty, clearly lower, clearly bigger. Never the same amount as before.
 - A body part drawn on or in the person sits where it really is (the stomach high under the left ribs, not at the navel; the heart left of centre in the chest; the liver on the person's right).
+- A size, area or amount needs a familiar thing of known size beside it, both whole in the frame while the number is spoken (a floor plan with its lines, a door, a hand). A field that fills the frame shows no size.
+- A body part held or shown on the person has its real outline (a stomach is a J-shaped bag, never an egg or a disc). A scale bar or label leaves the frame with its own shot.
 - Things side by side keep their true order of size: a molecule is smaller than the receptor or door it meets, a door is far smaller than a cell. If you cannot show both sizes honestly, do not put them in one picture (no blood cells beside a molecule).
 - When one thing acts on another (lands, opens, pushes, enters), it visibly touches it at that word, surface to surface, without sinking in.
 - Keep props out of the top 14% of the frame (the logo and label live there), and keep heads out from under the label pill.
