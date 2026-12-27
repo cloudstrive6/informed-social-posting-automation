@@ -15,4 +15,7 @@ t('Over 24 hours, your kidneys filter blood.', ['Up to 24 hours'], ['24 hours', 
 t('About one in five people.', ['1 in 5'], ['About 1 in 5']);
 t('One in five people sleep 7 to 9 hours. You have two kidneys, and half is left.', ['Over 2 kidneys', '9 hours'], ['1 in 5', '7 to 9 hours', 'Two kidneys', 'Half', '2 kidneys']);
 t('About twenty five of them, up to 1,500 a day.', ['25', '1500 a day'], ['About 25', 'Up to 1500 a day']);
+for (const [v, bad, good] of [['No more than 30 grams a day.', 'More than 30 grams', 'No more than 30 grams'], ['Never drink more than 4 cups.', 'More than 4 cups', 'Up to 4 cups'], ['Aim for no less than 7 hours.', 'Less than 7 hours', 'At least 7 hours'], ['It is not over 40 degrees.', 'Over 40 degrees', 'Not over 40 degrees'],
+  ["You shouldn't have more than 4 cups.", 'More than 4 cups', 'No more than 4 cups'], ['Rest for 30 minutes at most.', '30 minutes', '30 minutes at most'], ['It takes 30 minutes or so.', '30 minutes', 'About 30 minutes'], ['A maximum of 3 days.', '3 days', 'Up to 3 days'], ['Wait 2 hours or longer.', '2 hours', 'At least 2 hours']]) t(v, [bad], [good]);
+t('That is not true. More than 30 grams is common.', ['30 grams', 'Up to 30 grams'], ['More than 30 grams']);
 console.log('sign tests passed');

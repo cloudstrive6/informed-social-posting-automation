@@ -3,8 +3,9 @@ const ONES = 'zero one two three four five six seven eight nine ten eleven twelv
 const SCALE = { hundred: 1e2, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12 }, PART = { half: .5, halves: .5, third: 1 / 3, thirds: 1 / 3, quarter: .25, quarters: .25 };
 const UNIT = { mm: 'millimeter', cm: 'centimeter', m: 'meter', km: 'kilometer', '%': 'percent', l: 'liter', ml: 'milliliter', g: 'gram', mg: 'milligram', kg: 'kilogram', s: 'second', sec: 'second', min: 'minute', h: 'hour', hr: 'hour', litre: 'liter', metre: 'meter', millimetre: 'millimeter', centimetre: 'centimeter', foot: 'foot', feet: 'foot' };
 const TIME = /^(second|minute|hour|day|night|week|month|year)$/;
-const BEFORE = [['about', /(^| )(about|around|roughly|approximately|nearly|almost|close to)$/], ['most', /(^| )(up to|under|below|less than|fewer than|at most|no more than|as (many|much) as)$/], ['least', /(^| )(over|above|more than|at least|no less than)$/]];
-const AFTER = [['most', /^( \S+){0,3} or (less|fewer)( |$)/], ['least', /^( \S+){0,3} (or|and) more( |$)/]];
+const BEFORE = [['about', /(^| )(about|around|roughly|approximately|nearly|almost|close to)$/], ['most', /(^| )(up to|under|below|less than|fewer than|at most|as (many|much) as|(maximum|max|limit)( of)?)$/], ['least', /(^| )(over|above|more than|at least|(minimum|min)( of)?)$/]];
+const AFTER = [['about', /^( \S+){0,3} or so( |$)/], ['most', /^( \S+){0,3} (or (less|fewer|under|below|lower|shorter)|at (the )?most|maximum|max|tops)( |$)/], ['least', /^( \S+){0,3} ((or|and) (more|over|above|higher|longer|up)|at (the )?least|minimum|min)( |$)/]];
+const NOT = /(^| )(no|not|never|cannot|without|(don|doesn|didn|shouldn|mustn|can|won|isn|aren) t)( \S+){0,3}$/;      // "never more than 4" is a most, not a least
 const unit = x => { if (!x) return ''; const y = x.replace(/(?<=..)s$/, ''); return UNIT[x] || UNIT[y] || y; };
 const words = t => (String(t).toLowerCase().replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?|[a-z]+|%|[.!?](?=\s|$)|[-\u2013\u2014]/g) || []).filter((x, i, a) => !/^[-\u2013\u2014]$/.test(x) || /^\d/.test(a[i - 1] || '') && /^\d/.test(a[i + 1] || '')).map(x => /^[-\u2013\u2014]$/.test(x) ? 'to' : /^[.!?]$/.test(x) ? '|' : x);
 /** Every number in a text: its value, the words after it, and what limits it (about, most, least, range). */
@@ -21,14 +22,14 @@ export function numbers(text) {
     while (a[j] in SCALE) v *= SCALE[a[j++]];
     if (a[j] in PART) v *= PART[a[j++]];
     let b = i; while (b > 0 && /^(an?|the|only|just)$/.test(a[b - 1])) b--;
-    const left = a.slice(Math.max(0, b - 4), b).join(' '), right = ' ' + a.slice(j, j + 6).join(' ').split(' |')[0], lim = new Set();
-    for (const [k, r] of BEFORE) if (r.test(left)) lim.add(k);
+    const left = a.slice(Math.max(0, b - 9), b).join(' ').split('|').at(-1).trim(), right = ' ' + a.slice(j, j + 6).join(' ').split(' |')[0], lim = new Set();
+    for (const [k, r] of BEFORE) if (r.test(left)) lim.add(k !== 'about' && NOT.test(left.replace(r, '').trim()) ? (k === 'most' ? 'least' : 'most') : k);
     for (const [k, r] of AFTER) if (r.test(right)) lim.add(k);
     const next = a.slice(j, j + 3).join(' ').split('|')[0].trim().split(' ').filter(Boolean).map(unit), p = out.at(-1), gap = p ? a.slice(p.end, i).join(' ') : '';
     // "about 5 to 10 percent" limits both ends, and "about 1 in 5" both numbers
     if (p && /^(\S+ ){0,2}(to|or)$/.test(gap) && !/ ?up to$/.test(gap) || p && gap === 'and' && a[p.start - 1] === 'between') { p.lim.forEach(k => lim.add(k)); lim.add('range'); p.lim.add('range'); if (!p.next.some(n => next.includes(n))) p.next.push(...next); }
     else if (p && /^(in|out of|of)$/.test(gap)) p.lim.forEach(k => lim.add(k));
-    out.push({ v, next, lim, start: i, end: j, loose: /(^| )over$/.test(left) && next.some(n => TIME.test(n)) }); i = j;      // "over 24 hours" can mean "during"
+    out.push({ v, next, lim, start: i, end: j, loose: /(^| )over$/.test(left) && !lim.has('most') && next.some(n => TIME.test(n)) }); i = j;      // "over 24 hours" can mean "during"
   }
   return out;
 }

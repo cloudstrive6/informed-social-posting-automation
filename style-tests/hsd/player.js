@@ -48,7 +48,8 @@ window.renderAt = t => {
     const p = b2t(g.at).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d);
     // a sign is always whole and readable: it is held between the label and the caption, inside the frame. How far it had to be moved is measured below
     const q = d.getBoundingClientRect(), x0 = q.left + q.width / 2, y0 = q.top + q.height / 2, x = Math.min(W - 30 - q.width / 2, Math.max(30 + q.width / 2, x0)), y = Math.min(1240 - q.height / 2, Math.max(395 + q.height / 2, y0));
-    d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = Math.round(Math.hypot(x - x0, y - y0)); }
+    d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = p.z > 1 ? 9999 : Math.round(Math.hypot(x - x0, y - y0));      // 9999: its point is behind the camera
+    }
 };
 // What is on screen at t, measured for the checks: where the shot's subject is, whether the caption covers it, and how empty the frame is.
 const PC = document.createElement('canvas'); PC.width = 54; PC.height = 96; const PX = PC.getContext('2d', { willReadFrequently: true });
