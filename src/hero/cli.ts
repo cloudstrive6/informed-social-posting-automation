@@ -10,14 +10,16 @@
  *   run voice    the voice key, and the private store for its claim and cost records
  *   run local    no keys: takes the film in, and checks the file
  *   save         the private store
- *   give         no keys: what the film's maker gets, in HERO_OUT. Save after it, and before the film: it counts the try
- *   take         no keys: what it sent back, from HERO_IN
+ *   give         the private store: hands the piece over to the film's maker. Save after it: it counts the try
+ *   film-pull    the private store: for the maker, what it was given, into FILM_DIR
+ *   film-push    the private store: for the maker, its six files from FILM_DIR
+ *   take         the private store: brings the film into the piece
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
  * it only prints ids, step names and statuses.
  */
-import { appendFileSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { config, DATA } from "../lib/config.js";
@@ -37,9 +39,9 @@ import type { Topic } from "../flat/schema.js";
 import { readLedger, saveRecords } from "../flat/score.js";
 import { heroQuota, type Mode } from "../flat/settings.js";
 import { b2Store, claimOnce, putOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
-import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "../flat/state.js";
+import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
 import { unapprovedNames } from "../flat/tools.js";
-import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, waitsForFilm } from "./piece.js";
+import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
 
 const env = process.env;
 type Ref = { date: string; piece: string };
@@ -78,8 +80,8 @@ export function notReady(): string | undefined {
 
 /** New pieces a posting date may start beyond its daily number, when the first ones fail. After that the date stays as it is. */
 export const EXTRA_TRIES = 2;
-/** Times one piece may be handed to the film's maker, and times a day that no topic may pass, before the owner is told and it stops. */
-export const FILM_TRIES = 2, TOPIC_TRIES = 2;
+/** Times a day that no topic may pass. After that the next try is tomorrow. */
+export const TOPIC_TRIES = 2;
 const DAYS_AHEAD = 2, DAYS_KEPT = 5, FIRST_ID = 60, LAST_ID = 89;
 const isLive = (i: ContentItem) => i.status === "ready" && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status));
 
@@ -107,6 +109,23 @@ interface PlanFile { states: State[]; flat: State[]; /** runs today in which no 
 const planFile = () => join(privateDir(), "hero-plan.json");
 const dates = () => Array.from({ length: 21 }, (_, i) => addDays(localDate(config.audience.timezone), i - 15));
 const output = (name: string, value: string) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`); };
+
+/** What the maker is given: the piece's file, and the name it goes by there. */
+export const GIVEN = [["film-script.json", "script.json"], ["narration.wav", "narration.wav"], ["timing.json", "timing.json"]] as const;
+/** The place in the private store where a piece and its film change hands. Nothing here goes through GitHub's artifacts, which anyone signed in can download. */
+function handover(way: "in" | "out") { const { date, piece } = ref(); return `handover/${modeOf(env.FLAT_MODE)}/${date}/${piece}/${way}`; }
+function filmDir() { if (!env.FILM_DIR) throw new Error("FILM_DIR is missing"); mkdirSync(env.FILM_DIR, { recursive: true }); return env.FILM_DIR; }
+/** An older film for this piece is cleared first, so it can never be taken for the new one. */
+export async function sendIn(s: Store, p: Piece, to = handover("in"), back = handover("out")) {
+  for (const f of FILM_FILES) await s.remove(`${back}/${f}`);
+  for (const [own, name] of GIVEN) await s.upload(`${to}/${name}`, p.path(own));
+}
+/** Every file or none: a half-sent film is no film. */
+export async function copyFrom(s: Store, from: string, files: string[], dir: string): Promise<boolean> {
+  mkdirSync(dir, { recursive: true });
+  for (const f of files) if (!(await s.download(`${from}/${f}`, join(dir, f)))) { for (const x of files) rmSync(join(dir, x), { force: true }); return false; }
+  return true;
+}
 
 const commands: Record<string, () => Promise<void>> = {
   "plan-pull": async () => {
@@ -167,28 +186,23 @@ const commands: Record<string, () => Promise<void>> = {
   },
   give: async () => {
     const p = open();
-    // counted before the film starts, so a film job that dies is counted too. The next save step keeps the count
-    if (waitsForFilm(p)) {
-      if ((p.state.hero!.films ?? 0) >= FILM_TRIES) skipPiece(p, `no film came back after ${FILM_TRIES} tries`);
-      else { p.state.hero!.films = (p.state.hero!.films ?? 0) + 1; p.save(); }
-    }
-    const wait = waitsForFilm(p);
+    const wait = orderFilm(p); // the next save step keeps its count
+    if (wait) { await sendIn(store(), p); log.info(`${p.state.piece}: ready to film`); } else log.info(`${p.state.piece}: no film is needed now`);
     output("film", wait ? "true" : "false");
-    if (!wait) { log.info(`${p.state.piece}: no film is needed now`); return; }
-    if (!env.HERO_OUT) throw new Error("HERO_OUT is missing");
-    mkdirSync(env.HERO_OUT, { recursive: true });
-    copyFileSync(p.path("film-script.json"), join(env.HERO_OUT, "script.json"));
-    for (const f of ["narration.wav", "timing.json"]) copyFileSync(p.path(f), join(env.HERO_OUT, f));
-    log.info(`${p.state.piece}: ready to film`);
+  },
+  "film-pull": async () => {
+    const dir = filmDir();
+    if (!(await copyFrom(store(), handover("in"), GIVEN.map(([, f]) => f), dir))) throw new Error("nothing was handed over for this piece");
+  },
+  "film-push": async () => {
+    const dir = filmDir(), missing = FILM_FILES.filter(f => !existsSync(join(dir, f)));
+    if (missing.length) throw new Error(`the film is missing ${missing.join(", ")}`);
+    for (const f of FILM_FILES) await store().upload(`${handover("out")}/${f}`, join(dir, f));
   },
   take: async () => {
     const p = open();
-    if (!env.HERO_IN) throw new Error("HERO_IN is missing");
-    if (!waitsForFilm(p)) throw new Error("this piece isn't waiting for a film");
-    const missing = FILM_FILES.filter(f => !existsSync(join(env.HERO_IN!, f)));
-    if (missing.length) throw new Error(`the film came back without ${missing.join(", ")}`);
-    mkdirSync(p.path("film"), { recursive: true });
-    for (const f of FILM_FILES) copyFileSync(join(env.HERO_IN, f), p.path(`film/${f}`));
+    if (!waitsForFilm(p)) { log.info(`${p.state.piece}: isn't waiting for a film`); return; }
+    if (!(await copyFrom(store(), handover("out"), [...FILM_FILES], p.path("film")))) { log.info(`${p.state.piece}: its film isn't here yet`); return; }
     log.info(`${p.state.piece}: the film is in`);
   },
   finish: async () => {

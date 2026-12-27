@@ -4,7 +4,7 @@
  * and `filmed` stands in for the film's maker.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { base, CANARY, draft, fileSha, limits, newPiece, REPO, SOURCE, topic, world, type World } from "./flat-make-fixtures.js";
 
@@ -15,7 +15,6 @@ const signs = await import("../src/hero/signs.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
 const { heroQuota } = await import("../src/flat/settings.js");
-const { reaskOld } = await import("../src/flat/checks.js");
 const { runSteps } = await import("../src/flat/state.js");
 const { folderStore, restorePiece, savePiece, savedStates } = await import("../src/flat/store.js");
 const { releaseProblems } = await import("../src/publish/release.js");
@@ -29,7 +28,12 @@ function switches(o: { approved?: boolean; automation?: unknown; perDay?: unknow
   config.heroDiorama = { automationMayApprove: "automation" in o ? o.automation as boolean : true, shortPerDay: "perDay" in o ? o.perDay as number : 3 };
   config.flatSpace = { automationMayApprove: false, shouldFindings: "warn" };
 }
+/** `npx tsx scripts/hero-book-selftest.ts 2/3` runs the second of three parts. Every test stands alone. */
+const part = /^([1-9]\d*)\/([1-9]\d*)$/.exec(process.argv[2] ?? "");
+if (process.argv[2] && (!part || Number(part[1]) > Number(part[2]))) throw new Error("the part must look like 2/3");
+let seen = 0;
 async function test(name: string, fn: () => unknown) {
+  if (part && seen++ % Number(part[2]) !== Number(part[1]) - 1) return;
   const { log, warn, error } = console; console.log = console.warn = console.error = () => undefined;
   let e: Error | undefined;
   try { switches(); await fn(); passed++; } catch (x) { e = x as Error; failed.push(name); }
@@ -41,11 +45,13 @@ const sceneNotes = (i: any) => ({
   scenes: i.scenes.map((s: any, n: number) => ({ scene: s.scene, label: `Place ${"ABCDEFGHIJKLMN"[n]}`, stress: s.text.split(" ").at(-1).replace(/[^\w'-]/g, "") })),
   picture_facts: [1, 2, 3].map(n => ({ fact: `The lungs sit in this place in the chest, fact ${n}, seen from A, B, C, D, E, F, G and H.`, source: SOURCE })),
 });
+const labelsOk = (i: any) => ({ labels: i.scenes.map((x: any) => ({ scene: x.scene, result: "pass", why: "" })) });
 const heroWorld = (): World => {
   const w = world();
   // the real posting code, so the hashes in the checks are the ones the publisher works out
   w.deps = { ...w.deps, limits: { ...hero.heroLimits, long: limits.long }, posting: connectedPosting((async () => undefined) as any, async () => undefined, "hero-diorama") };
   w.answer["flat-scenes"] = (_o, t) => sceneNotes(t.input);
+  w.answer["flat-label-check"] = (_o, t) => labelsOk(t.input);
   w.answer["flat-post"] = o => { o.cover.shot = "h1"; };
   return w;
 };
@@ -68,7 +74,7 @@ function filmed(p: PieceT, change: (f: Film) => void = () => undefined, leave: s
   const script = p.json<any>("film-script.json"), t = p.json<any>("timing.json");
   const f: Film = { script, cover: { tiktok_cover_ms: Math.round((t.scenes[3].start + t.scenes[3].end) * 500) }, signs: [{ t0: 1, t1: 2, text: "Blood" }], timeline: { dur: t.duration, shots: script.shots.map((s: any, i: number) => ({
     s: i, lab: s.lab, ...(s.note ? { note: s.note } : {}), t0: i ? t.scenes[i].start - 0.05 : 0, t1: t.scenes[i + 1] ? t.scenes[i + 1].start - 0.05 : t.duration,
-    words: t.scenes[i].words.map((w: any) => { const x = w.w.replace(/[^\w'-]/g, ""); return [w.start, x, s.key.includes(x.toLowerCase()) ? 1 : 0]; }) })) } };
+    words: t.scenes[i].words.map((w: any) => { const x = hero.shown(w.w); return [w.start, x, s.key.includes(x.toLowerCase()) ? 1 : 0]; }) })) } };
   mkdirSync(p.path("film"), { recursive: true });
   for (const name of ["final.mp4", "cover.jpg"]) if (!leave.includes(name)) writeFileSync(p.path(`film/${name}`), `${name} ${n}`);
   Object.assign(f.cover, { words: script.cover.words, video_sha256: p.sha("film/final.mp4"), cover_sha256: p.sha("film/cover.jpg") });
@@ -165,19 +171,45 @@ await test("a must-fix in the words goes back to the writer, and one that stays 
   assert.equal((await wordsOf(w3)).state.status, "skipped"); assert.equal(w3.counts.voice, undefined);
 });
 
-await test("scene notes: a bad label, word or source goes back, and stops the piece before the voice if it stays", async () => {
-  const bad: [string, (o: any) => void][] = [
-    ["a missing scene", o => { o.scenes.pop(); }], ["five words", o => { o.scenes[0].label = "one two three four five"; }], ["a sentence", o => { o.scenes[0].label = "Fat melts."; }],
-    ["a number the scene doesn't say", o => { o.scenes[0].label = "90 percent"; }], ["a medicine", o => { o.scenes[0].label = "Zepbound"; }], ["the same label twice", o => { o.scenes[1].label = o.scenes[0].label; }],
-    ["an order", o => { o.scenes[0].label = "Skip your shot"; }], ["stopping a medicine", o => { o.scenes[0].label = "Stop your medicine"; }], ["a claim", o => { o.scenes[0].label = "Cures diabetes"; }], ["a hormone the script never names", o => { o.scenes[0].label = "Insulin"; }], ["words from a line that is corrected", o => { o.scenes[0].label = "Burned energy"; }], ["too long", o => { o.scenes[0].label = "Lungs lungs lungs lungsies"; }],
-    ["a stress word that isn't there", o => { o.scenes[0].stress = "danger"; }], ["a page it didn't open", o => { o.picture_facts[0].source = "https://www.nhs.uk/x"; }], ["a site that isn't allowed", o => { o.picture_facts[0].source = "https://example.com/x"; }],
+await test("scene notes: each rule refuses on its own, by name", async () => {
+  const d = draft(), base0 = sceneNotes({ scenes: d.scenes.map(x => ({ scene: x.id, text: x.text })) });
+  // every word used below is in a fact, so only the rule under test can refuse it
+  base0.picture_facts[0].fact += " One two three four five fat melts skip stop your shot medicine Zepbound lungs lungsies cures diabetes insulin another hormone 90.";
+  assert.deepEqual(hero.sceneNoteProblems(base0, d, [SOURCE]), []);
+  const bad: [string, RegExp, (o: any) => void][] = [
+    ["a missing scene", /exactly one entry/, o => { o.scenes.pop(); }], ["five words", /more than 4 words/, o => { o.scenes[1].label = "one two three four five"; }], ["a sentence", /no sentence marks/, o => { o.scenes[1].label = "Fat melts."; }],
+    ["a number", /a number the scene doesn't say/, o => { o.scenes[1].label = "Lungs 90"; }], ["a medicine", /names a medicine/, o => { o.scenes[1].label = "Zepbound"; }], ["the same twice", /same label/, o => { o.scenes[1].label = o.scenes[0].label; }],
+    ["too long", /more than 26 letters/, o => { o.scenes[1].label = "Lungs lungs lungs lungsies"+"s"; }], ["a word from nowhere", /isn't in the script/, o => { o.scenes[1].label = "Magic"; }], ["words from a corrected line", /isn't in the script/, o => { o.scenes[0].label = "Burned energy"; }],
+    ["an order about a medicine", /s2: its label/, o => { o.scenes[1].label = "Stop your medicine"; }],
+    ["a stress word that isn't there", /isn't one word/, o => { o.scenes[0].stress = "danger"; }], ["a page it didn't open", /isn't an allowed page/, o => { o.picture_facts[0].source = "https://www.nhs.uk/x"; }], ["a site that isn't allowed", /isn't an allowed page/, o => { o.picture_facts[0].source = "https://example.com/x"; }],
   ];
-  for (const [name, change] of bad) {
-    const w = heroWorld(); w.answer["flat-scenes"] = (_o, t) => { const o = sceneNotes(t.input); change(o); return o; };
-    assert.equal((await wordsOf(w)).state.status, "skipped", name); assert.equal(w.counts["flat-scenes"], 3, name); assert.equal(w.counts.voice, undefined, name);
-  }
-  const w = heroWorld(); w.answer["flat-scenes"] = (_o, t, k) => { const o = sceneNotes(t.input); if (k === 0) o.scenes.pop(); return o; };
-  assert.ok(hero.waitsForFilm(await wordsOf(w)));
+  for (const [name, why, change] of bad) { const o = structuredClone(base0); change(o); assert.match(hero.sceneNoteProblems(o, d, [SOURCE, "https://example.com/x"]).join("; "), why, name); }
+  const other = draft(); other.scenes[3].text = "You see, another hormone tells your brain to rest."; const o = structuredClone(base0); o.scenes[3].label = "Insulin"; o.scenes[3].stress = "brain";
+  assert.match(hero.sceneNoteProblems(o, other, [SOURCE]).join("; "), /names a hormone while/);
+});
+
+await test("scene notes that stay bad stop the piece before the voice, and a second reader can refuse a label", async () => {
+  const w = heroWorld(); w.answer["flat-scenes"] = (_o, t) => { const o = sceneNotes(t.input); o.scenes.pop(); return o; };
+  assert.equal((await wordsOf(w)).state.status, "skipped"); assert.deepEqual([w.counts["flat-scenes"], w.counts.voice], [3, undefined]);
+  const w2 = heroWorld(); w2.answer["flat-scenes"] = (_o, t, k) => { const o = sceneNotes(t.input); if (k === 0) o.scenes.pop(); return o; };
+  assert.ok(hero.waitsForFilm(await wordsOf(w2)));
+  const refuse = (o: any) => { o.labels[1] = { ...o.labels[1], result: "fail", why: "The scene denies it." }; };
+  const w3 = heroWorld(); w3.answer["flat-label-check"] = (_o, t, k) => { const o = labelsOk(t.input); if (k === 0) refuse(o); return o; };
+  assert.ok(hero.waitsForFilm(await wordsOf(w3))); assert.equal(w3.counts["flat-scenes"], 2);
+  const w4 = heroWorld(); w4.answer["flat-label-check"] = (_o, t) => { const o = labelsOk(t.input); refuse(o); return o; };
+  assert.equal((await wordsOf(w4)).state.status, "skipped"); assert.equal(w4.counts.voice, undefined);
+});
+
+await test("a film is ordered twice at most, and never when one is already here", async () => {
+  const p = await wordsOf(heroWorld());
+  assert.ok(hero.orderFilm(p)); filmed(p); assert.equal(hero.orderFilm(p), false); assert.equal(p.state.status, "making"); assert.equal(p.state.hero!.films, 1);
+  rmSync(p.path("film/final.mp4")); assert.ok(hero.orderFilm(p)); assert.equal(hero.orderFilm(p), false);
+  assert.match(p.state.reason!, /no film came back/);
+});
+
+await test("a note that can't be read in its scene goes back to the writer", () => {
+  const rule = hero.heroLimits.noteProblem!;
+  assert.deepEqual(rule(["Amounts aren't compared."], "Most of its mass leaves as carbon dioxide."), []); assert.match(rule(["Amounts aren't compared."], "It leaves.").join(), /can't be read/); assert.deepEqual(rule([], "Yes."), []);
 });
 
 await test("a must-fix on the film stops it, with no fix round, and it can't be booked", async () => {
@@ -265,6 +297,18 @@ await test("a check that gives no result is asked once more, and stops the piece
   assert.deepEqual(CHECKERS.slice(1, 4).map(x => w.counts[x]), CHECKERS.slice(1, 4).map(x => plain.counts[x]), "the other checks aren't asked again (trust is: it answers what medical found)");
   const w2 = heroWorld(); w2.answer["flat-medical"] = o => { o.looked_at = []; };
   const p2 = await whole(w2); assert.equal(p2.state.status, "skipped"); assert.match(p2.state.reason!, /^gate: .*medical check gave no result/);
+  // the trust check may call the missing answer itself a blocker: that is no finding about the film
+  const w4 = heroWorld(); let missing = 1; w4.answer["flat-medical"] = o => { if (missing-- > 0) o.looked_at = []; };
+  w4.answer["flat-trust"] = (o, t) => { (t.input as any).issues_to_answer?.forEach((x: any, i: number) => { if (/couldn't run/.test(x.issue)) o.answers[i] = { ...o.answers[i], decision: "blocker", why: "The medical check never ran." }; }); };
+  const p4 = await whole(w4); assert.equal(p4.state.status, "ready", `${p4.state.reason}`);
+  // a part failed with nothing named is no answer either. Its second answer counts
+  const vague = (o: any) => { o.verdict = "REVISE"; o.looked_at[0].result = "fail"; };
+  const w5 = heroWorld(); let once = 1; w5.answer["flat-medical"] = o => { if (once-- > 0) vague(o); };
+  assert.equal((await whole(w5)).state.status, "ready"); const w6 = heroWorld(); w6.answer["flat-medical"] = vague; assert.equal((await whole(w6)).state.status, "skipped");
+  // a HOLD, and a blocker of the trust check's own, are answers
+  const w7 = heroWorld(); w7.answer["flat-medical"] = o => { vague(o); o.verdict = "HOLD"; };
+  const w8 = heroWorld(); w8.answer["flat-medical"] = o => { o.looked_at = []; }; w8.answer["flat-trust"] = o => { o.answers[0] = { ...o.answers[0], decision: "blocker", why: "It misleads." }; };
+  for (const [x, name] of [[w7, "HOLD"], [w8, "blocker"]] as const) { const q = await whole(x); assert.deepEqual([q.state.status, q.state.hero!.asked], ["skipped", undefined], name); }
   const w3 = heroWorld(); w3.answer["flat-medical"] = o => { o.looked_at = []; }; w3.answer["flat-trust"] = o => { o.issues = [issue("must")]; };
   const p3 = await whole(w3); assert.equal(p3.state.status, "skipped"); assert.equal(p3.state.hero!.asked, undefined, "a must-fix is never asked away");
 });
@@ -308,12 +352,9 @@ await test("a checked file that changes afterwards can't be booked, and neither 
   assert.equal(p2.state.status, "made"); await assert.rejects(queue(w2, p2), /test run/);
 });
 
-await test("a hero piece never starts a post-only round or old questions again, whatever code it is continued on", async () => {
-  const w = heroWorld(), p = await wordsOf(w);
-  p.state.retriedOn = "x"; assert.equal(reaskOld(p, w.deps, hero.heroSteps), false);
-  assert.equal(p.state.fixRound, 1);
+await test("a hero piece never starts a post-only round: its cover was drawn from the post's words", async () => {
   // a finding only the post has: flat space would write the post again. Here the film's cover carries its words
-  const w2 = heroWorld(); w2.answer["flat-copy"] = o => { o.issues = [{ ...issue("must", "post"), also_in_video: "no" }]; if (o.verdict) o.verdict = "REVISE"; };
+  const w2 = heroWorld(); w2.answer["flat-copy"] = o => { o.issues = [{ ...issue("must", "post", "the YouTube title"), problem: "The YouTube title says more than the sources do.", fix: "Say less in the title.", also_in_video: "no" }]; if (o.verdict) o.verdict = "REVISE"; };
   const p2 = await whole(w2);
   assert.deepEqual([p2.state.status, p2.state.postRounds, w2.counts["flat-post"]], ["skipped", undefined, 1]);
 });
@@ -326,6 +367,19 @@ await test("saved pieces have their own place, so a flat space run never sees on
   assert.ok((await all.list("hero/")).length > 1); assert.deepEqual((await own.list("")).length, (await all.list("hero/")).length);
   const root = join(base, "back"); assert.ok(await restorePiece(own, root, "real", "2026-12-03", "S60"));
   await own.remove((await own.list("pieces/"))[0]); assert.equal((await savedStates(own, "real", ["2026-12-03"])).length, 0);
+});
+
+await test("a piece and its film change hands through the private store, all of it or nothing", async () => {
+  const w = heroWorld(), p = await wordsOf(w), s = cli.heroStore(folderStore(join(base, "store-hand"))), dir = join(base, "maker"), back = join(base, "back-film");
+  await s.put("h/out/final.mp4", Buffer.from("an older film"));
+  await cli.sendIn(s, p, "h/in", "h/out");
+  assert.deepEqual((await s.list("h/")).sort(), ["h/in/narration.wav", "h/in/script.json", "h/in/timing.json"], "the older film is gone");
+  assert.ok(await cli.copyFrom(s, "h/in", ["script.json", "narration.wav", "timing.json"], dir));
+  assert.equal(fileSha(join(dir, "script.json")), p.sha("film-script.json"));
+  filmed(p);
+  for (const f of hero.FILM_FILES.slice(0, 5)) await s.upload(`h/out/${f}`, p.path(`film/${f}`));
+  assert.equal(await cli.copyFrom(s, "h/out", [...hero.FILM_FILES], back), false);
+  assert.throws(() => readFileSync(join(back, "final.mp4")), /ENOENT/, "a half-sent film leaves nothing behind");
 });
 
 await test("the plan: goes on with an open piece first, then the first date with room, and it stops after its extra tries", () => {

@@ -215,7 +215,7 @@ async function script(p: Piece, d: Deps) {
       advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
       // so a fix is one the writer can use (2026-12-26: a Short spent its 5 drafts on fixes that named insulin out loud, or
       // made the last line longer than it may be)
-      what_the_writer_may_use: { medicine_and_hormone_names_in_spoken_lines: SPOKEN_NAMES, names_on_screen: "hormones and medicine classes can be named in the scene's limits, and a medicine only if the script declares it", ...(kind === "short" ? { last_line_words: `5 to ${LAST_LINE_WORDS}`, all_on_screen_limits_of_a_scene: `${LIMIT_ROWS} lines of about ${LIMIT_ROW} characters` } : {}) },
+      what_the_writer_may_use: { medicine_and_hormone_names_in_spoken_lines: SPOKEN_NAMES, names_on_screen: "hormones and medicine classes can be named in the scene's limits, and a medicine only if the script declares it", ...(kind === "short" ? { last_line_words: `5 to ${LAST_LINE_WORDS}`, all_on_screen_limits_of_a_scene: d.limits.noteSays ?? `${LIMIT_ROWS} lines of about ${LIMIT_ROW} characters` } : {}) },
     };
     if (!p.has(file)) {
       const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input });

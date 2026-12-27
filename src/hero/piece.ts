@@ -16,12 +16,12 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { sourceUrl } from "../flat/agent.js";
 import { checkSteps } from "../flat/checks.js";
-import { onScreenProblems, runGates, makeSteps, type Deps, type FactFile, type FlatStep, type OnScreen, type Technical } from "../flat/make.js";
+import { onScreenProblems, runGates, makeSteps, warnPiece, type Deps, type FactFile, type FlatStep, type OnScreen, type Technical } from "../flat/make.js";
 import { coverProblems, fileProblems, measure } from "../flat/media.js";
 import { scoreSteps } from "../flat/score.js";
-import { sceneNotesSchema, type Draft, type PostText, type SceneNotes, type Shots, type Topic } from "../flat/schema.js";
+import { labelCheckSchema, sceneNotesSchema, type Draft, type LabelCheck, type PostText, type SceneNotes, type Shots, type Topic } from "../flat/schema.js";
 import { LIMITS, type Limits } from "../flat/settings.js";
-import { Piece, Skip, stable, type State } from "../flat/state.js";
+import { Piece, Skip, skipPiece, stable, type State } from "../flat/state.js";
 import { commands, hearWarnings, reportProblems } from "../flat/tools.js";
 import { actProblems, hormonesIn, labelNameProblems, labelTimeProblems, medicinesIn, nameProblems, neverProblems, plainProblems, type Timing } from "../flat/words.js";
 import { LABEL_LETTERS, NOTE_BOX, noteFits, signProblems, type Sign } from "./signs.js";
@@ -44,7 +44,8 @@ const film = (p: Piece) => FILM_FILES.map(f => p.sha(`film/${f}`));
 export const heroLimits: Limits = {
   ...LIMITS, builder: { short: false, long: false },
   // the writer reads this object, so the box is said in words too
-  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them` } },
+  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions` } },
+  noteSays: `${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene`,
   noteProblem: (limits, said) => [...(noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
     // it is up for as long as the scene is spoken: about 6 letters can be read for each spoken word
     ...(limits.length && noteOf(limits).length > said.split(/\s+/).length * 6 ? [`its limits can't be read in the time the scene takes. They may have at most 6 letters for each spoken word in the scene`] : [])],
@@ -63,7 +64,7 @@ const stem = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(
 const stems = (t: string) => t.split(/[\s-]+/).map(stem).filter(Boolean);
 
 /** A word as the film's captions show it. */
-const shown = (w: string) => w.replace(/[^\w'-]/g, "");
+export const shown = (w: string) => w.replace(/^[^\w]+|[^\w%]+$/g, "");
 /** Every small line that must stay on screen while the scene is shown. The maker shows one line for each scene. */
 export const noteOf = (limits: string[]) => limits.map(x => x.trim()).join(" / ");
 
@@ -92,6 +93,11 @@ export function sceneNoteProblems(x: SceneNotes, draft: Draft, opened: string[])
   return out;
 }
 
+export function labelProblems(r: LabelCheck, x: SceneNotes): string[] {
+  if (r.labels.map(l => l.scene).join() !== x.scenes.map(s => s.scene).join()) return ["the labels weren't all checked"];
+  return r.labels.filter(l => l.result !== "pass").map(l => `${l.scene}: a second reader refused its label: ${l.why || "no reason given"}`);
+}
+
 async function scenes(p: Piece, d: Deps) {
   const draft = p.json<Draft>("draft.json"), fact = p.json<FactFile>("facts.json");
   let last: SceneNotes | undefined, problems: string[] = [];
@@ -108,6 +114,15 @@ async function scenes(p: Piece, d: Deps) {
     const r = p.json<{ out: SceneNotes; opened: string[] }>(file);
     for (const u of r.opened) opened.add(u);
     last = r.out; problems = sceneNoteProblems(last, draft, [...opened]);
+    // a label is read alone, over a film that can't be changed later, so someone else reads them all before the voice is paid for
+    if (!problems.length) {
+      const read = `scenes/labels-${n}-${p.sha("draft.json")!.slice(0, 12)}.json`;
+      if (!p.has(read)) p.write(read, (await d.agent<LabelCheck>({ name: "flat-label-check", schema: labelCheckSchema, input: {
+        title: draft.title, scenes: last.scenes.map((s, i) => ({ scene: s.scene, label: s.label, spoken: draft.scenes[i].text, shown_under_the_picture: draft.scenes[i].limits, corrects: draft.scenes[i].corrects })),
+        claims_and_sources: fact.out.claims, facts_for_the_pictures: last.picture_facts,
+      } })).out);
+      problems = labelProblems(p.json<LabelCheck>(read), last);
+    }
     if (!problems.length) {
       p.write("scenes.json", last);
       // one shot for each scene, so the reviewers look closely at every cut
@@ -163,6 +178,8 @@ export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft
     if (!(Math.abs(x.t0 - from) <= 0.05 && Math.abs(x.t0 - (i ? timing.scenes[i].start : 0)) <= 0.5 && x.t1 > x.t0) || (i === list.length - 1 && !(Math.abs(x.t1 - timeline.dur) <= 0.05))) out.push(`${draft.scenes[i].id}: the scene is at the wrong time`);
     if (x.words.length !== said.length || x.words.some((w, n) => !(Math.abs(w[0] - said[n].start) <= 0.15))) out.push(`${draft.scenes[i].id}: a caption is at the wrong time`);
   });
+  // word by word, so "2.5" is never shown as "25", or "90%" as "90"
+  list.forEach((x, i) => { const said = draft.scenes[i].text.split(/\s+/).map(shown); if (x.words.length !== said.length || x.words.some((w, n) => w[1] !== said[n])) out.push(`${draft.scenes[i].id}: a caption word isn't the script's`); });
   const signs = signProblems(o.signs, { seconds: timing.duration, known: [...draft.scenes.flatMap(s => [s.text, ...s.limits]), ...given.picture_facts] });
   const seen = heroOnScreen(timeline, draft, signs.length ? [] : o.signs as Sign[]);
   // a word naming one hormone is never up while the voice describes another
@@ -197,8 +214,10 @@ async function technical(p: Piece, d: Deps) {
     ...fileProblems(m, "short", timing.duration, d.limits), ...(await coverProblems(d.exec, p.path(p.cover), "short")), ...gates.errors,
     ...(p.sha(p.video) === video && p.sha(p.cover) === cover && video && cover ? [] : ["a file changed during the technical check"]),
   ];
+  // as in flat space: one ordinary word heard differently is a note for the owner, never a question for the trust check
+  if (!problems.length) for (const w of hearWarnings(p)) warnPiece(p, "hear", w);
   p.write("technical.json", {
-    result: problems.length ? "FAIL" : "PASS", video, cover, problems, warnings: [...gates.warnings, ...hearWarnings(p)],
+    result: problems.length ? "FAIL" : "PASS", video, cover, problems, warnings: gates.warnings,
     measured: { seconds: m.seconds, frames: m.frames, loudness_lufs: m.lufs, true_peak_dbtp: m.peak, loudness_range_lu: m.range },
     on_screen: problems.length ? [] : seen,
   } satisfies Technical);
@@ -228,5 +247,15 @@ export const heroSteps: FlatStep[] = [
   ...checkSteps,
   ...scoreSteps.filter(s => s.name !== "lessons"),
 ];
-/** The words, voice and handover are done, and only the film is missing. */
+/** The words, voice and handover are done, and the film isn't checked in yet. */
 export const waitsForFilm = (p: Piece) => p.state.status === "making" && !!p.state.steps.handover && !p.state.steps.film;
+/** Times one piece may be handed to the film's maker. */
+export const FILM_TRIES = 2;
+/** Whether the piece needs a film now. Counted before the film starts, so a film job that dies is counted too. A film that is already here is never ordered again. */
+export function orderFilm(p: Piece): boolean {
+  if (!waitsForFilm(p) || FILM_FILES.every(f => p.has(`film/${f}`))) return false;
+  const n = p.state.hero!.films ?? 0;
+  if (n >= FILM_TRIES) { skipPiece(p, `no film came back after ${FILM_TRIES} tries`); return false; }
+  p.state.hero!.films = n + 1; p.save();
+  return true;
+}

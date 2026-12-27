@@ -216,6 +216,10 @@ export const sceneNotesSchema = obj({
   picture_facts: list(obj({ fact: text(15, 400), source: text(10, 500) }), 3, 12),
 });
 
+/** The independent look at a hero film's labels, before anything is paid for. */
+export interface LabelCheck { labels: { scene: string; result: "pass" | "fail"; why: string }[] }
+export const labelCheckSchema = obj({ labels: list(obj({ scene: text(2, 5), result: oneOf("pass", "fail"), why: str }), 1, 20) });
+
 export const factSchema = obj({
   verdict: oneOf("PASS", "REVISE", "HOLD"),
   claims: list(obj({
