@@ -136,8 +136,8 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          test -d sheets && ls sheets/sheet*.jpg > /dev/null 2>&1 && node maker.mjs look || echo "no pictures to review"
-          set +e; node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
+          rm -f work/look.json; if ls sheets/sheet*.jpg > /dev/null 2>&1; then node maker.mjs look; else echo "no pictures to review"; fi
+          set +e; NEED_LOOK=1 node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
           N=film; if [ "$V" = 4 ] || { [ "$V" = 3 ] && [ 1 = 1 ]; }; then node maker.mjs fix; N=fix; fi
           echo "next=$N" >> "$GITHUB_OUTPUT"; echo "round 1: verdict $V, next: $N" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -189,8 +189,8 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          test -d sheets && ls sheets/sheet*.jpg > /dev/null 2>&1 && node maker.mjs look || echo "no pictures to review"
-          set +e; node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
+          rm -f work/look.json; if ls sheets/sheet*.jpg > /dev/null 2>&1; then node maker.mjs look; else echo "no pictures to review"; fi
+          set +e; NEED_LOOK=1 node maker.mjs verdict | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
           N=film; if [ "$V" = 4 ] || { [ "$V" = 3 ] && [ 2 = 1 ]; }; then node maker.mjs fix; N=fix; fi
           echo "next=$N" >> "$GITHUB_OUTPUT"; echo "round 2: verdict $V, next: $N" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -252,11 +252,11 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          rm -f work/look.json; test -d sheets && node maker.mjs look
+          rm -f work/look.json; if ls sheets/sheet*.jpg > /dev/null 2>&1; then node maker.mjs look; else echo "no pictures to review"; fi
       - name: Verdict
         working-directory: style-tests/hsd
         run: |
-          set +e; node maker.mjs verdict | tee verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
+          set +e; NEED_LOOK=1 node maker.mjs verdict | tee verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"; V=${PIPESTATUS[0]}; set -e
           cp verdict.txt work/verdict.txt; [ "$V" != 4 ] || { echo "This video must not be made: see the BLOCK lines." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
       - uses: actions/upload-artifact@v4
         with: { name: scene3d, path: style-tests/hsd/scenes, retention-days: 3 }

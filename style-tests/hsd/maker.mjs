@@ -15,7 +15,8 @@ const faults = () => {                                              // everythin
   const s = has(path.join(here, 'scenes/screen_report.json')) ? J(path.join(here, 'scenes/screen_report.json')) : { errors: [], warnings: [] };
   const l = has(path.join(work, 'look.json')) ? J(path.join(work, 'look.json')) : { findings: [], lines: [] };
   const code = has(path.join(work, 'screen.txt')) ? fs.readFileSync(path.join(work, 'screen.txt'), 'utf8').split('\n').filter(x => x.startsWith('line ') || x.startsWith('the file')) : [];
-  const block = [...code.map(x => 'not allowed in the file: ' + x), ...b.errors, ...s.errors, ...l.findings.filter(f => f.kind !== 'look').map(f => `${f.kind}, shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`)];
+  const unseen = process.env.NEED_LOOK && !has(path.join(work, 'look.json')) ? ['the pictures were never reviewed, so this build may not be filmed'] : [];
+  const block = [...unseen, ...code.map(x => 'not allowed in the file: ' + x), ...b.errors, ...s.errors, ...l.findings.filter(f => f.kind !== 'look').map(f => `${f.kind}, shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`)];
   const lookOnly = [...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
   return { block, lookOnly };
 };
