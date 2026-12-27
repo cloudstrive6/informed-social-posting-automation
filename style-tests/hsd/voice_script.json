@@ -1,0 +1,25 @@
+{
+ "kind": "short",
+ "scenes": [
+  {
+   "id": "s1",
+   "text": "Some of your lunch is still in your stomach. Hours after you ate it."
+  },
+  {
+   "id": "s2",
+   "text": "A big meal can take three to four hours to leave."
+  },
+  {
+   "id": "s3",
+   "text": "Why so slow? The exit works like a funnel that lets only a little through at a time."
+  },
+  {
+   "id": "s4",
+   "text": "Your stomach grinds solid food down to bits about two millimetres wide or smaller. Most bigger pieces get pushed back for another round."
+  },
+  {
+   "id": "s5",
+   "text": "So it is not slow. It is thorough."
+  }
+ ]
+}

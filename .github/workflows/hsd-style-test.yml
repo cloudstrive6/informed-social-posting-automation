@@ -1,0 +1,124 @@
+name: Style test (3D hero science look)
+# A test only. It runs when its own branch is pushed, makes one test video and posts nothing.
+# Voice: the approved flat space voice step (python/flat_voice.py), which has its own cost cap of 25 US cents for a Short.
+# The finished narration is kept in a cache keyed by the script, so pushing again never pays for the same words twice.
+# Only the step that makes the voice gets the Gemini key. Picture: drawn on the processor, split across runners, and timed.
+
+on:
+  push:
+    branches: [claude/hsd-style-test]
+    paths: ["style-tests/hsd/**", ".github/workflows/hsd-style-test.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hsd-style-test
+  cancel-in-progress: true
+
+env:
+  PARTS: "4"
+
+jobs:
+  voice:
+    if: github.ref == 'refs/heads/claude/hsd-style-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Was this script voiced already?
+        id: kept
+        uses: actions/cache@v4
+        with:
+          path: voice-out
+          key: hsd-voice-${{ hashFiles('style-tests/hsd/voice_script.json', 'python/flat_voice*.py', 'python/flat_voice*.json') }}
+      - name: Tools (every package and hash is locked)
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+      - name: The pinned Whisper model (no keys)
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: '"$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --whisper'
+      - name: Check the words only (no keys, nothing paid)
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --script style-tests/hsd/voice_script.json --work "$RUNNER_TEMP/words" --text-only || { cat "$RUNNER_TEMP/words/text_report.txt" 2>/dev/null; exit 1; }
+      - name: Voice (Gemini key for this step only)
+        if: steps.kept.outputs.cache-hit != 'true'
+        env:
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          HF_HUB_OFFLINE: "1"
+        run: |
+          mkdir -p voice-out
+          "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --script style-tests/hsd/voice_script.json --work "$RUNNER_TEMP/voice" --out voice-out/narration.wav --timing voice-out/timing.json
+          cp "$RUNNER_TEMP/voice/voice.json" voice-out/voice.json
+      - uses: actions/upload-artifact@v4
+        with: { name: voice, path: voice-out, retention-days: 3 }
+
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      parts: ${{ steps.m.outputs.parts }}
+    steps:
+      - id: m
+        run: echo "parts=$(python3 -c "import json;print(json.dumps(list(range($PARTS))))")" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: [voice, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJson(needs.plan.outputs.parts) }}
+    defaults:
+      run:
+        working-directory: style-tests/hsd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: voice, path: style-tests/hsd/voice-out }
+      - run: npm ci --ignore-scripts
+      - run: command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+      - name: Draw this part and time it
+        run: |
+          python3 make_timeline.py voice-out/timing.json
+          read S E <<< "$(python3 -c "import json;d=json.load(open('timeline.json'))['dur'];n=$PARTS;p=${{ matrix.part }};f=round(d*60);print(100+(f*p//n)/60,100+(f*(p+1)//n)/60)")"
+          T0=$(date +%s)
+          HSD_CHROME="$(command -v google-chrome)" node render.mjs clip "$S" "$E" 60 "part-${{ matrix.part }}.mp4" | tee render.log
+          T1=$(date +%s)
+          grep -q "ms/frame" render.log
+          echo "part ${{ matrix.part }}: $(tail -1 render.log); whole step $((T1-T0)) s on $(nproc) cores" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.part }}", path: "style-tests/hsd/part-*.mp4", retention-days: 3 }
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: style-tests/hsd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: style-tests/hsd/in }
+      - name: Join the parts, add music and effects, set the level
+        run: |
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          python3 -m venv "$RUNNER_TEMP/a" && "$RUNNER_TEMP/a/bin/pip" install -q numpy==1.26.4 scipy==1.17.1 soundfile==0.14.0
+          python3 make_timeline.py in/voice/timing.json
+          "$RUNNER_TEMP/a/bin/python" build_audio.py
+          "$RUNNER_TEMP/a/bin/python" mix.py in/voice/narration.wav | tee -a "$GITHUB_STEP_SUMMARY"
+          for p in $(seq 0 $((PARTS-1))); do echo "file 'in/part-$p/part-$p.mp4'"; done > parts.txt
+          I=$(ffmpeg -hide_banner -i audio/mix.wav -af loudnorm=print_format=json -f null - 2>&1 | python3 -c "import sys,json,re;print(json.loads(re.search(r'\{[^{}]*\}', sys.stdin.read(), re.S).group(0))['input_i'])")
+          G=$(python3 -c "print(round(-14 - float('$I'), 2))")
+          ffmpeg -v error -y -f concat -safe 0 -i parts.txt -i audio/mix.wav -vf "scale=in_range=pc:out_range=tv,format=yuv420p" -color_range tv -c:v libx264 -crf 16 -preset slow -af "volume=${G}dB,alimiter=limit=0.84:level=false" -c:a aac -b:a 192k -ar 48000 -shortest -movflags +faststart final.mp4
+          mkdir out && cp final.mp4 in/voice/narration.wav in/voice/timing.json in/voice/voice.json audio/music_level.wav audio/sfx_level.wav audio/mix.wav timeline.json out/
+          echo "mix was $I LUFS, gain $G dB; $(ffprobe -v error -show_entries format=duration -of csv=p=0 final.mp4) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: final, path: style-tests/hsd/out, retention-days: 3 }

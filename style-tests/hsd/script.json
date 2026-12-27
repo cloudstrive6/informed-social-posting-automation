@@ -1,0 +1,57 @@
+{
+ "title": "Why your meal stays in your stomach for hours",
+ "voice_wpm": 219,
+ "shots": [
+  {
+   "s": 0,
+   "lab": "The question",
+   "text": "Some of your lunch is still in your stomach. Hours after you ate it.",
+   "key": [
+    "hours"
+   ]
+  },
+  {
+   "s": 1,
+   "lab": "After a meal",
+   "text": "A big meal can take three to four hours to leave.",
+   "key": [
+    "four"
+   ]
+  },
+  {
+   "s": 2,
+   "lab": "Kitchen model",
+   "text": "Why so slow? The exit works like a funnel that lets only a little through at a time.",
+   "key": [
+    "little"
+   ]
+  },
+  {
+   "s": 3,
+   "lab": "Inside your stomach",
+   "text": "Your stomach grinds solid food down to bits about two millimetres wide or smaller. Most bigger pieces get pushed back for another round.",
+   "key": [
+    "millimetres",
+    "back"
+   ]
+  },
+  {
+   "s": 1,
+   "cam": "close",
+   "lab": "The answer",
+   "text": "So it is not slow. It is thorough.",
+   "key": [
+    "thorough"
+   ],
+   "note": "Not personal advice"
+  }
+ ],
+ "sources": [
+  "PMC6986382 Integrated Response to a Meal (600 to 800 kcal meal, 3 to 4 hours; under 2 mm passes)",
+  "PMID 10894578 Tougas 2000 (median 24% left at 2 h, 1.2% at 4 h)",
+  "PMC8678360 Gastroparesis, Camilleri and Sanders (2 mm or less; contents pushed back)",
+  "PMC8065811 Cifuentes 2021 (about 2 mm or less)",
+  "PMID 8335199 Brown 1993 (pylorus closes against large particles)",
+  "PMID 11012941 Stotzer 2000 (size gate not absolute)"
+ ]
+}
