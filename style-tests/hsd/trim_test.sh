@@ -7,7 +7,7 @@ set_up() { # signs, painted words, screen errors, findings
   mkdir -p "$D/work" "$D/scenes"; rm -f "$D/work/left_out.json"
   node - "$@" <<'JS'
 const fs = require('fs'), d = process.env.HSD_DIR, w = (f, x) => fs.writeFileSync(`${d}/${f}`, JSON.stringify(x)), [signs, painted, errors, findings] = process.argv.slice(2).map(x => JSON.parse(x));
-w('script.json', { title: 'T', shots: [{ s: 0, lab: 'Your heart', text: 'It pumps about 5 liters each minute.', key: ['pumps'], care: 'none', note: 'At rest' }], picture_facts: [], cover: { words: 'Your heart' }, medicines: [], key_warning: '', topic: {} });
+w('script.json', { title: 'T', shots: [{ s: 0, lab: 'Your heart', text: 'It pumps about 5 liters each minute. Your heart never stops.', key: ['pumps'], care: 'none', note: 'At rest' }], picture_facts: [], cover: { words: 'Your heart' }, medicines: [], key_warning: '', topic: {} });
 w('timeline.json', { dur: 4, shots: [{ s: 0, lab: 'Your heart', note: 'At rest', t0: 0, t1: 4, words: [[0.1, 'It', ''], [0.4, 'pumps', 'k']] }] });
 w('scenes/build_report.json', { errors: [], warnings: [] }); w('scenes/screen_report.json', { errors, warnings: [] }); w('scenes/person.json', null); w('work/recent_people.json', []);
 w('scenes/shots.json', { shots: [{ id: 'a1', tags: signs.map(t => ({ t, at: [0, 0, 0], t0: 1, t1: 2 })) }] }); w('scenes/signs.json', signs.map(text => ({ t0: 1, t1: 2, text })));
@@ -19,7 +19,7 @@ trims() { local v=0; "$T" "$H/maker.mjs" trim > "$D/out" 2>&1 || v=$?; [ "$v" = 
 left() { [ "$(node -p "JSON.stringify(require('$HSD_DIR/scenes/signs.json').map(x=>x.text))")" = "$1" ] && [ "$(node -p "JSON.stringify(require('$HSD_DIR/scenes/shots.json').shots[0].tags.map(x=>x.t))")" = "$1" ] || { echo "FAIL: the wrong signs are left"; exit 1; }; }
 case "${1:-all}" in all|a)
   set_up '["About 5 liters"]' '["ABOUT 5 LITERS","Your heart","AT REST","InforMed","pumps","LITERS","It pumps","YOUR","Your hearts","1.3 s shot a1","minute."]' '[]' '[]'; is 0 "our own words read back"
-  set_up '["5 liters","Cures heart disease","About 5 liters"]' '["5 LITERS","CURES HEART DISEASE","ABOUT 5 LITERS"]' '[]' '[]'; is 4 "two bad signs"; trims 0 "two bad signs"; is 3 "after leaving them out"; left '["About 5 liters"]' ;; esac
+  set_up '["5 liters","Cures heart disease","About 5 liters","Heart stops"]' '["5 LITERS","CURES HEART DISEASE","ABOUT 5 LITERS"]' '[]' '[]'; is 4 "two bad signs"; trims 0 "two bad signs"; is 3 "after leaving them out"; left '["About 5 liters"]' ;; esac
 case "${1:-all}" in all|b)
   set_up '["About 5 liters"]' '["cures"]' '[]' '[]'; is 4 "a claim in the picture"; trims 1 "a claim in the picture"
   for w in '9 liters' 'unsafe' '治愈' 'heart cure'; do set_up '["About 5 liters"]' "[\"$w\"]" '[]' '[]'; is 4 "stray $w"; done
