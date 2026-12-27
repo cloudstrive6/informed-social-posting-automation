@@ -10,7 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import { config } from "../lib/config.js";
-import { FLAT_SPACE, isPulled, refOf, validRef } from "../lib/flat.js";
+import { HERO_DIORAMA, isPulled, refOf, RELEASE_FORMATS, validRef } from "../lib/flat.js";
 import type { ContentItem, PostTarget } from "../lib/items.js";
 import { cleanDeep } from "../lib/text.js";
 import { stripVideoLinks } from "./funnel.js";
@@ -32,7 +32,12 @@ export interface Release {
   };
   /** override: date of the owner's override (YYYY-MM-DD, UTC), only with FAIL_SCORE_ONLY */
   score: { result: "PASS" } | { result: "FAIL_SCORE_ONLY"; override: string };
-  /** at: UTC time, e.g. 2026-12-01T09:00:00Z. "automation" needs config.flatSpace.automationMayApprove */
+  /**
+   * Only on a hero-diorama record, where it must be exactly "hero-diorama": the record is then valid under that label
+   * alone, so a hero video can't post under flat-space's approval, and flat-space records are unchanged.
+   */
+  format?: string;
+  /** at: UTC time, e.g. 2026-12-01T09:00:00Z. "automation" needs that format's own switch: config.flatSpace or config.heroDiorama automationMayApprove */
   approved: { by: "owner" | "automation"; at: string };
 }
 export interface FileHashes { video: string; cover?: string }
@@ -135,7 +140,7 @@ function findProblems(item: ContentItem, files?: FileHashes): string[] {
   const need = (ok: boolean, problem: string) => { if (!ok) out.push(problem); };
 
   // the item
-  need(item.format === FLAT_SPACE, `format must be exactly "${FLAT_SPACE}"`);
+  need(typeof item.format === "string" && RELEASE_FORMATS.includes(item.format), `format must be exactly ${RELEASE_FORMATS.map(f => `"${f}"`).join(" or ")}`);
   need(item.status === "ready", "the item is held");
   need(!isPulled(item), "the item was pulled");
   need(validRef(item), "the id or date isn't valid");
@@ -161,7 +166,8 @@ function findProblems(item: ContentItem, files?: FileHashes): string[] {
   out.push(...lengthProblems(item, seconds));
 
   // the release record
-  out.push(...keyProblems("release", item.release, ["item", "video", "posts", "checks", "score", "approved"], ["cover"]));
+  out.push(...keyProblems("release", item.release, ["item", "video", "posts", "checks", "score", "approved"], ["cover", "format"]));
+  need(item.format === HERO_DIORAMA ? item.release?.format === HERO_DIORAMA : item.release?.format === undefined, "the release record is for another format");
   const r: Partial<Release> = isObject(item.release) ? item.release : {};
   need(r.item === refOf(item), "release.item is for another item");
   need(isHash(r.video), "release.video isn't a SHA-256");
@@ -197,7 +203,7 @@ function findProblems(item: ContentItem, files?: FileHashes): string[] {
   }
 
   out.push(...keyProblems("release.approved", r.approved, ["by", "at"]));
-  need(r.approved?.by === "owner" || (r.approved?.by === "automation" && config.flatSpace?.automationMayApprove === true), "not approved by the owner (automation may not approve)");
+  need(r.approved?.by === "owner" || (r.approved?.by === "automation" && (item.format === HERO_DIORAMA ? config.heroDiorama : config.flatSpace)?.automationMayApprove === true), "not approved by the owner (automation may not approve)");
   need(isTime(r.approved?.at) && Date.parse(r.approved!.at) <= Date.now(), "release.approved.at must be a UTC time that has passed");
 
   // the real files, just before they're sent

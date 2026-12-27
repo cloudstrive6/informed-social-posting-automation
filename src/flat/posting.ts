@@ -8,7 +8,7 @@
  * nothing (no Claude use, no paid voice) and finalize releases nothing, as before the link.
  */
 import { config } from "../lib/config.js";
-import { FLAT_SPACE, itemFile, parseObject, refOf } from "../lib/flat.js";
+import { itemFile, parseObject, refOf, RELEASE_FORMATS } from "../lib/flat.js";
 import type { ContentItem } from "../lib/items.js";
 import { pushToMain, type Push } from "../publish/pushMain.js";
 import { buildPost, postHash, postKey, releaseProblems, slotProblems } from "../publish/release.js";
@@ -29,7 +29,7 @@ export function queueFiles(read: (path: string) => string | undefined, item: Fla
   const path = itemFile(item), there = read(path);
   if (there !== undefined) {
     const old = parseObject(there);
-    if (old?.format === FLAT_SPACE && old?.date === item.date && old?.id === item.id && typeof item.release?.video === "string" && old?.release?.video === item.release.video) return { files: {}, result: "already" };
+    if (old?.format === item.format && RELEASE_FORMATS.includes(String(old?.format)) && old?.date === item.date && old?.id === item.id && typeof item.release?.video === "string" && old?.release?.video === item.release.video) return { files: {}, result: "already" };
     throw new Error(`a different item is already at ${path}, so ${refOf(item)} wasn't queued`);
   }
   const raw = read(TOPICS);

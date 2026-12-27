@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { config, DATA, env, ROOT } from "../lib/config.js";
-import { FLAT_SPACE, isFlat, isPulled, itemFile, parseObject, PLATFORMS, pullFile, readRecord, recordFile, refOf, savedRefs, validRef, type PostRecord } from "../lib/flat.js";
+import { isFlat, isPulled, itemFile, parseObject, PLATFORMS, pullFile, readRecord, recordFile, refOf, RELEASE_FORMATS, releaseFormat, savedRefs, validRef, type PostRecord } from "../lib/flat.js";
 import { listDirs, writeJson, writeText } from "../lib/fsx.js";
 import { http, sleep } from "../lib/http.js";
 import { loadItems, type ContentItem, type PostTarget } from "../lib/items.js";
@@ -126,7 +126,7 @@ async function claimPost(item: ContentItem, p: PostTarget, claim: string) {
     if (ig?.label === "missing") throw new Error("Instagram doesn't show the AI label");
     if (ig?.status === "published" && !ig.label && item.posts.find(x => x.platform === "instagram")?.status !== "published") throw new Error("another run posted to Instagram, and this one hasn't checked its label yet");
     const live = JSON.parse(read("config/channel.json") ?? "{}");
-    if (stableJson([live.paused, live.flatSpace]) !== stableJson([config.paused, config.flatSpace])) throw new Error("the pause or approval settings are different on main");
+    if (stableJson([live.paused, live.flatSpace, live.heroDiorama]) !== stableJson([config.paused, config.flatSpace, config.heroDiorama])) throw new Error("the pause or approval settings are different on main");
     const files = editItem(read, item, it => {
       assertSame(it, item);
       const post = it.posts.find(x => x.platform === p.platform)!;
@@ -543,13 +543,13 @@ export async function tidyFlat(items: ContentItem[]) {
       const booked = waiting(yt) && !!yt.remote_id;
       // Pull it if it's held after something went out. Also pull it if YouTube is booked and the owner pauses the format
       // or a check is no longer a PASS. Any other problem only blocks it: a later code change must not pull what's booked.
-      const paused = !pauseDamaged() && !formatApproved(FLAT_SPACE);
+      const paused = !pauseDamaged() && !formatApproved(releaseFormat(item));
       const withdrawn = (["medical", "picture", "trust", "technical", "copy"] as const).some(c => item.release?.checks?.[c]?.result !== "PASS");
       const wentOut = started(item) || PLATFORMS.some(x => OUT.includes(readRecord(item, x)?.status ?? ""));
       const stop = item.status !== "ready" ? wentOut : booked && (paused || withdrawn);
       if (stop && !isPulled(item)) {
         await pullItem(item, "check"); // before the message, in case that fails
-        await alertOwner(`stop:${name}`, `${name} is being pulled because ${item.status !== "ready" ? "it's held" : paused ? "flat-space is paused" : "a check is no longer a PASS"}.`);
+        await alertOwner(`stop:${name}`, `${name} is being pulled because ${item.status !== "ready" ? "it's held" : paused ? `${releaseFormat(item)} is paused` : "a check is no longer a PASS"}.`);
       }
       for (const p of item.posts) {
         if (p.status === "sending") await markUnclear(item, p);
@@ -559,7 +559,7 @@ export async function tidyFlat(items: ContentItem[]) {
       if (!isPulled(item) && (!item.posts.length || !["ready", "held", "failed"].includes(item.status))) await alertOwner(`bad:${name}`, `${name} can't post: its posts or status are missing or damaged.${booked ? " Its YouTube video is still booked, so pull it if that's wrong." : ""}`);
       if (item.status !== "ready" || isPulled(item)) { await holdPosts(item); continue; }
       const problems = releaseProblems(item);
-      if (problems.length && (booked || !item.posts.length || item.posts.some(p => p.status === "pending")) && formatApproved(FLAT_SPACE)) {
+      if (problems.length && (booked || !item.posts.length || item.posts.some(p => p.status === "pending")) && RELEASE_FORMATS.some(formatApproved)) {
         await alertOwner(`check:${name}:${sha256(problems.join()).slice(0, 12)}`, `${name} can't post${booked ? " anywhere else. Its YouTube video is still booked, so pull it if that's wrong" : ""}: ${problems.join("; ").slice(0, 1500)}`);
       }
     } catch (e) {

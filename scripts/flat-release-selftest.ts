@@ -344,7 +344,7 @@ try {
     ["an override on a PASS", i => { rel(i).score = { result: "PASS", override: "2026-12-01" }; }, /score.override isn't allowed/],
     ["no approval", i => { delete rel(i).approved; }, /not approved by the owner/],
     ...["Owner", "editor-in-chief", "", null].map(v => [`approved by ${v}`, (i: Item) => { rel(i).approved.by = v; }, /not approved by the owner/] as [string, (i: Item) => void, RegExp]),
-    ["automation, with the switch off", i => { rel(i).approved.by = "automation"; }, /automation may not approve/],
+    ["approved by something that is neither the owner nor the automation", i => { rel(i).approved.by = "bot"; }, /not approved by the owner/], // the switch itself has its own test below
     ...["2026-12-01", "2999-01-01T00:00:00Z", "2026-12-01T09:00:00+02:00", undefined].map(v => [`approved at ${v}`, (i: Item) => { rel(i).approved.at = v; }, /must be a UTC time that has passed/] as [string, (i: Item) => void, RegExp]),
     // text and settings
     ["one character of the title", i => { i.package.social!.youtube_short_title += "!"; }, /youtube:short: the text or settings/],
@@ -448,6 +448,52 @@ try {
       start([], { paused });
       assert.equal(isPaused(make("short")), true, JSON.stringify(paused));
     }
+  });
+
+  const hero = (edit: (i: Item) => void = () => {}) => { const i = make("short"); i.format = "hero-diorama"; sign(i); (i.release as any).format = "hero-diorama"; edit(i); return i; };
+  const heroApproved = { ...baseConfig.paused, approvedFormats: [...(baseConfig.paused.approvedFormats ?? []), "hero-diorama"] as string[] };
+  await test("hero-diorama: the same full record is needed, and only that format's own approval lets it post", () => {
+    const P = baseConfig.paused, both = heroApproved.approvedFormats;
+    start([]);
+    assert.deepEqual(releaseProblems(hero()), [], "the record is judged the same way");
+    assert.equal(isPaused(hero()), true, "flat-space's approval doesn't cover it");
+    start([], { paused: { ...P, approvedFormats: both } });
+    assert.equal(isPaused(hero()), false, "approved by name, with a full record");
+    assert.equal(isPaused(make("short")), false, "flat-space is unchanged");
+    const bare = hero(); delete bare.release;
+    assert.equal(isPaused(bare), true, "the label alone posts nothing");
+    assert.match(releaseProblems(bare).join(), /release is missing/);
+    const noCheck = hero(); (noCheck.release as any).checks.medical.result = "FIX";
+    assert.equal(isPaused(noCheck), true, "a check that isn't a PASS");
+    const unnamed = hero(); delete (unnamed.release as any).format;
+    assert.match(releaseProblems(unnamed).join(), /record is for another format/, "a hero record must name its format");
+    const asFlat = hero(); asFlat.format = "flat-space";
+    assert.match(releaseProblems(asFlat).join(), /record is for another format/, "a hero record can't post under the flat-space label");
+    assert.equal(isPaused(asFlat), true);
+    const named = make("short"); (named.release as any).format = "flat-space";
+    assert.match(releaseProblems(named).join(), /record is for another format/, "flat-space records stay as they were");
+    // automation: each format has its own switch
+    const auto = (i: Item) => { (i.release as any).approved.by = "automation"; return i; };
+    for (const heroDiorama of [undefined, null, {}, "on", { automationMayApprove: "true" }, { automationMayApprove: false }]) {
+      start([], { paused: { ...P, approvedFormats: both }, flatSpace: { automationMayApprove: true }, heroDiorama });
+      assert.equal(isPaused(auto(hero())), true, `flat-space's switch doesn't cover it: ${JSON.stringify(heroDiorama)}`);
+      assert.equal(isPaused(auto(make("short"))), false);
+    }
+    start([], { paused: { ...P, approvedFormats: both }, flatSpace: { automationMayApprove: false }, heroDiorama: { automationMayApprove: true } });
+    assert.equal(isPaused(auto(hero())), false);
+    assert.equal(isPaused(auto(make("short"))), true, "its switch doesn't cover flat-space");
+    start([], { paused: { ...P, approvedFormats: both } });
+    for (const f of ["hero-diorama ", "Hero-Diorama", "hero", "hero_diorama"]) {
+      const i = hero(); i.format = f;
+      assert.match(releaseProblems(i).join(), /format must be exactly/, f);
+      assert.equal(isPaused(i), true, f);
+    }
+    start([], { paused: { ...P, formats: [...P.formats, "hero-diorama"], approvedFormats: both } });
+    assert.equal(isPaused(hero()), true, "paused by name");
+    assert.equal(isPaused(make("short")), false, "pausing it leaves flat-space alone");
+    start([], { paused: { ...P, formats: [...P.formats, "flat-space"], approvedFormats: both } });
+    assert.equal(isPaused(hero()), false, "pausing flat-space leaves it alone");
+    assert.equal(isPaused(make("short")), true);
   });
 
   // ==================== 2. posting ====================
@@ -927,6 +973,45 @@ try {
     await cycle(); await cycle();
     assertUnbooked();
     assert.ok(onMain(pullFile(i)));
+  });
+
+  await test("hero-diorama: not approved, the real publisher sends nothing; approved, it books YouTube", async () => {
+    const i = hero(); start([i]);
+    await cycle(); clock += 6 * 60_000; await cycle();
+    assert.deepEqual(changes().map(r => r.url), [], "flat-space's approval sends nothing for it");
+    const j = hero(); start([j], { paused: heroApproved });
+    await cycle();
+    assert.ok(changes().length > 0 && onMain(recordFile(j, "youtube"))?.remote_id, "booked once it's approved by name");
+  });
+
+  await test("pausing one release format pulls only its own booked video, even when the label was lost", async () => {
+    const off = (f: string) => ({ ...heroApproved, formats: [...heroApproved.formats, f] });
+    const run = async (i: Item, paused: object, lose: boolean | string = false) => {
+      start([i], { paused: heroApproved });
+      await cycle();
+      assert.ok(onMain(recordFile(i, "youtube"))?.remote_id, "booked first");
+      if (lose) { const it = onMain(itemFile(i)); if (typeof lose === "string") it.format = lose; else delete it.format; editMain({ [itemFile(i)]: it }); }
+      config.paused = paused as typeof config.paused;
+      editMain({ "config/channel.json": { ...baseConfig, paused } });
+      await cycle(); await cycle();
+      return !!onMain(pullFile(i));
+    };
+    assert.equal(await run(hero(), off("hero-diorama")), true, "hero paused: its booked video is pulled");
+    assert.equal(await run(hero(), off("flat-space")), false, "flat-space paused: hero stays booked");
+    assert.equal(await run(make("short"), off("hero-diorama")), false, "hero paused: flat-space stays booked");
+    assert.equal(await run(make("short"), off("flat-space")), true, "flat-space paused: pulled, as before");
+    assert.equal(await run(hero(), off("hero-diorama"), true), true, "a hero item that lost its label is still pulled when hero is paused");
+    assert.equal(await run(hero(), off("flat-space"), true), false, "and stays booked when only flat-space is paused");
+    assert.equal(await run(hero(), off("hero-diorama"), "flat-space"), true, "a hero item relabelled flat-space is still pulled when hero is paused");
+    assert.equal(await run(make("short"), off("hero-diorama"), true), false, "a flat-space item that lost its label is judged as flat-space, as before");
+  });
+
+  await test("flat-space approved by the automation with its switch off: the real publisher sends nothing", async () => {
+    const i = make("short"); (i.release as any).approved.by = "automation";
+    start([i], { flatSpace: { automationMayApprove: false } });
+    await cycle(); clock += 6 * 60_000; await cycle();
+    assert.deepEqual(changes().map(r => r.url), []);
+    assert.ok(alerts(/can't post/) > 0, "the owner is told why");
   });
 
   await test("a booked video isn't pulled because a hash no longer matches, only blocked and reported", async () => {
