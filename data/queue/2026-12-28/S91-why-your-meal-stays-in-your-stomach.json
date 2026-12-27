@@ -73,8 +73,11 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-27T18:00:00.000Z",
-      "status": "sending",
-      "attempts": 1
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "v_pub_file~v2-1.7724042940242216980",
+      "url": "https://www.tiktok.com/@informedlab",
+      "published_at": "2026-12-27T17:58:56.091Z"
     },
     {
       "platform": "facebook",
