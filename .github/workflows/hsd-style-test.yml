@@ -69,7 +69,8 @@ jobs:
         run: echo "parts=$(python3 -c "import json;print(json.dumps(list(range($PARTS))))")" >> "$GITHUB_OUTPUT"
 
   build3d:
-    # This video's acting and props are made here by Blender with no screen, from a script in the repo. Nothing is built on a PC.
+    # This video's scenes (acting, places, props, cameras) are made here by Blender with no screen, from a script in the repo. Nothing is built on a PC.
+    needs: voice
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -86,15 +87,18 @@ jobs:
           grep " $BLENDER.tar.xz" sums.txt | sha256sum -c -
           tar -xf "$BLENDER.tar.xz" -C "$RUNNER_TEMP"
           echo "Blender ready in $(( $(date +%s) - t0 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Build the opening scene for this script
+      - uses: actions/download-artifact@v4
+        with: { name: voice, path: style-tests/hsd/voice-out }
+      - name: Build every scene of this video
         working-directory: style-tests/hsd
         run: |
           t0=$(date +%s)
-          "$RUNNER_TEMP/$BLENDER/blender" -b --factory-startup -P act_opening.py -- "$PWD/assets/person_rigged.glb" "$PWD/scene_opening.glb" 2>&1 | tee build3d.log | grep -E "ACT_OK|Error|Traceback" || true
-          test -s scene_opening.glb || { tail -40 build3d.log; exit 1; }
-          echo "Scene built in $(( $(date +%s) - t0 )) s, $(stat -c %s scene_opening.glb) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 make_timeline.py voice-out/timing.json
+          "$RUNNER_TEMP/$BLENDER/blender" -b --factory-startup -P build_video.py -- "$PWD/assets/person_rigged.glb" "$PWD/timeline.json" "$PWD/scenes" 2>&1 | tee build3d.log | grep -E "SCENE_OK|BUILD_OK|Error|Traceback" || true
+          grep -q BUILD_OK build3d.log && test -s scenes/shots.json || { tail -40 build3d.log; exit 1; }
+          echo "Scenes built in $(( $(date +%s) - t0 )) s, $(du -sk scenes | cut -f1) KB" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: { name: scene3d, path: style-tests/hsd/scene_opening.glb, retention-days: 3 }
+        with: { name: scene3d, path: style-tests/hsd/scenes, retention-days: 3 }
 
   render:
     needs: [voice, plan, build3d]
@@ -114,7 +118,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: voice, path: style-tests/hsd/voice-out }
       - uses: actions/download-artifact@v4
-        with: { name: scene3d, path: style-tests/hsd/assets }
+        with: { name: scene3d, path: style-tests/hsd/scenes }
       - run: npm ci --ignore-scripts
       - run: command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
       - name: Draw this part and time it
