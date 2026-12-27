@@ -54,6 +54,9 @@ jobs:
           mkdir -p voice-out
           "$RUNNER_TEMP/venv/bin/python" python/flat_voice.py --script style-tests/hsd/voice_script.json --work "$RUNNER_TEMP/voice" --out voice-out/narration.wav --timing voice-out/timing.json
           cp "$RUNNER_TEMP/voice/voice.json" voice-out/voice.json
+      - name: If the voice failed, show which words were heard differently (this test script is public anyway)
+        if: failure()
+        run: cat "$RUNNER_TEMP/voice/word_diffs.json" 2>/dev/null | head -c 3000 || true
       - uses: actions/upload-artifact@v4
         with: { name: voice, path: voice-out, retention-days: 3 }
 
