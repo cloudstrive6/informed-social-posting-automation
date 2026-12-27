@@ -9,6 +9,7 @@
 // In the cloud it signs in with CLAUDE_CODE_OAUTH_TOKEN and every call is counted by the project's own meter. One call per command, 30 minutes, no tools, no web.
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { createHash } from 'crypto'; import { createRequire } from 'module'; import { pathToFileURL, fileURLToPath } from 'url';
 import { clean, repeats } from './people_check.mjs';
+import { tooSure } from './signs_check.mjs';
 const here = process.env.HSD_DIR || path.dirname(fileURLToPath(import.meta.url)), root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), work = path.join(here, 'work');
 const J = f => JSON.parse(fs.readFileSync(f, 'utf8')), has = f => fs.existsSync(f), LOCAL = process.env.HSD_LOCAL === '1' && process.env.GITHUB_ACTIONS !== 'true';
 const read = (f, or) => { try { return J(path.join(here, f)); } catch { return or; } };
@@ -34,7 +35,7 @@ async function signFaults() {
   const signs = read('scenes/signs.json', null); let check;
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
-  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known);
+  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)));
   return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
