@@ -1,0 +1,309 @@
+name: Hero Science Diorama videos
+# Makes one Hero Science Diorama Short from topic to finished file: the words, fact check, post text and voice (this repo's
+# flat space steps), then the film (hsd-maker.yml), then every flat space check, and then the booking.
+#
+# Real runs come only from a repository_dispatch of type hero-real, on main. They make nothing until the owner has set all
+# three switches in config/channel.json: paused.approvedFormats, heroDiorama.automationMayApprove and heroDiorama.shortPerDay.
+# A manual run from the Actions tab is always a test: it never finalizes, uploads to a release, queues or posts.
+#
+# This repo is public, so the script, the voice, the film and every report move between jobs only through the private store.
+# There are no artifacts or caches here, and this log shows ids and statuses only. Each step gets only its own keys, and no
+# job here runs code that an AI wrote: only the film's own jobs do.
+#
+# The voice is paid for at most once for each script, and capped at US$0.25 a run. A piece is handed over for filming at
+# most twice (src/hero/cli.ts FILM_TRIES).
+
+on:
+  repository_dispatch:
+    types: [hero-real]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: hero-${{ github.event_name == 'repository_dispatch' && 'real' || 'test' }}
+  cancel-in-progress: false
+
+env:
+  FLAT_MODE: ${{ github.event_name == 'repository_dispatch' && github.event.action == 'hero-real' && github.ref == 'refs/heads/main' && 'real' || 'test' }}
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # the AI meter's own branch only
+    outputs:
+      piece: ${{ steps.push.outputs.piece }}
+      date: ${{ steps.push.outputs.date }}
+      mode: ${{ env.FLAT_MODE }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with: { python-version: "3.12" } # the locked packages are for 3.12
+      - run: npm ci
+      - name: Set up isolated relay encryption (no keys)
+        if: env.FLAT_MODE == 'real'
+        continue-on-error: true
+        run: |
+          python -m venv "$RUNNER_TEMP/relay-env"
+          "$RUNNER_TEMP/relay-env/bin/python" -m pip install -q --no-deps --require-hashes --only-binary=:all: -r scripts/relay-linux.lock
+          echo "FLAT_RELAY_PYTHON=$RUNNER_TEMP/relay-env/bin/python" >> "$GITHUB_ENV"
+      - name: The locked Python environment (no keys)
+        run: |
+          python -m venv "$RUNNER_TEMP/flat-python"
+          "$RUNNER_TEMP/flat-python/bin/pip" install -q --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+          echo "FLAT_VOICE_PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
+          echo "PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
+      - name: Set the private folder
+        run: echo "FLAT_DIR=$RUNNER_TEMP/flat" >> "$GITHUB_ENV"
+      - name: Read saved pieces (private store keys)
+        run: npx tsx src/hero/cli.ts plan-pull
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Continue a piece, or choose a topic (Claude first, private handoff at quota)
+        run: npx tsx src/hero/cli.ts plan
+        env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+      - name: Save the new piece (private store keys)
+        id: push
+        if: always()
+        run: npx tsx src/hero/cli.ts plan-push
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Delete private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/flat"
+
+  words:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.piece != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write # the AI meter's own branch, and encrypted frames for the private handoff
+    outputs:
+      film: ${{ steps.give.outputs.film }}
+    env: # values reach the commands as variables, never as text inside them
+      PIECE_ID: ${{ needs.plan.outputs.piece }}
+      CONTENT_DATE: ${{ needs.plan.outputs.date }}
+      FLAT_KIT_SHA256: ${{ vars.FLAT_KIT_SHA256 }}
+    steps:
+      - name: Set the private folder and the stop time
+        run: |
+          echo "FLAT_DIR=$RUNNER_TEMP/flat" >> "$GITHUB_ENV"
+          echo "FLAT_DEADLINE=$(( $(date +%s) + 215 * 60 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with: { python-version: "3.12" } # the locked packages are for 3.12
+      - run: npm ci
+      - name: Set up isolated relay encryption (no keys)
+        if: env.FLAT_MODE == 'real'
+        continue-on-error: true
+        run: |
+          python -m venv "$RUNNER_TEMP/relay-env"
+          "$RUNNER_TEMP/relay-env/bin/python" -m pip install -q --no-deps --require-hashes --only-binary=:all: -r scripts/relay-linux.lock
+          echo "FLAT_RELAY_PYTHON=$RUNNER_TEMP/relay-env/bin/python" >> "$GITHUB_ENV"
+      - name: The locked Python environment (no keys)
+        run: |
+          python -m venv "$RUNNER_TEMP/flat-python"
+          "$RUNNER_TEMP/flat-python/bin/pip" install -q --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+          echo "FLAT_VOICE_PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
+          echo "PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
+      - name: Media tools and the voice's pinned Whisper model (no keys)
+        run: |
+          timeout 900 sudo apt-get update -qq
+          timeout 900 sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
+          npx playwright install --with-deps chromium > /dev/null
+          "$FLAT_VOICE_PYTHON" python/flat_voice.py --whisper
+      - name: Bring back the piece and the scoring kit (private store keys)
+        run: npx tsx src/hero/cli.ts pull
+        env:
+          HERO_FIRST: "true"
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Script, fact check, labels and post text (Claude first, private handoff at quota)
+        run: npx tsx src/hero/cli.ts run claude
+        env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+      - name: Save (private store keys)
+        run: npx tsx src/hero/cli.ts save
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Voice (the Gemini key for the voice run only, and the private store for its claim and cost records)
+        run: npx tsx src/hero/cli.ts run voice
+        env:
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Save the voice, whatever happened (private store keys)
+        if: always()
+        run: npx tsx src/hero/cli.ts save
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: What is left before the film (Claude first, private handoff at quota)
+        run: npx tsx src/hero/cli.ts run claude
+        env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+      - name: Hand over for filming (private store keys)
+        id: give
+        run: npx tsx src/hero/cli.ts give
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Last save (private store keys)
+        if: always()
+        run: npx tsx src/hero/cli.ts save
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Delete private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/flat"
+
+  film:
+    needs: [plan, words]
+    if: needs.words.outputs.film == 'true'
+    uses: ./.github/workflows/hsd-maker.yml
+    permissions:
+      contents: read
+    with:
+      piece: ${{ needs.plan.outputs.piece }}
+      date: ${{ needs.plan.outputs.date }}
+      mode: ${{ needs.plan.outputs.mode }}
+    secrets: # named one by one, so its other jobs can't receive any
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+
+  checks:
+    needs: [plan, words, film]
+    # with a new film, or when an earlier run's film still needs its checks
+    if: always() && needs.words.result == 'success' && (needs.film.result == 'success' || needs.words.outputs.film == 'false')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write # the AI meter's own branch, and encrypted frames for the private handoff
+    env: # values reach the commands as variables, never as text inside them
+      PIECE_ID: ${{ needs.plan.outputs.piece }}
+      CONTENT_DATE: ${{ needs.plan.outputs.date }}
+      FLAT_KIT_SHA256: ${{ vars.FLAT_KIT_SHA256 }}
+    steps:
+      - name: Set the private folder and the stop time
+        run: |
+          echo "FLAT_DIR=$RUNNER_TEMP/flat" >> "$GITHUB_ENV"
+          echo "FLAT_DEADLINE=$(( $(date +%s) + 215 * 60 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with: { python-version: "3.12" } # the locked packages are for 3.12
+      - run: npm ci
+      - name: Set up isolated relay encryption (no keys)
+        if: env.FLAT_MODE == 'real'
+        continue-on-error: true
+        run: |
+          python -m venv "$RUNNER_TEMP/relay-env"
+          "$RUNNER_TEMP/relay-env/bin/python" -m pip install -q --no-deps --require-hashes --only-binary=:all: -r scripts/relay-linux.lock
+          echo "FLAT_RELAY_PYTHON=$RUNNER_TEMP/relay-env/bin/python" >> "$GITHUB_ENV"
+      - name: The locked Python environment (no keys)
+        run: |
+          python -m venv "$RUNNER_TEMP/flat-python"
+          "$RUNNER_TEMP/flat-python/bin/pip" install -q --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+          echo "FLAT_VOICE_PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
+          echo "PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
+      - name: Media tools and the voice's pinned Whisper model (no keys)
+        run: |
+          timeout 900 sudo apt-get update -qq
+          timeout 900 sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
+          npx playwright install --with-deps chromium > /dev/null
+          "$FLAT_VOICE_PYTHON" python/flat_voice.py --whisper
+      - name: Bring back the piece and the scoring kit (private store keys)
+        run: npx tsx src/hero/cli.ts pull
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Bring in the film (private store keys)
+        run: npx tsx src/hero/cli.ts take
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Check the film against the script and voice, then the file itself (no keys)
+        run: npx tsx src/hero/cli.ts run local
+      - name: Save (private store keys)
+        run: npx tsx src/hero/cli.ts save
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Final checks and scores (Claude first, private handoff at quota)
+        run: npx tsx src/hero/cli.ts run claude
+        env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+      - name: Last save (private store keys)
+        if: always()
+        run: npx tsx src/hero/cli.ts save
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Delete private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/flat"
+
+  # Real runs only. It has no Claude login or Gemini key. It runs after a failure too, so the owner hears about it.
+  finish:
+    needs: [plan, words, film, checks]
+    if: always() && needs.plan.outputs.mode == 'real' && needs.plan.outputs.piece != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: flat-finish # shared with flat.yml, so two videos never choose the same time
+      cancel-in-progress: false
+    env: # values reach the commands as variables, never as text inside them
+      PIECE_ID: ${{ needs.plan.outputs.piece }}
+      CONTENT_DATE: ${{ needs.plan.outputs.date }}
+      FLAT_KIT_SHA256: ${{ vars.FLAT_KIT_SHA256 }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { ref: main } # the queue may have changed since this run started, and the queue save needs the login
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - run: npm ci
+      - name: Set the private folder
+        run: echo "FLAT_DIR=$RUNNER_TEMP/flat" >> "$GITHUB_ENV"
+      - name: Upload and queue, and tell the owner
+        run: npx tsx src/hero/cli.ts finish
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Delete private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/flat"

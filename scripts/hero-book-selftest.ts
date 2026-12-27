@@ -382,6 +382,20 @@ await test("a piece and its film change hands through the private store, all of 
   assert.throws(() => readFileSync(join(back, "final.mp4")), /ENOENT/, "a half-sent film leaves nothing behind");
 });
 
+await test("the workflow: no artifacts or caches, real runs only from its own event on main, and keys only where they belong", () => {
+  const y = readFileSync(join(REPO, ".github/workflows/flat-hero.yml"), "utf8"), code = y.split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
+  assert.ok(!/upload-artifact|download-artifact|actions\/cache|secrets: inherit|schedule:/.test(code));
+  assert.match(code, /FLAT_MODE: \$\{\{ github\.event_name == 'repository_dispatch' && github\.event\.action == 'hero-real' && github\.ref == 'refs\/heads\/main' && 'real' \|\| 'test' \}\}/);
+  const steps = code.split(/\n      - /).slice(1);
+  for (const x of steps) {
+    const has = (k: string) => x.includes(`secrets.${k}`), runs = (c: string) => x.includes(`src/hero/cli.ts ${c}`);
+    if (has("GEMINI_TTS_API_KEY")) assert.ok(runs("run voice")); if (has("CLAUDE_CODE_OAUTH_TOKEN") && !x.includes("uses: ./")) assert.ok(runs("run claude") || runs("plan"), x.slice(0, 60));
+    if (runs("run local")) assert.ok(!x.split("- name:")[0].includes("secrets."));
+  }
+  // the count of a hand-over, and a paid voice, are saved even when something after them fails
+  assert.match(code, /cli\.ts run voice[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save[\s\S]*?cli\.ts give[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save/);
+});
+
 await test("the plan: goes on with an open piece first, then the first date with room, and it stops after its extra tries", () => {
   const s = (piece: string, status: string, date = "2026-12-03", mode = "real") => ({ piece, status, date, mode }) as any, o = { mode: "real" as const, today: "2026-12-03", items: [] as any[], quota: 1 };
   assert.deepEqual(cli.planHero({ ...o, states: [] }), { fresh: { date: "2026-12-03", piece: "S60" } });
