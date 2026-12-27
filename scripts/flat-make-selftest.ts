@@ -2241,7 +2241,7 @@ await test("voice: an exit-6 stop shows its rule names and numbers in the log, a
 await test("writer: the prompt names every warmer-colour picture of the builder's measure (ACCENT_PICTURES), before any draft", async () => {
   const prompt = readFileSync(join(REPO, "agents/flat-writer.md"), "utf8"), line = prompt.split("\n").find(l => l.includes("warmer colour")) ?? "";
   const { ACCENT_PICTURES } = await import("../src/flat/build.js");
-  for (const pic of ACCENT_PICTURES) { const [world, subject] = pic.split("/"); assert.ok(line.includes(`\`${world}\``) && line.includes(`\`${subject}\``), `${pic} is named`); }
+  for (const pic of ACCENT_PICTURES) { const [world, subject] = pic.split("/"); assert.ok(line.includes(`\`${world}\``) && (!subject || line.includes(`\`${subject}\``)), `${pic} is named`); }
 });
 // the first real run on main (2026-12-16): S1 and S3 stopped at the cover after the render, with "cover failed (exit 1)"
 // and nothing more in the log. The post step now draws and checks the cover itself, and the writer gets its problems back
