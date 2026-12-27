@@ -35,7 +35,7 @@ async function signFaults() {
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
   const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known);
-  return new_.concat(check ? check(signs, { seconds: TL.dur, known }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
+  return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
   const b = read('scenes/build_report.json', { errors: ['the build left no report'], warnings: [] }), s = read('scenes/screen_report.json', { errors: ['the build was never measured'], warnings: [] }), l = read('work/look.json', { findings: [], lines: [], painted: [] });
