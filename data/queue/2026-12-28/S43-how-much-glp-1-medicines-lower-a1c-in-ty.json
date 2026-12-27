@@ -52,8 +52,11 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-27T13:00:00.000Z",
-      "status": "sending",
-      "attempts": 1
+      "status": "scheduled",
+      "attempts": 1,
+      "remote_id": "emaBWBad4so",
+      "url": "https://youtube.com/shorts/emaBWBad4so",
+      "published_at": "2026-12-27T13:00:00.000Z"
     },
     {
       "platform": "instagram",

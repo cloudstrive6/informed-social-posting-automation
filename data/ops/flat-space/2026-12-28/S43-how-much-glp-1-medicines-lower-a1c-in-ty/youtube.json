@@ -1,6 +1,9 @@
 {
-  "claim": "039ba02a-1e27-448d-9ec6-cc947c254567",
   "at": "2026-12-27T01:03:26.108Z",
-  "status": "sending",
-  "slot": "2026-12-27T13:00:00.000Z"
+  "claim": "039ba02a-1e27-448d-9ec6-cc947c254567",
+  "status": "scheduled",
+  "slot": "2026-12-27T13:00:00.000Z",
+  "remote_id": "emaBWBad4so",
+  "url": "https://youtube.com/shorts/emaBWBad4so",
+  "published_at": "2026-12-27T13:00:00.000Z"
 }
