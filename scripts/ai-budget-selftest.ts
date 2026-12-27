@@ -342,6 +342,8 @@ await test("every scheduled AI path checks its pause or cooldown before it asks 
 });
 
 // ---------------- 1. flat slot cap ----------------
+// these planner tests use their own amount, whatever the channel makes today (0 since the owner paused flat space)
+(config as any).videos = { ...(config as any).videos, format: "flat-space", shortPerDay: 3, longPerWeek: 0 };
 await test("flat slot: two skips at the same gate end the slot's replacements, and the reason is kept", () => {
   const D = "2026-12-15", now = Date.parse("2026-12-13T02:00:00Z");
   const st = (piece: string, status: string, reason?: string): any => ({ date: D, piece, kind: "short", mode: "real", status, topic: {}, id: `${piece}-x`, ...(reason ? { reason } : {}) });
