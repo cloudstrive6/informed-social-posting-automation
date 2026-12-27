@@ -325,6 +325,13 @@ await test("paused formats spend nothing: the radar, the trailer and the daily p
     assert.deepEqual(planWork({ mode: "real", now: Date.parse("2026-12-13T02:00:00Z"), states, none: [], items: [], dates: ["2026-12-15"] }), { resume: [], fresh: [] });
   } finally { (config as any).videos = JSON.parse(saved); }
 });
+await test("a day with nothing to make ends quietly: the planner's skip reaches the job that would look for its plan", () => {
+  const daily = readFileSync(join(ROOT, ".github/workflows/daily.yml"), "utf8"), plan = readFileSync(join(ROOT, "src/plan/planDay.ts"), "utf8");
+  assert.match(plan, /nothingToMake\(date\)\) \{[\s\S]{0,300}skip=true/);
+  assert.match(daily, /^      skip: \$\{\{ steps\.guard\.outputs\.skip \|\| steps\.plan\.outputs\.skip \}\}/m);
+  assert.match(daily, /^  finalize:[\s\S]{0,200}needs\.plan\.outputs\.skip != 'true'/m);
+});
+
 await test("every scheduled AI path checks its pause or cooldown before it asks Claude", () => {
   const src = (f: string) => readFileSync(join(ROOT, f), "utf8");
   const first = (s: string, a: string, b: string) => { assert.ok(s.includes(a), a); assert.ok(s.indexOf(a) < s.indexOf(b), `${a} before ${b}`); };
@@ -515,7 +522,7 @@ await test("daily: the duplicate guard runs before the radar, so a duplicate sta
   assert.match(daily.slice(radar - 400, radar), /if: steps\.guard\.outputs\.skip != 'true'/);
   assert.match(daily.slice(planStep, planStep + 200), /if: steps\.guard\.outputs\.skip != 'true'/);
   for (const k of ["long", "short", "carousel"]) assert.ok(daily.includes(`${k}: \${{ steps.plan.outputs.${k} || steps.guard.outputs.${k} || '[]' }}`), `${k} is [] when the guard skips`);
-  assert.ok(daily.includes("date: ${{ steps.guard.outputs.date }}") && daily.includes("skip: ${{ steps.guard.outputs.skip }}"));
+  assert.ok(daily.includes("date: ${{ steps.guard.outputs.date }}") && daily.includes("skip: ${{ steps.guard.outputs.skip || steps.plan.outputs.skip }}"));
 });
 
 // ---------------- 7. no paid API ----------------

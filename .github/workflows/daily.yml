@@ -59,7 +59,7 @@ jobs:
       long: ${{ steps.plan.outputs.long || steps.guard.outputs.long || '[]' }}
       short: ${{ steps.plan.outputs.short || steps.guard.outputs.short || '[]' }}
       carousel: ${{ steps.plan.outputs.carousel || steps.guard.outputs.carousel || '[]' }}
-      skip: ${{ steps.guard.outputs.skip }}
+      skip: ${{ steps.guard.outputs.skip || steps.plan.outputs.skip }} # the planner says so too, on a day with nothing to make
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
