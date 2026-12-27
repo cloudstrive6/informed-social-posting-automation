@@ -145,7 +145,7 @@ export async function unapprovedNames(run: Exec, texts: string[]): Promise<strin
     writeWhole(script, JSON.stringify({ id: "S1-topic", kind: "short", scenes: texts.map((t, i) => ({ id: ids[i], text: /[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`, limits: [], care: "none" })) }));
     const r = await run(voicePython(), ["python/flat_voice.py", "--script", script, "--work", work, "--text-only"]);
     const found = readTextReport(join(work, "text_report.json"), r.code, ids).filter(c => c.problem === NOT_APPROVED);
-    return [...new Set(found.map(c => c.word.toLowerCase().replace(/['’]s$/, "")))];
+    return [...new Set(found.map(c => c.word.toLowerCase().replace(/[^\p{L}\p{N}]+$/u, "").replace(/['’]s$/, "")))];
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

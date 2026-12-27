@@ -347,14 +347,23 @@ export interface TopicInput {
   kind: VideoKind; agent: Agent; supported: Supported; radar: unknown[]; covered: string[]; limits: Limits;
   /** Names in these texts that the voice hasn't been approved to say (tools.unapprovedNames). */
   names?: (texts: string[]) => Promise<string[]>;
+  /** The common words of this subject the voice can't say yet (titleWordsRefused), so the first round already avoids them. */
+  refusedInTitles?: string[];
+}
+
+/** Words topics about this subject often want in the title. The voice's own check says which of them it can't say yet. */
+export const TITLE_WORDS = ["insulin", "glucagon", "amylin", "leptin", "ghrelin", "cortisol", "incretin", "metformin", "semaglutide", "tirzepatide", "liraglutide"];
+/** 2026-12-27: 4 of 5 empty slots were spent on titles with "insulin", which the voice wasn't approved to say. Never stops the plan. */
+export async function titleWordsRefused(names: (texts: string[]) => Promise<string[]>): Promise<string[]> {
+  try { const no = new Set(await names(TITLE_WORDS)); return TITLE_WORDS.filter(w => no.has(w)); } catch { return []; }
 }
 
 /** Calls for topics before a slot is left empty: later rounds get prior problems to fix. */
-export const TOPIC_ROUNDS = 2;
+export const TOPIC_ROUNDS = 3;
 
 /**
  * One call suggests up to four topics. They're tried in order, and the first that passes the rules and the check is used.
- * If none does, one more call gets the reasons and suggests new topics. Curly quotes become straight ones first.
+ * If none does, the next call gets the reasons and suggests new topics. Curly quotes become straight ones first.
  */
 export async function pickTopic(o: TopicInput): Promise<{ topic?: Topic; reasons: string[]; waiting: string[] }> {
   const all: string[] = [], waiting: string[] = [];
@@ -373,8 +382,9 @@ async function topicRound(o: TopicInput, seen: Set<string>, problemsToFix: strin
     const { out } = await o.agent<{ topics: Topic[] }>({
     name: "flat-topic", schema: topicsSchema, tries: 2,
     // Code enforces novelty against the full 45-day covered list in topicProblems. The private prompt
-    // only needs a recent sample so the model still avoids near-duplicates without drowning in 100+ titles.
-    input: { kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-40), problems_to_fix: problemsToFix },
+    // gets a recent sample in full and the rest cut short: with the recent ones alone, most suggestions for five slots
+    // were topics it couldn't see were taken (2026-12-27).
+    input: { kind, format, pillars, names_the_voice_can_say: supported.names, names_reliable_in_speech: SPOKEN_NAMES, what_the_pictures_can_show: supported.catalogue.raw, radar: o.radar, already_covered: o.covered.slice(-40), also_covered: o.covered.slice(0, -40).map(c => c.slice(0, 90)), never_in_a_title: o.refusedInTitles ?? [], problems_to_fix: problemsToFix },
   });
   if (!out.topics.length) reasons.push("No eligible proposal. Try another research subject and keep all evidence checks.");
   const tidy = (t: Topic): Topic => ({ ...t, topic: noHashtags(t.topic), working_title: noHashtags(t.working_title), sentence: noHashtags(t.sentence), target_keyword: noHashtags(t.target_keyword) });

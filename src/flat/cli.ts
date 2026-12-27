@@ -27,7 +27,7 @@ import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
 import { checkSteps, publishedVideos, reaskOld, RECENT_VIDEOS, type RecentForTrust } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
-import { agedOut, continueRetry, endAgedPieces, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
+import { agedOut, continueRetry, endAgedPieces, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, titleWordsRefused, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
@@ -164,8 +164,9 @@ const commands: Record<string, () => Promise<void>> = {
       const d = deps(), kit = d.supported();
       const radar = readJson<Radar>(join(DATA, "radar", "latest.json"), { summary: "", candidates: [] }).candidates.filter(c => c.safety === "ok");
       const covered = coveredTopics(readJson<CoveredTopic[]>(coveredPath, []), items, f.states, now);
+      const names = (texts: string[]) => unapprovedNames(exec, texts), refusedInTitles = await titleWordsRefused(names);
       for (const x of fresh) {
-        const result = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names: texts => unapprovedNames(exec, texts) })
+        const result = await pickTopic({ kind: x.kind, agent: d.agent, supported: kit, radar, covered, limits: LIMITS, names, refusedInTitles })
           .catch((e: unknown) => {
             if (!(e instanceof Pause) || e.why === "time" || e.why === "usage" || (e.why !== "budget" && !f.pieces.length)) throw e;
             log.warn("Topic planning paused. Unused slots remain available and saved work can continue.");
