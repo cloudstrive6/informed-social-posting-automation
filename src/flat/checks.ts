@@ -293,7 +293,7 @@ const picture = (p: Piece, d: Deps) => runCheck(p, d, "picture", async s => {
 /** The most frames in one anatomy call. A long video is split into several calls. */
 export const ANATOMY_FRAMES = 40;
 /** Parts that draw organs, vessels or airways themselves, whatever their subject. */
-const ORGAN_PARTS = ["breathe-out", "blood-route", "oxygen-in", "routes", "reveal", "travel", "follow", "wave", "signal"];
+const ORGAN_PARTS = ["breathe-out", "blood-route", "oxygen-in", "routes", "reveal", "travel", "follow", "wave", "signal", "hero-scene"];
 export interface Sample { t: number; shot: string; why: "middle" | "late" | "change" }
 
 /**

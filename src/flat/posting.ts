@@ -8,7 +8,7 @@
  * nothing (no Claude use, no paid voice) and finalize releases nothing, as before the link.
  */
 import { config } from "../lib/config.js";
-import { itemFile, parseObject, refOf, RELEASE_FORMATS } from "../lib/flat.js";
+import { FLAT_SPACE, HERO_DIORAMA, itemFile, parseObject, refOf, RELEASE_FORMATS } from "../lib/flat.js";
 import type { ContentItem } from "../lib/items.js";
 import { pushToMain, type Push } from "../publish/pushMain.js";
 import { buildPost, postHash, postKey, releaseProblems, slotProblems } from "../publish/release.js";
@@ -39,9 +39,9 @@ export function queueFiles(read: (path: string) => string | undefined, item: Fla
   return { files: { [path]: json(item), [TOPICS]: json([...list, covered].slice(-400)) }, result: "queued" };
 }
 
-export function connectedPosting(push: Push = pushToMain, cover = async (item: ContentItem, file: string) => (await import("../publish/storage.js")).publishCover(item, file)): PostingCheck {
+export function connectedPosting(push: Push = pushToMain, cover = async (item: ContentItem, file: string) => (await import("../publish/storage.js")).publishCover(item, file), format: string = FLAT_SPACE): PostingCheck {
   return {
-    get connected() { return config.flatSpace?.automationMayApprove === true; },
+    get connected() { return (format === HERO_DIORAMA ? config.heroDiorama : config.flatSpace)?.automationMayApprove === true; },
     preview: (item, coverSha) => {
       const it = withCover(item, coverSha);
       return Object.fromEntries(it.posts.map(p => [postKey(p), { body: buildPost(it, p).body, hash: postHash(it, p) }]));
@@ -50,7 +50,7 @@ export function connectedPosting(push: Push = pushToMain, cover = async (item: C
     publishCover: (item, file) => cover(item, file),
     queue: async (item, covered) => {
       let result: "queued" | "already" = "queued";
-      await push(`flat-space: queue ${refOf(item)}`, read => {
+      await push(`${format}: queue ${refOf(item)}`, read => {
         const r = queueFiles(read, item, covered);
         result = r.result;
         return r.files;

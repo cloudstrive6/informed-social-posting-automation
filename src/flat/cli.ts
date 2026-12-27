@@ -76,7 +76,7 @@ function openPiece(): Piece {
 /** The voice's cost records: the store in a step with its keys, else the copy that pull or plan-pull made (store.ts). */
 const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? () => b2Store() : undefined);
 
-function deps(p?: Piece): Deps {
+export function deps(p?: Piece): Deps {
   const agent = subscriptionAgent(env);
   return {
     // FLAT_DEADLINE is the job's stop time in seconds. If it's missing, no step can start.
@@ -337,7 +337,7 @@ export function emitPieces(list: Ref[], out = env.GITHUB_OUTPUT) {
 }
 
 /** SHA-256 of a file on the public release, downloaded again each time. undefined means it isn't there. */
-async function assetSha(tag: string, name: string): Promise<string | undefined> {
+export async function assetSha(tag: string, name: string): Promise<string | undefined> {
   const { run: gh } = await import("../media/exec.js");
   const repo = env.GITHUB_REPOSITORY;
   if (!repo) throw new Error("GITHUB_REPOSITORY is missing");
