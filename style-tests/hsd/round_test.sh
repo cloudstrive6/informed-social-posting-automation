@@ -2,7 +2,7 @@
 # round.sh with a stand-in for Claude: which build is filmed for each run of verdicts? No keys. bash round_test.sh
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir -p "$T/style-tests/hsd" "$T/node_modules/.bin"; cp "$H/round.sh" "$T/style-tests/hsd/"
-printf '#!/bin/bash\ncase "$2" in verdict) exit "$CODE" ;; fix) [ "${BADFIX:-}" != "$N" ] ;; moment) echo 1.00 ;; esac\n' > "$T/node_modules/.bin/tsx"; chmod +x "$T/node_modules/.bin/tsx"
+printf '#!/bin/bash\ncase "$2" in verdict) exit "$CODE" ;; trim) exit 1 ;; fix) [ "${BADFIX:-}" != "$N" ] ;; moment) echo 1.00 ;; esac\n' > "$T/node_modules/.bin/tsx"; chmod +x "$T/node_modules/.bin/tsx"
 export RUNNER_TEMP=$T GITHUB_OUTPUT=$T/o GITHUB_STEP_SUMMARY=$T/s; cd "$T/style-tests/hsd"
 try() { # verdicts, the round whose build must be filmed (0: none), the round whose correction fails
   rm -rf scenes work sheets good "$T/o"; local got=0; export N=0 BADFIX=${3:-}

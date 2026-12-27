@@ -42,3 +42,12 @@ export function tooSure(signs, known) {
     return uses.length > 0 && !uses.some(u => ok(n, u)); });
     return bad.length ? [`the tag "${s.text}" gives a number in another way than the voice (surer, a different limit, or one end of a range). Say it on the tag as the voice does, with its "about", "up to" or "less than", or leave the number out`] : []; });
 }
+const NEG = /\b(no|not|never|nothing|none|nobody|neither|nor|without|cannot|hardly|rarely|myth|false|wrong|untrue|\w+n['\u2019]t)\b/i, PLAIN = new Set('a an the of in on at to and or is are was be it its your you this that with for by from as'.split(' '));
+const root = w => w.replace(/['\u2019]s$/, '').replace(/(?<=...)(ies|es|s|ed|ing)$/, '').replace(/(?<=...)e$/, '');
+const core = t => (String(t).toLowerCase().match(/[a-z][a-z'\u2019]*/g) || []).filter(w => !PLAIN.has(w)).map(root);
+/** A sign of two or more words may not leave out the voice's "not": "Nothing cures it" never becomes "Cures it". */
+export function lostNot(signs, known) {
+  const clauses = known.flatMap(k => String(k).split(/[.!?;:,](?=\s|$)|\s(?=but\s)/)).map(c => ({ neg: NEG.test(c), has: new Set(core(c)) }));
+  return signs.flatMap(s => { const w = core(s?.text); if (w.length < 2 || NEG.test(s.text)) return []; const from = clauses.filter(c => w.every(x => c.has.has(x)));
+    return from.length && from.every(c => c.neg) ? [`the tag "${s.text}" leaves out the voice's "not". Say it with the "not", or leave the tag out`] : []; });
+}

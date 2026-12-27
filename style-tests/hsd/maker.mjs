@@ -9,8 +9,8 @@
 // In the cloud it signs in with CLAUDE_CODE_OAUTH_TOKEN and every call is counted by the project's own meter. One call per command, 30 minutes, no tools, no web.
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { createHash } from 'crypto'; import { createRequire } from 'module'; import { pathToFileURL, fileURLToPath } from 'url';
 import { clean, repeats } from './people_check.mjs';
-import { tooSure } from './signs_check.mjs';
-import { rules } from './rules.mjs';
+import { lostNot, tooSure } from './signs_check.mjs';
+import { ours, ruleOf, rules } from './rules.mjs';
 const here = process.env.HSD_DIR || path.dirname(fileURLToPath(import.meta.url)), root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), work = path.join(here, 'work');
 const J = f => JSON.parse(fs.readFileSync(f, 'utf8')), has = f => fs.existsSync(f), LOCAL = process.env.HSD_LOCAL === '1' && process.env.GITHUB_ACTIONS !== 'true';
 const read = (f, or) => { try { return J(path.join(here, f)); } catch { return or; } };
@@ -36,22 +36,37 @@ async function signFaults() {
   const signs = read('scenes/signs.json', null); let check;
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
-  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)));
+  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, known));
   return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
   const b = read('scenes/build_report.json', { errors: ['the build left no report'], warnings: [] }), s = read('scenes/screen_report.json', { errors: ['the build was never measured'], warnings: [] }), l = read('work/look.json', { findings: [], lines: [], painted: [] });
   const code = has(path.join(work, 'screen.txt')) ? fs.readFileSync(path.join(work, 'screen.txt'), 'utf8').split('\n').filter(x => x.startsWith('line ') || x.startsWith('the file')) : [];
   const unseen = process.env.NEED_LOOK && !has(path.join(work, 'look.json')) ? ['the pictures were never reviewed, so this build may not be filmed'] : [], recent = read('work/recent_people.json', []);
-  const listed = (read('scenes/signs.json', []) || []).map(x => String(x.text).toLowerCase().replace(/[^a-z0-9%.]/g, '')), stray = (l.painted || []).filter(x => { const w = String(x).toLowerCase().replace(/[^a-z0-9%.]/g, ''); return /[\p{L}\p{N}]/u.test(String(x)) && !listed.includes(w); });      // tags are always shown whole, so anything else painted is not a tag
+  const gone = read('work/left_out.json', []), stray = (l.painted || []).filter(x => /[\p{L}\p{N}]/u.test(String(x)) && !ours(x, [...(read('scenes/signs.json', []) || []), ...gone].map(t => t.text), script));
   const block = [...unseen, ...code.map(x => 'not allowed in the file: ' + x), ...b.errors, ...(b.errors.length ? [] : [...s.errors, ...await signFaults(), ...repeats(read('scenes/person.json', null), Array.isArray(recent) ? recent : [])]),
     ...stray.map(x => `the word "${x}" is painted in the picture but is not one of the tags. Remove it, or make it a tag`), ...l.findings.filter(f => f.kind !== 'look').map(f => `${f.kind}, shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`)];
-  const lookOnly = [...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
+  const lookOnly = [...gone.map(x => `a tag was left out of the film: ${x.why}`), ...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
   return { unshown: l.lines.filter(x => x.shows !== 'yes').length, block: block.map(String), lookOnly: lookOnly.map(String) };
 }
 if (cmd === 'verdict') {
   const f = await faults(); console.log(JSON.stringify({ blocking: f.block.length, look: f.lookOnly.length })); if (f.block.length) console.log('RULES', JSON.stringify(rules(f.block, read('scenes/signs.json', []) || [], script))); if (LOCAL) { for (const x of f.block) console.log('BLOCK', x); for (const x of f.lookOnly) console.log('LOOK', x); }
   fs.writeFileSync(path.join(work, 'verdict.json'), JSON.stringify(f, null, 1)); process.exit(f.block.length ? 4 : f.unshown ? 5 : f.lookOnly.length ? 3 : 0);
+}
+// A small sign is never worth the film: when only signs are at fault, they are left out and the rest is judged as it stands. Exit 0: something was left out.
+if (cmd === 'trim') {
+  const f = await faults(), signs = read('scenes/signs.json', []) || [], drop = new Set(), said = [];
+  for (const x of f.block) {
+    const r = ruleOf(x), n = Number(/^sign (\d+)/.exec(x)?.[1]), t = r === 'screen-sign-lost' ? /the tag '([\s\S]*)' points at/.exec(x)?.[1] : ['sign-new-word', 'sign-too-sure', 'sign-lost-not'].includes(r) ? /^the tag "([\s\S]*)" (has a word|gives a number|leaves out)/.exec(x)?.[1] : n ? signs[n - 1]?.text : undefined;
+    if (t === undefined || !signs.some(s => s.text === t)) { console.log('TRIM not possible: something else is at fault too'); process.exit(1); }
+    drop.add(t); said.push({ text: t, why: x });
+  }
+  if (!drop.size) process.exit(1);
+  const plan = read('scenes/shots.json', null), rep = read('scenes/screen_report.json', null);
+  for (const s of plan.shots) if (s.tags) s.tags = s.tags.filter(g => !drop.has(g.t));
+  rep.errors = rep.errors.filter(x => !said.some(y => y.why === x));
+  for (const [file, v] of [['scenes/shots.json', plan], ['scenes/signs.json', signs.filter(x => !drop.has(x.text))], ['scenes/screen_report.json', rep], ['work/left_out.json', [...read('work/left_out.json', []), ...said]]]) fs.writeFileSync(path.join(here, file), JSON.stringify(v));
+  console.log('TRIMMED', drop.size, 'signs'); process.exit(0);
 }
 if (cmd === 'moment') {
   if (!coverLines.length) { console.log('0.5'); process.exit(0); }                         // no plain line: the publisher falls back to the first frame
