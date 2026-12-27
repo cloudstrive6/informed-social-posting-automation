@@ -1,0 +1,130 @@
+{
+  "id": "S90-why-your-meal-stays-in-your-stomach",
+  "date": "2026-12-28",
+  "kind": "short",
+  "format": "flat-space",
+  "status": "ready",
+  "approved_by": "owner",
+  "plan": {
+    "id": "S90",
+    "kind": "short",
+    "topic": "Why a meal stays in the stomach for hours: a big meal can take three to four hours to leave, because the stomach grinds solid food down to bits about two millimeters wide or smaller and pushes most bigger pieces back",
+    "angle": "Normal stomach emptying of solid food, as plain physiology. One number (three to four hours), one size (about two millimeters), and the push back. No medicine, no advice.",
+    "working_title": "Why Your Meal Stays in Your Stomach for Hours",
+    "target_keyword": "stomach emptying",
+    "trend_stage": "evergreen",
+    "why": "How digestion works is the base for the channel's other topics.",
+    "pillar": "general"
+  },
+  "package": {
+    "title": "Why Your Meal Stays in Your Stomach for Hours",
+    "description": "Why is some of your lunch still in your stomach hours later? A big meal can take three to four hours to leave. Your stomach grinds solid food down to bits about two millimeters wide or smaller, and most bigger pieces get pushed back for another round. It is not slow. It is thorough.\n\nThis is how a healthy stomach usually empties. If you often feel full for many hours or vomit after meals, see a doctor.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#Digestion #Stomach #HowYourBodyWorks",
+    "tags": [
+      "stomach emptying",
+      "digestion",
+      "how digestion works",
+      "stomach",
+      "gastric emptying",
+      "pylorus",
+      "how your body works"
+    ],
+    "social": {
+      "youtube_short_title": "Why Your Meal Stays in Your Stomach for Hours",
+      "youtube_short_description": "Why is some of your lunch still in your stomach hours later? A big meal can take three to four hours to leave. Your stomach grinds solid food down to bits about two millimeters wide or smaller, and most bigger pieces get pushed back for another round. It is not slow. It is thorough.\n\nThis is how a healthy stomach usually empties. If you often feel full for many hours or vomit after meals, see a doctor.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#Digestion #Stomach #HowYourBodyWorks",
+      "instagram_caption": "Why is some of your lunch still in your stomach hours later? A big meal can take three to four hours to leave.\n\nYour stomach grinds solid food down to bits about two millimeters wide or smaller. Most bigger pieces get pushed back for another round. It is not slow. It is thorough.\n\nThis is how a healthy stomach usually empties. If you often feel full for many hours or vomit after meals, see a doctor.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#Digestion #Stomach #HowYourBodyWorks",
+      "tiktok_caption": "Why is some of your lunch still in your stomach hours later? Your stomach grinds solid food down to tiny bits, and most bigger pieces get pushed back for another round.\n\nFor education only, not medical advice. If you often feel full for many hours or vomit after meals, see a doctor.\n\n#Digestion #Stomach #HowYourBodyWorks",
+      "facebook_caption": "Why is some of your lunch still in your stomach hours later? A big meal can take three to four hours to leave.\n\nYour stomach grinds solid food down to bits about two millimeters wide or smaller. Most bigger pieces get pushed back for another round. It is not slow. It is thorough.\n\nThis is how a healthy stomach usually empties. If you often feel full for many hours or vomit after meals, see a doctor.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#Digestion #Stomach #HowYourBodyWorks",
+      "threads_caption": ""
+    }
+  },
+  "media": {
+    "video": "S90-why-your-meal-stays-in-your-stomach.mp4",
+    "thumbnail": "S90-why-your-meal-stays-in-your-stomach-cover.jpg",
+    "duration": 21.13,
+    "tiktok_cover_ms": 5900
+  },
+  "release_tag": "content-2026-12-28",
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-27T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "instagram",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-27T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "tiktok",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-27T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "facebook",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-27T18:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-12-27T08:24:42.000Z",
+  "release": {
+    "item": "2026-12-28/S90-why-your-meal-stays-in-your-stomach",
+    "video": "fa327c2ef39c8366122d0781eaadcd5026be58c6a16e57151b4cb53325b39335",
+    "cover": "3d57b3f73360b495cc8e2f97d7ec5fde52a4cc91df06aa96005d1efc7372e748",
+    "posts": {
+      "youtube:short": "4af27894f59dbef0b39b8a236d0be02a317d3b76da4baf299166e414300dce6d",
+      "instagram:reel": "99777bf4af9f3cd6ac8c601cb6ea75acb23004a6e47306d9a16ee87b74c61242",
+      "tiktok:short": "7c67f133f618e1187d10a14df8b25d0b0ad130b96bf25983dfb32df8be9e9c2f",
+      "facebook:reel": "613c8938c4c6b062c257b3762026b7e46fc2a22345e6aec5fefade92422d3b33"
+    },
+    "checks": {
+      "medical": {
+        "result": "PASS",
+        "video": "fa327c2ef39c8366122d0781eaadcd5026be58c6a16e57151b4cb53325b39335"
+      },
+      "picture": {
+        "result": "PASS",
+        "video": "fa327c2ef39c8366122d0781eaadcd5026be58c6a16e57151b4cb53325b39335"
+      },
+      "trust": {
+        "result": "PASS",
+        "video": "fa327c2ef39c8366122d0781eaadcd5026be58c6a16e57151b4cb53325b39335"
+      },
+      "technical": {
+        "result": "PASS",
+        "video": "fa327c2ef39c8366122d0781eaadcd5026be58c6a16e57151b4cb53325b39335"
+      },
+      "copy": {
+        "result": "PASS",
+        "video": "fa327c2ef39c8366122d0781eaadcd5026be58c6a16e57151b4cb53325b39335",
+        "posts": {
+          "youtube:short": "4af27894f59dbef0b39b8a236d0be02a317d3b76da4baf299166e414300dce6d",
+          "instagram:reel": "99777bf4af9f3cd6ac8c601cb6ea75acb23004a6e47306d9a16ee87b74c61242",
+          "tiktok:short": "7c67f133f618e1187d10a14df8b25d0b0ad130b96bf25983dfb32df8be9e9c2f",
+          "facebook:reel": "613c8938c4c6b062c257b3762026b7e46fc2a22345e6aec5fefade92422d3b33"
+        },
+        "cover": "3d57b3f73360b495cc8e2f97d7ec5fde52a4cc91df06aa96005d1efc7372e748"
+      }
+    },
+    "score": {
+      "result": "FAIL_SCORE_ONLY",
+      "override": "2026-12-27"
+    },
+    "approved": {
+      "by": "owner",
+      "at": "2026-12-27T07:51:40Z"
+    }
+  }
+}
