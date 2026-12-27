@@ -42,7 +42,7 @@ async function faults() {                                           // everythin
   const b = read('scenes/build_report.json', { errors: ['the build left no report'], warnings: [] }), s = read('scenes/screen_report.json', { errors: ['the build was never measured'], warnings: [] }), l = read('work/look.json', { findings: [], lines: [], painted: [] });
   const code = has(path.join(work, 'screen.txt')) ? fs.readFileSync(path.join(work, 'screen.txt'), 'utf8').split('\n').filter(x => x.startsWith('line ') || x.startsWith('the file')) : [];
   const unseen = process.env.NEED_LOOK && !has(path.join(work, 'look.json')) ? ['the pictures were never reviewed, so this build may not be filmed'] : [], recent = read('work/recent_people.json', []);
-  const listed = (read('scenes/signs.json', []) || []).map(x => String(x.text).toLowerCase().replace(/[^a-z0-9%.]/g, '')), stray = (l.painted || []).filter(x => { const w = String(x).toLowerCase().replace(/[^a-z0-9%.]/g, ''); return w && !listed.some(t => t === w || (w.length >= 4 && t.includes(w))); });      // part of a listed tag is that tag, cut off by the frame
+  const listed = (read('scenes/signs.json', []) || []).map(x => String(x.text).toLowerCase().replace(/[^a-z0-9%.]/g, '')), stray = (l.painted || []).filter(x => { const w = String(x).toLowerCase().replace(/[^a-z0-9%.]/g, ''); return /[\p{L}\p{N}]/u.test(String(x)) && !listed.includes(w); });      // tags are always shown whole, so anything else painted is not a tag
   const block = [...unseen, ...code.map(x => 'not allowed in the file: ' + x), ...b.errors, ...(b.errors.length ? [] : [...s.errors, ...await signFaults(), ...repeats(read('scenes/person.json', null), Array.isArray(recent) ? recent : [])]),
     ...stray.map(x => `the word "${x}" is painted in the picture but is not one of the tags. Remove it, or make it a tag`), ...l.findings.filter(f => f.kind !== 'look').map(f => `${f.kind}, shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`)];
   const lookOnly = [...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
@@ -76,7 +76,7 @@ async function ask(name, content, schema) {
   const systemPrompt = fs.readFileSync(path.join(root, 'style-tests/hsd', `agent_${name}.md`), 'utf8'), cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hsd-agent-'));
   const prompt = async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' }; };
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PLAIN.test(k))); if (env.CLAUDE_CODE_OAUTH_TOKEN) env.CLAUDE_CONFIG_DIR = cwd;
-  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 30 * 60000); let out, t0 = Date.now();
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), (name === 'look' ? 15 : 30) * 60000); let out, t0 = Date.now();
   const receipt = await meter?.charge('claude', ['hsd-' + name, systemPrompt, content, schema ?? null]);        // counted before it starts; a spent share stops the run here
   try {
     for await (const m of query({ prompt: prompt(), options: { systemPrompt, cwd, abortController: ac, tools: [], allowedTools: [], permissionMode: 'dontAsk', settingSources: [], strictMcpConfig: true, mcpServers: {}, persistSession: false,

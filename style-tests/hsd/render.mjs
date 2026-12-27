@@ -27,6 +27,7 @@ try{
         const mx=Math.max(0,...big.map(x=>x.h));if(big.length&&mx<0.045)W.push(`shot ${s.id}: '${big[0].focus}' is never taller than ${Math.round(mx*100)}% of the frame, too small to read on a phone. Move the camera closer or make it bigger`);
         const cov=big.filter(x=>x.capOver>0.3);if(cov.length>=2)W.push(`shot ${s.id}: the caption sits on '${cov[0].focus}' (for example at ${at(cov[0])}, the word "${cov[0].cap}"). Captions fill 66% to 78% of the frame height: frame the subject so its centre is above 55%`);}
       const hd=R.filter(x=>x.labOnHead);if(hd.length)W.push(`shot ${s.id}: the label pill sits on the person's head (for example at ${at(hd[0])}). Move the camera back or aim it higher, so the top of the hair is below 21% of the frame height`);
+      const lost=[...new Set(R.flatMap(x=>x.tagsLost))];if(lost.length)E.push(`shot ${s.id}: the tag '${lost[0]}' points at something far outside the picture, so it would sit on the wrong thing. Aim the camera so its point is in view, or drop the tag`);
       const off=[...new Set(R.flatMap(x=>x.tagsOff))];if(off.length)W.push(`shot ${s.id}: the tag '${off[0]}' had to be moved far to stay readable, so it no longer sits on the thing it names. Aim the camera so its point is in view, or change its point`);
       const low=R.reduce((a,x)=>a+x.fillLow,0)/R.length,all=R.reduce((a,x)=>a+x.fill,0)/R.length;
       if(low<0.1)W.push(`shot ${s.id}: the bottom quarter of the frame is empty (${Math.round(low*100)}% filled). Put the floor, a surface or part of the subject there, or move the camera`);
