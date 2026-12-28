@@ -16,7 +16,7 @@ const words = await import("../src/flat/words.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
 const settings = await import("../src/flat/settings.js"), { heroQuota } = settings;
-const { runSteps } = await import("../src/flat/state.js"), { makeSteps } = await import("../src/flat/make.js");
+const { runSteps } = await import("../src/flat/state.js"), { keepOtherScenes, makeSteps, SWAP_JOB } = await import("../src/flat/make.js");
 const { folderStore, restorePiece, savePiece, savedStates } = await import("../src/flat/store.js");
 const { releaseProblems } = await import("../src/publish/release.js");
 type PieceT = import("../src/flat/state.js").Piece;
@@ -565,7 +565,7 @@ function stuckWorld(text: (t: any) => string = () => NEW, stuck: any = { words: 
   };
   w.answer["flat-writer"] = (o: any, t: any) => {
     noAdvice(o); asked.push(t.input);
-    if (t.input.voice_changes.length) { o.scenes[3].text = text(t.input); o.scenes[1].text = "The writer changed another scene too."; o.title = "Another title"; }
+    if (t.input.voice_changes.length) { o.scenes[3].text = text(t.input); o.scenes[1].text = "The writer changed another whole scene here too."; o.title = "Another title"; }
   };
   w.answer["flat-fact-check"] = (o: any, t: any) => { checked.push(t.input); return (facts as any)(o, t); };
   return { w, voiced, asked, checked };
@@ -596,7 +596,7 @@ await test("a swapped word: no new voice is paid for until the fact check passes
   a.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++n > 1) no(o, `s${n + 2}`); };
   const p = await twoVoices(a.w); assert.equal(p.state.status, "skipped"); assert.match(p.state.reason!, /^script: the fact check didn't pass/); assert.deepEqual([a.voiced.length, a.w.claims.size, a.w.counts["flat-fact-check"]], [1, 1, 3]);
   // it refuses the first new word only: the second try answers the finding, and then the voice goes on
-  let m = 0; const b = stuckWorld(t => (t.findings.length ? NEW : "You see, your blood drops the carbon there."));
+  let m = 0; const b = stuckWorld(t => (t.findings.length ? NEW : "You see, your blood grabs the carbon there."));
   b.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++m === 2) no(o); };
   const q = await twoVoices(b.w); assert.ok(hero.waitsForFilm(q), `${q.state.reason}`); assert.deepEqual([b.voiced.length, m, q.json<any>("draft.json").scenes[3].text], [2, 3, NEW]);
   // a changed meaning is refused even with no finding
@@ -605,8 +605,33 @@ await test("a swapped word: no new voice is paid for until the fact check passes
   assert.equal((await twoVoices(c.w)).state.status, "skipped"); assert.equal(c.voiced.length, 1);
 });
 
+await test("a swapped word: a note on another scene opens nothing, a must-fix opens only its own scene, and the hook text and the advice line follow", async () => {
+  const S2 = "Most of its mass leaves as carbon dioxide.", again = (severity: string) => {
+    const x = stuckWorld(t => (t.findings.length ? NEW : "You see, your blood grabs the carbon there.")); let n = 0;
+    x.w.answer["flat-fact-check"] = (o: any, t: any) => { notTaken(o); x.checked.push(t.input); if (++n === 2) { o.verdict = "REVISE"; o.findings = [{ line: "s4", severity: "must", problem: "The new word changes the meaning.", fix: "Another word." }, { line: "s2", severity, problem: "This line needs care.", fix: "Say it plainly." }]; } };
+    return x;
+  };
+  const a = again("should"), p = await twoVoices(a.w); assert.ok(hero.waitsForFilm(p), `${p.state.reason}`); assert.equal(p.json<any>("draft.json").scenes[1].text, S2);
+  assert.deepEqual(a.checked[2].reworded_for_the_voice, [{ scene: "s4", before: OLD, after: NEW }], "the swapped line keeps its meaning in the last try too");
+  const b = again("must"), q = await twoVoices(b.w); assert.ok(hero.waitsForFilm(q), `${q.state.reason}`); assert.equal(q.json<any>("draft.json").scenes[1].text, "The writer changed another whole scene here too.");
+  assert.deepEqual(b.checked[2].reworded_for_the_voice, [{ scene: "s4", before: OLD, after: NEW }]);
+  assert.match(SWAP_JOB, /hook_text, key_warning or the scene's cause/);
+  // the hook text is a piece of scene 1, so a word swapped there has to change in both
+  const was = draft(); was.beats[0].beat = "hook"; was.scenes[1].corrects = ""; was.scenes[0].text = "Burned fat turns into a gas."; was.hook_text = "turns into a gas";
+  const now = structuredClone(was); now.scenes[0].text = "Burned fat becomes a gas.";
+  const copied = (d: any) => words.shapeProblems(d, "short", limits).some(x => /copied exactly from scene 1/.test(x));
+  assert.deepEqual([copied(was), copied(now), copied({ ...now, hook_text: "becomes a gas" })], [false, true, false]);
+  assert.equal(keepOtherScenes(was, { ...now, hook_text: "becomes a gas" }, ["s1"]).hook_text, "becomes a gas"); assert.equal(keepOtherScenes(was, { ...now, hook_text: "becomes a gas" }, ["s2"]).hook_text, was.hook_text);
+  // the fact checker once asked for the advice line. It stays for the swapped word, even when the checker says "no" now
+  const c = stuckWorld(), writer = c.w.answer["flat-writer"] as any; let f = 0;
+  c.w.answer["flat-writer"] = (o: any, t: any) => { if (/fact checker found|advice scene is missing/.test(JSON.stringify(t.input))) return; writer(o, t); };
+  c.w.answer["flat-fact-check"] = (o: any) => { o.taken = { answer: ++f <= 2 ? "yes" : "no", why: "It is about people taking it." }; };
+  const r = await twoVoices(c.w), done = r.json<any>("draft.json"); assert.ok(hero.waitsForFilm(r), `${r.state.reason}`);
+  assert.deepEqual([done.scenes[3].text, done.scenes.filter((s: any) => s.care === "advice").length, c.voiced.length], [NEW, 1, 2]);
+});
+
 await test("a swap that keeps the word, changes others or adds a not is refused, and a word stuck twice stops the piece", async () => {
-  for (const bad of [OLD, "You see, your blood moves all of that carbon right up there.", "You see, your blood never takes the carbon there.", "You see, your heart takes the carbon there."]) {
+  for (const bad of [OLD, "You see, your blood moves all of that carbon right up there.", "You see, your blood never takes the carbon there.", "You see, your heart takes the carbon there.", "You see, your blood stops moving the carbon there."]) {
     const { w, voiced } = stuckWorld(() => bad), p = await twoVoices(w);
     assert.equal(p.state.status, "skipped", bad); assert.match(p.state.reason!, /^script: after 2 fixes/); assert.deepEqual([voiced.length, w.counts["flat-writer"], w.counts["flat-fact-check"]], [1, 4, 1], bad);
   }
@@ -616,13 +641,16 @@ await test("a swap that keeps the word, changes others or adds a not is refused,
 });
 
 await test("a broken note about the stuck word is an ordinary failed voice, and the format made here never swaps", async () => {
-  for (const bad of ["{", { words: [], cost_usd: 0.1 }, { words: STUCK }, { words: STUCK, cost_usd: 0.3 }, { words: STUCK, cost_usd: -1 }, { words: [{ ...STUCK[0], word: "carries the" }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], takes: 1 }], cost_usd: 0.1 }]) {
+  for (const bad of ["{", { words: [], cost_usd: 0.1 }, { words: STUCK }, { words: STUCK, cost_usd: 0.3 }, { words: STUCK, cost_usd: -1 }, { words: [{ ...STUCK[0], word: "carries the" }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], takes: 1 }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], scene: "s99" }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], word: "zebra" }], cost_usd: 0.1 }]) {
     const { w, voiced } = stuckWorld(undefined, bad), p = await twoVoices(w);
     assert.equal(p.state.status, "skipped", JSON.stringify(bad)); assert.match(p.state.reason!, /voice failed \(exit 7\)/); assert.deepEqual([voiced.length, w.voiceRecords.at(-1)!.record.cost_usd], [1, 0.25], "it counts at its whole cap");
   }
   const only = (text: string) => { const a = draft(), b = draft(); b.scenes[3].text = text; return words.swapProblems(a, b, [{ scene: "s4", word: "carries" }]).length; };
   for (const [t, ok] of [[NEW, true], ["You see, your blood brings carbon there.", true], ["You see, your blood is what moves the carbon there.", true], ["You see, blood takes the carbon there.", false], ["You see, your blood takes the carbon here.", false],
-    ["You see, your blood is what then slowly moves the carbon there.", false], ["Your blood takes the carbon there.", false], [OLD, false]] as const) assert.equal(only(t), ok ? 0 : 1, t);
+    ["You see, your blood is what then slowly moves the carbon there.", false], ["Your blood takes the carbon there.", false], ["You see, your blood barely moves the carbon there.", false], ["You see, your blood doubles the carbon there.", false],
+    ["You see, your blood loses 90% of the carbon there.", false], ["You see, your blood sugar moves the carbon there.", false], [OLD, false]] as const) assert.equal(only(t), ok ? 0 : 1, t);
+  const pair = (was: string, now: string, word: string) => { const a = draft(), b = draft(); a.scenes[3].text = was; b.scenes[3].text = now; return words.swapProblems(a, b, [{ scene: "s4", word }]).length; };
+  assert.deepEqual([["It moves from liver to blood.", "It moves to organ from blood.", "liver"], ["Your liver works.", "Your kidney works.", "liver"], ["Your liver works.", "Your organ works.", "liver"], ["It is a door.", "It is an entry.", "door"]].map(x => pair(x[0], x[1], x[2]) > 0), [true, true, false, false]);
   const w = world(), args: string[][] = []; w.tool.voice = (_p: any, a) => { args.push(a); return undefined; };
   const { p } = newPiece(w); for (const needs of ["claude", "voice"] as const) await runSteps(p, makeSteps, w.deps, needs);
   assert.equal(args.length, 1); assert.ok(!args[0].includes("--swap"));

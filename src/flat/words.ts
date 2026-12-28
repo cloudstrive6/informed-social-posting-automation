@@ -686,30 +686,38 @@ export function rewriteProblems(before: Draft, after: Draft, listed: string[]): 
 export const plainWords = (t: string): string[] => t.toLowerCase().replace(/['\u2019]/g, "").match(/[a-z0-9]+/g) ?? [];
 /** The most new words a swap may bring in for one stuck word, and how far beside it a small word may bend to fit ("an" for "a"). */
 export const SWAP_WORDS = 4, SWAP_BESIDE = 2;
-const BENDS = new Set("a an the to of in on at by for from with into is are".split(" "));
+const BENDS = new Set("a an the is are".split(" "));
+/** Words a swap may never bring in: they turn a claim around, or put a number or a size on it. */
+const TURNS = new Set(("no not never none nothing nobody neither nor without cannot cant dont doesnt isnt arent wont barely hardly scarcely rarely seldom sometimes often always only almost nearly "
+  + "more less most least fewer many few all every half double doubles triple triples twice once zero one two three four five six seven eight nine ten hundred thousand million "
+  + "up down left right to from into out off away back above below before after under over raise raises lower lowers rise rises fall falls drop drops lose loses lost gain gains grow grows shrink shrinks "
+  + "increase increases decrease decreases reduce reduces stop stops halt halts block blocks prevent prevents start starts end ends cause causes cure cures treat treats fail fails refuse refuses").split(" "));
+const MORE_PARTS = /^(?:blood|bones?|skin|thyroids?|veins?|arter(?:y|ies)|eyes?|fat|bladders?|gallbladders?|spleens?|colons?|cells?|tissues?|insulin|glucose|sugar|hormones?)$/;
 /**
  * A stuck word gets another word, and nothing else moves: in each scene the new text is the old one but for one short
- * stretch around each stuck word, and the stuck word is gone from it. `free` scenes (the fact check asked for a change
- * there) only have to lose the stuck word.
+ * stretch around each stuck word, and the stuck word is gone from it. The new words hold no number, no "not", no direction
+ * and no other part of the body (review, 2026-12-29: "carries" could become "stops moving", and "liver" "kidney").
  */
-export function swapProblems(before: Draft, after: Draft, stuck: { scene: string; word: string }[], free: string[] = []): string[] {
+export function swapProblems(before: Draft, after: Draft, stuck: { scene: string; word: string }[]): string[] {
   const out: string[] = [];
   for (const id of new Set(stuck.map(s => s.scene))) {
     const words = stuck.filter(s => s.scene === id).map(s => s.word), a = plainWords(before.scenes.find(s => s.id === id)?.text ?? ""), b = plainWords(after.scenes.find(s => s.id === id)?.text ?? "");
     for (const w of words) if (b.includes(w)) out.push(`${id}: it still says "${w}"`);
-    if (free.includes(id)) continue;
     // the longest common run of words, so each changed stretch is known by its place in both texts
     const n = a.map(() => new Array<number>(b.length + 1).fill(0)); n.push(new Array<number>(b.length + 1).fill(0));
     for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) n[i][j] = a[i] === b[j] ? n[i + 1][j + 1] + 1 : Math.max(n[i + 1][j], n[i][j + 1]);
     const near = a.map((x, i) => words.includes(x) || (BENDS.has(x) && a.some((w, k) => words.includes(w) && Math.abs(i - k) <= SWAP_BESIDE)));
-    let i = 0, j = 0, added = 0, bad = false;
+    const fresh: string[] = [];
+    let i = 0, j = 0, bad = false;
     while (i < a.length || j < b.length) {
       if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; continue; }
       if (j >= b.length || (i < a.length && n[i + 1][j] >= n[i][j + 1])) { if (!near[i]) bad = true; i++; }
-      else { if (!near[i] && !near[i - 1]) bad = true; added++; j++; }
+      else { if (!near[i] && !near[i - 1]) bad = true; fresh.push(b[j]); j++; }
     }
     const times = a.filter(w => words.includes(w)).length;
-    if (bad || added > times * SWAP_WORDS) out.push(`${id}: only ${words.map(w => `"${w}"`).join(", ")} may change, for ${SWAP_WORDS} words at most. Every other word stays as it was`);
+    if (bad || fresh.length > times * SWAP_WORDS) out.push(`${id}: only ${words.map(w => `"${w}"`).join(", ")} may change, for ${SWAP_WORDS} words at most. Every other word stays as it was`);
+    const no = fresh.filter(w => TURNS.has(w) || /\d/.test(w) || MORE_PARTS.test(w) || bodyParts(w).some(x => !words.some(o => bodyParts(o).includes(x))));
+    if (no.length) out.push(`${id}: ${[...new Set(no)].map(w => `"${w}"`).join(", ")} can't take its place: no number, no "not", no direction and no other part of the body`);
   }
   return out;
 }

@@ -92,11 +92,11 @@ export const voiceWordProblems = (changes: VoiceChange[]) =>
   changes.map(c => `${c.scene}: ${VOICE_WORD} "${c.word}" (${c.problem}). ${c.rewrite} Any scene may change to keep within the limits.`);
 
 /** What the writer is told about a script word the voice kept getting wrong. */
-export const SWAP_JOB = "The voice was heard wrong on the words in `voice_changes`, take after take. In each listed scene, put another short, plain word in place of that one word, and change nothing else: at most 4 words may take its place, and only a small word right beside it, such as \"a\" or \"the\", may bend to fit it. Keep exactly the same medical meaning. The new word must sound clearly different, and must not be the word that was heard.";
+export const SWAP_JOB = "The voice was heard wrong on the words in `voice_changes`, take after take. In each listed scene, put another short, plain word in place of that one word, and change nothing else: at most 4 words may take its place, and only a small word right beside it, such as \"a\" or \"the\", may bend to fit it. Where hook_text, key_warning or the scene's cause quotes the changed words, change it the same way, so it is still copied exactly from the scene. Keep exactly the same medical meaning. The new word must sound clearly different, must not be the word that was heard, and must not be a number, a \"not\", a direction or another part of the body.";
 export const stuckChanges = (words: StuckWord[]): VoiceChange[] => words.map((w, place) => ({
   scene: w.scene, place, word: w.word, problem: `heard as ${w.heard.map(h => `"${h}"`).join(" or ") || "nothing"} in ${w.takes} takes`, rewrite: "Say it with another everyday word that means the same." }));
-/** The scenes a finding names at its start ("s3", or "s3: the line"). */
-const scenesIn = (found: Finding[]) => [...new Set(found.filter(f => f.severity !== "tiny").flatMap(f => /^s\d+\b/.exec(f.line)?.[0] ?? []))];
+/** The scenes a must-fix finding names at its start ("s3", or "s3: the line"). */
+const scenesIn = (found: Finding[]) => [...new Set(found.filter(f => f.severity === "must").flatMap(f => /^s\d+\b/.exec(f.line)?.[0] ?? []))];
 
 const keyOf = (v: unknown) => hashOf(v).slice(0, 12);
 export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("lessons-in.json") ? p.json<Lesson[]>("lessons-in.json") : []).filter(l => l.for === who);
@@ -135,7 +135,7 @@ async function script(p: Piece, d: Deps) {
   const swap = fix.script ? undefined : p.state.voiceSwap;
   const dir = `script/${keyOf([topic, fix.script ?? null, ...(swap ? [swap] : [])])}`;
   // the final checks' one fix is one rewrite and one full recheck, with no more tries. A swapped word gets one more try,
-  // which may also change the lines the fact check named
+  // which may also change another scene the fact check has a must-fix on
   const rounds = fix.script ? 0 : swap ? 1 : L.scriptFixes;
   const before = (fix.script || swap) && p.has("draft.json") ? p.json<Draft>("draft.json") : undefined;
   if (swap && !p.has(`${dir}/old-findings.json`)) p.write(`${dir}/old-findings.json`, findingsOf(p).map(f => f.id));
@@ -170,6 +170,9 @@ async function script(p: Piece, d: Deps) {
   // where the advice line isn't in every video, the fact checker says whether the script is about something people take.
   // Its "yes" or "unsure" stands for every later draft: a rewrite can't word its way out of the line
   const asks = !!L.adviceOnItsTurn, takenFile = `${dir}/taken.json`, facts = asks ? factTakenSchema : factSchema;
+  // the answer that put the advice line in this script stands for the swapped word too, or the line itself would be refused
+  const oldTaken = `script/${keyOf([topic, null])}/taken.json`;
+  if (swap && asks && !p.has(takenFile) && p.has(oldTaken) && before?.scenes.some(s => s.care === "advice")) p.write(takenFile, { ...p.json<{ why: string }>(oldTaken), round: -1 });
   // Only drafts of later rounds: a run that goes on after a pause reads its saved tries again from the first round, and an
   // answer given after a draft passed must never refuse that draft (review, 2026-12-28)
   const takenWhy = (now: number) => { const t = asks && p.has(takenFile) ? p.json<{ why: string; round: number }>(takenFile) : undefined; return t && t.round < now ? t.why : undefined; };
@@ -208,7 +211,7 @@ async function script(p: Piece, d: Deps) {
 
     // what every draft is checked for besides the rules. A swapped word may add no new problem of these
     const more = async (x: Draft) => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)];
-    const flagged = swap ? scenesIn(earlier).filter(id => previous!.scenes.some(s => s.id === id)) : [], listed = swap ? [...new Set([...swap.words.map(w => w.scene), ...flagged])] : [];
+    const flagged = swap ? scenesIn(earlier).filter(id => previous!.scenes.some(s => s.id === id) && !swap.words.some(w => w.scene === id)) : [], listed = swap ? [...new Set([...swap.words.map(w => w.scene), ...flagged])] : [];
     const written = swap ? p.json<Draft>(`${dir}/before.json`) : await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
       previous, [], `${dir}/draft-${round}`, more, x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
 
@@ -216,8 +219,8 @@ async function script(p: Piece, d: Deps) {
     let current = written;
     if (swap) {
       const had = new Set(await more(written));
-      current = await write(round ? `${SWAP_JOB} Also answer every finding in \`findings\`, by changing only the scenes it names.` : SWAP_JOB, written, stuckChanges(swap.words), `${dir}/swap-${round}`,
-        async x => [...rewriteProblems(written, x, listed), ...swapProblems(written, x, swap.words, flagged), ...(await more(x)).filter(y => !had.has(y))], undefined, listed);
+      current = await write(round ? `${SWAP_JOB} Also answer every finding in \`findings\`, by changing only the listed scenes and the scenes a must-fix finding names.` : SWAP_JOB, written, stuckChanges(swap.words), `${dir}/swap-${round}`,
+        async x => [...rewriteProblems(written, x, listed), ...swapProblems(written, x, swap.words), ...(await more(x)).filter(y => !had.has(y))], undefined, listed);
     }
     for (let n = 0; ; n++) {
       p.write("script-try.json", scriptFile(p.state.id, kind, current));
@@ -229,7 +232,8 @@ async function script(p: Piece, d: Deps) {
         before, changes, `${dir}/voice-${round}-${n}`, x => rewriteProblems(before, x, changes.map(c => c.scene)), undefined, changes.map(c => c.scene));
     }
     draft = current;
-    // a scene the fact check asked to change doesn't keep its meaning: it is checked in full, like every line
+    // another scene the fact check asked to change doesn't keep its meaning: it is checked in full, like every line. The
+    // scene of the stuck word always has to keep it
     const reworded = rewordingsOf(written, current).filter(r => !flagged.includes(r.scene));
 
     const file = `${dir}/fact-${round}.json`;
@@ -1617,7 +1621,7 @@ export const makeSteps: FlatStep[] = [
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
       // never starts again by itself.
       if (!(await d.claimVoice(p))) throw new Skip("this voice was already started once, and may have been paid for, so it isn't started again");
-            // a word misheard take after take gets another word, once per piece: the script and its fact check run again, then the
+      // a word misheard take after take gets another word, once per piece: the script and its fact check run again, then the
       // voice once more with what is left of the same cap. Only for a Short filmed elsewhere (src/hero/), whose runs come back here
       const swapped = p.state.voiceSwap, swap = !!p.state.hero && p.state.kind === "short" && !swapped, cap = cost.job - (swapped?.cost_usd ?? 0);
       const claim = voiceClaim(p), record = (result: VoiceRecord["result"], exit: number, paid: number = cap) => d.voiceRecords.add(p.state, { claim, result, exit, cost_usd: paid, cap_usd: cap });

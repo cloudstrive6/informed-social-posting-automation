@@ -11,7 +11,7 @@ import { log } from "../lib/log.js";
 import { cleanEnv } from "./agent.js";
 import { VOICE_COST, VOICE_STOPS } from "./settings.js";
 import { fileSha, hashOf, loadJson, Pause, Skip, writeWhole, type Piece, type StuckWord } from "./state.js";
-import type { Catalogue, VoiceChange } from "./words.js";
+import { plainWords, type Catalogue, type VoiceChange } from "./words.js";
 
 export interface Ran { code: number; out: Buffer; err: string; /** it ran past its time limit and was stopped */ timedOut?: boolean }
 export interface ExecOptions { keys?: RegExp; env?: Record<string, string>; minutes?: number }
@@ -78,11 +78,12 @@ export class VoiceStuck extends VoiceFailed {
   constructor(readonly words: StuckWord[], readonly cost: number) { super(7, "the same word was misheard in several takes"); }
 }
 /** stuck.json must be exactly {words: [{scene, word, heard, takes}], cost_usd}. Anything else is an ordinary failed voice. */
-export function readStuck(file: string, cap: number): VoiceStuck | undefined {
+export function readStuck(file: string, cap: number, script: { scenes: { id: string; text: string }[] }): VoiceStuck | undefined {
   try {
     const r = loadJson<{ words?: StuckWord[]; cost_usd?: unknown }>(file), cost = r.cost_usd;
     const good = Array.isArray(r.words) && r.words.length > 0 && r.words.length <= 3 && typeof cost === "number" && cost > 0 && cost < cap
-      && r.words.every(w => /^s\d{1,3}$/.test(w.scene) && /^[a-z0-9]{1,40}$/.test(w.word) && Array.isArray(w.heard) && w.heard.every(h => typeof h === "string") && Number.isInteger(w.takes) && w.takes > 1);
+      && r.words.every(w => /^s\d{1,3}$/.test(w.scene) && /^[a-z0-9]{1,40}$/.test(w.word) && Array.isArray(w.heard) && w.heard.every(h => typeof h === "string") && Number.isInteger(w.takes) && w.takes > 1
+        && plainWords(script.scenes.find(s => s.id === w.scene)?.text ?? "").includes(w.word));
     return good ? new VoiceStuck(r.words!, cost as number) : undefined;
   } catch { return undefined; }
 }
@@ -124,7 +125,7 @@ async function paidVoice(run: Exec, p: Piece, o: VoiceJob) {
     if (why) console.error(`[${p.state.piece}] voice: STOP (exit 6): ${why}`);
     throw new VoiceFailed(r.code, why);
   }
-  if (r.code === 7) throw (o.swap && readStuck(join(p.path("voice/take"), "stuck.json"), VOICE_COST[p.state.kind].job)) || new VoiceFailed(r.code);
+  if (r.code === 7) throw (o.swap && readStuck(join(p.path("voice/take"), "stuck.json"), VOICE_COST[p.state.kind].job, p.json("script.json"))) || new VoiceFailed(r.code);
   if (r.code !== 0) throw new VoiceFailed(r.code);
 }
 

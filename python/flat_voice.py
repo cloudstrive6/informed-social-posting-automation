@@ -109,7 +109,8 @@ class StuckWord(Stop):
 
 # --swap: whether a stuck word may end the job, after this many rounds, once this many takes misheard it, for this many words
 SWAP, STUCK_ROUNDS, STUCK_TAKES, STUCK_MOST = {"script": None}, 2, 2, 3
-SMALL = set("a an and as at but by for from in is it its of on or so that the their them then these they this those to was were with you your".split())
+SMALL = text.SMALL
+ADVICE = "Not personal advice, so ask your prescriber."     # src/flat/settings.ts ADVICE: the script must say it word for word
 LOG = None
 
 
@@ -296,7 +297,7 @@ def plain_words(line):
 def stuck_words(script):
     """The script words that were misheard in STUCK_TAKES or more refused takes, on the word record alone, most often first:
     [{scene, word, heard, takes}]. A difference that was settled isn't one, and neither is a small word, a word that isn't
-    written that way in the scene, or a place that holds anything text.swappable() keeps as it is."""
+    written that way in the scene, a word of the fixed advice line (ADVICE), or a place that holds anything text.swappable() keeps as it is."""
     seen, now, lines = {}, [], {s["id"]: s["text"] for s in script["scenes"]}
     for d in WORD_DIFFS:
         if "take" not in d and "finished" not in d:
@@ -305,9 +306,10 @@ def stuck_words(script):
         if not d.get("settled") and not d.get("ok"):
             for x in now:
                 words, line = x["expected"].split(), lines.get(x["scene"], "")
+                fixed = plain_words(ADVICE) if ADVICE in line else []
                 if not text.swappable(line, words):
                     continue
-                for w in {w for w in words if w not in SMALL and w in plain_words(line)}:
+                for w in {w for w in words if w not in SMALL and w in plain_words(line) and w not in fixed}:
                     at = seen.setdefault((x["scene"], w), {"heard": {}, "takes": set()})
                     at["takes"].add(d.get("take") or d["finished"])
                     at["heard"][x["heard"]] = at["heard"].get(x["heard"], 0) + 1
@@ -630,8 +632,8 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
         todo = sorted(set(missing) | {n for g in gaps for n in g})
         # only while the money left still pays for a whole round of the new words, which may be a little longer
         if SWAP["script"] and rnd >= STUCK_ROUNDS and (stuck := stuck_words(SWAP["script"])):
-            left = voice.budget.cap - voice.budget.spent
-            if sum(gemini.worst_case(u["send"], gemini.output_limit(u["count"] + 6) if limit else None) for u in us) * TAKES[kind] <= left:
+            left, more = voice.budget.cap - voice.budget.spent, 6 + 3 * len(stuck)
+            if sum(gemini.worst_case(u["send"] + " another" * more, gemini.output_limit(u["count"] + more) if limit else None) for u in us) * TAKES[kind] <= left:
                 raise StuckWord(stuck, voice.budget.spent)
             say("a word is misheard again and again, but too little of the cap is left to try another one")
     if moved:

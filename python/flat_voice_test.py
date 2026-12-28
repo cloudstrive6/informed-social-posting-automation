@@ -1676,7 +1676,22 @@ class Job(Quiet):
         line = "Your liver and Mia use insulin, not 5 mg of fat a day, and can lower it."
         for w in ("insulin", "not", "5", "milligrams", "day", "lower", "can", "mia", "x"):
             self.assertFalse(text.swappable(line, [w]), w)
-        for w in (["liver"], ["use"], ["fat"], ["your", "liver"]):
+        for w in "overdose dosage treatments breastfeeding chronic gallstones receptor linked reverse study acute severe fibrosis glucose ketosis surgery risk evidence average hunger weight".split():
+            self.assertFalse(text.swappable(f"Your {w} is here.", [w]), w)
+        for term, w in (("high blood sugar", "blood"), ("your blood pressure", "blood"), ("a heart attack", "heart"), ("chronic kidney disease", "kidney"), ("body mass index", "mass"),
+                        ("body mass index", "index"), ("type two diabetes", "type"), ("bone density", "bone"), ("bone density", "density"), ("visceral fat", "fat"), ("your blood is here, and blood sugar", "blood")):
+            self.assertFalse(text.swappable(f"It shows {term} here.", [w]), term)
+        # the fixed advice line is said word for word, so its words are never offered
+        settings = (Path(__file__).resolve().parents[1] / "src/flat/settings.ts").read_text(encoding="utf-8")
+        self.assertIn(f'ADVICE = "{voice.ADVICE}"', settings)
+        was = voice.WORD_DIFFS[:]
+        try:
+            for s, w, n in (("It moves. " + voice.ADVICE, "moves", 1), (voice.ADVICE, "personal", 0), (voice.ADVICE, "ask", 0), (voice.ADVICE, "prescriber", 0), ("Now it moves.", "moves", 1)):
+                voice.WORD_DIFFS[:] = [x for k in "ab" for x in ({"differences": [{"scene": "s1", "expected": w, "heard": "other"}]}, {"take": k, "ok": False})]
+                self.assertEqual(len(voice.stuck_words({"scenes": [{"id": "s1", "text": s}]})), n, s)
+        finally:
+            voice.WORD_DIFFS[:] = was
+        for w in (["liver"], ["use"], ["your", "liver"]):
             self.assertTrue(text.swappable(line, w), w)
         self.assertFalse(text.swappable(line, ["not", "liver"]))
         self.assertFalse(text.swappable(line, []))
