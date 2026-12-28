@@ -18,7 +18,7 @@ try{
     ff.stdin.end();await new Promise(r=>ff.on('close',r));console.log(out,n1-n0,'frames',((Date.now()-t0)/(n1-n0)).toFixed(0),'ms/frame')}
   if(mode=='check'){ // measure every shot and write scenes/screen_report.json: what the frame shows against what the shot says it is about
     const P=await p.evaluate(()=>plan()),W=[],E=(await p.evaluate(()=>fits())),rows=[];
-    for(const s of P.shots){const ts=[0.1,0.3,0.5,0.7,0.9].map(k=>s.t0+k*(s.t1-s.t0)).concat(P.keys.filter(k=>k>=s.t0&&k+0.15<s.t1).map(k=>k+0.15)).concat(s.ups||[]),R=[];
+    for(const s of P.shots){const ts=[0.1,0.3,0.5,0.7,0.9].map(k=>s.t0+k*(s.t1-s.t0)).concat(P.keys.filter(k=>k>=s.t0&&k+0.15<s.t1).map(k=>k+0.15)).concat(s.ups||[]).concat(P.hook&&s.t0<P.hook.t1?[.05,.35,.65,.95].map(k=>P.hook.t0+k*(P.hook.t1-P.hook.t0)).filter(t=>t>=s.t0&&t<s.t1):[]),R=[];
       for(const t of ts)R.push(await p.evaluate(t=>probe(t),t));rows.push(...R);const f=[...new Set(R.map(x=>x.focus))].filter(Boolean),at=x=>x.t.toFixed(1)+' s';
       if(R.some(x=>x.focus&&!x.found))W.push(`shot ${s.id}: its focus '${R.find(x=>x.focus&&!x.found).focus}' is not in the scene that was built`);
       const seen=R.filter(x=>x.found&&x.rect),hid=seen.filter(x=>x.h<0.004),big=seen.filter(x=>x.h>=0.004);
@@ -27,6 +27,7 @@ try{
         const mx=Math.max(0,...big.map(x=>x.h));if(big.length&&mx<0.045)W.push(`shot ${s.id}: '${big[0].focus}' is never taller than ${Math.round(mx*100)}% of the frame, too small to read on a phone. Move the camera closer or make it bigger`);
         const cov=big.filter(x=>x.capOver>0.3);if(cov.length>=2)W.push(`shot ${s.id}: the caption sits on '${cov[0].focus}' (for example at ${at(cov[0])}, the word "${cov[0].cap}"). Captions fill 66% to 78% of the frame height: frame the subject so its centre is above 55%`);}
       const hd=R.filter(x=>x.labOnHead);if(hd.length)W.push(`shot ${s.id}: the label pill sits on the person's head (for example at ${at(hd[0])}). Move the camera back or aim it higher, so the top of the hair is below 21% of the frame height`);
+      const hk=R.filter(x=>x.hookOnHead||x.hookOver>0.15);if(hk.length)W.push(`shot ${s.id}: the hook text covers ${hk[0].hookOnHead?"the person's head":`'${hk[0].focus}'`} (for example at ${at(hk[0])}). The hook text fills 20% to 33% of the frame height for the first ${P.hook.t1.toFixed(1)} s: frame the opening so the thing to look at sits below 34%`);
       const lost=[...new Set(R.flatMap(x=>x.tagsLost))];for(const g of lost)E.push(`shot ${s.id}: the tag '${g}' points at something far outside the picture, so it would sit on the wrong thing. Aim the camera so its point is in view, or drop the tag`);
       const off=[...new Set(R.flatMap(x=>x.tagsOff))];if(off.length)W.push(`shot ${s.id}: the tag '${off[0]}' had to be moved far to stay readable, so it no longer sits on the thing it names. Aim the camera so its point is in view, or change its point`);
       const bad=new Map();for(const x of R)for(const[g,why,name]of x.tagsBad)if(!bad.has(g))bad.set(g,[why,name,at(x)]);

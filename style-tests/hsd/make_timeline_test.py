@@ -16,4 +16,13 @@ bad("a missing word", lambda s, t: t["scenes"][0]["words"].pop()); bad("an extra
 s = copy.deepcopy(S); s["shots"][0]["names"] = ["Iron"]; assert build(s, T)["shots"][0]["names"] == ["Iron"] and "names" not in build(s, T)["shots"][1]
 for n in ("Iron", ["Iron "], ["x" * 27], ["one two three four five"], ["Iron", "iron"], ["a", "b", "c"], [3], [""]): bad(f"names {n}", lambda s, t: s["shots"][0].update(names=n))
 bad("a name in a line that is too short", lambda s, t: (s["shots"][0].update(names=["Iron"]), t["scenes"][0].update(words=[{"start": .1 + .2 * i} for i in range(5)]), t["scenes"][1].update(w(1.2, 3))))
+# the hook text: the script's own words, whole, inside line 1, and long enough to read. A script without one gives the same file as before
+def hooked(h, f=lambda s, t: None): s, t = copy.deepcopy(S), copy.deepcopy(T); s["hook_text"] = h; f(s, t); return build(s, t).get("hook")
+assert "hook" not in o and hooked("") is None and hooked(None) is None and {k: v for k, v in build({**S, "hook_text": "About 2.5"}, T).items() if k != "hook"} == o
+assert hooked("About 2.5") == {"text": "About 2.5", "t0": 0.0, "t1": 2.15}
+def six(s, t): s["shots"][0]["text"] = "One two three four five six seven."; t["scenes"][0].update(w(.1, 7)); t["scenes"][1].update(w(3.4, 3))
+assert hooked("One two three four five six", six)["t1"] == 2.53
+def quick(end): return lambda s, t: (t["scenes"][0].update(words=[{"start": .05 + .1 * i} for i in range(5)]), t["scenes"][1].update(w(end + .1, 3)))
+assert hooked("About 2.5", quick(1.3))["t1"] == 1.3 and hooked("About 2.5", quick(.8)) is None
+for h in ("about 2.5", "About 2", "bout 2.5", "2.5 metres", "About  2.5", "About 2.5 ", "90", "or 90", "5", "well-known", 5, ["About"], "x" * 81, "one two three four five six seven"): bad(f"hook {h}", lambda s, t: s.update(hook_text=h))
 assert wrap("a" * 37) is None; print("word tests passed")

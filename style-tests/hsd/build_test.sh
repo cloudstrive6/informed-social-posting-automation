@@ -17,4 +17,22 @@ if (!/covered by other words/.test(say('Zinc'))) bad.push('a covered name passed
 if (!say('Nerve')) bad.push('a name far off its thing passed');
 if (bad.length) { console.log('FAIL', bad.join('; ')); process.exit(1); } console.log('PAGE TESTS passed');
 JS
+# the hook text: clear of the label and every sign, whole for its time and gone after, and a thing or a head behind it is reported. The same film without one has none of this
+for v in short long high; do cp -r "$D/page" "$D/$v"; node - "$(W "$D/$v")" $v <<'JS'
+const fs = require('fs'), [d, v] = process.argv.slice(2), T = JSON.parse(fs.readFileSync(d + '/timeline.json')), P = JSON.parse(fs.readFileSync(d + '/scenes/shots.json'));
+T.dur = 2; T.shots.length = 1; P.shots.length = 1; P.scenes.length = 1; T.hook = { text: v === 'long' ? 'Extraordinarily complicated neurotransmitters communicate throughout everybody' : 'Your blood is red', t0: 0, t1: 1.5 };
+if (v === 'high') for (const c of P.shots[0].cam) { c[1][2] = .55; c[2][2] = .25; }
+fs.writeFileSync(d + '/timeline.json', JSON.stringify(T)); fs.writeFileSync(d + '/scenes/shots.json', JSON.stringify(P));
+JS
+done; pids=(); for v in short long high; do HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/$v/render.mjs" check > "$D/$v.log" 2>&1 & pids+=($!); done
+for p in "${pids[@]}"; do wait "$p" || { cat "$D"/{short,long,high}.log; exit 1; }; done
+node - "$(W "$D")" <<'JS'
+const d = process.argv[2], R = v => require(`${d}/${v}/scenes/screen_report.json`), hooks = v => [...R(v).errors, ...R(v).warnings].filter(x => /hook text/.test(x)), bad = [];
+for (const v of ['short', 'long']) { if (hooks(v).length) bad.push(`${v}: ` + hooks(v)); if (R(v).errors.length) bad.push(`${v}: ` + R(v).errors); const h = R(v).samples.map(x => x.hook);
+  if (!h.some(Boolean) || R(v).samples.some(x => (x.t < 1.5) !== !!x.hook)) bad.push(`${v}: the hook is not up for exactly its time`);
+  for (const x of h.filter(Boolean)) if (x.top < x.label || x.bottom > 645 || x.left < 60 || x.right > 1020 || x.px < 48 || x.signs) bad.push(`${v}: the hook sits badly ` + JSON.stringify(x)); }
+if (!hooks('high').length || R('high').errors.length) bad.push('a thing behind the hook was not reported, or stopped the film: ' + R('high').errors);
+if (R('page').samples.some(x => x.hook)) bad.push('a film without a hook has one');
+if (bad.length) { console.log('FAIL', bad.join('; ')); process.exit(1); } console.log('HOOK TESTS passed');
+JS
 echo "build tests passed"

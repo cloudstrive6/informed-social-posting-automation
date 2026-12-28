@@ -13,12 +13,13 @@ canvas{position:absolute;inset:0}
 #band{position:absolute;left:0;top:1150px;width:1080px;height:470px;background:radial-gradient(ellipse 60% 50% at center,rgba(4,10,16,.5) 0%,rgba(4,10,16,0) 100%)}
 #lab span{background:rgba(6,14,22,.55);padding:10px 26px 10px 34px;border-radius:40px}
 .logo{position:absolute;left:410px;top:90px;width:260px;height:auto;opacity:.9;filter:drop-shadow(0 2px 8px rgba(0,0,0,.35))}
+#hook{position:absolute;left:70px;width:940px;top:392px;text-align:center;line-height:1.1;letter-spacing:1px;text-shadow:0 0 30px rgba(0,0,0,.75),0 6px 20px rgba(0,0,0,.75),0 2px 4px rgba(0,0,0,.7);-webkit-text-stroke:3px rgba(10,20,30,.35);paint-order:stroke fill}
 #cover{position:absolute;inset:0;display:none;background:linear-gradient(180deg,rgba(6,14,22,0) 48%,rgba(6,14,22,.72) 74%,rgba(6,14,22,.82) 100%)}
 #cover div{position:absolute;left:70px;width:940px;top:1240px;transform:translateY(-50%);text-align:center;line-height:1.08;letter-spacing:1px;text-shadow:0 0 30px rgba(0,0,0,.7),0 6px 20px rgba(0,0,0,.7);-webkit-text-stroke:3px rgba(10,20,30,.35);paint-order:stroke fill}
 .tag.big{font-size:64px;letter-spacing:4px;font-weight:700;color:#ffb347}
 .tag{background:rgba(6,14,22,.5);padding:6px 20px;border-radius:30px}
 #plate{position:absolute;left:380px;top:70px;width:320px;height:110px;border-radius:55px;background:radial-gradient(ellipse at center,rgba(6,14,22,.42) 0%,rgba(6,14,22,.3) 60%,rgba(6,14,22,0) 100%)}
 </style>
-<div id="band"></div><div id="lab"></div><div id="tags"></div><div id="cap"></div><div id="note"></div><div id="cover"><div></div></div><div id="plate"></div><img id="logo" class="logo" src="assets/logo-white.png">
+<div id="band"></div><div id="lab"></div><div id="tags"></div><div id="hook"></div><div id="cap"></div><div id="note"></div><div id="cover"><div></div></div><div id="plate"></div><img id="logo" class="logo" src="assets/logo-white.png">
 <script type="importmap">{"imports":{"three":"/nm/three/build/three.module.js","three/addons/":"/nm/three/examples/jsm/"}}</script>
 <script type="module" src="player.js"></script>

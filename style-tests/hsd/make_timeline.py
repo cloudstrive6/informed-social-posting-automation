@@ -12,6 +12,15 @@ def wrap(note):
         if rows[-1] and len(rows[-1]) + 1 + len(w) > NOTE: rows.append(w)
         else: rows[-1] = (rows[-1] + " " + w).strip()
     return rows if len(rows) <= NOTE_LINES else None
+HOOK_WORDS, HOOK_LETTERS = 6, 80
+def hook_of(S, line):
+    """The script's short hook, up from the first frame for as long as it takes to read, and never past the end of line 1. None when there is none, or when line 1 is over too soon to read it."""
+    h = S.get("hook_text")
+    if h is None or h == "": return None
+    if not isinstance(h, str) or h != " ".join(h.split()) or not h.isprintable() or len(h) > HOOK_LETTERS or len(h.split()) > HOOK_WORDS: raise ValueError("the hook text does not fit on screen")
+    if not re.search(r"(?<![A-Za-z0-9'])(?<!\d[.,])" + re.escape(h) + r"(?![A-Za-z0-9']|[.,]\d|\s?%)", S["shots"][0]["text"]): raise ValueError("the hook text is not in line 1")
+    n = len(h.split()); t1 = round(min(line["t1"], max(2.15, 1.15 + .23 * n)), 3)
+    return {"text": h, "t0": 0.0, "t1": t1} if t1 >= .5 + .23 * n else None
 def build(S, T):
     if len(T["scenes"]) != len(S["shots"]): raise ValueError("the voice has a different number of scenes from the script")
     if not 0 < float(T["duration"]) <= MOST_SECONDS: raise ValueError("the voice is over the length limit")
@@ -30,9 +39,10 @@ def build(S, T):
     for i, sh in enumerate(shots): sh["t1"] = shots[i + 1]["t0"] if i + 1 < len(shots) else float(T["duration"])
     if any("names" in sh and sh["t1"] - sh["t0"] < 1.4 for sh in shots): raise ValueError("a line is too short to show its name for a second")
     if any(sh["t1"] <= sh["t0"] for sh in shots): raise ValueError("two lines overlap in the voice")
-    return {"dur": float(T["duration"]), "shots": shots}
+    hook = hook_of(S, shots[0])
+    return {"dur": float(T["duration"]), "shots": shots, **({"hook": hook} if hook else {})}
 if __name__ == "__main__":
     try: out = build(json.load(io.open("script.json", encoding="utf-8")), json.load(io.open(sys.argv[1], encoding="utf-8")))
     except ValueError as e: print("WORDS_STOP", e); sys.exit(1)
     json.dump(out, io.open("timeline.json", "w", encoding="utf-8", newline="\n"), indent=1)
-    print("duration", out["dur"], "s;", len(out["shots"]), "lines;", sum(len(s["words"]) for s in out["shots"]), "caption words")
+    print("duration", out["dur"], "s;", len(out["shots"]), "lines;", sum(len(s["words"]) for s in out["shots"]), "caption words" + ("; hook text on screen" if "hook" in out else "; no hook text"))
