@@ -8,11 +8,11 @@ try:
     import hsd_lib as H
     from hsd_lib import *
     H.warn = lambda m: None; FAILS = []; C = (0, -4, 1); P = (0, 0, 1); IRON = dict(t="Iron", on="iron", t0=.5, t1=2.5); LAB = dict(t="Your blood", on="iron", t0=.2, t1=2.9, dy=-80)
-    def film(tags=(IRON, LAB), last=(C, P, 30), more=(), **kw):
+    def film(tags=(IRON, LAB), last=(C, P, 30), more=(), light=None, first=0, **kw):
         """One made-up film of two shots; gives back its errors."""
         H.REPORT["errors"].clear(); H.SHOTS.clear(); H.SCENES.clear(); H.DONE.clear(); H.CUR = None; begin("a", 0, 6); ball("iron", mat("red", (.6, .1, .1)), (0, 0, 1), .3); end(); lk = look(bg="#dfe6e2")
         try:
-            shot("a1", 0, 3.5, cam=[[0, C, P, 30]], look=[[0, lk]], focus="iron", tags=list(tags), **kw); shot("a2", 3.5, 6, cam=[[3.5, (0, -2, 1), P, 30], [5.4, *last]], look=[[3.5, lk]], focus="iron", tags=list(more)); H.finish()
+            shot("a1", 0, 3.5, cam=[[first, C, P, 30], [1, C, P, 30]], look=light or [[0, lk]], focus="iron", tags=list(tags), **kw); shot("a2", 3.5, 6, cam=[[3.5, (0, -2, 1), P, 30], [5.4, *last]], look=[[3.5, lk]], focus="iron", tags=list(more)); H.finish()
         except ValueError as e: H.REPORT["errors"].append(str(e))
         return list(H.REPORT["errors"])
     def want(name, got, word=None):
@@ -22,9 +22,15 @@ try:
     film(tags=(dict(IRON, t1=3.5), LAB)); want("a name is cut to its own line", [] if max(g["t1"] for s in H.SHOTS for g in s.get("tags", []) if g["t"] == "Iron") <= 3.0 else [H.SHOTS])
     want("a missing name", film(tags=(LAB,)), "must show the name 'Iron'"); want("a name that is up too short", film(tags=(dict(IRON, t1=1.4), LAB)), "must show the name 'Iron'"); want("a name in the wrong line", film(tags=(LAB,), more=(dict(IRON, t0=4, t1=5.5),)), "must show the name 'Iron'")
     want("a name spelled another way", film(tags=(dict(IRON, t="iron"), LAB)), "must show the name 'Iron'"); want("a name fixed to a place and not to a thing", film(tags=(dict(t="Iron", at=(0, 0, 1), t0=.5, t1=2.5), LAB)), "fixed to the thing itself"); want("a name on nothing", film(tags=(dict(IRON, on="gold"), LAB)), "not an object"); want("a name far from its thing", film(tags=(dict(IRON, dx=300), LAB)), "within 260")
+    want("three flashes of a name", film(tags=(dict(IRON, t0=.2, t1=.6), dict(IRON, t0=.9, t1=1.3), dict(IRON, t0=1.6, t1=2.0), LAB)), "must show the name 'Iron'")
     want("two halves of a name add up", film(tags=(dict(IRON, t0=.2, t1=.8), dict(IRON, t0=1.5, t1=2.1), LAB)))
     want("another last view", film(last=((0, -3.5, 1), P, 30)), "opening view"); want("another last lens", film(last=(C, P, 34)), "opening view")
     want("a window that flickers", film(mats={"red": [[0, "#112233"], [.6, "#445566"], [1.2, "#112233"], [1.8, "#445566"]]}), "flicker"); want("one slow change", film(mats={"red": [[0, "#112233"], [2, "#445566"]]}))
+    beat = lambda key, a, b, n=8, gap=.3: [[i * gap, look(bg="#dfe6e2", **{key: b if i % 2 else a})] for i in range(n)]
+    for key, a, b in (("keyi", 2.5, .4), ("hemi", 1.0, .1), ("sky", "#ffffff", "#000000"), ("ground", "#ffffff", "#000000"), ("env", 1.0, 0.0), ("lamp", 3.0, 0.0), ("keyp", (3, -3, 4), (-3, -3, 4)), ("keyc", "#ffffff", "#ff0000")): want(f"light that flickers by its {key}", film(light=beat(key, a, b)), "flicker")
+    want("one fade in four steps", film(light=[[t, look(bg="#dfe6e2", keyi=k)] for t, k in ((0, 2.5), (.8, 2.0), (1.6, 1.5), (2.4, .9))])); want("a white flash", film(mats={"red": [[1, "#ffffff"], [1.1, "#000000"], [1.2, "#ffffff"]]}), "flicker"); want("one slow change of light", film(light=[[0, look(bg="#dfe6e2")], [2.5, look(bg="#203040", keyi=1.0)]]))
+    want("a camera that starts before the video", film(first=-1), "before the video starts")
+    LINES[0]["names"].clear(); want("the scene file cannot take a name off the list", film(tags=(LAB,)), "must show the name 'Iron'")
     print("LIBRARY TESTS", "FAILED: " + ", ".join(FAILS) if FAILS else "passed"); sys.stdout.flush(); os._exit(1 if FAILS else 0)
 except Exception:
     import traceback; traceback.print_exc(); sys.stdout.flush(); os._exit(1)

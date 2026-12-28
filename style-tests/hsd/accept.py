@@ -91,6 +91,9 @@ def signs(d):
         elif run: run["t1"] = round(s["t1"], 3)
         else: run = dict(t0=round(s["t0"], 3), t1=round(s["t1"], 3), text=s["small"]); out.append(run)
     return out
+def person(d):
+    """Whether a built scene holds the person: a skin moved by the person's own bones. A model that is only called spine03 is not one."""
+    at = d.get("nodes", []); return any({"spine03", "wrist.R", "head"} <= {at[j].get("name") for j in s.get("joints", []) if isinstance(j, int) and 0 <= j < len(at)} for s in d.get("skins", []))
 def accept(src, dst):
     names = sorted(os.listdir(src)); out = {}; total = 0; people = set()
     if len(names) > 40: raise Refused("too many files")
@@ -101,7 +104,7 @@ def accept(src, dst):
         if total > MOST_ALL: raise Refused("too much")
         if n in SMALL: b = json.dumps(json.loads(b), allow_nan=False).encode()
         else:
-            if any(p.get("name") == "spine03" for p in glb(b).get("nodes", [])): people.add(n[:-4])
+            if person(glb(b)): people.add(n[:-4])
         out[n] = b
     rep = json.loads(out.get("build_report.json", b"null"))
     if not isinstance(rep, dict) or any(not isinstance(rep.get(k), list) or any(not isinstance(x, str) for x in rep[k]) for k in ("errors", "warnings")): raise Refused("no readable report")
