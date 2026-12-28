@@ -412,6 +412,22 @@ await test("the film's workflow: started only by another one, no artifacts, one 
   for (const k of ["piece", "date", "mode"]) assert.ok(new RegExp(`^      ${k}: \\{ type: string, required: true`, "m").test(code) && new RegExp(`^      ${k}: `, "m").test(film), k);
 });
 
+await test("a film goes to the owner's own chat only: the store's keys and the bot's are never in one step, and a failed send is an error", async () => {
+  const code = readFileSync(join(REPO, ".github/workflows/hero-show.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
+  assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m); assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token/.test(code));
+  for (const x of code.split(/\n      - /).slice(1)) assert.ok(!(/B2_/.test(x) && /TELEGRAM_/.test(x)), x.slice(0, 60));
+  const { FILM_BYTES, filmKbps, sendFilm } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
+  for (const sec of [15, 30.5, 60, 180]) assert.ok((filmKbps(sec) + 192) * 1000 / 8 * sec < FILM_BYTES, `${sec} s`);
+  mkdirSync(dir, { recursive: true }); const v = join(dir, "final.mp4"), c = join(dir, "cover.jpg"); writeFileSync(v, "film"); writeFileSync(c, "cover");
+  const sent: string[] = []; let ok = true;
+  try {
+    globalThis.fetch = (async (u: any, o: any) => { sent.push(`${String(u).split("/").pop()} to ${o.body.get("chat_id")}`); return { json: async () => ({ ok, result: {}, description: "no" }) }; }) as any;
+    process.env.TELEGRAM_BOT_TOKEN = ""; process.env.TELEGRAM_CHAT_ID = ""; await assert.rejects(sendFilm(v, c, "x")); assert.deepEqual(sent, []);
+    process.env.TELEGRAM_BOT_TOKEN = "test-bot"; process.env.TELEGRAM_CHAT_ID = "42"; await sendFilm(v, c, "x"); assert.deepEqual(sent, ["sendPhoto to 42", "sendVideo to 42"]);
+    ok = false; await assert.rejects(sendFilm(v, c, "x"));
+  } finally { globalThis.fetch = was.fetch; process.env.TELEGRAM_BOT_TOKEN = was.t ?? ""; process.env.TELEGRAM_CHAT_ID = was.c ?? ""; }
+});
+
 await test("the topic radar runs for this format only while it is switched on", async () => {
   const { radarWanted } = await import("../src/lib/aiBudget.js"), quota = (config as any).videos;
   try {

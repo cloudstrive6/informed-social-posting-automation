@@ -1,0 +1,39 @@
+name: Send a Hero Science Diorama film to the owner
+# Started by hand. It takes a finished film and its cover from the private store and sends them to the owner's own Telegram chat, to watch before
+# anything is decided. It books, posts and changes nothing. This repo is public, so there are no artifacts or caches and the log shows ids only.
+on:
+  workflow_dispatch:
+    inputs:
+      piece: { type: string, required: true }
+      date: { type: string, required: true }
+      mode: { type: choice, options: [test, real], default: test }
+
+permissions: { contents: read }
+
+env: # values reach the commands as variables, never as text inside them
+  PIECE_ID: ${{ inputs.piece }}
+  CONTENT_DATE: ${{ inputs.date }}
+  FLAT_MODE: ${{ inputs.mode }}
+
+jobs:
+  show:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - run: npm ci > /dev/null
+      - run: timeout 900 sudo apt-get update -qq && timeout 900 sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Bring the film (private store keys, reading only)
+        run: FILM_DIR="$RUNNER_TEMP/film" npx tsx src/hero/cli.ts show-pull
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Send it to the owner (Telegram keys only)
+        run: FILM_DIR="$RUNNER_TEMP/film" npx tsx src/hero/cli.ts show
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

@@ -14,6 +14,8 @@
  *   film-pull    the private store: for the maker, what it was given, into FILM_DIR
  *   film-push    the private store: for the maker, its six files from FILM_DIR
  *   take         the private store: brings the film into the piece
+ *   show-pull    the private store, reading only: the film and its cover, into FILM_DIR
+ *   show         Telegram: sends that film to the owner's own chat, to watch before anything is decided
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
@@ -204,6 +206,14 @@ const commands: Record<string, () => Promise<void>> = {
     if (!waitsForFilm(p)) { log.info(`${p.state.piece}: isn't waiting for a film`); return; }
     if (!(await copyFrom(store(), handover("out"), [...FILM_FILES], p.path("film")))) { log.info(`${p.state.piece}: its film isn't here yet`); return; }
     log.info(`${p.state.piece}: the film is in`);
+  },
+  "show-pull": async () => {
+    if (!(await copyFrom(store(), handover("out"), ["final.mp4", "cover.jpg"], filmDir()))) throw new Error("this piece has no film");
+  },
+  show: async () => {
+    const { sendFilm } = await import("../notify/telegram.js"), { date, piece } = ref(), dir = filmDir();
+    await sendFilm(join(dir, "final.mp4"), join(dir, "cover.jpg"), `InforMed ${date} ${piece} (${modeOf(env.FLAT_MODE)}): a film to watch. Nothing is booked by this message.`);
+    log.info(`${date} ${piece}: sent`);
   },
   finish: async () => {
     const { notify } = await import("../notify/telegram.js"), { esc } = await import("../lib/html.js");
