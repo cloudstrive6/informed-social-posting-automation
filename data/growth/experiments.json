@@ -2,74 +2,38 @@
   {
     "name": "Exp G: Studio related-video link on top Shorts, plus end screens",
     "hypothesis": "The related-video link and end screens are the only clickable paths between our videos. Setting them creates Shorts and end-screen traffic to long videos.",
-    "change": "The owner sets them in Studio.\n- Related-video links:\n  - Foundayo Thanksgiving and Foundayo nausea Shorts → ssb7Zcs3KSY\n  - pen Shorts → Pen how-to\n  - stomach Shorts → Side Effects\n  - hair Shorts → Hair Loss\n- End screens:\n  - EloraTZP → Side Effects and Stopping\n  - Stopping → Keeping Results\n  - old Foundayo ↔ ssb7Zcs3KSY\n  - later, Glemway What to Expect ↔ the Glemway pen video",
+    "change": "The owner sets them in Studio.\n- Related-video links: Foundayo Thanksgiving and Foundayo nausea Shorts → ssb7Zcs3KSY; pen Shorts → Pen how-to; stomach Shorts → Side Effects; hair Shorts → Hair Loss.\n- End screens: EloraTZP → Side Effects and Stopping; Stopping → Keeping Results; old Foundayo ↔ ssb7Zcs3KSY; old CagriSema (xJIzArEd9sk) → Glemway What to Expect once it is live.",
     "metric": "Views and minutes from SHORTS and END_SCREEN on each target long video in the 7 days after the links are set, vs 0 before. Success: at least 1 long-video view per 100 new Short views across the set.",
     "min_sample": "8 linked Shorts, 7 days after the links are set",
     "status": "running",
-    "result": "Still blocked after about 42 days. SHORTS and END_SCREEN views are 0 on every long video; description links bring 0–4 views per target (Foundayo What to Expect: EXT_URL 4, PLAYLIST 2). The test starts the day the links are set."
+    "result": "Blocked for about 49 days. SHORTS and END_SCREEN views are still 0 on every long video. The test starts the day the owner sets the links."
   },
   {
     "name": "Exp J: Title-only retitle of low-CTR long videos",
-    "hypothesis": "Older Lane A videos that were shown but rarely clicked have a title problem. A title with the drug first, the searched brand in brackets and a question that keeps the gap lifts CTR.",
-    "change": "Only the title changes, on Constipation (1.83% CTR), Plateau (1.61%), Bones (2.5%) and Hair Loss (0.78%). Thumbnail, description and links stay the same. Applied around 12-01, but not yet confirmed.",
-    "metric": "CTR on impressions after the change vs lifetime CTR before it, with views per day not falling. Success: 3.0% or more on at least 3 of the 4 videos.",
+    "hypothesis": "Older Lane A videos that were shown but rarely clicked have a title problem, and a drug-first title that keeps the question lifts CTR.",
+    "change": "Only the title changes, on Constipation (1.83% CTR), Plateau (1.61%), Bones (2.5%) and Hair Loss (0.78%).",
+    "metric": "CTR on impressions after the change vs lifetime CTR before. Success: 3.0% or more on at least 3 of the 4 videos.",
     "min_sample": "500 new impressions per video or 21 days (read 2026-12-22)",
-    "status": "running",
-    "result": "Reads 12-22. Our data still shows the old titles, and none of the four will reach 500 new impressions. If the owner doesn't confirm by 12-22 that the new titles are live, close it as inconclusive and apply the titles properly before any re-test."
+    "status": "inconclusive",
+    "result": "Closed 12-28 as inconclusive. The readout date (12-22) has passed, and our data still shows the old titles on all four videos, so there are no impressions after any change to read (Plateau: 0 views in 28 days). Packaging isn't the bottleneck: new long videos get 4–10% CTR when shown. Re-test only once the owner confirms the titles are live in Studio."
   },
   {
     "name": "Exp K: Practical payoff at 15–30 s in 'what to expect' and practical long videos",
-    "hypothesis": "Search viewers who typed 'what to expect' leave when the 15–30 s beat is a trial average (Foundayo What to Expect lost 15 points at 26 s on 'Eleven point one percent…'). A 15–30 s payoff that gives the first practical step or what the first week feels like, with the trial headline moved to chapter 2, lifts the 30-s and midpoint hold.",
-    "change": "Only the 15–30 s beat changes, in 'what to expect' and practical long videos made after production restarts (Glemway, Foundayo #2, Lane A). Sentence 1 and the rest of the structure stay the same.",
-    "metric": "Day-7 median hold at 30 s and relative midpoint vs the baseline of about 77% and about 44. Success: ≥82% at 30 s and ≥48 at the midpoint.",
-    "min_sample": "6 qualifying long videos at day 7; readout moved from 2026-12-28 to 2027-01-31 because of the production pause",
+    "hypothesis": "Search viewers who typed 'what to expect' leave when the 15–30 s beat is a trial average (Foundayo What to Expect lost 15 points at 26 s). A 15–30 s beat that gives the first practical step or what the first week feels like, with the trial headline moved to chapter 2, lifts the 30-s and midpoint hold.",
+    "change": "Only the 15–30 s beat changes, in 'what to expect' and practical long videos made after the restart (Glemway, Foundayo #2, Lane A).",
+    "metric": "Day-7 median hold at 30 s and relative midpoint vs the baseline of about 77% and 44. Success: ≥82% at 30 s and ≥48 at the midpoint.",
+    "min_sample": "6 qualifying long videos at day 7, or until 2027-01-31",
     "status": "running",
-    "result": "n=0. No qualifying long video has shipped since the pause. Extended to 2027-01-31 rather than closed, because the hypothesis targets the proven 12–35 s drop (18 of 25 curves). It starts with the Glemway video."
+    "result": "n=0. No long video has shipped since 11-30. It starts with Glemway What to Expect. If n is still below 6 on 2027-01-31, close it as inconclusive."
   },
   {
     "name": "Exp L: New-approval and Foundayo 'what to expect' vs Lane A practical tirzepatide after the restart",
-    "hypothesis": "After the restart, long videos on a newly approved named drug or a Foundayo practical question (search-led, like ssb7Zcs3KSY: 969 impressions, 213 search views, 563 min) earn at least 3× the day-14 impressions and minutes of new Lane A practical tirzepatide videos of the same age.",
-    "change": "Only the topic lane differs between the two arms; title rules, length and structure are the same for both.\n- Arm 1: Glemway What to Expect, the Glemway pen how-to and Foundayo #2.\n- Arm 2: Lane A practical tirzepatide videos (keeping results, eating, muscle).",
+    "hypothesis": "After the restart, long videos on a newly approved named drug or a Foundayo practical question earn at least 3× the day-14 impressions and minutes of new Lane A practical tirzepatide videos of the same age.",
+    "change": "Only the topic lane differs. Arm 1: Glemway What to Expect, the Glemway pen how-to, Foundayo #2. Arm 2: Lane A practical tirzepatide (keeping results, eating, muscle). Title rules, length and structure are the same for both.",
     "metric": "Impressions, YT_SEARCH views and minutes at day 14, median per arm.",
     "min_sample": "4 videos per arm at day 14, or until 2027-01-31",
     "status": "running",
-    "result": "Starts with the first long video after the restart. Baseline: the late-November long videos outside both arms got 63–150 impressions and 0–58 min."
-  },
-  {
-    "name": "Exp E: State-change thumbnail (What to Eat, plus Strength as a second test)",
-    "hypothesis": "A state-change thumbnail of 4 words or fewer that keeps the question lifts CTR toward 3.8–4.7%.",
-    "change": "Only the thumbnail changed (What to Eat around 11-04, Strength on 11-10).",
-    "metric": "CTR after the swap vs before it. Success: 3.0% or more on both.",
-    "min_sample": "1,000 new impressions or 14 days per video (read 11-24)",
-    "status": "lost",
-    "result": "Lost (read 11-24). CTR didn't lift. Packaging tests moved to titles (Exp J)."
-  },
-  {
-    "name": "Exp F: A benefit-framed subscribe line in Shorts",
-    "hypothesis": "One honest line that names the channel's promise doubles how often Shorts viewers subscribe.",
-    "change": "The 08:00 and 13:00 Shorts ended with a subscribe line; the 20:00 Shorts were the control (11-03 to 11-17).",
-    "metric": "Subscribers per 1,000 views at day 7, line vs control.",
-    "min_sample": "14 days",
-    "status": "lost",
-    "result": "Lost and closed. Every Short with data showed 0 subscribers."
-  },
-  {
-    "name": "Exp H: Second payoff at 15–30 s in long-form scripts",
-    "hypothesis": "A second concrete payoff at 15–30 s lifts the 30-second and midpoint hold.",
-    "change": "Every long video from 11-11 on used this structure.",
-    "metric": "Day-7 median hold at 30 s (≥82%) and relative midpoint (≥48).",
-    "min_sample": "6 long videos at day 7",
-    "status": "inconclusive",
-    "result": "Closed 12-07, inconclusive (n=3, median 80% at 30 s). The structure stays as the default; Exp K tests what the payoff should be."
-  },
-  {
-    "name": "Exp I: Fast-turn long video on a fresh, searched drug name",
-    "hypothesis": "A long video within 48 h of a fresh result naming a searched drug gets at least 3× the impressions and minutes of a same-age Lane A video.",
-    "change": "A fresh randomized result for a searched drug name takes the next long slot within 48 h.",
-    "metric": "Impressions, YT_SEARCH views and minutes at day 7 and day 14 vs Lane A.",
-    "min_sample": "4 fast-turn long videos, or until 2026-12-14",
-    "status": "inconclusive",
-    "result": "Closed 12-07, inconclusive (n=1). The lane continues on the strength of EloraTZP: 8,434 min, 35% of long-form. Glemway (approved 12-17) is now in Exp L."
+    "result": "n=0 in both arms. Baseline: the late-November long videos outside both arms got 63–150 impressions and 0–58 min. Glemway's US launch in early January is the arm-1 trigger."
   },
   {
     "name": "short-length (owner): tight vs standard Shorts",
@@ -78,7 +42,7 @@
     "metric": "Median views and average view percentage per arm at day 7.",
     "min_sample": "All Shorts from 11-12 to 11-26, each at day 7",
     "status": "lost",
-    "result": "Tight didn't win.\n- Day-7 median views: tight 45 (n=21) vs standard 43 (n=36).\n- Average view: standard 63.1% vs tight 56.9%.\n- 15-s hold at day 7: standard 64.2% vs tight 53.3%.\n- Default: 55–70 s and 135–160 words."
+    "result": "Tight didn't win. Day-7 median views: tight 45 (n=21) vs standard 43 (n=36). Average view: standard 65.1% vs tight 51.9%. Hold at 15 s (day 7): 64.2% vs 53.3%. Default stays 55–70 s and 135–160 words."
   },
   {
     "name": "hook-archetype (owner): opening style for Shorts",
@@ -87,7 +51,43 @@
     "metric": "Median views and average view percentage per style at day 7, n≥8 each.",
     "min_sample": "n≥8 per style with day-7 data",
     "status": "inconclusive",
-    "result": "Closed 12-07.\n- Day-7 median views ranged 35–45.5 (n=11–12 each), so there is no winner on views.\n- Negation holds best: 82.8% average view and 84% at 15 s (n=7 curves). That is a signal only.\n- Pick the hook that fits the topic."
+    "result": "Closed 12-07; the arms data was re-read 12-28. No winner on views: day-7 medians 35–45.5 (n=11–12). On average view, result-first (62.7%) and recognition-question (61.9%) lead number-first (53.2%), myth-flip (50.7%) and negation (46.3%). Negation holds best at 15 s (84%, n=7, a signal). Playbook: prefer result-first or recognition-question, negation for symptom moments, no myth-flip."
+  },
+  {
+    "name": "Exp E: State-change thumbnail (What to Eat, plus Strength)",
+    "hypothesis": "A state-change thumbnail of 4 words or fewer that keeps the question lifts CTR toward 3.8–4.7%.",
+    "change": "Only the thumbnail changed.",
+    "metric": "CTR after the swap vs before. Success: 3.0% or more on both.",
+    "min_sample": "1,000 new impressions or 14 days per video",
+    "status": "lost",
+    "result": "Lost (read 11-24). CTR didn't lift."
+  },
+  {
+    "name": "Exp F: A benefit-framed subscribe line in Shorts",
+    "hypothesis": "One honest line naming the channel's promise doubles how often Shorts viewers subscribe.",
+    "change": "08:00 and 13:00 Shorts ended with a subscribe line; 20:00 was the control (11-03 to 11-17).",
+    "metric": "Subscribers per 1,000 views at day 7.",
+    "min_sample": "14 days",
+    "status": "lost",
+    "result": "Lost: 0 subscribers on every Short with data."
+  },
+  {
+    "name": "Exp H: Second payoff at 15–30 s in long-form scripts",
+    "hypothesis": "A second concrete payoff at 15–30 s lifts the 30-s and midpoint hold.",
+    "change": "Every long video from 11-11 on.",
+    "metric": "Day-7 median hold at 30 s (≥82%) and relative midpoint (≥48).",
+    "min_sample": "6 long videos at day 7",
+    "status": "inconclusive",
+    "result": "Closed 12-07 (n=3, median 80% at 30 s). Exp K tests what the payoff should be."
+  },
+  {
+    "name": "Exp I: Fast-turn long video on a fresh, searched drug name",
+    "hypothesis": "A long video within 48 h of a fresh result naming a searched drug gets at least 3× the impressions and minutes of a same-age Lane A video.",
+    "change": "A fresh randomized result for a searched drug name took the next long slot.",
+    "metric": "Impressions, YT_SEARCH views and minutes at day 7 and 14 vs Lane A.",
+    "min_sample": "4 fast-turn long videos",
+    "status": "inconclusive",
+    "result": "Closed 12-07 (n=1). The lane continues on EloraTZP's 9,224 min (35% of long-form). Glemway is now in Exp L."
   },
   {
     "name": "Search-demand long videos vs Lane A (owner)",
@@ -96,6 +96,6 @@
     "metric": "Minutes and search views at day 14, matched by age.",
     "min_sample": "n≥4 per arm at day 14",
     "status": "lost",
-    "result": "Lost (read 12-07): search-demand median 47 min and 13 search views (n=8) vs Lane A 118 and 21 (n=4). The exception is 'what to expect' for a newly approved drug (Foundayo: now 563 min, 213 search views)."
+    "result": "Lost (read 12-07). Search-demand median: 47 min and 13 search views (n=8). Lane A: 118 min and 21 search views (n=4). The exception is 'what to expect' for a newly approved drug (Foundayo)."
   }
 ]
