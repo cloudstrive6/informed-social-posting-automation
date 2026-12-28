@@ -13,6 +13,7 @@
  * A must-fix in the words is settled before the film is made. Nothing after the film can change it, so there is no fix
  * round: the gate books it, books it with warnings, or stops it, by the owner's standing rules.
  */
+import { log } from "../lib/log.js";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { sourceUrl } from "../flat/agent.js";
 import { checkSteps } from "../flat/checks.js";
@@ -28,10 +29,11 @@ import { LABEL_LETTERS, NOTE_BOX, noteFits, signProblems, type Sign } from "./si
 
 /** What the maker gets as script.json. It sends the same file back, unchanged. */
 export interface FilmScript {
-  id: string; title: string; shots: { s: number; lab: string; text: string; key: string[]; note?: string; names?: string[]; care: string }[];
+  id: string; title: string; hook_text?: string; shots: { s: number; lab: string; text: string; key: string[]; note?: string; names?: string[]; care: string; beat?: string; rehook?: true }[];
   picture_facts: string[]; cover: { words: string }; medicines: string[]; key_warning: string; topic: Topic;
 }
-export interface Timeline { dur: number; shots: { s: number; lab: string; note?: string; t0: number; t1: number; words: [number, string, number][] }[] }
+/** `hook`: scene 1's short words, drawn from the first frame. Left out when there are none, or scene 1 is too short to read them. */
+export interface Timeline { dur: number; hook?: { text: string; t0: number; t1: number }; shots: { s: number; lab: string; note?: string; t0: number; t1: number; words: [number, string, number][] }[] }
 
 /** The files the maker sends back, under the piece's film/ folder. */
 export const FILM_FILES = ["final.mp4", "cover.jpg", "cover.json", "timeline.json", "signs.json", "script.json"] as const;
@@ -161,8 +163,9 @@ async function scenes(p: Piece, d: Deps) {
 export function filmScript(p: Piece): FilmScript {
   const draft = p.json<Draft>("draft.json"), notes = p.json<SceneNotes>("scenes.json"), post = p.json<PostText>("post.json");
   return {
-    id: p.state.id, title: draft.title,
-    shots: draft.scenes.map((s, i) => ({ s: i, lab: notes.scenes[i].label, text: s.text, key: [notes.scenes[i].stress.toLowerCase()], ...(noteOf(s.limits) ? { note: noteOf(s.limits) } : {}), ...(namesOf(s.limits).length ? { names: namesOf(s.limits) } : {}), care: s.care })),
+    id: p.state.id, title: draft.title, ...(draft.hook_text ? { hook_text: draft.hook_text } : {}),
+    shots: draft.scenes.map((s, i) => ({ s: i, lab: notes.scenes[i].label, text: s.text, key: [notes.scenes[i].stress.toLowerCase()], ...(noteOf(s.limits) ? { note: noteOf(s.limits) } : {}), ...(namesOf(s.limits).length ? { names: namesOf(s.limits) } : {}), care: s.care,
+      ...(draft.beats.some(b => b.scene === s.id) ? { beat: draft.beats.find(b => b.scene === s.id)!.beat } : {}), ...([draft.rehook_scene, ...draft.rehooks].includes(s.id) ? { rehook: true as const } : {}) })),
     picture_facts: notes.picture_facts.map(f => f.fact), cover: { words: post.cover.words }, medicines: draft.medicines, key_warning: draft.key_warning, topic: p.state.topic,
   };
 }
@@ -176,8 +179,8 @@ export function nameTimes(name: string, x: { t0: number; t1: number }, signs: Si
   }
   return out.filter(([a, b]) => b - a >= NAME_STRETCH - 0.01);
 }
-/** Every word the film shows: the captions word by word, each scene's label, its small notes and names, and the signs in the picture. */
-export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen[] => [...t.shots.flatMap((x, i) => {
+/** Every word the film shows: the hook text, the captions word by word, each scene's label, its small notes and names, and the signs in the picture. */
+export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen[] => [...(t.hook ? [{ kind: "label" as const, scene: draft.scenes[0].id, text: t.hook.text, start: t.hook.t0, end: t.hook.t1 }] : []), ...t.shots.flatMap((x, i) => {
   const scene = draft.scenes[i].id, all = draft.scenes[i].limits, limits = all.filter(l => !isName(l));
   return [
     { kind: "caption" as const, scene, text: x.words.map(w => w[1]).join(" "), start: x.words[0][0], end: x.t1 },
@@ -207,6 +210,11 @@ export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft
   if (!Array.isArray(list) || list.length !== given.shots.length || list.some(x => !Array.isArray(x?.words) || !x.words.length)) return [...out, "the film's scenes aren't the script's"];
   if (!(Math.abs(timeline.dur - timing.duration) <= 0.001)) out.push("the film and the voice have different lengths");
   list.forEach((x, i) => { if (x.lab !== given.shots[i].lab || (x.note ?? "") !== (given.shots[i].note ?? "")) out.push(`${draft.scenes[i].id}: its label or note on screen isn't the script's`); });
+  // the hook text is the script's own, up from the first frame and gone by the end of scene 1. A film without it still counts
+  const hook = timeline.hook as Timeline["hook"] | null;
+  if (hook !== undefined && (!draft.hook_text || hook?.text !== draft.hook_text)) out.push("the hook text on screen isn't the script's");
+  else if (hook && !(hook.t0 === 0 && hook.t1 > 0 && hook.t1 <= list[0].t1 + 0.001)) out.push("the hook text is up at the wrong time");
+  if (out.length && hook !== undefined && typeof hook?.text !== "string") return out;
   // each scene's label and note stay up from its own start to the next one's, and every caption word is on time
   list.forEach((x, i) => {
     const said = timing.scenes[i].words, from = i ? list[i - 1].t1 : 0;
@@ -232,6 +240,7 @@ async function takeFilm(p: Piece) {
   const draft = p.json<Draft>("draft.json"), timeline = read<Timeline>("timeline.json"), signs = read<Sign[]>("signs.json"), report = read<CoverReport>("cover.json");
   const problems = filmProblems({ given: p.json("film-script.json"), back: read("script.json"), draft, timing: p.json("timing.json"), timeline, signs, report, video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") });
   if (problems.length) throw new Skip(`the film can't be used: ${problems.slice(0, 8).join("; ")}`);
+  if (draft.hook_text && !timeline.hook) log.warn(`${p.state.piece}: the film doesn't show the hook text`);
   p.write("on-screen.json", heroOnScreen(timeline, draft, signs));
   mkdirSync(p.path("final"), { recursive: true });
   copyFileSync(p.path("film/cover.jpg"), p.path(p.cover));

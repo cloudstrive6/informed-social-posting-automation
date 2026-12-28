@@ -656,6 +656,27 @@ await test("a broken note about the stuck word is an ordinary failed voice, and 
   assert.equal(args.length, 1); assert.ok(!args[0].includes("--swap"));
 });
 
+await test("the hook text: sent with the script, checked when the film comes back, and never a number cut short", async () => {
+  const p = await wordsOf(heroWorld()), plain = p.json<any>("film-script.json");
+  assert.equal(plain.hook_text, undefined, "none on a myth"); assert.deepEqual([plain.shots[0].beat, plain.shots.map((s: any) => s.rehook === true)], ["myth", p.json<any>("draft.json").scenes.map((s: any) => s.id === "s4")]);
+  const HOOK = "burned fat turns into heat", d = p.json<any>("draft.json"); d.hook_text = HOOK; p.write("draft.json", d);
+  const given = hero.filmScript(p); assert.equal(given.hook_text, HOOK); p.write("film-script.json", given);
+  const said = (change: (f: Film) => void) => { filmed(p, change); return hero.filmProblems({ given, back: p.json("film/script.json"), draft: d, timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; "); };
+  const end = p.json<any>("timing.json").scenes[1].start;
+  assert.equal(said(() => undefined), "", "a film without the hook text still counts");
+  assert.equal(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2.15 }; }), "");
+  const seen = hero.heroOnScreen(p.json("film/timeline.json"), d, []); assert.deepEqual(seen[0], { kind: "label", scene: "s1", text: HOOK, start: 0, end: 2.15 }, "the readers of the finished film see it");
+  for (const [bad, why] of [[{ text: "burned fat turns", t0: 0, t1: 2 }, /isn't the script's/], [{ t0: 0, t1: 2 }, /isn't the script's/], [null, /isn't the script's/], [{ text: HOOK, t0: 0.5, t1: 2 }, /wrong time/], [{ text: HOOK, t0: 0, t1: end + 1 }, /wrong time/], [{ text: HOOK, t0: 0 }, /wrong time/]] as const)
+    assert.match(said(f => { f.timeline.hook = bad; }), why, JSON.stringify(bad));
+  d.hook_text = ""; assert.match(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2 }; }), /isn't the script's/, "a hook the script doesn't have");
+  // before the voice: a number is never cut short, and the words fit the screen
+  for (const [text, part, cut] of [["About 2.5 pounds go.", "About 2", true], ["90% of it leaves.", "90", true], ["90 percent of it leaves.", "90", true], ["You lose 5 to 10 pounds.", "10 pounds", true], ["Two thirds of it leaves.", "Two", true], ["It fell by 1,000 steps.", "000 steps", true],
+    ["Two thirds of it leaves.", "Two thirds", false], ["Your body burns 2.5 pounds.", "2.5 pounds", false], ["Someone knows it.", "Someone", false], ["In 2020, it changed.", "In 2020", false], ["The liver has four jobs.", "four jobs", false]] as const) {
+    assert.equal(words.cutsNumber(text, part), cut, `${text} | ${part}`);
+    const x = draft(); x.beats[0].beat = "hook"; x.scenes[1].corrects = ""; x.scenes[0].text = text; x.hook_text = part; assert.equal(words.shapeProblems(x, "short", limits).some(y => /cuts a number short/.test(y)), cut);
+  }
+});
+
 await test("why the voice was refused: the owner reads every word, and the public log only kinds, numbers and scene ids", async () => {
   const p = await wordsOf(heroWorld());
   assert.ok(!/voice/.test(cli.whyText(p).counts), "a piece with no voice record says nothing about it");
