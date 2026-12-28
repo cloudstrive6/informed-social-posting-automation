@@ -12,6 +12,7 @@ const { config } = await import("../src/lib/config.js");
 const hero = await import("../src/hero/piece.js");
 const cli = await import("../src/hero/cli.js");
 const signs = await import("../src/hero/signs.js");
+const words = await import("../src/flat/words.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
 const { heroQuota } = await import("../src/flat/settings.js");
@@ -46,8 +47,16 @@ const sceneNotes = (i: any) => ({
   picture_facts: [1, 2, 3].map(n => ({ fact: `The lungs sit in this place in the chest, fact ${n}, seen from A, B, C, D, E, F, G and H.`, source: SOURCE })),
 });
 const labelsOk = (i: any) => ({ labels: i.scenes.map((x: any) => ({ scene: x.scene, result: "pass", why: "" })) });
+/** The fixture's script is about no medicine and it isn't its turn, so it has no advice scene in this format. */
+const noAdvice = (o: any) => {
+  const at = o.scenes.findIndex((s: any) => s.care === "advice"); if (at < 0) return;
+  o.scenes.splice(at, 1); o.beats.splice(at, 1);
+  o.scenes[2].text = "But how does that carbon get all the way to your lungs?"; // enough words without that scene
+  o.scenes.forEach((s: any, i: number) => { s.id = `s${i + 1}`; }); o.beats.forEach((b: any, i: number) => { b.scene = `s${i + 1}`; });
+};
 const heroWorld = (): World => {
   const w = world();
+  w.answer["flat-writer"] = noAdvice;
   // the real posting code, so the hashes in the checks are the ones the publisher works out
   w.deps = { ...w.deps, limits: { ...hero.heroLimits, long: limits.long }, posting: connectedPosting((async () => undefined) as any, async () => undefined, "hero-diorama") };
   w.answer["flat-scenes"] = (_o, t) => sceneNotes(t.input);
@@ -279,6 +288,33 @@ await test("a film that doesn't match the script and voice is refused, and the r
   assert.match((await checked(w2, p2)).state.reason!, /without cover\.jpg/);
 });
 
+await test("a hormone's name is pinned to the thing itself, never put in the small line, and a film without it is refused", async () => {
+  assert.deepEqual([hero.namesOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin"])], [["Insulin"], "Adults only.", ""]);
+  assert.deepEqual(hero.namesOf(["Insulin was measured once", "Insulin and glucagon", "One trial"]), [], "only a name alone is a name");
+  assert.deepEqual(hero.heroLimits.noteProblem!(["Insulin"], "It leaves."), [], "a name takes no room in the small line");
+  const w = heroWorld(); w.answer["flat-writer"] = o => { noAdvice(o); o.scenes[1].limits = ["Insulin", "Amounts aren't compared."]; };
+  const p = await wordsOf(w); assert.ok(hero.waitsForFilm(p), `${p.state.reason}`);
+  const s = p.json<any>("film-script.json"); assert.deepEqual([s.shots[1].names, s.shots[1].note, s.shots[0].names], [["Insulin"], "Amounts aren't compared.", undefined]);
+  const at = p.json<any>("timing.json").scenes[1].start, say = (signs: any[]) => {
+    filmed(p, f => { f.signs = signs; });
+    return hero.filmProblems({ given: s, back: p.json("film/script.json"), draft: p.json("draft.json"), timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; ");
+  };
+  assert.equal(say([{ t0: at, t1: at + 1.2, text: "Insulin" }]), "");
+  for (const [why, signs] of Object.entries({ none: [], "too short": [{ t0: at, t1: at + 0.5, text: "Insulin" }], "in the scene before": [{ t0: 0, t1: 1.2, text: "Insulin" }], "other words": [{ t0: at, t1: at + 1.2, text: "Receptor" }] })) assert.match(say(signs), /a name isn't shown on the thing itself/, why);
+  say([{ t0: at, t1: at + 1.2, text: "Insulin" }]); assert.equal((await checked(w, p)).state.steps.technical !== undefined, true, `${p.state.reason}`);
+});
+
+await test("the advice line: a script about no medicine has it only on its turn, and one about a medicine always", () => {
+  const L = hero.heroLimits, bare: any = draft(), id = (turn: boolean) => { for (let i = 0; ; i++) if (words.ownHealthTurn(`x-${i}`) === turn) return `x-${i}`; };
+  noAdvice(bare);
+  const say = (d: any, x: string, limits: any = L) => words.scriptProblems(d, "short", [], limits, x).filter(y => /advice/.test(y));
+  assert.deepEqual(say(bare, id(false)), []); assert.match(say(draft(), id(false)).join(), /isn't its turn/);
+  assert.match(say(bare, id(true)).join(), /exactly one advice scene/); assert.deepEqual(say(draft(), id(true)), []);
+  const med = (d: any) => { d.title = "Where Does Fat Go on a Weight Loss Medicine?"; return d; };
+  assert.match(say(med(structuredClone(bare)), id(false)).join(), /exactly one advice scene/); assert.deepEqual(say(med(draft()), id(false)), []);
+  assert.match(say(bare, id(false), limits).join(), /exactly one advice scene/, "flat space keeps its own rule");
+});
+
 await test("several notes on one scene are shown as one line, and every one still counts", () => {
   const d = draft(); d.scenes[1].limits = ["Adults only.", "One trial"];
   const t: any = { dur: 9, shots: d.scenes.map((s, i) => ({ s: i, lab: "x", t0: i, t1: i + 1, words: [[i, "a", 0]], ...(s.limits.length ? { note: hero.noteOf(s.limits) } : {}) })) };
@@ -289,6 +325,7 @@ await test("TikTok's cover moment is in a plain scene, or it's the first frame",
   const p = await wordsOf(heroWorld()); filmed(p);
   const t = p.json<any>("film/timeline.json"), d = p.json<any>("draft.json"), mid = (i: number) => Math.round((t.shots[i].t0 + t.shots[i].t1) * 500);
   assert.equal(hero.tiktokMoment(mid(3), t, d), mid(3));
+  d.scenes[6].care = "advice"; // this script has no advice scene of its own
   // s1 is a myth, s2 has a note, s5 is corrected, s6 is a warning, s7 is advice
   for (const i of [0, 1, 4, 5, 6]) assert.equal(hero.tiktokMoment(mid(i), t, d), 0, `s${i + 1}`);
   for (const x of [undefined, "1500", 1.5, -4, 9e6]) assert.equal(hero.tiktokMoment(x, t, d), 0);

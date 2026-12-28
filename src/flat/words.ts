@@ -397,7 +397,7 @@ export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogu
 const isWarning = (s: Scene) => s.care === "warning" || s.care === "urgent";
 export const sentences = (s: string) => flat(s).split(/(?<=[.!?:])\s+(?=[A-Z0-9"'])/).map(flat).filter(Boolean);
 
-export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Limits): string[] {
+export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Limits, id?: string): string[] {
   const l = L[kind], out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
   const at = (id: string) => d.scenes.findIndex(s => s.id === id);
@@ -430,8 +430,12 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   const answer = at(d.answer_scene);
   need(answer >= 0 && d.scenes.slice(0, answer + 1).reduce((n, s) => n + words(s.text).length, 0) <= l.answerWords, `the answer must come within the first ${l.answerWords} words`);
   const advice = d.scenes.filter(s => s.care === "advice");
-  need(advice.length === 1 && advice[0].text.includes(ADVICE), `exactly one advice scene must say "${ADVICE}"`);
-  need(advice.length === 1 && at(advice[0].id) < d.scenes.length - 1, "the advice must come before the last useful line");
+  // where the format allows it, a script about no medicine says the line only on its turn, like its posts (the owner, 2026-12-22)
+  if (L.adviceOnItsTurn && !prescriberLine(d, id).carried) need(!advice.length, "this script is about no medicine and it isn't its turn for the advice line, so leave the advice scene out");
+  else {
+    need(advice.length === 1 && advice[0].text.includes(ADVICE), `exactly one advice scene must say "${ADVICE}"`);
+    need(advice.length === 1 && at(advice[0].id) < d.scenes.length - 1, "the advice must come before the last useful line");
+  }
   const last = d.scenes.at(-1);
   // the reward is a statement: nothing follows it, and it never trails off into a question
   need(!!last && /[a-z0-9)"'][.!]$/i.test(last.text) && last.care === "none", "the last scene must be a complete, useful line");

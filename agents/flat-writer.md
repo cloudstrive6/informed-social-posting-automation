@@ -55,7 +55,7 @@ If someone could misread a line, correct it in the very next scene, and set `cor
 Stay calm and name the whole cause, for example "Forcing extra breathing can make you dizzy", never just "this can make you dizzy". Copy the whole cause, word for word, into `cause` in every `warning` and `urgent` scene. Leave it empty in every other scene. Never say an action, such as "stop" or "call", before the cause or sign that calls for it, or without it. Say the whole cause or sign first, in the same scene. `key_warning` must make sense on its own, so it needs its cause or sign too.
 
 ## The ending and the reward
-One scene says the advice line exactly as given. It comes before the last useful line. End on a complete, useful line that makes sense on its own. For a Short, it should also lead back to the start. Never end on the advice, a colon or a question that trails off.
+One scene says the advice line exactly as given, unless `advice_rule` says this script has none. It comes before the last useful line. End on a complete, useful line that makes sense on its own. For a Short, it should also lead back to the start. Never end on the advice, a colon or a question that trails off.
 
 The last scene is the `reward` beat, alone: one complete, useful, true line that pays off the hook, ending with a full stop or an exclamation mark. Nothing follows it, so add no second reward and no request to follow after it.
 

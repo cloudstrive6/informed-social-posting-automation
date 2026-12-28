@@ -28,7 +28,7 @@ import { LABEL_LETTERS, NOTE_BOX, noteFits, signProblems, type Sign } from "./si
 
 /** What the maker gets as script.json. It sends the same file back, unchanged. */
 export interface FilmScript {
-  id: string; title: string; shots: { s: number; lab: string; text: string; key: string[]; note?: string; care: string }[];
+  id: string; title: string; shots: { s: number; lab: string; text: string; key: string[]; note?: string; names?: string[]; care: string }[];
   picture_facts: string[]; cover: { words: string }; medicines: string[]; key_warning: string; topic: Topic;
 }
 export interface Timeline { dur: number; shots: { s: number; lab: string; note?: string; t0: number; t1: number; words: [number, string, number][] }[] }
@@ -42,13 +42,13 @@ const film = (p: Piece) => FILM_FILES.map(f => p.sha(`film/${f}`));
  * 8 scenes at most, since every scene is a set to build. The words, and the 50 s most for safety lines, stay as they are.
  */
 export const heroLimits: Limits = {
-  ...LIMITS, builder: { short: false, long: false },
+  ...LIMITS, builder: { short: false, long: false }, adviceOnItsTurn: true,
   // the writer reads this object, so the box is said in words too
-  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions` } },
+  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions. A hormone's name for the viewer is a limit of its own with nothing else in it, such as "Insulin": it is shown on the thing itself, not in these lines, so it doesn't count toward them` } },
   noteSays: `${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene`,
-  noteProblem: (limits, said) => [...(noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
+  noteProblem: (limits, said) => [...(!noteOf(limits) || noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
     // it is up for as long as the scene is spoken: about 6 letters can be read for each spoken word
-    ...(limits.length && noteOf(limits).length > said.split(/\s+/).length * 6 ? [`its limits can't be read in the time the scene takes. They may have at most 6 letters for each spoken word in the scene`] : [])],
+    ...(noteOf(limits).length > said.split(/\s+/).length * 6 ? [`its limits can't be read in the time the scene takes. They may have at most 6 letters for each spoken word in the scene`] : [])],
 };
 
 export function newHeroPiece(root: string, o: { date: string; piece: string; mode: State["mode"]; topic: Topic }): Piece {
@@ -65,8 +65,17 @@ const stems = (t: string) => t.split(/[\s-]+/).map(stem).filter(Boolean);
 
 /** A word as the film's captions show it. */
 export const shown = (w: string) => w.replace(/^[^\w]+|[^\w%]+$/g, "");
-/** Every small line that must stay on screen while the scene is shown. The maker shows one line for each scene. */
-export const noteOf = (limits: string[]) => limits.map(x => x.trim()).join(" / ");
+const plainName = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+/**
+ * A limit that is only a hormone's name. It names a thing in the picture, so the film pins it to that thing: under the
+ * caption it landed on whatever was behind it, and the name of the hormone sat on its receptor (2026-12-28).
+ */
+export const isName = (limit: string) => { const h = hormonesIn(limit); return h.length === 1 && plainName(h[0]) === plainName(limit); };
+export const namesOf = (limits: string[]) => limits.filter(isName).map(x => x.trim());
+/** Every other small line, which must stay on screen while the scene is shown. The maker shows one line for each scene. */
+export const noteOf = (limits: string[]) => limits.filter(x => !isName(x)).map(x => x.trim()).join(" / ");
+/** The least time a name must be up, in all. */
+export const NAME_SECONDS = 1;
 
 export function sceneNoteProblems(x: SceneNotes, draft: Draft, opened: string[]): string[] {
   const out: string[] = [];
@@ -137,18 +146,21 @@ export function filmScript(p: Piece): FilmScript {
   const draft = p.json<Draft>("draft.json"), notes = p.json<SceneNotes>("scenes.json"), post = p.json<PostText>("post.json");
   return {
     id: p.state.id, title: draft.title,
-    shots: draft.scenes.map((s, i) => ({ s: i, lab: notes.scenes[i].label, text: s.text, key: [notes.scenes[i].stress.toLowerCase()], ...(s.limits.length ? { note: noteOf(s.limits) } : {}), care: s.care })),
+    shots: draft.scenes.map((s, i) => ({ s: i, lab: notes.scenes[i].label, text: s.text, key: [notes.scenes[i].stress.toLowerCase()], ...(noteOf(s.limits) ? { note: noteOf(s.limits) } : {}), ...(namesOf(s.limits).length ? { names: namesOf(s.limits) } : {}), care: s.care })),
     picture_facts: notes.picture_facts.map(f => f.fact), cover: { words: post.cover.words }, medicines: draft.medicines, key_warning: draft.key_warning, topic: p.state.topic,
   };
 }
 
-/** Every word the film shows: the captions word by word, each scene's label, its small notes, and the signs in the picture. */
+/** The signs that show a scene's name: exactly its words, and only while that scene is up. */
+const nameSigns = (name: string, x: Timeline["shots"][number], signs: Sign[]) => signs.filter(s => s.text === name && s.t0 >= x.t0 - 0.05 && s.t1 <= x.t1 + 0.05);
+/** Every word the film shows: the captions word by word, each scene's label, its small notes and names, and the signs in the picture. */
 export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen[] => [...t.shots.flatMap((x, i) => {
-  const scene = draft.scenes[i].id, limits = draft.scenes[i].limits;
+  const scene = draft.scenes[i].id, all = draft.scenes[i].limits, limits = all.filter(l => !isName(l));
   return [
     { kind: "caption" as const, scene, text: x.words.map(w => w[1]).join(" "), start: x.words[0][0], end: x.t1 },
     { kind: "label" as const, scene, text: x.lab, start: x.t0, end: x.t1 },
     ...(limits.length && x.note === noteOf(limits) ? limits : x.note ? [x.note] : []).map(text => ({ kind: "limit" as const, scene, text, start: x.t0, end: x.t1 })),
+    ...namesOf(all).flatMap(text => nameSigns(text, x, signs).map(s => ({ kind: "limit" as const, scene, text, start: s.t0, end: s.t1 }))),
   ];
 }), ...signs.map(s => ({ kind: "label" as const, scene: draft.scenes[Math.max(0, t.shots.findLastIndex(x => x.t0 <= s.t0))].id, text: s.text, start: s.t0, end: Math.min(s.t1, t.dur) }))];
 
@@ -182,6 +194,8 @@ export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft
   list.forEach((x, i) => { const said = draft.scenes[i].text.split(/\s+/).map(shown); if (x.words.length !== said.length || x.words.some((w, n) => w[1] !== said[n])) out.push(`${draft.scenes[i].id}: a caption word isn't the script's`); });
   const signs = signProblems(o.signs, { seconds: timing.duration, known: [...draft.scenes.flatMap(s => [s.text, ...s.limits]), ...given.picture_facts] });
   const seen = heroOnScreen(timeline, draft, signs.length ? [] : o.signs as Sign[]);
+  // a name the script gives is on the thing itself, long enough to read
+  if (!signs.length) list.forEach((x, i) => { for (const n of given.shots[i].names ?? []) if (nameSigns(n, x, o.signs as Sign[]).reduce((t, s) => t + s.t1 - s.t0, 0) < NAME_SECONDS - 0.01) out.push(`${draft.scenes[i].id}: a name isn't shown on the thing itself for ${NAME_SECONDS} s`); });
   // a word naming one hormone is never up while the voice describes another
   const hormones = seen.filter(x => x.kind !== "caption").map(x => ({ scene: x.scene, names: hormonesIn(x.text), start: x.start, end: x.end })).filter(x => x.names.length);
   out.push(...signs, ...onScreenProblems(seen, draft, timing), ...labelTimeProblems(hormones, timing));

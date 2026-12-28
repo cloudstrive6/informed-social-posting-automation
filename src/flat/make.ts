@@ -19,7 +19,7 @@ import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WEAK_PEAK, weakPeakOnly, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
-import {
+import { ownHealthTurn,
   bare, coverFallbackWords, coverPictureClash, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
@@ -161,7 +161,7 @@ async function script(p: Piece, d: Deps) {
     if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p)));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
-      ...scriptProblems(x, kind, names, L),
+      ...scriptProblems(x, kind, names, L, p.state.id),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
       ...(builder ? builderProblems(x, catalogue.raw, L, recent, kind) : []),
     ];
@@ -173,6 +173,7 @@ async function script(p: Piece, d: Deps) {
       input: {
         job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L, kind, catalogue.raw) } : {}),
         kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, names_reliable_in_speech: SPOKEN_NAMES, advice_line: ADVICE,
+        ...(L.adviceOnItsTurn && !ownHealthTurn(p.state.id) ? { advice_rule: "Only a script that is about a medicine, or names one anywhere, has the advice scene. Any other script leaves it out." } : {}),
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: builder && (last ?? from) ? linesFromDraft((last ?? from)!) : last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
