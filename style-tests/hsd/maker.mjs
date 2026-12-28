@@ -36,7 +36,8 @@ const SCALE = 'Simplified, not to scale', NAMES = script.shots.flatMap(s => s.na
 /** The script's names are promises to the publisher: each is on screen in its own line, for a second or more. */
 export function missingNames(signs) {
   return script.shots.flatMap((s, i) => (s.names || []).flatMap(n => {
-    const l = TL.shots[i], up = signs.filter(x => x?.text === n && x.t0 >= l.t0 && x.t1 <= l.t1).sort((a, b) => a.t0 - b.t0); let long = 0, end = -1; for (const x of up) { long += Math.max(0, x.t1 - Math.max(x.t0, end)); end = Math.max(end, x.t1); }
+    const l = TL.shots[i], up = signs.filter(x => x?.text === n && x.t0 >= l.t0 && x.t1 <= l.t1).sort((a, b) => a.t0 - b.t0); let long = 0, end = -1; for (const x of up) { const a = Math.max(x.t0, end); if (x.t1 - a >= 0.5) long += x.t1 - a; end = Math.max(end, x.t1); }      // overlaps count once, a flash does not count
+    const pins = (read('scenes/shots.json', {}).shots || []).flatMap(x => x.tags || []).filter(g => g.t === n); if (!pins.length || pins.some(g => !g.on)) return [`the name "${n}" is not fixed to a thing in line ${i + 1}`];      // read here too, so the check does not rest on the build's own word
     return long >= 1 && (l.names || []).includes(n) ? [] : [`the name "${n}" is not shown for a second in line ${i + 1}`]; }));
 }
 const SMALL = new Set('about a an and as at by from in into inside is it its of on one or out outside over per than the to up with your'.split(' ')), stem = w => w.replace(/'s$/, '').replace(/ies$/, 'y').replace(/(?<=..)(es|s)$/, '').replace(/(?<=...)e$/, '');
@@ -49,8 +50,9 @@ async function signFaults() {
   const signs = read('scenes/signs.json', null); let check;
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
-  const known = [SCALE, ...script.shots.flatMap(s => [s.text, s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])]), missingNames(signs));
-  return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
+  const claims = signs.filter(x => !NAMES.includes(x?.text));      // a name the script asks for is a name, not a claim
+  const known = [SCALE, ...script.shots.flatMap(s => [s.text, s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(claims, script.shots.map(s => s.text)), lostNot(claims, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])]), missingNames(signs));
+  return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
   const b = read('scenes/build_report.json', { errors: ['the build left no report'], warnings: [] }), s = read('scenes/screen_report.json', { errors: ['the build was never measured'], warnings: [] }), l = read('work/look.json', { findings: [], lines: [], painted: [] });
@@ -62,6 +64,7 @@ async function faults() {                                           // everythin
   const lookOnly = [...gone.map(x => `a tag was left out of the film: ${x.why}`), ...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
   return { unshown: l.lines.filter(x => x.shows !== 'yes').length, block: block.map(String), lookOnly: lookOnly.map(String) };
 }
+if (cmd === 'brief') { if (!LOCAL) throw new Error('the script is never shown in a public log'); console.log(JSON.stringify(brief)); process.exit(0); }      // what the scene writer is given, for the tests
 if (cmd === 'verdict') {
   const f = await faults(); console.log(JSON.stringify({ blocking: f.block.length, look: f.lookOnly.length })); if (f.block.length) console.log('RULES', JSON.stringify(rules(f.block, read('scenes/signs.json', []) || [], script))); if (LOCAL) { for (const x of f.block) console.log('BLOCK', x); for (const x of f.lookOnly) console.log('LOOK', x); }
   fs.writeFileSync(path.join(work, 'verdict.json'), JSON.stringify(f, null, 1)); process.exit(f.block.length ? 4 : f.unshown ? 5 : f.lookOnly.length ? 3 : 0);

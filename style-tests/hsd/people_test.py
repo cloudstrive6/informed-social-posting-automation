@@ -13,7 +13,7 @@ try:
         """The faults and warnings of one short scene. helped=False switches the tool's own corrections off, so the measuring itself is tried."""
         N[0] += 1; H.REPORT["errors"].clear(); H.REPORT["warnings"].clear(); begin(f"s{N[0]}", 0, seconds); A = (Actor if helped else Raw)(WHO); things(A)
         if not helped: A.clear = lambda bad: None; A.settle = lambda: False; A._fixed = lambda t: dict(A.want(t) or {}); A.stretch = lambda: None
-        A.act(seconds, lambda t: dict(pose(A), jaw=.2 + .2 * t, smile=.4)); end(); return list(H.REPORT["errors"]), list(H.REPORT["warnings"]), A
+        A.act(seconds, lambda t: dict(pose(A) if pose.__code__.co_argcount == 1 else pose(A, t), jaw=.2 + .2 * t, smile=.4)); end(); return list(H.REPORT["errors"]), list(H.REPORT["warnings"]), A
     def want(name, got, *parts, no=()):
         ok = all(any(all(w in x for w in p) for x in got) for p in parts) and not any(any(w in x for w in no) for x in got)
         print("OK  " if ok else "FAIL", name, "" if ok else got); FAILS.extend([] if ok else [name])
@@ -36,6 +36,16 @@ try:
     e, w, A = run("helped", up, bench(.03, -.22)); want("the tool lifts an elbow clear", e, no=("goes through",)); want("and it had something to lift", ["yes"] if A.bow["R"] else [], ("yes",))
     e, w, A = run("curled", lambda A: dict(handR=(-.16, -.42, top(A) + .03), palmR=("forward", "down")), table(.04, -.24)); want("curled fingers come up out of a thin table top", e, no=("inside", "goes through"))
     e, w, A = run("cup", lambda A: dict(handR=(-.262, -.40, top(A) + .06), palmR=("forward", "in"), gripR=.3), lambda A: (table(.04, -.24)(A), cyl("cup", mat("cup", (.8, .8, .8)), (-.20, -.42, top(A) + .05), .035, .1))); want("a hand stays round a cup", e, no=("inside", "goes through")); want("and is not pushed off it", [] if (Vector(A.fn(.3)["handR"]) - Vector((-.262, -.40, top(A) + .06))).length < .035 else [tuple(A.fn(.3)["handR"])])
+    def tray(A):
+        for i in range(7):
+            for j in range(3): ball(f"berry{i}{j}", mat("k", (.8, .1, .1)), (-.29 + .03 * i, -.56 + .035 * j, top(A) + .238), .013)
+        box("shelf", mat("wood", (.5, .3, .2)), (.02, -.30, 0), (.7, -.27, 2.2))
+    slide = lambda A, t: dict(handR=(-.26 + .12 * t, -.45, top(A) + .25), palmR=("forward", "down"), gripR=0, handL=(.2, -.12 - .33 * sm((t - .6) / .3), top(A) + .25), palmL=("forward", "down"))
+    e, w, _ = run("late", slide, tray, helped=False, seconds=1.2); want("a late arm fault is told after many small finger warnings", e, ("left forearm", "'shelf'"))
+    both = lambda A: dict(handR=(-.2, -.45, A.belly.z + .2), handL=(.2, -.45, A.belly.z + .2), palmR=("forward", "down"), palmL=("forward", "down")); pane = lambda A: box("pane", mat("glass", (.7, .8, .9), alpha=.4), (-.7, -.30, 0), (.7, -.27, 2.2))
+    e, w, _ = run("glass", both, pane, helped=False); want("arms through a see-through thing are told", w, ("see-through 'pane'",)); want("and do not stop the build", e, no=("pane",))
+    post = lambda A: box("post", mat("wood", (.5, .3, .2)), (-.23, -.5, A.belly.z - .3), (-.21, -.15, A.belly.z + .6))
+    e, w, _ = run("swing", lambda A, t: dict(handR=(-.45 + .45 * sm((t - .42) / .16), -.42, A.belly.z + .2), palmR=("forward", "down")), post, helped=False, seconds=1.0); want("a quick swing through a post is found", e, ("right", "'post'"))
     print("ARM TESTS", "FAILED: " + ", ".join(FAILS) if FAILS else "passed"); H.sys.stdout.flush(); os._exit(1 if FAILS else 0)
 except Exception:
     import traceback; traceback.print_exc(); sys.stdout.flush(); os._exit(1)
