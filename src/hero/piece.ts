@@ -114,6 +114,15 @@ export function labelProblems(r: LabelCheck, x: SceneNotes): string[] {
   return r.labels.filter(l => l.result !== "pass").map(l => `${l.scene}: a second reader refused its label: ${l.why || "no reason given"}`);
 }
 
+/**
+ * The advice scene's label is the channel's own words, always the same. A label written for it drops the "not" and reads as
+ * an order ("Ask your prescriber"), and the second reader rightly refuses that: a test piece was lost to it (2026-12-28).
+ * The second reader still reads this one with the others.
+ */
+export const ADVICE_LABEL = "Not personal advice";
+export const fixedLabels = (x: SceneNotes, draft: Draft): SceneNotes =>
+  ({ ...x, scenes: x.scenes.map(s => (draft.scenes.find(d => d.id === s.scene)?.care === "advice" ? { ...s, label: ADVICE_LABEL } : s)) });
+
 async function scenes(p: Piece, d: Deps) {
   const draft = p.json<Draft>("draft.json"), fact = p.json<FactFile>("facts.json");
   let last: SceneNotes | undefined, problems: string[] = [];
@@ -129,7 +138,7 @@ async function scenes(p: Piece, d: Deps) {
     }
     const r = p.json<{ out: SceneNotes; opened: string[] }>(file);
     for (const u of r.opened) opened.add(u);
-    last = r.out; problems = sceneNoteProblems(last, draft, [...opened]);
+    last = fixedLabels(r.out, draft); problems = sceneNoteProblems(last, draft, [...opened]);
     // a label is read alone, over a film that can't be changed later, so someone else reads them all before the voice is paid for
     if (!problems.length) {
       const read = `scenes/labels-${n}-${p.sha("draft.json")!.slice(0, 12)}.json`;

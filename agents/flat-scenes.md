@@ -4,10 +4,11 @@ The script is written and fact checked. Another studio will now film it as a bri
 
 ## Labels
 Give every scene in `scenes` exactly one entry, in order.
-- `label` is a small sign at the top of the picture: 1 to 4 plain words, at most 26 characters, that name the place or thing the scene is about, such as "Small intestine", "After a meal" or "Into the blood". It is a name, never a sentence or a claim.
+- `label` is a small sign at the top of the picture: 1 to 4 plain words, at most 26 characters, that name the place or thing the scene is about, such as "Small intestine", "After a meal" or "Into the blood". It is a name, never a sentence, a claim or an instruction. For a scene that suggests asking, checking or doing something, name the place or thing on screen, such as "At the clinic", never the act.
 - Every main word of a label must be in the script or in one of your picture facts. Never take one from a line that a later scene corrects.
 - People may read a label alone. It must never say more than the scene's own words, and never sound more certain than they do.
 - Use a number only if that scene says it. Never name a medicine or a brand, and never a dose.
+- The scene that says "Not personal advice" gets exactly that as its label: "Not personal advice".
 - Two scenes in a row never share a label.
 - `stress` is the one word of the scene that matters most, copied exactly from its text, without punctuation. Never stress a word that only sounds frightening.
 

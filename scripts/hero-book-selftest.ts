@@ -357,6 +357,19 @@ await test("a pause after the fact checker's yes never refuses the drafts that p
   assert.ok(p.has("draft.json"), p.state.reason ?? ""); assert.equal(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "advice").length, 1);
 });
 
+await test("the advice scene's label is always the channel's own words, and the second reader still reads it", async () => {
+  // a writer that keeps giving an order as the label: once this cost the whole piece
+  const withAdvice = () => { const w = heroWorld(); w.answer["flat-fact-check"] = o => { o.taken = { answer: "yes", why: "It is about people taking it." }; }; w.answer["flat-writer"] = (o, t) => { if (!/fact checker found|advice scene is missing/.test(JSON.stringify(t.input))) noAdvice(o); }; return w; };
+  const w = withAdvice(); let read: any[] = [];
+  w.answer["flat-scenes"] = (_o, t) => { const o = sceneNotes(t.input), i = (t.input as any).scenes.findIndex((s: any) => s.text.includes(settings.ADVICE)); assert.ok(i > 0); o.scenes[i].label = "Ask your prescriber"; return o; };
+  w.answer["flat-label-check"] = (_o, t) => { read = (t.input as any).scenes; const o = labelsOk(t.input); read.forEach((s, i) => { if (/^ask/i.test(s.label)) Object.assign(o.labels[i], { result: "fail", why: "It tells the viewer to do something." }); }); return o; };
+  const p = await wordsOf(w); assert.ok(hero.waitsForFilm(p), p.state.reason ?? ""); assert.equal(w.counts["flat-scenes"], 1);
+  assert.equal(read.find(s => s.spoken.includes(settings.ADVICE))?.label, hero.ADVICE_LABEL); assert.ok(settings.ADVICE.startsWith(hero.ADVICE_LABEL));
+  // a refusal of that label still counts
+  const w2 = withAdvice(); w2.answer["flat-label-check"] = (_o, t) => { const o = labelsOk(t.input); Object.assign(o.labels[(t.input as any).scenes.findIndex((s: any) => s.label === hero.ADVICE_LABEL)], { result: "fail", why: "No." }); return o; };
+  assert.equal((await wordsOf(w2)).state.status, "skipped"); assert.equal(w2.counts.voice, undefined);
+});
+
 await test("several notes on one scene are shown as one line, and every one still counts", () => {
   const d = draft(); d.scenes[1].limits = ["Adults only.", "One trial"];
   const t: any = { dur: 9, shots: d.scenes.map((s, i) => ({ s: i, lab: "x", t0: i, t1: i + 1, words: [[i, "a", 0]], ...(s.limits.length ? { note: hero.noteOf(s.limits) } : {}) })) };
