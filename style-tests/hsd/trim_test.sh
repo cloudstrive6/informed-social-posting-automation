@@ -10,7 +10,7 @@ const fs = require('fs'), d = process.env.HSD_DIR, w = (f, x) => fs.writeFileSyn
 w('script.json', { title: 'T', shots: [{ s: 0, lab: 'Your heart', text: 'It pumps about 5 liters each minute. Your heart never stops.', key: ['pumps'], care: 'none', note: 'At rest' }], picture_facts: [], cover: { words: 'Your heart' }, medicines: [], key_warning: '', topic: {} });
 w('timeline.json', { dur: 4, shots: [{ s: 0, lab: 'Your heart', note: 'At rest', t0: 0, t1: 4, words: [[0.1, 'It', ''], [0.4, 'pumps', 'k']] }] });
 w('scenes/build_report.json', { errors: [], warnings: [] }); w('scenes/screen_report.json', { errors, warnings: [] }); w('scenes/person.json', null); w('work/recent_people.json', []);
-w('scenes/shots.json', { shots: [{ id: 'a1', tags: signs.map(t => ({ t, at: [0, 0, 0], t0: 1, t1: 2 })) }] }); w('scenes/signs.json', signs.map(text => ({ t0: 1, t1: 2, text })));
+w('scenes/shots.json', { shots: [{ id: 'a1', tags: signs.map(t => ({ t, on: 'thing', at: [0, 0, 0], t0: 1, t1: 2 })) }] }); w('scenes/signs.json', signs.map(text => ({ t0: 1, t1: 2, text })));
 w('work/look.json', { findings, lines: [{ n: 1, shows: 'yes', why: '' }], painted, cover: { t: 1, why: '' } });
 JS
 }
@@ -27,4 +27,27 @@ case "${1:-all}" in all|b)
   set_up '["5 liters"]' '[]' '["shot a1: the frame is one flat colour at 1 s"]' '[]'; is 4 "a flat frame too"; trims 1 "a flat frame too"
   set_up '["5 liters"]' '[]' '[]' '[{"kind":"safety","shot":"a1","t":1,"what":"x","fix":"y"}]'; is 4 "a safety finding too"; trims 1 "a safety finding too"; left '["5 liters"]'
   set_up '["About 5 liters"]' '["ABOUT 5 LITERS"]' "[\"shot a1: the tag 'About 5 liters' points at something far outside the picture\"]" '[]'; is 4 "a lost sign"; trims 0 "a lost sign"; is 3 "a lost sign left out"; left '[]' ;; esac
+case "${1:-all}" in all|c)
+  # a name the script asks for: its absence blocks, and it is never the sign that is left out. The program's own note on scale is ours
+  name() { export N=${1:-Iron}; node -e "const fs=require('fs'),d=process.env.HSD_DIR;for(const f of ['script','timeline']){const p=d+'/'+f+'.json',x=JSON.parse(fs.readFileSync(p));x.shots[0].names=[process.env.N];fs.writeFileSync(p,JSON.stringify(x))}"; }
+  # the made-up script has no advice line and no medicine, which is allowed
+  set_up '["Iron","Simplified, not to scale"]' '["IRON","SIMPLIFIED, NOT TO SCALE"]' '[]' '[]'; name; is 0 "a name that is shown"
+  for n in GLP-1 CO2 GIP "Peptide YY" "Growth hormone" "Thyroid hormone" "Vitamin B12" "Omega-3" "T cell"; do set_up "[\"$n\"]" "[\"$n\",\"$(echo "$n" | tr a-z A-Z)\"]" '[]' '[]'; name "$n"; is 0 "the name $n"; done
+  # a name is a name, not a claim: the voice may say "stops", "not" or "about 12" beside it
+  say() { node -e "const fs=require('fs'),p=process.env.HSD_DIR+'/script.json',x=JSON.parse(fs.readFileSync(p));Object.assign(x.shots[0],{text:process.argv[1],note:'Not proven in children'});fs.writeFileSync(p,JSON.stringify(x))" "$1"; }
+  set_up '["Peptide YY"]' '[]' '[]' '[]'; name "Peptide YY"; say "Peptide YY stops your hunger. It does not last."; is 0 "a name beside a not"
+  set_up '["Vitamin B12"]' '[]' '[]' '[]'; name "Vitamin B12"; say "Vitamin B12 stays for about 12 months."; is 0 "a name with a number the voice uses"
+  set_up '["Peptide YY"]' '[]' '[]' '[]'; name "Peptide YY"; node -e "const fs=require('fs'),d=process.env.HSD_DIR;for(const f of ['script','timeline']){const p=d+'/'+f+'.json',x=JSON.parse(fs.readFileSync(p));Object.assign(x.shots[0],{t1:3});x.shots[0].text&&(x.shots[0].text='Peptide YY stops your hunger.');delete x.shots[0].note;x.shots.push({...x.shots[0],s:1,lab:'Your brain',text:'Then you feel full.',note:'Not personal advice',t0:3,t1:4,names:undefined});fs.writeFileSync(p,JSON.stringify(x))}"; is 0 "a name before a line noted Not personal advice"
+  set_up '["Omega 3","3"]' '[]' '[]' '[]'; name "Omega 3"; is 4 "a number borrowed from a name"
+  set_up '["Burns fat","Fat burns"]' '[]' '[]' '[]'; name "Burns fat"; say "Nothing burns fat faster."; is 4 "a claim borrowed from a name"
+  set_up '["GLP-1"]' '["GLP-2"]' '[]' '[]'; name GLP-1; is 4 "another number painted on"
+  set_up '["GLP-1","GLP-2"]' '[]' '[]' '[]'; name GLP-1; is 4 "a second name nobody asked for"
+  set_up '["About 5 liters"]' '[]' '[]' '[]'; name; is 4 "a missing name"; grep -q sign-name-missing "$D/out"; trims 1 "a missing name"
+  set_up '["Iron"]' '[]' '[]' '[]'; name; node -e "const fs=require('fs'),f=process.env.HSD_DIR+'/scenes/signs.json';fs.writeFileSync(f,JSON.stringify([{t0:1,t1:1.9,text:'Iron'}]))"; is 4 "a name up too short"
+  node -e "const fs=require('fs'),f=process.env.HSD_DIR+'/scenes/signs.json';fs.writeFileSync(f,JSON.stringify([[1,1.4],[1.6,2],[2.2,2.6]].map(([t0,t1])=>({t0,t1,text:'Iron'}))))"; is 4 "a name in three flashes"
+  set_up '["Iron"]' '[]' '[]' '[]'; name; node -e "const fs=require('fs'),f=process.env.HSD_DIR+'/scenes/shots.json',x=JSON.parse(fs.readFileSync(f));delete x.shots[0].tags[0].on;fs.writeFileSync(f,JSON.stringify(x))"; is 4 "a name that is not fixed to a thing"; grep -q sign-name-missing "$D/out"; trims 1 "a name that is not fixed to a thing"
+  node -e "const fs=require('fs'),f=process.env.HSD_DIR+'/scenes/signs.json';fs.writeFileSync(f,JSON.stringify([{t0:1,t1:2.2,text:'iron'}]))"; is 4 "a name in other letters"
+  # the scene writer is given the names, and never in a public log
+  HSD_LOCAL=1 GITHUB_ACTIONS= "$T" "$H/maker.mjs" brief | grep -q '"names":\["Iron"\]' || { echo "FAIL: the scene writer is not given the names"; exit 1; }; ! GITHUB_ACTIONS=true HSD_LOCAL=1 "$T" "$H/maker.mjs" brief > /dev/null 2>&1 || { echo "FAIL: the script could reach a public log"; exit 1; }
+  set_up '["Iron"]' '[]' "[\"shot a1: the tag 'Iron' points at something far outside the picture\"]" '[]'; name; is 4 "a lost name"; trims 1 "a lost name"; left '["Iron"]' ;; esac
 echo "left-out sign tests passed (${1:-all})"

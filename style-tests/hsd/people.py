@@ -503,10 +503,13 @@ class Actor:
         w0 = palm + (S - palm).normalized() * self.hl; f, face = (vec(way[0]).normalized(), vec(way[1])) if way else (None, inn)
         for _ in range(3):
             wrist = palm - f * self.hl if f else w0; pole = Vector(d.get("elbow" + q, (sx * .45, .55, -1))); E, Wr = self._two(S, wrist, self.la, self.lb, pole); self.short[q] = (wrist - Wr).length
-            if f: break
+            if f:
+                fore = (Wr - E).normalized()
+                if not getattr(self, "soft", False) or f.angle(fore, 0) < 1.2: break
+                f = Matrix.Rotation(1.15, 3, fore.rotation_difference(f).to_axis_angle()[0]) @ fore; continue      # a hand told to bend past what a wrist can do turns only as far as one can
             w0 = palm - ((Wr - E).normalized() * .8 + (palm - Wr).normalized() * .2).normalized() * self.hl
         fd = f or (palm - Wr).normalized(); self._seg(W, own, ["upperarm01." + q, "upperarm02." + q], S, E - S, None); self._seg(W, own, ["lowerarm01." + q, "lowerarm02." + q], E, Wr - E, None); r = self.rest["wrist." + q]
-        k = [self.rest[f"finger{i}-1.{q}"].translation for i in (2, 5)]; mid = (k[0] + k[1]) / 2; fr = (mid - r.translation).normalized(); across = (k[0] - k[1]).normalized(); pn = fr.cross(across) * (1 if q == "L" else -1)
+        k = [self.rest[f"finger{i}-1.{q}"].translation for i in (2, 5)]; k2, k5 = k; mid = (k[0] + k[1]) / 2; fr = (mid - r.translation).normalized(); across = (k[0] - k[1]).normalized(); pn = fr.cross(across) * (1 if q == "L" else -1)
         A0 = Matrix((fr, pn, fr.cross(pn))).transposed(); fd = fd.normalized(); pf = (face - fd * face.dot(fd)); pf = pf.normalized() if pf.length > 1e-4 else fd.orthogonal(); A1 = Matrix((fd, pf, fd.cross(pf))).transposed(); T = Matrix.Translation(Wr) @ (A1 @ A0.inverted()).to_4x4() @ Matrix.Translation(-r.translation); own["wrist." + q] = T @ r
         tw = own["lowerarm02." + q].to_3x3(); ax = (Wr - E).normalized(); a = tw @ Vector((1, 0, 0)); want = (T.to_3x3() @ self.rest["lowerarm02." + q].to_3x3()) @ Vector((1, 0, 0)); a, b = a - ax * a.dot(ax), want - ax * want.dot(ax)
         if a.length > 1e-4 and b.length > 1e-4:
@@ -520,8 +523,12 @@ class Actor:
                     R = Matrix.Translation(b0.translation) @ Matrix.Rotation(sg * lift, 4, F) @ Matrix.Translation(-b0.translation); h_ = abs(((R @ tip) - (T @ mid)).dot(P) - .006)
                     if best is None or h_ < best[0]: best = (h_, R)
                 prev = best[1] @ prev
+            shut = max(float(ss(np.array(g_), .5, .8)), float(ss(np.array(float(pt)), .3, .9))) if i == 1 else float(ss(np.array(float(pt)), .3, .9)) if i == 2 else 0
             for j in (1, 2, 3):
                 n = f"finger{i}-{j}.{q}"; m = prev @ pr.inverted() @ self.rest[n]
+                if shut > 0:                                           # in a fist or a pointing hand the thumb folds over the fingers; it never hangs out sideways. A pointing finger runs straight on from the hand
+                    U = (T.to_3x3() @ (k5 - k2)).normalized(); v = (m.to_3x3() @ Vector((0, 1, 0))).normalized(); to = (F * (.86, .62, .30)[j - 1] + P * (.42, .42, .16)[j - 1] + U * (.12, .66, .94)[j - 1]).normalized() if i == 1 else (F + P * .05 * j).normalized(); turn = v.rotation_difference(to); ax_, an_ = turn.to_axis_angle()
+                    own[n] = Matrix.Translation(m.translation) @ (Matrix.Rotation(an_ * shut, 3, ax_) @ m.to_3x3()).to_4x4() if an_ > 1e-5 else m; prev, pr = own[n], self.rest[n]; continue
                 if j == 1 and i > 1:
                     v = (m.to_3x3() @ Vector((0, 1, 0))).normalized(); w = v - P * v.dot(P); m = Matrix.Translation(m.translation) @ (Matrix.Rotation(-math.atan2(P.dot(F.cross(w)), F.dot(w)) * (1 - d.get("spread" + q, .30)), 3, P) @ m.to_3x3()).to_4x4()
                 ang = c * (1.35 if j < 3 else 1.0) * (.55 if i == 1 else 1); own[n] = Matrix.Translation(m.translation) @ (Matrix.Rotation(ang * j if False else ang, 3, axis if j == 1 else (Matrix.Rotation(0, 3, axis) @ axis)) @ m.to_3x3()).to_4x4(); prev, pr = own[n], self.rest[n]
@@ -529,12 +536,15 @@ class Actor:
         a = W["upperleg01." + q].translation; ft = Vector(d.get("foot" + q) or (self.foot[q].x, self.foot[q].y, 0)); ank = Vector((ft.x, ft.y, ft.z + self.foot[q].z)); r = self.rest; l1 = (r["lowerleg01." + q].translation - r["upperleg01." + q].translation).length; l2 = (r["foot." + q].translation - r["lowerleg01." + q].translation).length
         K, An = self._two(a, ank, l1, l2, Vector((sx * .12, -1, 0))); self._seg(W, own, ["upperleg01." + q, "upperleg02." + q], a, K - a, None); self._seg(W, own, ["lowerleg01." + q, "lowerleg02." + q], K, An - K, None); own["foot." + q] = Matrix.Translation(An) @ r["foot." + q].to_3x3().to_4x4()
     def act(self, dur, fn, step=2):
-        self.want = fn; self.dur = dur; self.fix = {"R": [], "L": []}; self.sit = {"R": [], "L": []}; self.lean = []; self._act(dur, fn, step)
+        self.want = fn; self.dur = dur; self.soft = False; self.fix = {"R": [], "L": []}; self.bow = {"R": [], "L": []}; self.sit = {"R": [], "L": []}; self.lean = []; self._act(dur, fn, step)
     def _fixed(self, t):
         d = dict(self.want(t) or {})
         if self.lean: a, b = d.get("spine", (0, 0)); d["spine"] = (a + float(np.interp(t, [x for x, _ in self.lean], [x for _, x in self.lean])), b)
         for q in "RL":
             if self.sit[q]: z = np.interp(t, [a for a, _ in self.sit[q]], [b for _, b in self.sit[q]]); h = d.get("hand" + q) or getattr(self, "rest" + q); d["hand" + q] = (h[0], h[1], h[2] - float(z))
+            if self.bow[q]:
+                k, way = max(((max(0, 1 - abs(t - a) / .6), w) for a, w in self.bow[q]), key=lambda x: x[0])
+                if k > 0: sx = -1 if q == "R" else 1; d["elbow" + q] = tuple(Vector(d.get("elbow" + q, (sx * .45, .55, -1))).normalized().lerp(Vector((sx * way[0], way[1], way[2])).normalized(), float(ss(np.array(k), 0, .6))))
             if not self.fix[q]: continue
             o = Vector((0, 0, 0)); tot = 0
             for a, v in self.fix[q]:
@@ -589,6 +599,17 @@ class Actor:
                 for (q, o), hits in self.hits.items():
                     for t, v in hits: self.fix["R" if q == "right" else "L"].append((t, self.M.to_3x3().inverted() @ v))
                 self._act(self.dur, self._fixed); bad = self.touch(sid)
+        arms = self.arms()
+        if arms:
+            self.clear(arms); self._act(self.dur, self._fixed); bad = self.touch(sid); arms = self.arms()
+            if any(k[1] == "wrist" for k in arms): self.soft = True; self._act(self.dur, self._fixed); bad = self.touch(sid); arms = self.arms()
+        fault = lambda k, v: v[0] > 95 if k[1] == "wrist" else k[1] not in ("finger", "sunk", "clear"); rows = sorted(arms.items(), key=lambda x: -x[1][0])
+        for (q, part, o), (deep, t) in [x for x in rows if fault(*x)] + [x for x in rows if not fault(*x)][:6]:      # every fault is told; only the warnings are cut to six
+            if part == "wrist": (H.error if deep > 95 else H.warn)(f"scene {sid}, {t:.1f} s (scene time): the {q} wrist is bent {deep:.0f} degrees, which looks broken. Turn the palm or the fingers more in line with the forearm")
+            elif part == "sunk": H.warn(f"scene {sid}, {t:.1f} s (scene time): the {q} forearm lies partly inside '{o}'. Raise it until it rests on top")
+            elif part == "clear": H.warn(f"scene {sid}, {t:.1f} s (scene time): the {q} arm goes through the see-through '{o}'. Move the arm if that is glass or another hard thing; water, light or haze is fine")
+            elif part == "finger": H.warn(f"scene {sid}, {t:.1f} s (scene time): a finger of the {q} hand goes through '{o}'. Keep the fingertips on its surface, or attach the thing to the wrist if it is held")
+            else: H.error(f"scene {sid}, {t:.1f} s (scene time): the {q} {part} goes through '{o}'. Only the hands may rest on it: raise the arm, move the person back or higher, or turn the elbow out with elbow{q[0].upper()}")
         far = max(self.gapS.values())
         if far > .025: t = max(self.gapS, key=self.gapS.get) / H.FPS; H.warn(f"scene {sid}, {t:.1f} s (scene time): a hand is told to go {far * 100:.0f} cm farther than the arm and a lean can reach, so it stops short. Bring the thing or the person closer")
         if moved > .05: H.warn(f"scene {sid}: a hand was told to go {moved * 100:.0f} cm inside something; the tool moved it out. Check it still does what the line says")
@@ -621,18 +642,108 @@ class Actor:
                 out.append((t, gap))
             self.sit[q] = out; any_ |= any(g > .003 for _, g in out)
         return any_
-    def touch(self, sid):
-        """No hand or forearm may sink into a solid thing, or into the person's own body. Measured on the real shapes, 6 times a second."""
+    def solids(self, clear=False):
+        """clear=True: the see-through things instead. Every solid thing in the scene that is not the person, worn or held: (object, its shape for measuring)."""
         sc = bpy.context.scene; mine = set(o.name for o in self.objs); solid = []
         for o in sc.objects:
             if o.type != "MESH" or o.name in mine or not o.data.polygons or any(o.name in {x.name for x in a.objs} for a in H.CUR["actors"]): continue
-            if any(m and m.node_tree and m.node_tree.nodes.get("Principled BSDF") and m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value < .99 for m in o.data.materials): continue
+            if any(m and m.node_tree and m.node_tree.nodes.get("Principled BSDF") and m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value < .99 for m in o.data.materials) != clear: continue
             r = o
             while r.parent and r.parent != self.rig: r = r.parent
             if r.name in self.held or o.name in self.held or r.parent == self.rig: continue
             solid.append((o, BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get())))
-        pick = {}; bi = np.array(self.L.bi)
-        for q, sx in (("right", -1), ("left", 1)): m = bi[(self.L.handw[bi] > .6) & (np.sign(self.L.P[bi, 0]) == sx)]; pick[q] = m[::6]
+        return solid
+    def bones(self, W, q):
+        """The middle line of each part of one arm, in room places: (part, from, to). A line that meets a surface means the part goes through it, however thin the thing is."""
+        at = lambda n: self.M @ W[n].translation; end = lambda n: self.M @ (W[n] @ Vector((0, self.rig.data.bones[n].length, 0))); S, E, Wr = at("upperarm01." + q), at("lowerarm01." + q), at("wrist." + q); k = (at("finger2-1." + q) + at("finger4-1." + q)) / 2
+        return [("upper arm or elbow", S.lerp(E, .45), E), ("forearm", E, Wr.lerp(E, .06)), ("hand", Wr, k)] + [("finger", at(f"finger{i}-1.{q}"), at(f"finger{i}-3.{q}")) for i in range(1, 6)] + [("finger", at(f"finger{i}-3.{q}"), end(f"finger{i}-3.{q}").lerp(at(f"finger{i}-3.{q}"), .3)) for i in range(1, 6)]
+    def meets(self, a, b, solid):
+        """The first thing a line from a to b meets, or None. A line that starts inside a thing meets it on the way out; one that lies wholly inside is found by looking along it both ways."""
+        for o, inv, bvh, lo, hi in solid:
+            if any(max(a[i], b[i]) < lo[i] or min(a[i], b[i]) > hi[i] for i in range(3)): continue
+            p, r = inv @ a, inv @ b; v = r - p; n = v.length
+            if n > 1e-9 and bvh.ray_cast(p, v / n, n)[0] is not None: return o.name
+            if n > 1e-9 and all(self.within(bvh, x) for x in (p, r)): return o.name
+        return None
+    def within(self, bvh, p):
+        for d in (Vector((.31, .17, .93)), Vector((-.83, .41, .37)), Vector((.22, -.94, .26))):
+            n = 0; o = p.copy()
+            for _ in range(40):
+                h = bvh.ray_cast(o, d)
+                if h[0] is None: break
+                n += 1; o = h[0] + d * 1e-5
+            if n % 2 == 0: return False
+        return True
+    def around(self, solid):
+        """The solid things as they stand at this frame. A thing shrunk to a speck is hidden and does not count."""
+        out = []
+        for o, bvh in solid:
+            if max(o.matrix_world.to_scale()) < .01: continue
+            bb = np.array([o.matrix_world @ Vector(c) for c in o.bound_box]); out.append((o, o.matrix_world.inverted(), bvh, bb.min(0), bb.max(0)))
+        return out
+    def bend(self, W, q):
+        a, b, c = W["lowerarm01." + q].translation, W["wrist." + q].translation, (W["finger2-1." + q].translation + W["finger4-1." + q].translation) / 2; return math.degrees((b - a).angle(c - b, 0))
+    def look_at(self):
+        """Five looks a second, and more while a hand moves fast, so a quick swing through a post is seen."""
+        out, last = [], None
+        for f in sorted(self.frames):
+            now = [self.frames[f][n].translation.copy() for n in ("wrist.R", "wrist.L", "lowerarm01.R", "lowerarm01.L")]
+            if last is None or f % 6 == 0 or max((a - b).length for a, b in zip(now, last)) > .04: out.append(f); last = now
+        return out
+    def near(self, a, b, solid):
+        """The thing a line from a to b runs along with less than 2 cm between them: an arm is thicker than that, so it is partly inside."""
+        for o, inv, bvh, lo, hi in solid:
+            if any(max(a[i], b[i]) < lo[i] - .02 or min(a[i], b[i]) > hi[i] + .02 for i in range(3)): continue
+            for k in (0, .25, .5, .75):
+                p = a.lerp(b, k); h = bvh.find_nearest(inv @ p)
+                if h[0] is not None and (o.matrix_world @ h[0] - p).length < .02: return o.name
+        return None
+    def arms(self):
+        """What the arms do wrong: {(side, part, thing): (how bad, when)}. The hand's own depth is measured on its skin in touch(); here the whole arm is, by its middle line, so a thin table top counts as much as a thick one."""
+        sc = bpy.context.scene; solid = self.solids(); glass = self.solids(True); bad = {}; self.where = {"R": [], "L": []}; was, stood = {}, {}
+        for f in self.look_at():
+            sc.frame_set(f); now = self.around(solid); see = self.around(glass); W = self.frames[f]
+            for q, side in (("R", "right"), ("L", "left")):
+                for part, a, b in self.bones(W, q):
+                    o = self.meets(a, b, now)
+                    if o: self.where[q] += [f] if part in ("upper arm or elbow", "forearm") else []; bad.setdefault((side, part, o), (1, f / H.FPS))
+                    if part not in ("upper arm or elbow", "forearm"): continue
+                    if part == "forearm" and not o and (n := self.near(a, b, now)): bad.setdefault((side, "sunk", n), (1, f / H.FPS))
+                    if see and (n := self.meets(a, b, see)): bad.setdefault((side, "clear", n), (1, f / H.FPS))
+                arm = self.bones(W, q)[1]; at_ = [arm[1].lerp(arm[2], k) for k in (0, .33, .66, .95)]      # between two looks a quick arm can jump over a thin thing: the way it swept counts too
+                for p, r in zip(was.get(q, ()), at_):
+                    o = self.meets(p, r, [x for x in now if x[0].name in stood and max(abs(a - b) for u, v in zip(x[1], stood[x[0].name]) for a, b in zip(u, v)) < 1e-4]) if (p - r).length > .04 else None
+                    if o: bad.setdefault((side, "forearm", o), (1, f / H.FPS))
+                was[q] = at_
+                g = self.bend(W, q)
+                if g > 72: self.where[q].append(f); k = (side, "wrist", ""); bad[k] = max(bad.get(k, (0, 0)), (g, f / H.FPS))
+            stood = {x[0].name: x[1].copy() for x in now}
+        return bad
+    def clear(self, bad):
+        """Turns an elbow out, up or forward, only at the moments when that arm is wrong, by the smallest turn that puts it right. The hand stays where it was told to be."""
+        sc = bpy.context.scene; solid = self.solids()
+        for q in "RL":
+            fs = sorted(set(self.where[q])); sx = -1 if q == "R" else 1
+            if not fs: continue
+            at = {}
+            for f in fs[::max(1, len(fs) // 24)]: sc.frame_set(f); at[f] = self.around(solid)
+            def cost(way):
+                n = 0
+                for f, now in at.items():
+                    d = self._fixed(f / H.FPS)
+                    if way: d["elbow" + q] = (sx * way[0], way[1], way[2])
+                    W = self._pose(d, f / H.FPS); n += 100 * sum(self.meets(a, b, now) is not None for p, a, b in self.bones(W, q)[:3]) + max(0, self.bend(W, q) - 72)
+                return n
+            best, low = None, cost(None)
+            for way in ((.9, .5, -.6), (.8, -.3, -.8), (1.0, .3, -.25), (1.0, .1, .1), (1.0, -.4, -.1)):
+                c = cost(way)
+                if c < low - 1: best, low = way, c
+                if low < 1: break
+            if best: self.bow[q] = [(f / H.FPS, best) for f in fs]
+    def touch(self, sid):
+        """No hand may sink into a solid thing, or into the person's own body. Measured on its real skin, 5 times a second. The rest of the arm is measured in arms()."""
+        sc = bpy.context.scene; solid = self.solids(); pick = {}; bi = np.array(self.L.bi)
+        for q, sx in (("right", -1), ("left", 1)): m = bi[(self.L.handw[bi] > .6) & (np.sign(self.L.P[bi, 0]) == sx)]; pick[q] = m[::4]
         own = {}
         for part, bone, zz in (("face or head", "head", (self.L.B["head"][0][2], 9)), ("chest", "spine02", (self.L.zwaist, self.L.zneck))):
             P = self.L.P; k = (P[:, 2] > zz[0]) & (P[:, 2] < zz[1]) & (self.L.arm < .3); T = self.L.body.T[k[self.L.body.T].all(1)]; own[part] = (bone, BVHTree.FromPolygons([Vector(v) for v in P], [tuple(map(int, t)) for t in T]))
@@ -665,10 +776,16 @@ class Actor:
                     if (bb.min(0) > hi).any() or (bb.max(0) < lo).any(): continue
                     if max(o.matrix_world.to_scale()) < .01: continue
                     inv = o.matrix_world.inverted(); deep = 0; out = None
+                    s_ = "R" if q == "right" else "L"; root = inv @ (self.M @ self.frames[f]["wrist." + s_].translation)
+                    if inside(bvh, root): root = inv @ (self.M @ self.frames[f]["lowerarm01." + s_].translation)      # the wrist is sunk too: the elbow tells which side the arm comes from
+                    free = sorted(bb.max(0) - bb.min(0))[1] > .25 and not inside(bvh, root); N_ = o.matrix_world.to_3x3().inverted().transposed()
                     for p in pts:
                         lp = inv @ Vector(p)
                         if inside(bvh, lp):
-                            h = bvh.find_nearest(lp); v = o.matrix_world @ h[0] - Vector(p)
+                            h = bvh.find_nearest(lp); v = o.matrix_world @ h[0] - Vector(p); w = lp - root; n = w.length
+                            g = bvh.ray_cast(root, w / n, n) if free and n > 1e-6 else (None,)
+                            if g[0] is not None:                       # out by the side the hand came in: the nearest side of a thin top can be the wrong one. Only for things too big to hold: fingers do close round a cup
+                                u = (N_ @ g[1]).normalized(); d_ = (o.matrix_world @ g[0] - Vector(p)).dot(u); v = u * abs(d_) if abs(d_) < .12 else v
                             if v.length > deep: deep, out = v.length, v
                     if out: note(q, o.name, deep, out, f)
         self.bad = bad; return bad

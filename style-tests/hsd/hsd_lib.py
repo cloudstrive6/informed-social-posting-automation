@@ -9,7 +9,8 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 PERSON, TLP, OUT = ARGS[:3]
 os.makedirs(OUT, exist_ok=True)
 TL = json.load(open(TLP, encoding="utf-8")); WORDS = [w for s in TL["shots"] for w in s["words"]]; DUR = float(TL["dur"])
-LINES = [dict(t0=float(s["t0"]), t1=float(s["t1"]), text=" ".join(w[1] for w in s["words"]), note=s.get("note"), lab=s["lab"]) for s in TL["shots"]]
+LINES = [dict(t0=float(s["t0"]), t1=float(s["t1"]), text=" ".join(w[1] for w in s["words"]), note=s.get("note"), lab=s["lab"], names=list(s.get("names", []))) for s in TL["shots"]]
+_LINES = [dict(x, names=tuple(x["names"])) for x in LINES]                     # what is checked; the scene file only ever holds LINES
 FPS = 30
 REPORT = dict(errors=[], warnings=[])
 def error(msg): REPORT["errors"].append(str(msg)); print("CHECK_ERROR", msg)
@@ -234,6 +235,17 @@ def look(bg, keyc="#fff0da", keyi=2.5, hemi=1.0, sky="#cfe9f5", ground="#6b5a48"
     for c in (bg, keyc, sky, ground):
         if not isinstance(c, str) or not HEX.fullmatch(c): raise ValueError(f"look(): colours are written as '#rrggbb', not {c!r}")
     return dict(bg=bg, keyc=keyc, keyi=keyi, hemi=hemi, sky=sky, ground=ground, lamp=lamp, keyp=tuple(keyp), env=env)
+def _rgb(c): c = c[1:]; c = "".join(x * 2 for x in c) if len(c) == 3 else c; return [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+def _light(b): return _rgb(b["bg"]) + _rgb(b["keyc"]) + _rgb(b["sky"]) + _rgb(b["ground"]) + [b["keyi"] / 2.5, b["hemi"], b["lamp"] / 2, b["env"]] + list(Vector(b["keyp"]).normalized())
+def _turns(keys):
+    """When a light or colour turns: the time of each change that is not just more of the change before it, so one slow fade in many steps is one change."""
+    out, was, at_ = [], None, keys[0][1] if keys else None
+    for t, v in keys[1:]:
+        d = [b - a for a, b in zip(at_, v)]
+        if math.sqrt(sum(x * x for x in d)) < .06: continue            # too little to see; it adds up until it can be seen
+        if was is None or sum(a * b for a, b in zip(d, was)) <= 0: out.append(float(t))
+        was, at_ = d, v
+    return out
 def begin(sid, t0, t1):
     """Start a new empty scene that plays from video time t0 to t1. Returns its length. Inside a scene, every keyframe time is scene time (0 = t0)."""
     global CUR
@@ -267,11 +279,11 @@ def end():
     if bad: error(f"scene {sid}: object names may only use letters, digits and _ (found {bad[:4]})")
     export(sid, CUR["dur"]); CUR["names"] = {o.name for o in bpy.data.objects}; CUR["person"] = bool(CUR["actors"])
     SCENES.append(dict(id=sid, t0=CUR["t0"])); DONE[sid] = CUR; CUR = None
-def shot(id, t0, t1, cam, look, lab=None, focus=None, tags=(), mats=None, note=None, lampPos=None, scene=None):
+def shot(id, t0, t1, cam, look, lab=None, focus=None, tags=(), mats=None, note=None, lampPos=None, scene=None, to_scale=None):
     """One camera shot, in video time. The label pill and the small print come from the script by themselves (lab and note given here are ignored). cam: [[t, (x,y,z) camera, (x,y,z) looks at, lens angle], ...] (two or more keys make a move; lens 30 is normal).
     look: [[t, look(...)], ...]. focus: the name of the object this shot is about, or "person", or [[t, name], ...].
     tags: [dict(t="2 mm", at=(x,y,z), dx=0, dy=60, t0=.., t1=.., big=1)] small signs pinned to a point. mats: {material name: [[t, "#colour"], ...]} colour changes.
-    lampPos: where the warm lamp is."""
+    lampPos: where the warm lamp is. to_scale: "Simplified, not to scale" is written by itself on every shot of a scene without the person; False writes it on a shot with the person too (a cut-open body part beside them), True leaves it off (only for a room or a measured thing drawn at its true size, never for the inside of a body)."""
     sid = scene or (CUR["id"] if CUR else (SCENES[-1]["id"] if SCENES else None)); w = f"shot {id}"
     S = DONE.get(sid) or CUR
     if S is None or S["id"] != sid: raise ValueError(f"{w}: it has no scene; call shot() between begin() and end(), or right after end()")
@@ -288,10 +300,22 @@ def shot(id, t0, t1, cam, look, lab=None, focus=None, tags=(), mats=None, note=N
     d = dict(id=str(id), scene=sid, t0=float(t0), t1=float(t1), cam=[[c[0], list(c[1]), list(c[2]), c[3]] for c in cam], look=[[float(a), dict(b, keyp=list(b["keyp"]))] for a, b in look], focus=foc)
     tg = []
     for g in tags:
+        if "on" in g and str(g["on"]) not in (S["names"] or {o.name for o in bpy.data.objects}): raise ValueError(f"{w}: the tag '{g['t']}' is on '{g['on']}', which is not an object in this scene")
+        if "on" in g: g = dict(g, on=str(g["on"]), at=g.get("at", (0, 0, 0)))
+        mine = [ln for ln in _LINES if str(g["t"]) in ln["names"]]
+        if mine:                                                       # a name the script asks for is up only inside its own line, so it is cut to that line here
+            a, b = max(t0, float(g.get("t0", t0))), min(t1, float(g.get("t1", t1)))
+            if "on" not in g: raise ValueError(f"{w}: '{g['t']}' is a name the script asks for, so it must be fixed to the thing itself: give the tag on=\"object_name\"")
+            if math.hypot(g.get("dx", 0), g.get("dy", 0)) > 260: raise ValueError(f"{w}: the name '{g['t']}' stands {math.hypot(g.get('dx', 0), g.get('dy', 0)):.0f} pixels from its thing; keep it within 260")
+            tg += [dict(g, at=list(map(float, g["at"])), t0=max(a, ln["t0"] + .02), t1=min(b, ln["t1"] - .02)) for ln in mine if min(b, ln["t1"] - .02) > max(a, ln["t0"] + .02)]; continue
         if any(re.sub(r"\W", "", str(g["t"])).lower() == re.sub(r"\W", "", ln["lab"]).lower() and ln["t0"] < t1 and ln["t1"] > t0 for ln in LINES): continue      # it only repeats the label pill, so it is left out
         if len(re.sub(r"^(about|up to|more than|less than|at least|at most|nearly|almost|around|over|under)\s+", "", str(g["t"]), flags=re.I)) > 18: warn(f"{w}: the tag '{g['t']}' is long; keep tags to a number and a unit or two or three words, but never drop the voice's 'about', 'up to' or 'less than'")
         tg.append(dict(g, at=list(map(float, g["at"]))))
     if tg: d["tags"] = tg
+    if to_scale is not None: d["to_scale"] = bool(to_scale)
+    for what, keys in [(f"the colour of '{m}'", [[a, _rgb(c)] for a, c in v]) for m, v in (mats or {}).items()] + [("the light", [[a, _light(b)] for a, b in look])]:
+        turns = _turns(keys)
+        if any(turns[i + 2] - turns[i] < 2.4 for i in range(len(turns) - 2)) or any(b - a < .5 for a, b in zip(turns, turns[1:])): error(f"{w}: {what} changes {len(turns)} times within a few seconds, which reads as a flicker or a fault. Make it one slow change, or leave at least 1.2 s between changes and use fewer")
     if mats: d["mats"] = {k: [[float(a), str(b)] for a, b in v] for k, v in mats.items()}
     if lampPos: d["lampPos"] = list(map(float, lampPos))
     SHOTS.append(d)
@@ -321,6 +345,18 @@ def finish():
         for m in s.get("mats", {}):
             if m not in bpy.data.materials and False: pass
         if s["t1"] - s["t0"] > 6.5: warn(f"shot {s['id']} holds one view for {s['t1'] - s['t0']:.1f} s; cut or change the view at least every 5 s or so")
+    if SHOTS:                                                      # Shorts play in a loop: the last picture must run back into the first
+        a, b = SHOTS[0]["cam"][0], SHOTS[-1]["cam"][-1]
+        if a[0] < -.02: error(f"shot {SHOTS[0]['id']}: its first cam key is at {a[0]:g} s, before the video starts, so the opening view is not that key. Start it at 0")
+        if max(math.dist(a[1], b[1]), math.dist(a[2], b[2])) > .03 or abs(a[3] - b[3]) > .5: error(f"the video does not end on its opening view. The last cam key of shot {SHOTS[-1]['id']} must be the first cam key of shot {SHOTS[0]['id']}: camera {tuple(a[1])}, looks at {tuple(a[2])}, lens {a[3]:g}, in the same place built the same way, with the person and props back in their opening pose and number")
+        late = [s for s in SHOTS if s["cam"][-1][0] > s["t1"] + .02]
+        if SHOTS[-1] in late: error(f"shot {SHOTS[-1]['id']}: its camera is still moving when the video ends. Its last cam key must be at {SHOTS[-1]['t1']:.2f} s or before")
+    for i, ln in enumerate(_LINES):
+        for n in ln["names"]:
+            up = sorted((max(g["t0"], s["t0"]), min(g["t1"], s["t1"])) for s in SHOTS for g in s.get("tags", []) if g["t"] == n and ln["t0"] <= g["t0"] and g["t1"] <= ln["t1"]); long = 0; end_ = -1
+            for a, b in up:                                            # overlaps count once, and a flash under half a second does not count
+                a = max(a, end_); long += b - a if b - a >= .5 else 0; end_ = max(end_, b)
+            if long < 1.05: error(f"line {i + 1} ({ln['t0']:.2f} to {ln['t1']:.2f} s) must show the name '{n}' on the thing itself for at least 1.1 s, and it is up for {long:.2f} s (a stretch under half a second does not count). Add dict(t=\"{n}\", on=\"the object\", t0=.., t1=..) to the tags of a shot inside that line, while the thing is in view")
     signs = []                                                     # every painted word that is not a caption, the label or the small print
     for s in SHOTS:
         for g in s.get("tags", []):

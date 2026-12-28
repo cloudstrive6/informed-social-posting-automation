@@ -29,6 +29,24 @@ function keyed(keys, t) {                                           // keys: [[t
 }
 const CA = new THREE.Color(), CB = new THREE.Color(), mixc = (a, b, k) => CA.set(a).lerp(CB.set(b), k), lerp = (a, b, k) => a + (b - a) * k;
 // Script words can't be changed here, so a long one is drawn smaller until it fits. The size depends on the words alone, so every frame agrees.
+const NAMES = TL.shots.flatMap(s => s.names || []);                 // exact words the script wants pinned to the thing itself
+const thing = (S, n) => { const o = S.root.getObjectByName(n.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')); if (!o) return null; const b = new THREE.Box3().setFromObject(o); return b.isEmpty() ? null : b; };
+const bone = (S, n) => { let r = null; S.root.traverse(o => { if (!r && o.isBone && o.name === n) r = o; }); return r; };      // the person's own bones, never a model that has the same name
+/** How much of a thing the camera sees, 0 to 1, of the part of it inside the frame: a net of lines through the frame, and, for a thing too small for the net, lines to its own points. See-through things do not hide it. */
+const inSight = (S, n) => {
+  const o = S.root.getObjectByName(n.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')), mine = new Set(), solid = [], pts = []; if (!o) return 0; o.traverse(x => mine.add(x));
+  S.root.traverse(x => { if (!x.isMesh) return; if (x.isSkinnedMesh) { x.boundingSphere = null; x.boundingBox = null; } if (!mine.has(x) && x.material.opacity >= 0.99) solid.push(x); });
+  const ray = new THREE.Raycaster(), box = new THREE.Box3().setFromObject(o), r = box.isEmpty() ? null : onScreen(box), all = solid.concat([...mine].filter(x => x.isMesh)); ray.near = 0.05;
+  { const [a, b, c, d] = r ? [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(W, r[2]), Math.min(H, r[3])] : [0, 0, W, H]; let hit = 0, first = 0;
+    if (c > a && d > b) for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { ray.setFromCamera(new THREE.Vector2((a + (i + .5) / 12 * (c - a)) / W * 2 - 1, 1 - (b + (j + .5) / 12 * (d - b)) / H * 2), cam); ray.near = 0.05; ray.far = 80; const h = ray.intersectObjects(all, false); if (h.some(x => mine.has(x.object))) { hit++; if (mine.has(h[0].object)) first++; } }
+    if (hit && first / hit >= 0.15) return first / hit; }
+  for (const x of mine) if (x.isMesh) { const c = x.geometry.attributes.position.count, step = Math.max(1, Math.floor(c / 40)); for (let i = 0; i < c; i += step) pts.push(x.getVertexPosition(i, new V3()).applyMatrix4(x.matrixWorld)); }
+  const few = pts.filter((_, i) => i % Math.max(1, Math.ceil(pts.length / 40)) === 0); let seen = 0;
+  for (const p of few) { const d = p.clone().sub(cam.position), l = d.length(), s = p.clone().project(cam); if (s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1) continue; ray.set(cam.position, d.normalize()); ray.near = 0.05; ray.far = l - 0.004; if (!ray.intersectObjects(solid, false).length) seen++; }
+  return few.length ? seen / few.length : 0;
+};
+/** Where a box is on screen: [left, top, right, bottom], or null when any of it is behind the camera. */
+const onScreen = b => { const r = [1e9, 1e9, -1e9, -1e9]; for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const p = new V3(x, y, z).project(cam); if (p.z > 1) return null; const X = (p.x + 1) / 2 * W, Y = (1 - p.y) / 2 * H; r[0] = Math.min(r[0], X); r[1] = Math.min(r[1], Y); r[2] = Math.max(r[2], X); r[3] = Math.max(r[3], Y); } return r; };
 const SIZE = {}, fit = (el, base, most) => {
   const k = `${base}|${most}|${el.textContent}`;
   if (!SIZE[k]) { const was = $('cap').style.transform, r = document.createRange(); $('cap').style.transform = 'none'; r.selectNodeContents(el); let px = base; el.style.fontSize = px + 'px'; while (px > 12 && r.getBoundingClientRect().width > most) el.style.fontSize = --px + 'px'; SIZE[k] = px; $('cap').style.transform = was; }
@@ -49,12 +67,15 @@ window.renderAt = t => {
   let w = null; for (const x of WORDS) if (tt >= x[0]) w = x; const age = w ? tt - w[0] : 0, q = Math.min(1, age / 0.10), pop = w ? 0.72 + 0.28 * (1 - Math.pow(1 - q, 3)) + 0.06 * Math.sin(q * Math.PI) : 1;
   const ln = TL.shots.find(x => tt < x.t1) || TL.shots[TL.shots.length - 1];      // the label and the small print are the script's own, never the scene file's
   $('lab').replaceChildren(Object.assign(document.createElement('span'), { textContent: ln.lab })); fit($('lab').firstChild, 40, 850); $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`; fit($('cap'), 150, 960);
-  $('note').replaceChildren(...(ln.note_lines || []).map(x => Object.assign(document.createElement('div'), { textContent: x }))); [...$('note').children].forEach(d => fit(d, 36, 850));
+  const small = [...(ln.note_lines || []), ...(sh.small ? [sh.small] : [])]; $('note').className = small.length > 2 ? 'three' : '';      // the study's limits, then the program's own note on scale
+  $('note').replaceChildren(...small.map(x => Object.assign(document.createElement('div'), { textContent: x }))); [...$('note').children].forEach(d => fit(d, small.length > 2 ? 31 : 36, 850));
   $('tags').innerHTML = ''; for (const g of (sh.tags || [])) { if ((g.t0 !== undefined && tt < g.t0) || (g.t1 !== undefined && tt > g.t1)) continue;
-    const p = b2t(g.at).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d);
+    const bx = g.on ? thing(S, g.on) : null, p = (bx ? bx.getCenter(new V3()) : b2t(g.at)).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d);
     // a sign is always whole and readable: it is held between the label and the caption, inside the frame. How far it had to be moved is measured below
     const q = d.getBoundingClientRect(), x0 = q.left + q.width / 2, y0 = q.top + q.height / 2, x = Math.min(W - 30 - q.width / 2, Math.max(30 + q.width / 2, x0)), y = Math.min(1240 - q.height / 2, Math.max(395 + q.height / 2, y0));
-    d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = p.z > 1 ? 9999 : Math.round(Math.hypot(x - x0, y - y0));      // 9999: its point is behind the camera
+    d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = p.z > 1 ? 9999 : Math.round(Math.hypot(x - x0, y - y0)); if (g.on) d.dataset.on = g.on;      // 9999: its point is behind the camera
+    if (g.on) { const r = bx && onScreen(bx), gap = r ? Math.hypot(Math.max(0, r[0] - x - q.width / 2, x - q.width / 2 - r[2]), Math.max(0, r[1] - y - q.height / 2, y - q.height / 2 - r[3])) : 0; if (r && !gap && r[2] > 40 && r[0] < W - 40 && r[3] > 300 && r[1] < 1300) d.dataset.moved = 0;      // it still sits on its thing, wherever the middle of that thing is
+      d.dataset.why = !r || r[2] < 40 || r[0] > W - 40 || r[3] < 300 || r[1] > 1300 ? 'is out of view' : r[3] - r[1] < 24 && r[2] - r[0] < 24 ? 'is hidden or a speck' : gap > 120 ? `is ${Math.round(gap)} px away from it` : ''; }
     }
 };
 // What is on screen at t, measured for the checks: where the shot's subject is, whether the caption covers it, and how empty the frame is.
@@ -63,7 +84,7 @@ window.probe = t => {
   renderAt(t); const tt = Math.min(TL.dur - 0.001, Math.max(0, t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], out = { t: +tt.toFixed(2), shot: sh.id };
   let name = null; for (const f of (sh.focus || [])) if (name === null || tt >= f[0] - 1e-6) name = f[1];
   const box = new THREE.Box3(); let found = false;
-  if (name === 'person') { const h = S.root.getObjectByName('head'), b = S.root.getObjectByName('spine03');
+  if (name === 'person') { const h = bone(S, 'head'), b = bone(S, 'spine03');
     if (h && b) { found = true; const a = h.getWorldPosition(new V3()), c = b.getWorldPosition(new V3()); box.setFromPoints([a.clone().add(new V3(0.2, 0.22, 0.2)), a.clone().sub(new V3(0.2, 0.05, 0.2)), c.clone().add(new V3(0.25, 0, 0.2)), c.clone().sub(new V3(0.25, 0.25, 0.2))]); } }
   else if (name) { const o = S.root.getObjectByName(name.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')); if (o) { found = true; box.setFromObject(o); } }
   out.focus = name; out.found = found;
@@ -72,11 +93,16 @@ window.probe = t => {
     const area = Math.max(1, (x1 - x0) * (y1 - y0)), ix0 = Math.max(0, x0), iy0 = Math.max(0, y0), ix1 = Math.min(W, x1), iy1 = Math.min(H, y1), vis = behind ? 0 : Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
     out.rect = [x0, y0, x1, y1].map(Math.round); out.inFrame = +(vis / area).toFixed(2); out.h = +((y1 - y0) / H).toFixed(3); out.cy = +(((y0 + y1) / 2) / H).toFixed(2);
     const c = $('cap'); if (c.textContent) { const r = document.createRange(); r.selectNodeContents(c); const q = r.getBoundingClientRect(), ov = Math.max(0, Math.min(ix1, q.right) - Math.max(ix0, q.left)) * Math.max(0, Math.min(iy1, q.bottom) - Math.max(iy0, q.top)); out.cap = c.textContent; out.capOver = +(vis ? ov / vis : 0).toFixed(2); } }
-  const hb = S.root.getObjectByName('head'); if (hb) {                // the label may not sit on the person's head
+  const hb = bone(S, 'head'); if (hb) {                // the label may not sit on the person's head
     const a = hb.getWorldPosition(new V3()), q = $('lab').firstElementChild.getBoundingClientRect(), up = a.clone().add(new V3(0, .2, 0)).project(cam), lo = a.clone().project(cam), side = Math.abs(up.y - lo.y) / 2 * H * .45, X = (lo.x + 1) / 2 * W, top = (1 - up.y) / 2 * H, chin = (1 - lo.y) / 2 * H;
     if (lo.z < 1 && chin > q.top && top < q.bottom && X + side > q.left && X - side < q.right) out.labOnHead = true; }
+  for (const d of $('tags').children) if (NAMES.includes(d.textContent) && !d.dataset.why) {      // a name must be readable, and its thing in sight
+    const q = d.getBoundingClientRect(), over = [...$('tags').children, $('cap')].find(e => { if (e === d || !e.textContent) return false; const r = document.createRange(); r.selectNodeContents(e); const b = e === $('cap') ? r.getBoundingClientRect() : e.getBoundingClientRect(); return Math.min(q.right, b.right) - Math.max(q.left, b.left) > 4 && Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 4; });
+    if (over) d.dataset.why = 'is covered by other words'; else if (d.dataset.on && inSight(S, d.dataset.on) < 0.15) d.dataset.why = 'is hidden behind something'; }
   out.tagsLost = [...$('tags').children].filter(d => +d.dataset.moved > 300).map(d => d.textContent);
   out.tagsOff = [...$('tags').children].filter(d => +d.dataset.moved > 90 || d.getBoundingClientRect().width > W - 60).map(d => d.textContent);
+  out.tagsBad = [...$('tags').children].filter(d => d.dataset.why).map(d => [d.textContent, d.dataset.why, NAMES.includes(d.textContent)]);
+  out.namesMoved = [...$('tags').children].filter(d => NAMES.includes(d.textContent) && +d.dataset.moved > 90).map(d => d.textContent);
   PX.drawImage(renderer.domElement, 0, 0, 54, 96); const d = PX.getImageData(0, 0, 54, 96).data, n = {}; let best = 0, bk = 0;
   for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); n[k] = (n[k] || 0) + 1; if (n[k] > best) { best = n[k]; bk = k; } }
   const br = (bk >> 8) * 16 + 8, bg = ((bk >> 4) & 15) * 16 + 8, bb = (bk & 15) * 16 + 8; let low = 0, all = 0;
@@ -88,6 +114,7 @@ window.fits = () => {
   const out = [], wide = (el, most, what) => { const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); if (q.width > most) out.push(`${what} is ${Math.round(q.width)} px wide, over ${most}`); };
   const small = (el, least, what) => { if (parseFloat(getComputedStyle(el).fontSize) < least) out.push(`${what} is too long to read on a phone`); };
   TL.shots.forEach((l, i) => { renderAt((l.t0 + l.t1) / 2); wide($('lab').firstChild, 860, `line ${i + 1}: the label`); small($('lab').firstChild, 24, `line ${i + 1}: the label`); [...$('note').children].forEach(d => { wide(d, 860, `line ${i + 1}: the note`); small(d, 24, `line ${i + 1}: the note`); }); });
+  for (const s of SH.shots) if (s.small) for (const l of TL.shots) { const a = Math.max(s.t0, l.t0), b = Math.min(s.t1, l.t1); if (b - a > .02) { renderAt((a + b) / 2); const d = $('note').lastChild; wide(d, 860, `shot ${s.id}: the note`); small(d, 24, `shot ${s.id}: the note`); } }
   for (const w of WORDS) { $('cap').style.transform = 'none'; $('cap').textContent = w[1]; fit($('cap'), 150, 960); wide($('cap'), 1040, `the caption word at ${w[0]} s`); small($('cap'), 60, `the caption word at ${w[0]} s`); }
   return out;
 };
@@ -97,5 +124,11 @@ window.cover = (t, words) => {
   for (let px = 190; px >= 70; px -= 4) { d.style.fontSize = px + 'px'; if (d.scrollWidth <= 940 && d.getBoundingClientRect().height <= px * 1.08 * 3 + 4) return px; }
   return 0;
 };
-window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ id: s.id, t0: s.t0, t1: s.t1, person: !!SC[s.scene].root.getObjectByName('spine03') })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
+// How unlike the last picture is to the first, 0 to 255 for an average point: a Short plays in a loop, so they should be nearly the same.
+window.loopGap = () => {
+  const look = t => { renderAt(t); PX.drawImage(renderer.domElement, 0, 0, 54, 96); return PX.getImageData(0, 0, 54, 96).data.slice(); }, a = look(0), b = look(TL.dur - 0.02); let n = 0, far = 0;
+  for (let i = 0; i < a.length; i += 4) { const d = (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3; n += d; if (d > 24) far++; }
+  return { mean: +(n / (54 * 96)).toFixed(1), changed: +(far / (54 * 96)).toFixed(3) };
+};
+window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ ups: (s.tags || []).filter(g => g.on).flatMap(g => [g.t0 + .05, (g.t0 + g.t1) / 2, g.t1 - .05]), id: s.id, t0: s.t0, t1: s.t1, person: !!bone(SC[s.scene], 'spine03') && !!bone(SC[s.scene], 'wristR') })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
 await Promise.all([...[...document.fonts].map(f => f.load()), document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;

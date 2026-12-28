@@ -30,6 +30,7 @@ def glb(b):
     for p in d.get("images", []):                                  # by its bytes, because a browser goes by those and not by the label
         v = d["bufferViews"][p["bufferView"]]; a = v.get("byteOffset", 0); first = parts[1][1][a:a + 8]
         if p.get("mimeType") not in ("image/png", "image/jpeg") or v.get("buffer", 0) != 0 or not (first == b"\x89PNG\r\n\x1a\n" or first[:3] == b"\xff\xd8\xff"): raise Refused("a picture kind that is not allowed")
+    return d
 ID, NAME, HEX = re.compile(r"[A-Za-z0-9_-]{1,16}"), re.compile(r"[A-Za-z0-9_.-]{1,63}"), re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 def fit(rx, what):
     def f(x):
@@ -59,7 +60,7 @@ def view(x):
 def tag(x):
     t = x["t"]
     if not isinstance(t, str) or not 0 < len(t) <= 40 or not t.isprintable(): raise Refused("a tag that is not allowed")
-    return {"t": t, "at": vec(x["at"]), **{k: num(x[k]) for k in ("dx", "dy", "t0", "t1") if k in x}, **({"big": 1} if x.get("big") else {})}
+    return {"t": t, "at": vec(x["at"]), **({"on": name(x["on"])} if "on" in x else {}), **{k: num(x[k]) for k in ("dx", "dy", "t0", "t1") if k in x}, **({"big": 1} if x.get("big") else {})}
 def shot(x):
     d = dict(id=ident(x["id"]), scene=scene_id(x["scene"]), t0=num(x["t0"]), t1=num(x["t1"]), cam=many(x["cam"], 60, view), look=many(x["look"], 60, pair(light)), focus=many(x["focus"], 60, pair(name)))
     if not d["t0"] < d["t1"] or not d["cam"] or not d["look"]: raise Refused("a shot that is not allowed")
@@ -69,6 +70,13 @@ def shot(x):
             if g["t0"] < g["t1"]: d.setdefault("tags", []).append(g)
     if "mats" in x: d["mats"] = {name(k): many(v, 60, pair(colour)) for k, v in x["mats"].items()}
     if "lampPos" in x: d["lampPos"] = vec(x["lampPos"])
+    if x.get("to_scale") in (True, False): d["to_scale"] = x["to_scale"]
+    return d
+SCALE = "Simplified, not to scale"
+def small_print(d, people):
+    """Every shot of a scene without the person says that it is not to scale, unless the shot itself is drawn at true size. Decided here from the built files, so no one has to remember it."""
+    for s in d["shots"]:
+        if not s.pop("to_scale", s["scene"] in people): s["small"] = SCALE
     return d
 def plan(x):
     """The plan of the film, built again field by field: only what the page needs, in shapes it expects."""
@@ -77,9 +85,17 @@ def plan(x):
     return d
 def signs(d):
     """What the page will show, worked out here from the very tags it draws and never taken from the build."""
-    return [dict(t0=g["t0"], t1=g["t1"], text=g["t"]) for s in d["shots"] for g in s.get("tags", [])]
+    out = [dict(t0=g["t0"], t1=g["t1"], text=g["t"]) for s in d["shots"] for g in s.get("tags", [])]; run = None
+    for s in d["shots"]:
+        if "small" not in s: run = None
+        elif run: run["t1"] = round(s["t1"], 3)
+        else: run = dict(t0=round(s["t0"], 3), t1=round(s["t1"], 3), text=s["small"]); out.append(run)
+    return out
+def person(d):
+    """Whether a built scene holds the person: a skin moved by the person's own bones. A model that is only called spine03 is not one."""
+    at = d.get("nodes", []); return any({"spine03", "wrist.R", "head"} <= {at[j].get("name") for j in s.get("joints", []) if isinstance(j, int) and 0 <= j < len(at)} for s in d.get("skins", []))
 def accept(src, dst):
-    names = sorted(os.listdir(src)); out = {}; total = 0
+    names = sorted(os.listdir(src)); out = {}; total = 0; people = set()
     if len(names) > 40: raise Refused("too many files")
     for n in names:
         if n not in SMALL and not GLB.fullmatch(n): raise Refused("a file with an unknown name")
@@ -87,13 +103,14 @@ def accept(src, dst):
         b = take(src, n, SMALL.get(n, MOST_GLB)); total += len(b)
         if total > MOST_ALL: raise Refused("too much")
         if n in SMALL: b = json.dumps(json.loads(b), allow_nan=False).encode()
-        else: glb(b)
+        else:
+            if person(glb(b)): people.add(n[:-4])
         out[n] = b
     rep = json.loads(out.get("build_report.json", b"null"))
     if not isinstance(rep, dict) or any(not isinstance(rep.get(k), list) or any(not isinstance(x, str) for x in rep[k]) for k in ("errors", "warnings")): raise Refused("no readable report")
     rep = {"errors": [x[:600] for x in rep["errors"][:60]], "warnings": [x[:600] for x in rep["warnings"][:60]]}; out["build_report.json"] = json.dumps(rep).encode()
     if not rep["errors"]:
-        d = plan(json.loads(out.get("shots.json", b"null")))
+        d = small_print(plan(json.loads(out.get("shots.json", b"null"))), people)
         if any(f"{x['id']}.glb" not in out for x in d["scenes"]) or any(x["scene"] not in {y["id"] for y in d["scenes"]} for x in d["shots"]): raise Refused("the build is not whole")
         out["shots.json"] = json.dumps(d).encode(); out["signs.json"] = json.dumps(signs(d)).encode()
     else: out = {"build_report.json": out["build_report.json"]}

@@ -10,13 +10,13 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 
 1. Split the script into clauses. For each clause decide the one thing the viewer must SEE change: the noun as an object, the verb as its motion. Every clause gets a new visible action, timed to its word with `at("word")`.
 2. Pick ONE hero object for the whole Short (the thing the story follows) and keep it near the centre of every shot. Give it one strong colour that nothing else has.
-3. Choose where this really happens to an everyday person: a place that fits THIS script (a bus stop, a bed, a gym, a desk, a garden, a kitchen only if the script is about eating). Open there with the event already under way: motion in the first half second, never a person standing and waiting.
+3. Choose where this really happens to an everyday person: a place that fits THIS script (a bus stop, a bed, a gym, a desk, a garden, a kitchen only if the script is about eating). Open there with the event already under way: motion in the first half second, never a person standing and waiting. The place follows the words: when the script moves to another part of life (from a study to the viewer's own day, from night to work), build another place for it. A lab, a clinic-like room or a study bed is only for a line about a study, never for the viewer's own life. One room for every shot of the person is a fault, unless the whole script happens in that room.
 4. Set the scale for each clause: room, body part, inside the body, cell. Go inside only when the words are about the inside. Come back out for what the person feels or does.
 5. If the script has a wrong belief, stage it as if true for 2 to 4 seconds, then break it on screen. Something must already be moving in the first frame, and the first second must show the wrong belief or the odd thing itself, never a person standing still.
-6. Turn each abstract idea into a physical stand-in that fits the look (a signal as a glowing dot that travels, pressure as a squeeze, a gate that opens). Turn numbers into something counted or measured, with at most a short tag.
+6. Turn each abstract idea into a physical stand-in that fits the look (a signal as a glowing dot that travels, pressure as a squeeze, a gate that opens). Turn numbers into something counted or measured, with at most a short tag. A pile, a row, a level or a size that stands for an amount IS a chart, and viewers read it as one: see "Amounts" below before you use one.
 7. Cuts are hard cuts. Across a cut keep the hero object at about the same place on screen and change only the scale, so the cut reads as a jump in or out.
 8. Show the person's face when the line has a feeling, and make the face act: brows, smile or frown, jaw, eyes. Show only as much person as the line needs. The resting face is warm (`smile` about 0.3), never blank or stern. Give the video one peak moment where face, body and picture all react together.
-9. End on the opening object or place in its changed state. The last shot must be its own picture, not a repeat of the first.
+9. The video plays in a loop, so it ends on its opening view. In the last half second or more: the opening place built again by the same function, the camera on the first shot's first key (same position, same look-at point, same lens: this is measured), the same light, the person in the same pose with the same props, and every counted or measured thing in that view back at its opening number. Get there by a visible action that finishes the story (they put the thing back, sit back down, look up), not by a jump. The shots before it carry the change; the last picture runs back into the first.
 
 ## Rules that stop a video being posted
 
@@ -24,7 +24,11 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 - Never show a medicine, pill, tablet, capsule, syringe, injector pen, bottle or package, a brand, or a doctor or nurse. One person at most in the whole video, an everyday adult you design for this script. The same person in every scene, and never someone from a recent video. No uniforms that look medical: no scrubs, white coat, badge or stethoscope.
 - No letters, words or numbers modelled or drawn on objects. No real logos. The only words you may add are `tags`, and every tag is checked: at most four words, no number or unit that is not in the script or `picture_facts`.
 - A line whose `care` is not "none" is about a person in distress, a risk or a sensitive subject. Give it a calm shot: slow or no camera move, no comic acting, no shaking, no flashing, no alarming colour, nothing falling apart.
+- **Amounts.** Anything whose number, height, fill or size stands for an amount (blocks for a food, dots for a signal, a level for energy) may only change the way the words say, and by a small step: when the script gives no size of change, one unit (3 to 4, then back to 3), never a doubling, never down to one or none. It never passes its starting level in the other direction, and it ends at its starting number. The words come first: when the last line says it stays changed or is gone, keep that counted thing out of the opening and the closing view, so both the words and the loop are true. When the script does give the size, show that size and no more. The same thing always means the same amount: never add or remove some only to fill the frame or hand the person something to hold. If a prop must be moved for the acting, use a prop that stands for nothing.
+- **Names.** A line may have `names`: exact words the video must show on the thing itself in that line. For each one give a tag with exactly that text and `on="object_name"`, the very object the word names (the molecule, not the receptor it meets), up for at least 1.2 seconds without a break inside that line (a flash under half a second does not count). Copy the text letter for letter, with its capitals. The sign follows the object by itself. Keep the object in clear view, large, between 25% and 60% of the frame height, and give it a `dx`, `dy` that puts the sign beside it and over nothing else, with no other sign on it and nothing in front of the thing. This is measured, and a missing name stops the video.
+- Every sign points at the right thing. Put it beside its thing, not across it, and never over another part that a viewer could take it to name. A sign that fits two things is wrong for one of them: move it or leave it out.
 - Anatomy must be honest for a simple model: right organ, right order, right direction of flow, and sizes that make sense next to each other in one shot (a cell is never as big as an organ in the same picture unless the shot is clearly a zoom).
+- "Simplified, not to scale" is written in the small print by the program on every shot of a scene without the person. You do not write it. If a shot with the person also shows a cut-open or enlarged body part, give that shot `to_scale=False`. Give `to_scale=True` only to a shot of a room or a measured object at its true size, never to the inside of a body.
 - Body insides are shown as clean cut-open models, never as gore.
 - `picture_facts` in the task are checked facts about how things really look and sit. Every picture must agree with them.
 - The label pill and the small print come from the script and are put on screen for you. A tag is never stronger than the voice. If the voice says "most", "can" or "about", the tag may not say it as always or exactly.
@@ -35,6 +39,17 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 - Things side by side keep their true order of size: a molecule is smaller than the receptor or door it meets, a door is far smaller than a cell. If you cannot show both sizes honestly, do not put them in one picture (no blood cells beside a molecule).
 - When one thing acts on another (lands, opens, pushes, enters), it visibly touches it at that word, surface to surface, without sinking in.
 - Keep props and heads out of the top 20% of the frame (the logo and label live there). The top of the hair stays below 21%: this is measured. If a head would reach the label, move the camera back or aim it higher.
+
+### The anatomy checklist
+
+The finished film is held to this list by a medical illustrator, frame by frame, and one wrong frame stops it. Read it before you design each inside picture, and check each cell, organ, vessel and molecule you build against its line.
+
+{{ANATOMY}}
+
+In practice, for the shapes you have here:
+- A fat cell is one large ball of pale yellow fat that fills nearly the whole cell, inside a thin rim, with one small flat nucleus pressed against the edge. Never a cell with a middle nucleus, never many small drops, never a plain room for things to happen in: what happens to it happens at its thin rim.
+- Give every other cell its own true shape too: a round red cell pale in the middle with no nucleus, a long striped muscle fibre, a nerve cell with branches and one long arm.
+- If you are not sure how a cell or molecule really looks, do not draw it. Show the person, the organ, or a plain stand-in that cannot be taken for anatomy.
 
 ## Framing (measured by the program after you build)
 
@@ -48,6 +63,9 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 ## Acting (measured too)
 
 - Hands always do something that belongs to the line: hold, point, press, lift, catch, wave away. Rest positions are `person.restR` and `person.restL`. Keep elbows in: never both arms held out to the sides.
+- Every hand pose has a plain meaning a viewer reads at once: open palm up (asking, showing), flat on a surface (resting), round a thing (holding), one finger out (pointing). A hand with nothing to do rests. Never a wrist bent back with the thumb out sideways, never two fists up by the shoulders, never fingers spread in the air. The fingers point roughly on from the forearm: turn the elbow (`elbowR`, `elbowL`) before you bend the wrist. More than about 70 degrees of bend is reported, more than 95 stops the video.
+- The whole arm is measured, not only the hand: a forearm, elbow or upper arm that goes through a table, a counter, an armrest, a mattress or any solid thing stops the video, however thin the thing is. Build glass tables, doors and shelves as solid things (alpha=1), because see-through things are only warned about. At a table the forearms come in ABOVE its top: the top no higher than `person.belly`, its near edge at least 8 cm in front of the belly, hands no more than 25 cm past that edge, elbows a little out (`elbowR=(-0.9, 0.4, -0.6)`, `elbowL=(0.9, 0.4, -0.6)`). In bed or under a cover, lay both whole arms on top of the cover.
+- Fingertips stop at a thing's surface. A thing that appears, grows or slides near a hand does it clear of the fingers, and is only touched after it has settled.
 - Hand positions are the middle of the palm. A hand resting on a table: palm about 2.4 cm above the top, `palmR=("forward", "down")`, `gripR` about 0.1. A hand round a cup: palm at its side, facing it, `gripR` about 0.3 to 0.5. A closed fist round a thin thing: `gripR` 0.8 to 1.
 - The build moves a hand out of anything it sinks into, and leans the back when an arm is too short, then reports it. Do not rely on that: place hands right.
 - A hand may come near the face (a yawn, a thought) with the palm 7 to 8 cm in front of the skin. Never cover the eyes.
@@ -120,11 +138,11 @@ Cells, organs that are not tubes, bones, tools, furniture and places: build them
 
 ### Light
 
-`LOOK = look(bg="#dfe6e2", keyc="#fff0da", keyi=2.5, hemi=1.0, sky="#cfe9f5", ground="#6b5a48", lamp=0.0, keyp=(2.4, -3.2, 4.6), env=0.14)`. `bg` is the backdrop colour behind everything. Bright daylight rooms: light bg, keyi about 2.5. Inside the body: a deep plain bg (for example "#0e2434") with bright, saturated models. Keep it bright and readable; no dark murk. A shot can change light over time with two `look` keys, and change a material's colour with `mats={"material_name": [[t, "#colour"], ...]}`.
+`LOOK = look(bg="#dfe6e2", keyc="#fff0da", keyi=2.5, hemi=1.0, sky="#cfe9f5", ground="#6b5a48", lamp=0.0, keyp=(2.4, -3.2, 4.6), env=0.14)`. `bg` is the backdrop colour behind everything. Bright daylight rooms: light bg, keyi about 2.5. Inside the body: a deep plain bg (for example "#0e2434") with bright, saturated models. Keep it bright and readable; no dark murk. A shot can change light over time with two `look` keys, and change a material's colour with `mats={"material_name": [[t, "#colour"], ...]}`. One slow change reads as time passing. A glow that comes and goes takes at least half a second to go back. Three or more changes close together read as a flicker or a fault, and stop the video: to show several nights or days, use a cut to a new moment, or one slow change held for a second and a half or more.
 
 ### Shots
 
-`shot(id, t0, t1, cam=..., look=..., focus=..., tags=[...], mats=None, lampPos=None)`. `tags=[dict(t="2 mm", at=(x, y, z), dx=0, dy=60, t0=..., t1=..., big=1)]` pins a short sign to a point (dx, dy in pixels); use few.
+`shot(id, t0, t1, cam=..., look=..., focus=..., tags=[...], mats=None, lampPos=None, to_scale=None)`. `tags=[dict(t="2 mm", at=(x, y, z), dx=0, dy=60, t0=..., t1=..., big=1)]` pins a short sign to a point (dx, dy in pixels, dy down); with `on="object_name"` instead of `at` it is pinned to the middle of that object and follows it. Use few.
 
 ### Sound
 
@@ -132,4 +150,4 @@ Music and a soft whoosh on each cut are added for you. `sound(t, kind)` adds one
 
 ## Your answer
 
-First, in 8 to 14 short lines, your plan: the person and why they fit this script, the hero object, the place, and for each clause what is seen and at what scale. Then the whole file in one fenced block that starts with three backticks and the word python. No text after the block.
+First, in 8 to 14 short lines, your plan: the person and why they fit this script, the hero object, the places, what each counted thing stands for with its numbers from start to end, how the last picture returns to the first, and for each clause what is seen and at what scale. Then the whole file in one fenced block that starts with three backticks and the word python. No text after the block.

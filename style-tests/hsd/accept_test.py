@@ -33,7 +33,14 @@ for name, spoil in {"good": None, **BAD}.items():
     d = tempfile.mkdtemp(); w = good(d); spoil and spoil(d, w)
     try: accept(d, d + "_out"); took = True
     except Exception: took = False
-    if name == "good" and json.load(open(d + "_out/signs.json")) != [{"t0": 0, "t1": 3, "text": "2 mm"}]: print("FAIL the signs are not worked out from the shots"); fail = 1
+    if name == "good" and json.load(open(d + "_out/signs.json")) != [{"t0": 0, "t1": 3, "text": "2 mm"}, {"t0": 0, "t1": 3, "text": "Simplified, not to scale"}]: print("FAIL the signs are not worked out from the shots"); fail = 1
     if took != (name == "good"): print("FAIL accept:", name); fail = 1
     shutil.rmtree(d); shutil.rmtree(d + "_out", ignore_errors=True)
+# the note on scale: written on every shot of a scene without the person, unless the shot is at true size, and listed with the signs
+def noted(nodes, *extra):
+    d = tempfile.mkdtemp(); w = good(d); w("a.glb", glb({"asset": {}, "nodes": [{"name": n} for n in nodes], "skins": [{"joints": list(range(len(nodes)))}] if "wrist.R" in nodes else []})); w("shots.json", shots(lambda s: s.update(extra[0]), [{**shots()["shots"][0], "id": f"s{i + 2}", "t0": 3 * i + 3, "t1": 3 * i + 6, "tags": [], **x} for i, x in enumerate(extra[1:])])); accept(d, d + "_out")
+    r = [[s["t0"], s["t1"]] for s in json.load(open(d + "_out/signs.json")) if s["text"] == "Simplified, not to scale"], [s.get("small") for s in json.load(open(d + "_out/shots.json"))["shots"]]; shutil.rmtree(d); shutil.rmtree(d + "_out"); return r
+MAN = ["spine03", "wrist.R", "head"]; N = "Simplified, not to scale"
+for got, must in ((noted(["spine01", "spine02", "spine03"], {}, {}), ([[0, 6]], [N, N])), (noted(["cell"], {}, {}), ([[0, 6]], [N, N])), (noted(["cell"], {"to_scale": True}, {}), ([[3, 6]], [None, N])), (noted(MAN, {}, {}), ([], [None, None])), (noted(MAN, {}, {"to_scale": False}), ([[3, 6]], [None, N])), (noted(["cell"], {}, {"to_scale": True}, {"to_scale": "no"}), ([[0, 3], [6, 9]], [N, None, N]))):
+    if got != must: print("FAIL the note on scale:", got, "not", must); fail = 1
 print("accept:", len(BAD), "bad builds refused, the good one taken" if not fail else "tests FAILED"); sys.exit(fail)
