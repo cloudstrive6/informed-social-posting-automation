@@ -27,4 +27,11 @@ case "${1:-all}" in all|b)
   set_up '["5 liters"]' '[]' '["shot a1: the frame is one flat colour at 1 s"]' '[]'; is 4 "a flat frame too"; trims 1 "a flat frame too"
   set_up '["5 liters"]' '[]' '[]' '[{"kind":"safety","shot":"a1","t":1,"what":"x","fix":"y"}]'; is 4 "a safety finding too"; trims 1 "a safety finding too"; left '["5 liters"]'
   set_up '["About 5 liters"]' '["ABOUT 5 LITERS"]' "[\"shot a1: the tag 'About 5 liters' points at something far outside the picture\"]" '[]'; is 4 "a lost sign"; trims 0 "a lost sign"; is 3 "a lost sign left out"; left '[]' ;; esac
+case "${1:-all}" in all|c)
+  # a name the script asks for: its absence blocks, and it is never the sign that is left out. The program's own note on scale is ours
+  name() { node -e "const fs=require('fs'),d=process.env.HSD_DIR;for(const f of ['script','timeline']){const p=d+'/'+f+'.json',x=JSON.parse(fs.readFileSync(p));x.shots[0].names=['Iron'];fs.writeFileSync(p,JSON.stringify(x))}"; }
+  set_up '["Iron","Simplified, not to scale"]' '["IRON","SIMPLIFIED, NOT TO SCALE"]' '[]' '[]'; name; is 0 "a name that is shown"
+  set_up '["About 5 liters"]' '[]' '[]' '[]'; name; is 4 "a missing name"; grep -q sign-name-missing "$D/out"; trims 1 "a missing name"
+  set_up '["Iron"]' '[]' '[]' '[]'; name; node -e "const fs=require('fs'),f=process.env.HSD_DIR+'/scenes/signs.json';fs.writeFileSync(f,JSON.stringify([{t0:1,t1:1.9,text:'Iron'}]))"; is 4 "a name up too short"
+  set_up '["Iron"]' '[]' "[\"shot a1: the tag 'Iron' points at something far outside the picture\"]" '[]'; name; is 4 "a lost name"; trims 1 "a lost name"; left '["Iron"]' ;; esac
 echo "left-out sign tests passed (${1:-all})"

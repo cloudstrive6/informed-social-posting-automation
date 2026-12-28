@@ -22,10 +22,13 @@ def build(S, T):
         if not 0 < len(sh["lab"]) <= LABEL: raise ValueError(f"line {i + 1}: the label does not fit")
         note = sh.get("note") or ""; rows = wrap(note) if note else []
         if rows is None: raise ValueError(f"line {i + 1}: the note does not fit in two lines")
+        names = sh.get("names") or []                                  # exact words pinned to the thing itself while this line is spoken
+        if not isinstance(names, list) or len(names) > 2 or len({str(n).lower() for n in names}) != len(names) or any(not isinstance(n, str) or n != n.strip() or not n.isprintable() or not 0 < len(n) <= LABEL or len(n.split()) > 4 for n in names): raise ValueError(f"line {i + 1}: a name does not fit on screen")
         key = [k.lower() for k in sh.get("key", [])]
-        shots.append({"s": sh["s"], "lab": sh["lab"], "words": [[round(float(h["start"]), 3), w, 1 if w.lower() in key else 0] for w, h in zip(words, heard)], **({"note": note, "note_lines": rows} if note else {})})
+        shots.append({"s": sh["s"], "lab": sh["lab"], "words": [[round(float(h["start"]), 3), w, 1 if w.lower() in key else 0] for w, h in zip(words, heard)], **({"note": note, "note_lines": rows} if note else {}), **({"names": names} if names else {})})
     for i, sh in enumerate(shots): sh["t0"] = 0.0 if i == 0 else round(max(shots[i - 1]["words"][-1][0] + 0.05, sh["words"][0][0] - 0.10), 3)
     for i, sh in enumerate(shots): sh["t1"] = shots[i + 1]["t0"] if i + 1 < len(shots) else float(T["duration"])
+    if any("names" in sh and sh["t1"] - sh["t0"] < 1.4 for sh in shots): raise ValueError("a line is too short to show its name for a second")
     if any(sh["t1"] <= sh["t0"] for sh in shots): raise ValueError("two lines overlap in the voice")
     return {"dur": float(T["duration"]), "shots": shots}
 if __name__ == "__main__":
