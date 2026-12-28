@@ -207,6 +207,13 @@ await test("a film is ordered twice at most, and never when one is already here"
   assert.match(p.state.reason!, /no film came back/);
 });
 
+await test("a film that came back late is used, even after the last order; one nobody ordered is not", async () => {
+  const p = await wordsOf(heroWorld()), s = cli.heroStore(folderStore(join(base, "store-late"))), send = async () => { filmed(p); for (const f of hero.FILM_FILES) await s.upload(`h/out/${f}`, p.path(`film/${f}`)); rmSync(p.path("film"), { recursive: true }); };
+  await send(); assert.equal(await cli.returned(s, p, "h/out"), false);
+  assert.ok(hero.orderFilm(p)); assert.ok(hero.orderFilm(p)); await cli.sendIn(s, p, "h/in", "h/out"); assert.equal(await cli.returned(s, p, "h/out"), false);
+  await send(); assert.equal(await cli.returned(s, p, "h/out"), true); assert.equal(hero.orderFilm(p), false); assert.equal(p.state.status, "making"); assert.equal(p.state.hero!.films, 2);
+});
+
 await test("a note that can't be read in its scene goes back to the writer", () => {
   const rule = hero.heroLimits.noteProblem!;
   assert.deepEqual(rule(["Amounts aren't compared."], "Most of its mass leaves as carbon dioxide."), []); assert.match(rule(["Amounts aren't compared."], "It leaves.").join(), /can't be read/); assert.deepEqual(rule([], "Yes."), []);

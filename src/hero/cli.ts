@@ -122,6 +122,8 @@ export async function sendIn(s: Store, p: Piece, to = handover("in"), back = han
   for (const f of FILM_FILES) await s.remove(`${back}/${f}`);
   for (const [own, name] of GIVEN) await s.upload(`${to}/${name}`, p.path(own));
 }
+/** Whether the film this piece waits for is in, brought from the store if it is there. An order clears the shelf first, so what is on it is the answer to the last order. */
+export async function returned(s: Store, p: Piece, from = handover("out")) { return waitsForFilm(p) && !!p.state.hero!.films && (FILM_FILES.every(f => p.has(`film/${f}`)) || await copyFrom(s, from, [...FILM_FILES], p.path("film"))); }
 /** Every file or none: a half-sent film is no film. */
 export async function copyFrom(s: Store, from: string, files: string[], dir: string): Promise<boolean> {
   mkdirSync(dir, { recursive: true });
@@ -188,6 +190,8 @@ const commands: Record<string, () => Promise<void>> = {
   },
   give: async () => {
     const p = open();
+    // a film that came back after its run had ended is used: a new one is neither made nor counted
+    if (await returned(store(), p)) log.info(`${p.state.piece}: its film is already here`);
     const wait = orderFilm(p); // the next save step keeps its count
     if (wait) { await sendIn(store(), p); log.info(`${p.state.piece}: ready to film`); } else log.info(`${p.state.piece}: no film is needed now`);
     output("film", wait ? "true" : "false");
@@ -204,7 +208,7 @@ const commands: Record<string, () => Promise<void>> = {
   take: async () => {
     const p = open();
     if (!waitsForFilm(p)) { log.info(`${p.state.piece}: isn't waiting for a film`); return; }
-    if (!(await copyFrom(store(), handover("out"), [...FILM_FILES], p.path("film")))) { log.info(`${p.state.piece}: its film isn't here yet`); return; }
+    if (!(await returned(store(), p))) { log.info(`${p.state.piece}: its film isn't here yet`); return; }
     log.info(`${p.state.piece}: the film is in`);
   },
   "show-pull": async () => {
