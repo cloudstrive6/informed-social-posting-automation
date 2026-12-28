@@ -24,3 +24,14 @@ No script, voice or finished film is ever kept here: they come from the private 
 Health statements and their sources are checked before the maker is given a script. An AI source check is not medical review.
 
 A film that passed its review and was then lost can be drawn again with no Claude call: start `hsd-again.yml` by hand with the run's shelf, piece, date and mode, within 7 days. It stops if the review was blocking or the new build is not the reviewed one. `hsd-rehearse.yml` tries only the joining step, with no keys.
+
+## Known limits (2026-12-28)
+
+Found by the reviewer and left as they are. Each one either stops a build loudly or is left to the picture reviewer.
+
+- A name on a very thin tube whose middle is out of the frame is refused when the sign stands a little clear of it. Put the sign on the tube, or bring its middle into the frame.
+- A table top under 10 cm thick: a hand sent to the top itself, or below it, can stop the build. Aim the hand a centimetre or more above the top.
+- A lamp that blinks by changing size, and two materials that flicker in turn, are not measured. The picture reviewer has to catch them.
+- A forearm sunk about 1 cm into a surface gives no warning; nearly 2 cm does.
+- A sign in the empty middle of a ring, or between two far-apart parts of one group, counts as on its thing.
+- Chopping on a board, or reaching over a table edge, can give a warning about a finger. It never stops a film.

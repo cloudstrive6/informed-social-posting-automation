@@ -14,6 +14,7 @@ node - "$(W "$D/page/scenes/screen_report.json")" <<'JS'
 const E = require(process.argv[2]).errors, say = n => E.filter(x => x.startsWith(`the name '${n}'`)).join(), bad = [];
 for (const n of ['Iron', 'Salt', 'Vessel', 'Gut wall', 'Sunk ends', 'Speck']) if (say(n)) bad.push('a clear name was refused: ' + say(n));
 if (!/covered by other words/.test(say('Zinc'))) bad.push('a covered name passed'); if (!/hidden behind something/.test(say('Gold'))) bad.push('a name on a hidden thing passed');
+if (!say('Nerve')) bad.push('a name far off its thing passed');
 if (bad.length) { console.log('FAIL', bad.join('; ')); process.exit(1); } console.log('PAGE TESTS passed');
 JS
 echo "build tests passed"

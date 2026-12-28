@@ -36,15 +36,18 @@ const bone = (S, n) => { let r = null; S.root.traverse(o => { if (!r && o.isBone
 const inSight = (S, n) => {
   const o = S.root.getObjectByName(n.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')), mine = new Set(), solid = [], pts = []; if (!o) return 0; o.traverse(x => mine.add(x));
   S.root.traverse(x => { if (!x.isMesh) return; if (x.isSkinnedMesh) { x.boundingSphere = null; x.boundingBox = null; } if (!mine.has(x) && x.material.opacity >= 0.99) solid.push(x); });
-  const ray = new THREE.Raycaster(), box = new THREE.Box3().setFromObject(o), r = box.isEmpty() ? null : onScreen(box), all = solid.concat([...mine].filter(x => x.isMesh)); ray.near = 0.05;
+  const ray = new THREE.Raycaster(), box = new THREE.Box3().setFromObject(o), r = box.isEmpty() ? null : onScreen(box), own = [...mine].filter(x => x.isMesh); ray.near = 0.05;
   { const [a, b, c, d] = r ? [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(W, r[2]), Math.min(H, r[3])] : [0, 0, W, H]; let hit = 0, first = 0;
-    if (c > a && d > b) for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { ray.setFromCamera(new THREE.Vector2((a + (i + .5) / 12 * (c - a)) / W * 2 - 1, 1 - (b + (j + .5) / 12 * (d - b)) / H * 2), cam); ray.near = 0.05; ray.far = 80; const h = ray.intersectObjects(all, false); if (h.some(x => mine.has(x.object))) { hit++; if (mine.has(h[0].object)) first++; } }
+    if (c > a && d > b) for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { ray.setFromCamera(new THREE.Vector2((a + (i + .5) / 12 * (c - a)) / W * 2 - 1, 1 - (b + (j + .5) / 12 * (d - b)) / H * 2), cam); ray.near = 0.05; ray.far = 80; const h = ray.intersectObjects(own, false)[0]; if (!h) continue; hit++; ray.far = h.distance; if (!ray.intersectObjects(solid, false).length) first++; }
     if (hit && first / hit >= 0.15) return first / hit; }
   for (const x of mine) if (x.isMesh) { const c = x.geometry.attributes.position.count, step = Math.max(1, Math.floor(c / 40)); for (let i = 0; i < c; i += step) pts.push(x.getVertexPosition(i, new V3()).applyMatrix4(x.matrixWorld)); }
   const few = pts.filter((_, i) => i % Math.max(1, Math.ceil(pts.length / 40)) === 0); let seen = 0;
   for (const p of few) { const d = p.clone().sub(cam.position), l = d.length(), s = p.clone().project(cam); if (s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1) continue; ray.set(cam.position, d.normalize()); ray.near = 0.05; ray.far = l - 0.004; if (!ray.intersectObjects(solid, false).length) seen++; }
   return few.length ? seen / few.length : 0;
 };
+/** Whether a sign's own place on screen, and a little round it, really shows the thing: its box is not enough, because a slanted thing leaves most of its box empty. */
+const touches = (S, n, q) => { const o = S.root.getObjectByName(n.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')), ray = new THREE.Raycaster(); if (!o) return false;
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) { ray.setFromCamera(new THREE.Vector2((q.left - 60 + i / 6 * (q.width + 120)) / W * 2 - 1, 1 - (q.top - 60 + j / 4 * (q.height + 120)) / H * 2), cam); if (ray.intersectObject(o, true).length) return true; } return false; };
 /** Where a box is on screen: [left, top, right, bottom], or null when any of it is behind the camera. */
 const onScreen = b => { const r = [1e9, 1e9, -1e9, -1e9]; for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const p = new V3(x, y, z).project(cam); if (p.z > 1) return null; const X = (p.x + 1) / 2 * W, Y = (1 - p.y) / 2 * H; r[0] = Math.min(r[0], X); r[1] = Math.min(r[1], Y); r[2] = Math.max(r[2], X); r[3] = Math.max(r[3], Y); } return r; };
 const SIZE = {}, fit = (el, base, most) => {
@@ -74,8 +77,7 @@ window.renderAt = t => {
     // a sign is always whole and readable: it is held between the label and the caption, inside the frame. How far it had to be moved is measured below
     const q = d.getBoundingClientRect(), x0 = q.left + q.width / 2, y0 = q.top + q.height / 2, x = Math.min(W - 30 - q.width / 2, Math.max(30 + q.width / 2, x0)), y = Math.min(1240 - q.height / 2, Math.max(395 + q.height / 2, y0));
     d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = p.z > 1 ? 9999 : Math.round(Math.hypot(x - x0, y - y0)); if (g.on) d.dataset.on = g.on;      // 9999: its point is behind the camera
-    if (g.on) { const r = bx && onScreen(bx), gap = r ? Math.hypot(Math.max(0, r[0] - x - q.width / 2, x - q.width / 2 - r[2]), Math.max(0, r[1] - y - q.height / 2, y - q.height / 2 - r[3])) : 0; if (r && !gap && r[2] > 40 && r[0] < W - 40 && r[3] > 300 && r[1] < 1300) d.dataset.moved = 0;      // it still sits on its thing, wherever the middle of that thing is
-      d.dataset.why = !r || r[2] < 40 || r[0] > W - 40 || r[3] < 300 || r[1] > 1300 ? 'is out of view' : r[3] - r[1] < 24 && r[2] - r[0] < 24 ? 'is hidden or a speck' : gap > 120 ? `is ${Math.round(gap)} px away from it` : ''; }
+    if (g.on) { const r = bx && onScreen(bx), gap = r ? Math.hypot(Math.max(0, r[0] - x - q.width / 2, x - q.width / 2 - r[2]), Math.max(0, r[1] - y - q.height / 2, y - q.height / 2 - r[3])) : 0; d.dataset.why = !r || r[2] < 40 || r[0] > W - 40 || r[3] < 300 || r[1] > 1300 ? 'is out of view' : r[3] - r[1] < 24 && r[2] - r[0] < 24 ? 'is hidden or a speck' : gap > 120 ? `is ${Math.round(gap)} px away from it` : ''; }
     }
 };
 // What is on screen at t, measured for the checks: where the shot's subject is, whether the caption covers it, and how empty the frame is.
@@ -96,6 +98,7 @@ window.probe = t => {
   const hb = bone(S, 'head'); if (hb) {                // the label may not sit on the person's head
     const a = hb.getWorldPosition(new V3()), q = $('lab').firstElementChild.getBoundingClientRect(), up = a.clone().add(new V3(0, .2, 0)).project(cam), lo = a.clone().project(cam), side = Math.abs(up.y - lo.y) / 2 * H * .45, X = (lo.x + 1) / 2 * W, top = (1 - up.y) / 2 * H, chin = (1 - lo.y) / 2 * H;
     if (lo.z < 1 && chin > q.top && top < q.bottom && X + side > q.left && X - side < q.right) out.labOnHead = true; }
+  for (const d of $('tags').children) if (d.dataset.on && +d.dataset.moved > 90 && +d.dataset.moved < 9999 && touches(S, d.dataset.on, d.getBoundingClientRect())) d.dataset.moved = 0;      // it still sits on its thing, wherever the middle of that thing is
   for (const d of $('tags').children) if (NAMES.includes(d.textContent) && !d.dataset.why) {      // a name must be readable, and its thing in sight
     const q = d.getBoundingClientRect(), over = [...$('tags').children, $('cap')].find(e => { if (e === d || !e.textContent) return false; const r = document.createRange(); r.selectNodeContents(e); const b = e === $('cap') ? r.getBoundingClientRect() : e.getBoundingClientRect(); return Math.min(q.right, b.right) - Math.max(q.left, b.left) > 4 && Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 4; });
     if (over) d.dataset.why = 'is covered by other words'; else if (d.dataset.on && inSight(S, d.dataset.on) < 0.15) d.dataset.why = 'is hidden behind something'; }
