@@ -55,6 +55,11 @@ const SIZE = {}, fit = (el, base, most) => {
   if (!SIZE[k]) { const was = $('cap').style.transform, r = document.createRange(); $('cap').style.transform = 'none'; r.selectNodeContents(el); let px = base; el.style.fontSize = px + 'px'; while (px > 12 && r.getBoundingClientRect().width > most) el.style.fontSize = --px + 'px'; SIZE[k] = px; $('cap').style.transform = was; }
   el.style.fontSize = SIZE[k] + 'px';
 };
+/** The hook's words, as large as they fit under the label. Their size is worked out once. */
+const HOOK = TL.hook || null; let hookPx = 0;
+const showHook = tt => { const d = $('hook'), on = !!HOOK && tt >= HOOK.t0 && tt < HOOK.t1; d.style.display = on ? 'block' : 'none'; if (!on) return;
+  if (!hookPx) { d.textContent = HOOK.text; for (hookPx = 100; hookPx > 12; hookPx -= 2) { d.style.fontSize = hookPx + 'px'; if (d.scrollWidth <= 940 && d.getBoundingClientRect().height <= 232) break; } }
+  d.style.opacity = Math.min(1, (HOOK.t1 - tt) / 0.15); };
 window.renderAt = t => {
   const tt = Math.min(TL.dur - 0.001, Math.max(0, t >= 100 ? t - 100 : t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene];
   for (const id in SC) SC[id].root.visible = id === sh.scene; S.mixer.setTime(Math.min(S.dur - 0.001, Math.max(0, tt - S.t0)));
@@ -72,6 +77,7 @@ window.renderAt = t => {
   $('lab').replaceChildren(Object.assign(document.createElement('span'), { textContent: ln.lab })); fit($('lab').firstChild, 40, 850); $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`; fit($('cap'), 150, 960);
   const small = [...(ln.note_lines || []), ...(sh.small ? [sh.small] : [])]; $('note').className = small.length > 2 ? 'three' : '';      // the study's limits, then the program's own note on scale
   $('note').replaceChildren(...small.map(x => Object.assign(document.createElement('div'), { textContent: x }))); [...$('note').children].forEach(d => fit(d, small.length > 2 ? 31 : 36, 850));
+  showHook(tt);      // signs stand where they would without it: one that ends up under the hook is reported, never moved
   $('tags').innerHTML = ''; for (const g of (sh.tags || [])) { if ((g.t0 !== undefined && tt < g.t0) || (g.t1 !== undefined && tt > g.t1)) continue;
     const bx = g.on ? thing(S, g.on) : null, p = (bx ? bx.getCenter(new V3()) : b2t(g.at)).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d);
     // a sign is always whole and readable: it is held between the label and the caption, inside the frame. How far it had to be moved is measured below
@@ -82,6 +88,7 @@ window.renderAt = t => {
 };
 // What is on screen at t, measured for the checks: where the shot's subject is, whether the caption covers it, and how empty the frame is.
 const PC = document.createElement('canvas'); PC.width = 54; PC.height = 96; const PX = PC.getContext('2d', { willReadFrequently: true });
+const hookBox = () => { if ($('hook').style.display !== 'block') return null; const r = document.createRange(); r.selectNodeContents($('hook')); return r.getBoundingClientRect(); };
 window.probe = t => {
   renderAt(t); const tt = Math.min(TL.dur - 0.001, Math.max(0, t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], out = { t: +tt.toFixed(2), shot: sh.id };
   let name = null; for (const f of (sh.focus || [])) if (name === null || tt >= f[0] - 1e-6) name = f[1];
@@ -94,14 +101,17 @@ window.probe = t => {
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const p = new V3(x, y, z).project(cam); if (p.z > 1) behind++; const px = (p.x + 1) / 2 * W, py = (1 - p.y) / 2 * H; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
     const area = Math.max(1, (x1 - x0) * (y1 - y0)), ix0 = Math.max(0, x0), iy0 = Math.max(0, y0), ix1 = Math.min(W, x1), iy1 = Math.min(H, y1), vis = behind ? 0 : Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
     out.rect = [x0, y0, x1, y1].map(Math.round); out.inFrame = +(vis / area).toFixed(2); out.h = +((y1 - y0) / H).toFixed(3); out.cy = +(((y0 + y1) / 2) / H).toFixed(2);
-    const c = $('cap'); if (c.textContent) { const r = document.createRange(); r.selectNodeContents(c); const q = r.getBoundingClientRect(), ov = Math.max(0, Math.min(ix1, q.right) - Math.max(ix0, q.left)) * Math.max(0, Math.min(iy1, q.bottom) - Math.max(iy0, q.top)); out.cap = c.textContent; out.capOver = +(vis ? ov / vis : 0).toFixed(2); } }
+    const c = $('cap'); if (c.textContent) { const r = document.createRange(); r.selectNodeContents(c); const q = r.getBoundingClientRect(), ov = Math.max(0, Math.min(ix1, q.right) - Math.max(ix0, q.left)) * Math.max(0, Math.min(iy1, q.bottom) - Math.max(iy0, q.top)); out.cap = c.textContent; out.capOver = +(vis ? ov / vis : 0).toFixed(2); }
+    if (hookBox() && vis) { const q = hookBox(); out.hookOver = +(Math.max(0, Math.min(ix1, q.right) - Math.max(ix0, q.left)) * Math.max(0, Math.min(iy1, q.bottom) - Math.max(iy0, q.top)) / vis).toFixed(2); } }
   const hb = bone(S, 'head'); if (hb) {                // the label may not sit on the person's head
     const a = hb.getWorldPosition(new V3()), q = $('lab').firstElementChild.getBoundingClientRect(), up = a.clone().add(new V3(0, .2, 0)).project(cam), lo = a.clone().project(cam), side = Math.abs(up.y - lo.y) / 2 * H * .45, X = (lo.x + 1) / 2 * W, top = (1 - up.y) / 2 * H, chin = (1 - lo.y) / 2 * H;
-    if (lo.z < 1 && chin > q.top && top < q.bottom && X + side > q.left && X - side < q.right) out.labOnHead = true; }
+    if (lo.z < 1 && chin > q.top && top < q.bottom && X + side > q.left && X - side < q.right) out.labOnHead = true;
+    const k = hookBox(); if (k && lo.z < 1 && chin > k.top && top < k.bottom && X + side > k.left && X - side < k.right) out.hookOnHead = true; }
   for (const d of $('tags').children) if (d.dataset.on && +d.dataset.moved > 90 && +d.dataset.moved < 9999 && touches(S, d.dataset.on, d.getBoundingClientRect())) d.dataset.moved = 0;      // it still sits on its thing, wherever the middle of that thing is
   for (const d of $('tags').children) if (NAMES.includes(d.textContent) && !d.dataset.why) {      // a name must be readable, and its thing in sight
     const q = d.getBoundingClientRect(), over = [...$('tags').children, $('cap')].find(e => { if (e === d || !e.textContent) return false; const r = document.createRange(); r.selectNodeContents(e); const b = e === $('cap') ? r.getBoundingClientRect() : e.getBoundingClientRect(); return Math.min(q.right, b.right) - Math.max(q.left, b.left) > 4 && Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 4; });
     if (over) d.dataset.why = 'is covered by other words'; else if (d.dataset.on && inSight(S, d.dataset.on) < 0.15) d.dataset.why = 'is hidden behind something'; }
+  if (hookBox()) { const q = hookBox(); out.hook = { px: hookPx, left: Math.round(q.left), top: Math.round(q.top), right: Math.round(q.right), bottom: Math.round(q.bottom), label: Math.round($('lab').firstElementChild.getBoundingClientRect().bottom), opacity: +getComputedStyle($('hook')).opacity, signs: [...$('tags').children].filter(d => { const b = d.getBoundingClientRect(); return Math.min(q.right, b.right) - Math.max(q.left, b.left) > 4 && Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 4; }).map(d => d.textContent) }; }
   out.tagsLost = [...$('tags').children].filter(d => +d.dataset.moved > 300).map(d => d.textContent);
   out.tagsOff = [...$('tags').children].filter(d => +d.dataset.moved > 90 || d.getBoundingClientRect().width > W - 60).map(d => d.textContent);
   out.tagsBad = [...$('tags').children].filter(d => d.dataset.why).map(d => [d.textContent, d.dataset.why, NAMES.includes(d.textContent)]);
@@ -118,12 +128,13 @@ window.fits = () => {
   const small = (el, least, what) => { if (parseFloat(getComputedStyle(el).fontSize) < least) out.push(`${what} is too long to read on a phone`); };
   TL.shots.forEach((l, i) => { renderAt((l.t0 + l.t1) / 2); wide($('lab').firstChild, 860, `line ${i + 1}: the label`); small($('lab').firstChild, 24, `line ${i + 1}: the label`); [...$('note').children].forEach(d => { wide(d, 860, `line ${i + 1}: the note`); small(d, 24, `line ${i + 1}: the note`); }); });
   for (const s of SH.shots) if (s.small) for (const l of TL.shots) { const a = Math.max(s.t0, l.t0), b = Math.min(s.t1, l.t1); if (b - a > .02) { renderAt((a + b) / 2); const d = $('note').lastChild; wide(d, 860, `shot ${s.id}: the note`); small(d, 24, `shot ${s.id}: the note`); } }
+  if (HOOK) { renderAt(0); wide($('hook'), 944, 'the hook text'); small($('hook'), 48, 'the hook text'); }
   for (const w of WORDS) { $('cap').style.transform = 'none'; $('cap').textContent = w[1]; fit($('cap'), 150, 960); wide($('cap'), 1040, `the caption word at ${w[0]} s`); small($('cap'), 60, `the caption word at ${w[0]} s`); }
   return out;
 };
 // The cover: the film's own frame at t with the cover's words on it, as large as they fit in three lines.
 window.cover = (t, words) => {
-  renderAt(t); for (const id of ['lab', 'cap', 'note', 'tags', 'band']) $(id).style.display = 'none'; const c = $('cover'), d = c.firstElementChild; c.style.display = 'block'; d.textContent = words;
+  renderAt(t); for (const id of ['lab', 'cap', 'note', 'tags', 'band', 'hook']) $(id).style.display = 'none'; const c = $('cover'), d = c.firstElementChild; c.style.display = 'block'; d.textContent = words;
   for (let px = 190; px >= 70; px -= 4) { d.style.fontSize = px + 'px'; if (d.scrollWidth <= 940 && d.getBoundingClientRect().height <= px * 1.08 * 3 + 4) return px; }
   return 0;
 };
@@ -133,5 +144,5 @@ window.loopGap = () => {
   for (let i = 0; i < a.length; i += 4) { const d = (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3; n += d; if (d > 24) far++; }
   return { mean: +(n / (54 * 96)).toFixed(1), changed: +(far / (54 * 96)).toFixed(3) };
 };
-window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ ups: (s.tags || []).filter(g => g.on).flatMap(g => [g.t0 + .05, (g.t0 + g.t1) / 2, g.t1 - .05]), id: s.id, t0: s.t0, t1: s.t1, person: !!bone(SC[s.scene], 'spine03') && !!bone(SC[s.scene], 'wristR') })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
+window.plan = () => ({ dur: TL.dur, hook: HOOK, shots: SH.shots.map(s => ({ ups: (s.tags || []).filter(g => g.on).flatMap(g => [g.t0 + .05, (g.t0 + g.t1) / 2, g.t1 - .05]), id: s.id, t0: s.t0, t1: s.t1, person: !!bone(SC[s.scene], 'spine03') && !!bone(SC[s.scene], 'wristR') })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
 await Promise.all([...[...document.fonts].map(f => f.load()), document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;
