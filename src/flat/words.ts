@@ -232,7 +232,7 @@ const NEVER: [RegExp, string][] = [
   [/\d ?(mg|mcg|ml|milligrams?|micrograms?|milliliters?)\b/i, "a dose"],
   [/\b(stop|quit|switch|double) (taking )?(your|the) (medicine|medication|dose|shot|prescription)/i, "advice to change a medicine"],
 ];
-const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(s)).map(([, why]) => `${at} has ${why}`);
+export const neverProblems = (at: string, s: string) => NEVER.filter(([re]) => re.test(s)).map(([, why]) => `${at} has ${why}`);
 
 /**
  * Advice to act on a medicine, in any sentence a viewer sees (2026-12-16: the advice scene's calm words grew to about 17,
@@ -421,6 +421,7 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
     need(s.text === flat(s.text), `${s.id} has extra spaces`);
     need(/[.!?]$/.test(s.text), `${s.id} doesn't end as a complete line`);
     for (const t of [s.text, ...s.limits]) out.push(...plainProblems(s.id, t), ...neverProblems(s.id, t), ...actProblems(s.id, t), ...nameProblems(s.id, t, names, d.medicines));
+    if (L.noteProblem) out.push(...L.noteProblem(s.limits, s.text).map(x => `${s.id}: ${x}`));
     need(isWarning(s) === (s.cause !== ""), `${s.id}: a warning needs its cause, and nothing else may have one`);
     need(!s.cause || (flat(s.text).includes(s.cause) && words(s.cause).length >= 2), `${s.id}: the warning must name its whole cause, word for word`);
     need(!s.corrects || (i > 0 && s.corrects === d.scenes[i - 1].id), `${s.id}: a correction must come straight after the line it corrects`);

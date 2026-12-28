@@ -26,6 +26,8 @@ export interface ChannelConfig {
   };
   /** Formats the owner has paused (see src/lib/pause.ts). Paused formats are never planned, produced, replaced or posted. */
   paused?: { formats: string[]; approvedFormats?: string[]; since: string; reason: string };
+  /** The same switch for hero-diorama releases, separate from flat-space's. Missing or anything except exactly true means no. Only the owner changes it. */
+  heroDiorama?: { automationMayApprove?: boolean; /** the most a day (src/flat/settings.ts heroQuota); missing means none */ shortPerDay?: number };
   /** A flat-space release approved by the automation is refused unless this is exactly true (src/publish/release.ts). */
   flatSpace?: { automationMayApprove?: boolean; /** "block" or "warn" (src/flat/settings.ts shouldFindings); anything else is "block" */ shouldFindings?: unknown };
   schedule: Record<ScheduleKey, string[]>;

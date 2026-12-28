@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Picture, Reply, Task } from "./agent.js";
 import { clipName, foundAll, makeControl, type Planted } from "./faults.js";
-import { addFindings, findingsOf, notePiece, postAsMade, shotTimes, voiceRefusal, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
+import { addFindings, findingsOf, notePiece, postAsMade, shotTimes, voiceRefusal, warnPiece, type Deps, type FactFile, type FlatStep, type Technical } from "./make.js";
 import { closeLook, glance, LOOK, loopStrip, medicalSpans, realClips, still } from "./media.js";
 import { buildItem } from "./release.js";
 import {
@@ -203,6 +203,8 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
           title: postAsMade(p).title, cover_words: postAsMade(p).cover.words,
           spoken: spoken(p), captions: onScreen.filter(x => x.kind === "caption"), on_screen_words: onScreen.filter(x => x.kind !== "caption"),
           claims_and_sources: claims(p), earlier_findings: earlier, posts: bodies(p, d), prescriber_line: lineFor(p),
+          // another studio made this film, so its list of words is only as good as what it says it drew
+          ...(p.state.hero ? { words_drawn_in_the_film: "`captions` and `on_screen_words` should list every readable word in the frames of the video. A readable word or number in a frame that isn't in them is a `must` issue, with target `shots`. The cover is a separate picture: its words are `cover_words`." } : {}),
         } }),
       });
       return { r: reply.out, frames: look.frames, pictures: images.length, ...(reply.evidenceDigest ? { evidenceDigest: reply.evidenceDigest, opened: reply.opened } : {}) };
@@ -293,7 +295,7 @@ const picture = (p: Piece, d: Deps) => runCheck(p, d, "picture", async s => {
 /** The most frames in one anatomy call. A long video is split into several calls. */
 export const ANATOMY_FRAMES = 40;
 /** Parts that draw organs, vessels or airways themselves, whatever their subject. */
-const ORGAN_PARTS = ["breathe-out", "blood-route", "oxygen-in", "routes", "reveal", "travel", "follow", "wave", "signal"];
+const ORGAN_PARTS = ["breathe-out", "blood-route", "oxygen-in", "routes", "reveal", "travel", "follow", "wave", "signal", "hero-scene"];
 export interface Sample { t: number; shot: string; why: "middle" | "late" | "change" }
 
 /**
@@ -311,6 +313,8 @@ export function anatomySamples(times: { id: string; start: number; end: number }
     if (i > 0 && (organShot(i) || organShot(i - 1))) add(x.start, `${times[i - 1].id}>${x.id}`, "change");
     add((x.start + x.end) / 2, x.id, "middle");
     if (x.end - x.start > 3) add(x.start + 0.8 * (x.end - x.start), x.id, "late");
+    // a hero shot is a whole scene, with cuts and camera moves inside it, so it's seen every 1.5 s
+    if (shots[i]?.part === "hero-scene") for (let t = x.start + 0.75; t < x.end; t += 1.5) add(t, x.id, "late");
   });
   return out.sort((a, b) => a.t - b.t);
 }
@@ -822,7 +826,8 @@ function cantFinish(p: Piece, d: Deps, first: string[] = [], firstCalls = 0): st
  * each one: a finding that stopped the piece is never just asked about a second time. Returns whether the round started.
  */
 function startPostRound(p: Piece, d: Deps): boolean {
-  if (p.state.fixRound !== 1) return false;
+  // this side can't draw the cover's words again on a film made elsewhere
+  if (p.state.hero || p.state.fixRound !== 1) return false;
   let code: string;
   try { code = flatCodeHash(); } catch { return false; } // with no code to count by, there's no round
   const used = p.state.postRounds ?? [];
@@ -884,7 +889,7 @@ export function oldAnswers(p: Piece, d: Deps, mode: ShouldFindings = shouldFindi
  */
 export function reaskOld(p: Piece, d: Deps, steps: FlatStep[]): boolean {
   const s = p.state;
-  if (s.status !== "making" || s.fixRound !== 1 || s.retriedOn === undefined || hasKept(p)) return false;
+  if (s.hero || s.status !== "making" || s.fixRound !== 1 || s.retriedOn === undefined || hasKept(p)) return false;
   let code: string;
   try { code = flatCodeHash(); } catch { return false; } // with no code to count by, nothing is asked
   if (s.retriedOn !== code || s.reasks?.some(r => r.code === code) || s.postRounds?.includes(code)) return false;
@@ -947,9 +952,37 @@ export function forbiddenName(i: Pick<Issue, "severity" | "problem" | "fix" | "t
   return bad.length ? `it asks the spoken lines to name ${bad.length} name(s) the voice rules don't allow` : undefined;
 }
 
+/** A line that fails a part or gives a verdict and names no fault. A HOLD, a trust rule, a must-fix or a medicine action is never one of these. */
+const NAMES_NO_FAULT = /^(?:the verdict is REVISE|(?!trust rule )[a-z_ ]+ (?:didn't pass|failed with no issue)|it couldn't run: .*)$/;
+/**
+ * The checks that said nothing usable about a film: they couldn't run, or failed it without naming anything wrong. One that
+ * names a must-fix, or anything else that could be a real fault, has said something: it is never asked away.
+ */
+export const silentChecks = (files: CheckFile[]): CheckName[] => files.filter(c => c.result === "NO_RESULT" && !c.issues.some(i => i.severity === "must") &&
+  (!c.failed || (!c.issues.some(i => i.severity !== "tiny") && c.problems.every(x => NAMES_NO_FAULT.test(x))))).map(c => c.check);
+/** Whether the trust check stopped only over another check's missing answer. It is asked again by itself once that answer is there. */
+export function onlyEchoes(p: Piece, trust: CheckFile | undefined, silent: CheckName[]): boolean {
+  if (!trust?.failed || trust.issues.some(i => i.severity !== "tiny")) return false;
+  const about = new Set(raised(p).filter(r => silent.some(n => r.from === `${n} check`)).map(r => r.id));
+  return trust.problems.every(x => { const id = /^issue (T\d+) is a blocker: /.exec(x)?.[1]; return !!id && about.has(id); });
+}
+
 async function gate(p: Piece, d: Deps) {
   const problems = checkProblems(p, d), files = CHECKS.map(n => p.json<CheckFile>(fileFor(n)));
   if (!problems.length) { dropKept(p); p.write("gate.json", { result: "PASS", subject: subject(p, d) }); return; }
+  // a finished film from elsewhere has no fix round, but a check that gave no result says nothing about it: that check is
+  // asked once more, when nothing else stands in the way. One that names a must-fix has said something: it is never asked away
+  if (p.state.hero && !p.state.hero.asked) {
+    const silent = silentChecks(files), only = [...silent, ...(onlyEchoes(p, files.find(c => c.check === "trust"), silent) ? ["trust"] : [])];
+    if (silent.length && standing(p, d).blocking.every(b => only.some(n => b.startsWith(`${n}: `) || b.startsWith(`the ${n} check`)))) {
+      // what else they noticed is kept: the new answer replaces theirs
+      for (const c of files.filter(x => silent.includes(x.check))) for (const i of c.issues) if (i.severity === "should") warnPiece(p, c.check, `should-fix, before it was asked again: ${i.problem}`);
+      p.state.hero.asked = true; p.state.rerun = silent;
+      p.save();
+      p.write("gate.json", { result: "FIX" } satisfies GateFile);
+      return;
+    }
+  }
   if (p.state.fixRound !== 0) return settle(p, d);
   const { fix, rerun, why } = planFix(files);
   if (why) return settle(p, d, why);
@@ -1011,5 +1044,5 @@ export const checkSteps: FlatStep[] = [
     name: "trust", needs: "claude", minutes: () => 20, out: () => [fileFor("trust")], run: trust,
     in: (p, d) => [basis("trust")(p, d), hashOf(raised(p))],
   },
-  { name: "gate", needs: "claude", minutes: () => 1, in: p => [CHECKS.map(n => p.sha(fileFor(n))), p.sha("technical.json"), p.state.fixRound, ...(p.state.postRounds?.length ? [p.state.postRounds.length] : [])], out: () => ["gate.json"], run: gate },
+  { name: "gate", needs: "claude", minutes: () => 1, in: p => [CHECKS.map(n => p.sha(fileFor(n))), p.sha("technical.json"), p.state.fixRound, ...(p.state.hero?.asked ? ["asked"] : []), ...(p.state.postRounds?.length ? [p.state.postRounds.length] : [])], out: () => ["gate.json"], run: gate },
 ];

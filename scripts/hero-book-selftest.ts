@@ -1,0 +1,479 @@
+/**
+ * Hero Science Diorama Shorts, from topic to booking: npx tsx scripts/hero-book-selftest.ts
+ * No network, keys, agents or private data: the flat space test world (flat-make-fixtures.ts) fakes everything outside,
+ * and `filmed` stands in for the film's maker.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { base, CANARY, draft, fileSha, limits, newPiece, REPO, SOURCE, topic, world, type World } from "./flat-make-fixtures.js";
+
+const { config } = await import("../src/lib/config.js");
+const hero = await import("../src/hero/piece.js");
+const cli = await import("../src/hero/cli.js");
+const signs = await import("../src/hero/signs.js");
+const { connectedPosting } = await import("../src/flat/posting.js");
+const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
+const { heroQuota } = await import("../src/flat/settings.js");
+const { runSteps } = await import("../src/flat/state.js");
+const { folderStore, restorePiece, savePiece, savedStates } = await import("../src/flat/store.js");
+const { releaseProblems } = await import("../src/publish/release.js");
+type PieceT = import("../src/flat/state.js").Piece;
+
+let passed = 0; const failed: string[] = [];
+const live = structuredClone({ paused: config.paused, heroDiorama: config.heroDiorama, flatSpace: config.flatSpace });
+/** The owner's switches, set here so a change to the live settings never breaks a test. */
+function switches(o: { approved?: boolean; automation?: unknown; perDay?: unknown } = {}) {
+  config.paused = { ...live.paused!, formats: ["flat-vector"], approvedFormats: ["flat-space", ...(o.approved === false ? [] : ["hero-diorama"])] };
+  config.heroDiorama = { automationMayApprove: "automation" in o ? o.automation as boolean : true, shortPerDay: "perDay" in o ? o.perDay as number : 3 };
+  config.flatSpace = { automationMayApprove: false, shouldFindings: "warn" };
+}
+/** `npx tsx scripts/hero-book-selftest.ts 2/3` runs the second of three parts. Every test stands alone. */
+const part = /^([1-9]\d*)\/([1-9]\d*)$/.exec(process.argv[2] ?? "");
+if (process.argv[2] && (!part || Number(part[1]) > Number(part[2]))) throw new Error("the part must look like 2/3");
+let seen = 0;
+async function test(name: string, fn: () => unknown) {
+  if (part && seen++ % Number(part[2]) !== Number(part[1]) - 1) return;
+  const { log, warn, error } = console; console.log = console.warn = console.error = () => undefined;
+  let e: Error | undefined;
+  try { switches(); await fn(); passed++; } catch (x) { e = x as Error; failed.push(name); }
+  finally { Object.assign(console, { log, warn, error }); Object.assign(config, structuredClone(live)); }
+  if (e) console.error(`TEST FAILED: ${name}\n  ${e.stack?.split("\n").slice(0, 8).join("\n  ")}`);
+}
+
+const sceneNotes = (i: any) => ({
+  scenes: i.scenes.map((s: any, n: number) => ({ scene: s.scene, label: `Place ${"ABCDEFGHIJKLMN"[n]}`, stress: s.text.split(" ").at(-1).replace(/[^\w'-]/g, "") })),
+  picture_facts: [1, 2, 3].map(n => ({ fact: `The lungs sit in this place in the chest, fact ${n}, seen from A, B, C, D, E, F, G and H.`, source: SOURCE })),
+});
+const labelsOk = (i: any) => ({ labels: i.scenes.map((x: any) => ({ scene: x.scene, result: "pass", why: "" })) });
+const heroWorld = (): World => {
+  const w = world();
+  // the real posting code, so the hashes in the checks are the ones the publisher works out
+  w.deps = { ...w.deps, limits: { ...hero.heroLimits, long: limits.long }, posting: connectedPosting((async () => undefined) as any, async () => undefined, "hero-diorama") };
+  w.answer["flat-scenes"] = (_o, t) => sceneNotes(t.input);
+  w.answer["flat-label-check"] = (_o, t) => labelsOk(t.input);
+  w.answer["flat-post"] = o => { o.cover.shot = "h1"; };
+  return w;
+};
+let n = 0;
+function start(w: World, mode: "real" | "test" = "real"): PieceT {
+  const p = hero.newHeroPiece(join(base, `hero-${++n}`), { date: "2026-12-03", piece: "S60", mode, topic: structuredClone(topic) });
+  p.write("lessons-in.json", []); p.write("recent-in.json", []); p.write("recent-videos.json", { this_format: [], published_by_the_channel: [] });
+  w.piece = p;
+  return p;
+}
+/** The jobs before the film: the login, the voice, the login. */
+async function wordsOf(w: World, mode?: "real" | "test") {
+  const p = start(w, mode);
+  for (const needs of ["claude", "voice", "claude"] as const) await runSteps(p, hero.heroSteps, w.deps, needs);
+  return p;
+}
+type Film = { script: any; timeline: any; cover: any; signs: any };
+/** The film's maker: captions one word at a time, and its labels and notes from the script it was given. */
+function filmed(p: PieceT, change: (f: Film) => void = () => undefined, leave: string[] = []) {
+  const script = p.json<any>("film-script.json"), t = p.json<any>("timing.json");
+  const f: Film = { script, cover: { tiktok_cover_ms: Math.round((t.scenes[3].start + t.scenes[3].end) * 500) }, signs: [{ t0: 1, t1: 2, text: "Blood" }], timeline: { dur: t.duration, shots: script.shots.map((s: any, i: number) => ({
+    s: i, lab: s.lab, ...(s.note ? { note: s.note } : {}), t0: i ? t.scenes[i].start - 0.05 : 0, t1: t.scenes[i + 1] ? t.scenes[i + 1].start - 0.05 : t.duration,
+    words: t.scenes[i].words.map((w: any) => { const x = hero.shown(w.w); return [w.start, x, s.key.includes(x.toLowerCase()) ? 1 : 0]; }) })) } };
+  mkdirSync(p.path("film"), { recursive: true });
+  for (const name of ["final.mp4", "cover.jpg"]) if (!leave.includes(name)) writeFileSync(p.path(`film/${name}`), `${name} ${n}`);
+  Object.assign(f.cover, { words: script.cover.words, video_sha256: p.sha("film/final.mp4"), cover_sha256: p.sha("film/cover.jpg") });
+  change(f);
+  for (const [name, x] of Object.entries({ "script.json": f.script, "timeline.json": f.timeline, "cover.json": f.cover, "signs.json": f.signs })) if (!leave.includes(name)) writeFileSync(p.path(`film/${name}`), JSON.stringify(x));
+}
+async function checked(w: World, p: PieceT) { for (const needs of ["local", "claude"] as const) await runSteps(p, hero.heroSteps, w.deps, needs); return p; }
+async function whole(w: World, mode?: "real" | "test") { const p = await wordsOf(w, mode); assert.ok(hero.waitsForFilm(p), `${p.state.status}: ${p.state.reason}`); filmed(p); return checked(w, p); }
+const queue = async (w: World, p: PieceT, sent: any[] = [], items: any[] = []) => {
+  const push = async (m: string, make: any) => { sent.push(m); const f = make(() => undefined); if (f) Object.assign(sent, { files: f }); };
+  const posting = connectedPosting(push as any, async () => { sent.push("cover"); }, "hero-diorama"), up: Record<string, string> = {};
+  const problem = await finalizePiece(p, { ...w.deps, posting }, {
+    items: () => items, assetSha: async (_t, name) => up[name], upload: async (_t, files) => { for (const x of files) up[x.split(/[\\/]/).pop()!] = fileSha(x)!; }, archive: async () => "b2://x",
+  }, "real");
+  return { problem, item: p.state.status === "queued" ? JSON.parse((sent as any).files[`data/queue/2026-12-03/${p.state.id}.json`]) : undefined };
+};
+const CHECKERS = ["flat-medical", "flat-picture", "flat-anatomy", "flat-copy", "flat-trust"];
+const issue = (severity: string, target = "script", line = "s2") => ({ line, severity, problem: "This could be misread by a viewer.", fix: "Say it more plainly next time.", target, also_in_video: "yes" });
+
+await test("the words, fact check, post and voice are all done before the film, and then the piece waits", async () => {
+  const w = heroWorld(), p = await wordsOf(w);
+  assert.ok(hero.waitsForFilm(p), `${p.state.status}: ${p.state.reason}`);
+  for (const name of ["flat-writer", "flat-fact-check", "flat-scenes", "flat-post", "voice"]) assert.equal(w.counts[name], 1, name);
+  for (const name of [...CHECKERS, "flat-shots", "flat-lessons", "validate", "render", "mix", "finish", "cover", "cover-try"]) assert.equal(w.counts[name], undefined, `${name} must not run`);
+  assert.equal(w.claims.size, 1, "one paid claim"); assert.ok(w.voiceRecords.length >= 2, "its cost is recorded");
+  const s = p.json<any>("film-script.json"), d = p.json<any>("draft.json");
+  assert.deepEqual(s.shots.map((x: any) => [x.s, x.text, x.care]), d.scenes.map((x: any, i: number) => [i, x.text, x.care]));
+  assert.equal(s.shots[1].note, d.scenes[1].limits[0]); assert.equal(s.shots[0].note, undefined);
+  assert.equal(s.picture_facts.length, 3); assert.equal(s.cover.words, p.json<any>("post.json").cover.words); assert.equal(s.topic.pillar, topic.pillar);
+  await runSteps(p, hero.heroSteps, w.deps, "claude");
+  assert.ok(hero.waitsForFilm(p), "another run with the login changes nothing");
+});
+
+await test("the film then goes through every flat space check, and it books with a record the real publisher accepts", async () => {
+  const w = heroWorld(), p = await whole(w), sent: any[] = [];
+  assert.equal(p.state.status, "ready", `${p.state.reason}`);
+  for (const name of [...CHECKERS, "flat-predict"]) assert.ok((w.counts[name] ?? 0) >= 1, `${name} ran`);
+  assert.ok(w.counts.hear && w.counts.gates && w.counts.control, "the listening check, the machine check and the planted faults");
+  assert.equal(w.counts.voice, 1); assert.equal(w.counts["flat-writer"], 1);
+  const { item, problem } = await queue(w, p, sent);
+  assert.equal(problem, undefined);
+  assert.deepEqual([item.format, item.release.format, item.release.approved.by, item.media.tiktok_cover_ms], ["hero-diorama", "hero-diorama", "automation", p.json<any>("film/cover.json").tiktok_cover_ms]);
+  assert.deepEqual(releaseProblems(item, { video: p.sha(p.video), cover: p.sha(p.cover) }), []);
+  assert.match(sent.find(x => String(x).includes("queue")), /^hero-diorama: queue /);
+  const text = JSON.stringify(item);
+  for (const x of [CANARY.report, "picture_facts", "But how does that carbon", base.slice(-12)]) assert.ok(!text.includes(x), "no private text in the public item");
+  switches({ automation: false });
+  assert.match(releaseProblems(item, { video: p.sha(p.video), cover: p.sha(p.cover) }).join("; "), /automation may not approve/);
+});
+
+await test("each of the owner's switches alone stops it, before any AI and at booking", async () => {
+  assert.equal(cli.notReady(), undefined);
+  for (const o of [{ approved: false }, { automation: false }, { automation: "true" }, { automation: undefined }, { perDay: 0 }, { perDay: undefined }, { perDay: 4 }, { perDay: 1.5 }, { perDay: "3" }]) {
+    switches(o); assert.ok(cli.notReady(), JSON.stringify(o));
+  }
+  switches(); assert.equal(heroQuota("short"), 3); assert.equal(heroQuota("long"), 0);
+  const w = heroWorld(), p = await whole(w);
+  switches({ perDay: 0 });
+  assert.match((await queue(w, p)).problem!, /no free slot/);
+  switches({ automation: false });
+  await assert.rejects(queue(w, p), /isn't connected|not connected/i);
+});
+
+await test("the live settings leave this format off", () => {
+  Object.assign(config, structuredClone(live));
+  if (!(live.paused?.approvedFormats ?? []).includes("hero-diorama")) assert.ok(cli.notReady());
+});
+
+await test("flat space's switch doesn't let this format through, and this one doesn't open flat space", () => {
+  const on = () => [connectedPosting().connected, connectedPosting(undefined, undefined, "hero-diorama").connected];
+  config.flatSpace = { automationMayApprove: true }; config.heroDiorama = { automationMayApprove: false, shortPerDay: 3 };
+  assert.deepEqual(on(), [true, false]);
+  config.flatSpace = { automationMayApprove: false }; config.heroDiorama = { automationMayApprove: true, shortPerDay: 3 };
+  assert.deepEqual(on(), [false, true]);
+  assert.equal(formatOf(newPiece(world()).p), "flat-space");
+});
+
+await test("Shorts of the other format count towards the day, so formats never stack", async () => {
+  switches({ perDay: 1 });
+  const w = heroWorld(), first = await queue(w, await whole(w)), slot = (x: any) => x.posts[0].slot;
+  const other = { ...first.item, id: "S1-other", format: "flat-space" };
+  const w2 = heroWorld(), second = await queue(w2, await whole(w2), [], [other]);
+  assert.equal(second.problem, undefined);
+  assert.notEqual(slotDay(slot(second.item)), slotDay(slot(other)), `${slot(second.item)} ${slot(other)}`);
+});
+
+await test("a must-fix in the words goes back to the writer, and one that stays stops it before anything is paid for", async () => {
+  const bad = (o: any) => { o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "must", problem: "This is wrong as said.", fix: "Say it right." }]; };
+  const w = heroWorld(); w.answer["flat-fact-check"] = (o, _t, k) => { if (k === 0) bad(o); };
+  assert.ok(hero.waitsForFilm(await wordsOf(w))); assert.equal(w.counts["flat-writer"], 2);
+  const w2 = heroWorld(); w2.answer["flat-fact-check"] = bad;
+  assert.equal((await wordsOf(w2)).state.status, "skipped"); assert.equal(w2.counts.voice, undefined);
+  const w3 = heroWorld(); w3.answer["flat-fact-check"] = o => { o.medicine_actions = [{ where: "s1", text: "Stop taking it.", why: "It tells the viewer to stop." }]; };
+  assert.equal((await wordsOf(w3)).state.status, "skipped"); assert.equal(w3.counts.voice, undefined);
+});
+
+await test("scene notes: each rule refuses on its own, by name", async () => {
+  const d = draft(), base0 = sceneNotes({ scenes: d.scenes.map(x => ({ scene: x.id, text: x.text })) });
+  // every word used below is in a fact, so only the rule under test can refuse it
+  base0.picture_facts[0].fact += " One two three four five fat melts skip stop your shot medicine Zepbound lungs lungsies cures diabetes insulin another hormone 90.";
+  assert.deepEqual(hero.sceneNoteProblems(base0, d, [SOURCE]), []);
+  const bad: [string, RegExp, (o: any) => void][] = [
+    ["a missing scene", /exactly one entry/, o => { o.scenes.pop(); }], ["five words", /more than 4 words/, o => { o.scenes[1].label = "one two three four five"; }], ["a sentence", /no sentence marks/, o => { o.scenes[1].label = "Fat melts."; }],
+    ["a number", /a number the scene doesn't say/, o => { o.scenes[1].label = "Lungs 90"; }], ["a medicine", /names a medicine/, o => { o.scenes[1].label = "Zepbound"; }], ["the same twice", /same label/, o => { o.scenes[1].label = o.scenes[0].label; }],
+    ["too long", /more than 26 letters/, o => { o.scenes[1].label = "Lungs lungs lungs lungsies"+"s"; }], ["a word from nowhere", /isn't in the script/, o => { o.scenes[1].label = "Magic"; }], ["words from a corrected line", /isn't in the script/, o => { o.scenes[0].label = "Burned energy"; }],
+    ["an order about a medicine", /s2: its label/, o => { o.scenes[1].label = "Stop your medicine"; }],
+    ["a stress word that isn't there", /isn't one word/, o => { o.scenes[0].stress = "danger"; }], ["a page it didn't open", /isn't an allowed page/, o => { o.picture_facts[0].source = "https://www.nhs.uk/x"; }], ["a site that isn't allowed", /isn't an allowed page/, o => { o.picture_facts[0].source = "https://example.com/x"; }],
+  ];
+  for (const [name, why, change] of bad) { const o = structuredClone(base0); change(o); assert.match(hero.sceneNoteProblems(o, d, [SOURCE, "https://example.com/x"]).join("; "), why, name); }
+  const other = draft(); other.scenes[3].text = "You see, another hormone tells your brain to rest."; const o = structuredClone(base0); o.scenes[3].label = "Insulin"; o.scenes[3].stress = "brain";
+  assert.match(hero.sceneNoteProblems(o, other, [SOURCE]).join("; "), /names a hormone while/);
+});
+
+await test("scene notes that stay bad stop the piece before the voice, and a second reader can refuse a label", async () => {
+  const w = heroWorld(); w.answer["flat-scenes"] = (_o, t) => { const o = sceneNotes(t.input); o.scenes.pop(); return o; };
+  assert.equal((await wordsOf(w)).state.status, "skipped"); assert.deepEqual([w.counts["flat-scenes"], w.counts.voice], [3, undefined]);
+  const w2 = heroWorld(); w2.answer["flat-scenes"] = (_o, t, k) => { const o = sceneNotes(t.input); if (k === 0) o.scenes.pop(); return o; };
+  assert.ok(hero.waitsForFilm(await wordsOf(w2)));
+  const refuse = (o: any) => { o.labels[1] = { ...o.labels[1], result: "fail", why: "The scene denies it." }; };
+  const w3 = heroWorld(); w3.answer["flat-label-check"] = (_o, t, k) => { const o = labelsOk(t.input); if (k === 0) refuse(o); return o; };
+  assert.ok(hero.waitsForFilm(await wordsOf(w3))); assert.equal(w3.counts["flat-scenes"], 2);
+  const w4 = heroWorld(); w4.answer["flat-label-check"] = (_o, t) => { const o = labelsOk(t.input); refuse(o); return o; };
+  assert.equal((await wordsOf(w4)).state.status, "skipped"); assert.equal(w4.counts.voice, undefined);
+});
+
+await test("a film is ordered twice at most, and never when one is already here", async () => {
+  const p = await wordsOf(heroWorld());
+  assert.ok(hero.orderFilm(p)); filmed(p); assert.equal(hero.orderFilm(p), false); assert.equal(p.state.status, "making"); assert.equal(p.state.hero!.films, 1);
+  rmSync(p.path("film/final.mp4")); assert.ok(hero.orderFilm(p)); assert.equal(hero.orderFilm(p), false);
+  assert.match(p.state.reason!, /no film came back/);
+});
+
+await test("a film that came back late is used, even after the last order; one nobody ordered is not", async () => {
+  const p = await wordsOf(heroWorld()), s = cli.heroStore(folderStore(join(base, "store-late"))), send = async () => { filmed(p); for (const f of hero.FILM_FILES) await s.upload(`h/out/${f}`, p.path(`film/${f}`)); rmSync(p.path("film"), { recursive: true }); };
+  await send(); assert.equal(await cli.returned(s, p, "h/out"), false);
+  assert.ok(hero.orderFilm(p)); assert.ok(hero.orderFilm(p)); await cli.sendIn(s, p, "h/in", "h/out"); assert.equal(await cli.returned(s, p, "h/out"), false);
+  await send(); assert.equal(await cli.returned(s, p, "h/out"), true); assert.equal(hero.orderFilm(p), false); assert.equal(p.state.status, "making"); assert.equal(p.state.hero!.films, 2);
+});
+
+await test("a note that can't be read in its scene goes back to the writer", () => {
+  const rule = hero.heroLimits.noteProblem!;
+  assert.deepEqual(rule(["Amounts aren't compared."], "Most of its mass leaves as carbon dioxide."), []); assert.match(rule(["Amounts aren't compared."], "It leaves.").join(), /can't be read/); assert.deepEqual(rule([], "Yes."), []);
+});
+
+await test("a must-fix on the film stops it, with no fix round, and it can't be booked", async () => {
+  for (const name of ["flat-medical", "flat-copy", "flat-trust"]) {
+    const w = heroWorld();
+    w.answer[name] = o => { o.issues = [issue("must", name === "flat-copy" ? "post" : "script")]; if (o.verdict) o.verdict = "REVISE"; };
+    const p = await whole(w);
+    assert.equal(p.state.status, "skipped", name);
+    assert.deepEqual([w.counts["flat-predict"], w.counts["flat-writer"], w.counts["flat-post"], w.counts.voice, p.state.postRounds], [undefined, 1, 1, 1, undefined], name);
+    await assert.rejects(queue(w, p), /isn't ready/);
+  }
+  const w = heroWorld();
+  w.answer["flat-anatomy"] = o => { o.checklist[0].result = "fail"; o.issues = [{ at: 1, frame: "f1", line: "organ_shape_place_count", severity: "must", problem: "The organ is on the wrong side.", fix: "Move it.", target: "shots" }]; };
+  assert.equal((await whole(w)).state.status, "skipped", "anatomy");
+});
+
+await test("a should-fix on the film books with a warning, by the owner's setting, and blocks without it", async () => {
+  const should = (o: any) => { o.issues = [issue("should")]; o.verdict = "REVISE"; o.looked_at[0].result = "fail"; };
+  const w = heroWorld(); w.answer["flat-medical"] = should;
+  const p = await whole(w);
+  assert.equal(p.state.status, "ready", `${p.state.reason}`);
+  assert.ok(p.state.warnings?.some(x => /medical/.test(x))); assert.ok((await queue(w, p)).item);
+  config.flatSpace = { automationMayApprove: false, shouldFindings: "block" };
+  const w2 = heroWorld(); w2.answer["flat-medical"] = should;
+  assert.equal((await whole(w2)).state.status, "skipped");
+});
+
+await test("a broken file, a machine error or a voice that isn't heard right stops it before the film's AI checks", async () => {
+  const w = heroWorld(); w.gateErrors = ["black at the start"];
+  const w2 = heroWorld(); w2.tool.hear = () => 6;
+  const w3 = heroWorld(); w3.tool.hear = (_p, args) => { writeFileSync(args[args.indexOf("--report") + 1], JSON.stringify({ ok: true, problems: [], sha256: "0".repeat(64) })); };
+  for (const x of [w, w2, w3]) { assert.equal((await whole(x)).state.status, "skipped"); for (const name of CHECKERS) assert.equal(x.counts[name], undefined, name); }
+});
+
+await test("a film that doesn't match the script and voice is refused, and the reason names the fault", async () => {
+  const w = heroWorld(), p = await wordsOf(w);
+  const problems = (change: (f: Film) => void) => {
+    filmed(p, change);
+    return hero.filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft: p.json("draft.json"), timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; ");
+  };
+  assert.equal(problems(() => undefined), "");
+  const bad: [string, (f: Film) => void, RegExp][] = [
+    ["another script", f => { f.script.shots[0].text = "Something else."; }, /wasn't made from/], ["a field left out", f => { delete f.script.picture_facts; }, /wasn't made from/],
+    ["other words on screen", f => { f.timeline.shots[1].words[0][1] = "never"; }, /captions don't match/], ["a missing caption word", f => { f.timeline.shots[0].words.pop(); }, /captions don't match/],
+    ["a caption at the wrong time", f => { f.timeline.shots[2].words[0][0] = 0; }, /wrong time/],
+    ["another label", f => { f.timeline.shots[0].lab = "Heart"; }, /label or note/], ["a note left out", f => { delete f.timeline.shots[1].note; }, /label or note.*limit isn't on screen/],
+    ["another length", f => { f.timeline.dur += 1; }, /different lengths/], ["a shot missing", f => { f.timeline.shots.pop(); }, /scenes aren't the script's/],
+    ["an older video", f => { f.cover.video_sha256 = "0".repeat(64); }, /don't belong/], ["another cover", f => { f.cover.cover_sha256 = "0".repeat(64); }, /don't belong/], ["other words on the cover", f => { f.cover.words = "Melt fat"; }, /cover's words/],
+    ["a note that flashes by", f => { f.timeline.shots[1].t1 = f.timeline.shots[1].t0 + 0.01; }, /wrong time/], ["a note up in the next scene", f => { f.timeline.shots[1].t0 += 2; }, /wrong time/], ["one late caption word", f => { f.timeline.shots[3].words[4][0] += 1; }, /caption is at the wrong time/], ["an early end", f => { f.timeline.shots.at(-1).t1 -= 1; }, /wrong time/],
+    ["no list of signs", f => { f.signs = null; }, /list its signs/], ["a sign with an unknown number", f => { f.signs[0].text = "about 40 mm"; }, /number or unit/], ["no report of its own files", f => { f.cover = {}; }, /don't belong/],
+  ];
+  for (const [name, change, why] of bad) assert.match(problems(change), why, name);
+  // a sign that names one hormone while the voice describes another
+  filmed(p, f => { f.signs = [{ t0: 0, t1: 3, text: "Insulin" }]; });
+  const t = p.json<any>("timing.json"); "another hormone from the stomach tells your brain".split(" ").forEach((x, i) => { t.scenes[0].words[i].w = x; });
+  assert.match(hero.filmProblems({ given: p.json("film-script.json"), back: p.json("film/script.json"), draft: p.json("draft.json"), timing: t, timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; "), /names a hormone while/);
+  filmed(p, f => { f.timeline.shots[0].lab = "Heart"; });
+  assert.equal((await checked(w, p)).state.status, "skipped"); assert.equal(w.counts.hear, undefined);
+  const w2 = heroWorld(), p2 = await wordsOf(w2); filmed(p2, undefined, ["cover.jpg"]);
+  assert.match((await checked(w2, p2)).state.reason!, /without cover\.jpg/);
+});
+
+await test("several notes on one scene are shown as one line, and every one still counts", () => {
+  const d = draft(); d.scenes[1].limits = ["Adults only.", "One trial"];
+  const t: any = { dur: 9, shots: d.scenes.map((s, i) => ({ s: i, lab: "x", t0: i, t1: i + 1, words: [[i, "a", 0]], ...(s.limits.length ? { note: hero.noteOf(s.limits) } : {}) })) };
+  assert.deepEqual(hero.heroOnScreen(t, d, []).filter(x => x.kind === "limit").map(x => x.text), ["Adults only.", "One trial"]);
+});
+
+await test("TikTok's cover moment is in a plain scene, or it's the first frame", async () => {
+  const p = await wordsOf(heroWorld()); filmed(p);
+  const t = p.json<any>("film/timeline.json"), d = p.json<any>("draft.json"), mid = (i: number) => Math.round((t.shots[i].t0 + t.shots[i].t1) * 500);
+  assert.equal(hero.tiktokMoment(mid(3), t, d), mid(3));
+  // s1 is a myth, s2 has a note, s5 is corrected, s6 is a warning, s7 is advice
+  for (const i of [0, 1, 4, 5, 6]) assert.equal(hero.tiktokMoment(mid(i), t, d), 0, `s${i + 1}`);
+  for (const x of [undefined, "1500", 1.5, -4, 9e6]) assert.equal(hero.tiktokMoment(x, t, d), 0);
+});
+
+await test("a check that gives no result is asked once more, and stops the piece if it stays silent", async () => {
+  const w = heroWorld(); let bad = 1;
+  const broken = (o: any) => { if (bad-- > 0) o.looked_at = []; };
+  w.answer["flat-medical"] = broken;
+  const p = await whole(w);
+  assert.equal(p.state.status, "ready", `${p.state.reason}`); assert.equal(p.state.hero!.asked, true);
+  const plain = heroWorld(); await whole(plain);
+  assert.deepEqual(CHECKERS.slice(1, 4).map(x => w.counts[x]), CHECKERS.slice(1, 4).map(x => plain.counts[x]), "the other checks aren't asked again (trust is: it answers what medical found)");
+  const w2 = heroWorld(); w2.answer["flat-medical"] = o => { o.looked_at = []; };
+  const p2 = await whole(w2); assert.equal(p2.state.status, "skipped"); assert.match(p2.state.reason!, /^gate: .*medical check gave no result/);
+  // the trust check may call the missing answer itself a blocker: that is no finding about the film
+  const w4 = heroWorld(); let missing = 1; w4.answer["flat-medical"] = o => { if (missing-- > 0) o.looked_at = []; };
+  w4.answer["flat-trust"] = (o, t) => { (t.input as any).issues_to_answer?.forEach((x: any, i: number) => { if (/couldn't run/.test(x.issue)) o.answers[i] = { ...o.answers[i], decision: "blocker", why: "The medical check never ran." }; }); };
+  const p4 = await whole(w4); assert.equal(p4.state.status, "ready", `${p4.state.reason}`);
+  // a part failed with nothing named is no answer either. Its second answer counts
+  const vague = (o: any) => { o.verdict = "REVISE"; o.looked_at[0].result = "fail"; };
+  const w5 = heroWorld(); let once = 1; w5.answer["flat-medical"] = o => { if (once-- > 0) vague(o); };
+  assert.equal((await whole(w5)).state.status, "ready"); const w6 = heroWorld(); w6.answer["flat-medical"] = vague; assert.equal((await whole(w6)).state.status, "skipped");
+  // a HOLD, and a blocker of the trust check's own, are answers
+  const w7 = heroWorld(); w7.answer["flat-medical"] = o => { vague(o); o.verdict = "HOLD"; };
+  const w8 = heroWorld(); w8.answer["flat-medical"] = o => { o.looked_at = []; }; w8.answer["flat-trust"] = o => { o.answers[0] = { ...o.answers[0], decision: "blocker", why: "It misleads." }; };
+  for (const [x, name] of [[w7, "HOLD"], [w8, "blocker"]] as const) { const q = await whole(x); assert.deepEqual([q.state.status, q.state.hero!.asked], ["skipped", undefined], name); }
+  const w3 = heroWorld(); w3.answer["flat-medical"] = o => { o.looked_at = []; }; w3.answer["flat-trust"] = o => { o.issues = [issue("must")]; };
+  const p3 = await whole(w3); assert.equal(p3.state.status, "skipped"); assert.equal(p3.state.hero!.asked, undefined, "a must-fix is never asked away");
+});
+
+await test("the anatomy check sees a hero scene at least every 1.5 seconds", async () => {
+  const { anatomySamples } = await import("../src/flat/checks.js");
+  const s = anatomySamples([{ id: "h1", start: 0, end: 10 }], [{ id: "h1", scene: "s1", at: 0, part: "hero-scene", props: {} }] as any, {}, 10).map(x => x.t);
+  assert.ok([0, ...s, 10].every((t, i, a) => !i || t - a[i - 1] <= 1.51), s.join());
+});
+
+await test("signs: numbers and units must come from the script or the facts, and no medicine is named", () => {
+  const known = ["It is about one millimetre wide.", "Food stays for 2 to 4 hours, 90 percent of it.", "A cell is 10 micrometres across, in 1,500 rows."];
+  const bad = (text: string, more: object = {}) => signs.signProblems([{ t0: 0, t1: 2, text, ...more }], { seconds: 20, known }).length > 0;
+  for (const x of ["Blood", "about 1 mm", "1mm", "4 hours", "4 h", "90%", "10 micrometres", "1500 rows"]) assert.ok(!bad(x), x);
+  for (const x of ["2 mm", "1 cm", "1 m", "90 mm", "10 hours", "10 µm", "Zepbound", "Ozempic", ""]) assert.ok(bad(x), x);
+  for (const more of [{ t0: 3 }, { t0: -1 }, { t0: 20, t1: 21 }, { t1: "2" }]) assert.ok(bad("Blood", more), JSON.stringify(more));
+  assert.deepEqual(signs.signProblems([], { seconds: 20, known }), []);
+});
+
+await test("signs reach the medical and trust checks, which are told to look for unlisted words", async () => {
+  const w = heroWorld(), seen: Record<string, any> = {};
+  for (const name of ["flat-medical", "flat-trust"]) w.answer[name] = (_o, t) => { seen[name] = t.input; };
+  assert.equal((await whole(w)).state.status, "ready");
+  for (const name of ["flat-medical", "flat-trust"]) assert.ok(seen[name].on_screen_words.some((x: any) => x.text === "Blood"), name);
+  assert.match(seen["flat-medical"].words_drawn_in_the_film, /must/);
+});
+
+await test("a note that doesn't fit its box goes back to the writer before the voice", async () => {
+  assert.ok(signs.noteFits("Get medical help now if you have trouble breathing")); assert.ok(signs.noteFits("x".repeat(36))); assert.ok(!signs.noteFits("x".repeat(37)));
+  assert.ok(!signs.noteFits("Adults with obesity and knee osteoarthritis / One trial lasting 68 weeks"));
+  const long = "Adults with obesity and knee osteoarthritis in one trial that lasted 68 weeks";
+  const w = heroWorld(); w.answer["flat-writer"] = o => { o.scenes[1].limits = [long]; };
+  assert.equal((await wordsOf(w)).state.status, "skipped"); assert.equal(w.counts.voice, undefined); assert.ok(w.counts["flat-writer"] > 1);
+});
+
+await test("a checked file that changes afterwards can't be booked, and neither can a test run", async () => {
+  const w = heroWorld(), p = await whole(w);
+  writeFileSync(p.path(p.video), "another video");
+  await assert.rejects(queue(w, p));
+  const w2 = heroWorld(), p2 = await whole(w2, "test");
+  assert.equal(p2.state.status, "made"); await assert.rejects(queue(w2, p2), /test run/);
+});
+
+await test("a hero piece never starts a post-only round: its cover was drawn from the post's words", async () => {
+  // a finding only the post has: flat space would write the post again. Here the film's cover carries its words
+  const w2 = heroWorld(); w2.answer["flat-copy"] = o => { o.issues = [{ ...issue("must", "post", "the YouTube title"), problem: "The YouTube title says more than the sources do.", fix: "Say less in the title.", also_in_video: "no" }]; if (o.verdict) o.verdict = "REVISE"; };
+  const p2 = await whole(w2);
+  assert.deepEqual([p2.state.status, p2.state.postRounds, w2.counts["flat-post"]], ["skipped", undefined, 1]);
+});
+
+await test("saved pieces have their own place, so a flat space run never sees one", async () => {
+  const w = heroWorld(), p = await wordsOf(w), all = folderStore(join(base, "store-hero")), own = cli.heroStore(all);
+  await savePiece(own, p, "1-1");
+  assert.deepEqual(await savedStates(all, "real", ["2026-12-03"]), []);
+  assert.equal((await savedStates(own, "real", ["2026-12-03"])).length, 1);
+  assert.ok((await all.list("hero/")).length > 1); assert.deepEqual((await own.list("")).length, (await all.list("hero/")).length);
+  const root = join(base, "back"); assert.ok(await restorePiece(own, root, "real", "2026-12-03", "S60"));
+  await own.remove((await own.list("pieces/"))[0]); assert.equal((await savedStates(own, "real", ["2026-12-03"])).length, 0);
+});
+
+await test("a piece and its film change hands through the private store, all of it or nothing", async () => {
+  const w = heroWorld(), p = await wordsOf(w), s = cli.heroStore(folderStore(join(base, "store-hand"))), dir = join(base, "maker"), back = join(base, "back-film");
+  await s.put("h/out/final.mp4", Buffer.from("an older film"));
+  await cli.sendIn(s, p, "h/in", "h/out");
+  assert.deepEqual((await s.list("h/")).sort(), ["h/in/narration.wav", "h/in/script.json", "h/in/timing.json"], "the older film is gone");
+  assert.ok(await cli.copyFrom(s, "h/in", ["script.json", "narration.wav", "timing.json"], dir));
+  assert.equal(fileSha(join(dir, "script.json")), p.sha("film-script.json"));
+  filmed(p);
+  for (const f of hero.FILM_FILES.slice(0, 5)) await s.upload(`h/out/${f}`, p.path(`film/${f}`));
+  assert.equal(await cli.copyFrom(s, "h/out", [...hero.FILM_FILES], back), false);
+  assert.throws(() => readFileSync(join(back, "final.mp4")), /ENOENT/, "a half-sent film leaves nothing behind");
+});
+
+await test("the workflow: no artifacts or caches, real runs only from its own event on main, and keys only where they belong", () => {
+  const y = readFileSync(join(REPO, ".github/workflows/flat-hero.yml"), "utf8"), code = y.split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
+  assert.ok(!/upload-artifact|download-artifact|actions\/cache|secrets: inherit|schedule:/.test(code));
+  assert.match(code, /FLAT_MODE: \$\{\{ github\.event_name == 'repository_dispatch' && github\.event\.action == 'hero-real' && github\.ref == 'refs\/heads\/main' && 'real' \|\| 'test' \}\}/);
+  const steps = code.split(/\n      - /).slice(1);
+  for (const x of steps) {
+    const has = (k: string) => x.includes(`secrets.${k}`), runs = (c: string) => x.includes(`src/hero/cli.ts ${c}`);
+    if (has("GEMINI_TTS_API_KEY")) assert.ok(runs("run voice")); if (has("CLAUDE_CODE_OAUTH_TOKEN") && !x.includes("uses: ./")) assert.ok(runs("run claude") || runs("plan"), x.slice(0, 60));
+    if (runs("run local")) assert.ok(!x.split("- name:")[0].includes("secrets."));
+  }
+  // the count of a hand-over, and a paid voice, are saved even when something after them fails
+  assert.match(code, /cli\.ts run voice[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save[\s\S]*?cli\.ts give[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save/);
+});
+
+await test("the film's workflow: started only by another one, no artifacts, one job that may write, and no key beside code an AI wrote", () => {
+  const y = readFileSync(join(REPO, ".github/workflows/hsd-maker.yml"), "utf8"), code = y.split("\n").filter(l => !l.trim().startsWith("#")).join("\n"), caller = readFileSync(join(REPO, ".github/workflows/flat-hero.yml"), "utf8");
+  assert.match(code, /^on:\n  workflow_call:\n/m); assert.ok(!/^  (?:push|schedule|workflow_dispatch|repository_dispatch|pull_request\w*):/m.test(code));
+  assert.ok(!/upload-artifact|download-artifact|actions\/cache|secrets: inherit/.test(code)); assert.match(code, /^permissions: \{\}$/m);
+  const jobs = code.slice(code.indexOf("\njobs:\n") + 7).split(/\n  (?=[a-z]+:\n)/).filter(x => x.trim());
+  assert.deepEqual(jobs.filter(j => /^\s+contents: write/m.test(j)).map(j => j.trim().split(":")[0]), ["make"]);
+  for (const j of jobs) assert.ok(/^\s+contents: (?:read|write)\b/m.test(j), "every job says what it may do");
+  const steps = code.split(/\n      - /).slice(1);
+  for (const x of steps) if (/secrets\.|github\.token/.test(x)) assert.ok(!/round\.sh build|box\.sh|box_test\.sh|render\.mjs|assemble\.sh/.test(x), x.slice(0, 60));
+  assert.ok(steps.some(x => x.includes("box_test.sh")), "the box is attacked in every run"); assert.ok(code.indexOf("box_test.sh") < code.indexOf("maker.mjs write"));
+  // what it asks for is what it is given, by name
+  const asks = [...code.slice(0, code.indexOf("\npermissions:")).matchAll(/^      ([A-Z][A-Z0-9_]+): \{/gm)].map(m => m[1]).sort(), film = caller.slice(caller.indexOf("\n  film:"), caller.indexOf("\n  checks:"));
+  assert.deepEqual([...film.matchAll(/^      ([A-Z][A-Z0-9_]+): \$\{\{ secrets\.\1 \}\}/gm)].map(m => m[1]).sort(), asks);
+  for (const k of ["piece", "date", "mode"]) assert.ok(new RegExp(`^      ${k}: \\{ type: string, required: true`, "m").test(code) && new RegExp(`^      ${k}: `, "m").test(film), k);
+});
+
+await test("a film goes to the owner's own chat only: the store's keys and the bot's are never in one step, and a failed send is an error", async () => {
+  const code = readFileSync(join(REPO, ".github/workflows/hero-show.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
+  assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m); assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token/.test(code));
+  for (const x of code.split(/\n      - /).slice(1)) assert.ok(!(/B2_/.test(x) && /TELEGRAM_/.test(x)), x.slice(0, 60));
+  const { FILM_BYTES, filmKbps, sendFilm, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
+  for (const sec of [15, 30.5, 60, 180]) assert.ok((filmKbps(sec) + 192) * 1000 / 8 * sec < FILM_BYTES, `${sec} s`);
+  mkdirSync(dir, { recursive: true }); const v = join(dir, "final.mp4"), c = join(dir, "cover.jpg"); writeFileSync(v, "film"); writeFileSync(c, "cover");
+  const sent: string[] = []; let ok = true;
+  try {
+    globalThis.fetch = (async (u: any, o: any) => { sent.push(`${String(u).split("/").pop()} to ${o.body.get("chat_id")}`); return { json: async () => ({ ok, result: {}, description: "no" }) }; }) as any;
+    process.env.TELEGRAM_BOT_TOKEN = ""; process.env.TELEGRAM_CHAT_ID = ""; await assert.rejects(sendFilm(v, c, "x")); assert.deepEqual(sent, []);
+    process.env.TELEGRAM_BOT_TOKEN = "test-bot"; process.env.TELEGRAM_CHAT_ID = "42"; await sendFilm(v, c, "x"); assert.deepEqual(sent, ["sendPhoto to 42", "sendVideo to 42"]);
+    ok = false; sent.length = 0; await assert.rejects(sendFilm(v, c, "x")); assert.equal(sent.length, 1, "a refusal is not tried again");
+    // a dropped connection is tried once more, and only once
+    ok = true; sent.length = 0; let drops = 1; const answer = globalThis.fetch;
+    globalThis.fetch = (async (u: any, o: any) => { if (drops-- > 0) throw new TypeError("fetch failed"); return answer(u, o); }) as any;
+    await sendText(c, "checks.txt", "x", 1); assert.deepEqual(sent, ["sendDocument to 42"]);
+    drops = 2; await assert.rejects(sendText(c, "checks.txt", "x", 1));
+  } finally { globalThis.fetch = was.fetch; process.env.TELEGRAM_BOT_TOKEN = was.t ?? ""; process.env.TELEGRAM_CHAT_ID = was.c ?? ""; }
+});
+
+await test("the owner is told all the final checks said, and the public log only names and counts", async () => {
+  const p = await wordsOf(heroWorld()); p.state.reason = "secret reason";
+  p.write("check-medical.json", { check: "medical", result: "FAIL", problems: ["secret problem"], issues: [{ severity: "must", target: "shots", line: "at 3 s", problem: "secret fault", fix: "secret fix" }] });
+  const w = cli.whyText(p);
+  for (const x of ["secret reason", "secret problem", "must-fix (shots) at at 3 s: secret fault", "secret fix", "TRUST: not run"]) assert.ok(w.text.includes(x), x);
+  assert.match(w.counts, /^medical FAIL \(must 1, should 0, tiny 0, problems 1\); picture not run/); assert.ok(!/secret/.test(w.counts));
+});
+
+await test("the topic radar runs for this format only while it is switched on", async () => {
+  const { radarWanted } = await import("../src/lib/aiBudget.js"), quota = (config as any).videos;
+  try {
+    (config as any).videos = { ...quota, shortPerDay: 0, longPerWeek: 0 };
+    const only = () => { config.paused = { ...config.paused!, formats: [...config.paused!.formats, "carousel"] }; return radarWanted(); };
+    switches(); assert.equal(only(), true);
+    switches({ approved: false }); assert.equal(only(), false);
+    switches({ perDay: 0 }); assert.equal(only(), false);
+  } finally { (config as any).videos = quota; switches(); }
+});
+
+await test("the plan: goes on with an open piece first, then the first date with room, and it stops after its extra tries", () => {
+  const s = (piece: string, status: string, date = "2026-12-03", mode = "real") => ({ piece, status, date, mode }) as any, o = { mode: "real" as const, today: "2026-12-03", items: [] as any[], quota: 1 };
+  assert.deepEqual(cli.planHero({ ...o, states: [] }), { fresh: { date: "2026-12-03", piece: "S60" } });
+  for (const open of ["making", "paused", "ready"]) assert.deepEqual(cli.planHero({ ...o, states: [s("S60", "skipped"), s("S61", open)] }), { resume: { date: "2026-12-03", piece: "S61" } }, open);
+  assert.deepEqual(cli.planHero({ ...o, states: [s("S60", "skipped")] }), { fresh: { date: "2026-12-03", piece: "S61" } });
+  assert.equal(cli.planHero({ ...o, states: ["S60", "S61", "S62"].map(x => s(x, "skipped")) }).fresh!.date, "2026-12-04", "one a day and two extra tries");
+  assert.deepEqual(cli.planHero({ ...o, states: ["03", "04", "05"].flatMap(d => ["S60", "S61", "S62"].map(x => s(x, "skipped", `2026-12-${d}`))) }), {});
+  assert.deepEqual(cli.planHero({ ...o, states: [s("S60", "making", "2026-11-20")] }), { fresh: { date: "2026-12-03", piece: "S60" } }, "one too old is left");
+  const booked = { id: "S1-x", date: "2026-12-02", kind: "short", status: "ready", format: "flat-space", posts: [{ status: "scheduled", slot: "2026-12-03T18:00:00Z" }] } as any;
+  assert.equal(cli.planHero({ ...o, states: [], items: [booked] }).fresh!.date, "2026-12-04", "another format's Short fills the day");
+  assert.deepEqual(cli.planHero({ ...o, mode: "test", states: [s("S60", "making")] }), { fresh: { date: "2026-12-04", piece: "S60" } }, "test and real pieces are apart");
+});
+
+process.chdir(REPO);
+// Windows can hold a file for a moment: a leftover temp folder is no test result
+try { rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* left for the system to clear */ }
+if (failed.length) { console.error(`hero-book-selftest: ${passed} passed, ${failed.length} FAILED: ${failed.join(" | ")}`); process.exit(1); }
+console.log(`hero-book-selftest: ${passed} tests passed`);

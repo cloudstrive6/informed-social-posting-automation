@@ -15,7 +15,7 @@ import { readJson, writeJson } from "./fsx.js";
 import { log } from "./log.js";
 import { canProduce } from "./pause.js";
 import { coolingNow, type Cooldown } from "./meter.mjs";
-import { flatQuota } from "../flat/settings.js";
+import { flatQuota, heroQuota } from "../flat/settings.js";
 
 /** The cooldown that is still running, if any. Free. Where the ledger can't be read this says no and the real reservation decides. */
 export const claudeCooling = (env: NodeJS.ProcessEnv = process.env): Promise<Cooldown | undefined> => coolingNow(env);
@@ -28,8 +28,8 @@ export async function skipForCooldown(what: string, env: NodeJS.ProcessEnv = pro
   return true;
 }
 
-/** Does anything that consumes a radar result run? Flat space Shorts or long videos, or carousels (the old pipeline's one live kind). */
-export const radarWanted = (): boolean => flatQuota("short") > 0 || flatQuota("long") > 0 || canProduce("carousel");
+/** Does anything that consumes a radar result run? Flat space Shorts or long videos, Hero Science Diorama Shorts, or carousels (the old pipeline's one live kind). */
+export const radarWanted = (): boolean => flatQuota("short") > 0 || flatQuota("long") > 0 || heroQuota("short") > 0 || canProduce("carousel");
 
 /** The radar file's time is in the same UTC day as `now`. */
 export function radarIsFromToday(latest: { at?: unknown } | undefined, now = Date.now()): boolean {

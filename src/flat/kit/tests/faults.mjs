@@ -417,6 +417,22 @@ if (runs("place-view: the cell's receptor is the kind the words name")) {
   } finally { await kit.close(); }
   result(!wrong.length, "place-view: the cell's receptor is the kind the words name, and a plain one when they name both kinds or neither", wrong.slice(0, 3).join("; "));
 }
+/* a loop from a last scene with no limits back to the first scene's limits: they credit the first claim, so they never come back while the last line is still spoken (2026-12-27, a Short stopped at the follow-up check) */
+if (runs("loop-limits: a last scene with no limits")) {
+  const first = L("If you feel faint after a meal, sit down and rest for a while.", "look", { world: "consult", subject: "clipboard", camera: "fast-push" }, { limits: ["Made-up example for testing only."] });
+  const plain = L("A calm walk after dinner can feel good.", "look", { world: "space", subject: "shoe" }), ADV = "Not personal advice, so ask your prescriber what would suit you best this year.", advice = { text: ADV, shots: [["", "advice", { world: "consult", subject: "talk", text: ADV }]], care: "advice" };
+  const wrong = [];
+  for (const [what, last, tailS] of [["a plain last line", plain, 0.38], ["advice last", advice, 0.38], ["advice last, a longer tail", advice, 0.5]]) {
+    const f = build("short", { lines: [first, FILL[1], FILL[2], FILL[4], last], pad: false }); f.timing.duration = Math.ceil((f.timing.scenes.at(-1).end + tailS) * 60) / 60;   // 0.38 s is the paid voice's own tail (build.ts VOICE_PACE.tail), not the test timing's shorter one
+    const p = plan(f); if (!p.plan) { wrong.push(`${what}: ${p.problems[0]}`); continue; }
+    const r = await dryRun(p.plan, { workers: 4 }), word = Math.max(...p.plan.captions.map(c => c.words.at(-1).end)), back = r.onscreen.filter(x => (x.text || "").includes("Made-up example") && x.start > p.plan.N / 120), bad = r.problems.filter(q => q.id !== "reward")   /* the fixture's small advice picture is not what this test is about */ .map(q => `${q.id}: ${q.msg} at ${(q.first / 60).toFixed(1)} s`);
+    if (!back.length) bad.push("the first scene's limits never come back for the loop"); else { if (back[0].start < word - 0.02) bad.push(`the first scene's limits come back at ${back[0].start.toFixed(2)} s, but the last word ends at ${word.toFixed(2)} s`);
+      const adv = r.onscreen.filter(x => (x.text || "").includes("Not personal advice")), end = Math.max(-1, ...adv.map(x => x.end)); if (end > back[0].start + 0.16) bad.push(`the advice is still up at ${end.toFixed(2)} s, after the first scene's limits are full at ${(back[0].start + 0.13).toFixed(2)} s`); }
+    if (bad.length) wrong.push(`${what}: ${bad.slice(0, 3).join("; ")} (last word ${word.toFixed(2)} s, video ${(p.plan.N / 60).toFixed(2)} s)`);
+  }
+  result(!wrong.length, "loop-limits: the first scene's limits come back only after the last spoken word, and the advice has left by then", wrong.slice(0, 3).join(" | "));
+}
+if (runs("rack-focus: no shapes over the subject")) { const page = readFileSync(new URL("../page/film.js", import.meta.url), "utf8"); result(!/focusPull|v\.bokeh/.test(page), "rack-focus: the camera move draws no shapes over the subject", "film.js draws rack-focus shapes again"); }
 /* a molecule as the subject, in a close-up too short to read its scale note: the note waits for the limits before it to leave, the molecule waits for the note, and the note stays over the plain shot after it (2026-12-28 S23: 18 frames of a molecule with no note, and a note fully bright for 0.53 s) */
 if (runs("scale-note: a short molecule close-up after limits")) {
   const first = L("If you feel faint after a meal, sit down and rest for a while.", "look", { world: "consult", subject: "clipboard", camera: "fast-push" }, { limits: ["Made-up example for testing only."] });

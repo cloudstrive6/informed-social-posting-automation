@@ -258,7 +258,7 @@ await test("agent: only web checkers get web tools, and they can only open allow
   for (const name of agents.ALL_AGENTS) {
     const q2 = fakeQuery([okResult]);
     await agents.makeAgent(q2.run, ENV)(task(name));
-    assert.deepEqual(q2.seen[0].tools, ["flat-topic-check", "flat-fact-check", "flat-medical"].includes(name) ? ["WebSearch", "WebFetch"] : [], name);
+    assert.deepEqual(q2.seen[0].tools, ["flat-topic-check", "flat-fact-check", "flat-medical", "flat-scenes"].includes(name) ? ["WebSearch", "WebFetch"] : [], name);
   }
   await assert.rejects(agents.makeAgent(fakeQuery([okResult]).run, ENV)(task("ops-engineer")), /unknown/);
 });
@@ -2241,7 +2241,7 @@ await test("voice: an exit-6 stop shows its rule names and numbers in the log, a
 await test("writer: the prompt names every warmer-colour picture of the builder's measure (ACCENT_PICTURES), before any draft", async () => {
   const prompt = readFileSync(join(REPO, "agents/flat-writer.md"), "utf8"), line = prompt.split("\n").find(l => l.includes("warmer colour")) ?? "";
   const { ACCENT_PICTURES } = await import("../src/flat/build.js");
-  for (const pic of ACCENT_PICTURES) { const [world, subject] = pic.split("/"); assert.ok(line.includes(`\`${world}\``) && line.includes(`\`${subject}\``), `${pic} is named`); }
+  for (const pic of ACCENT_PICTURES) { const [world, subject] = pic.split("/"); assert.ok(line.includes(`\`${world}\``) && (!subject || line.includes(`\`${subject}\``)), `${pic} is named`); }
 });
 // the first real run on main (2026-12-16): S1 and S3 stopped at the cover after the render, with "cover failed (exit 1)"
 // and nothing more in the log. The post step now draws and checks the cover itself, and the writer gets its problems back
@@ -4879,11 +4879,11 @@ await test("slots: launch lead time, and never a slot the posting check would re
   assert.deepEqual([pub.slotProblems(asItem(early)).length, pub.slotProblems(asItem(first)).length], [0, 1]);
   resetConfig();
 });
-await test("launch: channel.json makes three Shorts a day and up to three long videos a week, one a day", () => {
+await test("launch: channel.json has flat space Shorts paused by the owner (0 a day since 2026-12-27; the launch amount was 3), and the amounts still mean three Shorts a day and up to three long videos a week, one a day", () => {
   const file = JSON.parse(readFileSync(join(REPO, "config/channel.json"), "utf8"));
   // long videos are off for the launch (2026-12-08): the kit's dry run is never clean on a long yet. Turn back on with longPerWeek 3
-  assert.deepEqual([file.videos.format, file.videos.shortPerDay, file.videos.longPerWeek], ["flat-space", 3, 0]);
-  setVideos({ ...copyOf(launchVideos), longPerWeek: 3 });
+  assert.deepEqual([file.videos.format, file.videos.shortPerDay, file.videos.longPerWeek], ["flat-space", 0, 0]);
+  setVideos({ ...copyOf(launchVideos), shortPerDay: 3, longPerWeek: 3 });
   assert.deepEqual([settings.flatQuota("short"), settings.flatQuota("long")], [3, 1]);
   assert.deepEqual([config.schedule.short, config.schedule.long], [["08:00", "13:00", "20:00"], ["14:00"]], "the launch's slots are 13:00 UTC for a Short and 19:00 UTC for a long video in December");
   resetConfig();

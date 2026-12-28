@@ -12,6 +12,8 @@
  * - A flat-space item also needs a complete, valid release record (src/publish/release.ts). The owner made flat-space
  *   the primary format on 2026-12-01. It's only safe in paused.approvedFormats because of that check: the label alone
  *   posts nothing. Never approve another new format without the same kind of check.
+ * - hero-diorama (owner, 2026-12-27) uses that same check and the same publisher. It has its own approval here and its
+ *   own automation switch (config.heroDiorama), and its record names the format, so neither format's approval covers the other.
  * To un-pause flat-vector, the owner moves it from paused.formats to paused.approvedFormats.
  */
 import { config } from "./config.js";
