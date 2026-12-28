@@ -37,7 +37,7 @@ async function signFaults() {
   const signs = read('scenes/signs.json', null); let check;
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
-  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, [...script.shots.map(s => s.text), ...known]));
+  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '']), ...(script.picture_facts || [])]));
   return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
@@ -74,6 +74,7 @@ if (cmd === 'same') {
   const saved = path.join(here, 'saved'), S = (f, or) => { try { return J(path.join(saved, f)); } catch { return or; } }, no = m => { console.log('NOT THE SAME:', m); process.exit(1); };
   const gone = S('work/left_out.json', []), drop = new Set(gone.map(x => x.text)), plan = read('scenes/shots.json', null), signs = read('scenes/signs.json', null), rep = read('scenes/screen_report.json', null);
   if (!plan?.shots || !Array.isArray(signs) || !rep || !has(path.join(saved, 'work/look.json'))) no('something is missing');
+  for (const f of ['script.json', 'timeline.json']) if (!has(path.join(saved, f))) console.log(`the saved report is from before ${f} was kept in it, so that is not compared`); else if (JSON.stringify(S(f)) !== JSON.stringify(read(f))) no(f === 'script.json' ? 'the script' : 'the timing');
   for (const s of plan.shots) if (s.tags) s.tags = s.tags.filter(g => !drop.has(g.t));
   const left = signs.filter(x => !drop.has(x.text)); rep.errors = rep.errors.filter(x => !gone.some(y => x.includes(`the tag '${y.text}' points at`)));
   const eq = (a, b) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 0.002 : a && b && typeof a === 'object' && typeof b === 'object' ? Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => k in b && eq(a[k], b[k])) : a === b;

@@ -45,12 +45,12 @@ export function tooSure(signs, known) {
 const NEG = /\b(no|not|never|nothing|none|nobody|neither|nor|without|cannot|hardly|rarely|seldom|barely|few|little|fail(s|ed)?|unlikely|instead of|stops?|prevents?|avoids?|myths?|false|wrong|untrue|thinks?|thought|believes?d?|says?|said|claims?|claimed|heard|supposed(ly)?|feels? like|seems?|doubts?|\w+n['\u2019]t)\b/gi, PLAIN = new Set('a an the of in on at to and or is are was be it its your you this that with for by from as'.split(' '));
 const root = w => w.replace(/['\u2019]s$/, '').replace(/(?<=...)(ies|es|s|ed|ing)$/, '').replace(/(?<=...)e$/, '').replace(/y$/, 'i');
 const core = t => (String(t).toLowerCase().match(/[a-z][a-z'\u2019]*/g) || []).filter(w => !PLAIN.has(w)).map(root);
-const BACK = /^\s*((but|and|well|actually|in fact)\s+)*(no\b|nope|not\b|wrong|false|(it|that|this|they|these|those|there)(['\u2019]s|['\u2019]re|\s+(is|does|do|did|are|was|were|has|have|had|will|would|can|could)\b)|(it|that|this|they)\s+(cannot|\w+n['\u2019]t))/i;
+const BACK = /^\s*((but|and|well|actually|in fact)\s+)*(no\b|nope|not\b|wrong|false|(it|that|this|they|these|those|there)(['\u2019]s|['\u2019]re|\s+(is|does|do|did|are|was|were|has|have|had|will|would|can|could)\b)|(it|that|this|they)\s+(cannot|never|\w+n['\u2019]t))/i;
 const nots = t => (String(t).match(NEG) || []).length + /\?\s*$/.test(t);
 /** A sign of two or more words keeps every "not" of the voice: "Nothing cures it" never becomes "Cures it", and a belief the voice asks about or then denies is not shown as a fact. Texts come in spoken order. */
 export function lostNot(signs, known) {
-  const read = c => ({ n: nots(c), has: new Set(core(c)), back: nots(c) > 0 && BACK.test(c) }), lines = known.map(read), clauses = known.flatMap(k => String(k).split(/(?<=[.!?;:,])(?=\s|$)|\s(?=but\s)/).filter(x => x.trim())).map(read);
-  clauses.forEach((c, i) => { const after = clauses[i + 1]; if (after?.back) c.n += 1; });           // "It does not." "That is not true." "No."
+  const read = c => ({ n: nots(c), has: new Set(core(c)), back: nots(c) > 0 && BACK.test(c), size: String(c).trim().split(/\s+/).length }), lines = known.map(read), clauses = known.flatMap(k => String(k).split(/(?<=[.!?;:,])(?=\s|$)|\s(?=but\s)/).filter(x => x.trim())).map(read);
+  clauses.forEach((c, i) => { for (const d of clauses.slice(i + 1, i + 4)) { if (d.back) { c.n += 1; break; } if (d.size > 5) break; } });           // "It does not." "That is not true." "No."
   return signs.flatMap(s => { const w = core(s?.text), mine = nots(s?.text); if (w.length < 2) return []; const all = c => w.every(x => c.has.has(x)), from = clauses.filter(all);
     // words picked from different parts of a line: every "not" in that line counts
     return (from.length ? from.every(c => c.n > mine) : lines.some(c => all(c) && c.n > mine)) ? [`the tag "${s.text}" leaves out the voice's "not". Say it with the "not", or leave the tag out`] : []; });
