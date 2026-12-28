@@ -216,7 +216,8 @@ export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft
   const hook = timeline.hook as Timeline["hook"] | null;
   if (hook !== undefined && (!draft.hook_text || hook?.text !== draft.hook_text)) out.push("the hook text on screen isn't the script's");
   else if (hook && !(hook.t0 === 0 && Number.isFinite(hook.t1) && hook.t1 <= list[0].t1 + 0.001 && hook.t1 >= Math.min(list[0].t1, hookSeconds(draft.hook_text)) - 0.01)) out.push("the hook text is up at the wrong time");
-  if (out.length && hook !== undefined && typeof hook?.text !== "string") return out;
+  // a hook that was refused is never read any further
+  if (out.some(x => x.startsWith("the hook text"))) return [...new Set(out)];
   // each scene's label and note stay up from its own start to the next one's, and every caption word is on time
   list.forEach((x, i) => {
     const said = timing.scenes[i].words, from = i ? list[i - 1].t1 : 0;
