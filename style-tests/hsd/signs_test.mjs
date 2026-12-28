@@ -25,4 +25,6 @@ t('You do not feel it, but over 100,000 beats pass each day.', ['Up to 100,000 b
 const no = (voice, bad, good) => { for (const x of bad) assert.equal(lostNot([{ text: x }], voice).length, 1, `should block: "${x}"`); for (const x of good) assert.equal(lostNot([{ text: x }], voice).length, 0, `should pass: "${x}"`); };
 no(['Nothing cures heart disease.', 'Your heart is not a bag, but it stores blood.'], ['Cures heart disease'], ['Nothing cures heart disease', 'Heart', 'Stores blood', 'Heart disease and age']);
 no(["It doesn't burn fat overnight.", 'Coffee never causes dehydration.', 'You should not skip meals.', 'Cells burn fat all day'], ['Causes dehydration', 'Skip meals', 'Burns fat overnight'], ['Burn fat', 'Never skip meals', 'Coffee']);
+for (const [v, bad] of [['Sugar, on its own, does not cause diabetes.', 'Sugar causes diabetes'], ['Coffee is safe: it does not dry you out.', 'Coffee dries you out'], ['Carrots help your eyes, but they will not fix them.', 'Carrots fix eyes'], ['Detox teas fail to clean your liver.', 'Detox teas clean liver'], ['Few people need extra protein.', 'Need extra protein']]) no([v], [bad], [v]);
+no(['Carrots help your eyes, but they will not fix them.', 'Exercise prevents heart disease.'], [], ['Carrots help your eyes', 'Prevents heart disease']);
 console.log('sign tests passed');
