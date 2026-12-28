@@ -13,7 +13,6 @@
  * A must-fix in the words is settled before the film is made. Nothing after the film can change it, so there is no fix
  * round: the gate books it, books it with warnings, or stops it, by the owner's standing rules.
  */
-import { log } from "../lib/log.js";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { sourceUrl } from "../flat/agent.js";
 import { checkSteps } from "../flat/checks.js";
@@ -200,6 +199,9 @@ export function tiktokMoment(ms: unknown, t: Timeline, draft: Draft): number {
   return s && s.care === "none" && !s.limits.length && !draft.scenes.some(x => x.corrects === s.id) ? ms as number : 0;
 }
 
+/** How long the hook text is up when scene 1 is long enough, as the film's maker works it out (make_timeline.py hook_of). */
+const hookSeconds = (t: string) => Math.max(2.15, 1.15 + 0.23 * t.split(" ").length);
+
 /** Everything the film must agree with. An empty list means it was made from this script and this voice. */
 export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft; timing: Timing; timeline: Timeline; signs: unknown; report: CoverReport; video: string | undefined; cover: string | undefined }): string[] {
   const { given, draft, timing, timeline } = o, out: string[] = [];
@@ -213,7 +215,7 @@ export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft
   // the hook text is the script's own, up from the first frame and gone by the end of scene 1. A film without it still counts
   const hook = timeline.hook as Timeline["hook"] | null;
   if (hook !== undefined && (!draft.hook_text || hook?.text !== draft.hook_text)) out.push("the hook text on screen isn't the script's");
-  else if (hook && !(hook.t0 === 0 && hook.t1 > 0 && hook.t1 <= list[0].t1 + 0.001)) out.push("the hook text is up at the wrong time");
+  else if (hook && !(hook.t0 === 0 && Number.isFinite(hook.t1) && hook.t1 <= list[0].t1 + 0.001 && hook.t1 >= Math.min(list[0].t1, hookSeconds(draft.hook_text)) - 0.01)) out.push("the hook text is up at the wrong time");
   if (out.length && hook !== undefined && typeof hook?.text !== "string") return out;
   // each scene's label and note stay up from its own start to the next one's, and every caption word is on time
   list.forEach((x, i) => {
@@ -240,7 +242,7 @@ async function takeFilm(p: Piece) {
   const draft = p.json<Draft>("draft.json"), timeline = read<Timeline>("timeline.json"), signs = read<Sign[]>("signs.json"), report = read<CoverReport>("cover.json");
   const problems = filmProblems({ given: p.json("film-script.json"), back: read("script.json"), draft, timing: p.json("timing.json"), timeline, signs, report, video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") });
   if (problems.length) throw new Skip(`the film can't be used: ${problems.slice(0, 8).join("; ")}`);
-  if (draft.hook_text && !timeline.hook) log.warn(`${p.state.piece}: the film doesn't show the hook text`);
+  if (draft.hook_text && !timeline.hook) warnPiece(p, "film", "it doesn't show the hook text");
   p.write("on-screen.json", heroOnScreen(timeline, draft, signs));
   mkdirSync(p.path("final"), { recursive: true });
   copyFileSync(p.path("film/cover.jpg"), p.path(p.cover));

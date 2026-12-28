@@ -470,16 +470,23 @@ function clauseOf(text: string, part: string): string {
 /** `part` appears in `text` exactly, as whole words. */
 export const wholeWordsIn = (text: string, part: string) => !!part && new RegExp(`(^|[^A-Za-z0-9'])${escape(part)}($|[^A-Za-z0-9'])`).test(text);
 const NUMBER = "(?:\\d[\\d.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|million|billion|half|third|quarter)";
+const COUNTED = new RegExp(`(?:^|[^A-Za-z0-9.,])${NUMBER}$`, "i"), OPENS = new RegExp(`^${NUMBER}(?![A-Za-z])`, "i"), HOLDS = new RegExp(`(?:^|[^A-Za-z0-9-])${NUMBER}(?![A-Za-z])`, "i");
+/** A last number that is a name or a year, with no unit after it: "GLP-1", "type 2", "in 2020", "no one". */
+const NO_UNIT = /(?:[A-Za-z]-\d+|\b(?:type|types|omega|vitamin|phase|stage|step|part|number)[\s-]\S+|\bin (?:19|20)\d\d|\b(?:no|the|this|that|any|some|every|each) one)$/i;
+const JOINED = new RegExp(`(?:[$\u20ac\u00a3]|(?:^|[^A-Za-z0-9])${NUMBER}(?:\\s*[-\u2013]\\s*|\\s+(?:to|or|and|in|out of|of|point|times)\\s+(?:the |every |a )?|\\s+))$`, "i");
+const GOES_ON = new RegExp(`^(?:\\s*[-\u2013]\\s*|\\s+(?:to|or)\\s+)(?:[^\\s]+\\s+)?${NUMBER}(?![A-Za-z])|^\\s+(?:a|an|per|each|every)\\s+(?:second|minute|hour|day|night|week|month|year|meal|dose|person|time)\\b`, "i");
 /**
- * Whether words copied from a line cut one of its numbers short: "About 2" from "About 2.5", "90" from "90%" or "90 percent",
- * "10 pounds" from "5 to 10 pounds" (2026-12-29). True only when every place they stand in the line does.
+ * Whether words copied from a line cut one of its numbers short, so they would say something else alone on screen: "About 2"
+ * from "About 2.5", "5kg" from "2.5kg", "90" from "90%" or "90 percent", "10 pounds" from "5 to 10 pounds", "5 adults" from "1 in 5
+ * adults", "5 pounds" from "5 pounds a week" (2026-12-29). True only when every place they stand in the line does. A mark inside
+ * a number always counts, so nothing passes here that the film's maker refuses after the voice (make_timeline.py hook_of).
  */
 export function cutsNumber(text: string, part: string): boolean {
   const at = [...text.matchAll(new RegExp(`(?<![A-Za-z0-9'])${escape(part)}(?![A-Za-z0-9'])`, "g"))].map(m => m.index!);
-  const ends = new RegExp(`(?:^|[^A-Za-z0-9.,])${NUMBER}$`, "i").test(part), starts = new RegExp(`^${NUMBER}(?![A-Za-z])`, "i").test(part);
+  const ends = COUNTED.test(part) && !NO_UNIT.test(part), starts = OPENS.test(part), holds = HOLDS.test(part);
   return at.length > 0 && at.every(i => {
     const before = text.slice(0, i), after = text.slice(i + part.length);
-    return (ends && /^(?:[.,]\d|\s?%|[\s-]+[A-Za-z0-9])/.test(after)) || (starts && new RegExp(`(?:\\d[.,]|[$\u20ac\u00a3]|(?:^|[^A-Za-z0-9])${NUMBER}(?:\\s*[-\u2013]\\s*|\\s+(?:to|or|and)\\s+|\\s+))$`, "i").test(before));
+    return /\d[.,]$/.test(before) || /^(?:[.,]\d|\s?%)/.test(after) || (ends && /^[\s-]+[A-Za-z0-9]/.test(after)) || (starts && JOINED.test(before)) || (holds && GOES_ON.test(after));
   });
 }
 
@@ -537,6 +544,8 @@ export function shapeProblems(d: Draft, kind: VideoKind, L: Limits): string[] {
     need(n >= 1 && n <= L.hookWords && d.hook_text === flat(d.hook_text), `hook_text must be 1 to ${L.hookWords} words`);
     need(!!s1 && wholeWordsIn(s1.text, d.hook_text), "hook_text must be copied exactly from scene 1");
     need(d.hook_text.length <= HOOK_LETTERS, `hook_text must fit in ${HOOK_LETTERS} letters`);
+    // a hormone's name is up while the voice says these very words, so it is never seen while another one is described
+    need(!s1 || !hormonesIn(d.hook_text).length || s1.text.startsWith(d.hook_text), "a hook_text that names a hormone must be the first words of scene 1");
     need(!s1 || !cutsNumber(s1.text, d.hook_text), "hook_text cuts a number short, so it would say something else on screen. Copy the whole number with its unit, or leave the number out");
     // a "not" elsewhere in scene 1 doesn't matter. One in the hook's own clause must come with it.
     need(!!s1 && nots(d.hook_text) === nots(clauseOf(s1.text, d.hook_text)), "hook_text can't drop or change a \"not\", \"never\" or \"no\" from scene 1");

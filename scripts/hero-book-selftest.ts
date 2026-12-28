@@ -664,13 +664,16 @@ await test("the hook text: sent with the script, checked when the film comes bac
   const said = (change: (f: Film) => void) => { filmed(p, change); return hero.filmProblems({ given, back: p.json("film/script.json"), draft: d, timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; "); };
   const end = p.json<any>("timing.json").scenes[1].start;
   assert.equal(said(() => undefined), "", "a film without the hook text still counts");
-  assert.equal(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2.15 }; }), "");
-  const seen = hero.heroOnScreen(p.json("film/timeline.json"), d, []); assert.deepEqual(seen[0], { kind: "label", scene: "s1", text: HOOK, start: 0, end: 2.15 }, "the readers of the finished film see it");
-  for (const [bad, why] of [[{ text: "burned fat turns", t0: 0, t1: 2 }, /isn't the script's/], [{ t0: 0, t1: 2 }, /isn't the script's/], [null, /isn't the script's/], [{ text: HOOK, t0: 0.5, t1: 2 }, /wrong time/], [{ text: HOOK, t0: 0, t1: end + 1 }, /wrong time/], [{ text: HOOK, t0: 0 }, /wrong time/]] as const)
+  assert.equal(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2.3 }; }), "");
+  const seen = hero.heroOnScreen(p.json("film/timeline.json"), d, []); assert.deepEqual(seen[0], { kind: "label", scene: "s1", text: HOOK, start: 0, end: 2.3 }, "the readers of the finished film see it");
+  for (const [bad, why] of [[{ text: "burned fat turns", t0: 0, t1: 2 }, /isn't the script's/], [{ t0: 0, t1: 2 }, /isn't the script's/], [null, /isn't the script's/], [{ text: HOOK, t0: 0.5, t1: 2 }, /wrong time/], [{ text: HOOK, t0: 0, t1: end + 1 }, /wrong time/], [{ text: HOOK, t0: 0 }, /wrong time/], [{ text: HOOK, t0: 0, t1: "2.3" }, /wrong time/], [{ text: HOOK, t0: 0, t1: [2] }, /wrong time/], [{ text: HOOK, t0: 0, t1: true }, /wrong time/], [{ text: HOOK, t0: 0, t1: 0.01 }, /wrong time/]] as const)
     assert.match(said(f => { f.timeline.hook = bad; }), why, JSON.stringify(bad));
   d.hook_text = ""; assert.match(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2 }; }), /isn't the script's/, "a hook the script doesn't have");
   // before the voice: a number is never cut short, and the words fit the screen
   for (const [text, part, cut] of [["About 2.5 pounds go.", "About 2", true], ["90% of it leaves.", "90", true], ["90 percent of it leaves.", "90", true], ["You lose 5 to 10 pounds.", "10 pounds", true], ["Two thirds of it leaves.", "Two", true], ["It fell by 1,000 steps.", "000 steps", true],
+    ["You can lose 2.5kg of fat.", "5kg of fat", true], ["You need B12.5 of it.", "You need B12", true], ["1 in 5 adults has it.", "5 adults has it", true], ["Only one out of ten people know.", "ten people know", true], ["Two point five pounds go.", "five pounds go", true],
+    ["You lose 5 pounds to 10 pounds.", "You lose 5 pounds", true], ["You lose 5 pounds a week.", "You lose 5 pounds", true], ["1 in 5 adults has it.", "1 in 5 adults", false],
+    ["Your body makes GLP-1 after every meal.", "Your body makes GLP-1", false], ["Type 2 diabetes is common.", "Type 2", false], ["In 2020 it changed.", "In 2020", false], ["No one told you this.", "No one", false], ["GLP-1 levels rise when you eat.", "GLP-1 levels rise", false],
     ["Two thirds of it leaves.", "Two thirds", false], ["Your body burns 2.5 pounds.", "2.5 pounds", false], ["Someone knows it.", "Someone", false], ["In 2020, it changed.", "In 2020", false], ["The liver has four jobs.", "four jobs", false]] as const) {
     assert.equal(words.cutsNumber(text, part), cut, `${text} | ${part}`);
     const x = draft(); x.beats[0].beat = "hook"; x.scenes[1].corrects = ""; x.scenes[0].text = text; x.hook_text = part; assert.equal(words.shapeProblems(x, "short", limits).some(y => /cuts a number short/.test(y)), cut);
