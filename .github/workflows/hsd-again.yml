@@ -1,0 +1,26 @@
+name: Draw a reviewed film again
+# For a film that passed its review and was then lost: it is built again from the saved scenes file, compared with what was reviewed, drawn and
+# given back to its piece. It is started by hand, has no Claude sign-in, and stops if the review was blocking or anything differs. It posts nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      shelf: { type: string, required: true, description: "The film run's shelf: date-run-attempt" }
+      piece: { type: string, required: true }
+      date: { type: string, required: true }
+      mode: { type: choice, options: [test, real], default: test }
+
+permissions: { contents: read }
+
+jobs:
+  film:
+    if: github.ref == 'refs/heads/main'
+    permissions: { contents: write } # the maker's first job asks for it (the AI meter's branch); no AI is called here
+    uses: ./.github/workflows/hsd-maker.yml
+    with:
+      piece: ${{ inputs.piece }}
+      date: ${{ inputs.date }}
+      mode: ${{ inputs.mode }}
+      again: ${{ inputs.shelf }}
+    secrets:
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}

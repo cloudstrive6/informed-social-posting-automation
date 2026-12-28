@@ -16,7 +16,8 @@ case "$1" in
     [ -n "$ok" ] || { echo "Blender could not be downloaded"; exit 1; }
     mkdir -p "$RUNNER_TEMP/blender"; tar -xf "$F" -C "$RUNNER_TEMP/blender" --strip-components=1 --no-same-owner; rm "$F" ;;
   sound)
-    ff; awk '/^(numpy|scipy|soundfile|cffi|pycparser)==/{p=1} /^[a-zA-Z]/&&!/^(numpy|scipy|soundfile|cffi|pycparser)==/{p=0} p' ../../python/flat_voice_lock.txt > "$RUNNER_TEMP/sound.lock"
-    python3 -m venv "$RUNNER_TEMP/a"; "$RUNNER_TEMP/a/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/sound.lock" ;;
+    ff; awk '/^(numpy|scipy|soundfile|cffi|pycparser|typing-extensions)==/{p=1} /^[a-zA-Z]/&&!/^(numpy|scipy|soundfile|cffi|pycparser|typing-extensions)==/{p=0} p' ../../python/flat_voice_lock.txt > "$RUNNER_TEMP/sound.lock"
+    python3 -m venv "$RUNNER_TEMP/a"; "$RUNNER_TEMP/a/bin/pip" install -q --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/sound.lock"
+    "$RUNNER_TEMP/a/bin/pip" check; "$RUNNER_TEMP/a/bin/python" -c "import numpy, scipy.signal, soundfile" ;;
   *) exit 2 ;;
 esac

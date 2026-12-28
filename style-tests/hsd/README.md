@@ -8,7 +8,7 @@ Makes the film for one Short from a checked script and a finished voice. `.githu
 4. `round.sh review` (Claude, `agent_look.md`): an independent look at the pictures, then the verdict. Two corrections at most.
 5. `render.mjs clip` in four parts, `assemble.sh` for music, effects and level, `maker.mjs pack` for the six files.
 
-Tests: `box_test.sh` (Linux; attacks the box), `accept_test.py`, `screen_test.py`, `make_timeline_test.py`, `store_test.mjs`, `signs_test.mjs`, `round_test.sh`, `rules_test.mjs`, `trim_test.sh`. The run repeats them before Claude starts.
+Tests: `box_test.sh` (Linux; attacks the box), `accept_test.py`, `screen_test.py`, `make_timeline_test.py`, `store_test.mjs`, `signs_test.mjs`, `round_test.sh`, `rules_test.mjs`, `trim_test.sh`, `again_test.sh`, `assemble_test.sh` (the joining step, on a made-up film). The run repeats them before Claude starts.
 `people_check.mjs` stops a person who is too close to one in a recent video. `store.mjs` is the maker's own shelf in the private store.
 No script, voice or finished film is ever kept here: they come from the private store and leave with the run.
 
@@ -22,3 +22,5 @@ No script, voice or finished film is ever kept here: they come from the private 
 | three, puppeteer-core (npm) | Rendering | MIT, Apache-2.0 |
 
 Health statements and their sources are checked before the maker is given a script. An AI source check is not medical review.
+
+A film that passed its review and was then lost can be drawn again with no Claude call: start `hsd-again.yml` by hand with the run's shelf, piece, date and mode, within 7 days. It stops if the review was blocking or the new build is not the reviewed one. `hsd-rehearse.yml` tries only the joining step, with no keys.

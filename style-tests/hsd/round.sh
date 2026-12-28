@@ -2,6 +2,7 @@
 # One round of making the scenes. The keys are given step by step in the workflow; "build" never gets one.
 #   round.sh build            screens the file Claude wrote, builds it in the box, takes the result as data, measures and photographs it
 #   round.sh review <1|2|3>   independent picture review, verdict, and a correction when one is needed and left. Writes next=fix|film for the workflow
+#   round.sh again            rebuilds the reviewed scenes file in saved/ (an earlier run's report), and goes on only if it is still allowed and still the same. No Claude
 set -euo pipefail
 cd "$(dirname "$0")"; B=${RUNNER_TEMP:?}/box
 none() { echo "{\"errors\":[\"$1\"],\"warnings\":[]}"; }
@@ -35,4 +36,13 @@ elif [ "$1" = review ]; then
     [ "$USE" = this ] || { rm -rf scenes work; cp -r good/scenes good/work .; echo "the best earlier build is used" | tee -a "$GITHUB_STEP_SUMMARY"; }
     ../../node_modules/.bin/tsx maker.mjs moment > work/cover_t.txt
   fi
+elif [ "$1" = again ]; then
+  M=../../node_modules/.bin/tsx; stop() { echo "This film may not be drawn again: $1." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+  fine() { V=0; NEED_LOOK=1 $M maker.mjs verdict || V=$?; if [ "$V" = 4 ] && $M maker.mjs trim; then V=0; NEED_LOOK=1 $M maker.mjs verdict || V=$?; fi; case "$V" in 0|3|5) ;; *) stop "$1" ;; esac; }
+  python3 -I -c "import json,sys;sys.exit(json.load(open('saved/work/verdict.json'))['block']!=[])" || stop "its last review was blocking"
+  [ ! -f work/recent_people.json ] || cp work/recent_people.json fresh_people.json          # the people of today's recent videos, not of the lost run's
+  rm -rf scenes work sheets good; cp -r saved/scenes saved/work saved/sheets .; [ ! -f fresh_people.json ] || mv fresh_people.json work/recent_people.json; fine "the saved build is blocked by today's rules"
+  for f in scenes/shots.json scenes/signs.json work/left_out.json; do [ ! -f "$f" ] || cp "$f" "saved/$f"; done          # a sign that today's rules leave out stays out
+  bash "$PWD/round.sh" build; $M maker.mjs same || stop "the new build is not the reviewed one"
+  fine "the new build is blocked"; $M maker.mjs moment > work/cover_t.txt; echo "the reviewed film is ready to be drawn again" | tee -a "$GITHUB_STEP_SUMMARY"
 else exit 2; fi

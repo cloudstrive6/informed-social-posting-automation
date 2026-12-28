@@ -15,8 +15,9 @@ on:
       piece: { type: string, required: true }
       date: { type: string, required: true }
       mode: { type: string, required: true }
+      again: { type: string, default: "", description: "The shelf of an earlier run whose reviewed scenes are drawn again, with no Claude" }
     secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: { required: true }
+      CLAUDE_CODE_OAUTH_TOKEN: { required: false } # not given when a reviewed film is drawn again
       B2_KEY_ID: { required: true }
       B2_APPLICATION_KEY: { required: true }
 
@@ -26,6 +27,7 @@ env: # values reach the commands as variables, never as text inside them
   PIECE_ID: ${{ inputs.piece }}
   CONTENT_DATE: ${{ inputs.date }}
   FLAT_MODE: ${{ inputs.mode }}
+  AGAIN: ${{ inputs.again }}
 
 defaults:
   run:
@@ -46,15 +48,19 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with: { python-version: "3.12" } # the locked packages are for 3.12
       - name: This run's own shelf in the private store
         id: shelf
         run: S="$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; echo "shelf=$S" >> "$GITHUB_OUTPUT"; echo "HSD_SHELF=$S" >> "$GITHUB_ENV"; echo "FILM_DIR=$RUNNER_TEMP/film" >> "$GITHUB_ENV"
       - name: Tools (no keys)
-        run: (cd ../.. && npm ci > /dev/null); bash tools.sh page; bash tools.sh blender
+        run: (cd ../.. && npm ci > /dev/null); bash tools.sh page; bash tools.sh blender; bash tools.sh sound
       - name: Attack the box; the run stops here if one door is open (no keys)
         run: bash box_test.sh
       - name: The small tests (no keys)
-        run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+        run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; bash again_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+      - name: The last step, tried on a made-up film before anything is spent (no keys)
+        run: bash assemble_test.sh
       - name: Bring in the script, voice and recent people (private store keys)
         run: (cd ../.. && npx tsx src/hero/cli.ts film-pull); ../../node_modules/.bin/tsx store.mjs people
         env:
@@ -62,15 +68,27 @@ jobs:
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Line up the words (no keys)
         run: cp "$FILM_DIR"/{script.json,narration.wav,timing.json} . && python3 -I make_timeline.py timing.json
+      - name: Bring in the reviewed scenes of an earlier run (private store keys, reading only)
+        if: env.AGAIN != ''
+        run: HSD_SHELF="$AGAIN" ../../node_modules/.bin/tsx store.mjs fetch report.tar
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Build the reviewed scenes again, sealed off, and check they are the same (no keys)
+        if: env.AGAIN != ''
+        run: mkdir saved; tar -xf report.tar -C saved --no-same-owner; bash round.sh again
       - name: Claude writes this video's scenes (Claude sign-in)
+        if: env.AGAIN == ''
         run: ../../node_modules/.bin/tsx maker.mjs write
         env:
           INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: Build 1, sealed off (no keys)
+        if: env.AGAIN == ''
         run: bash round.sh build
       - name: Review 1 (Claude sign-in)
         id: r1
+        if: env.AGAIN == ''
         run: bash round.sh review 1
         env:
           INFORMED_METER_TOKEN: ${{ github.token }}
@@ -98,7 +116,7 @@ jobs:
         run: tar -cf built.tar script.json narration.wav timing.json timeline.json scenes work
       - name: Pack the report, whatever happened (no keys)
         if: always()
-        run: mkdir -p work scenes sheets && tar -cf report.tar --exclude='*.glb' work scenes sheets
+        run: mkdir -p work scenes sheets && tar -cf report.tar --exclude='*.glb' work scenes sheets $(ls script.json timeline.json 2> /dev/null)
       - name: Put the scenes on the shelf (private store keys)
         run: ../../node_modules/.bin/tsx store.mjs send built.tar
         env:
@@ -187,7 +205,8 @@ jobs:
 
   clear:
     needs: [make, draw, assemble]
-    if: always() && needs.make.outputs.shelf != ''
+    # only after a finished film: when a later job fails, the drawn parts stay (at most 7 days), so "Re-run failed jobs" can carry on without Claude
+    if: needs.assemble.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
