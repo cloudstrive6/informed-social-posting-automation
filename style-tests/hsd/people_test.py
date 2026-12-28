@@ -13,7 +13,7 @@ try:
         """The faults and warnings of one short scene. helped=False switches the tool's own corrections off, so the measuring itself is tried."""
         N[0] += 1; H.REPORT["errors"].clear(); H.REPORT["warnings"].clear(); begin(f"s{N[0]}", 0, seconds); A = (Actor if helped else Raw)(WHO); things(A)
         if not helped: A.clear = lambda bad: None; A.settle = lambda: False; A._fixed = lambda t: dict(A.want(t) or {}); A.stretch = lambda: None
-        A.act(seconds, lambda t: dict(pose(A) if pose.__code__.co_argcount == 1 else pose(A, t), jaw=.2 + .2 * t, smile=.4)); end(); return list(H.REPORT["errors"]), list(H.REPORT["warnings"]), A
+        A.act(seconds, lambda t: dict(pose(A, t) if "t" in pose.__code__.co_varnames[:pose.__code__.co_argcount] else pose(A), jaw=.2 + .2 * t, smile=.4)); end(); return list(H.REPORT["errors"]), list(H.REPORT["warnings"]), A
     def want(name, got, *parts, no=()):
         ok = all(any(all(w in x for w in p) for x in got) for p in parts) and not any(any(w in x for w in no) for x in got)
         print("OK  " if ok else "FAIL", name, "" if ok else got); FAILS.extend([] if ok else [name])
@@ -33,6 +33,7 @@ try:
     # good poses pass, and the tool puts right what it can
     e, w, _ = run("clean", lambda A: dict(handR=(-.2, -.36, top(A) + .22), palmR=("forward", "in")), table(.04, -.30)); want("arms clear of the table pass", e + w, no=("goes through", "bent"))
     e, w, _ = run("rest", flat, table(.04, -.28)); want("hands resting on the table's edge pass", e, no=("goes through", "bent", "inside"))
+    for z in (.012, 0, -.012): e, w, _ = run("low", lambda A, z=z: flat(A, z), table(.04, -.28)); want(f"a hand told to go {2.4 - 100 * z:.1f} cm too low comes up on top", e, no=("inside", "goes through"))
     e, w, A = run("helped", up, bench(.03, -.22)); want("the tool lifts an elbow clear", e, no=("goes through",)); want("and it had something to lift", ["yes"] if A.bow["R"] else [], ("yes",))
     e, w, A = run("curled", lambda A: dict(handR=(-.16, -.42, top(A) + .03), palmR=("forward", "down")), table(.04, -.24)); want("curled fingers come up out of a thin table top", e, no=("inside", "goes through"))
     e, w, A = run("cup", lambda A: dict(handR=(-.262, -.40, top(A) + .06), palmR=("forward", "in"), gripR=.3), lambda A: (table(.04, -.24)(A), cyl("cup", mat("cup", (.8, .8, .8)), (-.20, -.42, top(A) + .05), .035, .1))); want("a hand stays round a cup", e, no=("inside", "goes through")); want("and is not pushed off it", [] if (Vector(A.fn(.3)["handR"]) - Vector((-.262, -.40, top(A) + .06))).length < .035 else [tuple(A.fn(.3)["handR"])])
