@@ -546,11 +546,19 @@ await test("why the voice was refused: the owner reads every word, and the publi
   const heard = (h: string, scene = "s3") => ({ scenes: ["s1", "s3"], differences: [{ scene, expected: "secret word", heard: h }] });
   const take = (n: number, ok: boolean, ...problems: string[]) => ({ take: `t00_r1_${n}`, tokens: 1, max_tokens: 2, wpm: 200 + n, ok, problems });
   p.write("logs/voice-words.json", [heard("secret bird"), take(0, false, "words differ in 1 places", "medicine name 1/0"), heard("secret herd"), take(1, false, "words differ in 1 places", "a secret new reason"),
-    take(2, false, "length: 240 words a minute", "pitch +3.4 semitones from the nearest approved take"), { scenes: ["s1"], tolerated: [{ scene: "s1", expected: "secret", heard: "secrets" }] }, take(3, true), heard("secret late", "secret-id"), take(4, false, "the last 4 words aren't heard exactly")]);
+    take(2, false, "length: 240 words a minute", "pitch +3.4 semitones from the nearest approved take"), { scenes: ["s1"], tolerated: [{ scene: "s1", expected: "secret", heard: "secrets" }] }, take(3, true), heard("secret alone", "s1"), { finished: "t00_r1_3", problems: ["chunk 0: words differ in 1 places"] }, heard("secret settled", "s1"), { finished: "t00_r1_3", problems: ["1 plain places heard differently only on their own"], settled: true }, heard("secret late", "secret-id"), take(4, false, "the last 4 words aren't heard exactly")]);
   const w = cli.whyText(p);
-  for (const x of ['t00_r1_0: refused, 200 words a minute; words differ in 1 places; medicine name 1/0', 's3: the script says "secret word", heard "secret bird"', '2 of 5 takes, s3: "secret word" heard as "secret bird" (1), "secret herd" (1)', "a secret new reason", "t00_r1_3: passes"]) assert.ok(w.text.includes(x), x);
-  assert.match(w.counts, /voice 1 of 5 takes passed, 200 to 204 words a minute; words differ 2; medicine name 1; other 1; pace 1; pitch 1; last words 1; one place in s3 in 2 takes \(2 words, heard as 2 different things\); one place in a scene in 1 takes/);
+  for (const x of ['t00_r1_0: refused, 200 words a minute; words differ in 1 places; medicine name 1/0', 's3: the script says "secret word", heard "secret bird"', '2 of 5 takes, s3: "secret word" heard as "secret bird" (1), "secret herd" (1)', "a secret new reason", "t00_r1_3: passes", "t00_r1_3: refused in the finished sound; chunk 0: words differ in 1 places", 'a part on its own heard "secret alone"', "t00_r1_3: settled in the finished sound", 'a part on its own heard "secret settled"']) assert.ok(w.text.includes(x), x);
+  assert.match(w.counts, /voice 1 of 5 takes passed, 200 to 204 words a minute; finished sounds refused 1; settled 1; words differ 2; medicine name 1; other 1; pace 1; pitch 1; last words 1; one place in s3 in 2 takes \(2 words, heard as 2 different things\); one place in a scene in 1 takes/);
   assert.ok(!/secret|bird|herd/.test(w.counts));
+});
+
+await test("replaying saved takes: read only, the store's keys in one step, and only this piece's own takes", async () => {
+  const code = readFileSync(join(REPO, ".github/workflows/hero-voice-replay.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
+  assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m);
+  assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token|GEMINI|CLAUDE_CODE|TELEGRAM/.test(code));
+  const keyed = code.split(/\n      - /).filter(x => /secrets\./.test(x));
+  assert.equal(keyed.length, 1); assert.match(keyed[0], /cli\.ts takes-pull/);
 });
 
 await test("the topic radar runs for this format only while it is switched on", async () => {

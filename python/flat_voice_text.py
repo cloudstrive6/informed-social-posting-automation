@@ -850,6 +850,55 @@ def soft_places(text, heard):
     return out
 
 
+# Words that a part of the finished sound, played on its own, may never swap, drop or add, beyond strict_word(). Used by plain_places()
+# only. What something does, who it happens to, conditions and germs, more of the body, what is taken, and small words that carry an amount.
+CLAIM = set("prevent permit cause cure treat trigger activate inhibit narrow widen die dies died live lives lived kill killed save start stop starts stops "
+            "begin end enter leave work fail protect damage heal burn store release absorb digest inject ingest swallow test tested prove proven "
+            "man men woman women child children adult adults people patient patients baby babies infant teen doctor doctors nurse pharmacist pregnant pregnancy "
+            "fever seizure clot clots plaque plaques asthma eczema virus viruses bacteria bacterial infection infections tumor tumors tumour tumours rash rashes "
+            "allergy allergies allergic attack failure disease diseases symptom symptoms side effect effects "
+            "ear ears arm arms leg legs bladder gallbladder spleen colon throat skull spine skin tongue mouth head neck back chest hand hands foot feet cell cells "
+            "tablet tablets capsule capsules vaccine vaccines antibiotic antibiotics placebo vitamin vitamins protein proteins sodium potassium calcium iron "
+            "salt alcohol water fibre fiber food meal medicine medicines drug drugs steroid steroids hormone hormones "
+            "about nearly almost around roughly than per every other as from to by left right lift only also just still even "
+            "never always often sometimes usually "
+            "arthritis bronchitis hepatitis nephritis anemia anaemia leukemia leukaemia sprain strain inflammation information uterus ureter hip hips lip lips "
+            "retina rotator cholesterol cortisol oxygen nitrogen antibody antibodies antigen antigens contract expand tighten loosen relax squeeze widen "
+            "dehydrated rehydrated hydrated myth myths fact facts break make build drop or and if when unless until tell ask".split())
+
+
+def plain_places(text, heard):
+    """The differing places if none of them is known to matter, at most two words on each side, or None. No list of words is ever
+    complete, so this is only one of several conditions, and the listens are the real proof. Never let through: a strict word
+    (strict_word()) or a claim word (CLAIM) in any common ending on either side, a name in the script (named()), an opposite,
+    any place right beside a number, a unit or a letter, another approved name, or a part in which hardly any of the script
+    was heard. An approved name heard with another spelling isn't counted, as in soft_places(). One of the conditions of
+    flat_voice.only_alone()."""
+    out, ws = [], canon([SAME.get(w, w) for w in norm(text)])
+    beside = lambda w: counting_word(w) or (len(w) < 2 and w not in ("a", "i"))
+    if compare(text, heard)[1] < 0.6:
+        return None
+    for i, e, h in places(text, heard):
+        if any(is_name([w]) for w in h) and list(e) != list(h):
+            return None
+        if is_name(e) and not any(map(never_plain, h)):
+            continue
+        if len(e) > 2 or len(h) > 2 or any(map(never_plain, e + h)) or any(named(text, w) for w in e) or any(opposite_form(w, g) for w in e for g in h):
+            return None
+        if any(map(beside, ws[max(0, i - 1):i] + ws[i + len(e):i + len(e) + 1])):
+            return None
+        out.append((i, " ".join(e), " ".join(h)))
+    return out
+
+
+CLAIM_STEMS = {x for w in CLAIM for x in stems(w)}
+
+
+def never_plain(w):
+    """A strict word (strict_word()) or a claim word (CLAIM) in any common ending."""
+    return strict_word(w) or bool(stems(w) & CLAIM_STEMS)
+
+
 def word_count(text):
     """How many words places() counts in this text."""
     return len(canon([SAME.get(w, w) for w in norm(text)]))

@@ -18,6 +18,7 @@
  *   show         Telegram: sends that film to the owner's own chat, to watch before anything is decided
  *   why-pull     the private store, reading only: what the voice's takes and the final checks said, into FILM_DIR. The log gets counts only
  *   why          Telegram: sends that to the owner's own chat as a text file
+ *   takes-pull   the private store, reading only: a piece's script and its saved voice takes, into FILM_DIR
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
@@ -133,8 +134,8 @@ export async function copyFrom(s: Store, from: string, files: string[], dir: str
   return true;
 }
 
-/** One entry of the voice's private record (python/flat_voice.py note_take and note_words). A take's word entries come just before it. */
-interface VoiceNote { take?: string; wpm?: number; ok?: boolean; problems?: string[]; differences?: { scene: string; expected: string; heard: string }[] }
+/** One entry of the voice's private record (python/flat_voice.py note_take, note_finish and note_words). The word entries of a take, or of a finished sound, come just before it. */
+interface VoiceNote { take?: string; finished?: string; settled?: boolean; wpm?: number; ok?: boolean; problems?: string[]; differences?: { scene: string; expected: string; heard: string }[] }
 /** The voice's own problem codes, by kind. Only these names reach the public log: any other reason is counted as "other". */
 const VOICE_KINDS: [RegExp, string][] = [[/^words differ in /, "words differ"], [/^words \d/, "words far off"], [/^medicine name /, "medicine name"], [/^medical term$/, "medical term"],
   [/^(negative|turning word|number or unit) /, "a negative, turning word or number"], [/^the first \d+ words/, "opening words"], [/^the last \d+ words/, "last words"],
@@ -144,8 +145,14 @@ const VOICE_KINDS: [RegExp, string][] = [[/^words differ in /, "words differ"], 
 export function voiceWhy(notes: VoiceNote[]): { text: string[]; counts: string } {
   const takes = notes.filter(n => typeof n.take === "string"), kinds = new Map<string, number>(), spots = new Map<string, { scene: string; expected: string; heard: Map<string, number>; takes: number }>();
   const text = ["VOICE TAKES"];
+  let dropped = 0, settled = 0;
   let words: NonNullable<VoiceNote["differences"]> = [];
   for (const n of notes) {
+    if (n.finished) {
+      if (n.settled) settled++; else dropped++;
+      text.push(`  ${n.finished}: ${n.settled ? "settled" : "refused"} in the finished sound${n.problems?.length ? `; ${n.problems.join("; ")}` : ""}`, ...words.map(w => `    ${w.scene}: the script says "${w.expected}", a part on its own heard "${w.heard}"`));
+      words = []; continue;
+    }
     if (!n.take) { words.push(...(n.differences ?? [])); continue; }
     text.push(`  ${n.take}: ${n.ok ? "passes" : "refused"}, ${n.wpm ?? 0} words a minute${n.problems?.length ? `; ${n.problems.join("; ")}` : ""}`, ...words.map(w => `    ${w.scene}: the script says "${w.expected}", heard "${w.heard}"`));
     for (const k of new Set((n.problems ?? []).map(x => VOICE_KINDS.find(([r]) => r.test(x))?.[1] ?? "other"))) kinds.set(k, (kinds.get(k) ?? 0) + 1);
@@ -160,7 +167,7 @@ export function voiceWhy(notes: VoiceNote[]): { text: string[]; counts: string }
   const often = [...spots.values()].sort((a, b) => b.takes - a.takes), size = (x: string) => x.split(" ").filter(Boolean).length, wpm = takes.map(t => t.wpm ?? 0);
   text.push("", "  Heard differently, most often first:", ...often.map(s => `    ${s.takes} of ${takes.length} takes, ${s.scene}: "${s.expected}" heard as ${[...s.heard].map(([h, n]) => `"${h}" (${n})`).join(", ")}`), "");
   const id = (x: string) => (/^s\d{1,3}$/.test(x) ? x : "a scene");
-  return { text, counts: [`voice ${takes.filter(t => t.ok).length} of ${takes.length} takes passed, ${Math.min(...wpm)} to ${Math.max(...wpm)} words a minute`,
+  return { text, counts: [`voice ${takes.filter(t => t.ok).length} of ${takes.length} takes passed, ${Math.min(...wpm)} to ${Math.max(...wpm)} words a minute`, ...(dropped ? [`finished sounds refused ${dropped}`] : []), ...(settled ? [`settled ${settled}`] : []),
     ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`), ...often.slice(0, 5).map(s => `one place in ${id(s.scene)} in ${s.takes} takes (${size(s.expected)} words, heard as ${s.heard.size} different things)`)].join("; ") };
 }
 
@@ -275,6 +282,15 @@ const commands: Record<string, () => Promise<void>> = {
     const p = open(), w = whyText(p);
     writeFileSync(join(filmDir(), "checks.txt"), w.text);
     log.info(`${piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""}; ${w.counts}`);
+  },
+  "takes-pull": async () => {
+    const { date, piece } = ref(), dir = filmDir(), s = store(), at = `listen/takes/${date}/${piece}/`;
+    if (!(await restorePiece(s, pieces(), modeOf(env.FLAT_MODE), date, piece))) throw new Error("this piece was never saved");
+    writeFileSync(join(dir, "script.json"), JSON.stringify(open().json("script.json")));
+    const takes = (await s.list(at)).filter(k => /^t\d\d_r\d+_\d+\.wav$/.test(k.slice(at.length)));
+    for (const k of takes) await s.download(k, join(dir, "takes", k.slice(at.length)));
+    if (!takes.length) throw new Error("this piece has no saved takes");
+    log.info(`${piece}: ${takes.length} saved takes`);
   },
   why: async () => {
     const { sendText } = await import("../notify/telegram.js"), { date, piece } = ref();

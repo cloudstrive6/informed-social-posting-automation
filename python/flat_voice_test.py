@@ -119,7 +119,8 @@ class Ears:
     turn), `chunks` ({chunk number: [texts in turn]}), `said` (each chunk's text) and `whole` (a list of texts, one for
     each run of speech, in turn) change that."""
 
-    def __init__(self, takes=(), whole=None, chunks=None, said=None):
+    def __init__(self, takes=(), whole=None, chunks=None, said=None, wider=None):
+        self.wider, self.wide = list(wider or []), 0            # what a part played with a neighbour is heard as, in turn
         self.takes, self.whole, self.chunks, self.said = list(takes), list(whole or []), {k: list(v) for k, v in (chunks or {}).items()}, said
 
     def hear(self, y16):
@@ -134,6 +135,10 @@ class Ears:
             c = local["c"]
             q = self.chunks.get(c["n"])
             said = q.pop(0) if q else self.said[c["n"]] if self.said else c["text"]
+            return said, layout(said, on, off)
+        if role == "heard_wider":
+            self.wide += 1
+            said = (self.wider.pop(0) if self.wider else None) or local["said"]
             return said, layout(said, on, off)
         parts = [u["text"] for u in local["us"]] if "us" in local else [c["text"] for c in local["chunks"]]
         parts = self.whole.pop(0) if self.whole else list(self.said) if self.said else parts
@@ -240,6 +245,7 @@ class Quiet(unittest.TestCase):
         self._out = contextlib.redirect_stdout(self.log)
         self._out.__enter__()
         self.addCleanup(self._out.__exit__, None, None, None)
+        self.addCleanup(setattr, voice, "WORD_FILE", None)      # a job's record path never reaches the next test
 
 
 # ------------------------------------------------------------ words
@@ -1551,7 +1557,7 @@ class Job(Quiet):
         self.addCleanup(lambda: (voice.ROUNDS.clear(), voice.ROUNDS.update(rounds)))
         voice.ROUNDS["short"] = 2
 
-    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None):
+    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None, wider=None):
         """`hears` is what Whisper hears for each take in turn (None: the take's own words). `chunks` and `whole` are what it
         hears in the finished sound."""
         scenes = scenes or self.SCENES
@@ -1560,7 +1566,7 @@ class Job(Quiet):
                 (self.dir / name).unlink()                                  # this test's own earlier result
         (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": kind, "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
         self.fake = (fake or FakeGemini(makes, answers)).install(self)
-        self.ears = Ears(hears or [], whole, chunks)
+        self.ears = Ears(hears or [], whole, chunks, wider=wider)
         voice.Ears = lambda: self.ears
         if "--text-only" in extra:                                          # as in the workflow: the key only goes to the voice step
             os.environ.pop(gemini.KEY_NAME, None)
@@ -1706,6 +1712,132 @@ class Job(Quiet):
         voice.ROUNDS["short"] = 1                                           # one round, so no new take can book
         self.assertNotEqual(self.run_job(scenes=scenes, chunks={1: [said[1].replace("weeks", "walks")] * 3}), 0)          # an ordinary word
         self.assertIn("walks", said[1].replace("weeks", "walks"))
+
+    PARTS = ["We take a day for your plan. We sleep.", "Now Foundayo helps in 72 weeks.", "Your liver can rest. You do not eat more.", "Then we plan the next day."]
+
+    def parts(self):
+        WORDS.update("now helps in weeks your liver can rest you do not eat more then the next bake planned plans clan lover".split())
+        voice.ROUNDS["short"] = 1                                           # one round, so no new take can book
+        return [c["text"] for c in text.chunks(self.PARTS)]
+
+    def alone(self, n, old, new, **more):
+        """The job, when part n of every finished sound is heard with `old` as `new` on its own. Each take is tried once."""
+        said = self.parts()
+        self.assertIn(old, said[n])
+        return self.run_job(scenes=self.PARTS, chunks={n: [said[n].replace(old, new, 1)] * 3}, **more)
+
+    def test_plain_words_misheard_only_in_a_part_on_its_own_are_settled(self):
+        """Owner, 2026-12-29: 5 good takes of a Short were dropped because a part of a second or two was misheard on its own."""
+        self.assertGreaterEqual(len(self.parts()), 4)
+        last = len(self.parts()) - 1
+        for old, new in (("plan", "planned"), ("we plan", "plan"), ("Then", "Them"), ("plan", "clan")):
+            self.assertEqual(self.alone(last, old, new), 0, self.log.getvalue())
+            self.assertEqual(len(self.fake.sent), 3, "nothing new was made")
+        self.assertIn("were heard differently only in 1 parts on their own", self.log.getvalue())
+        self.assertEqual(self.ears.wide, 1, "the last part has one neighbour")
+        self.assertEqual([x["finished"] for x in self.record() if x.get("settled")], [x["finished"] for x in self.record() if "finished" in x])
+        self.assertTrue(any(x.get("settled") for x in self.record()))
+        for w in ("planned", "clan", "liver"):
+            self.assertNotIn(w, self.log.getvalue().lower())
+
+    def test_a_part_is_never_settled_on_a_word_that_must_be_exact(self):
+        said = self.parts()
+        at = lambda w: next(i for i, t in enumerate(said) if w in t)
+        for old, new in (("seventy two", "seventy"), ("weeks", "days"), ("not eat", "eat"), ("liver", "lover"), ("more", "less"), ("Your", "The seven")):
+            self.assertEqual(self.alone(at(old), old, new), 6, f"{old} heard as {new}: {self.log.getvalue()[-600:]}")
+            self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
+        done = [r for r in self.record() if "finished" in r]
+        self.assertEqual(sorted(r["finished"] for r in done), [f"t00_r1_{k}" for k in (0, 1, 2)])
+        self.assertTrue(done and all(r["problems"] and all(p.startswith("chunk ") for p in r["problems"]) for r in done), done)
+
+    def test_a_part_is_only_settled_when_the_take_and_the_whole_sound_are_heard_exactly(self):
+        said = self.parts()
+        last, line = len(said) - 1, " ".join(said)
+        whole = line.replace("we plan", "we plans", 1)
+        self.assertNotEqual(whole, line)
+        self.assertEqual(self.alone(last, "plan", "clan", whole=[[whole]] * 3), 6, "the whole sound isn't exact")
+        self.assertEqual(self.alone(last, "plan", "clan", hears=[line.replace("helps", "helping")] * 3), 6, "the take was only tolerated")
+        most = {n: [t.replace("We", "Bake", 1).replace("Now", "Bake", 1).replace("Then", "Bake", 1)] * 3 for n, t in enumerate(said)}
+        self.assertGreaterEqual(2 * sum(v[0] != t for v, t in zip(most.values(), said)), len(said))
+        self.assertEqual(self.run_job(scenes=self.PARTS, chunks=most), 6, "half the parts or more")
+
+    def test_a_part_must_be_heard_exactly_with_its_neighbours_too(self):
+        """Review, 2026-12-29: the parts were the only listen that couldn't guess a word from the sentence around it."""
+        said = self.parts()
+        last = len(said) - 1
+        wide = f"{said[last - 1]} {said[last]}".replace("we plan", "we clan")
+        self.assertEqual(self.alone(last, "plan", "clan", wider=[wide] * 3), 6)
+        self.assertIn("it isn't heard exactly with its neighbours either", self.log.getvalue())
+        self.assertEqual(self.alone(1, "Now", "How"), 0, self.log.getvalue())
+        self.assertEqual(self.ears.wide, 2, "a middle part is played with each neighbour")
+
+    def test_a_part_heard_as_nothing_or_as_something_else_is_never_settled(self):
+        said = self.parts()
+        for heard in ("", "Thanks for watching."):
+            self.assertIsNone(text.plain_places(said[-1], heard))
+
+    def test_the_half_rule_counts_each_take_on_its_own(self):
+        said = [f"we plan the day{'.' * (n >= 0)}" for n in range(12)]
+        chunks = [{"n": n, "text": t} for n, t in enumerate(said)]
+        us = [{"n": 0, "chunks": [0, 1], "text": " ".join(said[:2])}, {"n": 1, "chunks": list(range(2, 12)), "text": " ".join(said[2:])}]
+        res = {f: {"heard": u["text"]} for f, u in zip("ab", us)}
+        def ask(found, places=None):
+            heard_as = {c["n"]: c["text"].replace("plan", "clan") if c["n"] in found else c["text"] for c in chunks}
+            return voice.only_alone(chunks, us, ["a", "b"], res, " ".join(said), heard_as, {n: ["words differ in 1 places"] for n in found},
+                                    [i * 1.0 for i in range(13)], np.zeros(13 * sound.SR), types.SimpleNamespace(hear=lambda y: (self.next.pop(0), [])))
+        pair = f"{said[0]} {said[1]}"
+        self.next = [pair] * 20
+        self.assertEqual(ask([0]), (0, "half the parts or more differ"), "one of take a's two parts")
+        self.assertEqual(ask([2, 3]), (2, ""))
+        self.assertEqual(ask([2, 3, 4, 5]), (4, ""))
+        us[1]["chunks"], res["b"]["heard"] = list(range(2, 12)), " ".join(said[2:])
+        self.assertEqual(ask([2, 3, 4, 5, 6]), (0, "half the parts or more differ"))
+        us[:] = [{"n": 0, "chunks": list(range(12)), "text": " ".join(said)}]
+        res["a"]["heard"] = " ".join(said)
+        self.assertEqual(ask([2, 3, 4, 5]), (4, ""))
+        self.assertEqual(ask([2, 3, 4, 5, 6]), (0, "too many places differ"), "5 of 12 parts, so only SOFT_MOST stops it")
+
+    def test_a_negative_beside_a_name_never_passes_the_wider_listen(self):
+        """Second review, 2026-12-29: "then not wegovia is how" passed for "then Wegovy is how"."""
+        chunks = [{"n": 0, "text": "We plan it."}, {"n": 1, "text": "then Wegovy is how."}]
+        def wide(heard):
+            return voice.heard_wider(chunks, 1, [0.0, 1.0, 2.0], np.zeros(2 * sound.SR), types.SimpleNamespace(hear=lambda y: (heard, [])))
+        self.assertTrue(wide("We plan it. then Wegovy is how."))
+        self.assertTrue(wide("We plan it. then wegovia is how."))
+        for heard in ("We plan it. then not wegovia is how.", "We plan it. then Ozempic is how.", "We plan it. then ten is how.", "We plan it. then is how.", "We plan. then Wegovy is how."):
+            self.assertFalse(wide(heard), heard)
+
+    def test_which_words_are_never_plain(self):
+        """The reviewer's own cases, 2026-12-29: each was settled by the first version."""
+        same = "today the plan is simple and we go on with it "
+        for said, heard in (("it prevents harm", "it permits harm"), ("it cures it", "it causes it"), ("it treats it", "it triggers it"), ("it activates it", "it inhibits it"),
+                            ("they died", "they lived"), ("the fever came", "the seizure came"), ("the clot moved", "the plaque moved"), ("the virus came", "the bacteria came"),
+                            ("the ear is", "the arm is"), ("the bladder is", "the gallbladder is"), ("calcium is", "potassium is"), ("a tablet is", "a capsule is"),
+                            ("you inject it", "you ingest it"), ("men have it", "women have it"), ("children have it", "adults have it"), ("allergic people", "people"),
+                            ("five to ten percent", "five ten percent"), ("five to ten", "five or ten"), ("cut to five percent", "cut by five percent"),
+                            ("more than ten people", "more ten people"), ("about ten people", "ten people"), ("nearly half", "half"), ("two per day", "two for day"),
+                            ("ten patients", "ten parents"), ("take Wegovy and plan", "take Ozempic and clan"), ("lift it", "left it"), ("the hip is", "the lip is"), ("it tightens", "it loosens"), ("a myth", "a fact"), ("heart and lung", "heart or lung"),
+                            ("tell your friend", "your friend"), ("when you go", "if you go")):
+            self.assertIsNone(text.plain_places(same + said, same + heard), f"{said} / {heard}")
+        for said, heard in (("we plan it", "we clan it"), ("then so we go", "so we go"), ("here is how", "here is now")):
+            self.assertTrue(text.plain_places(same + said, same + heard), f"{said} / {heard}")
+
+    def test_saved_takes_can_be_replayed_for_nothing(self):
+        import flat_voice_replay as again
+        said = self.parts()
+        self.assertEqual(self.alone(1, "seventy two", "seventy"), 6)
+        takes, script, sent = self.dir / "work" / "takes", voice.load_script(self.dir / "script.json"), len(self.fake.sent)
+        self.assertEqual(again.replay(script, takes, Ears(said=said)), (3, 3, 0), self.log.getvalue())
+        last = len(said) - 1
+        soft = {last: [said[last].replace("we plan", "we clan")] * 3}
+        self.assertEqual(again.replay(script, takes, Ears(chunks=soft, said=said)), (3, 3, 3), self.log.getvalue())
+        self.assertIn("1 of", self.log.getvalue())
+        self.assertIn("(one plain word); the whole sound has 0 differences; settled", self.log.getvalue())
+        self.assertEqual(again.replay(script, takes, Ears(chunks={1: [said[1].replace("seventy two", "seventy")] * 3}, said=said)), (3, 0, 0))
+        self.assertIn("a word that must be exact", self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), sent, "nothing was sent")
+        for w in ("clan", "foundayo", "seventy"):
+            self.assertNotIn(w, self.log.getvalue().lower())
 
     def test_a_wrong_chunk_in_the_finished_sound_never_gets_through(self):
         """Each chunk of the finished sound is checked like a take. A wrong one drops its take, and another good take is used."""
@@ -2614,7 +2746,7 @@ class Free(Quiet):
         return bad + [f"host {h}" for h in set(re.findall(r"https?://([A-Za-z0-9.-]+)", body)) - self.HOSTS]
 
     def test_the_voice_uses_nothing_else(self):
-        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_names_pack.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
+        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_names_pack.py", "flat_voice_replay.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
         self.assertEqual([p.name for p in self.FLOWS], ["flat-voice-smoke.yml"])
         self.assertFalse((REPO / "modal_apps").exists())
         for p in self.CODE:
@@ -2710,9 +2842,9 @@ class Offline(Quiet):
             for step in re.split(r"(?m)^      - name: ", y)[1:]:
                 if "GEMINI_TTS_API_KEY" in step:
                     self.assertNotRegex(step, r"--hear|--text-only|--whisper", flow.name)
-                    # flat.yml's voice steps run the producer's "run voice", which starts flat_voice.py --script with this
+                    # flat.yml's and flat-hero.yml's voice steps run the producer's "run voice", which starts flat_voice.py --script with this
                     # key and nothing else (VOICE_KEYS in src/flat/tools.ts, tested in scripts/flat-make-selftest.ts)
-                    self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/flat/cli\.ts run voice$|flat_voice_names_pack\.py --work", flow.name)
+                    self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/(?:flat|hero)/cli\.ts run voice$|flat_voice_names_pack\.py --work", flow.name)
 
     def private_record(self, scenes):
         """A word record in a temporary folder, for chunks [(chunk number, scene id, text)], put back as it was afterwards."""

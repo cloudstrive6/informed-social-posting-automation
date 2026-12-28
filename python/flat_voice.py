@@ -250,6 +250,15 @@ def note_take(name, used, most, r):
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
 
 
+def note_finish(names, problems, settled=False):
+    """A finished sound was refused, or its differences were settled (only_alone()): its takes and codes (never words). The entries since the last take or finish
+    entry are what that listen heard, so the record never lays them on the next take (2026-12-28: 5 good takes of a Short were
+    dropped this way, and the record showed them as passing)."""
+    WORD_DIFFS.append({"finished": " and ".join(names), "problems": list(problems), **({"settled": True} if settled else {})})
+    if WORD_FILE:
+        WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
 def letters_reheard(chunk, places, whole):
     """The re-hearing's differences that are only a spelled-out letter term heard differently, when the whole take heard
     that term exactly (owner, 2026-12-21: real Shorts stopped when a chunk of the finished sound, heard on its own, wrote a
@@ -546,6 +555,7 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                 return finish(path, res, sounds), res, path, rnd
             except WrongChunks as e:
                 moved = e.why if isinstance(e, PauseMoved) else moved
+                note_finish(list(e.takes), [p for why in e.takes.values() for p in why])
                 for name, why in e.takes.items():
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     dropped.add(res[name]["unit"])
@@ -643,6 +653,45 @@ def chunk_problems(chunks, y, words, ears, names_heard=False, whole=None, heard_
     return bad, cuts
 
 
+def heard_wider(chunks, k, cuts, y, ears):
+    """Whether part k of the finished sound is heard exactly once it is played together with a neighbour: with the part before
+    it, and again with the part after it. Every word of both parts counts, but for an approved name written as one other word that isn't a name, a strict or a claim word."""
+    for a, b in ((k - 1, k + 1), (k, k + 2)):
+        if a < 0 or b > len(chunks):
+            continue
+        said = " ".join(c["text"] for c in chunks[a:b])
+        heard = ears.hear(sound.to16(y[int(cuts[a] * sound.SR):int(cuts[b] * sound.SR)]))[0]
+        if any(not text.is_name(e) or len(h) != 1 or text.is_name(h) or text.never_plain(h[0]) for _, e, h in text.places(said, heard)):
+            return False
+    return len(chunks) > 1
+
+
+def only_alone(chunks, us, path, res, heard, heard_as, found, cuts, y, ears):
+    """Whether parts of the finished sound are heard differently only because each was played on its own (owner, 2026-12-29,
+    after all 5 good takes of a Short were dropped for it). A part of a second or two gives the listener little to go on. The
+    finished listen of a video has had a like rule since 2026-12-25 (whole_exact()). All of this must hold: every chosen take
+    was heard with no difference at all, and so was the whole finished sound; fewer than half of each take's parts are heard
+    differently, in at most SOFT_MOST places; each place is plain words (text.plain_places()); and each of those parts is heard
+    exactly when it is played again with its neighbours (heard_wider()). Returns (how many places, or 0; why not, for the log)."""
+    said = " ".join(c["text"] for c in chunks)
+    if text.places(said, heard) or text.compare(said, heard)[0]:
+        return 0, "the whole sound isn't heard exactly"
+    if any("heard" not in res[f] or text.places(u["text"], res[f]["heard"]) for u, f in zip(us, path)):
+        return 0, "the take isn't heard exactly"
+    if any(2 * sum(n in found for n in u["chunks"]) >= len(u["chunks"]) for u in us if any(n in found for n in u["chunks"])):
+        return 0, "half the parts or more differ"
+    if not all(SOFT_WORDS.fullmatch(p) for why in found.values() for p in why):
+        return 0, "a name, number, negative or medical term differs"
+    spots = [text.plain_places(c["text"], heard_as[c["n"]]) for c in chunks if c["n"] in found]
+    if None in spots:
+        return 0, "a word that must be exact differs"
+    if sum(map(len, spots)) > SOFT_MOST:
+        return 0, "too many places differ"
+    if not all(heard_wider(chunks, k, cuts, y, ears) for k, c in enumerate(chunks) if c["n"] in found):
+        return 0, "it isn't heard exactly with its neighbours either"
+    return sum(map(len, spots)), ""
+
+
 def finish(script, chunks, us, path, res, sounds, ears, refs):
     y, raw, tempo = build(us, path, res, sounds, refs)
     y = (np.round(y * 2 ** 23) / 2 ** 23)           # as it will be in the 24-bit file
@@ -651,11 +700,19 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
         texts = {c["n"]: c["text"] for c in chunks}
         whole = {n: (u["text"], res[f]["heard"], " ".join(texts[m] for m in u["chunks"][:k]))
                  for u, f in zip(us, path) if "heard" in res[f] for k, n in enumerate(u["chunks"])}
-        bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True, whole=whole)      # every chosen take heard its names right
+        heard_as = {}
+        bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True, whole=whole, heard_as=heard_as)      # every chosen take heard its names right
     except timing.TimingProblem as e:
         if str(e) == timing.PAUSE_MOVED:
             raise PauseMoved(path) from None
         raise Stop(6, f"the finished narration failed: {e}") from None
+    alone, why_not = only_alone(chunks, us, path, res, heard, heard_as, bad_chunks, cuts, y, ears) if bad_chunks else (0, "")
+    if why_not:
+        say(f"a part of the finished sound stays refused: {why_not}")
+    if alone:
+        note_finish(path, [f"{alone} plain places heard differently only on their own"], settled=True)
+        say(f"the take and the whole finished sound are heard exactly; {alone} plain places were heard differently only in {len(bad_chunks)} parts on their own")
+        bad_chunks = {}
     if bad_chunks:
         take = {n: f for u, f in zip(us, path) for n in u["chunks"]}
         found = {}
