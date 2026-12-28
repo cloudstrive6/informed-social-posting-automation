@@ -161,7 +161,7 @@ async function script(p: Piece, d: Deps) {
     if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p)));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
-      ...scriptProblems(x, kind, names, L, p.state.id),
+      ...scriptProblems(x, kind, names, L, p.state.id, topic),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
       ...(builder ? builderProblems(x, catalogue.raw, L, recent, kind) : []),
     ];
@@ -173,7 +173,7 @@ async function script(p: Piece, d: Deps) {
       input: {
         job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L, kind, catalogue.raw) } : {}),
         kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, names_reliable_in_speech: SPOKEN_NAMES, advice_line: ADVICE,
-        ...(L.adviceOnItsTurn && !ownHealthTurn(p.state.id) ? { advice_rule: "Only a script that is about a medicine, or names one anywhere, has the advice scene. Any other script leaves it out." } : {}),
+        ...(L.adviceOnItsTurn && !ownHealthTurn(p.state.id) ? { advice_rule: "The advice scene is needed when the topic or script is about a medicine, mentions GLP-1, or has a word such as medicine, drug, dose, shot, pen, pill, capsule, injection or treatment anywhere, whatever it means there. Any other script leaves it out." } : {}),
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: builder && (last ?? from) ? linesFromDraft((last ?? from)!) : last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },

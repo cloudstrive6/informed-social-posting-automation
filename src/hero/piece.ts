@@ -46,7 +46,10 @@ export const heroLimits: Limits = {
   // the writer reads this object, so the box is said in words too
   short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions. A hormone's name for the viewer is a limit of its own with nothing else in it, such as "Insulin": it is shown on the thing itself, not in these lines, so it doesn't count toward them` } },
   noteSays: `${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene`,
-  noteProblem: (limits, said) => [...(!noteOf(limits) || noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
+  noteProblem: (limits, said) => [
+    ...(namesOf(limits).length > NAMES_MOST ? [`it names ${namesOf(limits).length} hormones on screen, and the most is ${NAMES_MOST}`] : []),
+    ...(namesOf(limits).length && said.split(/\s+/).length < NAME_WORDS ? [`it names a hormone on screen, so it needs at least ${NAME_WORDS} spoken words for the name to be read`] : []),
+    ...(!noteOf(limits) || noteFits(noteOf(limits)) ? [] : [`its limits don't fit on screen. Joined with " / ", they must fit ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters. Shorten them, or say one out loud`]),
     // it is up for as long as the scene is spoken: about 6 letters can be read for each spoken word
     ...(noteOf(limits).length > said.split(/\s+/).length * 6 ? [`its limits can't be read in the time the scene takes. They may have at most 6 letters for each spoken word in the scene`] : [])],
 };
@@ -65,17 +68,21 @@ const stems = (t: string) => t.split(/[\s-]+/).map(stem).filter(Boolean);
 
 /** A word as the film's captions show it. */
 export const shown = (w: string) => w.replace(/^[^\w]+|[^\w%]+$/g, "");
+/** Names of things in the body that words.ts HORMONES leaves out, because its other rules are about hormones the voice describes. */
+const MORE_NAMES = new Set(["glp1", "gip", "oxytocin", "dopamine", "serotonin", "growthhormone", "peptideyy", "pyy"]);
 const plainName = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
 /**
  * A limit that is only a hormone's name. It names a thing in the picture, so the film pins it to that thing: under the
  * caption it landed on whatever was behind it, and the name of the hormone sat on its receptor (2026-12-28).
  */
-export const isName = (limit: string) => { const h = hormonesIn(limit); return h.length === 1 && plainName(h[0]) === plainName(limit); };
+export const isName = (limit: string) => { const h = hormonesIn(limit); return (h.length === 1 && plainName(h[0]) === plainName(limit)) || MORE_NAMES.has(plainName(limit)); };
 export const namesOf = (limits: string[]) => limits.filter(isName).map(x => x.trim());
 /** Every other small line, which must stay on screen while the scene is shown. The maker shows one line for each scene. */
 export const noteOf = (limits: string[]) => limits.filter(x => !isName(x)).map(x => x.trim()).join(" / ");
-/** The least time a name must be up, in all. */
-export const NAME_SECONDS = 1;
+/** The least time a name must be up in its scene, in stretches long enough to read. */
+export const NAME_SECONDS = 1, NAME_STRETCH = 0.5;
+/** Names in one scene at most, and the fewest spoken words of a scene that has one: a shorter scene is over before a name can be read. */
+export const NAMES_MOST = 2, NAME_WORDS = 6;
 
 export function sceneNoteProblems(x: SceneNotes, draft: Draft, opened: string[]): string[] {
   const out: string[] = [];
@@ -151,8 +158,15 @@ export function filmScript(p: Piece): FilmScript {
   };
 }
 
-/** The signs that show a scene's name: exactly its words, and only while that scene is up. */
-const nameSigns = (name: string, x: Timeline["shots"][number], signs: Sign[]) => signs.filter(s => s.text === name && s.t0 >= x.t0 - 0.05 && s.t1 <= x.t1 + 0.05);
+/** When a scene's name is up: signs with exactly its words, cut to the scene and joined where they overlap, without flashes. */
+export function nameTimes(name: string, x: { t0: number; t1: number }, signs: Sign[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [a, b] of signs.filter(s => s.text === name).map(s => [Math.max(s.t0, x.t0), Math.min(s.t1, x.t1)] as [number, number]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0])) {
+    const last = out.at(-1);
+    if (last && a <= last[1] + 0.02) last[1] = Math.max(last[1], b); else out.push([a, b]);
+  }
+  return out.filter(([a, b]) => b - a >= NAME_STRETCH - 0.01);
+}
 /** Every word the film shows: the captions word by word, each scene's label, its small notes and names, and the signs in the picture. */
 export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen[] => [...t.shots.flatMap((x, i) => {
   const scene = draft.scenes[i].id, all = draft.scenes[i].limits, limits = all.filter(l => !isName(l));
@@ -160,7 +174,7 @@ export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen
     { kind: "caption" as const, scene, text: x.words.map(w => w[1]).join(" "), start: x.words[0][0], end: x.t1 },
     { kind: "label" as const, scene, text: x.lab, start: x.t0, end: x.t1 },
     ...(limits.length && x.note === noteOf(limits) ? limits : x.note ? [x.note] : []).map(text => ({ kind: "limit" as const, scene, text, start: x.t0, end: x.t1 })),
-    ...namesOf(all).flatMap(text => nameSigns(text, x, signs).map(s => ({ kind: "limit" as const, scene, text, start: s.t0, end: s.t1 }))),
+    ...namesOf(all).flatMap(text => nameTimes(text, x, signs).map(([start, end]) => ({ kind: "limit" as const, scene, text, start, end }))),
   ];
 }), ...signs.map(s => ({ kind: "label" as const, scene: draft.scenes[Math.max(0, t.shots.findLastIndex(x => x.t0 <= s.t0))].id, text: s.text, start: s.t0, end: Math.min(s.t1, t.dur) }))];
 
@@ -195,7 +209,7 @@ export function filmProblems(o: { given: FilmScript; back: unknown; draft: Draft
   const signs = signProblems(o.signs, { seconds: timing.duration, known: [...draft.scenes.flatMap(s => [s.text, ...s.limits]), ...given.picture_facts] });
   const seen = heroOnScreen(timeline, draft, signs.length ? [] : o.signs as Sign[]);
   // a name the script gives is on the thing itself, long enough to read
-  if (!signs.length) list.forEach((x, i) => { for (const n of given.shots[i].names ?? []) if (nameSigns(n, x, o.signs as Sign[]).reduce((t, s) => t + s.t1 - s.t0, 0) < NAME_SECONDS - 0.01) out.push(`${draft.scenes[i].id}: a name isn't shown on the thing itself for ${NAME_SECONDS} s`); });
+  if (!signs.length) list.forEach((x, i) => { for (const n of given.shots[i].names ?? []) if (nameTimes(n, x, o.signs as Sign[]).reduce((t, [a, b]) => t + b - a, 0) < NAME_SECONDS - 0.01) out.push(`${draft.scenes[i].id}: a name isn't shown on the thing itself for ${NAME_SECONDS} s`); });
   // a word naming one hormone is never up while the voice describes another
   const hormones = seen.filter(x => x.kind !== "caption").map(x => ({ scene: x.scene, names: hormonesIn(x.text), start: x.start, end: x.end })).filter(x => x.names.length);
   out.push(...signs, ...onScreenProblems(seen, draft, timing), ...labelTimeProblems(hormones, timing));

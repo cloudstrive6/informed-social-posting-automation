@@ -15,7 +15,7 @@ const signs = await import("../src/hero/signs.js");
 const words = await import("../src/flat/words.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
-const { heroQuota } = await import("../src/flat/settings.js");
+const settings = await import("../src/flat/settings.js"), { heroQuota } = settings;
 const { runSteps } = await import("../src/flat/state.js");
 const { folderStore, restorePiece, savePiece, savedStates } = await import("../src/flat/store.js");
 const { releaseProblems } = await import("../src/publish/release.js");
@@ -291,7 +291,11 @@ await test("a film that doesn't match the script and voice is refused, and the r
 await test("a hormone's name is pinned to the thing itself, never put in the small line, and a film without it is refused", async () => {
   assert.deepEqual([hero.namesOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin"])], [["Insulin"], "Adults only.", ""]);
   assert.deepEqual(hero.namesOf(["Insulin was measured once", "Insulin and glucagon", "One trial"]), [], "only a name alone is a name");
-  assert.deepEqual(hero.heroLimits.noteProblem!(["Insulin"], "It leaves."), [], "a name takes no room in the small line");
+  const room = hero.heroLimits.noteProblem!, six = "Your cells answer to it less.";
+  assert.deepEqual(room(["Insulin"], six), [], "a name takes no room in the small line"); assert.match(room(["Insulin"], "It leaves.").join(), /at least 6 spoken words/); assert.match(room(["Insulin", "Leptin", "Ghrelin"], six).join(), /the most is 2/);
+  assert.deepEqual(hero.namesOf(["GLP-1", "Peptide YY"]), ["GLP-1", "Peptide YY"]);
+  const up = (s: [number, number][]) => hero.nameTimes("Insulin", { t0: 2, t1: 4 }, s.map(([t0, t1]) => ({ t0, t1, text: "Insulin" })));
+  assert.deepEqual([up([[1, 6]]), up([[2, 2.6], [2.2, 3.1]]), up([[2, 2.1], [2.5, 2.6]]), up([[2, 2.5], [2, 2.5]])], [[[2, 4]], [[2, 3.1]], [], [[2, 2.5]]]);
   const w = heroWorld(); w.answer["flat-writer"] = o => { noAdvice(o); o.scenes[1].limits = ["Insulin", "Amounts aren't compared."]; };
   const p = await wordsOf(w); assert.ok(hero.waitsForFilm(p), `${p.state.reason}`);
   const s = p.json<any>("film-script.json"); assert.deepEqual([s.shots[1].names, s.shots[1].note, s.shots[0].names], [["Insulin"], "Amounts aren't compared.", undefined]);
@@ -300,7 +304,7 @@ await test("a hormone's name is pinned to the thing itself, never put in the sma
     return hero.filmProblems({ given: s, back: p.json("film/script.json"), draft: p.json("draft.json"), timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; ");
   };
   assert.equal(say([{ t0: at, t1: at + 1.2, text: "Insulin" }]), "");
-  for (const [why, signs] of Object.entries({ none: [], "too short": [{ t0: at, t1: at + 0.5, text: "Insulin" }], "in the scene before": [{ t0: 0, t1: 1.2, text: "Insulin" }], "other words": [{ t0: at, t1: at + 1.2, text: "Receptor" }] })) assert.match(say(signs), /a name isn't shown on the thing itself/, why);
+  for (const [why, signs] of Object.entries({ none: [], "too short": [{ t0: at, t1: at + 0.5, text: "Insulin" }], "in the scene before": [{ t0: 0, t1: 1.2, text: "Insulin" }], "other words": [{ t0: at, t1: at + 1.2, text: "Receptor" }], "small letters": [{ t0: at, t1: at + 1.2, text: "insulin" }], "two at once": [{ t0: at, t1: at + 0.6, text: "Insulin" }, { t0: at, t1: at + 0.6, text: "Insulin" }] })) assert.match(say(signs), /a name isn't shown on the thing itself/, why);
   say([{ t0: at, t1: at + 1.2, text: "Insulin" }]); assert.equal((await checked(w, p)).state.steps.technical !== undefined, true, `${p.state.reason}`);
 });
 
@@ -312,6 +316,13 @@ await test("the advice line: a script about no medicine has it only on its turn,
   assert.match(say(bare, id(true)).join(), /exactly one advice scene/); assert.deepEqual(say(draft(), id(true)), []);
   const med = (d: any) => { d.title = "Where Does Fat Go on a Weight Loss Medicine?"; return d; };
   assert.match(say(med(structuredClone(bare)), id(false)).join(), /exactly one advice scene/); assert.deepEqual(say(med(draft()), id(false)), []);
+  // a doubt keeps the line: the topic, GLP-1 anywhere, and hormones people take
+  const line = (text: string) => { const d = structuredClone(bare); d.scenes[3].text = text; return d; };
+  for (const x of ["Some people need insulin every day.", "Many people use insulin before meals.", "Too much insulin can cause a low.", "GLP-1 keeps working for a whole week.", "Melatonin before bed may help you nod off.", "In the trial, people who stopped regained weight."]) assert.match(say(line(x), id(false)).join(), /exactly one advice scene.*needed because/, x);
+  for (const x of ["Your muscle cells answer less to insulin.", "Your body makes melatonin when it gets dark."]) assert.deepEqual(say(line(x), id(false)), [], x);
+  assert.match(say({ ...structuredClone(bare), sentence: "After this, someone taking a weekly GLP-1 shot will understand fullness." }, id(false)).join(), /exactly one advice scene/);
+  assert.match(words.scriptProblems(bare, "short", [], L, id(false), { ...topic, medicine: "Wegovy" } as any).join(), /exactly one advice scene/);
+  const stray = line(settings.ADVICE); assert.match(say(stray, id(false)).join(), /leave the advice scene out/, "the line in a plain scene");
   assert.match(say(bare, id(false), limits).join(), /exactly one advice scene/, "flat space keeps its own rule");
 });
 
