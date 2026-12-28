@@ -42,6 +42,8 @@ from flat_voice_gemini import Stop
 CONFIG = Path(__file__).resolve().with_name("flat_voice_config.json")
 # The same files and revision as before. The model moved from mobiuslabsgmbh to dropbox-dash; its files are unchanged.
 WHISPER, WHISPER_REV = "dropbox-dash/faster-whisper-large-v3-turbo", "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+# The second listener: a separately trained, English-only model for the same program. Only heard_twice() uses it.
+SECOND, SECOND_REV = "Systran/faster-whisper-medium.en", "a29b04bd15381511a9af671baec01072039215e3"
 # A Short gets up to 12 takes, 3 a round (voice team, 2026-12-10, after real run 6 had 1 good take in 18); the run's cost cap
 # still holds, because every request is checked at its worst case first (gemini.Budget). The smoke test keeps 2 rounds.
 TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 4, "long": 2, "smoke": 2}
@@ -143,6 +145,12 @@ def load_config(kind="short"):
 
 # ---------------------------------------------------------------- one take
 
+def second_path(download=False):
+    """The second listener's folder. Only --whisper downloads it, in a step with no keys, never the step that pays for a voice."""
+    from huggingface_hub import snapshot_download
+    return snapshot_download(SECOND, revision=SECOND_REV, local_files_only=not download)
+
+
 def whisper_path():
     path = os.environ.get("FLAT_VOICE_WHISPER")
     if not path:
@@ -154,9 +162,20 @@ def whisper_path():
 class Ears:
     """Whisper on the processor, with one guess per word (greedy), like the tested prototype."""
 
-    def __init__(self):
+    def __init__(self, path=None):
         from faster_whisper import WhisperModel
-        self.model = WhisperModel(whisper_path(), device="cpu", compute_type="int8", cpu_threads=4)
+        self.model, self.other = WhisperModel(path or whisper_path(), device="cpu", compute_type="int8", cpu_threads=4), None
+
+    def second(self):
+        """The second listener. Loaded the first time it is needed, which is seldom. One that can't be loaded isn't tried again."""
+        if self.other is None:
+            try:
+                self.other = Ears(second_path())
+            except Exception as e:                  # its own text could hold a path
+                self.other = type(e).__name__
+        if isinstance(self.other, str):
+            raise RuntimeError(self.other)
+        return self.other
 
     def hear(self, y16):
         segs, _ = self.model.transcribe(y16, language="en", beam_size=1, condition_on_previous_text=False, word_timestamps=True, vad_filter=False)
@@ -666,13 +685,27 @@ def heard_wider(chunks, k, cuts, y, ears):
     return len(chunks) > 1
 
 
+def heard_twice(chunks, k, cuts, y, ears):
+    """Whether the second, different listener hears part k of the finished sound exactly, every word, played on its own, so only
+    that part's own words can guide it, not the rest of the story. It can still put a word right by itself (review, 2026-12-29: "hard" as
+    "heart"), so this is never enough without the other listens. A second listener that can't be used has not heard it."""
+    try:
+        heard = ears.second().hear(sound.to16(y[int(cuts[k] * sound.SR):int(cuts[k + 1] * sound.SR)]))[0]
+    except Exception as e:                          # its own text could hold a path
+        say(f"the second listener can't be used: {type(e).__name__}")
+        return False
+    said = chunks[k]["text"]
+    return bool(heard.strip()) and not text.places(said, heard) and not text.compare(said, heard)[0]
+
+
 def only_alone(chunks, us, path, res, heard, heard_as, found, cuts, y, ears):
     """Whether parts of the finished sound are heard differently only because each was played on its own (owner, 2026-12-29,
     after all 5 good takes of a Short were dropped for it). A part of a second or two gives the listener little to go on. The
     finished listen of a video has had a like rule since 2026-12-25 (whole_exact()). All of this must hold: every chosen take
     was heard with no difference at all, and so was the whole finished sound; fewer than half of each take's parts are heard
-    differently, in at most SOFT_MOST places; each place is plain words (text.plain_places()); and each of those parts is heard
-    exactly when it is played again with its neighbours (heard_wider()). Returns (how many places, or 0; why not, for the log)."""
+    differently, in at most SOFT_MOST places; and each part passes one of two tests. Plain words (text.plain_places()): it is heard
+    exactly when it is played again with its neighbours (heard_wider()). One body word for one other word (text.body_places()): a
+    second, separately trained listener hears that part exactly on its own (heard_twice()). Returns (how many places, or 0; why not, for the log)."""
     said = " ".join(c["text"] for c in chunks)
     if text.places(said, heard) or text.compare(said, heard)[0]:
         return 0, "the whole sound isn't heard exactly"
@@ -683,12 +716,17 @@ def only_alone(chunks, us, path, res, heard, heard_as, found, cuts, y, ears):
     if not all(SOFT_WORDS.fullmatch(p) for why in found.values() for p in why):
         return 0, "a name, number, negative or medical term differs"
     spots = [text.plain_places(c["text"], heard_as[c["n"]]) for c in chunks if c["n"] in found]
-    if None in spots:
+    body = [text.body_places(c["text"], heard_as[c["n"]]) if p is None else None for c, p in zip([c for c in chunks if c["n"] in found], spots)]
+    if any(p is None and b is None for p, b in zip(spots, body)):
         return 0, "a word that must be exact differs"
+    twice = {c["n"] for c, p in zip([c for c in chunks if c["n"] in found], spots) if p is None}
+    spots = [b if p is None else p for p, b in zip(spots, body)]
     if sum(map(len, spots)) > SOFT_MOST:
         return 0, "too many places differ"
-    if not all(heard_wider(chunks, k, cuts, y, ears) for k, c in enumerate(chunks) if c["n"] in found):
+    if not all(heard_wider(chunks, k, cuts, y, ears) for k, c in enumerate(chunks) if c["n"] in found and c["n"] not in twice):
         return 0, "it isn't heard exactly with its neighbours either"
+    if not all(heard_twice(chunks, k, cuts, y, ears) for k, c in enumerate(chunks) if c["n"] in twice):
+        return 0, "the second listener doesn't hear it exactly either"
     return sum(map(len, spots)), ""
 
 
@@ -710,8 +748,8 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
     if why_not:
         say(f"a part of the finished sound stays refused: {why_not}")
     if alone:
-        note_finish(path, [f"{alone} plain places heard differently only on their own"], settled=True)
-        say(f"the take and the whole finished sound are heard exactly; {alone} plain places were heard differently only in {len(bad_chunks)} parts on their own")
+        note_finish(path, [f"{alone} places heard differently only on their own"], settled=True)
+        say(f"the take and the whole finished sound are heard exactly; {alone} places were heard differently only in {len(bad_chunks)} parts on their own")
         bad_chunks = {}
     if bad_chunks:
         take = {n: f for u, f in zip(us, path) for n in u["chunks"]}
@@ -1042,7 +1080,11 @@ def main(argv=None):
             raise Stop(1, f"{gemini.KEY_NAME} must only be given to the step that makes the voice")
         if args.whisper:
             whisper_path()
-            say("the pinned Whisper model is ready")
+            try:
+                second_path(download=True)
+                say("the pinned Whisper models are ready")
+            except Exception as e:                  # most jobs never need it, and without it nothing extra is cleared
+                say(f"the pinned Whisper model is ready, but not the second listener: {type(e).__name__}")
         elif args.smoke:
             if not args.work or args.script or args.out or args.timing or args.hear:
                 raise Stop(1, "--smoke needs only --work")

@@ -113,15 +113,22 @@ def layout(said, on, off, rate=.30, pause=.12):
     return [(" " + w, on + a * k, on + b * k) for w, (a, b) in zip(ws, out)]
 
 
+REAL_EARS = voice.Ears
+
+
 class Ears:
     """Stands in for Whisper. What it hears depends on which check asks: a take, a chunk of the finished sound, or the
     whole finished sound. By default it hears exactly what the script says. `takes` (one text, or None, for each take in
     turn), `chunks` ({chunk number: [texts in turn]}), `said` (each chunk's text) and `whole` (a list of texts, one for
     each run of speech, in turn) change that."""
 
-    def __init__(self, takes=(), whole=None, chunks=None, said=None, wider=None):
+    def __init__(self, takes=(), whole=None, chunks=None, said=None, wider=None, twice=None):
+        self.twice, self.asked = list(twice or []), 0           # what the second listener hears for a part on its own, in turn
         self.wider, self.wide = list(wider or []), 0            # what a part played with a neighbour is heard as, in turn
         self.takes, self.whole, self.chunks, self.said = list(takes), list(whole or []), {k: list(v) for k, v in (chunks or {}).items()}, said
+
+    def second(self):
+        return self
 
     def hear(self, y16):
         frame = sys._getframe(1)
@@ -135,6 +142,10 @@ class Ears:
             c = local["c"]
             q = self.chunks.get(c["n"])
             said = q.pop(0) if q else self.said[c["n"]] if self.said else c["text"]
+            return said, layout(said, on, off)
+        if role == "heard_twice":
+            self.asked += 1
+            said = self.twice.pop(0) if self.twice else local["chunks"][local["k"]]["text"]
             return said, layout(said, on, off)
         if role == "heard_wider":
             self.wide += 1
@@ -1557,7 +1568,7 @@ class Job(Quiet):
         self.addCleanup(lambda: (voice.ROUNDS.clear(), voice.ROUNDS.update(rounds)))
         voice.ROUNDS["short"] = 2
 
-    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None, wider=None):
+    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None, wider=None, twice=None):
         """`hears` is what Whisper hears for each take in turn (None: the take's own words). `chunks` and `whole` are what it
         hears in the finished sound."""
         scenes = scenes or self.SCENES
@@ -1566,7 +1577,7 @@ class Job(Quiet):
                 (self.dir / name).unlink()                                  # this test's own earlier result
         (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": kind, "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
         self.fake = (fake or FakeGemini(makes, answers)).install(self)
-        self.ears = Ears(hears or [], whole, chunks, wider=wider)
+        self.ears = Ears(hears or [], whole, chunks, wider=wider, twice=twice)
         voice.Ears = lambda: self.ears
         if "--text-only" in extra:                                          # as in the workflow: the key only goes to the voice step
             os.environ.pop(gemini.KEY_NAME, None)
@@ -1743,7 +1754,7 @@ class Job(Quiet):
     def test_a_part_is_never_settled_on_a_word_that_must_be_exact(self):
         said = self.parts()
         at = lambda w: next(i for i, t in enumerate(said) if w in t)
-        for old, new in (("seventy two", "seventy"), ("weeks", "days"), ("not eat", "eat"), ("liver", "lover"), ("more", "less"), ("Your", "The seven")):
+        for old, new in (("seventy two", "seventy"), ("weeks", "days"), ("not eat", "eat"), ("liver", "kidney"), ("more", "less"), ("Your", "The seven")):
             self.assertEqual(self.alone(at(old), old, new), 6, f"{old} heard as {new}: {self.log.getvalue()[-600:]}")
             self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
         done = [r for r in self.record() if "finished" in r]
@@ -1770,6 +1781,91 @@ class Job(Quiet):
         self.assertIn("it isn't heard exactly with its neighbours either", self.log.getvalue())
         self.assertEqual(self.alone(1, "Now", "How"), 0, self.log.getvalue())
         self.assertEqual(self.ears.wide, 2, "a middle part is played with each neighbour")
+
+    def test_a_body_word_is_settled_only_by_a_second_listener(self):
+        """Owner, 2026-12-29, on three takes refused for one body word: "It sounds clear"."""
+        said = self.parts()
+        n = next(i for i, t in enumerate(said) if "liver" in t)
+        self.assertEqual(self.alone(n, "liver", "lover"), 0, self.log.getvalue())
+        self.assertEqual((self.ears.asked, len(self.fake.sent)), (1, 3))
+        for w in ("liver", "lover"):
+            self.assertNotIn(w, self.log.getvalue().lower())
+        for wrong in (said[n].replace("liver", "lover"), said[n].replace("liver", "river"), said[n].replace("rest", "test"), said[n].replace("not ", ""), "", " "):
+            self.assertEqual(self.alone(n, "liver", "lover", twice=[wrong] * 3), 6, repr(wrong))
+            self.assertIn("the second listener doesn't hear it exactly either", self.log.getvalue())
+        whole = " ".join(said)
+        self.assertEqual(self.alone(n, "liver", "lover", whole=[[whole.replace("liver", "lover")]] * 3), 6, "the whole sound isn't exact")
+        self.assertEqual(self.ears.asked, 0)
+
+    def test_the_second_listener_is_never_asked_about_anything_else(self):
+        for said, heard in (("your liver can rest", "your kidney can rest"), ("your liver can rest", "your can rest"), ("your liver can rest", "your live her can rest"),
+                            ("your liver can rest", "your two can rest"), ("your liver can rest", "your not can rest"), ("your liver can rest", "your left can rest"),
+                            ("it goes up now", "it goes cup now"), ("you do not eat", "you do now eat"), ("Now Foundayo helps", "Now Wegovy helps"),
+                            ("it takes 72 weeks", "it takes 70 weeks"), ("two liver tests", "two lover tests"), ("we plan the day", "we clan the day"),
+                            ("your liver can rest", ""), ("your liver can rest", "thanks for watching")):
+            self.assertIsNone(text.body_places(said, heard), (said, heard))
+        for old, new in (("diabetes", "prediabetes"), ("thyroid", "parathyroid"), ("cancer", "cancerous"), ("liver", "table"), ("heart", "breast"), ("artery", "aorta"),
+                         ("kidney", "ovary"), ("stomach", "appendicitis")):
+            self.assertIsNone(text.body_places(f"then your {old} can rest now", f"then your {new} can rest now"), (old, new))
+        self.assertEqual(text.body_places("then your liver can rest", "then your lover can rest"), [(2, "liver", "lover")])
+
+    def test_a_plain_part_beside_a_body_part_still_needs_its_own_listen(self):
+        """Review, 2026-12-29: with this protection taken out, every test still passed."""
+        self.parts()
+        scenes = [*self.PARTS, "Now we can rest."]                         # five parts, so two are fewer than half
+        said = [c["text"] for c in text.chunks(scenes)]
+        n, last = next(i for i, t in enumerate(said) if "liver" in t), len(said) - 2
+        both = {n: [said[n].replace("liver", "lover")] * 3, last: [said[last].replace("we plan", "we clan")] * 3}
+        self.assertLess(2 * len(both), len(said))
+        self.assertEqual(self.run_job(scenes=scenes, chunks=both), 0, self.log.getvalue())
+        wide = f"{said[last - 1]} {said[last]}".replace("we plan", "we clan")
+        self.assertEqual(self.run_job(scenes=scenes, chunks=both, wider=[wide] * 6), 6)
+        self.assertIn("it isn't heard exactly with its neighbours either", self.log.getvalue())
+        self.assertEqual(self.run_job(scenes=scenes, chunks=both, twice=[said[n].replace("liver", "lover")] * 3), 6)
+
+    def test_the_second_listener_is_the_other_model_and_never_downloaded_while_a_voice_is_made(self):
+        made, asked = [], []
+        fake = types.ModuleType("faster_whisper")
+        fake.WhisperModel = lambda path, **k: made.append(path) or object()
+        hub = types.ModuleType("huggingface_hub")
+        def snapshot(repo, revision, local_files_only=False):
+            asked.append((repo, revision, local_files_only))
+            if self.gone and repo == voice.SECOND:
+                raise OSError("a private path")
+            return repo
+        hub.snapshot_download, self.gone = snapshot, False
+        for name, m in (("faster_whisper", fake), ("huggingface_hub", hub)):
+            old = sys.modules.get(name)
+            self.addCleanup(lambda name=name, old=old: sys.modules.__setitem__(name, old) if old else sys.modules.pop(name, None))
+            sys.modules[name] = m
+        env = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(env)))
+        for k in ("FLAT_VOICE_WHISPER", gemini.KEY_NAME):
+            os.environ.pop(k, None)
+        ears = REAL_EARS()
+        self.assertIs(ears.second(), ears.second())
+        self.assertEqual(made, [voice.WHISPER, voice.SECOND])
+        self.assertEqual(asked[-1], (voice.SECOND, voice.SECOND_REV, True), "it only looks in what is already there")
+        self.gone, ears, before = True, REAL_EARS(), len(asked)
+        for _ in range(3):
+            self.assertRaises(RuntimeError, ears.second)
+        self.assertEqual(len(asked) - before, 1, "one that can't be loaded isn't tried again")
+        self.assertEqual(voice.main(["--whisper"]), 0, "a job that never needs it goes on without it")
+        self.assertIn("but not the second listener: OSError", self.log.getvalue())
+        self.assertNotIn("private", self.log.getvalue())
+        self.gone = False
+        self.assertEqual(voice.main(["--whisper"]), 0)
+        self.assertEqual(asked[-1], (voice.SECOND, voice.SECOND_REV, False))
+
+    def test_a_second_listener_that_cannot_be_used_clears_nothing(self):
+        def broken():
+            raise OSError("a private path")
+        chunks = [{"n": 0, "text": "your liver can rest"}]
+        self.assertFalse(voice.heard_twice(chunks, 0, [0.0, 1.0], np.zeros(sound.SR), types.SimpleNamespace(second=broken)))
+        self.assertIn("the second listener can't be used: OSError", self.log.getvalue())
+        self.assertNotIn("private", self.log.getvalue())
+        self.assertNotEqual((voice.SECOND, voice.SECOND_REV), (voice.WHISPER, voice.WHISPER_REV))
+        self.assertRegex(voice.SECOND_REV, r"^[0-9a-f]{40}$")
 
     def test_a_part_heard_as_nothing_or_as_something_else_is_never_settled(self):
         said = self.parts()
@@ -1832,7 +1928,7 @@ class Job(Quiet):
         soft = {last: [said[last].replace("we plan", "we clan")] * 3}
         self.assertEqual(again.replay(script, takes, Ears(chunks=soft, said=said)), (3, 3, 3), self.log.getvalue())
         self.assertIn("1 of", self.log.getvalue())
-        self.assertIn("(one plain word; with its neighbours, 1 of 1 heard exactly; exactly these differences seen 1 times so far); the whole sound has 0 differences; settled", self.log.getvalue())
+        self.assertIn("(one plain word; with its neighbours, 1 of 1 heard exactly; by the second listener, 1 of 1; exactly these differences seen 1 times so far); the whole sound has 0 differences; settled", self.log.getvalue())
         self.assertEqual(again.replay(script, takes, Ears(chunks={1: [said[1].replace("seventy two", "seventy")] * 3}, said=said)), (3, 0, 0))
         self.assertIn("a word that must be exact: 1 words (a number or unit) heard as 0 (plain)", self.log.getvalue())
         for (e, h), want in {("a while", "awhile"): "only the spaces differ, 2 words written as 1", ("liver", "lover"): "a word that must be exact: 1 words (the body) heard as 1 (plain), letters 0.8 alike, another stem, pronounced 0.",

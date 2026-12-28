@@ -79,7 +79,8 @@ def replay(script, takes, ears):
         apart = [(c["text"], e, h) for c in chunks if c["n"] in found for _, e, h in text.places(c["text"], heard_as.get(c["n"], ""))]
         kinds = [kind(*x) for x in apart]
         exact = [voice.heard_wider(chunks, k, rest[0], rest[1], rest[2]) for k, c in enumerate(chunks) if c["n"] in found]
-        wide = f"; with its neighbours, {sum(exact)} of {len(exact)} heard exactly" + again([(e, h) for _, e, h in apart])
+        twice = [voice.heard_twice(chunks, k, rest[0], rest[1], rest[2]) for k, c in enumerate(chunks) if c["n"] in found]
+        wide = f"; with its neighbours, {sum(exact)} of {len(exact)} heard exactly; by the second listener, {sum(twice)} of {len(twice)}" + again([(e, h) for _, e, h in apart])
         seen.append(f"{len(found)} of {len(chunks)} parts heard differently on their own ({'; '.join(kinds)}{wide}); the whole sound has {len(text.places(said, heard))} "
                     f"differences; {'settled' if n else f'not settled: {why}'}")
         return n, why

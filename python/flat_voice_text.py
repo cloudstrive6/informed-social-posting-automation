@@ -899,6 +899,33 @@ def never_plain(w):
     return strict_word(w) or bool(stems(w) & CLAIM_STEMS)
 
 
+# Never what a body word was "misheard" as, in body_places() only: more organs and conditions.
+BODY_NEVER = set("breast prostate ovary ovaries aorta artery arteries vein veins thyroid parathyroid pancreas appendix appendicitis hypertension hypotension dementia "
+                 "diabetes prediabetes cancer cancerous pain painful ulcer ulcers hernia stroke strokes valve valves nerve nerves womb cervix larynx pharynx trachea "
+                 "ankle elbow knee knees wrist finger fingers toe toes shoulder rib ribs pelvis marrow lymph spasm swelling bleeding".split())
+
+
+def body_places(text, heard):
+    """The differing places if every one of them is one body word (BODY) heard as one other word that isn't strict or a claim word, or None. Only for
+    flat_voice.only_alone(), which then needs a second, different listener to hear the part exactly (owner, 2026-12-29: he listened to
+    three takes refused for one such word: "It sounds clear"). Never a place whose heard word is strict itself, such as another body word,
+    a direction or a number, one of BODY_NEVER, a name, an opposite, a word that holds the other ("diabetes", "prediabetes") or looks little
+    like it, or a place right beside a number, a unit or a letter."""
+    out, ws = [], canon([SAME.get(w, w) for w in norm(text)])
+    beside = lambda w: counting_word(w) or (len(w) < 2 and w not in ("a", "i"))
+    if compare(text, heard)[1] < 0.6:
+        return None
+    for i, e, h in places(text, heard):
+        if len(e) != 1 or len(h) != 1 or not stems(e[0]) & BODY or e[0] in term_words() or e[0] in EXACT or stems(e[0]) & (DIRECTION | DENY | HOW_OFTEN):
+            return None
+        if never_plain(h[0]) or is_name(h) or is_name(e) or named(text, e[0]) or opposite_form(e[0], h[0]) or any(map(beside, ws[max(0, i - 1):i] + ws[i + 1:i + 2])):
+            return None
+        if h[0] in BODY_NEVER or e[0] in h[0] or h[0] in e[0] or difflib.SequenceMatcher(None, e[0], h[0], autojunk=False).ratio() < 0.6:
+            return None
+        out.append((i, e[0], h[0]))
+    return out or None
+
+
 def word_count(text):
     """How many words places() counts in this text."""
     return len(canon([SAME.get(w, w) for w in norm(text)]))
