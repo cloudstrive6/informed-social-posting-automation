@@ -16,7 +16,7 @@ def main():
     if not isinstance(images, list) or len(images) > 90:
         raise ValueError("image count")
     task["labels"] = [item["label"] for item in images]
-    research = task["name"] in ("flat-topic-check", "flat-fact-check", "flat-medical")
+    research = task["name"] in ("flat-topic-check", "flat-fact-check", "flat-medical", "flat-scenes")
     with tempfile.TemporaryDirectory() as temp:
         paths = []
         size = 0

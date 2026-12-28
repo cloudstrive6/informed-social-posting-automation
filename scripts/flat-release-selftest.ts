@@ -65,6 +65,8 @@ git(base, "init", "-q", "--bare", "-b", "main", bare);
 git(base, "init", "-q", "-b", "main", seed);
 git(seed, "remote", "add", "origin", bare);
 const baseConfig = JSON.parse(readFileSync(join(REPO, "config", "channel.json"), "utf8"));
+// the owner's real automation switch is only read here; every test starts with it off and turns it on itself
+const realSwitch = baseConfig.flatSpace.automationMayApprove; baseConfig.flatSpace.automationMayApprove = false;
 cpSync(join(REPO, "config"), join(seed, "config"), { recursive: true });
 git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "start"); git(seed, "push", "-q", "origin", "main", "main:media");
 git(base, "clone", "-q", "--depth", "1", pathToFileURL(bare).href, work);
@@ -243,12 +245,16 @@ const raw = (re: RegExp) => calls(re).map(r => r.raw!.toString());
 /** Private with no publish time. A booked video is already "private", so that alone proves nothing. */
 const assertUnbooked = (name = "") => assert.deepEqual([videos.YT1.privacyStatus, videos.YT1.publishAt], ["private", undefined], name);
 const passed: string[] = [];
-/** `npx tsx scripts/flat-release-selftest.ts pull` runs only the tests with "pull" in their name. */
+/** `npx tsx scripts/flat-release-selftest.ts pull` runs only the tests with "pull" in their name; `2/4` runs the second of four equal parts. */
 const only = process.argv[2] ?? "";
+const part = /^([1-9]\d*)\/([1-9]\d*)$/.exec(only);
+if (part && Number(part[1]) > Number(part[2])) throw new Error(`there is no part ${only}`);
+let seen = 0;
 /** every test still runs after a failure, and all the failures are listed at the end */
 const failed: string[] = [];
-async function test(name: string, fn: () => unknown) {
-  if (!name.includes(only)) return;
+/** `after`: it uses what the test before it made, so both run in the same part */
+async function test(name: string, fn: () => unknown, after = false) {
+  if (part ? (after ? seen - 1 : seen++) % Number(part[2]) !== Number(part[1]) - 1 : !name.includes(only)) return;
   const { log, warn, error } = console, out: string[] = [];
   console.log = console.warn = console.error = (...a: unknown[]) => { out.push(a.join(" ")); };
   try { await fn(); assert.deepEqual(broken, []); assert.deepEqual(told.filter(t => /nothing (else )?(will|can) post\b(?! from it while)/i.test(t)), [], "a message promises too much"); passed.push(name); }
@@ -342,7 +348,7 @@ try {
     ["an override on a PASS", i => { rel(i).score = { result: "PASS", override: "2026-12-01" }; }, /score.override isn't allowed/],
     ["no approval", i => { delete rel(i).approved; }, /not approved by the owner/],
     ...["Owner", "editor-in-chief", "", null].map(v => [`approved by ${v}`, (i: Item) => { rel(i).approved.by = v; }, /not approved by the owner/] as [string, (i: Item) => void, RegExp]),
-    ["automation, with the switch off", i => { rel(i).approved.by = "automation"; }, /automation may not approve/],
+    ["approved by something that is neither the owner nor the automation", i => { rel(i).approved.by = "bot"; }, /not approved by the owner/], // the switch itself has its own test below
     ...["2026-12-01", "2999-01-01T00:00:00Z", "2026-12-01T09:00:00+02:00", undefined].map(v => [`approved at ${v}`, (i: Item) => { rel(i).approved.at = v; }, /must be a UTC time that has passed/] as [string, (i: Item) => void, RegExp]),
     // text and settings
     ["one character of the title", i => { i.package.social!.youtube_short_title += "!"; }, /youtube:short: the text or settings/],
@@ -427,7 +433,7 @@ try {
     await cycle();
     assert.deepEqual(changes().map(r => r.url), []);
     assert.ok(alerts(/can't post/) > 50, "the owner is told why");
-  });
+  }, true);
 
   await test("the automation switch is off unless it's exactly true", () => {
     for (const flatSpace of [undefined, null, {}, [], "on", { automationMayApprove: "true" }, { automationMayApprove: 1 }, { automationMayApprove: null }, { automationMayApprove: false }]) {
@@ -438,7 +444,7 @@ try {
     start([], { flatSpace: { automationMayApprove: true } });
     const i = make("short"); rel(i).approved.by = "automation";
     assert.equal(isPaused(i), false);
-    assert.equal(baseConfig.flatSpace.automationMayApprove, false, "the real switch is off");
+    assert.equal(typeof realSwitch, "boolean", "the owner's real switch is exactly true or false");
   });
 
   await test("a valid record isn't enough if the format is paused, not approved, or the setting is damaged", () => {
@@ -446,6 +452,52 @@ try {
       start([], { paused });
       assert.equal(isPaused(make("short")), true, JSON.stringify(paused));
     }
+  });
+
+  const hero = (edit: (i: Item) => void = () => {}) => { const i = make("short"); i.format = "hero-diorama"; sign(i); (i.release as any).format = "hero-diorama"; edit(i); return i; };
+  const heroApproved = { ...baseConfig.paused, approvedFormats: [...(baseConfig.paused.approvedFormats ?? []), "hero-diorama"] as string[] };
+  await test("hero-diorama: the same full record is needed, and only that format's own approval lets it post", () => {
+    const P = baseConfig.paused, both = heroApproved.approvedFormats;
+    start([]);
+    assert.deepEqual(releaseProblems(hero()), [], "the record is judged the same way");
+    assert.equal(isPaused(hero()), true, "flat-space's approval doesn't cover it");
+    start([], { paused: { ...P, approvedFormats: both } });
+    assert.equal(isPaused(hero()), false, "approved by name, with a full record");
+    assert.equal(isPaused(make("short")), false, "flat-space is unchanged");
+    const bare = hero(); delete bare.release;
+    assert.equal(isPaused(bare), true, "the label alone posts nothing");
+    assert.match(releaseProblems(bare).join(), /release is missing/);
+    const noCheck = hero(); (noCheck.release as any).checks.medical.result = "FIX";
+    assert.equal(isPaused(noCheck), true, "a check that isn't a PASS");
+    const unnamed = hero(); delete (unnamed.release as any).format;
+    assert.match(releaseProblems(unnamed).join(), /record is for another format/, "a hero record must name its format");
+    const asFlat = hero(); asFlat.format = "flat-space";
+    assert.match(releaseProblems(asFlat).join(), /record is for another format/, "a hero record can't post under the flat-space label");
+    assert.equal(isPaused(asFlat), true);
+    const named = make("short"); (named.release as any).format = "flat-space";
+    assert.match(releaseProblems(named).join(), /record is for another format/, "flat-space records stay as they were");
+    // automation: each format has its own switch
+    const auto = (i: Item) => { (i.release as any).approved.by = "automation"; return i; };
+    for (const heroDiorama of [undefined, null, {}, "on", { automationMayApprove: "true" }, { automationMayApprove: false }]) {
+      start([], { paused: { ...P, approvedFormats: both }, flatSpace: { automationMayApprove: true }, heroDiorama });
+      assert.equal(isPaused(auto(hero())), true, `flat-space's switch doesn't cover it: ${JSON.stringify(heroDiorama)}`);
+      assert.equal(isPaused(auto(make("short"))), false);
+    }
+    start([], { paused: { ...P, approvedFormats: both }, flatSpace: { automationMayApprove: false }, heroDiorama: { automationMayApprove: true } });
+    assert.equal(isPaused(auto(hero())), false);
+    assert.equal(isPaused(auto(make("short"))), true, "its switch doesn't cover flat-space");
+    start([], { paused: { ...P, approvedFormats: both } });
+    for (const f of ["hero-diorama ", "Hero-Diorama", "hero", "hero_diorama"]) {
+      const i = hero(); i.format = f;
+      assert.match(releaseProblems(i).join(), /format must be exactly/, f);
+      assert.equal(isPaused(i), true, f);
+    }
+    start([], { paused: { ...P, formats: [...P.formats, "hero-diorama"], approvedFormats: both } });
+    assert.equal(isPaused(hero()), true, "paused by name");
+    assert.equal(isPaused(make("short")), false, "pausing it leaves flat-space alone");
+    start([], { paused: { ...P, formats: [...P.formats, "flat-space"], approvedFormats: both } });
+    assert.equal(isPaused(hero()), false, "pausing flat-space leaves it alone");
+    assert.equal(isPaused(make("short")), true);
   });
 
   // ==================== 2. posting ====================
@@ -925,6 +977,45 @@ try {
     await cycle(); await cycle();
     assertUnbooked();
     assert.ok(onMain(pullFile(i)));
+  });
+
+  await test("hero-diorama: not approved, the real publisher sends nothing; approved, it books YouTube", async () => {
+    const i = hero(); start([i]);
+    await cycle(); clock += 6 * 60_000; await cycle();
+    assert.deepEqual(changes().map(r => r.url), [], "flat-space's approval sends nothing for it");
+    const j = hero(); start([j], { paused: heroApproved });
+    await cycle();
+    assert.ok(changes().length > 0 && onMain(recordFile(j, "youtube"))?.remote_id, "booked once it's approved by name");
+  });
+
+  await test("pausing one release format pulls only its own booked video, even when the label was lost", async () => {
+    const off = (f: string) => ({ ...heroApproved, formats: [...heroApproved.formats, f] });
+    const run = async (i: Item, paused: object, lose: boolean | string = false) => {
+      start([i], { paused: heroApproved });
+      await cycle();
+      assert.ok(onMain(recordFile(i, "youtube"))?.remote_id, "booked first");
+      if (lose) { const it = onMain(itemFile(i)); if (typeof lose === "string") it.format = lose; else delete it.format; editMain({ [itemFile(i)]: it }); }
+      config.paused = paused as typeof config.paused;
+      editMain({ "config/channel.json": { ...baseConfig, paused } });
+      await cycle(); await cycle();
+      return !!onMain(pullFile(i));
+    };
+    assert.equal(await run(hero(), off("hero-diorama")), true, "hero paused: its booked video is pulled");
+    assert.equal(await run(hero(), off("flat-space")), false, "flat-space paused: hero stays booked");
+    assert.equal(await run(make("short"), off("hero-diorama")), false, "hero paused: flat-space stays booked");
+    assert.equal(await run(make("short"), off("flat-space")), true, "flat-space paused: pulled, as before");
+    assert.equal(await run(hero(), off("hero-diorama"), true), true, "a hero item that lost its label is still pulled when hero is paused");
+    assert.equal(await run(hero(), off("flat-space"), true), false, "and stays booked when only flat-space is paused");
+    assert.equal(await run(hero(), off("hero-diorama"), "flat-space"), true, "a hero item relabelled flat-space is still pulled when hero is paused");
+    assert.equal(await run(make("short"), off("hero-diorama"), true), false, "a flat-space item that lost its label is judged as flat-space, as before");
+  });
+
+  await test("flat-space approved by the automation with its switch off: the real publisher sends nothing", async () => {
+    const i = make("short"); (i.release as any).approved.by = "automation";
+    start([i], { flatSpace: { automationMayApprove: false } });
+    await cycle(); clock += 6 * 60_000; await cycle();
+    assert.deepEqual(changes().map(r => r.url), []);
+    assert.ok(alerts(/can't post/) > 0, "the owner is told why");
   });
 
   await test("a booked video isn't pulled because a hash no longer matches, only blocked and reported", async () => {

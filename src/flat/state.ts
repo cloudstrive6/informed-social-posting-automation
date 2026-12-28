@@ -84,6 +84,9 @@ export interface State {
   quotaNarration?: { pieceId: string; stage: string; role: string };
   v: 1; date: string; piece: string; id: string; kind: VideoKind; mode: Mode; topic: Topic;
   status: Status; step?: string; reason?: string;
+  /** A finished video made outside this builder (src/hero/): the format it posts as, and the moment TikTok shows as its cover. Missing: flat space. */
+  /** `films`: times it was handed to the film's maker. `asked`: its checks without a result were asked once more. */
+  hero?: { tiktokCoverMs: number; films?: number; asked?: true };
   steps: Record<string, { in: string; out: Record<string, string>; at: string }>;
   /** how many times each step started, and all steps together, across every run */
   starts: Record<string, number>; total: number;

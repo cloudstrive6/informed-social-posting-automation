@@ -4,7 +4,8 @@
  * a separate check (src/flat/release.ts).
  */
 import { config } from "../lib/config.js";
-import { canProduce, pauseDamaged, type Kind } from "../lib/pause.js";
+import { HERO_DIORAMA } from "../lib/flat.js";
+import { canProduce, formatApproved, pauseDamaged, type Kind } from "../lib/pause.js";
 
 export const FLAT = "flat-space";
 export type VideoKind = "short" | "long";
@@ -35,6 +36,15 @@ function amount(name: keyof typeof MOST): number {
 
 /** The most flat space videos of this kind for one posting date. Long videos have a weekly limit too: see weekHasRoom. */
 export const flatQuota = (kind: VideoKind): number => (kind === "short" ? amount("shortPerDay") : Math.min(1, amount("longPerWeek")));
+
+/**
+ * The most hero-diorama Shorts for one posting date (config.heroDiorama.shortPerDay; the owner sets it). 0 while the format
+ * isn't approved, and for anything unexpected. Shorts of any format on that date count towards it, so formats never stack.
+ */
+export function heroQuota(kind: VideoKind): number {
+  const n = config.heroDiorama?.shortPerDay;
+  return kind === "short" && formatApproved(HERO_DIORAMA) && Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MOST.shortPerDay ? (n as number) : 0;
+}
 
 /** Would one more long video on this date keep every 7 days in a row within the weekly limit? */
 export function weekHasRoom(taken: string[], date: string): boolean {
@@ -130,7 +140,8 @@ export const SPOKEN_NAMES: string[] = ["Wegovy"];
  */
 export const ANSWER_GRACE = 0.6;
 
-export type Limits = typeof LIMITS;
+/** `noteProblem`: another format's rule for what fits on screen as a scene's note, and `noteSays` the same rule in words. Flat space has its own, in the kit. */
+export type Limits = typeof LIMITS & { noteProblem?: (limits: string[], said: string) => string[]; noteSays?: string };
 
 /**
  * The script frameworks (the owner's chosen course frameworks, 2026-12-07), adapted to health. Each beat

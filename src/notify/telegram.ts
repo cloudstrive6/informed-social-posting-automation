@@ -78,6 +78,29 @@ export async function sendPreview(item: ContentItem, files: { video?: string; sl
   } catch (e) { log.warn(`telegram preview failed for ${item.id}: ${(e as Error).message}`); }
 }
 
+/** Below Telegram's 50 MB for bots. */
+export const FILM_BYTES = 47 * 1024 * 1024;
+/** The video bitrate (kbit/s) that brings a film of this length under the limit, sound included. */
+export const filmKbps = (seconds: number) => Math.floor(FILM_BYTES * 8 / 1000 / seconds * 0.93) - 192;
+/** A film and its cover, for the owner to watch. The size and frame rate stay the film's own. Unlike a preview, a failure is an error: nobody would know it never came. */
+export async function sendFilm(video: string, cover: string, caption: string) {
+  if (!telegramEnabled()) throw new Error("Telegram isn't set up");
+  let file = video;
+  if (statSync(video).size > FILM_BYTES) {
+    const seconds = Number((await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video])).trim()), rate = filmKbps(seconds);
+    if (!(rate > 1000)) throw new Error("this film is too long to send");
+    file = video.replace(/\.mp4$/, "-watch.mp4");
+    await ffmpeg(["-i", video, "-c:v", "libx264", "-preset", "medium", "-b:v", `${rate}k`, "-maxrate", `${rate}k`, "-bufsize", `${rate}k`, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", file]);
+    if (statSync(file).size > FILM_BYTES) throw new Error("the copy is still too big to send");
+  }
+  for (const [method, field, path, type] of [["sendPhoto", "photo", cover, "image/jpeg"], ["sendVideo", "video", file, "video/mp4"]] as const) {
+    const fd = new FormData();
+    fd.append("chat_id", chatId()!); fd.append("caption", method === "sendVideo" ? caption : "Its cover"); if (method === "sendVideo") fd.append("supports_streaming", "true");
+    fd.append(field, new Blob([readFileSync(path)], { type }), basename(path));
+    await tg(method, fd);
+  }
+}
+
 /** Held content: preview + reasons + Approve / Reject buttons (tied to the GitHub review issue). */
 export async function notifyReview(item: ContentItem, issue: number, files: { video?: string; slides?: string[]; thumbnail?: string }, mediaUrl?: string) {
   if (!telegramEnabled()) return;

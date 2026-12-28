@@ -1,0 +1,252 @@
+/**
+ * Commands for Hero Science Diorama Shorts (src/hero/piece.ts). Each runs in its own workflow step, with only the keys that
+ * step needs, like src/flat/cli.ts:
+ *
+ *   plan-pull    the private store: which pieces exist
+ *   plan         the subscription login: continues a piece, or picks and checks a topic for one new piece
+ *   plan-push    the private store: saves the new piece, and says which piece this run works on
+ *   pull         the private store: brings the piece, the scoring kit and the records back
+ *   run claude   the subscription login: the words before the film, and the final checks after it
+ *   run voice    the voice key, and the private store for its claim and cost records
+ *   run local    no keys: takes the film in, and checks the file
+ *   save         the private store
+ *   give         the private store: hands the piece over to the film's maker. Save after it: it counts the try
+ *   film-pull    the private store: for the maker, what it was given, into FILM_DIR
+ *   film-push    the private store: for the maker, its six files from FILM_DIR
+ *   take         the private store: brings the film into the piece
+ *   show-pull    the private store, reading only: the film and its cover, into FILM_DIR
+ *   show         Telegram: sends that film to the owner's own chat, to watch before anything is decided
+ *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
+ *
+ * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
+ * it only prints ids, step names and statuses.
+ */
+import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { config, DATA } from "../lib/config.js";
+import { HERO_DIORAMA } from "../lib/flat.js";
+import { loadItems, type ContentItem } from "../lib/items.js";
+import { log } from "../lib/log.js";
+import { addDays, localDate } from "../lib/time.js";
+import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
+import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
+import { publishedVideos, RECENT_VIDEOS, type RecentForTrust } from "../flat/checks.js";
+import { assetSha, deps, modeOf, privateDir } from "../flat/cli.js";
+import { voiceClaim, type Deps } from "../flat/make.js";
+import { coveredTopics, pickTopic, titleWordsRefused } from "../flat/plan.js";
+import { connectedPosting } from "../flat/posting.js";
+import { finalizePiece, slotDay, type FinalizeDeps } from "../flat/release.js";
+import type { Topic } from "../flat/schema.js";
+import { readLedger, saveRecords } from "../flat/score.js";
+import { heroQuota, type Mode } from "../flat/settings.js";
+import { b2Store, claimOnce, putOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
+import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
+import { unapprovedNames } from "../flat/tools.js";
+import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
+
+const env = process.env;
+type Ref = { date: string; piece: string };
+const pieces = () => join(privateDir(), "hero");
+const run = () => `${env.GITHUB_RUN_ID ?? "local"}-${env.GITHUB_RUN_ATTEMPT ?? "1"}`;
+export const heroPosting = connectedPosting(undefined, undefined, HERO_DIORAMA);
+
+/** The same private store, under hero/. */
+export function heroStore(s: Store): Store {
+  const at = (k: string) => `hero/${k}`;
+  return {
+    get: k => s.get(at(k)), put: (k, d) => s.put(at(k), d), list: async k => (await s.list(at(k))).map(x => x.slice("hero/".length)),
+    download: (k, f) => s.download(at(k), f), upload: (k, f) => s.upload(at(k), f), remove: k => s.remove(at(k)),
+  };
+}
+const store = () => heroStore(b2Store());
+
+function ref(): Ref {
+  assertPieceId(env.PIECE_ID); assertContentDate(env.CONTENT_DATE);
+  if (env.PIECE_ID[0] !== "S") throw new Error("only Shorts are made in this format");
+  return { date: env.CONTENT_DATE, piece: env.PIECE_ID };
+}
+const open = () => { const { date, piece } = ref(), p = Piece.open(pieces(), date, piece); if (!p.state.hero || p.state.mode !== modeOf(env.FLAT_MODE)) throw new Error("this isn't a hero piece of this kind of run"); return p; };
+const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? store : undefined);
+const heroDeps = (p?: Piece): Deps => ({
+  ...deps(p), limits: heroLimits, posting: heroPosting, voiceRecords: voiceStore(),
+  claimVoice: x => claimOnce(store(), voiceClaim(x), run()), keepTakes: x => keepTakes(store(), x),
+});
+
+/** Why a real run may not start: every one of these is the owner's to change (config/channel.json). undefined means it may. */
+export function notReady(): string | undefined {
+  if (!heroPosting.connected) return "the owner hasn't let the automation approve this format (heroDiorama.automationMayApprove)";
+  if (!heroQuota("short")) return "the owner hasn't approved this format, or set how many a day (paused.approvedFormats, heroDiorama.shortPerDay)";
+  return undefined;
+}
+
+/** New pieces a posting date may start beyond its daily number, when the first ones fail. After that the date stays as it is. */
+export const EXTRA_TRIES = 2;
+/** Times a day that no topic may pass. After that the next try is tomorrow. */
+export const TOPIC_TRIES = 2;
+const DAYS_AHEAD = 2, DAYS_KEPT = 5, FIRST_ID = 60, LAST_ID = 89;
+const isLive = (i: ContentItem) => i.status === "ready" && i.posts.some(x => !["failed", "held", "skipped"].includes(x.status));
+
+/** What one run works on: a piece that isn't finished, else one new one for the first date with room, else nothing. */
+export function planHero(o: { mode: Mode; today: string; states: State[]; items: ContentItem[]; quota: number }): { resume?: Ref; fresh?: Ref } {
+  const states = o.states.filter(s => s.mode === o.mode), old = addDays(o.today, -DAYS_KEPT);
+  const going = states.filter(s => (s.status === "making" || s.status === "paused" || s.status === "ready") && s.date >= old).sort((a, b) => (a.date + a.piece).localeCompare(b.date + b.piece))[0];
+  if (going) return { resume: { date: going.date, piece: going.piece } };
+  const free = (date: string): Ref | undefined => {
+    const used = new Set([...states.filter(s => s.date === date).map(s => s.piece), ...o.items.filter(i => i.date === date).map(i => String(i.id).split("-")[0])]);
+    for (let n = FIRST_ID; n <= LAST_ID; n++) if (!used.has(`S${n}`)) return { date, piece: `S${n}` };
+    return undefined;
+  };
+  if (o.mode === "test") return { fresh: free(addDays(o.today, 1)) };
+  for (let n = 0; n <= DAYS_AHEAD; n++) {
+    const date = addDays(o.today, n);
+    const booked = o.items.filter(i => i.kind === "short" && isLive(i) && i.posts.some(x => slotDay(x.slot) === date)).length;
+    if (booked >= o.quota || states.filter(s => s.date === date).length >= o.quota + EXTRA_TRIES) continue;
+    return { fresh: free(date) };
+  }
+  return {};
+}
+
+interface PlanFile { states: State[]; flat: State[]; /** runs today in which no topic passed */ none: number; work?: Ref; fresh?: Topic; why?: string }
+const planFile = () => join(privateDir(), "hero-plan.json");
+const dates = () => Array.from({ length: 21 }, (_, i) => addDays(localDate(config.audience.timezone), i - 15));
+const output = (name: string, value: string) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`); };
+
+/** What the maker is given: the piece's file, and the name it goes by there. */
+export const GIVEN = [["film-script.json", "script.json"], ["narration.wav", "narration.wav"], ["timing.json", "timing.json"]] as const;
+/** The place in the private store where a piece and its film change hands. Nothing here goes through GitHub's artifacts, which anyone signed in can download. */
+function handover(way: "in" | "out") { const { date, piece } = ref(); return `handover/${modeOf(env.FLAT_MODE)}/${date}/${piece}/${way}`; }
+function filmDir() { if (!env.FILM_DIR) throw new Error("FILM_DIR is missing"); mkdirSync(env.FILM_DIR, { recursive: true }); return env.FILM_DIR; }
+/** An older film for this piece is cleared first, so it can never be taken for the new one. */
+export async function sendIn(s: Store, p: Piece, to = handover("in"), back = handover("out")) {
+  for (const f of FILM_FILES) await s.remove(`${back}/${f}`);
+  for (const [own, name] of GIVEN) await s.upload(`${to}/${name}`, p.path(own));
+}
+/** Every file or none: a half-sent film is no film. */
+export async function copyFrom(s: Store, from: string, files: string[], dir: string): Promise<boolean> {
+  mkdirSync(dir, { recursive: true });
+  for (const f of files) if (!(await s.download(`${from}/${f}`, join(dir, f)))) { for (const x of files) rmSync(join(dir, x), { force: true }); return false; }
+  return true;
+}
+
+const commands: Record<string, () => Promise<void>> = {
+  "plan-pull": async () => {
+    const mode = modeOf(env.FLAT_MODE);
+    // the flat space pieces too, so this format never takes a topic flat space is making
+    saveJson(planFile(), { none: (await store().list(`none/${mode}/${localDate(config.audience.timezone)}/`)).length, states: await savedStates(store(), mode, dates()), flat: await savedStates(b2Store(), "real", dates()) } satisfies PlanFile);
+  },
+  plan: async () => {
+    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.FLAT_MODE), off = mode === "real" ? notReady() : undefined;
+    // said before any AI is used, so a switched-off format costs nothing
+    if (off) { log.warn(`nothing is made: ${off}`); return; }
+    const items = loadItems(), work = planHero({ mode, today: localDate(config.audience.timezone), states: f.states, items, quota: heroQuota("short") });
+    if (work.resume) { f.work = work.resume; saveJson(planFile(), f); log.info(`${work.resume.date} ${work.resume.piece}: continues`); return; }
+    if (!work.fresh) { log.info("no date has room"); return; }
+    if (f.none >= TOPIC_TRIES) { log.warn("no topic passed today, so the next try is tomorrow"); return; }
+    const d = heroDeps(), radarFile = join(DATA, "radar", "latest.json"), names = (texts: string[]) => unapprovedNames(d.exec, texts);
+    const radar = existsSync(radarFile) ? (loadJson<{ candidates?: { safety: string }[] }>(radarFile).candidates ?? []).filter(c => c.safety === "ok") : [];
+    const covered = coveredTopics(existsSync(coveredPath) ? loadJson<CoveredTopic[]>(coveredPath) : [], items, [...f.states, ...f.flat], Date.now());
+    const { topic, reasons } = await pickTopic({ kind: "short", agent: d.agent, supported: d.supported(), radar, covered, limits: heroLimits, names, refusedInTitles: await titleWordsRefused(names) });
+    if (!topic) { f.why = reasons.join("; ").slice(0, 2000); saveJson(planFile(), f); log.error("no topic passed the check"); process.exitCode = 1; return; }
+    f.work = work.fresh; f.fresh = topic; saveJson(planFile(), f);
+    log.info(`${work.fresh.date} ${work.fresh.piece}: new`);
+  },
+  "plan-push": async () => {
+    const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.FLAT_MODE);
+    if (f.why) await putOnce(store(), `none/${mode}/${localDate(config.audience.timezone)}/${run()}.json`, { why: f.why });
+    if (!f.work) { output("piece", ""); return; }
+    assertPieceId(f.work.piece); assertContentDate(f.work.date);
+    if (f.fresh) await savePiece(store(), newHeroPiece(pieces(), { ...f.work, mode, topic: f.fresh }), run());
+    output("piece", f.work.piece); output("date", f.work.date);
+  },
+  pull: async () => {
+    const { date, piece } = ref(), mode = modeOf(env.FLAT_MODE), s = store();
+    if (!(await restorePiece(s, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
+    const p = open();
+    await voiceStore().copyDays(mode, [date]);
+    // one run is several jobs, and each brings the piece back: only the first one counts
+    if (env.HERO_FIRST === "true") beginRun(p);
+    p.write(RECENT_VIDEOS, { this_format: await recentVideos(s, dates(), p.state), published_by_the_channel: publishedVideos(loadJson(coveredPath)) } satisfies RecentForTrust);
+    saveJson(join(privateDir(), "ledger.json"), await readLedger(b2Store()));
+    await fetchKit(b2Store(), join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
+    await savePiece(s, p, run());
+  },
+  run: async () => {
+    const needs = process.argv[3];
+    if (needs !== "claude" && needs !== "voice" && needs !== "local") throw new Error("run needs claude, voice or local");
+    const p = open();
+    // the film isn't here yet: the piece waits as it is
+    if (needs === "local" && waitsForFilm(p) && !p.has("film/final.mp4")) { log.info(`${p.state.piece}: waits for its film`); return; }
+    await runSteps(p, heroSteps, heroDeps(p), needs);
+    log.info(`${p.state.piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""} (${p.state.calls} Claude calls so far)`);
+  },
+  save: async () => {
+    const p = open();
+    await savePiece(store(), p, run());
+    // the scores go beside flat space's, so every video is measured against all of the channel's
+    await saveRecords(b2Store(), p, Date.now());
+  },
+  give: async () => {
+    const p = open();
+    const wait = orderFilm(p); // the next save step keeps its count
+    if (wait) { await sendIn(store(), p); log.info(`${p.state.piece}: ready to film`); } else log.info(`${p.state.piece}: no film is needed now`);
+    output("film", wait ? "true" : "false");
+  },
+  "film-pull": async () => {
+    const dir = filmDir();
+    if (!(await copyFrom(store(), handover("in"), GIVEN.map(([, f]) => f), dir))) throw new Error("nothing was handed over for this piece");
+  },
+  "film-push": async () => {
+    const dir = filmDir(), missing = FILM_FILES.filter(f => !existsSync(join(dir, f)));
+    if (missing.length) throw new Error(`the film is missing ${missing.join(", ")}`);
+    for (const f of FILM_FILES) await store().upload(`${handover("out")}/${f}`, join(dir, f));
+  },
+  take: async () => {
+    const p = open();
+    if (!waitsForFilm(p)) { log.info(`${p.state.piece}: isn't waiting for a film`); return; }
+    if (!(await copyFrom(store(), handover("out"), [...FILM_FILES], p.path("film")))) { log.info(`${p.state.piece}: its film isn't here yet`); return; }
+    log.info(`${p.state.piece}: the film is in`);
+  },
+  "show-pull": async () => {
+    if (!(await copyFrom(store(), handover("out"), ["final.mp4", "cover.jpg"], filmDir()))) throw new Error("this piece has no film");
+  },
+  show: async () => {
+    const { sendFilm } = await import("../notify/telegram.js"), { date, piece } = ref(), dir = filmDir();
+    await sendFilm(join(dir, "final.mp4"), join(dir, "cover.jpg"), `InforMed ${date} ${piece} (${modeOf(env.FLAT_MODE)}): a film to watch. Nothing is booked by this message.`);
+    log.info(`${date} ${piece}: sent`);
+  },
+  finish: async () => {
+    const { notify } = await import("../notify/telegram.js"), { esc } = await import("../lib/html.js");
+    const { date, piece } = ref(), mode = modeOf(env.FLAT_MODE), s = store();
+    if (mode !== "real") throw new Error("this is a test run, so nothing may be released");
+    await restorePiece(s, pieces(), mode, date, piece);
+    const p = open();
+    if (p.state.status === "queued") { log.info(`${date} ${piece}: already queued`); return; }
+    let problem: string | undefined;
+    if (p.state.status !== "ready") problem = p.state.reason ?? (waitsForFilm(p) ? "it has no film yet" : `it stopped at ${p.state.step ?? "the start"}`);
+    else {
+      const { archiveItem } = await import("../publish/b2.js"), { uploadToRelease } = await import("../publish/storage.js");
+      const f: FinalizeDeps = { items: loadItems, assetSha, upload: uploadToRelease, archive: archiveItem };
+      try { problem = await finalizePiece(p, heroDeps(p), f, mode); } catch (e) { problem = (e as Error).message; }
+      await savePiece(s, p, run());
+    }
+    const queued = (p.state.status as string) === "queued", warnings = p.state.warnings ?? [];
+    log.info(`${date} ${piece}: ${queued ? "queued" : "not queued"}`);
+    if (problem || warnings.length) {
+      await notify([`InforMed ${date} ${piece} (Hero Science Diorama): ${queued ? "booked" : "NOT booked"}`, ...(problem ? [esc(problem.slice(0, 700))] : []), ...warnings.slice(0, 6).map(w => esc(`For the next video: ${w}`.slice(0, 300)))].join("\n"));
+    }
+    // a pause goes on by itself in the next run
+    if (!queued && p.state.status !== "paused") process.exitCode = 1;
+  },
+};
+
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const name = process.argv[2] ?? "", cmd = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  if (!cmd) { log.error("unknown command"); process.exit(1); }
+  cmd().catch(e => {
+    // an error can hold private text, so only its kind is printed (src/flat/cli.ts does the same)
+    log.error(e instanceof Pause ? `Paused: ${e.why}` : `${name} failed (${(e as Error).name})`);
+    try { saveJson(join(privateDir(), `error-${name}.json`), { message: (e as Error).message, stack: (e as Error).stack }); } catch { /* nowhere private to save it */ }
+    process.exitCode = 1;
+  });
+}

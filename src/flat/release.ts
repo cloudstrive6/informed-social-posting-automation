@@ -15,14 +15,15 @@ import { addDays, localDate } from "../lib/time.js";
 import { assertPassed } from "./checks.js";
 import { postAsMade, shotTimes, tiktokCoverMs, type Deps } from "./make.js";
 import type { PostText, Shots } from "./schema.js";
-import { FLAT, flatQuota, OVERRIDE_DATE, weekHasRoom, type VideoKind } from "./settings.js";
+import { HERO_DIORAMA } from "../lib/flat.js";
+import { FLAT, flatQuota, heroQuota, OVERRIDE_DATE, weekHasRoom, type VideoKind } from "./settings.js";
 import { fileSha, hashOf, stable, type Piece } from "./state.js";
 import { postFields, type Timing } from "./words.js";
 
 export interface Check { result: "PASS"; video: string }
 /** The same fields as `Release` in src/publish/release.ts. */
 export interface ReleaseRecord {
-  item: string; video: string; cover: string; posts: Record<string, string>;
+  item: string; /** only a hero-diorama record names its format */ format?: string; video: string; cover: string; posts: Record<string, string>;
   checks: { medical: Check; picture: Check; trust: Check; technical: Check; copy: Check & { posts: Record<string, string>; cover: string } };
   score: { result: "PASS" } | { result: "FAIL_SCORE_ONLY"; override: string };
   approved: { by: "automation"; at: string };
@@ -59,20 +60,23 @@ export const notConnected: PostingCheck = {
 
 // ---------- the item ----------
 
+/** The format a piece posts as. */
+export const formatOf = (p: Piece): string => (p.state.hero ? HERO_DIORAMA : FLAT);
+
 /** The public queue item. It holds no script, reports, scores or private paths. */
 export function buildItem(p: Piece, posts: PostTarget[] = targetsFor(p.state.kind, 0, p.state.date)): FlatItem {
   const { id, date, kind, piece, topic: t } = p.state, post = postAsMade(p), timing = p.json<Timing>("timing.json");
   const shot = shotTimes(p.json<Shots>("shots.json"), timing).find(s => s.id === post.cover.shot);
   if (!shot) throw new Error("the cover's shot doesn't exist");
   return {
-    id, date, kind, format: FLAT, status: "ready", approved_by: "automation",
+    id, date, kind, format: formatOf(p), status: "ready", approved_by: "automation",
     plan: { id: piece, kind, topic: t.topic, angle: t.angle, working_title: t.working_title, target_keyword: t.target_keyword, trend_stage: t.trend_stage, why: t.why, pillar: t.pillar },
     package: { title: post.title, description: post.description, tags: post.tags, ...(kind === "short" ? { social: { ...post.social, threads_caption: "" } } : {}) },
     media: {
       video: basename(p.video), thumbnail: basename(p.cover), duration: timing.duration,
       // the hook frame, unless a fix of the post chose a caption: frame 0 shows the hook title whole, before the first
       // caption. The middle of the cover's shot could land on half a sentence, which reads as a claim of its own
-      ...(kind === "short" ? { tiktok_cover_ms: tiktokCoverMs(p, post) } : {}),
+      ...(kind === "short" ? { tiktok_cover_ms: p.state.hero ? p.state.hero.tiktokCoverMs : tiktokCoverMs(p, post) } : {}),
     },
     release_tag: `content-${date}`, posts, created_at: new Date(0).toISOString(),
   };
@@ -95,13 +99,13 @@ const bookedOn = (items: ContentItem[], kind: VideoKind, date: string) =>
  * that a booked slot's time can't be read, so the spacing can't be checked. With `date` (the piece's posting date), a
  * slot more than a day before it is passed over, because the posting check refuses it (slotProblems).
  */
-export function pickSlot(kind: VideoKind, items: ContentItem[], now: number, leadHours: number, date?: string): PostTarget[] | undefined {
+export function pickSlot(kind: VideoKind, items: ContentItem[], now: number, leadHours: number, date?: string, quota = flatQuota(kind)): PostTarget[] | undefined {
   const today = localDate(config.audience.timezone, new Date(now)), gap = config.spacing[kind] * 3600_000;
-  if (!(gap > 0) || !flatQuota(kind)) return undefined;
+  if (!(gap > 0) || !quota) return undefined;
   const earliest = date === undefined ? -Infinity : Date.parse(`${date}T00:00:00Z`) - 86400_000;
   for (let n = 0; n < 10; n++) {
     const day = addDays(today, n);
-    if (bookedOn(items, kind, day) >= flatQuota(kind) || (kind === "long" && !weekHasRoom(longDays(items), day))) continue;
+    if (bookedOn(items, kind, day) >= quota || (kind === "long" && !weekHasRoom(longDays(items), day))) continue;
     for (let i = 0; i < config.schedule[kind].length; i++) {
       const posts = targetsFor(kind, i, day), t = Date.parse(posts[0]?.slot ?? "");
       if (!(t >= now + leadHours * 3600_000) || !(t >= earliest)) continue;
@@ -123,7 +127,7 @@ export function buildRelease(p: Piece, d: Deps, item: FlatItem, now: number): Re
   const r = assertPassed(p, d); // every check, against the bytes on disk right now
   const check = { result: "PASS" as const, video: r.video };
   return {
-    item: `${item.date}/${item.id}`, video: r.video, cover: r.cover, posts: r.posts,
+    item: `${item.date}/${item.id}`, ...(p.state.hero ? { format: formatOf(p) } : {}), video: r.video, cover: r.cover, posts: r.posts,
     checks: { medical: check, picture: check, trust: check, technical: check, copy: { ...check, posts: r.posts, cover: r.cover } },
     score: r.score === "PASS" ? { result: "PASS" } : { result: "FAIL_SCORE_ONLY", override: OVERRIDE_DATE },
     approved: { by: "automation", at: new Date(now).toISOString() },
@@ -156,12 +160,12 @@ export async function finalizePiece(p: Piece, d: Deps, f: FinalizeDeps, jobMode:
   // the queue save worked just before a stop: nothing is sent or booked again
   const before = items.find(i => i.date === s.date && i.id === s.id) as FlatItem | undefined;
   if (before) {
-    if (before.format !== FLAT || before.release?.video !== fileSha(p.path(p.video))) throw new Error("another item with this id is already queued");
+    if (before.format !== formatOf(p) || before.release?.video !== fileSha(p.path(p.video))) throw new Error("another item with this id is already queued");
     s.status = "queued"; s.reason = undefined;
     p.save();
     return undefined;
   }
-  const posts = pickSlot(s.kind, items, now, d.limits.leadHours, s.date);
+  const posts = pickSlot(s.kind, items, now, d.limits.leadHours, s.date, s.hero ? heroQuota(s.kind) : undefined);
   if (!posts) return `there's no free slot that fits the schedule, the spacing and the ${d.limits.leadHours}-hour lead`;
 
   let item = buildItem(p, posts);

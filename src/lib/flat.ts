@@ -15,11 +15,26 @@ import { listDirs } from "./fsx.js";
 import type { ContentItem, PostTarget } from "./items.js";
 
 export const FLAT_SPACE = "flat-space";
+/** The Hero Science Diorama format (owner, 2026-12-27): made outside this repo's flat builder, posted by the same checked route. */
+export const HERO_DIORAMA = "hero-diorama";
+/** Formats that post only with a complete release record (src/publish/release.ts), through src/publish/flatSpace.ts. */
+export const RELEASE_FORMATS: readonly string[] = [FLAT_SPACE, HERO_DIORAMA];
 type Flat = { format?: unknown; release?: unknown };
 
 /** An item with a release record counts even if its format label was lost, so no other code path can pick it up. */
 export const isFlat = (i: Flat | undefined): boolean =>
-  !!i && ((typeof i.format === "string" && i.format.trim() === FLAT_SPACE) || i.release !== undefined);
+  !!i && ((typeof i.format === "string" && RELEASE_FORMATS.includes(i.format.trim())) || i.release !== undefined);
+
+/**
+ * The format whose approval decides whether a booked release-record item is pulled. A format named in the record wins (a
+ * hero-diorama record always names it and a flat-space one never does, src/publish/release.ts), so pausing hero-diorama
+ * pulls its booked video even if the label was lost or changed. Then the label. With neither, it's flat-space, as before.
+ */
+export const releaseFormat = (i: Flat | undefined): string => {
+  const r = i?.release as { format?: unknown } | null | undefined;
+  const named = [r?.format, i?.format].map(f => (typeof f === "string" ? f.trim() : ""));
+  return named.find(f => RELEASE_FORMATS.includes(f)) ?? FLAT_SPACE;
+};
 
 /** For commands that would change or repeat a post: only its own publisher may touch a flat-space item. */
 export function refuseFlat(item: Flat | undefined, what: string) {
