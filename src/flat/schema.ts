@@ -207,6 +207,8 @@ export interface FactResult {
   /** one for each scene reworded for the voice */
   rewordings: { scene: string; meaning: "same" | "changed"; why: string }[];
   findings: Omit<Finding, "id" | "from">[]; settled: Settled[];
+  /** only where the advice line isn't in every video: is this about something people take? Anything but "no" keeps the line */
+  taken?: { answer: "yes" | "no" | "unsure"; why: string };
 }
 const careList = list(obj({ scene: text(2, 5), care: oneOf(...CARE) }), 1, 140);
 /** What a hero film's maker gets beside the script: each scene's label, its one word to stress, and how things really look. */
@@ -220,7 +222,7 @@ export const sceneNotesSchema = obj({
 export interface LabelCheck { labels: { scene: string; result: "pass" | "fail"; why: string }[] }
 export const labelCheckSchema = obj({ labels: list(obj({ scene: text(2, 5), result: oneOf("pass", "fail"), why: str }), 1, 20) });
 
-export const factSchema = obj({
+const factFields = {
   verdict: oneOf("PASS", "REVISE", "HOLD"),
   claims: list(obj({
     scene: text(2, 5), text: text(2, 400),
@@ -233,7 +235,10 @@ export const factSchema = obj({
   rewordings: list(obj({ scene: text(2, 5), meaning: oneOf("same", "changed"), why: text(10, 800) }), 0, 140),
   findings: list(obj({ line: text(2, 400), severity, problem: text(5, 1500), fix: text(3, 1500) }), 0, 60),
   settled,
-});
+};
+export const factSchema = obj(factFields);
+/** The same check, with the question that decides whether a script may leave the advice line out. */
+export const factTakenSchema = obj({ ...factFields, taken: obj({ answer: oneOf("yes", "no", "unsure"), why: text(5, 400) }) });
 
 // ---------- shots and post text ----------
 

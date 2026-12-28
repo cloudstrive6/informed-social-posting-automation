@@ -397,7 +397,7 @@ export function topicProblems(t: Topic, o: { format: string; catalogue: Catalogu
 const isWarning = (s: Scene) => s.care === "warning" || s.care === "urgent";
 export const sentences = (s: string) => flat(s).split(/(?<=[.!?:])\s+(?=[A-Z0-9"'])/).map(flat).filter(Boolean);
 
-export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Limits, id?: string, topic?: Partial<Topic>): string[] {
+export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Limits, o: AdviceFor = {}): string[] {
   const l = L[kind], out: string[] = [];
   const need = (ok: boolean, why: string) => { if (!ok) out.push(why); };
   const at = (id: string) => d.scenes.findIndex(s => s.id === id);
@@ -431,7 +431,7 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   need(answer >= 0 && d.scenes.slice(0, answer + 1).reduce((n, s) => n + words(s.text).length, 0) <= l.answerWords, `the answer must come within the first ${l.answerWords} words`);
   const advice = d.scenes.filter(s => s.care === "advice");
   // where the format allows it, a script about no medicine says the line only on its turn, like its posts (the owner, 2026-12-22)
-  const why = L.adviceOnItsTurn ? adviceReason(d, id, topic) : "";
+  const why = L.adviceOnItsTurn ? adviceReason(d, o) : "";
   if (why === undefined) need(!advice.length && !d.scenes.some(s => s.text.includes(ADVICE)), "this script is about no medicine and it isn't its turn for the advice line, so leave the advice scene out");
   else {
     need(advice.length === 1 && advice[0].text.includes(ADVICE), `exactly one advice scene must say "${ADVICE}"${why ? `. It is needed because ${why}` : ""}`);
@@ -935,23 +935,28 @@ export function prescriberLine(d: Said, id?: string): PrescriberLine {
   const long = `Not medical advice: talk to ${who} ${rest}`, fits = !d.key_warning || long.length + 1 + d.key_warning.length <= TIKTOK_MOST;
   return { ...(medicine ? { medicine } : {}), carried: true, line: `Talk to ${who} ${rest}`, tiktok: fits || !medicine ? long : `Not medical advice: ask ${who} if ${medicine} is right for you.` };
 }
-/** A hormone that people also take, in a sentence about taking it. What the body does with its own is no medicine. */
+/** A hormone that people also take, said or named on screen in a scene about a person taking it. What the body does with its own is no medicine. */
 const TAKEN_HORMONE = /\b(?:insulin|melatonin|testosterone|o?estrogen|progesterone|thyroxine|cortisol|adrenaline|epinephrine|glucagon)\b/i;
-const TAKING = /\b(?:tak(?:e|es|en|ing)|took|inject\w*|units?|too much|extra|before (?:bed|meals?|eating)|every (?:day|night)|daily|(?:people|anyone|those|who|you|some|many|patients|adults) (?:\w+ ){0,2}(?:us(?:e|es|ed|ing)|need(?:s|ed)?|(?:is|are|were) on))\b/i;
-const CAME_OFF = /\b(?:people|patients|those|adults|who|anyone) (?:\w+ ){0,2}(?:stopped|quit|started|came off|went off)\b/i;
+const TAKING = /\b(?:(?:people|anyone|those|who|you|some|many|patients|adults) (?:\w+ ){0,2}(?:us(?:e|es|ed|ing)|tak(?:e|es|en|ing)|took|need(?:s|ed)?|(?:is|are|were) on)|before (?:bed|meals?|eating)|inject\w*|too much)\b/i;
+const CAME_OFF = /\b(?:people|patients|those|adults|who|anyone) (?:\w+ ){0,2}(?:stopped|quit|came off|went off)\b(?! (?:smok|eat|drink|walk|sleep|mov|exercis|snack|alcohol))/i;
 /**
  * Why a script must say the advice line, or undefined when it may leave it out. Wider than prescriberLine on purpose: that
- * one picks the wording for the posts, and while the line was in every video its gaps were covered. Here a doubt keeps the
- * line, so it also reads the topic, any mention of GLP-1, and hormones people take (review, 2026-12-28).
+ * one picks the wording for the posts, and while the line was in every video its gaps were covered. A word list can't know
+ * every way to speak of a treatment, so `taken` is the fact checker's own answer (make.ts), which comes before the voice.
+ * Here a doubt keeps the line (review, 2026-12-28).
  */
-export function adviceReason(d: Said & Pick<Draft, "sentence">, id?: string, topic: Partial<Topic> = {}): string | undefined {
-  if (id === undefined || ownHealthTurn(id)) return "it is this video's turn for the line";
-  const spoken = meets(d).map(oneSpelling), all = [...spoken, ...[d.sentence, topic.topic, topic.angle, topic.working_title, topic.sentence, topic.medicine].filter(Boolean).map(x => oneSpelling(x!))];
-  const word = (s: string) => (MEDICINE_SIGN.exec(s) ?? SUPPORTED_NAMES.exec(s) ?? COMMON_MEDICINE.exec(s) ?? /\bGLP-?1s?\b/i.exec(s))?.[0];
-  for (const s of all) { const w = word(s); if (w) return `"${w}" counts as a medicine word (in the script or its topic)`; }
-  for (const s of all.flatMap(sentences)) if ((TAKEN_HORMONE.test(s) && TAKING.test(s)) || CAME_OFF.test(s)) return "a sentence reads as people using or stopping a medicine";
-  return scriptMedicine(d) || d.medicines.length || all.some(s => saysMedicine(s)) ? "the script names or describes a medicine" : undefined;
+export function adviceReason(d: Said & Pick<Draft, "sentence">, o: AdviceFor = {}): string | undefined {
+  if (o.id === undefined || ownHealthTurn(o.id)) return "it is this video's turn for the line";
+  if (o.taken) return `the fact checker found it is about something people take: ${o.taken}`;
+  const t = o.topic ?? {}, all = [...meets(d), d.sentence, t.topic, t.angle, t.working_title, t.sentence, t.medicine].filter(Boolean).map(x => oneSpelling(x!));
+  for (const s of all) { const w = (MEDICINE_SIGN.exec(s) ?? SUPPORTED_NAMES.exec(s) ?? COMMON_MEDICINE.exec(s) ?? /\bGLP-?1s?\b/i.exec(s))?.[0]; if (w) return `"${w}" counts as a medicine word (in the script or its topic)`; }
+  // each scene is read with its notes: the voice says "this hormone", and the name is on screen
+  const s = all.find(x => (TAKEN_HORMONE.test(x) && TAKING.test(x)) || CAME_OFF.test(x));
+  if (s) return `this reads as people taking or stopping a medicine: "${flat(s).slice(0, 160)}"`;
+  return scriptMedicine(d) || d.medicines.length || all.some(x => saysMedicine(x)) ? "the script names or describes a medicine" : undefined;
 }
+/** What decides the advice line beside the script: the piece's id, its topic, and what the fact checker said it is about. */
+export interface AdviceFor { id?: string; topic?: Partial<Topic>; taken?: string }
 const lineCase = (s: string) => s.replace(/\u2019/g, "'").toLowerCase();
 /** any form of the line, so a caption with the wrong one for its script (or both) is refused */
 const ANY_LINE = /talk to your doctor(?: or prescriber)? about (?:whether [^.!?\n]{1,90}? right for you|your own health)\b/i;

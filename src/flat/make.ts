@@ -10,7 +10,7 @@ import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } f
 import type { PostingCheck } from "./release.js";
 import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, plainMolecules, END_PLANS, guardPoses, guardVessels, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
-  draftFromLines, draftSchema, factSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
+  draftFromLines, draftSchema, factSchema, factTakenSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
 import { ADVICE, FRAMEWORKS, SAME_PLANS, OWN_VOICE_STOP, SLOT_VOICE_STOP, VOICE_STOPPED, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
@@ -154,6 +154,10 @@ async function script(p: Piece, d: Deps) {
   // the voice's free word check (no keys, no cost) runs on every draft try, so the writer fixes words the voice can't say
   // with every scene free to change. The narrow rewrite for the voice below stays as the backstop.
   const wordsFor = (x: Draft) => { p.write("script-try.json", scriptFile(p.state.id, kind, x)); return commands.words(d.exec, p, "script-try.json", x.scenes.map(s => s.id)); };
+  // where the advice line isn't in every video, the fact checker says whether the script is about something people take.
+  // Its "yes" or "unsure" stands for every later draft: a rewrite can't word its way out of the line
+  const asks = !!L.adviceOnItsTurn, takenFile = `${dir}/taken.json`, facts = asks ? factTakenSchema : factSchema;
+  const takenWhy = () => (asks && p.has(takenFile) ? p.json<{ why: string }>(takenFile).why : undefined);
   let lastOpen: string[] | undefined;
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
@@ -161,7 +165,7 @@ async function script(p: Piece, d: Deps) {
     if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p)));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
-      ...scriptProblems(x, kind, names, L, p.state.id, topic),
+      ...scriptProblems(x, kind, names, L, { id: p.state.id, topic, taken: takenWhy() }),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
       ...(builder ? builderProblems(x, catalogue.raw, L, recent, kind) : []),
     ];
@@ -173,7 +177,7 @@ async function script(p: Piece, d: Deps) {
       input: {
         job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L, kind, catalogue.raw) } : {}),
         kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, names_reliable_in_speech: SPOKEN_NAMES, advice_line: ADVICE,
-        ...(L.adviceOnItsTurn && !ownHealthTurn(p.state.id) ? { advice_rule: "The advice scene is needed when the topic or script is about a medicine, mentions GLP-1, or has a word such as medicine, drug, dose, shot, pen, pill, capsule, injection or treatment anywhere, whatever it means there. Any other script leaves it out." } : {}),
+        ...(L.adviceOnItsTurn && !ownHealthTurn(p.state.id) ? { advice_rule: "The advice scene is needed when the topic or script is about a medicine, mentions GLP-1, or has a word such as medicine, drug, dose, shot, pen, pill, capsule, injection or treatment anywhere, whatever it means there, or is about people taking, needing or stopping a medicine, hormone or supplement. Any other script leaves it out." } : {}),
         what_the_pictures_can_show: catalogue.raw, notes_from_earlier_videos: lessonsFor(p, "script").map(l => l.rule),
         findings: earlier, previous_script: builder && (last ?? from) ? linesFromDraft((last ?? from)!) : last ?? from ?? null, problems_to_fix: problems ?? [], voice_changes: changes,
       },
@@ -213,13 +217,14 @@ async function script(p: Piece, d: Deps) {
         // the on-screen hook text is read on its own, so it's checked on its own too
         ...(current.hook_text ? [{ scene: "hook", text: current.hook_text }] : []),
       ],
+      ...(asks ? { taken_question: true } : {}),
       advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
       // so a fix is one the writer can use (2026-12-26: a Short spent its 5 drafts on fixes that named insulin out loud, or
       // made the last line longer than it may be)
       what_the_writer_may_use: { medicine_and_hormone_names_in_spoken_lines: SPOKEN_NAMES, names_on_screen: "hormones and medicine classes can be named in the scene's limits, and a medicine only if the script declares it", ...(kind === "short" ? { last_line_words: `5 to ${LAST_LINE_WORDS}`, all_on_screen_limits_of_a_scene: d.limits.noteSays ?? `${LIMIT_ROWS} lines of about ${LIMIT_ROW} characters` } : {}) },
     };
     if (!p.has(file)) {
-      const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input });
+      const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: facts, input });
       p.write(file, { out: r.out, opened: r.opened, searches: r.searches, ...(r.evidenceDigest ? { evidenceDigests: [r.evidenceDigest] } : {}) } satisfies FactFile);
     }
     let fact = p.json<FactFile>(file), checked = file;
@@ -230,16 +235,21 @@ async function script(p: Piece, d: Deps) {
     if (gaps.length && (fact.out.verdict !== "HOLD" || softFactHold(fact.out) || gaps.some(g => /\bis unchecked\b/.test(g)))) {
       checked = `${dir}/fact-${round}-record.json`;
       if (!p.has(checked)) {
-        const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: factSchema, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
+        const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: facts, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
         // pages opened in the first check still count: code saw them open, in the same check of the same script. So do the
         // first check's medicine-action listings: a retry that fills record gaps never clears a sentence the first call
         // listed (2026-12-16 review)
         const listed = [...(Array.isArray(fact.out.medicine_actions) ? fact.out.medicine_actions : []), ...r.out.medicine_actions];
         const medicine_actions = listed.filter((x, i) => listed.findIndex(y => y.where === x.where && bare(y.text) === bare(x.text)) === i);
-        p.write(checked, { out: { ...r.out, medicine_actions }, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
+        const taken = [fact.out.taken, r.out.taken].find(t => t && t.answer !== "no") ?? r.out.taken;
+        p.write(checked, { out: { ...r.out, medicine_actions, ...(taken ? { taken } : {}) }, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
       }
       fact = p.json<FactFile>(checked);
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
+    }
+    if (asks && fact.out.taken?.answer !== "no") {
+      if (!p.has(takenFile)) p.write(takenFile, { why: (fact.out.taken?.why ?? "it gave no answer").replace(/\s+/g, " ").slice(0, 300) });
+      if (!current.scenes.some(s => s.care === "advice")) problems.push(`the advice scene is missing. The script is about something people take: ${takenWhy()}`);
     }
     // after one checker retry, unchecked claims are the checker's failure, not the writer's (S53, 2026-12-10)
     const stillUnchecked = problems.filter(x => /\bis unchecked\b/.test(x));

@@ -48,6 +48,7 @@ const sceneNotes = (i: any) => ({
 });
 const labelsOk = (i: any) => ({ labels: i.scenes.map((x: any) => ({ scene: x.scene, result: "pass", why: "" })) });
 /** The fixture's script is about no medicine and it isn't its turn, so it has no advice scene in this format. */
+const notTaken = (o: any) => { o.taken = { answer: "no", why: "It is only about what the body does." }; };
 const noAdvice = (o: any) => {
   const at = o.scenes.findIndex((s: any) => s.care === "advice"); if (at < 0) return;
   o.scenes.splice(at, 1); o.beats.splice(at, 1);
@@ -56,7 +57,7 @@ const noAdvice = (o: any) => {
 };
 const heroWorld = (): World => {
   const w = world();
-  w.answer["flat-writer"] = noAdvice;
+  w.answer["flat-writer"] = noAdvice; w.answer["flat-fact-check"] = notTaken;
   // the real posting code, so the hashes in the checks are the ones the publisher works out
   w.deps = { ...w.deps, limits: { ...hero.heroLimits, long: limits.long }, posting: connectedPosting((async () => undefined) as any, async () => undefined, "hero-diorama") };
   w.answer["flat-scenes"] = (_o, t) => sceneNotes(t.input);
@@ -171,12 +172,12 @@ await test("Shorts of the other format count towards the day, so formats never s
 });
 
 await test("a must-fix in the words goes back to the writer, and one that stays stops it before anything is paid for", async () => {
-  const bad = (o: any) => { o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "must", problem: "This is wrong as said.", fix: "Say it right." }]; };
-  const w = heroWorld(); w.answer["flat-fact-check"] = (o, _t, k) => { if (k === 0) bad(o); };
+  const bad = (o: any) => { notTaken(o); o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "must", problem: "This is wrong as said.", fix: "Say it right." }]; };
+  const w = heroWorld(); w.answer["flat-fact-check"] = (o, _t, k) => { notTaken(o); if (k === 0) bad(o); };
   assert.ok(hero.waitsForFilm(await wordsOf(w))); assert.equal(w.counts["flat-writer"], 2);
   const w2 = heroWorld(); w2.answer["flat-fact-check"] = bad;
   assert.equal((await wordsOf(w2)).state.status, "skipped"); assert.equal(w2.counts.voice, undefined);
-  const w3 = heroWorld(); w3.answer["flat-fact-check"] = o => { o.medicine_actions = [{ where: "s1", text: "Stop taking it.", why: "It tells the viewer to stop." }]; };
+  const w3 = heroWorld(); w3.answer["flat-fact-check"] = o => { notTaken(o); o.medicine_actions = [{ where: "s1", text: "Stop taking it.", why: "It tells the viewer to stop." }]; };
   assert.equal((await wordsOf(w3)).state.status, "skipped"); assert.equal(w3.counts.voice, undefined);
 });
 
@@ -311,19 +312,36 @@ await test("a hormone's name is pinned to the thing itself, never put in the sma
 await test("the advice line: a script about no medicine has it only on its turn, and one about a medicine always", () => {
   const L = hero.heroLimits, bare: any = draft(), id = (turn: boolean) => { for (let i = 0; ; i++) if (words.ownHealthTurn(`x-${i}`) === turn) return `x-${i}`; };
   noAdvice(bare);
-  const say = (d: any, x: string, limits: any = L) => words.scriptProblems(d, "short", [], limits, x).filter(y => /advice/.test(y));
+  const say = (d: any, x: string, limits: any = L) => words.scriptProblems(d, "short", [], limits, { id: x }).filter(y => /advice/.test(y));
   assert.deepEqual(say(bare, id(false)), []); assert.match(say(draft(), id(false)).join(), /isn't its turn/);
   assert.match(say(bare, id(true)).join(), /exactly one advice scene/); assert.deepEqual(say(draft(), id(true)), []);
   const med = (d: any) => { d.title = "Where Does Fat Go on a Weight Loss Medicine?"; return d; };
   assert.match(say(med(structuredClone(bare)), id(false)).join(), /exactly one advice scene/); assert.deepEqual(say(med(draft()), id(false)), []);
   // a doubt keeps the line: the topic, GLP-1 anywhere, and hormones people take
-  const line = (text: string) => { const d = structuredClone(bare); d.scenes[3].text = text; return d; };
+  const line = (text: string, limits: string[] = []) => { const d = structuredClone(bare); Object.assign(d.scenes[3], { text, limits }); return d; };
+  // real scripts can't say these names, so the name is only on screen
+  for (const [x, name] of [["Some people need this hormone every day.", "Insulin"], ["Too much of this hormone can cause a low.", "Insulin"], ["People take this hormone before bed.", "Melatonin"]]) assert.match(say(line(x, [name]), id(false)).join(), /exactly one advice scene/, x);
+  for (const x of ["It takes sugar out of your blood.", "Your body makes more of it every day."]) assert.deepEqual(say(line(x, ["Insulin"]), id(false)), [], x);
+  assert.deepEqual(say(line("Adults who quit smoking breathe easier."), id(false)), []);
+  assert.match(words.scriptProblems(bare, "short", [], L, { id: id(false), taken: "people take it" }).join(), /exactly one advice scene.*people take it/);
   for (const x of ["Some people need insulin every day.", "Many people use insulin before meals.", "Too much insulin can cause a low.", "GLP-1 keeps working for a whole week.", "Melatonin before bed may help you nod off.", "In the trial, people who stopped regained weight."]) assert.match(say(line(x), id(false)).join(), /exactly one advice scene.*needed because/, x);
   for (const x of ["Your muscle cells answer less to insulin.", "Your body makes melatonin when it gets dark."]) assert.deepEqual(say(line(x), id(false)), [], x);
   assert.match(say({ ...structuredClone(bare), sentence: "After this, someone taking a weekly GLP-1 shot will understand fullness." }, id(false)).join(), /exactly one advice scene/);
-  assert.match(words.scriptProblems(bare, "short", [], L, id(false), { ...topic, medicine: "Wegovy" } as any).join(), /exactly one advice scene/);
+  assert.match(words.scriptProblems(bare, "short", [], L, { id: id(false), topic: { ...topic, medicine: "Wegovy" } }).join(), /exactly one advice scene/);
   const stray = line(settings.ADVICE); assert.match(say(stray, id(false)).join(), /leave the advice scene out/, "the line in a plain scene");
   assert.match(say(bare, id(false), limits).join(), /exactly one advice scene/, "flat space keeps its own rule");
+});
+
+await test("the fact checker decides whether a script is about something people take: any doubt brings the advice line back, before the voice", async () => {
+  for (const answer of ["yes", "unsure"]) {
+    const w = heroWorld(); let calls = 0;
+    w.answer["flat-fact-check"] = (o, t) => { calls++; assert.equal((t.input as any).taken_question, true); o.taken = { answer, why: "Scene 2 is about people taking it." }; };
+    w.answer["flat-writer"] = (o, t) => { if (!/fact checker found|advice scene is missing/.test(JSON.stringify(t.input))) noAdvice(o); };
+    const p = await wordsOf(w); assert.ok(hero.waitsForFilm(p), `${answer}: ${p.state.reason}`);
+    assert.equal(calls, 2, `${answer}`); assert.equal(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "advice").length, 1);
+  }
+  const w = heroWorld(); w.answer["flat-fact-check"] = o => { o.taken = { answer: "yes", why: "It is about people taking it." }; };
+  const p = await wordsOf(w); assert.equal(p.state.status, "skipped"); assert.equal(w.claims.size, 0, "a writer that never adds it costs no voice");
 });
 
 await test("several notes on one scene are shown as one line, and every one still counts", () => {

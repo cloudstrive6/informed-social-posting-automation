@@ -44,8 +44,8 @@ const film = (p: Piece) => FILM_FILES.map(f => p.sha(`film/${f}`));
 export const heroLimits: Limits = {
   ...LIMITS, builder: { short: false, long: false }, adviceOnItsTurn: true,
   // the writer reads this object, so the box is said in words too
-  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions. A hormone's name for the viewer is a limit of its own with nothing else in it, such as "Insulin": it is shown on the thing itself, not in these lines, so it doesn't count toward them` } },
-  noteSays: `${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene`,
+  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions. A hormone's name for the viewer is a limit of its own with nothing else in it, such as "Insulin": it is shown on the thing itself, not in these lines, so it doesn't count toward them. At most 2 hormone names in one scene, and a scene with one needs at least 6 spoken words` } },
+  noteSays: `${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. A hormone's name alone is a limit of its own and takes no room there. At most 2 hormone names in one scene, and a scene with one needs at least 6 spoken words`,
   noteProblem: (limits, said) => [
     ...(namesOf(limits).length > NAMES_MOST ? [`it names ${namesOf(limits).length} hormones on screen, and the most is ${NAMES_MOST}`] : []),
     ...(namesOf(limits).length && said.split(/\s+/).length < NAME_WORDS ? [`it names a hormone on screen, so it needs at least ${NAME_WORDS} spoken words for the name to be read`] : []),
@@ -69,14 +69,14 @@ const stems = (t: string) => t.split(/[\s-]+/).map(stem).filter(Boolean);
 /** A word as the film's captions show it. */
 export const shown = (w: string) => w.replace(/^[^\w]+|[^\w%]+$/g, "");
 /** Names of things in the body that words.ts HORMONES leaves out, because its other rules are about hormones the voice describes. */
-const MORE_NAMES = new Set(["glp1", "gip", "oxytocin", "dopamine", "serotonin", "growthhormone", "peptideyy", "pyy"]);
+const MORE_NAMES = new Set(["glp1", "gip", "oxytocin", "dopamine", "serotonin", "growthhormone", "peptideyy", "pyy", "aldosterone", "thyroidhormone"]);
 const plainName = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
 /**
  * A limit that is only a hormone's name. It names a thing in the picture, so the film pins it to that thing: under the
  * caption it landed on whatever was behind it, and the name of the hormone sat on its receptor (2026-12-28).
  */
 export const isName = (limit: string) => { const h = hormonesIn(limit); return (h.length === 1 && plainName(h[0]) === plainName(limit)) || MORE_NAMES.has(plainName(limit)); };
-export const namesOf = (limits: string[]) => limits.filter(isName).map(x => x.trim());
+export const namesOf = (limits: string[]) => limits.filter(isName).map(x => x.trim()).filter((x, i, all) => all.findIndex(y => plainName(y) === plainName(x)) === i);
 /** Every other small line, which must stay on screen while the scene is shown. The maker shows one line for each scene. */
 export const noteOf = (limits: string[]) => limits.filter(x => !isName(x)).map(x => x.trim()).join(" / ");
 /** The least time a name must be up in its scene, in stretches long enough to read. */
