@@ -52,7 +52,7 @@ async function signFaults() {
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
   const claims = signs.filter(x => !NAMES.includes(x?.text));      // a name the script asks for is a name, not a claim
   const known = [SCALE, ...script.shots.flatMap(s => [s.text, s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(claims, script.shots.map(s => s.text)), lostNot(claims, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '']), ...(script.picture_facts || [])]), missingNames(signs));
-  const said = [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])], ask = (some, more) => check(some, { seconds: TL.dur, known: [...said, ...more] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${some[n - 1]?.text}")` : x; });
+  const said = [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])], ask = (some, more) => check(some, { seconds: TL.dur, known: [...said, ...more] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x.replace(/^sign \d+/, `sign ${signs.indexOf(some[n - 1]) + 1}`)} ("${some[n - 1]?.text}")` : x; });      // its number in the whole list, which trim goes by
   return new_.concat(check ? [...ask(claims, []), ...ask(signs.filter(x => NAMES.includes(x?.text)), NAMES)] : []);      // a number in a name is known only in that name
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines

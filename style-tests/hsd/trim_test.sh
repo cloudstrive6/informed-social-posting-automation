@@ -33,6 +33,7 @@ case "${1:-all}" in all|c)
   # the made-up script has no advice line and no medicine, which is allowed
   set_up '["Iron","Simplified, not to scale"]' '["IRON","SIMPLIFIED, NOT TO SCALE"]' '[]' '[]'; name; is 0 "a name that is shown"
   for n in GLP-1 CO2 GIP "Peptide YY" "Growth hormone" "Thyroid hormone" "Vitamin B12" "Omega-3" "T cell"; do set_up "[\"$n\"]" "[\"$n\",\"$(echo "$n" | tr a-z A-Z)\"]" '[]' '[]'; name "$n"; is 0 "the name $n"; done
+  for order in '["Iron","9 liters","About 5 liters"]' '["Iron","About 5 liters","9 liters"]'; do set_up "$order" '[]' '[]' '[]'; name; is 4 "a bad sign after a name"; trims 0 "a bad sign after a name"; is 3 "only the bad one left out"; left '["Iron","About 5 liters"]'; done
   # a name is a name, not a claim: the voice may say "stops", "not" or "about 12" beside it
   say() { node -e "const fs=require('fs'),p=process.env.HSD_DIR+'/script.json',x=JSON.parse(fs.readFileSync(p));Object.assign(x.shots[0],{text:process.argv[1],note:'Not proven in children'});fs.writeFileSync(p,JSON.stringify(x))" "$1"; }
   set_up '["Peptide YY"]' '[]' '[]' '[]'; name "Peptide YY"; say "Peptide YY stops your hunger. It does not last."; is 0 "a name beside a not"

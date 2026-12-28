@@ -34,6 +34,8 @@ try:
     e, w, _ = run("clean", lambda A: dict(handR=(-.2, -.36, top(A) + .22), palmR=("forward", "in")), table(.04, -.30)); want("arms clear of the table pass", e + w, no=("goes through", "bent"))
     e, w, _ = run("rest", flat, table(.04, -.28)); want("hands resting on the table's edge pass", e, no=("goes through", "bent", "inside"))
     for z in (.012, 0, -.012): e, w, _ = run("low", lambda A, z=z: flat(A, z), table(.04, -.28)); want(f"a hand told to go {2.4 - 100 * z:.1f} cm too low comes up on top", e, no=("inside", "goes through"))
+    for th in (.3, .75):
+        for z in (0, -.02): e, w, _ = run("deep", lambda A, z=z: dict(handR=(-.2, -.36, top(A) + z), palmR=("forward", "in")), lambda A, th=th: box("table", mat("wood", (.5, .3, .2)), (-.7, -.9, top(A) - th), (.7, -.26, top(A)))); want(f"a hand told to go {-100 * z:.0f} cm into a {th} m thick table comes up", e, no=("inside", "goes through"))
     e, w, A = run("helped", up, bench(.03, -.22)); want("the tool lifts an elbow clear", e, no=("goes through",)); want("and it had something to lift", ["yes"] if A.bow["R"] else [], ("yes",))
     e, w, A = run("curled", lambda A: dict(handR=(-.16, -.42, top(A) + .03), palmR=("forward", "down")), table(.04, -.24)); want("curled fingers come up out of a thin table top", e, no=("inside", "goes through"))
     e, w, A = run("cup", lambda A: dict(handR=(-.262, -.40, top(A) + .06), palmR=("forward", "in"), gripR=.3), lambda A: (table(.04, -.24)(A), cyl("cup", mat("cup", (.8, .8, .8)), (-.20, -.42, top(A) + .05), .035, .1))); want("a hand stays round a cup", e, no=("inside", "goes through")); want("and is not pushed off it", [] if (Vector(A.fn(.3)["handR"]) - Vector((-.262, -.40, top(A) + .06))).length < .035 else [tuple(A.fn(.3)["handR"])])
