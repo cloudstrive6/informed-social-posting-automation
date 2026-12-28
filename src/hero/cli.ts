@@ -16,12 +16,14 @@
  *   take         the private store: brings the film into the piece
  *   show-pull    the private store, reading only: the film and its cover, into FILM_DIR
  *   show         Telegram: sends that film to the owner's own chat, to watch before anything is decided
+ *   why-pull     the private store, reading only: what the final checks said, into FILM_DIR. The log gets counts only
+ *   why          Telegram: sends that to the owner's own chat as a text file
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
  * it only prints ids, step names and statuses.
  */
-import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { config, DATA } from "../lib/config.js";
@@ -31,7 +33,7 @@ import { log } from "../lib/log.js";
 import { addDays, localDate } from "../lib/time.js";
 import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
-import { publishedVideos, RECENT_VIDEOS, type RecentForTrust } from "../flat/checks.js";
+import { CHECKS, publishedVideos, RECENT_VIDEOS, type CheckFile, type RecentForTrust } from "../flat/checks.js";
 import { assetSha, deps, modeOf, privateDir } from "../flat/cli.js";
 import { voiceClaim, type Deps } from "../flat/make.js";
 import { coveredTopics, pickTopic, titleWordsRefused } from "../flat/plan.js";
@@ -122,11 +124,28 @@ export async function sendIn(s: Store, p: Piece, to = handover("in"), back = han
   for (const f of FILM_FILES) await s.remove(`${back}/${f}`);
   for (const [own, name] of GIVEN) await s.upload(`${to}/${name}`, p.path(own));
 }
+/** Whether the film this piece waits for is in, brought from the store if it is there. An order clears the shelf first, so what is on it is the answer to the last order. */
+export async function returned(s: Store, p: Piece, from = handover("out")) { return waitsForFilm(p) && !!p.state.hero!.films && (FILM_FILES.every(f => p.has(`film/${f}`)) || await copyFrom(s, from, [...FILM_FILES], p.path("film"))); }
 /** Every file or none: a half-sent film is no film. */
 export async function copyFrom(s: Store, from: string, files: string[], dir: string): Promise<boolean> {
   mkdirSync(dir, { recursive: true });
   for (const f of files) if (!(await s.download(`${from}/${f}`, join(dir, f)))) { for (const x of files) rmSync(join(dir, x), { force: true }); return false; }
   return true;
+}
+
+/** What the final checks said about a piece: the whole of it for the owner, and only names and counts for the public log. */
+export function whyText(p: Piece): { text: string; counts: string } {
+  const s = p.state, out = [`InforMed ${s.date} ${s.piece} (${s.mode}): ${s.status}${s.step ? `, last step ${s.step}` : ""}`, s.reason ? `Why: ${s.reason}` : "", ""], counts: string[] = [];
+  for (const name of CHECKS) {
+    const f = `check-${name}.json`;
+    if (!p.has(f)) { out.push(`${name.toUpperCase()}: not run`, ""); counts.push(`${name} not run`); continue; }
+    const c = p.json<CheckFile>(f), n = (x: string) => c.issues.filter(i => i.severity === x).length;
+    out.push(`${name.toUpperCase()}: ${c.result}`, ...c.problems.map(x => `  problem: ${x}`), ...c.issues.map(i => `  ${i.severity}-fix (${i.target}) at ${i.line}: ${i.problem}\n    fix: ${i.fix}`), "");
+    counts.push(`${name} ${c.result} (must ${n("must")}, should ${n("should")}, tiny ${n("tiny")}, problems ${c.problems.length})`);
+  }
+  if (s.warnings?.length) out.push("WARNINGS", ...s.warnings.map(x => `  ${x}`), "");
+  if (s.notes?.length) out.push("NOTES", ...s.notes.map(x => `  ${x}`), "");
+  return { text: out.join("\n"), counts: counts.join("; ") };
 }
 
 const commands: Record<string, () => Promise<void>> = {
@@ -188,6 +207,8 @@ const commands: Record<string, () => Promise<void>> = {
   },
   give: async () => {
     const p = open();
+    // a film that came back after its run had ended is used: a new one is neither made nor counted
+    if (await returned(store(), p)) log.info(`${p.state.piece}: its film is already here`);
     const wait = orderFilm(p); // the next save step keeps its count
     if (wait) { await sendIn(store(), p); log.info(`${p.state.piece}: ready to film`); } else log.info(`${p.state.piece}: no film is needed now`);
     output("film", wait ? "true" : "false");
@@ -204,7 +225,7 @@ const commands: Record<string, () => Promise<void>> = {
   take: async () => {
     const p = open();
     if (!waitsForFilm(p)) { log.info(`${p.state.piece}: isn't waiting for a film`); return; }
-    if (!(await copyFrom(store(), handover("out"), [...FILM_FILES], p.path("film")))) { log.info(`${p.state.piece}: its film isn't here yet`); return; }
+    if (!(await returned(store(), p))) { log.info(`${p.state.piece}: its film isn't here yet`); return; }
     log.info(`${p.state.piece}: the film is in`);
   },
   "show-pull": async () => {
@@ -213,6 +234,18 @@ const commands: Record<string, () => Promise<void>> = {
   show: async () => {
     const { sendFilm } = await import("../notify/telegram.js"), { date, piece } = ref(), dir = filmDir();
     await sendFilm(join(dir, "final.mp4"), join(dir, "cover.jpg"), `InforMed ${date} ${piece} (${modeOf(env.FLAT_MODE)}): a film to watch. Nothing is booked by this message.`);
+    log.info(`${date} ${piece}: sent`);
+  },
+  "why-pull": async () => {
+    const { date, piece } = ref();
+    if (!(await restorePiece(store(), pieces(), modeOf(env.FLAT_MODE), date, piece))) throw new Error("this piece was never saved");
+    const p = open(), w = whyText(p);
+    writeFileSync(join(filmDir(), "checks.txt"), w.text);
+    log.info(`${piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""}; ${w.counts}`);
+  },
+  why: async () => {
+    const { sendText } = await import("../notify/telegram.js"), { date, piece } = ref();
+    await sendText(join(filmDir(), "checks.txt"), `InforMed-${date}-${piece}-checks.txt`, `What the final checks said about ${date} ${piece}. Nothing is booked by this message.`);
     log.info(`${date} ${piece}: sent`);
   },
   finish: async () => {

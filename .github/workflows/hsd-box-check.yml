@@ -34,6 +34,8 @@ jobs:
         run: bash box_test.sh
       - name: The small tests
         run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; bash again_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+      - name: The arm, name, loop and flicker checks, tried on planted faults in Blender
+        run: time bash build_test.sh "$RUNNER_TEMP/blender/blender"
       - name: The last step, tried on a made-up film
         run: bash assemble_test.sh
       - name: Build a real scenes file in the box, measure and photograph it

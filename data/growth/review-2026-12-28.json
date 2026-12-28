@@ -1,0 +1,114 @@
+{
+  "verdict": "off_track",
+  "summary": "Off track. 472 of 4,000 watch hours. That's +35 since 12-21, about 5.6 h a day.\n418 subscribers (+6). The end-of-December targets were 2,500 h and 1,000 subscribers.\nLong-form views over 28 days: 3,612, down from 4,185 on 12-21 and 4,467 on 12-16. Videos from the last 28 days earn 0.3% of watch time.\nNo long video in 28 days. Only 1 Short since 12-07 (12-25, 34 s, 9 YouTube views). Both carousels since then were held for the same misquote.\nAt this pace we have about 820 h by 28 Feb. 4,000 h needs 11 h a day for a full year, so we never get there at 5.6.\nGlemway (CagriSema) goes on sale in the US in early January. Its 'What to Expect' long video is still the first slot once rendering is allowed again.\nNeed from you: allow long videos again, starting with Glemway. Set the end screens and Shorts links (waiting about 49 days). Make carousels TikTok-only.",
+  "bottleneck": "The bottleneck is that no long videos are being made. Every other problem comes after that.\n\n1) Output. The last long video was 11-30, 28 days ago. Since 12-07 the only Short is S32 (12-25): 34 s, a topic about how the body breaks down its own GLP-1, 9 YouTube impressions so far. 9 of the last 13 days had nothing at all. Both carousels since 12-22 were held by the Editor-in-Chief for the same fault: the Zepbound Medication Guide's pancreatitis sign was misquoted (slide 6 on 12-22, the Threads caption on 12-25).\n\n2) Watch time comes almost entirely from old videos, and they are fading. Videos published in the last 28 days made 0.3% of long-form minutes.\n- EloraTZP fell from about 105 to 73 min a day.\n- Stopping fell from 70 to 41 min a day.\n- Long-form views over 28 days fell from 4,467 (12-16) to 3,612.\n- Watch hours grow about 5.6 a day, but 4,000 h in a rolling 365 days needs 11 a day sustained. At this rate the channel never reaches YPP; the rate has to double first.\n\n3) Only one lane has shown it can break out: the first clear video on a newly named drug (EloraTZP: 35% of lifetime long-form minutes; Foundayo What to Expect: about 43 min a day, 9.7% CTR, mostly search views). Glemway was approved 12-17. Novo says it will be available in the US in early January 2027 through pharmacies and telehealth. So searches will peak at launch, not at approval, and the window is still open for about 1–2 weeks.\n\n4) The problem is discovery, not packaging. New long videos get 4–10% CTR when YouTube shows them; the weak ones were barely shown (63–150 impressions). Title retests won't fix that, so Exp J is closed.\n\n5) Shorts don't feed long videos. Views from SHORTS and END_SCREEN are 0 on every long video, and the Studio links have been waiting about 49 days. All 8 subscribers gained in the window came from long videos.",
+  "playbook_markdown": "# InforMed growth playbook (Growth Strategist, 2026-12-28)\n\n**Status: off track.** 472 of 4,000 watch hours (+35 since 12-21, about 5.6 a day). 418 subscribers (+6). 4,000 h in a rolling year needs 11 h a day; 28 Feb needs 57. No long video since 11-30. **Glemway (CagriSema) goes on sale in the US in early January. The first long slot after the restart is Glemway What to Expect.**\n\n## Standing rules (owner, 2026-11-12; keep)\n- Packaging keeps the gap. Titles and thumbnails never state the answer; state-change layouts are fine if the text keeps the question. The answer comes by 15 s (long) or 6 s (Shorts).\n- Drug first. A Short's sentence 1 names the one drug the evidence is about in ≤14 words, and scene 1's on-screen text matches it. Titles put the drug first.\n- First frame is composed (character plus hook text at t=0). Shorts change shot at least every 2.5 s in the first 10 s. Never relax this.\n- Long-form mix: Lane A practical tirzepatide is the base, plus 1–2 search-demand videos a week. First choice: \"what to expect\" for a newly approved named drug. Second: a device how-to (Instructions for Use only, no amounts). Head-to-heads only for a new randomized result. The \"What is X?\" ban covers unapproved pipeline drugs only.\n- Shorts: at least 2 of 3 a day are a felt symptom or practical moment. A study supports a Short; it is never the topic.\n- Shorts ending: one short safety line, then a line that loops into the first. Never a subscribe line or \"link in the description\" in a Short.\n\n## Production pause (owner, 2026-12-01)\n- Render nothing in the paused flat vector format. Never publish, re-render or replace the 11-30 items (Myths L1, S1, S2, S3). Everything below applies to the format the owner approves.\n\n## Long-form (14:00 ET, 9–11 min; 2026-12-28)\n- Restart order:\n  1. **\"Glemway (CagriSema): What to Expect When You Start\".** (until 2027-01-31)\n     - Sources: the US Prescribing Information and Medication Guide, plus the Instructions for Use if public, each with its printed date.\n     - Take every number, population and the indication word for word from the label; news reports quote 20.4% and 22.7%. Copy the boxed warning exactly.\n     - Never mention amounts, titration, prices, savings offers, pharmacies or telehealth brands.\n  2. **\"Foundayo (Orforglipron): …\"**, a second practical video from the US label, linked both ways with ssb7Zcs3KSY. (Exp L; until 2027-01-31)\n  3. **Glemway pen how-to**, from its own Instructions for Use only, once they are public. No amounts. (until 2027-01-31)\n  4. **Lane A practical tirzepatide:** keeping results, eating, muscle.\n  5. **Fact-checked reuse scripts**, only if the owner OKs reuse, with the craft-notes fixes and no rewrite.\n- Ozempic- or Wegovy-only long videos: at most 1 a week. Glemway doesn't count.\n- Never make: single-symptom long videos, indication deep-dives, myth lists (Myths: 0.75% CTR, 9 views), unsearched head-to-heads, trial-curve recaps (After 6 Months: 30 min in 28 days).\n- No duplicates: check the live list by title and topic before scripting and again before publishing.\n- Titles: ≤55 characters, the drug first, the searched name in brackets, the exact search phrase (\"glemway\", \"cagrisema\", \"foundayo\", \"mounjaro\", \"zepbound\", \"tirzepatide results\").\n- Audio gate: phonetic respelling for every drug name (Glemway, cagrilintide, semaglutide); speech-to-text on every scene; masking ≤0.02, measured last on the final file.\n- Other ship-blockers: cuts within 0.5 s of the beat; transcript matches script; description ends \"…whether it's right for you.\" The fact-checker and the Editor-in-Chief always win.\n\n## Script structure (long-form; 2026-12-28)\n- Sentence 1 gives the drug, the title's question and the answer, with the \"you\" moment folded in. Never open with \"Short answer.\", a list or a standalone \"Picture this\".\n- Open loops are one sentence at most. No \"meet the trial\" scenes. Re-hook every 45–75 s. Land the last new fact before 80%. Never end a chapter on a warning card.\n- **Exp K:** the 15–30 s beat is the first practical step or what the first week feels like, never a trial average. The trial headline goes in chapter 2. (until 2027-01-31)\n- One subscribe ask, after the payoff. End with \"There's a video I'd watch next, linked in the description.\" Never say \"on screen\".\n\n## Linking (copywriter and publisher; 2026-12-28)\n- Line 1 of the description stays empty. Name one watch-next target in the post notes; the publisher adds the verified link. Never link MQqAwUKAKSI.\n- Targets:\n  - Glemway What to Expect → Side Effects; the two Glemway videos link to each other once both are live.\n  - Once Glemway is live, the publisher adds a verified Glemway link to the description of the old CagriSema video (xJIzArEd9sk). (until 2027-01-31)\n  - Foundayo videos and Wegovy Pill → ssb7Zcs3KSY.\n  - Broad videos → Side Effects → Stopping → Keeping Results.\n  - First Month → Months 2–6 (Aqv2dOU-SmM) → After 6 Months.\n\n## Shorts (08:00 / 13:00 / 20:00 ET; 2026-12-28)\n- 55–70 s and 135–160 words; never more than 160. The 12-25 Short ran 34 s, which is off the rule.\n- Hooks: result-first or recognition-question (average view 62.7% / 61.9% vs 46–53% for the others, n=11–12 each). Negation for symptom moments when it fits. No myth-flip.\n- Topics: a calm \"Is this normal?\" moment with the tirzepatide pen or the body; Foundayo plus an eating or feeling question.\n- Glemway: at most 1 a day, only once the Glemway long video is live. Only a first-week or pen moment that links to that video; never approval or launch news. (until 2027-01-31)\n- New Year eating moments are allowed; the meal is never the cause. (until 2027-01-03)\n- Sentence 2 is the plain \"you\" payoff; the source goes on the card. Lists of 2. One rounded number per sentence. Caveats go in the closing block.\n- Avoid: news, observational studies, pipeline drugs, Ozempic- or Wegovy-only Shorts, bare Foundayo label items on YouTube, logistics, cost, pharmacy, surgery, \"3 Ways\" lists.\n- Post notes log one target long video: pen → Pen how-to; hair → Hair Loss; stomach → Side Effects; Foundayo → ssb7Zcs3KSY; Glemway → Glemway What to Expect.\n\n## Carousels (2026-12-28)\n- Only when the scheduler asks, reusing verified Short text only.\n- Paste every warning sign from the live DailyMed guide, then diff the slide against all five captions before handoff. The 12-22 and 12-25 carousels were both held for the same pancreatitis misquote.\n- Threads over 500 characters: a main post plus one reply. Never cut safety text.\n\n## Analyst (2026-12-28)\n- Glemway: impressions, search views and search terms at day 3, 7 and 14, plus the old CagriSema video's daily views in launch week. (until 2027-01-31)\n- Exp L: day-14 impressions, search views and minutes per arm. Exp K: day-7 hold at 30 s and the relative midpoint once n=6. (until 2027-01-31)\n- Weekly: the new-video share of watch time (0.3% on 12-26) and the daily watch-hour rate against the 11 h-a-day line.\n",
+  "experiments": [
+    {
+      "name": "Exp G: Studio related-video link on top Shorts, plus end screens",
+      "hypothesis": "The related-video link and end screens are the only clickable paths between our videos. Setting them creates Shorts and end-screen traffic to long videos.",
+      "change": "The owner sets them in Studio.\n- Related-video links: Foundayo Thanksgiving and Foundayo nausea Shorts → ssb7Zcs3KSY; pen Shorts → Pen how-to; stomach Shorts → Side Effects; hair Shorts → Hair Loss.\n- End screens: EloraTZP → Side Effects and Stopping; Stopping → Keeping Results; old Foundayo ↔ ssb7Zcs3KSY; old CagriSema (xJIzArEd9sk) → Glemway What to Expect once it is live.",
+      "metric": "Views and minutes from SHORTS and END_SCREEN on each target long video in the 7 days after the links are set, vs 0 before. Success: at least 1 long-video view per 100 new Short views across the set.",
+      "min_sample": "8 linked Shorts, 7 days after the links are set",
+      "status": "running",
+      "result": "Blocked for about 49 days. SHORTS and END_SCREEN views are still 0 on every long video. The test starts the day the owner sets the links."
+    },
+    {
+      "name": "Exp J: Title-only retitle of low-CTR long videos",
+      "hypothesis": "Older Lane A videos that were shown but rarely clicked have a title problem, and a drug-first title that keeps the question lifts CTR.",
+      "change": "Only the title changes, on Constipation (1.83% CTR), Plateau (1.61%), Bones (2.5%) and Hair Loss (0.78%).",
+      "metric": "CTR on impressions after the change vs lifetime CTR before. Success: 3.0% or more on at least 3 of the 4 videos.",
+      "min_sample": "500 new impressions per video or 21 days (read 2026-12-22)",
+      "status": "inconclusive",
+      "result": "Closed 12-28 as inconclusive. The readout date (12-22) has passed, and our data still shows the old titles on all four videos, so there are no impressions after any change to read (Plateau: 0 views in 28 days). Packaging isn't the bottleneck: new long videos get 4–10% CTR when shown. Re-test only once the owner confirms the titles are live in Studio."
+    },
+    {
+      "name": "Exp K: Practical payoff at 15–30 s in 'what to expect' and practical long videos",
+      "hypothesis": "Search viewers who typed 'what to expect' leave when the 15–30 s beat is a trial average (Foundayo What to Expect lost 15 points at 26 s). A 15–30 s beat that gives the first practical step or what the first week feels like, with the trial headline moved to chapter 2, lifts the 30-s and midpoint hold.",
+      "change": "Only the 15–30 s beat changes, in 'what to expect' and practical long videos made after the restart (Glemway, Foundayo #2, Lane A).",
+      "metric": "Day-7 median hold at 30 s and relative midpoint vs the baseline of about 77% and 44. Success: ≥82% at 30 s and ≥48 at the midpoint.",
+      "min_sample": "6 qualifying long videos at day 7, or until 2027-01-31",
+      "status": "running",
+      "result": "n=0. No long video has shipped since 11-30. It starts with Glemway What to Expect. If n is still below 6 on 2027-01-31, close it as inconclusive."
+    },
+    {
+      "name": "Exp L: New-approval and Foundayo 'what to expect' vs Lane A practical tirzepatide after the restart",
+      "hypothesis": "After the restart, long videos on a newly approved named drug or a Foundayo practical question earn at least 3× the day-14 impressions and minutes of new Lane A practical tirzepatide videos of the same age.",
+      "change": "Only the topic lane differs. Arm 1: Glemway What to Expect, the Glemway pen how-to, Foundayo #2. Arm 2: Lane A practical tirzepatide (keeping results, eating, muscle). Title rules, length and structure are the same for both.",
+      "metric": "Impressions, YT_SEARCH views and minutes at day 14, median per arm.",
+      "min_sample": "4 videos per arm at day 14, or until 2027-01-31",
+      "status": "running",
+      "result": "n=0 in both arms. Baseline: the late-November long videos outside both arms got 63–150 impressions and 0–58 min. Glemway's US launch in early January is the arm-1 trigger."
+    },
+    {
+      "name": "short-length (owner): tight vs standard Shorts",
+      "hypothesis": "Tighter Shorts earn more views and a higher average view percentage.",
+      "change": "Alternating tight and standard by slot and day, 11-12 to 11-26.",
+      "metric": "Median views and average view percentage per arm at day 7.",
+      "min_sample": "All Shorts from 11-12 to 11-26, each at day 7",
+      "status": "lost",
+      "result": "Tight didn't win. Day-7 median views: tight 45 (n=21) vs standard 43 (n=36). Average view: standard 65.1% vs tight 51.9%. Hold at 15 s (day 7): 64.2% vs 53.3%. Default stays 55–70 s and 135–160 words."
+    },
+    {
+      "name": "hook-archetype (owner): opening style for Shorts",
+      "hypothesis": "Some opening styles beat the others on views and average view percentage.",
+      "change": "The task rotated 5 hook styles across Shorts.",
+      "metric": "Median views and average view percentage per style at day 7, n≥8 each.",
+      "min_sample": "n≥8 per style with day-7 data",
+      "status": "inconclusive",
+      "result": "Closed 12-07; the arms data was re-read 12-28. No winner on views: day-7 medians 35–45.5 (n=11–12). On average view, result-first (62.7%) and recognition-question (61.9%) lead number-first (53.2%), myth-flip (50.7%) and negation (46.3%). Negation holds best at 15 s (84%, n=7, a signal). Playbook: prefer result-first or recognition-question, negation for symptom moments, no myth-flip."
+    },
+    {
+      "name": "Exp E: State-change thumbnail (What to Eat, plus Strength)",
+      "hypothesis": "A state-change thumbnail of 4 words or fewer that keeps the question lifts CTR toward 3.8–4.7%.",
+      "change": "Only the thumbnail changed.",
+      "metric": "CTR after the swap vs before. Success: 3.0% or more on both.",
+      "min_sample": "1,000 new impressions or 14 days per video",
+      "status": "lost",
+      "result": "Lost (read 11-24). CTR didn't lift."
+    },
+    {
+      "name": "Exp F: A benefit-framed subscribe line in Shorts",
+      "hypothesis": "One honest line naming the channel's promise doubles how often Shorts viewers subscribe.",
+      "change": "08:00 and 13:00 Shorts ended with a subscribe line; 20:00 was the control (11-03 to 11-17).",
+      "metric": "Subscribers per 1,000 views at day 7.",
+      "min_sample": "14 days",
+      "status": "lost",
+      "result": "Lost: 0 subscribers on every Short with data."
+    },
+    {
+      "name": "Exp H: Second payoff at 15–30 s in long-form scripts",
+      "hypothesis": "A second concrete payoff at 15–30 s lifts the 30-s and midpoint hold.",
+      "change": "Every long video from 11-11 on.",
+      "metric": "Day-7 median hold at 30 s (≥82%) and relative midpoint (≥48).",
+      "min_sample": "6 long videos at day 7",
+      "status": "inconclusive",
+      "result": "Closed 12-07 (n=3, median 80% at 30 s). Exp K tests what the payoff should be."
+    },
+    {
+      "name": "Exp I: Fast-turn long video on a fresh, searched drug name",
+      "hypothesis": "A long video within 48 h of a fresh result naming a searched drug gets at least 3× the impressions and minutes of a same-age Lane A video.",
+      "change": "A fresh randomized result for a searched drug name took the next long slot.",
+      "metric": "Impressions, YT_SEARCH views and minutes at day 7 and 14 vs Lane A.",
+      "min_sample": "4 fast-turn long videos",
+      "status": "inconclusive",
+      "result": "Closed 12-07 (n=1). The lane continues on EloraTZP's 9,224 min (35% of long-form). Glemway is now in Exp L."
+    },
+    {
+      "name": "Search-demand long videos vs Lane A (owner)",
+      "hypothesis": "Search-demand long videos bring more search views and minutes than Lane A of the same age.",
+      "change": "2–3 search-demand long videos a week from 11-11.",
+      "metric": "Minutes and search views at day 14, matched by age.",
+      "min_sample": "n≥4 per arm at day 14",
+      "status": "lost",
+      "result": "Lost (read 12-07). Search-demand median: 47 min and 13 search views (n=8). Lane A: 118 min and 21 search views (n=4). The exception is 'what to expect' for a newly approved drug (Foundayo)."
+    }
+  ],
+  "owner_decisions": [
+    "Allow long videos again this week and render Glemway What to Expect first. Why: there has been no long video for 28 days. Videos from the last 28 days earn 0.3% of watch time. The back catalogue is fading: EloraTZP fell from 105 to 73 min a day, Stopping from 70 to 41, and long views over 28 days from 4,467 to 3,612. Glemway goes on sale in the US in early January (Novo Nordisk), so launch-week searches are the last open window for this lane. S32 rendered and shipped on 12-25, so the pipeline can render. If that format is acceptable, approve it for long-form. Expected effect: an EloraTZP- or Foundayo-like video adds about 40–100 min a day, the only lane that has done so. Each week of delay pushes YPP back by more than a week.",
+    "Set the Studio links, about 20 minutes, waiting about 49 days (Exp G). End screens: EloraTZP → Side Effects and Stopping; Stopping → Keeping Results; old Foundayo LWyUfli67CI ↔ ssb7Zcs3KSY; old CagriSema xJIzArEd9sk → Glemway What to Expect once it is live. Related video on the Foundayo Shorts → ssb7Zcs3KSY. Why: SHORTS and END_SCREEN views are 0 on every long video, and all 8 subscribers in the window came from long videos. Expected effect: the first measurable Shorts-to-long traffic, so viewers who arrive at launch move on to our other long videos.",
+    "Make carousels TikTok-only (remove Instagram, Facebook and Threads from carousel targets in config). Why: carousels reach 182–1,027 on TikTok but 0–3 on Instagram, Facebook and Threads. The 12-25 hold came from the Threads caption, and both recent holds came from copying the safety quote across 5 captions. Expected effect: fewer holds and less production effort, with the same reach.",
+    "Reset the YPP date honestly. Watch hours count over a rolling 365 days, so 4,000 h needs about 11 h a day sustained. We are at 5.6, which would never get there, and 28 Feb would need 57 a day. Suggested working target: 11 h a day by 2027-02-28, reached with new long videos in the Glemway, Foundayo and Lane A lanes. That is about 8 Foundayo-level videos (about 43 min a day each) or one EloraTZP-level hit plus four. Expected effect: the weekly review measures against a target the channel can actually hit.",
+    "Exp J is closed as inconclusive: our data still shows the old titles on Constipation, Plateau, Bones and Hair Loss. Check in Studio whether the new titles were ever saved. Re-apply them only if you want a re-test later. It's low priority, since discovery, not CTR, is the problem."
+  ]
+}

@@ -18,15 +18,27 @@ const read = (f, or) => { try { return J(path.join(here, f)); } catch { return o
 fs.mkdirSync(work, { recursive: true });
 const args = process.argv.slice(3).map(f => path.resolve(f)); process.chdir(root);              // the project's code finds its settings from the repo's top folder
 const cmd = process.argv[2];
-if (cmd === 'ready') {                                                // before anything is spent: the project's own code can be used from here, and the sign rules work
+/** The publisher's own anatomy checklist, line by line. Stops when it is not where it was, instead of going on without it. */
+function anatomy() {
+  const lines = fs.readFileSync(path.join(root, 'agents/flat-anatomy.md'), 'utf8').split(/\r?\n/).filter(x => /^- `(organ_shape_place_count|vessels_and_entry|airway|scale|cell_types|molecules|body_location|matches_words)`: /.test(x));
+  if (lines.length !== 8) throw new Error('the anatomy checklist could not be read'); return lines.join('\n');
+}
+if (cmd === 'ready') { anatomy();                                                // before anything is spent: the project's own code can be used from here, and the sign rules work
   const m = await import(pathToFileURL(path.join(root, 'src/lib/meter.mjs')).href), g = await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href); m.loadBudget(); await import(pathToFileURL(path.join(root, 'src/hero/cli.ts')).href); await import(pathToFileURL(path.join(root, 'src/flat/store.ts')).href);
   const t = x => g.signProblems([{ t0: 0, t1: 1, text: x }], { seconds: 5, known: ['about 2 mm'] }).length; if (t('2 mm') || !t('9 mm')) throw new Error('the sign rules do not work'); console.log('READY'); process.exit(0);
 }
 const script = J(path.join(here, 'script.json')), TL = J(path.join(here, 'timeline.json'));
 const careOf = i => script.shots[i].care || 'none';
 const brief = { title: script.title, length_seconds: TL.dur, picture_facts: script.picture_facts || [], key_warning: script.key_warning || '',
-  lines: TL.shots.map((s, i) => ({ n: i + 1, t0: s.t0, t1: s.t1, label: s.lab, text: script.shots[i].text, ...(s.note ? { note: s.note } : {}), care: careOf(i), words: s.words.map(w => [w[0], w[1].toLowerCase()]) })) };
+  lines: TL.shots.map((s, i) => ({ n: i + 1, t0: s.t0, t1: s.t1, label: s.lab, text: script.shots[i].text, ...(s.note ? { note: s.note } : {}), ...(s.names?.length ? { names: s.names } : {}), care: careOf(i), words: s.words.map(w => [w[0], w[1].toLowerCase()]) })) };
 const coverLines = TL.shots.map((s, i) => [s, i]).filter(([s, i]) => careOf(i) === 'none' && !s.note);     // the only lines a cover may come from
+const SCALE = 'Simplified, not to scale', NAMES = script.shots.flatMap(s => s.names || []);         // SCALE: accept.py writes this small print by itself on every shot inside the body
+/** The script's names are promises to the publisher: each is on screen in its own line, for a second or more. */
+export function missingNames(signs) {
+  return script.shots.flatMap((s, i) => (s.names || []).flatMap(n => {
+    const l = TL.shots[i], up = signs.filter(x => x?.text === n && x.t0 >= l.t0 && x.t1 <= l.t1).sort((a, b) => a.t0 - b.t0); let long = 0, end = -1; for (const x of up) { long += Math.max(0, x.t1 - Math.max(x.t0, end)); end = Math.max(end, x.t1); }
+    return long >= 1 && (l.names || []).includes(n) ? [] : [`the name "${n}" is not shown for a second in line ${i + 1}`]; }));
+}
 const SMALL = new Set('about a an and as at by from in into inside is it its of on one or out outside over per than the to up with your'.split(' ')), stem = w => w.replace(/'s$/, '').replace(/ies$/, 'y').replace(/(?<=..)(es|s)$/, '').replace(/(?<=...)e$/, '');
 /** A sign says only what the checked script or its facts already say: every word in it must be one of theirs. */
 export function newWords(signs, known) {
@@ -37,7 +49,7 @@ async function signFaults() {
   const signs = read('scenes/signs.json', null); let check;
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
-  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '']), ...(script.picture_facts || [])]));
+  const known = [SCALE, ...script.shots.flatMap(s => [s.text, s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])]), missingNames(signs));
   return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
@@ -59,6 +71,7 @@ if (cmd === 'trim') {
   const f = await faults(), signs = read('scenes/signs.json', []) || [], drop = new Set(), said = [];
   for (const x of f.block) {
     const r = ruleOf(x), n = Number(/^sign (\d+)/.exec(x)?.[1]), t = r === 'screen-sign-lost' ? /the tag '([\s\S]*)' points at/.exec(x)?.[1] : ['sign-new-word', 'sign-too-sure', 'sign-lost-not'].includes(r) ? /^the tag "([\s\S]*)" (has a word|gives a number|leaves out)/.exec(x)?.[1] : n ? signs[n - 1]?.text : undefined;
+    if (t === SCALE || NAMES.includes(t)) { console.log('TRIM not possible: the film needs this sign'); process.exit(1); }
     if (t === undefined || !signs.some(s => s.text === t)) { console.log('TRIM not possible: something else is at fault too'); process.exit(1); }
     drop.add(t); said.push({ text: t, why: x });
   }
@@ -105,8 +118,10 @@ const sdk = process.env.HSD_SDK || createRequire(path.join(root, 'package.json')
 const { query } = await import(pathToFileURL(sdk).href);
 let meter; try { meter = await import(pathToFileURL(path.join(root, 'src/lib/meter.mjs')).href); } catch { if (!LOCAL) throw new Error('the usage meter could not be loaded'); }
 const PLAIN = /^(PATH|HOME|LANG|TZ|TMPDIR|TEMP|TMP|SystemRoot|USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH|ComSpec|PATHEXT|CLAUDE_CODE_OAUTH_TOKEN)$/i;
+/** The brief, with the very checklist the publisher's anatomy check holds the finished film to, so the maker and its reviewer never work from another one. */
+function prompt_(name) { const f = fs.readFileSync(path.join(root, 'style-tests/hsd', `agent_${name}.md`), 'utf8'); if (f.split('{{ANATOMY}}').length !== 2) throw new Error('the brief has no place for the anatomy checklist'); return f.replace('{{ANATOMY}}', () => anatomy()); }
 async function ask(name, content, schema) {
-  const systemPrompt = fs.readFileSync(path.join(root, 'style-tests/hsd', `agent_${name}.md`), 'utf8'), cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hsd-agent-'));
+  const systemPrompt = prompt_(name), cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hsd-agent-'));
   const prompt = async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' }; };
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PLAIN.test(k))); if (env.CLAUDE_CODE_OAUTH_TOKEN) env.CLAUDE_CONFIG_DIR = cwd;
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), (name === 'look' ? 15 : 30) * 60000); let out, t0 = Date.now();

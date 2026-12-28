@@ -18,7 +18,7 @@ try{
     ff.stdin.end();await new Promise(r=>ff.on('close',r));console.log(out,n1-n0,'frames',((Date.now()-t0)/(n1-n0)).toFixed(0),'ms/frame')}
   if(mode=='check'){ // measure every shot and write scenes/screen_report.json: what the frame shows against what the shot says it is about
     const P=await p.evaluate(()=>plan()),W=[],E=(await p.evaluate(()=>fits())),rows=[];
-    for(const s of P.shots){const ts=[0.1,0.3,0.5,0.7,0.9].map(k=>s.t0+k*(s.t1-s.t0)).concat(P.keys.filter(k=>k>=s.t0&&k+0.15<s.t1).map(k=>k+0.15)),R=[];
+    for(const s of P.shots){const ts=[0.1,0.3,0.5,0.7,0.9].map(k=>s.t0+k*(s.t1-s.t0)).concat(P.keys.filter(k=>k>=s.t0&&k+0.15<s.t1).map(k=>k+0.15)).concat(s.ups||[]),R=[];
       for(const t of ts)R.push(await p.evaluate(t=>probe(t),t));rows.push(...R);const f=[...new Set(R.map(x=>x.focus))].filter(Boolean),at=x=>x.t.toFixed(1)+' s';
       if(R.some(x=>x.focus&&!x.found))W.push(`shot ${s.id}: its focus '${R.find(x=>x.focus&&!x.found).focus}' is not in the scene that was built`);
       const seen=R.filter(x=>x.found&&x.rect),hid=seen.filter(x=>x.h<0.004),big=seen.filter(x=>x.h>=0.004);
@@ -29,12 +29,16 @@ try{
       const hd=R.filter(x=>x.labOnHead);if(hd.length)W.push(`shot ${s.id}: the label pill sits on the person's head (for example at ${at(hd[0])}). Move the camera back or aim it higher, so the top of the hair is below 21% of the frame height`);
       const lost=[...new Set(R.flatMap(x=>x.tagsLost))];for(const g of lost)E.push(`shot ${s.id}: the tag '${g}' points at something far outside the picture, so it would sit on the wrong thing. Aim the camera so its point is in view, or drop the tag`);
       const off=[...new Set(R.flatMap(x=>x.tagsOff))];if(off.length)W.push(`shot ${s.id}: the tag '${off[0]}' had to be moved far to stay readable, so it no longer sits on the thing it names. Aim the camera so its point is in view, or change its point`);
+      const bad=new Map();for(const x of R)for(const[g,why,name]of x.tagsBad)if(!bad.has(g))bad.set(g,[why,name,at(x)]);
+      for(const[g,[why,name,when]]of bad)name?E.push(`the name '${g}' in shot ${s.id} is not on its thing at ${when}: the sign or its thing ${why}. Keep the thing in clear view while its name is up`):W.push(`shot ${s.id}: the tag '${g}' is on a thing, but at ${when} the sign or the thing ${why}`);
+      for(const g of new Set(R.flatMap(x=>x.namesMoved)))if(!bad.has(g))E.push(`the name '${g}' in shot ${s.id} had to be moved off its thing to stay readable. Aim the camera so the thing is between 25% and 60% of the frame height while its name is up`);
       const low=R.reduce((a,x)=>a+x.fillLow,0)/R.length,all=R.reduce((a,x)=>a+x.fill,0)/R.length;
       if(low<0.1)W.push(`shot ${s.id}: the bottom quarter of the frame is empty (${Math.round(low*100)}% filled). Put the floor, a surface or part of the subject there, or move the camera`);
       const flat=R.filter(x=>x.fill<0.04);
       if(flat.length>=2&&flat.length>=R.length*0.3)E.push(`shot ${s.id}: the frame is one flat colour at ${flat.slice(0,3).map(at).join(', ')}. Something is filling the view or the camera is inside a shape: check the size of every object near the camera and where the camera stands`);
       else if(all<0.12)W.push(`shot ${s.id}: almost the whole frame is empty background (${Math.round(all*100)}% filled). Move the camera closer`);}
-    fs.writeFileSync(path.join(here,'scenes','screen_report.json'),JSON.stringify({errors:E,warnings:W,samples:rows},null,1));console.log('SCREEN_CHECK',E.length,'errors',W.length,'warnings');for(const x of E.concat(W))console.log(' -',x)}
+    const L=await p.evaluate(()=>loopGap());if(L.mean>9||L.changed>.12)W.push(`the last picture is not the first one: ${Math.round(L.changed*100)}% of the frame differs. A Short plays in a loop, so end in the opening place with the same camera, light, pose and number of things`);
+    fs.writeFileSync(path.join(here,'scenes','screen_report.json'),JSON.stringify({errors:E,warnings:W,loop:L,samples:rows},null,1));console.log('SCREEN_CHECK',E.length,'errors',W.length,'warnings');for(const x of E.concat(W))console.log(' -',x)}
   if(mode=='cover'){ // cover <seconds> <script.json> <out.jpg>: the words come from the script file, never from the command line
     const words=JSON.parse(fs.readFileSync(a[1],'utf8')).cover.words,px=await p.evaluate((t,w)=>cover(t,w),+a[0],words);if(!px)throw new Error('the cover words do not fit');
     await p.screenshot({path:path.resolve(a[2]),type:'jpeg',quality:93});console.log('COVER',px,'px')}

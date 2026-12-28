@@ -13,4 +13,7 @@ def bad(name, f):
     except ValueError: return
     raise SystemExit(f"FAIL words: {name} was let through")
 bad("a missing word", lambda s, t: t["scenes"][0]["words"].pop()); bad("an extra scene", lambda s, t: t["scenes"].append(w(4, 1))); bad("a long label", lambda s, t: s["shots"][0].update(lab="y" * 27)); bad("a long note", lambda s, t: s["shots"][0].update(note="word " * 20)); bad("a long film", lambda s, t: t.update(duration=51)); bad("a lone dash", lambda s, t: s["shots"][0].update(text="a - b c d"))
+s = copy.deepcopy(S); s["shots"][0]["names"] = ["Iron"]; assert build(s, T)["shots"][0]["names"] == ["Iron"] and "names" not in build(s, T)["shots"][1]
+for n in ("Iron", ["Iron "], ["x" * 27], ["one two three four five"], ["Iron", "iron"], ["a", "b", "c"], [3], [""]): bad(f"names {n}", lambda s, t: s["shots"][0].update(names=n))
+bad("a name in a line that is too short", lambda s, t: (s["shots"][0].update(names=["Iron"]), t["scenes"][0].update(words=[{"start": .1 + .2 * i} for i in range(5)]), t["scenes"][1].update(w(1.2, 3))))
 assert wrap("a" * 37) is None; print("word tests passed")

@@ -16,7 +16,7 @@ WHO = dict(
               rough=0.004, texture="back", part=None),
     clothes=[
         dict(kind="trousers", colour=(0.10, 0.12, 0.07), ease=0.016, flare=0.005, leg=0.96),
-        dict(kind="top", colour=(0.20, 0.10, 0.45), sleeve=0.55, ease=0.016, drape=0.025,
+        dict(kind="top", colour=(0.20, 0.10, 0.45), sleeve=0.8, ease=0.02, drape=0.025,
              neck=0.075, vneck=0.06, folds=0.003),
         dict(kind="shoes", colour=(0.22, 0.12, 0.06), sole_colour=(0.85, 0.82, 0.75), top=0.01),
     ],
@@ -68,6 +68,55 @@ def xroll(name, m, length, r, n=28):
     return mesh(name, m, verts, faces)
 
 
+def shoulder(A, side):
+    h = WHO["height"]
+    rr = A.restR if side == "R" else A.restL
+    sx = 0.105 * h * (1.0 if side == "L" else -1.0)
+    sz = max(0.818 * h, float(rr[2]) + 0.9 * float(A.reach))
+    return Vector((sx, 0.0, sz))
+
+
+def safe(A, side, p, k=0.8):
+    s = shoulder(A, side)
+    v = Vector(p) - s
+    L = k * float(A.reach)
+    if v.length > L:
+        v = v * (L / v.length)
+    q = s + v
+    return (q.x, q.y, q.z)
+
+
+def counter_y(A, side, x, z, k=0.8, ymin=-0.36):
+    s = shoulder(A, side)
+    L = k * float(A.reach)
+    rem = L * L - (x - s.x) ** 2 - (z - s.z) ** 2
+    if rem <= 0.0:
+        return s.y - 0.06
+    return max(ymin, s.y - math.sqrt(rem))
+
+
+def cam_frac(C, T, lens, Pt):
+    f = (Vector(T) - Vector(C)).normalized()
+    r = f.cross(Vector((0.0, 0.0, 1.0))).normalized()
+    u = r.cross(f)
+    v = Vector(Pt) - Vector(C)
+    d = v.dot(f)
+    return (0.5 + 0.5 * (v.dot(r) / d) / (4.5 / lens), 0.5 - 0.5 * (v.dot(u) / d) / (8.0 / lens))
+
+
+def aim_at(C, lens, Pt, want, x=0.0, z=0.0):
+    lo = Pt[1] - 6.0
+    hi = Pt[1] + 6.0
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        yf = cam_frac(C, (x, mid, z), lens, Pt)[1]
+        if yf < want:
+            lo = mid
+        else:
+            hi = mid
+    return (x, 0.5 * (lo + hi), z)
+
+
 def look_kitchen():
     return look(bg="#e9e2d6", keyc="#fff0da", keyi=2.6, hemi=1.0, sky="#d6eaf4",
                 ground="#8a7058", keyp=(2.4, -3.2, 4.6), env=0.15)
@@ -78,7 +127,7 @@ def look_inside():
                 ground="#5a2a30", keyp=(1.5, -3.0, 4.0), env=0.2)
 
 
-def kitchen(food, plate_xy, mug_xy):
+def kitchen(plate_xy, mug_xy, edge):
     m_floor = mat("k_floor", (0.50, 0.34, 0.20), rough=0.7)
     m_wall = mat("k_wall", (0.88, 0.82, 0.72), rough=0.9)
     m_win = mat("k_win", (0.72, 0.88, 0.98), rough=0.2, emit=0.8)
@@ -96,8 +145,8 @@ def kitchen(food, plate_xy, mug_xy):
     box("win_sill", m_trim, (-1.2, 1.12, 1.0), (-0.25, 1.25, 1.05))
     box("back_cab", m_cab, (-4, 0.65, 0), (4, 1.25, 0.86))
     box("back_top", m_top, (-4, 0.62, 0.86), (4, 1.25, 0.90))
-    box("island", m_cab, (-0.78, -0.82, 0), (0.78, -0.26, 0.88))
-    box("island_top", m_top, (-0.82, -0.86, 0.88), (0.82, -0.22, 0.92), bevel=0.008)
+    box("island", m_cab, (-0.78, edge - 0.60, 0), (0.78, edge - 0.04, 0.88))
+    box("island_top", m_top, (-0.82, edge - 0.64, 0.88), (0.82, edge, 0.92), bevel=0.008)
     cyl("pot", m_pot, (0.62, 0.95, 0.99), 0.07, 0.18, r2=0.055)
     ball("plant", m_leaf, (0.62, 0.95, 1.16), 0.13, scale=(1.0, 0.8, 0.9))
     cyl("mug", m_mug, (mug_xy[0], mug_xy[1], 0.965), 0.042, 0.09)
@@ -105,10 +154,9 @@ def kitchen(food, plate_xy, mug_xy):
     px, py = plate_xy
     parts = [cyl("plate", m_plate, (px, py, 0.93), 0.12, 0.02),
              torus("plate_rim", m_plate, (px, py, 0.94), 0.11, 0.008, (0, 0, 0))]
-    if food:
-        m_food = mat("k_food", HERO, rough=0.5, emit=0.25)
-        for k, (dx, dy) in enumerate([(-0.03, 0.02), (0.035, -0.01), (0.0, -0.045)]):
-            parts.append(lump("crumb%d" % k, 0.022, 3 + k, m_food, (px + dx, py + dy, 0.955)))
+    m_food = mat("k_food", HERO, rough=0.5, emit=0.25)
+    for k, (dx, dy) in enumerate([(-0.03, 0.02), (0.035, -0.01), (0.0, -0.045)]):
+        parts.append(lump("crumb%d" % k, 0.022, 3 + k, m_food, (px + dx, py + dy, 0.955)))
     return group("plate_g", parts, loc=(px, py, 0.92))
 
 
@@ -117,11 +165,16 @@ def scene_meal():
     T0, T1 = 0.0, 2.5
     dur = begin("meal", T0, T1)
     LK = look_kitchen()
-    PX, PYa, PYb = -0.13, -0.37, -0.49
-    plate = kitchen(True, (PX, PYa), (0.30, -0.48))
     A = Actor(WHO, loc=(0, 0, 0), rz=0.0)
     ch = A.chest
     be = A.belly
+    yR = counter_y(A, "R", -0.20, 0.944)
+    yL = counter_y(A, "L", 0.20, 0.944)
+    edge = min(float(be[1]) - 0.035, max(yR, yL) + 0.06)
+    yR = min(yR, edge - 0.05)
+    yL = min(yL, edge - 0.05)
+    kitchen((0.0, edge - 0.30), (0.34, edge - 0.30), edge)
+
     cz = 0.5 * (ch[2] + be[2])
     oy = min(ch[1], be[1]) - 0.04
     cx = 0.03
@@ -146,56 +199,133 @@ def scene_meal():
     for k, (dx, dz) in enumerate(bits):
         bobjs.append((ball("ovbit_%d" % k, m_ovf, P(A.place((cx + dx, oy - 0.004, cz + dz))), 0.011), dx, dz))
 
-    def py(t):
-        return pw(t, [(0.0, PYa), (0.75, PYb), (dur, PYb)])
-
     nF = int(dur * FPS) + 2
     for f in range(nF):
         t = f / FPS
-        K(plate, t, loc=(PX, py(t), 0.92))
         for k, (b, dx, dz) in enumerate(bobjs):
             w = 0.006
             p = A.place((cx + dx + w * math.sin(3.1 * t + k * 1.7), oy - 0.004, cz + dz + w * math.cos(2.7 * t + k)))
             K(b, t, loc=P(p), scale=clamp(0.75 + t / 0.35 * 0.25, 0.0, 1.0))
 
-    rl = tuple(A.restL)
-    tgt = (cx + 0.2, oy - 0.06, cz)
+    hr = (-0.20, yR, 0.944)
+    hl0 = (0.20, yL, 0.944)
+    tgtL = safe(A, "L", (cx + 0.19, oy - 0.06, cz))
 
     def fn(t):
         tv = t + T0
-        k = ramp(tv, 0.0, 0.6)
-        handL = lerp3(rl, tgt, k)
+        k = ramp(tv, 0.2, 0.75)
+        hl = lerp3(hl0, tgtL, k)
+        hl = (hl[0], hl[1], hl[2] + 0.04 * math.sin(math.pi * k))
+        if k < 0.5:
+            palmL = ("forward", "down")
+        else:
+            palmL = ("in", "back")
         smile = 0.3 + 0.12 * bump(tv, 1.7, 0.8)
         brow = 0.15 + 0.4 * bump(tv, at("think"), 0.9)
         gz = pw(tv, [(0.0, 0.0), (0.85, 0.0), (1.15, -0.32), (2.1, -0.32), (2.45, -0.05)])
         nod = pw(tv, [(0.0, 0.02), (0.85, 0.02), (1.15, 0.16), (2.1, 0.16), (2.45, 0.05)])
-        return dict(handR=(PX, py(t) + 0.095, 0.966), palmR=("forward", "down"), gripR=0.15,
-                    handL=handL, palmL=("in", "back"), pointL=k, gripL=0.4 * k,
-                    head=(nod, 0.04), gaze=(0.04, gz), smile=smile, brow=brow, jaw=0.05)
+        return dict(handR=hr, palmR=("forward", "down"), gripR=0.1,
+                    handL=hl, palmL=palmL, pointL=ramp(tv, 0.45, 0.75), gripL=0.1 + 0.3 * k,
+                    head=(nod, 0.04), gaze=(0.04, gz), smile=smile, brow=brow, jaw=0.05,
+                    spine=(0.03, 0.0))
 
     A.act(dur, fn)
     A.blink([0.9, 2.2])
     end()
     shot("a1", 0.0, 2.5,
-         cam=[[0.0, (0.10, -2.95, 1.15), (0.03, 0, 1.11), 30], [2.5, (0.07, -2.65, 1.14), (0.03, 0, 1.11), 30]],
+         cam=[[0.0, (0.08, -2.95, 1.38), (0.02, 0, 1.12), 30], [2.5, (0.06, -2.68, 1.36), (0.02, 0, 1.12), 30]],
          look=[[0.0, LK]], focus="person")
+
+
+# ---------------------------------------------------------------- scene 2: the gut model
+def scene_back():
+    T0, T1 = 23.6, DUR
+    dur = begin("back", T0, T1)
+    LK = look_kitchen()
+    A = Actor(WHO, loc=(0, 0, 0), rz=0.0)
+    ch = A.chest
+    be = A.belly
+    yR = counter_y(A, "R", -0.20, 0.944)
+    yL = counter_y(A, "L", 0.20, 0.944)
+    edge = min(float(be[1]) - 0.035, max(yR, yL) + 0.06)
+    yR = min(yR, edge - 0.05)
+    yL = min(yL, edge - 0.05)
+    kitchen((0.0, edge - 0.30), (0.34, edge - 0.30), edge)
+
+    cz = 0.5 * (ch[2] + be[2])
+    oy = min(ch[1], be[1]) - 0.04
+    cx = 0.03
+    m_ov = mat("ov_mat", (1.0, 0.55, 0.62), rough=0.4, alpha=0.6, emit=0.35)
+    m_ovf = mat("ov_food", HERO, rough=0.4, emit=0.9)
+    bag = [(0.03, 0.155, 0.012), (0.035, 0.13, 0.015), (0.045, 0.095, 0.042), (0.06, 0.05, 0.052),
+           (0.05, 0.0, 0.054), (0.025, -0.045, 0.05), (-0.015, -0.07, 0.042), (-0.055, -0.075, 0.034),
+           (-0.085, -0.062, 0.026), (-0.105, -0.045, 0.019), (-0.118, -0.033, 0.015)]
+    parts = []
+    for k, (dx, dz, r) in enumerate(bag):
+        parts.append(ball("ov_%d" % k, m_ov, P(A.place((cx + dx, oy, cz + dz))), r, scale=(1.0, 0.45, 1.0)))
+    ovl = group("ovl", parts, loc=P(A.place((cx, oy, cz))))
+    K(ovl, 0.0, scale=0.75)
+    bits = [(0.05, 0.03), (0.025, -0.025), (0.075, 0.0), (0.0, -0.055), (0.055, 0.065)]
+    bobjs = []
+    for k, (dx, dz) in enumerate(bits):
+        bobjs.append((ball("ovbit_%d" % k, m_ovf, P(A.place((cx + dx, oy - 0.004, cz + dz))), 0.011), dx, dz))
+
+    nF = int(dur * FPS) + 2
+    for f in range(nF):
+        t = 0.0; ft = f / FPS
+        for k, (b, dx, dz) in enumerate(bobjs):
+            w = 0.006
+            p = A.place((cx + dx + w * math.sin(3.1 * t + k * 1.7), oy - 0.004, cz + dz + w * math.cos(2.7 * t + k)))
+            K(b, ft, loc=P(p), scale=clamp(0.75 + t / 0.35 * 0.25, 0.0, 1.0))
+
+    hr = (-0.20, yR, 0.944)
+    hl0 = (0.20, yL, 0.944)
+    tgtL = safe(A, "L", (cx + 0.19, oy - 0.06, cz))
+
+    def fn(t):
+        tv = 0.0
+        k = ramp(tv, 0.2, 0.75)
+        hl = lerp3(hl0, tgtL, k)
+        hl = (hl[0], hl[1], hl[2] + 0.04 * math.sin(math.pi * k))
+        if k < 0.5:
+            palmL = ("forward", "down")
+        else:
+            palmL = ("in", "back")
+        smile = 0.3 + 0.12 * bump(tv, 1.7, 0.8)
+        brow = 0.15 + 0.4 * bump(tv, at("think"), 0.9)
+        gz = pw(tv, [(0.0, 0.0), (0.85, 0.0), (1.15, -0.32), (2.1, -0.32), (2.45, -0.05)])
+        nod = pw(tv, [(0.0, 0.02), (0.85, 0.02), (1.15, 0.16), (2.1, 0.16), (2.45, 0.05)])
+        return dict(handR=hr, palmR=("forward", "down"), gripR=0.1,
+                    handL=hl, palmL=palmL, pointL=ramp(tv, 0.45, 0.75), gripL=0.1 + 0.3 * k,
+                    head=(nod, 0.04), gaze=(0.04, gz), smile=smile, brow=brow, jaw=0.05,
+                    spine=(0.03, 0.0))
+
+    A.act(dur, fn)
+    A.blink([0.5])
+    end()
+    shot("z1", T0, T1, cam=[[T0, (0.1, -3.3, 1.42), (0.02, 0, 1.12), 30], [T0 + 0.7, (0.08, -2.95, 1.38), (0.02, 0, 1.12), 30]], look=[[T0, LK]], focus="person")
 
 
 # ---------------------------------------------------------------- scene 2: the gut model
 def make_coil():
     pts = []
 
-    def add(x, z, r=0.05):
+    def add(x, z, r=0.034):
         pts.append(((x, z), r))
 
-    add(-0.55, 1.98)
-    add(-0.62, 1.90)
-    add(-0.66, 1.72)
-    add(-0.64, 1.54)
-    add(-0.56, 1.38)
-    add(-0.46, 1.27)
-    rows = [1.22, 1.02, 0.82, 0.62]
-    XL, XR, RB = -0.36, 0.36, 0.10
+    add(-0.53, 1.97, 0.050)
+    add(-0.59, 1.995, 0.044)
+    add(-0.65, 1.995, 0.038)
+    add(-0.70, 1.955)
+    add(-0.725, 1.88)
+    add(-0.725, 1.78)
+    add(-0.70, 1.67)
+    add(-0.65, 1.56)
+    add(-0.57, 1.43)
+    add(-0.48, 1.31)
+    add(-0.40, 1.245)
+    rows = [1.22, 0.96, 0.70, 0.44]
+    XL, XR, RB = -0.34, 0.34, 0.13
     for ri, z in enumerate(rows):
         if ri % 2 == 0:
             xs = [XL, -0.12, 0.12, XR]
@@ -211,8 +341,8 @@ def make_coil():
             else:
                 for a in (120, 150, 180, 210, 240):
                     add(XL + RB * math.cos(math.radians(a)), ccz + RB * math.sin(math.radians(a)))
-    add(-0.46, 0.56)
-    add(-0.55, 0.47)
+    add(-0.44, 0.42)
+    add(-0.52, 0.39)
     return pts
 
 
@@ -235,16 +365,17 @@ def scene_gut():
     LB = look_inside()
     m_cav = mat("g_cavity", (0.34, 0.15, 0.19), rough=0.8)
     box("cavity", m_cav, (-1.8, 0.45, -1.9), (1.8, 0.6, 3.8))
+
     STOM = [((0.10, 2.60), 0.05), ((0.14, 2.49), 0.065), ((0.23, 2.36), 0.15), ((0.29, 2.17), 0.185),
             ((0.26, 1.97), 0.18), ((0.11, 1.81), 0.15), ((-0.11, 1.77), 0.12), ((-0.31, 1.83), 0.09),
             ((-0.45, 1.93), 0.065), ((-0.55, 1.98), 0.055)]
-    COLON = [((-0.66, 0.35), 0.10), ((-0.70, 0.80), 0.105), ((-0.68, 1.20), 0.105), ((-0.50, 1.42), 0.10),
-             ((0.0, 1.46), 0.10), ((0.50, 1.42), 0.10), ((0.68, 1.20), 0.105), ((0.70, 0.80), 0.105),
-             ((0.64, 0.35), 0.095)]
+    COLON = [((-0.61, 0.35), 0.10), ((-0.65, 0.80), 0.105), ((-0.63, 1.20), 0.105), ((-0.46, 1.42), 0.10),
+             ((0.0, 1.46), 0.10), ((0.46, 1.42), 0.10), ((0.63, 1.20), 0.105), ((0.65, 0.80), 0.105),
+             ((0.59, 0.35), 0.095)]
     st = Tube("stom", STOM, (0.98, 0.52, 0.56), (0.86, 0.38, 0.45), (1.0, 0.72, 0.74),
               wall=0.03, rings=[], folds=(0.02, 0.08, 0.6), rig=True)
     si = Tube("smallint", make_coil(), (1.0, 0.64, 0.55), (0.92, 0.50, 0.44), (1.0, 0.80, 0.70),
-              wall=0.018, rings=[], folds=(0.008, 0.035, 0.6), rig=True)
+              wall=0.012, rings=[], folds=(0.006, 0.03, 0.6), rig=True)
     co = Tube("colon", COLON, (0.80, 0.50, 0.66), (0.66, 0.38, 0.55), (0.90, 0.66, 0.80),
               wall=0.022, rings=[], folds=(0.015, 0.09, 0.6), rig=True)
     K(co.root, 0.0, loc=(0, 0.2, 0))
@@ -256,7 +387,7 @@ def scene_gut():
     ip = []
     for i in range(N):
         sp.append(ball("sbit_%d" % i, m_bit, P(st.pos(uc, 0.0, 0.0)), 0.03))
-        ip.append(ball("ibit_%d" % i, m_bit, P(si.pos(0.01, 0.0, 0.0)), 0.03))
+        ip.append(ball("ibit_%d" % i, m_bit, P(si.pos(0.02, 0.0, 0.0)), 0.022))
     U_SPEED = 0.12
     nF = int(dur * FPS) + 2
     for f in range(nF):
@@ -277,141 +408,222 @@ def scene_gut():
             else:
                 K(sp[i], t, loc=P(st.pos(0.985, 0.0, 0.0)), scale=0.0005)
             if tv < ta:
-                K(ip[i], t, loc=P(si.pos(0.01, 0.0, 0.0)), scale=0.0005)
+                K(ip[i], t, loc=P(si.pos(0.02, 0.0, 0.0)), scale=0.0005)
             else:
-                u = min(0.97, 0.01 + U_SPEED * (tv - ta))
+                u = min(0.97, 0.02 + U_SPEED * (tv - ta))
                 s = 0.25 * math.sin(2.0 * tv + i) * clamp((tv - ta) / 0.4)
                 K(ip[i], t, loc=P(si.pos(u, s, 0.0)), scale=1.0)
     for i in range(N):
         st.keep_inside(sp[i], 0.03)
-        si.keep_inside(ip[i], 0.03)
+        si.keep_inside(ip[i], 0.022)
     sound(at("most") + 0.05, "whoosh")
     end()
     shot("b1", 2.5, 5.3,
          cam=[[2.5, (0.02, -2.6, 2.15), (0.0, 0, 2.13), 30], [5.3, (-0.12, -2.45, 2.10), (-0.12, 0, 2.08), 30]],
          look=[[2.5, LB]], focus=st.root.name)
     shot("b2", 5.3, 9.12,
-         cam=[[5.3, (-0.3, -2.9, 1.60), (-0.3, 0, 1.56), 30],
-              [6.12, (-0.28, -3.1, 1.55), (-0.26, 0, 1.50), 30],
-              [7.5, (0.0, -8.3, 1.02), (0.0, 0, 1.0), 30],
-              [9.12, (0.0, -8.5, 1.02), (0.0, 0, 1.0), 30]],
-         look=[[5.3, LB]], focus=si.root.name,
-         tags=[dict(t="Small intestine", at=(0.0, 0.0, 0.92), dx=0, dy=0, t0=at("small"), t1=9.05)])
+         cam=[[5.3, (-0.45, -2.6, 1.80), (-0.45, 0, 1.76), 30],
+              [6.12, (-0.43, -2.8, 1.74), (-0.40, 0, 1.70), 30],
+              [7.4, (0.0, -5.4, 0.88), (0.0, 0, 0.86), 30],
+              [8.3, (0.0, -5.2, 0.88), (0.0, 0, 0.87), 30],
+              [9.12, (0.0, -1.3, 0.96), (0.0, 0, 0.96), 30]],
+         look=[[5.3, LB]], focus=si.root.name)
 
 
-# ---------------------------------------------------------------- scene 3: the inner wall
-def wallH(x, y):
-    d = y - 1.2 * round(y / 1.2)
-    return 0.15 * x * x + 0.3 * math.exp(-(d / 0.2) ** 2)
+# ---------------------------------------------------------------- scene 3: the inner wall (cut half-tube)
+R_W = 0.48
+ZC_W = 0.48
+F_W = 0.16
+FW_W = 0.15
+FOLDS = [0.25, 0.85]
+AMAX = 1.1
 
 
-def add_finger(vv, ff, x, y, zb, ht, r):
-    n = 6
+def rin(y):
+    r = R_W
+    for yc in FOLDS:
+        r -= F_W * math.exp(-((y - yc) / FW_W) ** 2)
+    return r
+
+
+def drin(y):
+    d = 0.0
+    for yc in FOLDS:
+        d += F_W * math.exp(-((y - yc) / FW_W) ** 2) * 2.0 * (y - yc) / (FW_W ** 2)
+    return d
+
+
+def zin(x, y):
+    r = rin(y)
+    return ZC_W - math.sqrt(max(0.0, r * r - x * x))
+
+
+def r_mid(y):
+    return R_W + 0.05
+
+
+def r_out(y):
+    return R_W + 0.17
+
+
+def shell(name, m, fin, fout, y0, y1, ny, na):
+    ys = [y0 + (y1 - y0) * j / (ny - 1) for j in range(ny)]
+    As = [-AMAX + 2 * AMAX * i / (na - 1) for i in range(na)]
+    verts = []
+    faces = []
+    for y in ys:
+        r = fin(y)
+        for a in As:
+            verts.append((r * math.sin(a), y, ZC_W - r * math.cos(a)))
+    off = len(verts)
+    for y in ys:
+        r = fout(y)
+        for a in As:
+            verts.append((r * math.sin(a), y, ZC_W - r * math.cos(a)))
+
+    def I(j, i):
+        return j * na + i
+
+    def O(j, i):
+        return off + j * na + i
+
+    for j in range(ny - 1):
+        for i in range(na - 1):
+            faces.append((I(j, i), I(j + 1, i), I(j + 1, i + 1), I(j, i + 1)))
+            faces.append((O(j, i), O(j, i + 1), O(j + 1, i + 1), O(j + 1, i)))
+    jl = ny - 1
+    for i in range(na - 1):
+        faces.append((I(0, i), I(0, i + 1), O(0, i + 1), O(0, i)))
+        faces.append((I(jl, i), O(jl, i), O(jl, i + 1), I(jl, i + 1)))
+    il = na - 1
+    for j in range(ny - 1):
+        faces.append((I(j, 0), O(j, 0), O(j + 1, 0), I(j + 1, 0)))
+        faces.append((I(j, il), I(j + 1, il), O(j + 1, il), O(j, il)))
+    return mesh(name, m, verts, faces)
+
+
+def add_finger_dir(vv, ff, base, nrm, ht, r):
+    n = Vector(nrm).normalized()
+    hlp = Vector((1.0, 0.0, 0.0)) if abs(n.x) < 0.9 else Vector((0.0, 1.0, 0.0))
+    u = (hlp - n * hlp.dot(n)).normalized()
+    v = n.cross(u)
+    B = Vector(base)
+    N = 6
     b = len(vv)
-    ztop = zb + ht - r
-    for k in range(n):
-        a = 2 * math.pi * k / n
-        vv.append((x + r * math.cos(a), y + r * math.sin(a), zb))
-    for k in range(n):
-        a = 2 * math.pi * k / n
-        vv.append((x + r * math.cos(a), y + r * math.sin(a), ztop))
-    for k in range(n):
-        a = 2 * math.pi * k / n + math.pi / n
-        vv.append((x + 0.7 * r * math.cos(a), y + 0.7 * r * math.sin(a), ztop + 0.65 * r))
-    vv.append((x, y, zb + ht))
-    for k in range(n):
-        k2 = (k + 1) % n
-        ff.append((b + k, b + k2, b + n + k2, b + n + k))
-        ff.append((b + n + k, b + n + k2, b + 2 * n + k))
-        ff.append((b + 2 * n + k, b + 2 * n + k2, b + 3 * n))
-        ff.append((b + n + k2, b + 2 * n + k2, b + 2 * n + k))
+    for k in range(N):
+        a = 2 * math.pi * k / N
+        p = B + u * (r * math.cos(a)) + v * (r * math.sin(a))
+        vv.append((p.x, p.y, p.z))
+    for k in range(N):
+        a = 2 * math.pi * k / N
+        p = B + n * (ht - r) + u * (r * math.cos(a)) + v * (r * math.sin(a))
+        vv.append((p.x, p.y, p.z))
+    for k in range(N):
+        a = 2 * math.pi * k / N + math.pi / N
+        p = B + n * (ht - r + 0.65 * r) + u * (0.7 * r * math.cos(a)) + v * (0.7 * r * math.sin(a))
+        vv.append((p.x, p.y, p.z))
+    p = B + n * ht
+    vv.append((p.x, p.y, p.z))
+    for k in range(N):
+        k2 = (k + 1) % N
+        ff.append((b + k, b + k2, b + N + k2, b + N + k))
+        ff.append((b + N + k, b + N + k2, b + 2 * N + k))
+        ff.append((b + 2 * N + k, b + 2 * N + k2, b + 3 * N))
+        ff.append((b + N + k2, b + 2 * N + k2, b + 2 * N + k))
 
 
 def scene_wall():
     T0, T1 = 9.12, 13.51
     dur = begin("wall", T0, T1)
     LW = look_inside()
-    m_wall = mat("w_wall", (0.92, 0.45, 0.50), rough=0.6)
-    m_vil = mat("w_villi", (1.0, 0.62, 0.60), rough=0.5, emit=0.05)
+    m_wall = mat("w_wall", (0.95, 0.50, 0.54), rough=0.6)
+    m_musc = mat("w_muscle", (0.70, 0.26, 0.32), rough=0.7)
+    m_bed = mat("w_bed", (0.42, 0.17, 0.22), rough=0.8)
+    m_vil = mat("w_villi", (1.0, 0.64, 0.62), rough=0.5, emit=0.05)
     m_bar = mat("w_bar", (1.0, 1.0, 1.0), rough=0.3, emit=1.2)
     m_bit = mat("w_bit", HERO, rough=0.4, emit=0.9)
-    xs = [-1.0 + 0.05 * i for i in range(41)]
-    ys = [-0.8 + 0.04 * j for j in range(116)]
-    verts = []
-    faces = []
-    for y in ys:
-        for x in xs:
-            verts.append((x, y, wallH(x, y)))
-    nx = len(xs)
-    for j in range(len(ys) - 1):
-        for i in range(nx - 1):
-            a = j * nx + i
-            faces.append((a, a + 1, a + nx + 1, a + nx))
-    mesh("wallsurf", m_wall, verts, faces)
 
-    BX, BY = 0.04, 1.0
+    Y0, Y1 = -0.2, 1.25
+    shell("wallslab", m_wall, rin, r_mid, Y0, Y1, 74, 36)
+    shell("wallmuscle", m_musc, r_mid, r_out, Y0, Y1, 74, 36)
+    box("bed", m_bed, (-1.6, -0.21, -1.2), (1.6, 1.7, -0.10))
+
     random.seed(4)
+    params = []
+    row = 0
+    y = -0.17
+    smax = AMAX * R_W - 0.03
+    s_start = 0.02 - 0.045 * int((0.02 + smax) / 0.045)
+    while y < 1.235:
+        s = s_start + (0.0225 if row % 2 else 0.0)
+        while s < smax:
+            if s > -smax:
+                if row == 0:
+                    params.append((row, s, y, 0.09))
+                else:
+                    params.append((row, s + random.uniform(-0.004, 0.004), y + random.uniform(-0.004, 0.004),
+                                   random.uniform(0.07, 0.09)))
+            s += 0.045
+        y += 0.039
+        row += 1
     vv = []
     ff = []
-    lv = []
-    lf = []
-    step = 0.07
-    row = 0
-    y = -0.75
-    while y < 3.75:
-        x = -0.95 + (0.035 if row % 2 else 0.0)
-        while x < 0.95:
-            jx = x + random.uniform(-0.008, 0.008)
-            jy = y + random.uniform(-0.008, 0.008)
-            h = random.uniform(0.11, 0.16)
-            if abs(jx - BX) < 0.04 and 0.2 < jy < BY + 0.025:
-                add_finger(lv, lf, jx, jy, wallH(jx, jy) - 0.02, h + 0.02, 0.022)
-            else:
-                add_finger(vv, ff, jx, jy, wallH(jx, jy) - 0.02, h + 0.02, 0.022)
-            x += step
-        y += step * 0.866
-        row += 1
+    rv = []
+    rf = []
+    for (rw, js, jy, h) in params:
+        a = js / R_W
+        r = rin(jy)
+        base = (r * math.sin(a), jy, ZC_W - r * math.cos(a))
+        nr = Vector((-math.sin(a), drin(jy), math.cos(a))).normalized()
+        b0 = (base[0] - 0.01 * nr.x, base[1] - 0.01 * nr.y, base[2] - 0.01 * nr.z)
+        if rw == 0 and abs(js - 0.02) < 0.005:
+            add_finger_dir(rv, rf, b0, nr, h + 0.01, 0.014)
+        else:
+            add_finger_dir(vv, ff, b0, nr, h + 0.01, 0.014)
     vil = mesh("villi", m_vil, vv, ff)
-    lane = mesh("villi_lane", m_vil, lv, lf)
-    for ob in (vil, lane):
-        K(ob, 0.0, loc=(0, 0, -0.2))
-        K(ob, local(at("covered")), loc=(0, 0, -0.2))
+    vref = mesh("villus_ref", m_vil, rv, rf)
+    for ob in (vil, vref):
+        K(ob, 0.0, loc=(0, 0, -0.10))
+        K(ob, local(at("covered")), loc=(0, 0, -0.10))
         K(ob, local(at("fingers")) + 0.03, loc=(0, 0, 0))
-    K(lane, local(11.28), scale=1.0)
-    K(lane, local(11.3), scale=0.0005)
 
-    zb = wallH(BX, BY - 0.015)
-    bar = box("bar", m_bar, (BX - 0.004, BY - 0.019, zb), (BX + 0.004, BY - 0.011, zb + 0.16))
-    tk1 = box("bar_t1", m_bar, (BX - 0.016, BY - 0.019, zb), (BX + 0.016, BY - 0.011, zb + 0.005))
-    tk2 = box("bar_t2", m_bar, (BX - 0.016, BY - 0.019, zb + 0.155), (BX + 0.016, BY - 0.011, zb + 0.16))
-    sb = group("scalebar", [bar, tk1, tk2], loc=(BX, BY - 0.015, zb))
+    BX = -0.0025
+    BY = -0.193
+    zb = zin(BX, BY)
+    bar = box("bar", m_bar, (BX - 0.003, BY - 0.003, zb), (BX + 0.003, BY + 0.003, zb + 0.09))
+    tk1 = box("bar_t1", m_bar, (BX - 0.012, BY - 0.003, zb), (BX + 0.012, BY + 0.003, zb + 0.004))
+    tk2 = box("bar_t2", m_bar, (BX - 0.012, BY - 0.003, zb + 0.086), (BX + 0.012, BY + 0.003, zb + 0.09))
+    sb = group("scalebar", [bar, tk1, tk2], loc=(BX, BY, zb))
     K(sb, 0.0, scale=0.0005)
     K(sb, local(at("about")) - 0.02, scale=0.0005)
     K(sb, local(at("about")) + 0.18, scale=1.0)
 
-    hp = [((0.03, 1.0, 0.62), (0.05, 1.02, 0.55)), ((-0.13, 1.35, 0.66), (-0.12, 1.33, 0.60)),
-          ((0.15, 1.6, 0.68), (0.14, 1.62, 0.62)), ((-0.03, 0.7, 0.52), (-0.02, 0.72, 0.47)),
-          ((0.12, 0.85, 0.27), (0.12, 0.85, 0.23))]
+    hp = [((0.05, 0.45, 0.28), (0.05, 0.47, 0.24)), ((-0.10, 0.85, 0.62), (-0.09, 0.84, 0.57)),
+          ((0.13, 1.10, 0.32), (0.12, 1.11, 0.28)), ((-0.08, 0.30, 0.48), (-0.07, 0.31, 0.44)),
+          ((0.10, 0.62, 0.38), (0.10, 0.62, 0.34))]
+    bobs = [ball("wbit_%d" % i, m_bit, p0, 0.01) for i, (p0, p1) in enumerate(hp)]
+    thide = local(11.28)
     nF = int(dur * FPS) + 2
-    bobs = [ball("wbit_%d" % i, m_bit, p0, 0.025) for i, (p0, p1) in enumerate(hp)]
     for f in range(nF):
         t = f / FPS
-        k = t / dur
+        k = clamp(t / thide)
         for i, (p0, p1) in enumerate(hp):
             p = lerp3(p0, p1, k)
-            K(bobs[i], t, loc=(p[0] + 0.006 * math.sin(2.0 * t + i), p[1], p[2] + 0.004 * math.sin(2.6 * t + i)))
+            sc = 1.0 if t < thide else 0.0005
+            K(bobs[i], t, loc=(p[0] + 0.004 * math.sin(2.0 * t + i), p[1], p[2] + 0.003 * math.sin(2.6 * t + i)),
+              scale=sc)
     sound(at("covered") + 0.05, "pop")
     sound(at("about"), "tick")
     end()
     shot("c1", 9.12, 11.3,
-         cam=[[9.12, (0.0, -1.5, 1.25), (0.0, 1.3, 0.25), 30],
-              [10.6, (0.0, -0.95, 0.92), (0.0, 1.25, 0.25), 30],
-              [11.3, (0.02, -0.8, 0.85), (0.0, 1.25, 0.26), 30]],
-         look=[[9.12, LW]], focus=[[9.12, "wallsurf"], [10.2, "villi"]])
+         cam=[[9.12, (0.0, -3.2, 2.05), (0.0, 0.55, -0.22), 30],
+              [11.3, (0.0, -2.85, 1.85), (0.0, 0.52, -0.20), 30]],
+         look=[[9.12, LW]], focus=[[9.12, "wallslab"], [10.2, "villi"]])
     shot("c2", 11.3, 13.51,
-         cam=[[11.3, (0.07, 0.22, 0.37), (0.04, 1.0, 0.13), 30], [13.51, (0.06, 0.25, 0.36), (0.04, 1.0, 0.13), 30]],
-         look=[[11.3, LW]], focus=[[11.3, "villi"], [11.65, "bar"]],
-         tags=[dict(t="About one millimeter", at=(BX, BY - 0.015, zb + 0.16), dx=110, dy=0,
+         cam=[[11.3, (0.08, -0.80, 0.10), (0.0, -0.17, 0.04), 30],
+              [13.51, (0.06, -0.80, 0.10), (0.0, -0.17, 0.04), 30]],
+         look=[[11.3, LW]], focus=[[11.3, "villus_ref"], [11.65, "bar"]],
+         tags=[dict(t="Tiny fingers", on="villus_ref", dx=-150, dy=-40, t0=11.6, t1=13.3), dict(t="About one millimeter", at=(BX, BY, zb + 0.09), dx=160, dy=0,
                     t0=at("about") + 0.1, t1=13.45)])
 
 
@@ -424,10 +636,10 @@ def scene_finger():
     m_core = mat("f_core", (0.96, 0.60, 0.62), rough=0.6)
     m_cell = mat("f_cell", (1.0, 0.80, 0.66), rough=0.5, alpha=0.8)
     m_nuc = mat("f_nuc", (0.42, 0.25, 0.62), rough=0.5)
-    m_bl = mat("f_blood", (0.88, 0.08, 0.14), rough=0.4, emit=0.15)
-    m_ly = mat("f_lymph", (0.80, 0.95, 0.78), rough=0.4, alpha=0.75, emit=0.1)
+    m_bl = mat("f_blood", (0.88, 0.08, 0.14), rough=0.4, alpha=0.6, emit=0.2)
+    m_ly = mat("f_lymph", (0.80, 0.95, 0.78), rough=0.4, alpha=0.7, emit=0.1)
     m_nb = mat("f_nb", (0.98, 0.62, 0.60), rough=0.6)
-    m_food = mat("f_food", HERO, rough=0.4, emit=0.9)
+    m_food = mat("f_food", HERO, rough=0.4, emit=1.5)
 
     box("tissue", m_tis, (-1.6, -0.35, -1.2), (1.6, 0.5, 0.0))
     for k, sx in enumerate((-0.78, 0.78)):
@@ -481,20 +693,21 @@ def scene_finger():
 
     VY = 0.08
     VR = 0.19
-    seg("cap_R", m_bl, (VR, VY, 0.0), (VR, VY, 1.2), 0.022)
-    seg("cap_L", m_bl, (-VR, VY, 0.0), (-VR, VY, 1.2), 0.022)
+    CR = 0.03
+    seg("cap_R", m_bl, (VR, VY, 0.0), (VR, VY, 1.2), CR)
+    seg("cap_L", m_bl, (-VR, VY, 0.0), (-VR, VY, 1.2), CR)
     n = 12
     for j in range(n):
         a0 = math.pi * j / n
         a1 = math.pi * (j + 1) / n
         p0 = (VR * math.cos(a0), VY, 1.2 + VR * math.sin(a0))
         p1 = (VR * math.cos(a1), VY, 1.2 + VR * math.sin(a1))
-        seg("cap_a%d" % j, m_bl, p0, p1, 0.022)
-        ball("cap_j%d" % j, m_bl, p1, 0.022)
+        seg("cap_a%d" % j, m_bl, p0, p1, CR)
+        ball("cap_j%d" % j, m_bl, p1, CR)
     for j, z in enumerate([0.25, 0.5, 0.75, 1.0]):
         pts = [(-VR, VY, z), (-0.11, 0.17, z + 0.03), (0.11, 0.17, z - 0.03), (VR, VY, z)]
         for q in range(3):
-            seg("rung%d_%d" % (j, q), m_bl, pts[q], pts[q + 1], 0.016)
+            seg("rung%d_%d" % (j, q), m_bl, pts[q], pts[q + 1], 0.02)
     cyl("lacteal", m_ly, (0.0, 0.0, 0.53), 0.055, 1.06)
     ball("lacteal_tip", m_ly, (0.0, 0.0, 1.06), 0.055)
 
@@ -505,13 +718,18 @@ def scene_finger():
     K(chunk, local(at("broken")) + 0.32, loc=CC, scale=0.0005)
 
     ANG = [36, 50, 64, 78, 90, 102, 116, 130, 144]
+    OFFS = [-4.5, -1.5, 1.5, 4.5]
     LYM = 4
+    PR = 0.008
     random.seed(11)
     pcs = []
-    jit = []
+    info = []
     for i in range(9):
-        pcs.append(ball("fp_%d" % i, m_food, CC, 0.02))
-        jit.append((random.uniform(-0.05, 0.05), random.uniform(-0.03, 0.0), random.uniform(-0.05, 0.05)))
+        for q in range(4):
+            idx = len(pcs)
+            pcs.append(ball("fp_%d" % idx, m_food, CC, PR))
+            jt = (random.uniform(-0.07, 0.07), random.uniform(-0.03, 0.0), random.uniform(-0.07, 0.07))
+            info.append((i, q, math.radians(ANG[i] + OFFS[q]), jt))
 
     def dome_pt(a, r, y=0.0):
         return (r * math.cos(a), y, 1.2 + r * math.sin(a))
@@ -531,14 +749,14 @@ def scene_finger():
     for f in range(nF):
         t = f / FPS
         tv = t + T0
-        for i in range(9):
-            a = math.radians(ANG[i])
-            p0 = (CC[0] + jit[i][0], CC[1] + jit[i][1], CC[2] + jit[i][2])
+        for idx in range(len(pcs)):
+            i, q, a, jt = info[idx]
+            p0 = (CC[0] + jt[0], CC[1] + jt[1], CC[2] + jt[2])
             S = dome_pt(a, 0.44)
             S2 = dome_pt(a, 0.40)
-            Tp = dome_pt(a, 0.34)
+            Tp = dome_pt(a, 0.328)
             I = dome_pt(a, 0.215)
-            st_ = 0.025 * i
+            st_ = 0.025 * i + 0.05 * q
             sc = 1.0
             if tv < tb:
                 p = p0
@@ -548,7 +766,7 @@ def scene_finger():
                 sc = max(0.0005, ramp(tv, tb, tb + 0.15))
             elif tv < 15.65:
                 p = lerp3(S, S2, ramp(tv, 14.6, 15.65))
-                p = (p[0] + 0.008 * math.sin(3 * tv + i), p[1], p[2] + 0.008 * math.cos(2.5 * tv + i))
+                p = (p[0] + 0.006 * math.sin(3 * tv + idx), p[1], p[2] + 0.006 * math.cos(2.5 * tv + idx))
             elif tv < 16.05:
                 p = lerp3(S2, Tp, ramp(tv, 15.65, 16.05))
             elif tv < 16.25 + st_:
@@ -556,17 +774,18 @@ def scene_finger():
             elif tv < 16.85 + st_:
                 p = lerp3(Tp, I, ramp(tv, 16.25 + st_, 16.85 + st_))
             elif i == LYM:
-                if tv < 17.6:
-                    p = lerp3(I, (0.0, 0.0, 1.0), ramp(tv, 16.85 + st_, 17.6))
+                ox = (q - 1.5) * 0.02
+                if tv < 17.6 + 0.05 * q:
+                    p = lerp3(I, (ox, 0.0, 1.0), ramp(tv, 16.85 + st_, 17.6 + 0.05 * q))
                 else:
-                    p = lerp3((0.0, 0.0, 1.0), (0.0, 0.0, 0.85), ramp(tv, 17.6, 18.6))
+                    p = lerp3((ox, 0.0, 1.0), (ox, 0.0, 0.85), ramp(tv, 17.6 + 0.05 * q, 18.6))
             else:
                 V = (VR * math.cos(a), VY, 1.2 + VR * math.sin(a))
-                if tv < 17.55:
-                    p = lerp3(I, V, ramp(tv, 16.85 + st_, 17.55))
+                if tv < 17.55 + 0.03 * q:
+                    p = lerp3(I, V, ramp(tv, 16.85 + st_, 17.55 + 0.03 * q))
                 else:
-                    p = flow_pt(a, ramp(tv, 17.55 + 0.02 * i, 18.6))
-            K(pcs[i], t, loc=P(p), scale=sc)
+                    p = flow_pt(a, ramp(tv, 17.55 + 0.03 * q + 0.02 * i, 18.6))
+            K(pcs[idx], t, loc=P(p), scale=sc)
     sound(at("broken") + 0.05, "pop")
     sound(16.05, "tick")
     end()
@@ -576,60 +795,88 @@ def scene_finger():
               [16.3, (0.05, -2.45, 1.44), (0.0, 0, 1.42), 30]],
          look=[[13.51, LF]], focus=[[13.51, "chunk"], [14.1, "fdome"]])
     shot("d2", 16.3, 18.68,
-         cam=[[16.3, (0.15, -4.4, 0.72), (0.0, 0, 0.70), 30], [18.68, (-0.1, -4.3, 0.71), (0.0, 0, 0.70), 30]],
-         look=[[16.3, LF]], focus="fside",
-         tags=[dict(t="Blood", at=(0.19, 0.08, 0.95), dx=80, dy=0, t0=at("blood") - 0.1, t1=18.62)])
+         cam=[[16.3, (0.08, -2.85, 1.10), (0.0, 0, 1.10), 30], [18.68, (-0.05, -2.55, 1.10), (0.0, 0, 1.10), 30]],
+         look=[[16.3, LF]], focus="fdome",
+         tags=[dict(t="Blood", at=(0.19, 0.08, 0.95), dx=90, dy=0, t0=at("blood") - 0.1, t1=18.62)])
 
 
-# ---------------------------------------------------------------- scene 5: kitchen again
-def scene_kitchen2():
+# ---------------------------------------------------------------- scene 5: more surface
+def sample_path(pts, step):
+    out = [pts[0]]
+    acc = 0.0
+    for k in range(len(pts) - 1):
+        a = pts[k]
+        b = pts[k + 1]
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        if L <= 1e-9:
+            continue
+        d = step - acc
+        while d <= L:
+            q = d / L
+            out.append((a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q))
+            d += step
+        acc = L - (d - step)
+    return out
+
+
+def scene_surface():
     T0, T1 = 18.68, 21.035
-    dur = begin("kitchen2", T0, T1)
-    LK = look_kitchen()
-    kitchen(False, (0.12, -0.58), (0.42, -0.45))
-    A = Actor(WHO, loc=(0, 0, 0), rz=0.0)
-    up = (-0.15, -0.30, 1.27)
-    start = (-0.13, -0.33, 1.0)
-    down0 = (-0.07, -0.31, 0.946)
-    down1 = (-0.34, -0.32, 0.946)
-    tm = at("more")
+    dur = begin("surface", T0, T1)
+    LS = look_inside()
+    m_tis = mat("s_tissue", (0.86, 0.40, 0.46), rough=0.7)
+    m_lin = mat("s_lining", (1.0, 0.62, 0.60), rough=0.5, emit=0.05)
+    m_bead = mat("s_bead", HERO, rough=0.4, emit=1.2)
+    box("strip_L", m_tis, (-0.58, -0.12, -0.95), (-0.06, 0.12, -0.03))
+    box("skin_L", m_lin, (-0.58, -0.12, -0.03), (-0.06, 0.12, 0.0))
+    box("strip_R", m_tis, (0.06, -0.12, -0.95), (0.58, 0.12, -0.03))
+    box("skin_R", m_lin, (0.06, -0.12, -0.03), (0.58, 0.12, 0.0))
+    RF = 0.025
+    FH = 0.55
+    cents = [0.11, 0.215, 0.32, 0.425, 0.53]
+    for k, c in enumerate(cents):
+        cy = cyl("fcyl_%d" % k, m_lin, (c, 0.0, FH / 2), RF, FH, verts=24)
+        tp = ball("ftip_%d" % k, m_lin, (c, 0.0, FH), RF)
+        g = group("fing_%d" % k, [cy, tp], loc=(c, 0.0, 0.0))
+        tg0 = local(18.75 + 0.06 * k)
+        K(g, 0.0, scale=(1.0, 1.0, 0.25))
+        K(g, tg0, scale=(1.0, 1.0, 0.25))
+        K(g, tg0 + 0.55, scale=(1.0, 1.0, 1.0))
 
-    def fn(t):
-        tv = t + T0
-        if tv < 19.08:
-            h = lerp3(start, up, ramp(tv, 18.68, 19.08))
-        elif tv < 19.72:
-            h = (up[0] + 0.012 * math.sin(9 * tv), up[1], up[2] + 0.008 * math.sin(7 * tv))
-        elif tv < 20.05:
-            h = lerp3(up, down0, ramp(tv, 19.72, 20.05))
-        else:
-            h = lerp3(down0, down1, ramp(tv, 20.1, 20.85))
-        raised = 1.0 - ramp(tv, 19.72, 19.95)
-        palmR = ("up", "forward") if tv < 19.85 else ("forward", "down")
-        spread = (0.75 + 0.25 * math.sin(15 * tv)) * raised
-        grip = 0.1 + 0.15 * (0.5 + 0.5 * math.sin(12 * tv)) * raised
-        brow = pw(tv, [(18.68, 0.25), (18.9, 0.7), (19.7, 0.6), (20.0, 0.3), (21.04, 0.3)])
-        smile = pw(tv, [(18.68, 0.3), (19.7, 0.25), (tm + 0.15, 0.6), (21.04, 0.5)])
-        gs = pw(tv, [(18.68, 0.0), (18.95, -0.28), (19.7, -0.28), (19.95, 0.0), (21.04, 0.0)])
-        gu = pw(tv, [(18.68, 0.0), (18.95, -0.1), (19.7, -0.1), (19.95, -0.05), (20.3, -0.25), (21.04, -0.05)])
-        turn = pw(tv, [(18.68, 0.0), (18.95, -0.15), (19.7, -0.15), (20.0, 0.0), (21.04, 0.0)])
-        nod = pw(tv, [(18.68, 0.0), (19.7, 0.05), (20.3, 0.15), (21.04, 0.05)])
-        return dict(handR=h, palmR=palmR, spreadR=spread, gripR=grip,
-                    handL=(0.17, -0.32, 0.946), palmL=("forward", "down"), gripL=0.1,
-                    head=(nod, turn), gaze=(gs, gu), brow=brow, smile=smile,
-                    oh=0.35 * bump(tv, 19.1, 0.5), jaw=0.06 + 0.1 * bump(tv, 19.1, 0.5))
-
-    A.act(dur, fn)
-    A.blink([0.5, 1.9])
+    rb = 0.012
+    ptsR = [(0.06 + rb, rb)]
+    for c in cents:
+        xl = c - RF - rb
+        xr = c + RF + rb
+        ptsR.append((xl, rb))
+        ptsR.append((xl, FH))
+        for j in range(1, 12):
+            a = math.pi - math.pi * j / 12
+            ptsR.append((c + (RF + rb) * math.cos(a), FH + (RF + rb) * math.sin(a)))
+        ptsR.append((xr, FH))
+        ptsR.append((xr, rb))
+    ptsR.append((0.58 - rb, rb))
+    beadsR = sample_path(ptsR, 0.045)
+    beadsL = sample_path([(-0.58 + rb, rb), (-0.06 - rb, rb)], 0.045)
+    rate = len(beadsR) / 1.05
+    ts = at("more")
+    for side, lst in (("L", beadsL), ("R", beadsR)):
+        for i, (bx, bz) in enumerate(lst):
+            b = ball("bead%s_%d" % (side, i), m_bead, (bx, 0.0, bz), rb)
+            tp = local(ts + i / rate)
+            K(b, 0.0, scale=0.0005)
+            K(b, max(0.0, tp - 0.01), scale=0.0005)
+            K(b, tp + 0.08, scale=1.0)
+    sound(ts, "pop")
     end()
-    shot("e1", 18.68, 21.035,
-         cam=[[18.68, (-0.12, -2.3, 1.26), (-0.08, 0, 1.25), 30], [21.035, (-0.05, -2.08, 1.25), (-0.06, 0, 1.24), 30]],
-         look=[[18.68, LK]], focus="person")
+    shot("f1", 18.68, 21.035,
+         cam=[[18.68, (0.0, -4.35, 0.32), (0.0, 0, 0.10), 30], [21.035, (0.0, -4.0, 0.30), (0.0, 0, 0.10), 30]],
+         look=[[18.68, LS]], focus="fcyl_2",
+         tags=[dict(t="More surface", at=(0.32, 0.0, 0.64), dx=0, dy=0, t0=at("surface"), t1=21.0)])
 
 
 # ---------------------------------------------------------------- scene 6: half court
 def scene_court():
-    T0, T1 = 21.035, DUR
+    T0, T1 = 21.035, 23.6
     dur = begin("court", T0, T1)
     LC = look(bg="#dfe8ee", keyc="#fff6e8", keyi=2.6, hemi=1.1, sky="#e3f0fa", ground="#7a6a55",
               keyp=(4.0, -6.0, 10.0), env=0.15)
@@ -638,29 +885,34 @@ def scene_court():
     m_line = mat("c_line", (0.96, 0.96, 0.96), rough=0.5, emit=0.1)
     m_net = mat("c_net", (0.95, 0.95, 0.95), rough=0.6, alpha=0.35)
     m_post = mat("c_post", (0.20, 0.22, 0.25), rough=0.4, metal=0.5)
-    m_lin = mat("c_lining", (1.0, 0.58, 0.56), rough=0.55, alpha=0.85)
+    m_lin = mat("c_lining", (1.0, 0.58, 0.56), rough=0.55)
     m_roll = mat("c_roll", (0.98, 0.52, 0.52), rough=0.55)
-    box("hall", m_hall, (-9, -9, -0.06), (9, 9.0, -0.02))
-    box("courtfloor", m_court, (-3.7, -1.8, -0.02), (3.7, 9.0, 0.0))
+    box("hall", m_hall, (-30, -30, -0.06), (30, 30.0, -0.02))
+    box("courtfloor", m_court, (-3.7, -1.8, -0.02), (3.7, 14.2, 0.0))
 
     def lb(name, x0, y0, x1, y1):
         return box(name, m_line, (x0, y0, 0.0), (x1, y1, 0.005))
 
     lb("l_base", -3.07, -0.52, 3.07, -0.48)
-    lb("l_sideL", -2.61, -0.52, -2.57, 6.2)
-    lb("l_sideR", 2.57, -0.52, 2.61, 6.2)
-    lb("l_dsideL", -3.07, -0.52, -3.03, 6.2)
-    lb("l_dsideR", 3.03, -0.52, 3.07, 6.2)
+    lb("l_sideL", -2.61, -0.52, -2.57, 12.92)
+    lb("l_sideR", 2.57, -0.52, 2.61, 12.92)
+    lb("l_dsideL", -3.07, -0.52, -3.03, 12.92)
+    lb("l_dsideR", 3.03, -0.52, 3.07, 12.92)
     lb("l_short", -3.07, 4.20, 3.07, 4.24)
     lb("l_centre", -0.02, -0.5, 0.02, 4.22)
     lb("l_dlong", -3.07, 0.24, 3.07, 0.28)
     lb("l_net", -3.07, 6.18, 3.07, 6.22)
+    lb("f_short", -3.07, 8.16, 3.07, 8.20)
+    lb("f_centre", -0.02, 8.18, 0.02, 12.9)
+    lb("f_dlong", -3.07, 12.12, 3.07, 12.16)
+    lb("f_base", -3.07, 12.88, 3.07, 12.92)
     for k, sx in enumerate((-3.05, 3.05)):
         cyl("post%d" % k, m_post, (sx, 6.2, 0.775), 0.03, 1.55)
     box("net", m_net, (-3.05, 6.19, 0.76), (3.05, 6.21, 1.50))
     box("net_tape", m_line, (-3.05, 6.185, 1.50), (3.05, 6.215, 1.55))
 
     W2, L2 = 2.52, 6.55
+    ZS = 0.02
     ycs = [0.45 + j * 0.95 for j in range(7)]
 
     def fold_h(y):
@@ -669,12 +921,12 @@ def scene_court():
             best = max(best, 0.048 * max(0.0, 1.0 - abs(y - yc) / 0.12))
         return best
 
-    vv = [(-W2, 0.0, 0.012), (W2, 0.0, 0.012), (W2, L2, 0.012), (-W2, L2, 0.012)]
+    vv = [(-W2, 0.0, ZS), (W2, 0.0, ZS), (W2, L2, ZS), (-W2, L2, ZS)]
     ff = [(0, 1, 2, 3)]
     for yc in ycs:
         b = len(vv)
-        vv += [(-W2, yc - 0.12, 0.012), (W2, yc - 0.12, 0.012), (W2, yc, 0.06), (-W2, yc, 0.06),
-               (W2, yc + 0.12, 0.012), (-W2, yc + 0.12, 0.012)]
+        vv += [(-W2, yc - 0.12, ZS), (W2, yc - 0.12, ZS), (W2, yc, ZS + 0.048), (-W2, yc, ZS + 0.048),
+               (W2, yc + 0.12, ZS), (-W2, yc + 0.12, ZS)]
         ff += [(b, b + 1, b + 2, b + 3), (b + 3, b + 2, b + 4, b + 5)]
     spc = 0.17
     y = 0.08
@@ -682,7 +934,7 @@ def scene_court():
         x = -W2 + 0.08
         while x < W2 - 0.05:
             b = len(vv)
-            zb = 0.012 + fold_h(y)
+            zb = ZS + fold_h(y)
             vv += [(x - 0.025, y - 0.025, zb), (x + 0.025, y - 0.025, zb), (x + 0.025, y + 0.025, zb),
                    (x - 0.025, y + 0.025, zb), (x, y, zb + 0.05)]
             ff += [(b, b + 1, b + 4), (b + 1, b + 2, b + 4), (b + 2, b + 3, b + 4), (b + 3, b, b + 4)]
@@ -694,7 +946,7 @@ def scene_court():
     tland = 22.85
 
     def s_of(tv):
-        return clamp(pw(tv, [(21.035, 0.06), (at("laid") + 0.2, 0.08), (tland, 1.0), (DUR, 1.0)]), 0.0005, 1.0)
+        return clamp(pw(tv, [(21.035, 0.05), (21.15, 0.07), (tland, 1.0), (23.6, 1.0)]), 0.0005, 1.0)
 
     nF = int(dur * FPS) + 2
     for f in range(nF):
@@ -705,67 +957,85 @@ def scene_court():
         if tv < tland + 0.04:
             sr = 1.0 - 0.75 * s
             rr = 0.3 * sr
-            K(roll, t, loc=(0.0, -0.42 + L2 * s + rr, rr), scale=(1.0, sr, sr))
+            K(roll, t, loc=(0.0, -0.42 + L2 * s + rr, rr + ZS), scale=(1.0, sr, sr))
         else:
-            K(roll, t, loc=(0.0, 6.2, 0.05), scale=0.0005)
+            K(roll, t, loc=(0.0, 6.0, 0.05), scale=0.0005)
 
-    A = Actor(WHO, loc=(-2.95, -1.0, 0), rz=0.8)
+    A = Actor(WHO, loc=(-3.1, -0.9, 0), rz=0.3)
     rL = tuple(A.restL)
     rR = tuple(A.restR)
     bel = A.belly
-    belly_pt = (bel[0] - 0.02, bel[1] - 0.03, bel[2] + 0.04)
-    push = (0.24, -0.24, 1.05)
-    pres = (0.30, -0.30, 1.02)
+    belly_pt = safe(A, "R", (bel[0] - 0.03, bel[1] - 0.09, bel[2] + 0.03), 0.75)
+    s0 = safe(A, "L", (0.22, -0.30, 1.05), 0.75)
+    s1 = safe(A, "L", (0.42, -0.04, 1.08), 0.75)
+    pres = safe(A, "L", (0.30, -0.22, 1.10), 0.75)
     tg = at("gut")
     t32 = at("32")
 
     def fn(t):
         tv = t + T0
         d = {}
-        if tv < 21.6:
-            d["handL"] = lerp3(lerp3(rL, push, 0.4), push, ramp(tv, 21.035, 21.4))
-            d["palmL"] = ("up", "out")
-            d["spreadL"] = 0.2
-        elif tv < 22.45:
-            d["handL"] = lerp3(push, rL, ramp(tv, 21.6, 22.2))
+        k1 = ramp(tv, 21.06, 21.4)
+        k2 = ramp(tv, 21.4, 22.05)
+        if tv < 21.4:
+            hl = lerp3(rL, s0, k1)
         else:
-            d["handL"] = lerp3(rL, pres, ramp(tv, 22.45, 22.9))
-            d["palmL"] = ("out", "up")
+            hl = lerp3(s0, s1, k2)
+        k3 = ramp(tv, t32 - 0.2, t32 + 0.25)
+        hl = lerp3(hl, pres, k3)
+        d["handL"] = hl
+        if k1 > 0.3:
+            if k3 > 0.5:
+                d["palmL"] = ("out", "up")
+            else:
+                d["palmL"] = ("out", "down")
             d["spreadL"] = 0.5
-        kR = ramp(tv, tg - 0.25, tg + 0.1)
+            d["gripL"] = 0.1
+        kR = ramp(tv, tg - 0.35, tg + 0.05)
         d["handR"] = lerp3(rR, belly_pt, kR)
         if kR > 0.5:
             d["palmR"] = ("in", "back")
-        d["head"] = (pw(tv, [(21.035, 0.0), (21.5, 0.15), (22.6, 0.12), (t32, 0.0), (DUR, 0.0)]),
-                     pw(tv, [(21.035, 0.15), (21.4, 0.7), (22.6, 0.7), (t32, -0.2), (DUR, -0.2)]))
-        d["spine"] = (-0.05 * bump(tv, t32, 0.8),
-                      pw(tv, [(21.035, 0.0), (21.4, 0.25), (22.6, 0.25), (t32, 0.0), (DUR, 0.0)]))
-        d["gaze"] = (pw(tv, [(21.035, 0.0), (21.4, 0.3), (22.6, 0.3), (t32, 0.0), (DUR, 0.0)]),
-                     pw(tv, [(21.035, 0.0), (21.4, -0.25), (22.6, -0.2), (t32, 0.0), (DUR, 0.0)]))
-        d["smile"] = pw(tv, [(21.035, 0.4), (22.5, 0.5), (t32, 0.85), (DUR, 0.7)])
-        d["brow"] = pw(tv, [(21.035, 0.3), (22.6, 0.4), (t32, 0.8), (DUR, 0.5)])
-        d["oh"] = 0.4 * bump(tv, 22.9, 0.6)
+            d["gripR"] = 0.2
+        d["head"] = (pw(tv, [(21.035, 0.05), (21.4, 0.14), (22.0, 0.16), (t32, 0.06), (23.6, 0.06)]),
+                     pw(tv, [(21.035, 0.1), (21.4, 0.45), (22.0, 0.55), (t32, 0.15), (23.6, 0.15)]))
+        d["spine"] = (-0.04 * bump(tv, t32, 0.8),
+                      pw(tv, [(21.035, 0.0), (21.4, 0.15), (22.0, 0.2), (t32, 0.08), (23.6, 0.08)]))
+        d["gaze"] = (pw(tv, [(21.035, 0.0), (21.4, 0.25), (22.0, 0.25), (t32, 0.0), (23.6, 0.0)]),
+                     pw(tv, [(21.035, 0.0), (21.4, -0.2), (22.0, -0.2), (t32, -0.05), (23.6, -0.05)]))
+        d["smile"] = pw(tv, [(21.035, 0.35), (22.0, 0.45), (t32, 0.85), (23.6, 0.7)])
+        d["brow"] = pw(tv, [(21.035, 0.3), (21.4, 0.55), (22.0, 0.4), (t32, 0.85), (23.6, 0.5)])
+        d["oh"] = 0.4 * bump(tv, 21.5, 0.5)
         d["jaw"] = 0.08 + 0.2 * bump(tv, t32 - 0.1, 0.6)
         d["shrug"] = 0.12 * bump(tv, t32, 0.8)
         return d
 
     A.act(dur, fn)
     A.blink([0.8, 2.9])
-    sound(at("laid") + 0.25, "whoosh")
+    sound(at("laid") + 0.1, "whoosh")
     sound(tland, "thud")
     end()
-    shot("e2", 21.035, DUR,
-         cam=[[21.035, (-2.6, -6.0, 1.4), (-2.85, -1.0, 0.9), 30],
-              [21.4, (-2.55, -5.95, 1.5), (-2.8, -1.0, 0.9), 30],
-              [22.7, (0.0, -6.85, 9.1), (0.0, 0.8, 0.0), 14],
-              [DUR, (0.0, -6.95, 9.2), (0.0, 0.8, 0.0), 14]],
-         look=[[21.035, LC]], focus=[[21.035, "person"], [22.2, "lining"]],
-         tags=[dict(t="About 32 square meters", at=(0.0, 2.9, 0.06), dx=0, dy=0, t0=t32, t1=DUR, big=1)])
+
+    tc = 22.1
+    shot("e2", 21.035, tc,
+         cam=[[21.035, (-4.5, -6.8, 1.55), (-2.7, -0.9, 0.85), 30],
+              [tc, (-4.4, -6.4, 1.52), (-2.7, -0.9, 0.85), 30]],
+         look=[[21.035, LC]], focus="person")
+
+    LENS = 30
+    TH = math.radians(65.0)
+    DIST = 31.0
+    C1 = (-0.5, 2.86 - DIST * math.cos(TH), DIST * math.sin(TH))
+    TW = aim_at(C1, LENS, (0.0, 2.86, 0.02), 0.45, x=-0.3)
+    shot("e3", tc, 23.6,
+         cam=[[tc, C1, TW, LENS], [23.6, C1, TW, LENS]],
+         look=[[tc, LC]], focus="lining",
+         tags=[dict(t="About 32 square meters", at=(0.0, 5.0, 0.1), dx=0, dy=0, t0=t32, t1=23.6)])
 
 
 scene_meal()
 scene_gut()
 scene_wall()
 scene_finger()
-scene_kitchen2()
+scene_surface()
 scene_court()
+scene_back()
