@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"; B=${RUNNER_TEMP:?}/box
 none() { echo "{\"errors\":[\"$1\"],\"warnings\":[]}"; }
 if [ "$1" = build ]; then
-  rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json
+  rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json work/left_out.json
   python3 -I screen_scenes.py work/scenes.py > work/screen.txt || true
   if grep -qx SCREEN_OK work/screen.txt; then
     cp run_scenes.py hsd_lib.py people.py assets/person_kit.npz timeline.json work/scenes.py "$B/in/"; chmod -R a+rX "$B/in"
@@ -18,15 +18,21 @@ if [ "$1" = build ]; then
   else echo "the file was refused by the screen"; fi
   rm -rf "$B"; [ -s scenes/build_report.json ] || none "the scenes file was not built: it was refused by the screen, or Blender stopped" > scenes/build_report.json
 elif [ "$1" = review ]; then
-  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look; else echo "no pictures to review"; fi
-  V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; case "$V" in 0|3|4) ;; *) exit 1 ;; esac
-  # a build that may be filmed is kept, in case a later correction makes it worse
-  if [ "$V" != 4 ]; then rm -rf good; mkdir good; cp -r scenes work good/; fi
-  D=film; if { [ "$V" = 4 ] && [ "$N" -lt 3 ]; } || { [ "$V" = 3 ] && [ "$N" = 1 ]; }; then ../../node_modules/.bin/tsx maker.mjs fix; D=fix; fi
+  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look || { echo "the picture review failed"; [ -d good ] || exit 1; }; else echo "no pictures to review"; fi
+  V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?
+  # only signs at fault: they are left out, and the film is judged again without them
+  if [ "$V" = 4 ] && ../../node_modules/.bin/tsx maker.mjs trim; then V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; fi
+  case "$V" in 0|3|4|5) ;; *) exit 1 ;; esac
+  # the best build that may be filmed is kept (0 clean, 1 could look better, 2 a line is not shown), in case a later correction makes it worse
+  case "$V" in 0) R=0 ;; 3) R=1 ;; 5) R=2 ;; *) R=9 ;; esac
+  if [ "$R" != 9 ] && [ "$R" -le "$(cat good/rank 2> /dev/null || echo 9)" ]; then rm -rf good; mkdir good; cp -r scenes work good/; echo "$R" > good/rank; USE=this; else USE=good; fi
+  D=film; if { { [ "$V" = 4 ] || [ "$V" = 5 ]; } && [ "$N" -lt 3 ]; } || { [ "$V" = 3 ] && [ "$N" = 1 ]; }; then
+    if ../../node_modules/.bin/tsx maker.mjs fix; then D=fix; elif [ -d good ]; then echo "the correction failed, so the best build so far is used" | tee -a "$GITHUB_STEP_SUMMARY"; USE=good; else exit 1; fi
+  fi
   echo "next=$D" >> "$GITHUB_OUTPUT"; echo "round $N: verdict $V, next: $D" | tee -a "$GITHUB_STEP_SUMMARY"
   if [ "$D" = film ]; then
     if [ ! -d good ]; then echo "This video must not be made: its last build is still blocked." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
-    [ "$V" != 4 ] || { rm -rf scenes work; cp -r good/scenes good/work .; echo "an earlier build that passed is used" | tee -a "$GITHUB_STEP_SUMMARY"; }
+    [ "$USE" = this ] || { rm -rf scenes work; cp -r good/scenes good/work .; echo "the best earlier build is used" | tee -a "$GITHUB_STEP_SUMMARY"; }
     ../../node_modules/.bin/tsx maker.mjs moment > work/cover_t.txt
   fi
 else exit 2; fi

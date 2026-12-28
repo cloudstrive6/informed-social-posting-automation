@@ -14,3 +14,4 @@ build3d.log
 *.log
 good/
 stills/
+/script.json

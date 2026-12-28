@@ -1,4 +1,4 @@
-// Plays the scenes that Blender built for this video (build_video.py): one file per scene plus shots.json (cameras, light, labels).
+// Plays the scenes that Blender built for this video: one file per scene plus shots.json (cameras, light, labels).
 // Nothing about the story lives here. window.renderAt(t) draws the frame at t seconds (t >= 100 means t - 100, as the renderer calls it).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -28,6 +28,12 @@ function keyed(keys, t) {                                           // keys: [[t
   const l = keys[keys.length - 1][1]; return [l, l, 0];
 }
 const CA = new THREE.Color(), CB = new THREE.Color(), mixc = (a, b, k) => CA.set(a).lerp(CB.set(b), k), lerp = (a, b, k) => a + (b - a) * k;
+// Script words can't be changed here, so a long one is drawn smaller until it fits. The size depends on the words alone, so every frame agrees.
+const SIZE = {}, fit = (el, base, most) => {
+  const k = `${base}|${most}|${el.textContent}`;
+  if (!SIZE[k]) { const was = $('cap').style.transform, r = document.createRange(); $('cap').style.transform = 'none'; r.selectNodeContents(el); let px = base; el.style.fontSize = px + 'px'; while (px > 12 && r.getBoundingClientRect().width > most) el.style.fontSize = --px + 'px'; SIZE[k] = px; $('cap').style.transform = was; }
+  el.style.fontSize = SIZE[k] + 'px';
+};
 window.renderAt = t => {
   const tt = Math.min(TL.dur - 0.001, Math.max(0, t >= 100 ? t - 100 : t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene];
   for (const id in SC) SC[id].root.visible = id === sh.scene; S.mixer.setTime(Math.min(S.dur - 0.001, Math.max(0, tt - S.t0)));
@@ -42,10 +48,14 @@ window.renderAt = t => {
   renderer.render(scene, cam);
   let w = null; for (const x of WORDS) if (tt >= x[0]) w = x; const age = w ? tt - w[0] : 0, q = Math.min(1, age / 0.10), pop = w ? 0.72 + 0.28 * (1 - Math.pow(1 - q, 3)) + 0.06 * Math.sin(q * Math.PI) : 1;
   const ln = TL.shots.find(x => tt < x.t1) || TL.shots[TL.shots.length - 1];      // the label and the small print are the script's own, never the scene file's
-  $('lab').replaceChildren(Object.assign(document.createElement('span'), { textContent: ln.lab })); $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`;
-  $('note').replaceChildren(...(ln.note_lines || []).map(x => Object.assign(document.createElement('div'), { textContent: x })));
+  $('lab').replaceChildren(Object.assign(document.createElement('span'), { textContent: ln.lab })); fit($('lab').firstChild, 40, 850); $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`; fit($('cap'), 150, 960);
+  $('note').replaceChildren(...(ln.note_lines || []).map(x => Object.assign(document.createElement('div'), { textContent: x }))); [...$('note').children].forEach(d => fit(d, 36, 850));
   $('tags').innerHTML = ''; for (const g of (sh.tags || [])) { if ((g.t0 !== undefined && tt < g.t0) || (g.t1 !== undefined && tt > g.t1)) continue;
-    const p = b2t(g.at).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d); }
+    const p = b2t(g.at).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d);
+    // a sign is always whole and readable: it is held between the label and the caption, inside the frame. How far it had to be moved is measured below
+    const q = d.getBoundingClientRect(), x0 = q.left + q.width / 2, y0 = q.top + q.height / 2, x = Math.min(W - 30 - q.width / 2, Math.max(30 + q.width / 2, x0)), y = Math.min(1240 - q.height / 2, Math.max(395 + q.height / 2, y0));
+    d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = p.z > 1 ? 9999 : Math.round(Math.hypot(x - x0, y - y0));      // 9999: its point is behind the camera
+    }
 };
 // What is on screen at t, measured for the checks: where the shot's subject is, whether the caption covers it, and how empty the frame is.
 const PC = document.createElement('canvas'); PC.width = 54; PC.height = 96; const PX = PC.getContext('2d', { willReadFrequently: true });
@@ -62,7 +72,11 @@ window.probe = t => {
     const area = Math.max(1, (x1 - x0) * (y1 - y0)), ix0 = Math.max(0, x0), iy0 = Math.max(0, y0), ix1 = Math.min(W, x1), iy1 = Math.min(H, y1), vis = behind ? 0 : Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
     out.rect = [x0, y0, x1, y1].map(Math.round); out.inFrame = +(vis / area).toFixed(2); out.h = +((y1 - y0) / H).toFixed(3); out.cy = +(((y0 + y1) / 2) / H).toFixed(2);
     const c = $('cap'); if (c.textContent) { const r = document.createRange(); r.selectNodeContents(c); const q = r.getBoundingClientRect(), ov = Math.max(0, Math.min(ix1, q.right) - Math.max(ix0, q.left)) * Math.max(0, Math.min(iy1, q.bottom) - Math.max(iy0, q.top)); out.cap = c.textContent; out.capOver = +(vis ? ov / vis : 0).toFixed(2); } }
-  out.tagsOff = [...$('tags').children].filter(d => { const q = d.getBoundingClientRect(); return q.left < 20 || q.right > W - 20 || q.top < 250 || q.bottom > 1290; }).map(d => d.textContent);
+  const hb = S.root.getObjectByName('head'); if (hb) {                // the label may not sit on the person's head
+    const a = hb.getWorldPosition(new V3()), q = $('lab').firstElementChild.getBoundingClientRect(), up = a.clone().add(new V3(0, .2, 0)).project(cam), lo = a.clone().project(cam), side = Math.abs(up.y - lo.y) / 2 * H * .45, X = (lo.x + 1) / 2 * W, top = (1 - up.y) / 2 * H, chin = (1 - lo.y) / 2 * H;
+    if (lo.z < 1 && chin > q.top && top < q.bottom && X + side > q.left && X - side < q.right) out.labOnHead = true; }
+  out.tagsLost = [...$('tags').children].filter(d => +d.dataset.moved > 300).map(d => d.textContent);
+  out.tagsOff = [...$('tags').children].filter(d => +d.dataset.moved > 90 || d.getBoundingClientRect().width > W - 60).map(d => d.textContent);
   PX.drawImage(renderer.domElement, 0, 0, 54, 96); const d = PX.getImageData(0, 0, 54, 96).data, n = {}; let best = 0, bk = 0;
   for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); n[k] = (n[k] || 0) + 1; if (n[k] > best) { best = n[k]; bk = k; } }
   const br = (bk >> 8) * 16 + 8, bg = ((bk >> 4) & 15) * 16 + 8, bb = (bk & 15) * 16 + 8; let low = 0, all = 0;
@@ -72,8 +86,9 @@ window.probe = t => {
 // The widest a label, note, caption word or sign gets, so nothing is ever drawn off the frame or cut.
 window.fits = () => {
   const out = [], wide = (el, most, what) => { const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); if (q.width > most) out.push(`${what} is ${Math.round(q.width)} px wide, over ${most}`); };
-  TL.shots.forEach((l, i) => { renderAt((l.t0 + l.t1) / 2); wide($('lab').firstChild, 860, `line ${i + 1}: the label`); [...$('note').children].forEach(d => wide(d, 860, `line ${i + 1}: the note`)); });
-  for (const w of WORDS) { $('cap').style.transform = 'none'; $('cap').textContent = w[1]; wide($('cap'), 1040, `the caption word at ${w[0]} s`); }
+  const small = (el, least, what) => { if (parseFloat(getComputedStyle(el).fontSize) < least) out.push(`${what} is too long to read on a phone`); };
+  TL.shots.forEach((l, i) => { renderAt((l.t0 + l.t1) / 2); wide($('lab').firstChild, 860, `line ${i + 1}: the label`); small($('lab').firstChild, 24, `line ${i + 1}: the label`); [...$('note').children].forEach(d => { wide(d, 860, `line ${i + 1}: the note`); small(d, 24, `line ${i + 1}: the note`); }); });
+  for (const w of WORDS) { $('cap').style.transform = 'none'; $('cap').textContent = w[1]; fit($('cap'), 150, 960); wide($('cap'), 1040, `the caption word at ${w[0]} s`); small($('cap'), 60, `the caption word at ${w[0]} s`); }
   return out;
 };
 // The cover: the film's own frame at t with the cover's words on it, as large as they fit in three lines.
@@ -83,4 +98,4 @@ window.cover = (t, words) => {
   return 0;
 };
 window.plan = () => ({ dur: TL.dur, shots: SH.shots.map(s => ({ id: s.id, t0: s.t0, t1: s.t1, person: !!SC[s.scene].root.getObjectByName('spine03') })), keys: WORDS.filter(w => w[2]).map(w => w[0]) });
-await Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;
+await Promise.all([...[...document.fonts].map(f => f.load()), document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]); renderAt(0); window.ready = true;

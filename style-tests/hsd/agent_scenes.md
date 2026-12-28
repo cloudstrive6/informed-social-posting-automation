@@ -34,11 +34,11 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 - A body part held or shown on the person has its real outline (a stomach is a J-shaped bag, never an egg or a disc). A scale bar or label leaves the frame with its own shot.
 - Things side by side keep their true order of size: a molecule is smaller than the receptor or door it meets, a door is far smaller than a cell. If you cannot show both sizes honestly, do not put them in one picture (no blood cells beside a molecule).
 - When one thing acts on another (lands, opens, pushes, enters), it visibly touches it at that word, surface to surface, without sinking in.
-- Keep props out of the top 14% of the frame (the logo and label live there), and keep heads out from under the label pill.
+- Keep props and heads out of the top 20% of the frame (the logo and label live there). The top of the hair stays below 21%: this is measured. If a head would reach the label, move the camera back or aim it higher.
 
 ## Framing (measured by the program after you build)
 
-- The frame is tall. The label pill and logo fill the top 14%. Captions fill 66% to 78% of the height. Keep the subject's centre between 25% and 55% of the height, and never let the caption sit on the thing the line is about.
+- The frame is tall. The label pill and logo fill the top 20%. Captions fill 66% to 78% of the height. Keep the subject's centre between 25% and 55% of the height, and never let the caption sit on the thing the line is about.
 - The subject of a shot must be at least a fifth of the frame height. Move the camera in. Small things far away are unreadable on a phone.
 - Fill the frame: something must be in the bottom quarter (a floor, a counter, tissue, the lower body). Never a subject floating in an empty colour.
 - Change the view at least every 4 to 5 seconds: a cut, or a clear camera move. 6 to 10 shots for a 20 to 30 second Short.

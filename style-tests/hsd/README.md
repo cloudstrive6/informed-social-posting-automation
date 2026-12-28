@@ -8,9 +8,9 @@ Makes the film for one Short from a checked script and a finished voice. `.githu
 4. `round.sh review` (Claude, `agent_look.md`): an independent look at the pictures, then the verdict. Two corrections at most.
 5. `render.mjs clip` in four parts, `assemble.sh` for music, effects and level, `maker.mjs pack` for the six files.
 
-Tests: `box_test.sh` (Linux; attacks the box), `accept_test.py`, `screen_test.py`, `make_timeline_test.py`, `store_test.mjs`. The run repeats them before Claude starts.
+Tests: `box_test.sh` (Linux; attacks the box), `accept_test.py`, `screen_test.py`, `make_timeline_test.py`, `store_test.mjs`, `signs_test.mjs`, `round_test.sh`, `rules_test.mjs`, `trim_test.sh`, `assemble_test.sh` (the joining step, on a made-up film). The run repeats them before Claude starts.
 `people_check.mjs` stops a person who is too close to one in a recent video. `store.mjs` is the maker's own shelf in the private store.
-`main.js`, `scenes_stomach.py`, `script.json` and `voice_script.json` are the first test film.
+No script, voice or finished film is ever kept here: they come from the private store and leave with the run.
 
 ## Third-party files here
 
@@ -21,4 +21,4 @@ Tests: `box_test.sh` (Linux; attacks the box), `accept_test.py`, `screen_test.py
 | `audio/music.flac` | This project's own music, recorded instruments from VSCO 2: Community Edition | CC0 1.0 samples |
 | three, puppeteer-core (npm) | Rendering | MIT, Apache-2.0 |
 
-Health statements in `script.json` list their sources there. An AI source check is not medical review.
+Health statements and their sources are checked before the maker is given a script. An AI source check is not medical review.
