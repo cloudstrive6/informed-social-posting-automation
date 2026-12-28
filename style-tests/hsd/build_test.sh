@@ -17,21 +17,29 @@ if (!/covered by other words/.test(say('Zinc'))) bad.push('a covered name passed
 if (!say('Nerve')) bad.push('a name far off its thing passed');
 if (bad.length) { console.log('FAIL', bad.join('; ')); process.exit(1); } console.log('PAGE TESTS passed');
 JS
-# the hook text: clear of the label and every sign, whole for its time and gone after, and a thing or a head behind it is reported. The same film without one has none of this
-for v in short long high; do cp -r "$D/page" "$D/$v"; node - "$(W "$D/$v")" $v <<'JS'
+# the hook text: clear of the label, whole and really drawn for its time, gone after. A thing or a sign behind it is reported and never stops a film, and every other check says the same as without it
+for v in short long high sign turn plain; do cp -r "$D/page" "$D/$v"; node - "$(W "$D/$v")" $v <<'JS'
 const fs = require('fs'), [d, v] = process.argv.slice(2), T = JSON.parse(fs.readFileSync(d + '/timeline.json')), P = JSON.parse(fs.readFileSync(d + '/scenes/shots.json'));
-T.dur = 2; T.shots.length = 1; P.shots.length = 1; P.scenes.length = 1; T.hook = { text: v === 'long' ? 'Extraordinarily complicated neurotransmitters communicate throughout everybody' : 'Your blood is red', t0: 0, t1: 1.5 };
-if (v === 'high') for (const c of P.shots[0].cam) { c[1][2] = .55; c[2][2] = .25; }
-fs.writeFileSync(d + '/timeline.json', JSON.stringify(T)); fs.writeFileSync(d + '/scenes/shots.json', JSON.stringify(P));
+T.dur = 2; T.shots.length = 1; P.shots.length = 1; P.scenes.length = 1; if (v !== 'plain') T.hook = { text: v === 'long' ? 'Extraordinarily complicated neurotransmitters communicate throughout everybody' : 'Your blood is red', t0: 0, t1: 1.5 };
+const s = P.shots[0], low = (a, b) => { for (const c of s.cam) { c[1][2] = a; c[2][2] = b; } };
+if (v === 'high') low(.55, .25); if (v === 'sign') { low(.75, .45); s.tags[0].dy = -110; }
+if (v === 'turn') { const c = s.cam[0]; s.cam = [c, [1.1, c[1], c[2], c[3]], [1.12, c[1], [0, 5, 30], c[3]]]; }      // the last part of the shot is one empty colour
+fs.writeFileSync(d + '/timeline.json', JSON.stringify(T)); fs.writeFileSync(d + '/scenes/shots.json', JSON.stringify(P)); fs.mkdirSync(d + '/stills', { recursive: true });
 JS
-done; pids=(); for v in short long high; do HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/$v/render.mjs" check > "$D/$v.log" 2>&1 & pids+=($!); done
-for p in "${pids[@]}"; do wait "$p" || { cat "$D"/{short,long,high}.log; exit 1; }; done
+done; pids=(); one() { HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/$1/render.mjs" "${@:2}" > "$D/$1.log" 2>&1; }
+for v in short long high sign turn; do one $v check & pids+=($!); done
+for p in "${pids[@]}"; do wait "$p" || { cat "$D"/{short,long,high,sign,turn}.log; exit 1; }; done
+one short still 0 & a=$!; one plain still 0 & b=$!; wait $a && wait $b || { cat "$D"/{short,plain}.log; exit 1; }
+for v in short plain; do ffmpeg -v error -y -i "$D/$v/stills/s1.jpg" -vf "crop=940:232:70:392,format=gray" -f rawvideo "$D/$v.gray"; done
 node - "$(W "$D")" <<'JS'
-const d = process.argv[2], R = v => require(`${d}/${v}/scenes/screen_report.json`), hooks = v => [...R(v).errors, ...R(v).warnings].filter(x => /hook text/.test(x)), bad = [];
-for (const v of ['short', 'long']) { if (hooks(v).length) bad.push(`${v}: ` + hooks(v)); if (R(v).errors.length) bad.push(`${v}: ` + R(v).errors); const h = R(v).samples.map(x => x.hook);
-  if (!h.some(Boolean) || R(v).samples.some(x => (x.t < 1.5) !== !!x.hook)) bad.push(`${v}: the hook is not up for exactly its time`);
-  for (const x of h.filter(Boolean)) if (x.top < x.label || x.bottom > 645 || x.left < 60 || x.right > 1020 || x.px < 48 || x.signs) bad.push(`${v}: the hook sits badly ` + JSON.stringify(x)); }
-if (!hooks('high').length || R('high').errors.length) bad.push('a thing behind the hook was not reported, or stopped the film: ' + R('high').errors);
+const fs = require('fs'), d = process.argv[2], R = v => JSON.parse(fs.readFileSync(`${d}/${v}/scenes/screen_report.json`)), hooks = v => [...R(v).errors, ...R(v).warnings].filter(x => /hook text/.test(x)), bad = [];
+for (const v of ['short', 'long']) { if (hooks(v).length) bad.push(`${v}: ` + hooks(v)); if (R(v).errors.length) bad.push(`${v}: ` + R(v).errors);
+  if (!R(v).samples.some(x => x.hook) || R(v).samples.some(x => (x.t < 1.5) !== !!x.hook)) bad.push(`${v}: the hook is not up for exactly its time`);
+  for (const { t, hook: x } of R(v).samples.filter(x => x.hook)) if (x.top < x.label || x.bottom > 645 || x.left < 60 || x.right > 1020 || x.px < 48 || x.signs.length || (t < 1.3 && x.opacity !== 1)) bad.push(`${v}: the hook sits badly ` + JSON.stringify(x)); }
+const white = v => fs.readFileSync(`${d}/${v}.gray`).filter(x => x > 250).length; if (white('short') < 15000 || white('plain') > 500) bad.push(`the hook is not in the first picture (${white('short')} and ${white('plain')} white points)`);
+if (!hooks('high').some(x => /covers/.test(x)) || R('high').errors.length) bad.push('a thing behind the hook was not reported, or stopped the film: ' + R('high').errors);
+if (!hooks('sign').some(x => /'Iron' sits under/.test(x)) || R('sign').errors.length) bad.push('a name under the hook was not reported, or stopped the film: ' + R('sign').errors);
+if (!R('turn').errors.some(x => /one flat colour/.test(x))) bad.push('the hook hid an empty picture later in the shot');
 if (R('page').samples.some(x => x.hook)) bad.push('a film without a hook has one');
 if (bad.length) { console.log('FAIL', bad.join('; ')); process.exit(1); } console.log('HOOK TESTS passed');
 JS

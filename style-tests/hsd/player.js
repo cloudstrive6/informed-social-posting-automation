@@ -57,9 +57,9 @@ const SIZE = {}, fit = (el, base, most) => {
 };
 /** The hook's words, as large as they fit under the label. Their size is worked out once. */
 const HOOK = TL.hook || null; let hookPx = 0;
-const showHook = tt => { const d = $('hook'), on = !!HOOK && tt >= HOOK.t0 && tt < HOOK.t1; d.style.display = on ? 'block' : 'none'; if (!on) return null;
+const showHook = tt => { const d = $('hook'), on = !!HOOK && tt >= HOOK.t0 && tt < HOOK.t1; d.style.display = on ? 'block' : 'none'; if (!on) return;
   if (!hookPx) { d.textContent = HOOK.text; for (hookPx = 100; hookPx > 12; hookPx -= 2) { d.style.fontSize = hookPx + 'px'; if (d.scrollWidth <= 940 && d.getBoundingClientRect().height <= 232) break; } }
-  d.style.opacity = Math.min(1, (HOOK.t1 - tt) / 0.15); const r = document.createRange(); r.selectNodeContents(d); return r.getBoundingClientRect(); };
+  d.style.opacity = Math.min(1, (HOOK.t1 - tt) / 0.15); };
 window.renderAt = t => {
   const tt = Math.min(TL.dur - 0.001, Math.max(0, t >= 100 ? t - 100 : t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene];
   for (const id in SC) SC[id].root.visible = id === sh.scene; S.mixer.setTime(Math.min(S.dur - 0.001, Math.max(0, tt - S.t0)));
@@ -77,11 +77,11 @@ window.renderAt = t => {
   $('lab').replaceChildren(Object.assign(document.createElement('span'), { textContent: ln.lab })); fit($('lab').firstChild, 40, 850); $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`; fit($('cap'), 150, 960);
   const small = [...(ln.note_lines || []), ...(sh.small ? [sh.small] : [])]; $('note').className = small.length > 2 ? 'three' : '';      // the study's limits, then the program's own note on scale
   $('note').replaceChildren(...small.map(x => Object.assign(document.createElement('div'), { textContent: x }))); [...$('note').children].forEach(d => fit(d, small.length > 2 ? 31 : 36, 850));
-  const hk = showHook(tt), top = hk ? hk.bottom + 12 : 395;      // while the hook is up, signs stay below it
+  showHook(tt);      // signs stand where they would without it: one that ends up under the hook is reported, never moved
   $('tags').innerHTML = ''; for (const g of (sh.tags || [])) { if ((g.t0 !== undefined && tt < g.t0) || (g.t1 !== undefined && tt > g.t1)) continue;
     const bx = g.on ? thing(S, g.on) : null, p = (bx ? bx.getCenter(new V3()) : b2t(g.at)).project(cam), d = document.createElement('div'); d.className = 'tag' + (g.big ? ' big' : ''); d.textContent = g.t; d.style.left = ((p.x + 1) / 2 * W + (g.dx || 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * H + (g.dy || 0)) + 'px'; $('tags').appendChild(d);
     // a sign is always whole and readable: it is held between the label and the caption, inside the frame. How far it had to be moved is measured below
-    const q = d.getBoundingClientRect(), x0 = q.left + q.width / 2, y0 = q.top + q.height / 2, x = Math.min(W - 30 - q.width / 2, Math.max(30 + q.width / 2, x0)), y = Math.min(1240 - q.height / 2, Math.max(top + q.height / 2, y0));
+    const q = d.getBoundingClientRect(), x0 = q.left + q.width / 2, y0 = q.top + q.height / 2, x = Math.min(W - 30 - q.width / 2, Math.max(30 + q.width / 2, x0)), y = Math.min(1240 - q.height / 2, Math.max(395 + q.height / 2, y0));
     d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = p.z > 1 ? 9999 : Math.round(Math.hypot(x - x0, y - y0)); if (g.on) d.dataset.on = g.on;      // 9999: its point is behind the camera
     if (g.on) { const r = bx && onScreen(bx), gap = r ? Math.hypot(Math.max(0, r[0] - x - q.width / 2, x - q.width / 2 - r[2]), Math.max(0, r[1] - y - q.height / 2, y - q.height / 2 - r[3])) : 0; d.dataset.why = !r || r[2] < 40 || r[0] > W - 40 || r[3] < 300 || r[1] > 1300 ? 'is out of view' : r[3] - r[1] < 24 && r[2] - r[0] < 24 ? 'is hidden or a speck' : gap > 120 ? `is ${Math.round(gap)} px away from it` : ''; }
     }
@@ -111,7 +111,7 @@ window.probe = t => {
   for (const d of $('tags').children) if (NAMES.includes(d.textContent) && !d.dataset.why) {      // a name must be readable, and its thing in sight
     const q = d.getBoundingClientRect(), over = [...$('tags').children, $('cap')].find(e => { if (e === d || !e.textContent) return false; const r = document.createRange(); r.selectNodeContents(e); const b = e === $('cap') ? r.getBoundingClientRect() : e.getBoundingClientRect(); return Math.min(q.right, b.right) - Math.max(q.left, b.left) > 4 && Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 4; });
     if (over) d.dataset.why = 'is covered by other words'; else if (d.dataset.on && inSight(S, d.dataset.on) < 0.15) d.dataset.why = 'is hidden behind something'; }
-  if (hookBox()) { const q = hookBox(); out.hook = { px: hookPx, left: Math.round(q.left), top: Math.round(q.top), right: Math.round(q.right), bottom: Math.round(q.bottom), label: Math.round($('lab').firstElementChild.getBoundingClientRect().bottom), signs: [...$('tags').children].filter(d => d.getBoundingClientRect().top < q.bottom).length }; }
+  if (hookBox()) { const q = hookBox(); out.hook = { px: hookPx, left: Math.round(q.left), top: Math.round(q.top), right: Math.round(q.right), bottom: Math.round(q.bottom), label: Math.round($('lab').firstElementChild.getBoundingClientRect().bottom), opacity: +getComputedStyle($('hook')).opacity, signs: [...$('tags').children].filter(d => { const b = d.getBoundingClientRect(); return Math.min(q.right, b.right) - Math.max(q.left, b.left) > 4 && Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 4; }).map(d => d.textContent) }; }
   out.tagsLost = [...$('tags').children].filter(d => +d.dataset.moved > 300).map(d => d.textContent);
   out.tagsOff = [...$('tags').children].filter(d => +d.dataset.moved > 90 || d.getBoundingClientRect().width > W - 60).map(d => d.textContent);
   out.tagsBad = [...$('tags').children].filter(d => d.dataset.why).map(d => [d.textContent, d.dataset.why, NAMES.includes(d.textContent)]);
