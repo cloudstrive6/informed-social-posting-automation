@@ -32,12 +32,16 @@ const CA = new THREE.Color(), CB = new THREE.Color(), mixc = (a, b, k) => CA.set
 const NAMES = TL.shots.flatMap(s => s.names || []);                 // exact words the script wants pinned to the thing itself
 const thing = (S, n) => { const o = S.root.getObjectByName(n.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')); if (!o) return null; const b = new THREE.Box3().setFromObject(o); return b.isEmpty() ? null : b; };
 const bone = (S, n) => { let r = null; S.root.traverse(o => { if (!r && o.isBone && o.name === n) r = o; }); return r; };      // the person's own bones, never a model that has the same name
-/** How much of a thing the camera sees, 0 to 1: lines from the camera to points of its surface, stopped by any solid thing in front. See-through things do not hide it. */
+/** How much of a thing the camera sees, 0 to 1, of the part of it inside the frame: a net of lines through the frame, and, for a thing too small for the net, lines to its own points. See-through things do not hide it. */
 const inSight = (S, n) => {
   const o = S.root.getObjectByName(n.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')), mine = new Set(), solid = [], pts = []; if (!o) return 0; o.traverse(x => mine.add(x));
   S.root.traverse(x => { if (!x.isMesh) return; if (x.isSkinnedMesh) { x.boundingSphere = null; x.boundingBox = null; } if (!mine.has(x) && x.material.opacity >= 0.99) solid.push(x); });
+  const ray = new THREE.Raycaster(), box = new THREE.Box3().setFromObject(o), r = box.isEmpty() ? null : onScreen(box), all = solid.concat([...mine].filter(x => x.isMesh)); ray.near = 0.05;
+  { const [a, b, c, d] = r ? [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(W, r[2]), Math.min(H, r[3])] : [0, 0, W, H]; let hit = 0, first = 0;
+    if (c > a && d > b) for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { ray.setFromCamera(new THREE.Vector2((a + (i + .5) / 12 * (c - a)) / W * 2 - 1, 1 - (b + (j + .5) / 12 * (d - b)) / H * 2), cam); ray.near = 0.05; ray.far = 80; const h = ray.intersectObjects(all, false); if (h.some(x => mine.has(x.object))) { hit++; if (mine.has(h[0].object)) first++; } }
+    if (hit && first / hit >= 0.15) return first / hit; }
   for (const x of mine) if (x.isMesh) { const c = x.geometry.attributes.position.count, step = Math.max(1, Math.floor(c / 40)); for (let i = 0; i < c; i += step) pts.push(x.getVertexPosition(i, new V3()).applyMatrix4(x.matrixWorld)); }
-  const ray = new THREE.Raycaster(), few = pts.filter((_, i) => i % Math.max(1, Math.ceil(pts.length / 40)) === 0); let seen = 0;
+  const few = pts.filter((_, i) => i % Math.max(1, Math.ceil(pts.length / 40)) === 0); let seen = 0;
   for (const p of few) { const d = p.clone().sub(cam.position), l = d.length(), s = p.clone().project(cam); if (s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1) continue; ray.set(cam.position, d.normalize()); ray.near = 0.05; ray.far = l - 0.004; if (!ray.intersectObjects(solid, false).length) seen++; }
   return few.length ? seen / few.length : 0;
 };
@@ -70,7 +74,8 @@ window.renderAt = t => {
     // a sign is always whole and readable: it is held between the label and the caption, inside the frame. How far it had to be moved is measured below
     const q = d.getBoundingClientRect(), x0 = q.left + q.width / 2, y0 = q.top + q.height / 2, x = Math.min(W - 30 - q.width / 2, Math.max(30 + q.width / 2, x0)), y = Math.min(1240 - q.height / 2, Math.max(395 + q.height / 2, y0));
     d.style.left = x + 'px'; d.style.top = y + 'px'; d.dataset.moved = p.z > 1 ? 9999 : Math.round(Math.hypot(x - x0, y - y0)); if (g.on) d.dataset.on = g.on;      // 9999: its point is behind the camera
-    if (g.on) { const r = bx && onScreen(bx), gap = r ? Math.hypot(Math.max(0, r[0] - x - q.width / 2, x - q.width / 2 - r[2]), Math.max(0, r[1] - y - q.height / 2, y - q.height / 2 - r[3])) : 0; d.dataset.why = !r || r[2] < 40 || r[0] > W - 40 || r[3] < 300 || r[1] > 1300 ? 'is out of view' : r[3] - r[1] < 24 && r[2] - r[0] < 24 ? 'is hidden or a speck' : gap > 120 ? `is ${Math.round(gap)} px away from it` : ''; }
+    if (g.on) { const r = bx && onScreen(bx), gap = r ? Math.hypot(Math.max(0, r[0] - x - q.width / 2, x - q.width / 2 - r[2]), Math.max(0, r[1] - y - q.height / 2, y - q.height / 2 - r[3])) : 0; if (r && !gap && r[2] > 40 && r[0] < W - 40 && r[3] > 300 && r[1] < 1300) d.dataset.moved = 0;      // it still sits on its thing, wherever the middle of that thing is
+      d.dataset.why = !r || r[2] < 40 || r[0] > W - 40 || r[3] < 300 || r[1] > 1300 ? 'is out of view' : r[3] - r[1] < 24 && r[2] - r[0] < 24 ? 'is hidden or a speck' : gap > 120 ? `is ${Math.round(gap)} px away from it` : ''; }
     }
 };
 // What is on screen at t, measured for the checks: where the shot's subject is, whether the caption covers it, and how empty the frame is.
