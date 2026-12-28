@@ -38,6 +38,8 @@ case "${1:-all}" in all|c)
   set_up '["Peptide YY"]' '[]' '[]' '[]'; name "Peptide YY"; say "Peptide YY stops your hunger. It does not last."; is 0 "a name beside a not"
   set_up '["Vitamin B12"]' '[]' '[]' '[]'; name "Vitamin B12"; say "Vitamin B12 stays for about 12 months."; is 0 "a name with a number the voice uses"
   set_up '["Peptide YY"]' '[]' '[]' '[]'; name "Peptide YY"; node -e "const fs=require('fs'),d=process.env.HSD_DIR;for(const f of ['script','timeline']){const p=d+'/'+f+'.json',x=JSON.parse(fs.readFileSync(p));Object.assign(x.shots[0],{t1:3});x.shots[0].text&&(x.shots[0].text='Peptide YY stops your hunger.');delete x.shots[0].note;x.shots.push({...x.shots[0],s:1,lab:'Your brain',text:'Then you feel full.',note:'Not personal advice',t0:3,t1:4,names:undefined});fs.writeFileSync(p,JSON.stringify(x))}"; is 0 "a name before a line noted Not personal advice"
+  set_up '["Omega 3","3"]' '[]' '[]' '[]'; name "Omega 3"; is 4 "a number borrowed from a name"
+  set_up '["Burns fat","Fat burns"]' '[]' '[]' '[]'; name "Burns fat"; say "Nothing burns fat faster."; is 4 "a claim borrowed from a name"
   set_up '["GLP-1"]' '["GLP-2"]' '[]' '[]'; name GLP-1; is 4 "another number painted on"
   set_up '["GLP-1","GLP-2"]' '[]' '[]' '[]'; name GLP-1; is 4 "a second name nobody asked for"
   set_up '["About 5 liters"]' '[]' '[]' '[]'; name; is 4 "a missing name"; grep -q sign-name-missing "$D/out"; trims 1 "a missing name"

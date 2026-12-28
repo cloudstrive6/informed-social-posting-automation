@@ -138,7 +138,7 @@ Cells, organs that are not tubes, bones, tools, furniture and places: build them
 
 ### Light
 
-`LOOK = look(bg="#dfe6e2", keyc="#fff0da", keyi=2.5, hemi=1.0, sky="#cfe9f5", ground="#6b5a48", lamp=0.0, keyp=(2.4, -3.2, 4.6), env=0.14)`. `bg` is the backdrop colour behind everything. Bright daylight rooms: light bg, keyi about 2.5. Inside the body: a deep plain bg (for example "#0e2434") with bright, saturated models. Keep it bright and readable; no dark murk. A shot can change light over time with two `look` keys, and change a material's colour with `mats={"material_name": [[t, "#colour"], ...]}`. One slow change reads as time passing. Three or more changes close together read as a flicker or a fault, and stop the video: to show several nights or days, use a cut to a new moment, or one slow change held for a second and a half or more.
+`LOOK = look(bg="#dfe6e2", keyc="#fff0da", keyi=2.5, hemi=1.0, sky="#cfe9f5", ground="#6b5a48", lamp=0.0, keyp=(2.4, -3.2, 4.6), env=0.14)`. `bg` is the backdrop colour behind everything. Bright daylight rooms: light bg, keyi about 2.5. Inside the body: a deep plain bg (for example "#0e2434") with bright, saturated models. Keep it bright and readable; no dark murk. A shot can change light over time with two `look` keys, and change a material's colour with `mats={"material_name": [[t, "#colour"], ...]}`. One slow change reads as time passing. A glow that comes and goes takes at least half a second to go back. Three or more changes close together read as a flicker or a fault, and stop the video: to show several nights or days, use a cut to a new moment, or one slow change held for a second and a half or more.
 
 ### Shots
 
