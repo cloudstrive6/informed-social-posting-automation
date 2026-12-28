@@ -16,7 +16,7 @@
  *   take         the private store: brings the film into the piece
  *   show-pull    the private store, reading only: the film and its cover, into FILM_DIR
  *   show         Telegram: sends that film to the owner's own chat, to watch before anything is decided
- *   why-pull     the private store, reading only: what the final checks said, into FILM_DIR. The log gets counts only
+ *   why-pull     the private store, reading only: what the voice's takes and the final checks said, into FILM_DIR. The log gets counts only
  *   why          Telegram: sends that to the owner's own chat as a text file
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
@@ -133,6 +133,37 @@ export async function copyFrom(s: Store, from: string, files: string[], dir: str
   return true;
 }
 
+/** One entry of the voice's private record (python/flat_voice.py note_take and note_words). A take's word entries come just before it. */
+interface VoiceNote { take?: string; wpm?: number; ok?: boolean; problems?: string[]; differences?: { scene: string; expected: string; heard: string }[] }
+/** The voice's own problem codes, by kind. Only these names reach the public log: any other reason is counted as "other". */
+const VOICE_KINDS: [RegExp, string][] = [[/^words differ in /, "words differ"], [/^words \d/, "words far off"], [/^medicine name /, "medicine name"], [/^medical term$/, "medical term"],
+  [/^(negative|turning word|number or unit) /, "a negative, turning word or number"], [/^the first \d+ words/, "opening words"], [/^the last \d+ words/, "last words"],
+  [/^something was heard /, "extra sound heard as words"], [/ s of sound (before|after) /, "extra sound"], [/^the (first|last) heard word lasts /, "a stretched word"], [/^cut off /, "cut off"],
+  [/^starts with the sound already on/, "starts clipped"], [/^pitch /, "pitch"], [/^length: /, "pace"]];
+/** Why the voice's takes were refused: every reason and word for the owner, and only kinds, numbers and scene ids for the public log. */
+export function voiceWhy(notes: VoiceNote[]): { text: string[]; counts: string } {
+  const takes = notes.filter(n => typeof n.take === "string"), kinds = new Map<string, number>(), spots = new Map<string, { scene: string; expected: string; heard: Map<string, number>; takes: number }>();
+  const text = ["VOICE TAKES"];
+  let words: NonNullable<VoiceNote["differences"]> = [];
+  for (const n of notes) {
+    if (!n.take) { words.push(...(n.differences ?? [])); continue; }
+    text.push(`  ${n.take}: ${n.ok ? "passes" : "refused"}, ${n.wpm ?? 0} words a minute${n.problems?.length ? `; ${n.problems.join("; ")}` : ""}`, ...words.map(w => `    ${w.scene}: the script says "${w.expected}", heard "${w.heard}"`));
+    for (const k of new Set((n.problems ?? []).map(x => VOICE_KINDS.find(([r]) => r.test(x))?.[1] ?? "other"))) kinds.set(k, (kinds.get(k) ?? 0) + 1);
+    for (const key of new Set(words.map(w => JSON.stringify([w.scene, w.expected])))) {
+      const [scene, expected] = JSON.parse(key) as [string, string], at = spots.get(key) ?? { scene, expected, heard: new Map<string, number>(), takes: 0 };
+      at.takes++;
+      for (const w of words) if (w.scene === scene && w.expected === expected) at.heard.set(w.heard, (at.heard.get(w.heard) ?? 0) + 1);
+      spots.set(key, at);
+    }
+    words = [];
+  }
+  const often = [...spots.values()].sort((a, b) => b.takes - a.takes), size = (x: string) => x.split(" ").filter(Boolean).length, wpm = takes.map(t => t.wpm ?? 0);
+  text.push("", "  Heard differently, most often first:", ...often.map(s => `    ${s.takes} of ${takes.length} takes, ${s.scene}: "${s.expected}" heard as ${[...s.heard].map(([h, n]) => `"${h}" (${n})`).join(", ")}`), "");
+  const id = (x: string) => (/^s\d{1,3}$/.test(x) ? x : "a scene");
+  return { text, counts: [`voice ${takes.filter(t => t.ok).length} of ${takes.length} takes passed, ${Math.min(...wpm)} to ${Math.max(...wpm)} words a minute`,
+    ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`), ...often.slice(0, 5).map(s => `one place in ${id(s.scene)} in ${s.takes} takes (${size(s.expected)} words, heard as ${s.heard.size} different things)`)].join("; ") };
+}
+
 /** What the final checks said about a piece: the whole of it for the owner, and only names and counts for the public log. */
 export function whyText(p: Piece): { text: string; counts: string } {
   const s = p.state, out = [`InforMed ${s.date} ${s.piece} (${s.mode}): ${s.status}${s.step ? `, last step ${s.step}` : ""}`, s.reason ? `Why: ${s.reason}` : "", ""], counts: string[] = [];
@@ -143,6 +174,8 @@ export function whyText(p: Piece): { text: string; counts: string } {
     out.push(`${name.toUpperCase()}: ${c.result}`, ...c.problems.map(x => `  problem: ${x}`), ...c.issues.map(i => `  ${i.severity}-fix (${i.target}) at ${i.line}: ${i.problem}\n    fix: ${i.fix}`), "");
     counts.push(`${name} ${c.result} (must ${n("must")}, should ${n("should")}, tiny ${n("tiny")}, problems ${c.problems.length})`);
   }
+  const notes = p.has("logs/voice-words.json") ? p.json<VoiceNote[]>("logs/voice-words.json") : [];
+  if (notes.some(n => n.take)) { const v = voiceWhy(notes); out.push(...v.text); counts.push(v.counts); }
   if (s.warnings?.length) out.push("WARNINGS", ...s.warnings.map(x => `  ${x}`), "");
   if (s.notes?.length) out.push("NOTES", ...s.notes.map(x => `  ${x}`), "");
   return { text: out.join("\n"), counts: counts.join("; ") };
