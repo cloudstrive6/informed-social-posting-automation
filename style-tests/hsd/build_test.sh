@@ -23,7 +23,7 @@ const fs = require('fs'), [d, v] = process.argv.slice(2), T = JSON.parse(fs.read
 T.dur = 2; T.shots.length = 1; P.shots.length = 1; P.scenes.length = 1; if (v !== 'plain') T.hook = { text: v === 'long' ? 'Extraordinarily complicated neurotransmitters communicate throughout everybody' : 'Your blood is red', t0: 0, t1: 1.5 };
 const s = P.shots[0], low = (a, b) => { for (const c of s.cam) { c[1][2] = a; c[2][2] = b; } };
 if (v === 'high') low(.55, .25); if (v === 'sign') { low(.75, .45); s.tags[0].dy = -110; }
-if (v === 'turn') { const c = s.cam[0]; s.cam = [c, [1.1, c[1], c[2], c[3]], [1.12, c[1], [0, 5, 30], c[3]]]; }      // the last part of the shot is one empty colour
+if (v === 'turn') { const c = s.cam[0]; s.tags = []; T.hook.t1 = 1.1; s.cam = [c, [1.13, c[1], c[2], c[3]], [1.15, c[1], [0, 5, 30], c[3]]]; }      // after the hook the shot is one empty colour: 2 looks of 5, and only 2 of 9 if the hook's own looks were counted in
 fs.writeFileSync(d + '/timeline.json', JSON.stringify(T)); fs.writeFileSync(d + '/scenes/shots.json', JSON.stringify(P)); fs.mkdirSync(d + '/stills', { recursive: true });
 JS
 done; pids=(); one() { HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/$1/render.mjs" "${@:2}" > "$D/$1.log" 2>&1; }
