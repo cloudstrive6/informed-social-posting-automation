@@ -9,7 +9,8 @@
    "key": [
     "little"
    ],
-   "care": "none"
+   "care": "none",
+   "beat": "interrupt"
   },
   {
    "s": 1,
@@ -50,7 +51,8 @@
     "32"
    ],
    "note": "Not personal advice",
-   "care": "none"
+   "care": "none",
+   "rehook": true
   }
  ],
  "sources": [
@@ -68,5 +70,6 @@
  ],
  "cover": {
   "words": "Not your stomach"
- }
+ },
+ "hook_text": "absorbs very little"
 }

@@ -29,8 +29,10 @@ if (cmd === 'ready') { anatomy();                                               
 }
 const script = J(path.join(here, 'script.json')), TL = J(path.join(here, 'timeline.json'));
 const careOf = i => script.shots[i].care || 'none';
+const BEATS = 'myth bust science fix reversal-hook callout bridge mechanism reframe interrupt hook problem value reward'.split(' ');      // the script frameworks' beats: any other word is left out
 const brief = { title: script.title, length_seconds: TL.dur, picture_facts: script.picture_facts || [], key_warning: script.key_warning || '',
-  lines: TL.shots.map((s, i) => ({ n: i + 1, t0: s.t0, t1: s.t1, label: s.lab, text: script.shots[i].text, ...(s.note ? { note: s.note } : {}), ...(s.names?.length ? { names: s.names } : {}), care: careOf(i), words: s.words.map(w => [w[0], w[1].toLowerCase()]) })) };
+  ...(TL.hook ? { hook: { text: TL.hook.text, t0: TL.hook.t0, t1: TL.hook.t1 } } : {}),
+  lines: TL.shots.map((s, i) => ({ n: i + 1, t0: s.t0, t1: s.t1, label: s.lab, text: script.shots[i].text, ...(BEATS.includes(script.shots[i].beat) ? { beat: script.shots[i].beat } : {}), ...(script.shots[i].rehook === true ? { rehook: true } : {}), ...(s.note ? { note: s.note } : {}), ...(s.names?.length ? { names: s.names } : {}), care: careOf(i), words: s.words.map(w => [w[0], w[1].toLowerCase()]) })) };
 const coverLines = TL.shots.map((s, i) => [s, i]).filter(([s, i]) => careOf(i) === 'none' && !s.note);     // the only lines a cover may come from
 const SCALE = 'Simplified, not to scale', NAMES = script.shots.flatMap(s => s.names || []);         // SCALE: accept.py writes this small print by itself on every shot inside the body
 /** The script's names are promises to the publisher: each is on screen in its own line, for a second or more. */
@@ -55,6 +57,8 @@ async function signFaults() {
   const said = [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])], ask = (some, more) => check(some, { seconds: TL.dur, known: [...said, ...more] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x.replace(/^sign \d+/, `sign ${signs.indexOf(some[n - 1]) + 1}`)} ("${some[n - 1]?.text}")` : x; });      // its number in the whole list, which trim goes by
   return new_.concat(check ? [...ask(claims, []), ...ask(signs.filter(x => NAMES.includes(x?.text)), NAMES)] : []);      // a number in a name is known only in that name
 }
+/** The re-hook wins the viewer back, so its line opens on a new picture. Worth fixing, never a reason to stop the film. */
+export const rehookFaults = plan => TL.shots.flatMap((l, i) => i && script.shots[i].rehook === true && !(plan?.shots || []).some(s => s.t0 > 0.05 && Math.abs(s.t0 - l.t0) <= 0.35) ? [`line ${i + 1} is the re-hook, and no new shot starts with it. Cut to a clearly different view at ${l.t0.toFixed(1)} s`] : []);
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
   const b = read('scenes/build_report.json', { errors: ['the build left no report'], warnings: [] }), s = read('scenes/screen_report.json', { errors: ['the build was never measured'], warnings: [] }), l = read('work/look.json', { findings: [], lines: [], painted: [] });
   const code = has(path.join(work, 'screen.txt')) ? fs.readFileSync(path.join(work, 'screen.txt'), 'utf8').split('\n').filter(x => x.startsWith('line ') || x.startsWith('the file')) : [];
@@ -62,7 +66,7 @@ async function faults() {                                           // everythin
   const gone = read('work/left_out.json', []), stray = (l.painted || []).filter(x => /[\p{L}\p{N}]/u.test(String(x)) && !ours(x, [...(read('scenes/signs.json', []) || []), ...gone].map(t => t.text), script));
   const block = [...unseen, ...code.map(x => 'not allowed in the file: ' + x), ...b.errors, ...(b.errors.length ? [] : [...s.errors, ...await signFaults(), ...repeats(read('scenes/person.json', null), Array.isArray(recent) ? recent : [])]),
     ...stray.map(x => `the word "${x}" is painted in the picture but is not one of the tags. Remove it, or make it a tag`), ...l.findings.filter(f => f.kind !== 'look').map(f => `${f.kind}, shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`)];
-  const lookOnly = [...gone.map(x => `a tag was left out of the film: ${x.why}`), ...b.warnings, ...s.warnings, ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
+  const lookOnly = [...gone.map(x => `a tag was left out of the film: ${x.why}`), ...b.warnings, ...s.warnings, ...(b.errors.length ? [] : rehookFaults(read('scenes/shots.json', null))), ...l.findings.filter(f => f.kind === 'look').map(f => `shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`), ...l.lines.filter(x => x.shows !== 'yes').map(x => `line ${x.n} ("${brief.lines[x.n - 1]?.text}"): the picture shows it ${x.shows === 'no' ? 'not at all' : 'only partly'}. ${x.why}`)];
   return { unshown: l.lines.filter(x => x.shows !== 'yes').length, block: block.map(String), lookOnly: lookOnly.map(String) };
 }
 if (cmd === 'brief') { if (!LOCAL) throw new Error('the script is never shown in a public log'); console.log(JSON.stringify(brief)); process.exit(0); }      // what the scene writer is given, for the tests
