@@ -21,6 +21,7 @@ case "${1:-all}" in all|a)
   set_up '["About 5 liters"]' '["ABOUT 5 LITERS","Your heart","AT REST","InforMed","pumps","LITERS","It pumps","YOUR","Your hearts","1.3 s shot a1","minute."]' '[]' '[]'; is 0 "our own words read back"
   set_up '["5 liters","Cures heart disease","About 5 liters","Heart stops"]' '["5 LITERS","CURES HEART DISEASE","ABOUT 5 LITERS"]' '[]' '[]'; is 4 "two bad signs"; trims 0 "two bad signs"; is 3 "after leaving them out"; left '["About 5 liters"]' ;; esac
 case "${1:-all}" in all|b)
+  set_up '["Sugar feeds worms"]' '[]' '[]' '[]'; node -e "const fs=require('fs'),f=process.env.HSD_DIR+'/script.json',d=JSON.parse(fs.readFileSync(f));d.shots=['Sugar feeds worms.','It does not.'].map((text,s)=>({s,lab:'Your heart',text,key:[],care:'none'}));fs.writeFileSync(f,JSON.stringify(d))"; is 4 "a belief denied in the next shot"
   set_up '["About 5 liters"]' '["cures"]' '[]' '[]'; is 4 "a claim in the picture"; trims 1 "a claim in the picture"
   for w in '9 liters' 'unsafe' '治愈' 'heart cure'; do set_up '["About 5 liters"]' "[\"$w\"]" '[]' '[]'; is 4 "stray $w"; done
   set_up '["5 liters"]' '[]' '["shot a1: the frame is one flat colour at 1 s"]' '[]'; is 4 "a flat frame too"; trims 1 "a flat frame too"

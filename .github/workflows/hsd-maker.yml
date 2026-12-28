@@ -116,7 +116,7 @@ jobs:
         run: tar -cf built.tar script.json narration.wav timing.json timeline.json scenes work
       - name: Pack the report, whatever happened (no keys)
         if: always()
-        run: mkdir -p work scenes sheets && tar -cf report.tar --exclude='*.glb' work scenes sheets
+        run: mkdir -p work scenes sheets && tar -cf report.tar --exclude='*.glb' work scenes sheets $(ls script.json timeline.json 2> /dev/null)
       - name: Put the scenes on the shelf (private store keys)
         run: ../../node_modules/.bin/tsx store.mjs send built.tar
         env:
