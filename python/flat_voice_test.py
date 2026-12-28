@@ -1637,6 +1637,83 @@ class Job(Quiet):
         trisepatide = "Trisepatide helps. We take a day. We take trisepatide for your plan."      # never approved
         self.assertEqual(self.run_job(scenes=scenes, hears=[trisepatide] * 6), 3)
 
+    def stuck_job(self, hears, extra=("--swap",), rounds=4, scenes=None, answers=()):
+        voice.ROUNDS["short"] = rounds
+        code = self.run_job(hears=hears, extra=extra, scenes=scenes, fake=FakeGemini(answers=answers, honour=True))
+        note = self.dir / "work" / "stuck.json"
+        return code, json.loads(note.read_text(encoding="utf-8")) if note.exists() else None
+
+    def test_a_word_misheard_take_after_take_ends_the_job_for_another_word(self):
+        """Owner, 2026-12-29: "Fix the word first", after one word of a Short was misheard in 3 of its takes. With --swap, two
+        rounds without a finished sound, and the same word misheard in 2 takes, the job stops with exit 7 and names the word
+        in the private stuck.json, with most of its cap unspent."""
+        good = " ".join(self.SCENES)
+        wrong = good.replace("plan", "plane")
+        slow = good + " Extra words here now."
+        code, note = self.stuck_job([wrong, slow, slow, slow, wrong, slow])
+        self.assertEqual(code, 7, self.log.getvalue())
+        self.assertEqual([(w["scene"], w["word"], w["heard"], w["takes"]) for w in note["words"]], [("s0", "plan", ["plane"], 2)])
+        self.assertEqual(len(self.fake.sent), 6)
+        self.assertTrue(0 < note["cost_usd"] < .125)
+        for w in ("plan", "plane"):
+            self.assertNotIn(w, self.log.getvalue().lower())
+        self.assertFalse((self.dir / "n.wav").exists() or (self.dir / "work/voice.json").exists())
+        # without --swap, or in one take only, or in the first round, it goes on exactly as before
+        code, note = self.stuck_job([wrong, slow, slow, slow, wrong, slow], extra=())
+        self.assertEqual((code, note, len(self.fake.sent)), (0, None, 9))
+        code, note = self.stuck_job([wrong] + [slow] * 5)
+        self.assertEqual((code, note, len(self.fake.sent)), (0, None, 9))
+        code, note = self.stuck_job([wrong] * 3)
+        self.assertEqual((code, note, len(self.fake.sent)), (0, None, 6))
+        # a good take is always used first
+        self.assertEqual(self.stuck_job([wrong] * 5)[0], 0)
+
+    def test_words_that_are_never_offered_for_another(self):
+        good = " ".join(self.SCENES)
+        for a, b in (("Foundayo", "Fondant"), ("72", "73"), ("weeks", "days"), ("your", "a"), ("day", "date")):
+            code, note = self.stuck_job([good.replace(a, b)] * 6, rounds=2)
+            self.assertEqual((code, note), (3, None), a)
+        line = "Your liver and Mia use insulin, not 5 mg of fat a day, and can lower it."
+        for w in ("insulin", "not", "5", "milligrams", "day", "lower", "can", "mia", "x"):
+            self.assertFalse(text.swappable(line, [w]), w)
+        for w in (["liver"], ["use"], ["fat"], ["your", "liver"]):
+            self.assertTrue(text.swappable(line, w), w)
+        self.assertFalse(text.swappable(line, ["not", "liver"]))
+        self.assertFalse(text.swappable(line, []))
+
+    def test_the_second_job_gets_only_what_is_left(self):
+        good = " ".join(self.SCENES)
+        code, _ = self.stuck_job([], extra=("--spent", "0.110000"))
+        self.assertEqual(code, 0, self.log.getvalue())
+        self.assertAlmostEqual(json.loads((self.dir / "work/voice.json").read_text())["cap_usd"], .14)
+        self.assertEqual(self.stuck_job([], extra=("--spent", "0.249000"))[0], 4)
+        self.assertEqual(self.fake.sent, [])
+        for bad in ("1", "-0.1", "0.25", "0.9", "nan", "x", ""):
+            self.assertEqual(self.stuck_job([], extra=(f"--spent={bad}",))[0], 1, bad)
+        self.assertEqual(self.stuck_job([], extra=("--swap", "--spent", "0.1"))[0], 1)
+        # a stuck word with too little left for one more round of takes: the job goes on as before
+        cap = dict(gemini.CAPS)
+        self.addCleanup(gemini.CAPS.update, cap)
+        round_most = 3 * gemini.worst_case(good, gemini.output_limit(voice.units(*[{"kind": "short", "scenes": [{"id": f"s{i}", "text": t} for i, t in enumerate(self.SCENES)]}, voice.read_chunks({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(self.SCENES)]}, self.dir)[0]])[0]["count"]))
+        gemini.CAPS["short"] = round_most * 1.2
+        code, note = self.stuck_job([good.replace("plan", "plane")] * 6)
+        self.assertNotEqual(code, 7)
+        self.assertIsNone(note)
+
+    def test_a_settled_place_or_a_good_take_never_makes_a_word_stuck(self):
+        script = {"scenes": [{"id": "s1", "text": "Your liver works all night, and the liver rests."}]}
+        place = {"differences": [{"scene": "s1", "expected": "the liver", "heard": "deliver"}]}
+        for log, want in (([place, {"take": "a", "ok": False}, place, {"finished": "b", "problems": []}], ["liver"]),
+                          ([place, {"take": "a", "ok": True}, place, {"take": "b", "ok": False}], []),
+                          ([place, {"take": "a", "ok": False}, place, {"finished": "b", "problems": [], "settled": True}], []),
+                          ([place, {"take": "a", "ok": False}, place, {"finished": "a", "problems": []}], []),
+                          ([place, place, {"take": "a", "ok": False}], []),
+                          ([{"differences": [{"scene": "s1", "expected": "", "heard": "oh"}]}, {"take": "a", "ok": False}] * 2, []),
+                          ([{"differences": [{"scene": "s1", "expected": "livers", "heard": "oh"}]}, {"take": "a", "ok": False}, {"differences": [{"scene": "s1", "expected": "livers", "heard": "oh"}]}, {"take": "b", "ok": False}], [])):
+            voice.WORD_DIFFS[:] = log
+            self.assertEqual([w["word"] for w in voice.stuck_words(script)], want, log)
+        voice.WORD_DIFFS.clear()
+
     def test_the_take_closest_to_the_approved_ones_is_used(self):
         rates = iter((.26, .28, .30))                                       # all inside 185 to 235 spoken words a minute
         self.assertEqual(self.run_job(makes=lambda t: spoken(t, rate=next(rates))), 0, self.log.getvalue())
@@ -1930,6 +2007,7 @@ class Job(Quiet):
         self.assertIn("1 of", self.log.getvalue())
         self.assertIn("(one plain word; with its neighbours, 1 of 1 heard exactly; by the second listener, 1 of 1; exactly these differences seen 1 times so far); the whole sound has 0 differences; settled", self.log.getvalue())
         self.assertEqual(again.replay(script, takes, Ears(chunks={1: [said[1].replace("seventy two", "seventy")] * 3}, said=said)), (3, 0, 0))
+        self.assertIn("no round would end for a stuck word; 0 are stuck", self.log.getvalue())
         self.assertIn("a word that must be exact: 1 words (a number or unit) heard as 0 (plain)", self.log.getvalue())
         for (e, h), want in {("a while", "awhile"): "only the spaces differ, 2 words written as 1", ("liver", "lover"): "a word that must be exact: 1 words (the body) heard as 1 (plain), letters 0.8 alike, another stem, pronounced 0.",
                              ("not", ""): "a word that must be exact: 1 words (a negative) heard as 0 (plain)"}.items():

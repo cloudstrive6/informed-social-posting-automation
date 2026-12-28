@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
 import { cleanEnv } from "./agent.js";
-import { VOICE_STOPS } from "./settings.js";
-import { fileSha, hashOf, loadJson, Pause, Skip, writeWhole, type Piece } from "./state.js";
+import { VOICE_COST, VOICE_STOPS } from "./settings.js";
+import { fileSha, hashOf, loadJson, Pause, Skip, writeWhole, type Piece, type StuckWord } from "./state.js";
 import type { Catalogue, VoiceChange } from "./words.js";
 
 export interface Ran { code: number; out: Buffer; err: string; /** it ran past its time limit and was stopped */ timedOut?: boolean }
@@ -73,6 +73,20 @@ export class VoiceFailed extends Skip {
   constructor(readonly code: number, why = "") { super(`voice failed (exit ${code}${VOICE_STOPS[code] ? `: ${VOICE_STOPS[code]}` : ""})${why ? `: ${why}` : ""}`); }
 }
 
+/** The voice stopped early, on script words it got wrong in several takes (exit 7), and said which and what it had spent. */
+export class VoiceStuck extends VoiceFailed {
+  constructor(readonly words: StuckWord[], readonly cost: number) { super(7, "the same word was misheard in several takes"); }
+}
+/** stuck.json must be exactly {words: [{scene, word, heard, takes}], cost_usd}. Anything else is an ordinary failed voice. */
+export function readStuck(file: string, cap: number): VoiceStuck | undefined {
+  try {
+    const r = loadJson<{ words?: StuckWord[]; cost_usd?: unknown }>(file), cost = r.cost_usd;
+    const good = Array.isArray(r.words) && r.words.length > 0 && r.words.length <= 3 && typeof cost === "number" && cost > 0 && cost < cap
+      && r.words.every(w => /^s\d{1,3}$/.test(w.scene) && /^[a-z0-9]{1,40}$/.test(w.word) && Array.isArray(w.heard) && w.heard.every(h => typeof h === "string") && Number.isInteger(w.takes) && w.takes > 1);
+    return good ? new VoiceStuck(r.words!, cost as number) : undefined;
+  } catch { return undefined; }
+}
+
 /**
  * Why the voice stopped with exit 6 (the finished narration or video failed), for the public log. Its reasons are rule
  * names and numbers (python/flat_voice.py finish, flat_voice_text.compare "codes never hold words", flat_voice_timing), but
@@ -93,11 +107,13 @@ export function voiceStopShown(out: string): string {
   return `the finished narration failed: ${[...shown, ...(hidden ? [`${hidden} more not shown`] : [])].join("; ")}`;
 }
 
-async function paidVoice(run: Exec, p: Piece) {
+/** `swap`: it may stop early on a stuck word. `spent`: what this piece's first job cost, which comes off this one's cap. */
+export interface VoiceJob { swap?: boolean; spent?: number }
+async function paidVoice(run: Exec, p: Piece, o: VoiceJob) {
   if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON)");
   log.info(`${p.state.piece}: voice`);
   const r = await run(voicePython(), ["python/flat_voice.py", "--script", p.path("script.json"), "--work", p.path("voice/take"), "--out", p.path("narration.wav"),
-    "--timing", p.path("timing.json")], { keys: VOICE_KEYS, minutes: 150 });
+    "--timing", p.path("timing.json"), ...(o.swap ? ["--swap"] : []), ...(o.spent ? ["--spent", o.spent.toFixed(6)] : [])], { keys: VOICE_KEYS, minutes: 150 });
   writeWhole(p.path("logs/voice.txt"), Buffer.concat([r.out, Buffer.from(`\n${r.err}`)]));
   // the voice notes each take's word differences (expected and heard words, scene ids, no audio). They stay in the piece's
   // private record, so a stop names the exact words.
@@ -108,6 +124,7 @@ async function paidVoice(run: Exec, p: Piece) {
     if (why) console.error(`[${p.state.piece}] voice: STOP (exit 6): ${why}`);
     throw new VoiceFailed(r.code, why);
   }
+  if (r.code === 7) throw (o.swap && readStuck(join(p.path("voice/take"), "stuck.json"), VOICE_COST[p.state.kind].job)) || new VoiceFailed(r.code);
   if (r.code !== 0) throw new VoiceFailed(r.code);
 }
 
@@ -156,9 +173,9 @@ export const commands = {
    * The paid step. Only call it after the one-time claim and the piece's cost check. The voice refuses to replace its
    * output files, so old ones go first.
    */
-  voice: (run: Exec, p: Piece) => {
+  voice: (run: Exec, p: Piece, o: VoiceJob = {}) => {
     for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true });
-    return paidVoice(run, p);
+    return paidVoice(run, p, o);
   },   /** The voice's free word check. It gets no keys, so it can't start anything. [] means the voice can read every word. */
   words: async (run: Exec, p: Piece, script: string, scenes: string[]): Promise<VoiceChange[]> => {
     const work = p.path("voice/words");

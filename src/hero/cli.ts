@@ -75,7 +75,7 @@ const open = () => { const { date, piece } = ref(), p = Piece.open(pieces(), dat
 const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? store : undefined);
 const heroDeps = (p?: Piece): Deps => ({
   ...deps(p), limits: heroLimits, posting: heroPosting, voiceRecords: voiceStore(),
-  claimVoice: x => claimOnce(store(), voiceClaim(x), run()), keepTakes: x => keepTakes(store(), x),
+  claimVoice: x => claimOnce(store(), voiceClaim(x), run()), keepTakes: (x, before) => keepTakes(store(), x, Date.now(), before),
 });
 
 /** Why a real run may not start: every one of these is the owner's to change (config/channel.json). undefined means it may. */
@@ -185,6 +185,11 @@ export function whyText(p: Piece): { text: string; counts: string } {
   }
   const notes = p.has("logs/voice-words.json") ? p.json<VoiceNote[]>("logs/voice-words.json") : [];
   if (notes.some(n => n.take)) { const v = voiceWhy(notes); out.push(...v.text); counts.push(v.counts); }
+  if (s.voiceSwap) {
+    const v = p.has("logs/voice-words-before-swap.json") ? voiceWhy(p.json<VoiceNote[]>("logs/voice-words-before-swap.json")).text : [];
+    out.push("WORDS CHANGED FOR THE VOICE", ...s.voiceSwap.words.map(w => `  ${w.scene}: "${w.word}", heard as ${w.heard.map(h => `"${h}"`).join(", ")} in ${w.takes} takes`), "", "  Before the change:", ...v);
+    counts.push(`${s.voiceSwap.words.length} words changed for the voice`);
+  }
   if (s.warnings?.length) out.push("WARNINGS", ...s.warnings.map(x => `  ${x}`), "");
   if (s.notes?.length) out.push("NOTES", ...s.notes.map(x => `  ${x}`), "");
   return { text: out.join("\n"), counts: counts.join("; ") };

@@ -682,6 +682,38 @@ export function rewriteProblems(before: Draft, after: Draft, listed: string[]): 
   ];
 }
 
+/** A scene's words without case, marks or hyphens, as python/flat_voice.py plain_words() reads them. */
+export const plainWords = (t: string): string[] => t.toLowerCase().replace(/['\u2019]/g, "").match(/[a-z0-9]+/g) ?? [];
+/** The most new words a swap may bring in for one stuck word, and how far beside it a small word may bend to fit ("an" for "a"). */
+export const SWAP_WORDS = 4, SWAP_BESIDE = 2;
+const BENDS = new Set("a an the to of in on at by for from with into is are".split(" "));
+/**
+ * A stuck word gets another word, and nothing else moves: in each scene the new text is the old one but for one short
+ * stretch around each stuck word, and the stuck word is gone from it. `free` scenes (the fact check asked for a change
+ * there) only have to lose the stuck word.
+ */
+export function swapProblems(before: Draft, after: Draft, stuck: { scene: string; word: string }[], free: string[] = []): string[] {
+  const out: string[] = [];
+  for (const id of new Set(stuck.map(s => s.scene))) {
+    const words = stuck.filter(s => s.scene === id).map(s => s.word), a = plainWords(before.scenes.find(s => s.id === id)?.text ?? ""), b = plainWords(after.scenes.find(s => s.id === id)?.text ?? "");
+    for (const w of words) if (b.includes(w)) out.push(`${id}: it still says "${w}"`);
+    if (free.includes(id)) continue;
+    // the longest common run of words, so each changed stretch is known by its place in both texts
+    const n = a.map(() => new Array<number>(b.length + 1).fill(0)); n.push(new Array<number>(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) n[i][j] = a[i] === b[j] ? n[i + 1][j + 1] + 1 : Math.max(n[i + 1][j], n[i][j + 1]);
+    const near = a.map((x, i) => words.includes(x) || (BENDS.has(x) && a.some((w, k) => words.includes(w) && Math.abs(i - k) <= SWAP_BESIDE)));
+    let i = 0, j = 0, added = 0, bad = false;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; continue; }
+      if (j >= b.length || (i < a.length && n[i + 1][j] >= n[i][j + 1])) { if (!near[i]) bad = true; i++; }
+      else { if (!near[i] && !near[i - 1]) bad = true; added++; j++; }
+    }
+    const times = a.filter(w => words.includes(w)).length;
+    if (bad || added > times * SWAP_WORDS) out.push(`${id}: only ${words.map(w => `"${w}"`).join(", ")} may change, for ${SWAP_WORDS} words at most. Every other word stays as it was`);
+  }
+  return out;
+}
+
 const FACTUAL = ["supported", "inference", "conflict_explained"];
 
 /** `opened` and `searches` come from code, not from the checker. */

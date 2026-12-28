@@ -16,7 +16,7 @@ takes' pace and pitch movement is used. Takes are kept in memory only. The log h
 <work>/text_report.json and .txt tell a script writer exactly what to change and how. <work>/voice.json has the numbers.
 
 Exit codes: 2 words or names, 3 no good takes, 4 cost cap, 5 Gemini or its key, 6 the finished narration or video failed,
-1 anything else.
+7 (only with --swap) the same script word was misheard again and again: stuck.json names it, 1 anything else.
 """
 import argparse
 import hashlib
@@ -99,6 +99,17 @@ class PauseMoved(WrongChunks):
         self.why = why
 
 
+class StuckWord(Stop):
+    """The same script word was misheard in several takes, so new takes of the same words would only cost more. The script's
+    writer gets the word (stuck.json), and the voice may start once more, with what is left of the job's cap."""
+    def __init__(self, words, spent):
+        super().__init__(7, f"{len(words)} script words were each misheard in {STUCK_TAKES} or more takes, so the script needs another word there")
+        self.words, self.spent = words, spent
+
+
+# --swap: whether a stuck word may end the job, after this many rounds, once this many takes misheard it, for this many words
+SWAP, STUCK_ROUNDS, STUCK_TAKES, STUCK_MOST = {"script": None}, 2, 2, 3
+SMALL = set("a an and as at but by for from in is it its of on or so that the their them then these they this those to was were with you your".split())
 LOG = None
 
 
@@ -276,6 +287,33 @@ def note_finish(names, problems, settled=False):
     WORD_DIFFS.append({"finished": " and ".join(names), "problems": list(problems), **({"settled": True} if settled else {})})
     if WORD_FILE:
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
+def plain_words(line):
+    return re.findall(r"[a-z0-9]+", line.lower().replace("'", "").replace("\u2019", ""))
+
+
+def stuck_words(script):
+    """The script words that were misheard in STUCK_TAKES or more refused takes, on the word record alone, most often first:
+    [{scene, word, heard, takes}]. A difference that was settled isn't one, and neither is a small word, a word that isn't
+    written that way in the scene, or a place that holds anything text.swappable() keeps as it is."""
+    seen, now, lines = {}, [], {s["id"]: s["text"] for s in script["scenes"]}
+    for d in WORD_DIFFS:
+        if "take" not in d and "finished" not in d:
+            now += d.get("differences", [])
+            continue
+        if not d.get("settled") and not d.get("ok"):
+            for x in now:
+                words, line = x["expected"].split(), lines.get(x["scene"], "")
+                if not text.swappable(line, words):
+                    continue
+                for w in {w for w in words if w not in SMALL and w in plain_words(line)}:
+                    at = seen.setdefault((x["scene"], w), {"heard": {}, "takes": set()})
+                    at["takes"].add(d.get("take") or d["finished"])
+                    at["heard"][x["heard"]] = at["heard"].get(x["heard"], 0) + 1
+        now = []
+    often = sorted(((k, v) for k, v in seen.items() if len(v["takes"]) >= STUCK_TAKES), key=lambda x: -len(x[1]["takes"]))
+    return [{"scene": scene, "word": w, "heard": sorted(v["heard"], key=lambda h: -v["heard"][h])[:3], "takes": len(v["takes"])} for (scene, w), v in often[:STUCK_MOST]]
 
 
 def letters_reheard(chunk, places, whole):
@@ -516,12 +554,12 @@ def units(script, chunks):
     return out
 
 
-def first_round_fits(us, kind, limit):
+def first_round_fits(us, kind, limit, spent=0.0):
     """Before anything is paid for: can every take of round 1 be made inside the cap, even at its worst? If not, the job
     stops at $0, instead of part of the way through."""
     worst = sum(gemini.worst_case(u["send"], gemini.output_limit(u["count"]) if limit else None) for u in us) * TAKES[kind]
-    if worst > gemini.CAPS[kind]:
-        raise Stop(4, f"round 1 could cost up to ${worst:.4f}, which is over this job's cap of ${gemini.CAPS[kind]:.2f}. Nothing was sent")
+    if worst > gemini.CAPS[kind] - spent:
+        raise Stop(4, f"round 1 could cost up to ${worst:.4f}, which is over this job's cap of ${gemini.CAPS[kind] - spent:.2f}. Nothing was sent")
     return worst
 
 
@@ -590,6 +628,12 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
             path, missing, gaps = review(res, ns, refs)
         todo = sorted(set(missing) | {n for g in gaps for n in g})
+        # only while the money left still pays for a whole round of the new words, which may be a little longer
+        if SWAP["script"] and rnd >= STUCK_ROUNDS and (stuck := stuck_words(SWAP["script"])):
+            left = voice.budget.cap - voice.budget.spent
+            if sum(gemini.worst_case(u["send"], gemini.output_limit(u["count"] + 6) if limit else None) for u in us) * TAKES[kind] <= left:
+                raise StuckWord(stuck, voice.budget.spent)
+            say("a word is misheard again and again, but too little of the cap is left to try another one")
     if moved:
         raise moved_stop(f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
     raise Stop(3, f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
@@ -826,8 +870,9 @@ def read_chunks(script, work):
     return chunks, units(script, chunks)
 
 
-def voice_up(script, work, ears=None):
-    """Everything from checked words to the finished narration. Returns (sound, word times, report)."""
+def voice_up(script, work, ears=None, spent=0.0):
+    """Everything from checked words to the finished narration. `spent` is what an earlier job of the same video cost: it
+    comes off this one's cap. Returns (sound, word times, report)."""
     chunks, us = read_chunks(script, work)
     know_chunks(script, chunks)
     refs, limit = load_config(script["kind"])
@@ -835,10 +880,11 @@ def voice_up(script, work, ears=None):
     say(f"{len(chunks)} chunks in {len(us)} takes, {sum(len(c['words']) for c in chunks)} words")
     if (found := text.check_spellings()):
         raise Stop(1, f"{len(found)} of the allowed name spellings are English words, so they could hide a wrong word. Nothing was sent")
-    say(f"round 1 can cost at most ${first_round_fits(us, script['kind'], limit):.4f}")
+    say(f"round 1 can cost at most ${first_round_fits(us, script['kind'], limit, spent):.4f}")
     key = gemini.read_key()                         # out of the environment before anything else loads
     ears = ears or Ears()                           # before anything is paid for, so a missing model costs nothing
     budget = gemini.Budget(script["kind"])
+    budget.cap -= spent
     voice = gemini.Voice(key, budget)
     t = time.time()
     (y, words, report), res, path, rounds = make_takes(us, script["kind"], voice, ears, refs, limit,
@@ -859,7 +905,7 @@ def run(args):
     if TAKES_DIR["path"]:
         for old in TAKES_DIR["path"].glob("*.wav"):          # an earlier run's takes are never mixed in
             old.unlink()
-    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json", "word_diffs.json"):      # from an earlier run: never left behind
+    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json", "word_diffs.json", "stuck.json"):      # from an earlier run: never left behind
         (work / old).unlink(missing_ok=True)
     script = load_script(args.script)
     if args.text_only:
@@ -869,7 +915,17 @@ def run(args):
         return
     if not args.out or not args.timing or out.exists() or times.exists():
         raise Stop(1, "--out and --timing are needed, and neither file may exist yet")
-    y, words, report = voice_up(script, work)
+    spent = float(args.spent) if re.fullmatch(r"0\.\d{1,6}", args.spent or "") else 0.0 if args.spent is None else -1
+    if not 0 <= spent < gemini.CAPS[script["kind"]] or (args.swap and (spent or script["kind"] != "short")):
+        raise Stop(1, "--spent must be what the video's first job cost, under its cap, and --swap is only for the first job of a Short")
+    SWAP["script"] = script if args.swap else None
+    try:
+        y, words, report = voice_up(script, work, spent=spent)
+    except StuckWord as e:
+        (work / "stuck.json").write_text(json.dumps({"words": e.words, "cost_usd": round(e.spent, 6)}, indent=1), encoding="utf-8")
+        raise
+    finally:
+        SWAP["script"] = None
     write_outputs(y, words, out, times)
     (work / "voice.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
 
@@ -1062,9 +1118,9 @@ def write_outputs(y, words, out, times):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Flat space voice", allow_abbrev=False)
     ap.error = lambda _: (say("STOP: the command's arguments are wrong"), sys.exit(1))
-    for a in ("--script", "--work", "--out", "--timing", "--hear", "--report", "--narration", "--proof"):
+    for a in ("--script", "--work", "--out", "--timing", "--hear", "--report", "--narration", "--proof", "--spent"):
         ap.add_argument(a)
-    for a in ("--text-only", "--smoke", "--whisper"):
+    for a in ("--text-only", "--smoke", "--whisper", "--swap"):
         ap.add_argument(a, action="store_true")
     args = ap.parse_args(argv)
     global WORD_FILE

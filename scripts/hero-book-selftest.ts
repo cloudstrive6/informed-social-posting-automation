@@ -16,7 +16,7 @@ const words = await import("../src/flat/words.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
 const settings = await import("../src/flat/settings.js"), { heroQuota } = settings;
-const { runSteps } = await import("../src/flat/state.js");
+const { runSteps } = await import("../src/flat/state.js"), { makeSteps } = await import("../src/flat/make.js");
 const { folderStore, restorePiece, savePiece, savedStates } = await import("../src/flat/store.js");
 const { releaseProblems } = await import("../src/publish/release.js");
 type PieceT = import("../src/flat/state.js").Piece;
@@ -491,6 +491,9 @@ await test("the workflow: no artifacts or caches, real runs only from its own ev
     if (has("GEMINI_TTS_API_KEY")) assert.ok(runs("run voice")); if (has("CLAUDE_CODE_OAUTH_TOKEN") && !x.includes("uses: ./")) assert.ok(runs("run claude") || runs("plan"), x.slice(0, 60));
     if (runs("run local")) assert.ok(!x.split("- name:")[0].includes("secrets."));
   }
+  // a word that had to change: the new script is saved, then voiced, then the rest is written, all before the hand-over
+  const jobs = [...code.matchAll(/src\/hero\/cli\.ts (pull|run claude|run voice|save|give)\n/g)].map(m => m[1]);
+  assert.deepEqual(jobs.slice(0, 13), ["pull", "run claude", "save", "run voice", "save", "run claude", "save", "run voice", "save", "run claude", "give", "save", "pull"]);
   // the count of a hand-over, and a paid voice, are saved even when something after them fails
   assert.match(code, /cli\.ts run voice[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save[\s\S]*?cli\.ts give[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save/);
 });
@@ -546,6 +549,83 @@ await test("the owner is told all the final checks said, and the public log only
   const w = cli.whyText(p);
   for (const x of ["secret reason", "secret problem", "must-fix (shots) at at 3 s: secret fault", "secret fix", "TRUST: not run"]) assert.ok(w.text.includes(x), x);
   assert.match(w.counts, /^medical FAIL \(must 1, should 0, tiny 0, problems 1\); picture not run/); assert.ok(!/secret/.test(w.counts));
+});
+
+// 2026-12-29 (the owner): "Fix the word first": three takes of a Short were refused for the same word
+const STUCK = [{ scene: "s4", word: "carries", heard: ["carry"], takes: 3 }], OLD = "You see, your blood carries the carbon there.", NEW = "You see, your blood takes the carbon there.";
+/** A voice that stops on the stuck word while the script still has it, and a writer that puts `text` there. */
+function stuckWorld(text: (t: any) => string = () => NEW, stuck: any = { words: STUCK, cost_usd: 0.11 }) {
+  const w = heroWorld(), voiced: string[][] = [], asked: any[] = [], checked: any[] = [], facts = w.answer["flat-fact-check"];
+  w.tool.voice = (p: any, args: string[]) => {
+    voiced.push(args);
+    if (!readFileSync(args[args.indexOf("--script") + 1], "utf8").includes("carries")) return undefined;
+    for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true });
+    writeFileSync(join(args[args.indexOf("--work") + 1]!, "stuck.json"), typeof stuck === "string" ? stuck : JSON.stringify(stuck));
+    return 7;
+  };
+  w.answer["flat-writer"] = (o: any, t: any) => {
+    noAdvice(o); asked.push(t.input);
+    if (t.input.voice_changes.length) { o.scenes[3].text = text(t.input); o.scenes[1].text = "The writer changed another scene too."; o.title = "Another title"; }
+  };
+  w.answer["flat-fact-check"] = (o: any, t: any) => { checked.push(t.input); return (facts as any)(o, t); };
+  return { w, voiced, asked, checked };
+}
+const twoVoices = async (w: World, p = start(w, "test")) => { for (const needs of ["claude", "voice", "claude", "voice", "claude"] as const) await runSteps(p, hero.heroSteps, w.deps, needs); return p; };
+
+await test("a word the voice keeps getting wrong: only that word changes, the facts are checked again, and the second voice gets what is left of the same cap", async () => {
+  const { w, voiced, asked, checked } = stuckWorld(), p = await twoVoices(w), d = p.json<any>("draft.json");
+  assert.ok(hero.waitsForFilm(p), `${p.state.status}: ${p.state.reason}`);
+  assert.deepEqual([d.scenes[3].text, d.scenes[1].text, d.title], [NEW, "Most of its mass leaves as carbon dioxide.", "Where Does Stored Fat Go?"], "nothing but the word changes, whatever the writer sends");
+  assert.deepEqual([voiced.length, w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts["flat-scenes"], w.counts["flat-label-check"], w.counts["flat-post"]], [2, 2, 2, 2, 2, 2], "labels and post text follow the new words");
+  assert.deepEqual(asked[1].voice_changes.map((c: any) => [c.scene, c.word]), [["s4", "carries"]]);
+  assert.deepEqual(checked[1].reworded_for_the_voice, [{ scene: "s4", before: OLD, after: NEW }]);
+  assert.equal(checked[1].lines_to_check.length, checked[0].lines_to_check.length, "every line is checked again, not only the new one");
+  const order = w.tasks.map(t => t.name); assert.ok(order.lastIndexOf("flat-fact-check") < order.lastIndexOf("flat-scenes"));
+  assert.ok(voiced[0].includes("--swap") && !voiced[0].includes("--spent"));
+  assert.ok(!voiced[1].includes("--swap"), "once per video"); assert.equal(voiced[1][voiced[1].indexOf("--spent") + 1], "0.110000");
+  const runs = w.voiceRecords.map(x => x.record); assert.equal(w.claims.size, 2);
+  assert.deepEqual(runs.map(r => [r.result, r.exit, Math.round(r.cap_usd * 100) / 100]), [["started", 0, 0.25], ["failed", 7, 0.25], ["started", 0, 0.14], ["done", 0, 0.14]]);
+  assert.equal(p.json<any>("film-script.json").shots[3].text, NEW);
+  const why = cli.whyText(p); assert.match(why.text, /WORDS CHANGED FOR THE VOICE\n  s4: "carries", heard as "carry" in 3 takes/); assert.ok(!why.counts.includes("carr"));
+});
+
+await test("a swapped word: no new voice is paid for until the fact check passes, and it may ask for one more try", async () => {
+  // the check refuses twice: no second voice
+  const a = stuckWorld(); let n = 0;
+  const no = (o: any, line = "s4") => { o.verdict = "REVISE"; o.findings = [{ line, severity: "must", problem: "The new word changes the meaning.", fix: "Use a word that keeps it." }]; };
+  a.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++n > 1) no(o, `s${n + 2}`); };
+  const p = await twoVoices(a.w); assert.equal(p.state.status, "skipped"); assert.match(p.state.reason!, /^script: the fact check didn't pass/); assert.deepEqual([a.voiced.length, a.w.claims.size, a.w.counts["flat-fact-check"]], [1, 1, 3]);
+  // it refuses the first new word only: the second try answers the finding, and then the voice goes on
+  let m = 0; const b = stuckWorld(t => (t.findings.length ? NEW : "You see, your blood drops the carbon there."));
+  b.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++m === 2) no(o); };
+  const q = await twoVoices(b.w); assert.ok(hero.waitsForFilm(q), `${q.state.reason}`); assert.deepEqual([b.voiced.length, m, q.json<any>("draft.json").scenes[3].text], [2, 3, NEW]);
+  // a changed meaning is refused even with no finding
+  let k = 0; const c = stuckWorld();
+  c.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++k > 1) o.rewordings.forEach((r: any) => { r.meaning = "changed"; }); };
+  assert.equal((await twoVoices(c.w)).state.status, "skipped"); assert.equal(c.voiced.length, 1);
+});
+
+await test("a swap that keeps the word, changes others or adds a not is refused, and a word stuck twice stops the piece", async () => {
+  for (const bad of [OLD, "You see, your blood moves all of that carbon right up there.", "You see, your blood never takes the carbon there.", "You see, your heart takes the carbon there."]) {
+    const { w, voiced } = stuckWorld(() => bad), p = await twoVoices(w);
+    assert.equal(p.state.status, "skipped", bad); assert.match(p.state.reason!, /^script: after 2 fixes/); assert.deepEqual([voiced.length, w.counts["flat-writer"], w.counts["flat-fact-check"]], [1, 4, 1], bad);
+  }
+  const { w, voiced } = stuckWorld(); w.tool.voice = (p: any, args: string[]) => { voiced.push(args); for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true }); writeFileSync(join(args[args.indexOf("--work") + 1], "stuck.json"), JSON.stringify({ words: STUCK, cost_usd: 0.11 })); return 7; };
+  const p = await twoVoices(w); await runSteps(p, hero.heroSteps, w.deps, "voice");
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason!, /voice failed \(exit 7\)/); assert.equal(voiced.length, 2, "never a third voice");
+});
+
+await test("a broken note about the stuck word is an ordinary failed voice, and the format made here never swaps", async () => {
+  for (const bad of ["{", { words: [], cost_usd: 0.1 }, { words: STUCK }, { words: STUCK, cost_usd: 0.3 }, { words: STUCK, cost_usd: -1 }, { words: [{ ...STUCK[0], word: "carries the" }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], takes: 1 }], cost_usd: 0.1 }]) {
+    const { w, voiced } = stuckWorld(undefined, bad), p = await twoVoices(w);
+    assert.equal(p.state.status, "skipped", JSON.stringify(bad)); assert.match(p.state.reason!, /voice failed \(exit 7\)/); assert.deepEqual([voiced.length, w.voiceRecords.at(-1)!.record.cost_usd], [1, 0.25], "it counts at its whole cap");
+  }
+  const only = (text: string) => { const a = draft(), b = draft(); b.scenes[3].text = text; return words.swapProblems(a, b, [{ scene: "s4", word: "carries" }]).length; };
+  for (const [t, ok] of [[NEW, true], ["You see, your blood brings carbon there.", true], ["You see, your blood is what moves the carbon there.", true], ["You see, blood takes the carbon there.", false], ["You see, your blood takes the carbon here.", false],
+    ["You see, your blood is what then slowly moves the carbon there.", false], ["Your blood takes the carbon there.", false], [OLD, false]] as const) assert.equal(only(t), ok ? 0 : 1, t);
+  const w = world(), args: string[][] = []; w.tool.voice = (_p: any, a) => { args.push(a); return undefined; };
+  const { p } = newPiece(w); for (const needs of ["claude", "voice"] as const) await runSteps(p, makeSteps, w.deps, needs);
+  assert.equal(args.length, 1); assert.ok(!args[0].includes("--swap"));
 });
 
 await test("why the voice was refused: the owner reads every word, and the public log only kinds, numbers and scene ids", async () => {

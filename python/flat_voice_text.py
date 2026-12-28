@@ -926,6 +926,21 @@ def body_places(text, heard):
     return out or None
 
 
+# Body words (BODY) that name a condition, a hormone or a medicine's form: never offered for another word.
+KEPT_BODY = set("sugar insulin diabetes obesity cancer stroke nausea vomiting pain dose doses pill pills injection injections leptin ghrelin hormone hormones".split())
+
+
+def swappable(text, phrase):
+    """Whether a word that keeps being misheard may be offered to the script's writer for another one: an ordinary word, or a
+    part of the body (BODY without KEPT_BODY). Never a phrase with a name, a number, a unit, a letter, a "not", a direction, a claim word or a medical
+    term: those keep the script exactly as it was checked."""
+    for w in phrase:
+        body = w in BODY and w not in KEPT_BODY | EXACT | DIRECTION | DENY | HOW_OFTEN | term_words()     # as written: "liver" shares an ending with "live"
+        if counting_word(w) or len(w) < 2 and w not in ("a", "i") or is_name([w]) or named(text, w) or never_plain(w) and not body:
+            return False
+    return bool(phrase)
+
+
 def word_count(text):
     """How many words places() counts in this text."""
     return len(canon([SAME.get(w, w) for w in norm(text)]))

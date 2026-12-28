@@ -14,13 +14,13 @@ import {
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
 } from "./schema.js";
 import { ADVICE, FRAMEWORKS, SAME_PLANS, OWN_VOICE_STOP, SLOT_VOICE_STOP, VOICE_STOPPED, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
-import { flatCodeHash, hashOf, loadJson, Pause, Skip, type Piece, type RunDeps, type State, type Step } from "./state.js";
+import { flatCodeHash, hashOf, loadJson, Again, Pause, Skip, type Piece, type RunDeps, type State, type Step, type StuckWord } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
-import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WEAK_PEAK, weakPeakOnly, python, reportProblems, voiceCost, VoiceFailed, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
+import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WEAK_PEAK, weakPeakOnly, python, reportProblems, voiceCost, VoiceFailed, VoiceStuck, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import { ownHealthTurn,
-  bare, coverFallbackWords, coverPictureClash, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, timingProblems,
+  bare, coverFallbackWords, coverPictureClash, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, swapProblems, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -36,7 +36,7 @@ export interface Deps extends RunDeps {
   /** the private ledger rows from earlier videos */
   ledger: () => object[];
   /** keeps every paid take's WAV and the word record privately for 14 days (store.keepTakes); a failure here never stops the piece */
-  keepTakes?: (p: Piece) => Promise<number>;
+  keepTakes?: (p: Piece, before?: string) => Promise<number>;
 }
 export type FlatStep = Step<Deps>;
 
@@ -91,6 +91,13 @@ export const VOICE_WORD = "the voice can't say";
 export const voiceWordProblems = (changes: VoiceChange[]) =>
   changes.map(c => `${c.scene}: ${VOICE_WORD} "${c.word}" (${c.problem}). ${c.rewrite} Any scene may change to keep within the limits.`);
 
+/** What the writer is told about a script word the voice kept getting wrong. */
+export const SWAP_JOB = "The voice was heard wrong on the words in `voice_changes`, take after take. In each listed scene, put another short, plain word in place of that one word, and change nothing else: at most 4 words may take its place, and only a small word right beside it, such as \"a\" or \"the\", may bend to fit it. Keep exactly the same medical meaning. The new word must sound clearly different, and must not be the word that was heard.";
+export const stuckChanges = (words: StuckWord[]): VoiceChange[] => words.map((w, place) => ({
+  scene: w.scene, place, word: w.word, problem: `heard as ${w.heard.map(h => `"${h}"`).join(" or ") || "nothing"} in ${w.takes} takes`, rewrite: "Say it with another everyday word that means the same." }));
+/** The scenes a finding names at its start ("s3", or "s3: the line"). */
+const scenesIn = (found: Finding[]) => [...new Set(found.filter(f => f.severity !== "tiny").flatMap(f => /^s\d+\b/.exec(f.line)?.[0] ?? []))];
+
 const keyOf = (v: unknown) => hashOf(v).slice(0, 12);
 export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("lessons-in.json") ? p.json<Lesson[]>("lessons-in.json") : []).filter(l => l.for === who);
 
@@ -124,10 +131,16 @@ async function script(p: Piece, d: Deps) {
   const full = p.state.steps.voice ? undefined : await slotVoiceRefusal(p.state, d);
   if (full) throw new Skip(full);
   const { kind, topic, fix } = p.state, { names, catalogue } = d.supported(), L = d.limits;
-  const dir = `script/${keyOf([topic, fix.script ?? null])}`;
-  // the final checks' one fix is one rewrite and one full recheck, with no more tries
-  const rounds = fix.script ? 0 : L.scriptFixes;
-  const before = fix.script && p.has("draft.json") ? p.json<Draft>("draft.json") : undefined;
+  // a word the voice kept getting wrong: the checked script again, with only that word changed, and the whole fact check on it
+  const swap = fix.script ? undefined : p.state.voiceSwap;
+  const dir = `script/${keyOf([topic, fix.script ?? null, ...(swap ? [swap] : [])])}`;
+  // the final checks' one fix is one rewrite and one full recheck, with no more tries. A swapped word gets one more try,
+  // which may also change the lines the fact check named
+  const rounds = fix.script ? 0 : swap ? 1 : L.scriptFixes;
+  const before = (fix.script || swap) && p.has("draft.json") ? p.json<Draft>("draft.json") : undefined;
+  if (swap && !p.has(`${dir}/old-findings.json`)) p.write(`${dir}/old-findings.json`, findingsOf(p).map(f => f.id));
+  // settled when the script passed the first time, so they aren't asked again
+  const old = swap ? new Set(p.json<string[]>(`${dir}/old-findings.json`)) : new Set<string>();
   if (before && !p.has(`${dir}/before.json`)) p.write(`${dir}/before.json`, before);
 
   let draft = p.has(`${dir}/before.json`) ? p.json<Draft>(`${dir}/before.json`) : undefined;
@@ -164,7 +177,7 @@ async function script(p: Piece, d: Deps) {
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
     const known = `${dir}/known-${round}.json`;
-    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p)));
+    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p).filter(f => !old.has(f.id))));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
       ...scriptProblems(x, kind, names, L, { id: p.state.id, topic, taken: takenWhy(round) }),
@@ -189,15 +202,23 @@ async function script(p: Piece, d: Deps) {
       // voice can't read) never switches it off (2026-12-15 review: a last try with only such a problem skipped it)
       if (!builder || found.some(f => !later?.(f))) return found;
       return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
-    }, later, x => (builder && only && from ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
+    }, later, x => (only && from && (builder || swap) ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
     // only the small notes or the molecules themselves are left: plain pictures in place of molecules, never new words
     (x, problems) => (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
 
-    const written = await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
-      previous, [], `${dir}/draft-${round}`, async x => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)], x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
+    // what every draft is checked for besides the rules. A swapped word may add no new problem of these
+    const more = async (x: Draft) => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)];
+    const flagged = swap ? scenesIn(earlier).filter(id => previous!.scenes.some(s => s.id === id)) : [], listed = swap ? [...new Set([...swap.words.map(w => w.scene), ...flagged])] : [];
+    const written = swap ? p.json<Draft>(`${dir}/before.json`) : await write(previous ? "Rewrite the script. Answer every finding in `findings`, and keep everything else that works." : "Write the script.",
+      previous, [], `${dir}/draft-${round}`, more, x => x.includes(VOICE_WORD) || x.includes(LETTER_TERM) || x.includes(RISKY_FORM) || x.includes(MEDICINE_AGAIN));
 
     // the voice's free word check, before the fact check. Any rewording is checked again as part of the full fact check.
     let current = written;
+    if (swap) {
+      const had = new Set(await more(written));
+      current = await write(round ? `${SWAP_JOB} Also answer every finding in \`findings\`, by changing only the scenes it names.` : SWAP_JOB, written, stuckChanges(swap.words), `${dir}/swap-${round}`,
+        async x => [...rewriteProblems(written, x, listed), ...swapProblems(written, x, swap.words, flagged), ...(await more(x)).filter(y => !had.has(y))], undefined, listed);
+    }
     for (let n = 0; ; n++) {
       p.write("script-try.json", scriptFile(p.state.id, kind, current));
       const changes = await commands.words(d.exec, p, "script-try.json", current.scenes.map(s => s.id));
@@ -208,7 +229,8 @@ async function script(p: Piece, d: Deps) {
         before, changes, `${dir}/voice-${round}-${n}`, x => rewriteProblems(before, x, changes.map(c => c.scene)), undefined, changes.map(c => c.scene));
     }
     draft = current;
-    const reworded = rewordingsOf(written, current);
+    // a scene the fact check asked to change doesn't keep its meaning: it is checked in full, like every line
+    const reworded = rewordingsOf(written, current).filter(r => !flagged.includes(r.scene));
 
     const file = `${dir}/fact-${round}.json`;
     const input = {
@@ -288,6 +310,9 @@ async function script(p: Piece, d: Deps) {
  * when scene 1 is one of the listed scenes (it is copied from scene 1).
  */
 export function keepOtherScenes(before: Draft, now: Draft, listed: string[]): Draft {
+  // the plain format has no lines: the same, scene by scene
+  if (!before.lines?.length && !now.lines?.length) return { ...before, hook_text: listed.includes(before.scenes[0]?.id ?? "") ? now.hook_text : before.hook_text, key_warning: now.key_warning, settled: now.settled,
+    scenes: before.scenes.map(s => { const n = listed.includes(s.id) ? now.scenes.find(x => x.id === s.id) : undefined; return n ? { ...s, text: n.text, cause: n.cause, ...(n.action ? { action: n.action } : {}) } : s; }) };
   if (!before.lines?.length || !now.lines?.length) return now;
   const fresh = (id: string) => (listed.includes(id) ? now.scenes.find(s => s.id === id) : undefined);
   const scenes = before.scenes.map(s => { const n = fresh(s.id); return n ? { ...s, text: n.text, cause: n.cause, ...(n.action ? { action: n.action } : {}) } : s; });
@@ -1575,7 +1600,7 @@ export async function slotVoiceStops(fresh: Work["fresh"], states: State[], mode
 export const makeSteps: FlatStep[] = [
   {
     name: "script", needs: "claude", minutes: p => (p.state.kind === "short" ? 60 : 120),
-    in: p => [p.state.topic, p.state.fix.script ?? null], out: () => ["draft.json", "script.json", "facts.json"], run: script,
+    in: p => [p.state.topic, p.state.fix.script ?? null, ...(p.state.voiceSwap ? [p.state.voiceSwap] : [])], out: () => ["draft.json", "script.json", "facts.json"], run: script,
   },
   {
     name: "voice", needs: "voice", minutes: p => (p.state.kind === "short" ? 30 : 150),
@@ -1592,18 +1617,30 @@ export const makeSteps: FlatStep[] = [
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
       // never starts again by itself.
       if (!(await d.claimVoice(p))) throw new Skip("this voice was already started once, and may have been paid for, so it isn't started again");
-      const claim = voiceClaim(p), record = (result: VoiceRecord["result"], exit: number, paid: number = cost.job) => d.voiceRecords.add(p.state, { claim, result, exit, cost_usd: paid, cap_usd: cost.job });
+            // a word misheard take after take gets another word, once per piece: the script and its fact check run again, then the
+      // voice once more with what is left of the same cap. Only for a Short filmed elsewhere (src/hero/), whose runs come back here
+      const swapped = p.state.voiceSwap, swap = !!p.state.hero && p.state.kind === "short" && !swapped, cap = cost.job - (swapped?.cost_usd ?? 0);
+      const claim = voiceClaim(p), record = (result: VoiceRecord["result"], exit: number, paid: number = cap) => d.voiceRecords.add(p.state, { claim, result, exit, cost_usd: paid, cap_usd: cap });
+      let stuck = false;
       await record("started", 0);
-      try { await commands.voice(d.exec, p); } catch (e) {
+      try { await commands.voice(d.exec, p, { swap, spent: swapped?.cost_usd }); } catch (e) {
+        if (e instanceof VoiceStuck) {
+          stuck = true;
+          await record("failed", e.code, e.cost);
+          p.state.voiceSwap = { words: e.words, cost_usd: e.cost };
+          if (p.has("logs/voice-words.json")) p.write("logs/voice-words-before-swap.json", p.json("logs/voice-words.json"));
+          log.info(`${p.state.piece}: ${e.words.length} script words were misheard in several takes, so the script changes them and is fact checked again before the voice goes on`);
+          throw new Again();
+        }
         if (e instanceof VoiceFailed) await record(VOICE_STOPS[e.code] ? "stopped" : "failed", e.code);
         throw e;
       } finally {
         // every take, good or bad, for the owner's ear (voice team, 2026-12-10). Never stops the piece.
-        try { if (d.keepTakes) log.info(`${p.state.piece}: kept ${await d.keepTakes(p)} takes privately`); } catch { log.warn(`${p.state.piece}: the takes couldn't be kept`); }
+        try { if (d.keepTakes) log.info(`${p.state.piece}: kept ${await d.keepTakes(p, stuck ? "-before-swap" : "")} takes privately`); } catch { log.warn(`${p.state.piece}: the takes couldn't be kept`); }
       }
       // the real reported cost, never lowered, so an overspend shows. Without a report, the run counts at its cap.
-      const paid = voiceCost(p) ?? cost.job;
-      if (paid > cost.job) log.warn(`${p.state.piece}: the voice reported $${paid.toFixed(4)}, over its $${cost.job.toFixed(2)} cap`);
+      const paid = voiceCost(p) ?? cap;
+      if (paid > cap) log.warn(`${p.state.piece}: the voice reported $${paid.toFixed(4)}, over its $${cap.toFixed(2)} cap`);
       await record("done", 0, paid);
     },
   },

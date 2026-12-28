@@ -8,6 +8,7 @@ It can't see how many output tokens a take used, so it doesn't repeat the check 
 """
 import argparse
 import difflib
+import re
 import sys
 from pathlib import Path
 
@@ -86,12 +87,19 @@ def replay(script, takes, ears):
         return n, why
     good = passed = rescued = 0
     voice.only_alone = watched
+    voice.WORD_DIFFS.clear()                        # the word record this replay makes, for stuck_words(): in memory only
+    after = ""
     try:
         for f in sorted(Path(takes).glob("t*.wav")):
             seen.clear()
+            rnd = re.fullmatch(r"t\d+_r(\d+)_\d+", f.stem)
+            # before a round's first take, as the job would look: is a script word stuck by now?
+            if not after and not passed and rnd and int(rnd[1]) > voice.STUCK_ROUNDS and f.stem.endswith("_0") and (n := len(voice.stuck_words(script))):
+                after = f"after round {int(rnd[1]) - 1} the job would stop for another word: {n} stuck"
             try:
                 y = sound.read_wav(f.read_bytes())
                 r = voice.check_take(us[0], y, ears, refs)
+                voice.note_take(f.stem, None, None, r)
                 if not r["ok"]:
                     kinds = [kind(us[0]["text"], e, h) for _, e, h in text.places(us[0]["text"], r["heard"])]
                     voice.say(f.stem, "fails the take checks: " + "; ".join(r["problems"]) + (f" ({'; '.join(kinds)})" if kinds else ""))
@@ -101,11 +109,15 @@ def replay(script, takes, ears):
                 passed, rescued = passed + 1, rescued + bool(seen)
                 voice.say(f.stem, "passes everything" + "".join(f"; {x}" for x in seen))
             except voice.WrongChunks as e:
+                voice.note_finish(list(e.takes), [])
                 voice.say(f.stem, "fails in the finished sound: " + "; ".join([*(p for why in e.takes.values() for p in why), *seen]))
             except (voice.Stop, ValueError) as e:
                 voice.say(f.stem, f"stops: {e}" if isinstance(e, voice.Stop) else "stops: the sound can't be used")
     finally:
         voice.only_alone = settle
+    stuck = voice.stuck_words(script)
+    voice.say(after or "no round would end for a stuck word" + ("" if passed else f"; {len(stuck)} are stuck after the last one"))
+    voice.WORD_DIFFS.clear()
     voice.say(f"{good} takes pass the take checks, {passed} pass everything, {rescued} of them only because parts misheard on their own were settled")
     return good, passed, rescued
 

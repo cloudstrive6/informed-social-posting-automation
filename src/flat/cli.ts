@@ -87,7 +87,7 @@ export function deps(p?: Piece): Deps {
     claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
     peakCheckReady: () => peakCheckReady(),
     voiceRecords: voiceStore(),
-    keepTakes: p => keepTakes(b2Store(), p),
+    keepTakes: (p, before) => keepTakes(b2Store(), p, Date.now(), before),
   };
 }
 
