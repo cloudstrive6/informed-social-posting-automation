@@ -30,6 +30,7 @@ A film that passed its review and was then lost can be drawn again with no Claud
 
 Found by the reviewer and left as they are. Each one either stops a build loudly or is left to the picture reviewer.
 
+- A name that is up only while the hook text covers it still counts as shown. It gets a look fault and a correction, never a stop.
 - A name on a very thin tube whose middle is out of the frame is refused when the sign stands a little clear of it. Put the sign on the tube, or bring its middle into the frame.
 - A table top under 10 cm thick: a hand sent to the top itself, or below it, can stop the build. Aim the hand a centimetre or more above the top.
 - A lamp that blinks by changing size, and two materials that flicker in turn, are not measured. The picture reviewer has to catch them.
