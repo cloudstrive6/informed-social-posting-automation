@@ -49,7 +49,7 @@ jobs:
           json.dump({'findings': [], 'lines': [{'n': i + 1, 'shows': 'yes', 'why': ''} for i in range(n)], 'painted': [], 'cover': {'t': 5, 'why': ''}}, open('work/look.json', 'w'))
           P
           V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; if [ "$V" = 4 ]; then ../../node_modules/.bin/tsx maker.mjs trim; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || true; fi
-          tar -cf report.tar --exclude='*.glb' work scenes sheets; rm -rf work scenes sheets; mkdir saved; tar -xf report.tar -C saved --no-same-owner; bash round.sh again; ls scenes/*.glb | wc -l
+          tar -cf report.tar --exclude='*.glb' work scenes sheets script.json timeline.json; rm -rf work scenes sheets; mkdir saved; tar -xf report.tar -C saved --no-same-owner; bash round.sh again; ls scenes/*.glb | wc -l
       - name: Everything after the drawing, on plain moving test pictures of the right length
         run: |
           D=$(python3 -c "import json;print(json.load(open('timeline.json'))['dur'])"); node render.mjs cover "$(cat work/cover_t.txt)" script.json cover.jpg > /dev/null
