@@ -934,16 +934,16 @@ SMALL = set("a an and as at but by for from in is it its of on or so that the th
 # change (words for taking a medicine, for how sure a study is, or that name a symptom or a body term aren't on it, and never_plain() still keeps any of them that states a claim), never of what may not: a list of medical words always misses some (review, 2026-12-29: "overdose", "receptor").
 EVERYDAY = set("add adds answer answers arrive arrives ask asks become becomes big bit bring brings bright build builds busy carry carries "
                "carrying carried catch catches clever come comes door doors easy empty fill fills front funny gather gathers "
-               "go goes going great grab grabs hello help here hide hides house huge idea ideas job jobs key kind land lands let "
-               "lets lid little lot lots machine machines make makes making matter matters meet meets message messages move moves moving name "
-               "named nearby next nice open opens own pack packs part parts pick picks picture piece pieces place places "
-               "plain plan plans play plays pour pours pull pulls push pushes put puts quiet quietly reach reaches ready real room run runs "
-               "send sends sending shape shapes shift shifts sit sits soft sort sorts squeeze squeezes stay stays stir stirs "
+               "great grab grabs hello help here hide hides house huge idea ideas job jobs key kind land lands let "
+               "lets lid little machine machines make makes making meet meets message messages move moves moving name "
+               "named nearby next nice open opens own part parts picture piece pieces place places "
+               "plain plan plans play plays pour pours pull pulls put puts quiet quietly reach reaches ready real run runs "
+               "send sends sending shape shapes shift shifts sit sits soft sort sorts squeeze squeezes stir stirs "
                "store stores story strange stretch stretches sweep sweeps swap swaps tell tells thing things tiny tool tools trade trades "
-               "travel travels traveling trick tricks truck trucks turn turns turning way ways whole word words work works world wrap wraps".split())
+               "travel travels traveling trick tricks truck trucks turns turning way ways word words work works world wrap wraps".split())
 # Words that may stand beside a body word that is offered. Anything else there may make it a medical term ("blood sugar", "heart
 # attack", "chronic kidney", "failure of the heart"), and that is never offered.
-BESIDE_BODY = EVERYDAY | set("give gives pass passes take takes taking use uses using keep keeps hold holds see sees show shows a an the and or so but then that this these those which who it its is are was were be has have had can will does do your you my our their his her "
+BESIDE_BODY = EVERYDAY | set("go goes going turn push pushes give gives pass passes take takes taking use uses using keep keeps hold holds see sees show shows a an the and or so but then that this these those which who it its is are was were be has have had can will does do your you my our their his her "
                              "in into on of to from by at for with as if when while where there not isnt doesnt cant".split())
 
 
@@ -953,7 +953,7 @@ def swappable(text, phrase):
     letter, a "not", a direction, a claim word or a medical term: those keep the script exactly as it was checked."""
     lines = [norm(x) for x in re.split(r"[.!?]", text)]
     # the nearest real words on either side of every place it stands, past small ones ("sugar in your blood")
-    near = lambda w: [x for ws in lines for i, y in enumerate(ws) if y == w for side in (ws[:i][::-1], ws[i + 1:]) for x in [x for x in side if x not in SMALL][:1]]
+    near = lambda w: [x for ws in lines for i, y in enumerate(ws) if y == w for side in (ws[:i][::-1], ws[i + 1:]) for x in [x for x in side if x not in SMALL | {"our", "my", "his", "her"}][:1]]
     for w in phrase:
         body = w in BODY and w not in KEPT_BODY | EXACT | DIRECTION | DENY | HOW_OFTEN | term_words()     # as written: "liver" shares an ending with "live"
         if body and not all(x in BESIDE_BODY for x in near(w)):

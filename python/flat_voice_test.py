@@ -1681,9 +1681,9 @@ class Job(Quiet):
         for term, w in (("high blood sugar", "blood"), ("your blood pressure", "blood"), ("a heart attack", "heart"), ("chronic kidney disease", "kidney"), ("body mass index", "mass"),
                         ("body mass index", "index"), ("type two diabetes", "type"), ("bone density", "bone"), ("bone density", "density"), ("visceral fat", "fat"), ("your blood is here, and blood sugar", "blood"),
                         ("your small intestine", "intestine"), ("the stomach wall", "stomach"), ("the stomach wall", "wall"), ("your inner ear", "inner"), ("failure of the heart", "heart"), ("an attack on your heart", "heart"),
-                        ("inflammation of the liver", "liver"), ("high pressure in your blood", "blood"), ("sugar in your blood", "blood"), ("loss of muscle", "muscle")):
+                        ("inflammation of the liver", "liver"), ("high pressure in your blood", "blood"), ("sugar in your blood", "blood"), ("sugar in our blood", "blood"), ("an attack on her heart", "heart"), ("disease of our kidneys", "kidneys"), ("loss of muscle", "muscle")):
             self.assertFalse(text.swappable(f"It shows {term} here.", [w]), term)
-        for w in "take takes taking use uses using call wait keep hold new spots follow give stick old pass seems show find say look know wall walls inner small large".split():
+        for w in "take takes taking use uses using call wait keep hold new spots pack push pick stay matter lots whole room go turn follow give stick old pass seems show find say look know wall walls inner small large".split():
             self.assertFalse(text.swappable(f"You {w} it here.", [w]), w)
         # the fixed advice line is said word for word, so its words are never offered
         settings = (Path(__file__).resolve().parents[1] / "src/flat/settings.ts").read_text(encoding="utf-8")
