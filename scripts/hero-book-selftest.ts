@@ -292,8 +292,8 @@ await test("a film that doesn't match the script and voice is refused, and the r
 await test("a hormone's name is pinned to the thing itself, never put in the small line, and a film without it is refused", async () => {
   assert.deepEqual([hero.namesOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin"])], [["Insulin"], "Adults only.", ""]);
   assert.deepEqual(hero.namesOf(["Insulin was measured once", "Insulin and glucagon", "One trial"]), [], "only a name alone is a name");
-  const room = hero.heroLimits.noteProblem!, six = "Your cells answer to it less.";
-  assert.deepEqual(room(["Insulin"], six), [], "a name takes no room in the small line"); assert.match(room(["Insulin"], "It leaves.").join(), /at least 6 spoken words/); assert.match(room(["Insulin", "Leptin", "Ghrelin"], six).join(), /the most is 2/);
+  const room = hero.heroLimits.noteProblem!, six = "Your cells answer to it less after that.";
+  assert.deepEqual(room(["Insulin"], six), [], "a name takes no room in the small line"); assert.match(room(["Insulin"], "It leaves.").join(), /at least 8 spoken words/); assert.match(room(["Insulin", "Leptin", "Ghrelin"], six).join(), /the most is 2/);
   assert.deepEqual(hero.namesOf(["GLP-1", "Peptide YY"]), ["GLP-1", "Peptide YY"]);
   const up = (s: [number, number][]) => hero.nameTimes("Insulin", { t0: 2, t1: 4 }, s.map(([t0, t1]) => ({ t0, t1, text: "Insulin" })));
   assert.deepEqual([up([[1, 6]]), up([[2, 2.6], [2.2, 3.1]]), up([[2, 2.1], [2.5, 2.6]]), up([[2, 2.5], [2, 2.5]])], [[[2, 4]], [[2, 3.1]], [], [[2, 2.5]]]);
