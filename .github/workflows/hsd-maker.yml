@@ -46,15 +46,19 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with: { python-version: "3.12" } # the locked packages are for 3.12
       - name: This run's own shelf in the private store
         id: shelf
         run: S="$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; echo "shelf=$S" >> "$GITHUB_OUTPUT"; echo "HSD_SHELF=$S" >> "$GITHUB_ENV"; echo "FILM_DIR=$RUNNER_TEMP/film" >> "$GITHUB_ENV"
       - name: Tools (no keys)
-        run: (cd ../.. && npm ci > /dev/null); bash tools.sh page; bash tools.sh blender
+        run: (cd ../.. && npm ci > /dev/null); bash tools.sh page; bash tools.sh blender; bash tools.sh sound
       - name: Attack the box; the run stops here if one door is open (no keys)
         run: bash box_test.sh
       - name: The small tests (no keys)
         run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+      - name: The last step, tried on a made-up film before anything is spent (no keys)
+        run: bash assemble_test.sh
       - name: Bring in the script, voice and recent people (private store keys)
         run: (cd ../.. && npx tsx src/hero/cli.ts film-pull); ../../node_modules/.bin/tsx store.mjs people
         env:
@@ -187,7 +191,8 @@ jobs:
 
   clear:
     needs: [make, draw, assemble]
-    if: always() && needs.make.outputs.shelf != ''
+    # only after a finished film: when a later job fails, the drawn parts stay (at most 7 days), so "Re-run failed jobs" can carry on without Claude
+    if: needs.assemble.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
