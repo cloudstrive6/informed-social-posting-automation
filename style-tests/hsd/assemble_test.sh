@@ -1,5 +1,5 @@
 #!/bin/bash
-# The last step, tried on a made-up film of 4 seconds before any Claude call is spent: the joining, the music, the effects, the level and the film checks. No keys. Needs tools.sh sound. bash assemble_test.sh
+# The last step, tried on a made-up film of 4 seconds before any Claude call is spent: the joining, the music, the effects, the level, the film checks and the packing. No keys. Needs tools.sh sound. bash assemble_test.sh
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; export GITHUB_STEP_SUMMARY="$D/summary"
 cp "$H"/{assemble.sh,build_audio.py,mix.py,white_check.py} "$D/"; mkdir -p "$D/audio" "$D/scenes"; cp "$H/audio/music.flac" "$D/audio/"; cd "$D"
@@ -10,4 +10,8 @@ for p in 0 1 2 3; do ffmpeg -v error -y -f lavfi -i "testsrc2=size=1080x1920:rat
 bash assemble.sh 4 > log 2>&1 || { echo "FAIL: the film could not be joined"; tail -n 8 log; exit 1; }
 grep -q "^film: 240 frames, 1080x1920 at 60$" log || { echo "FAIL: the joined film is wrong"; cat log; exit 1; }
 ffprobe -v error -select_streams a -show_entries stream=codec_name,sample_rate -of csv=p=0 final.mp4 | grep -q "aac,48000" || { echo "FAIL: the film has no sound"; exit 1; }
+echo '{"title":"T","shots":[{"s":0,"lab":"Your heart","text":"It pumps blood.","care":"none"},{"s":1,"lab":"Your blood","text":"It carries oxygen.","care":"none"}],"picture_facts":[],"cover":{"words":"Your heart"},"medicines":[],"key_warning":""}' > script.json
+echo '[{"t0":2.5,"t1":3.5,"text":"Oxygen"}]' > scenes/signs.json; ffmpeg -v error -y -i final.mp4 -frames:v 1 cover.jpg
+command -v cygpath > /dev/null && export HSD_DIR=$(cygpath -m "$D") || export HSD_DIR=$D
+COVER_T=1 "$H/../../node_modules/.bin/tsx" "$H/maker.mjs" pack "$HSD_DIR/final.mp4" "$HSD_DIR/cover.jpg" "$HSD_DIR/film" > log 2>&1 && [ "$(ls film | wc -l)" = 6 ] || { echo "FAIL: the film could not be packed"; cat log; exit 1; }
 echo "joining test passed"
