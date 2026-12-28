@@ -294,11 +294,12 @@ def plain_words(line):
     return re.findall(r"[a-z0-9]+", line.lower().replace("'", "").replace("\u2019", ""))
 
 
-def stuck_words(script):
+def stuck_words(script, kept=None):
     """The script words that were misheard in STUCK_TAKES or more refused takes, on the word record alone, most often first:
     [{scene, word, heard, takes}]. A difference that was settled isn't one, and neither is a small word, a word that isn't
-    written that way in the scene, a word of the fixed advice line (ADVICE), a word of a warning or another safety scene (care), or a place that holds anything text.swappable() keeps as it is."""
-    seen, now, lines = {}, [], {s["id"]: s["text"] for s in script["scenes"] if s.get("care", "none") == "none"}
+    written that way in the scene, a word of the fixed advice line (ADVICE), a word of a warning or another safety scene (care), or a place that holds anything text.swappable() keeps as it is.
+    `kept`, a dict, gets how many words were misheard as often and are kept, under the rule that keeps them (never a word)."""
+    seen, held, now, lines = {}, {}, [], {s["id"]: s["text"] for s in script["scenes"] if s.get("care", "none") == "none"}
     for d in WORD_DIFFS:
         if "take" not in d and "finished" not in d:
             now += d.get("differences", [])
@@ -307,13 +308,20 @@ def stuck_words(script):
             for x in now:
                 words, line = x["expected"].split(), lines.get(x["scene"], "")
                 fixed = plain_words(ADVICE) if ADVICE in line else []
-                if not text.swappable(line, words):
+                why = text.why_kept(line, words) if line else "a safety scene"
+                for w in {w for w in words if w not in SMALL and (why or w in fixed)}:
+                    held.setdefault((x["scene"], w), {}).setdefault(why or "the fixed advice line", set()).add(d.get("take") or d["finished"])
+                if why:
                     continue
                 for w in {w for w in words if w not in SMALL and w in plain_words(line) and w not in fixed}:
                     at = seen.setdefault((x["scene"], w), {"heard": {}, "takes": set()})
                     at["takes"].add(d.get("take") or d["finished"])
                     at["heard"][x["heard"]] = at["heard"].get(x["heard"], 0) + 1
         now = []
+    for whys in held.values() if kept is not None else ():
+        if len(set().union(*whys.values())) >= STUCK_TAKES:
+            why = max(whys, key=lambda k: len(whys[k]))
+            kept[why] = kept.get(why, 0) + 1
     often = sorted(((k, v) for k, v in seen.items() if len(v["takes"]) >= STUCK_TAKES), key=lambda x: -len(x[1]["takes"]))
     return [{"scene": scene, "word": w, "heard": sorted(v["heard"], key=lambda h: -v["heard"][h])[:3], "takes": len(v["takes"])} for (scene, w), v in often[:STUCK_MOST]]
 

@@ -115,8 +115,10 @@ def replay(script, takes, ears):
                 voice.say(f.stem, f"stops: {e}" if isinstance(e, voice.Stop) else "stops: the sound can't be used")
     finally:
         voice.only_alone = settle
-    stuck = voice.stuck_words(script)
+    kept = {}
+    stuck = voice.stuck_words(script, kept)
     voice.say(after or "no round would end for a stuck word" + ("" if passed else f"; {len(stuck)} are stuck after the last one"))
+    voice.say("words misheard in two or more refused takes that keep the script as it is: " + ("; ".join(f"{n} because of {why}" for why, n in sorted(kept.items())) or "none"))
     voice.WORD_DIFFS.clear()
     voice.say(f"{good} takes pass the take checks, {passed} pass everything, {rescued} of them only because parts misheard on their own were settled")
     return good, passed, rescued

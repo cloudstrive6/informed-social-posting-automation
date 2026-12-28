@@ -1735,6 +1735,18 @@ class Job(Quiet):
                           ([{"differences": [{"scene": "s1", "expected": "livers", "heard": "oh"}]}, {"take": "a", "ok": False}, {"differences": [{"scene": "s1", "expected": "livers", "heard": "oh"}]}, {"take": "b", "ok": False}], [])):
             voice.WORD_DIFFS[:] = log
             self.assertEqual([w["word"] for w in voice.stuck_words(script)], want, log)
+        # and why a word that is misheard as often is kept: a rule's name and a count, never the word
+        for scene, expected, why in (({"text": "It moves the lower part."}, "lower", "a word that must stay exact"), ({"text": "It moves.", "care": "warning"}, "moves", "a safety scene"),
+                                     ({"text": "Your liver inflames."}, "liver", "a body word beside a word that isn't on the plain list"), ({"text": "Your heart and liver rest."}, "liver", "a body word beside another body word"),
+                                     ({"text": voice.ADVICE}, "personal", "a word that isn't on the everyday list"), ({"text": "It moves."}, "moves", "")):
+            voice.WORD_DIFFS[:] = [x for k in "ab" for x in ({"differences": [{"scene": "s1", "expected": expected, "heard": "other"}]}, {"take": k, "ok": False})]
+            kept = {}
+            self.assertEqual(len(voice.stuck_words({"scenes": [{"id": "s1", **scene}]}, kept)), 0 if why else 1, expected)
+            self.assertEqual(kept, {why: 1} if why else {}, expected)
+            voice.WORD_DIFFS[:] = voice.WORD_DIFFS[:2]
+            kept = {}
+            voice.stuck_words({"scenes": [{"id": "s1", **scene}]}, kept)
+            self.assertEqual(kept, {}, "one take is not stuck")
         voice.WORD_DIFFS.clear()
 
     def test_the_take_closest_to_the_approved_ones_is_used(self):
@@ -2031,6 +2043,7 @@ class Job(Quiet):
         self.assertIn("(one plain word; with its neighbours, 1 of 1 heard exactly; by the second listener, 1 of 1; exactly these differences seen 1 times so far); the whole sound has 0 differences; settled", self.log.getvalue())
         self.assertEqual(again.replay(script, takes, Ears(chunks={1: [said[1].replace("seventy two", "seventy")] * 3}, said=said)), (3, 0, 0))
         self.assertIn("no round would end for a stuck word; 0 are stuck", self.log.getvalue())
+        self.assertIn("keep the script as it is: 1 because of a number, unit or letter", self.log.getvalue())
         self.assertIn("a word that must be exact: 1 words (a number or unit) heard as 0 (plain)", self.log.getvalue())
         for (e, h), want in {("a while", "awhile"): "only the spaces differ, 2 words written as 1", ("liver", "lover"): "a word that must be exact: 1 words (the body) heard as 1 (plain), letters 0.8 alike, another stem, pronounced 0.",
                              ("not", ""): "a word that must be exact: 1 words (a negative) heard as 0 (plain)"}.items():

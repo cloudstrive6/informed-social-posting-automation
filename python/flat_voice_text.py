@@ -948,8 +948,8 @@ BESIDE_BODY = EVERYDAY | set("rest rests get gets got make makes made works star
                              "in into on of to from by at for with as if when while where there not isnt doesnt cant".split())
 
 
-def swappable(text, phrase):
-    """Whether a word that keeps being misheard may be offered to the script's writer for another one: a word of EVERYDAY, or a
+def why_kept(text, phrase):
+    """Why a misheard phrase is never offered for another word, as a rule's name for a public log (never a word), or "" when it may be. Whether a word that keeps being misheard may be offered to the script's writer for another one: a word of EVERYDAY, or a
     part of the body (BODY without KEPT_BODY) that is no piece of a longer term. Never a phrase with a name, a number, a unit, a
     letter, a "not", a direction, a claim word or a medical term: those keep the script exactly as it was checked."""
     lines, whole = [norm(x) for x in re.split(r"[.!?,;:]", text)], [norm(x) for x in re.split(r"[.!?]", text)]
@@ -958,11 +958,23 @@ def swappable(text, phrase):
     near = lambda w, lines: [x for ws in lines for i, y in enumerate(ws) if y == w for side in (ws[:i][::-1], ws[i + 1:]) for x in [x for x in side if x not in SMALL | {"our", "my", "his", "her", "into", "onto", "through"}][:1]]
     for w in phrase:
         body = w in BODY and w not in KEPT_BODY | EXACT | DIRECTION | DENY | HOW_OFTEN | term_words()     # as written: "liver" shares an ending with "live"
-        if body and (not all(x in BESIDE_BODY for x in near(w, lines)) or any(x in BODY for x in near(w, whole))):
-            return False
-        if counting_word(w) or len(w) < 2 and w not in ("a", "i") or is_name([w]) or named(text, w) or not body and (never_plain(w) or w not in EVERYDAY | SMALL):
-            return False
-    return bool(phrase) and any(w not in SMALL for w in phrase)
+        if body and any(x in BODY for x in near(w, whole)):
+            return "a body word beside another body word"
+        if body and not all(x in BESIDE_BODY for x in near(w, lines)):
+            return "a body word beside a word that isn't on the plain list"
+        if counting_word(w) or len(w) < 2 and w not in ("a", "i"):
+            return "a number, unit or letter"
+        if is_name([w]) or named(text, w):
+            return "a name"
+        if not body and never_plain(w):
+            return "a word that must stay exact"
+        if not body and w not in EVERYDAY | SMALL:
+            return "a word that isn't on the everyday list"
+    return "" if any(w not in SMALL for w in phrase) else "only small words"
+
+
+def swappable(text, phrase):
+    return not why_kept(text, phrase)
 
 
 def word_count(text):
