@@ -1700,7 +1700,7 @@ class Job(Quiet):
         for w in (["carry"], ["your", "carry"]):
             self.assertTrue(text.swappable(line, w), w)
         self.assertFalse(text.swappable(line, ["not", "carry"]))
-        for good_line, w in (("Your liver makes it.", "liver"), ("It moves into the liver.", "liver"), ("The machine is in your stomach. Sugar comes later.", "stomach")):
+        for good_line, w in (("Your liver makes it.", "liver"), ("It moves into the liver.", "liver"), ("After that, your liver slowly releases it.", "liver"), ("Now your stomach empties more slowly.", "stomach"), ("Your brain gets the message.", "brain"), ("The machine is in your stomach. Sugar comes later.", "stomach")):
             self.assertTrue(text.swappable(good_line, [w]), good_line)
         self.assertFalse(text.swappable(line, []))
 

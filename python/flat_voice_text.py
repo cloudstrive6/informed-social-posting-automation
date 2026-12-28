@@ -943,7 +943,8 @@ EVERYDAY = set("add adds answer answers arrive arrives ask asks become becomes b
                "travel travels traveling trick tricks truck trucks turns turning way ways word words work works world wrap wraps".split())
 # Words that may stand beside a body word that is offered. Anything else there may make it a medical term ("blood sugar", "heart
 # attack", "chronic kidney", "failure of the heart"), and that is never offered.
-BESIDE_BODY = EVERYDAY | set("go goes going turn push pushes give gives pass passes take takes taking use uses using keep keeps hold holds see sees show shows a an the and or so but then that this these those which who it its is are was were be has have had can will does do your you my our their his her "
+BESIDE_BODY = EVERYDAY | set("rest rests get gets got make makes made work works start starts stop stops tell tells ask asks need needs burn burns burned store stores stored release releases empty empties fill fills "
+                             "slowly quickly gently really also just only still even again first later soon now then today tonight night day time all both each every more less most much next go goes going turn push pushes give gives pass passes take takes taking use uses using keep keeps hold holds see sees show shows a an the and or so but then that this these those which who it its is are was were be has have had can will does do your you my our their his her "
                              "in into on of to from by at for with as if when while where there not isnt doesnt cant".split())
 
 
@@ -951,7 +952,7 @@ def swappable(text, phrase):
     """Whether a word that keeps being misheard may be offered to the script's writer for another one: a word of EVERYDAY, or a
     part of the body (BODY without KEPT_BODY) that is no piece of a longer term. Never a phrase with a name, a number, a unit, a
     letter, a "not", a direction, a claim word or a medical term: those keep the script exactly as it was checked."""
-    lines = [norm(x) for x in re.split(r"[.!?]", text)]
+    lines = [norm(x) for x in re.split(r"[.!?,;:]", text)]
     # the nearest real words on either side of every place it stands, past small ones ("sugar in your blood")
     near = lambda w: [x for ws in lines for i, y in enumerate(ws) if y == w for side in (ws[:i][::-1], ws[i + 1:]) for x in [x for x in side if x not in SMALL | {"our", "my", "his", "her"}][:1]]
     for w in phrase:
