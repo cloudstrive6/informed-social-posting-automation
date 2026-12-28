@@ -33,7 +33,7 @@ jobs:
       - name: Attack the box
         run: bash box_test.sh
       - name: The small tests
-        run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+        run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; bash again_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
       - name: The last step, tried on a made-up film
         run: bash assemble_test.sh
       - name: Build a real scenes file in the box, measure and photograph it
@@ -41,10 +41,18 @@ jobs:
           mkdir -p work; cp check/scenes.py work/; cp check/{script,timing}.json .; python3 -I make_timeline.py timing.json
           bash round.sh build; sed -n '/BUILD_/p' work/build.log; tail -3 work/check.log
           python3 -c "import json;r=json.load(open('scenes/build_report.json'));print(len(r['errors']),'errors');assert not r['errors']"; ls sheets/sheet01.jpg sheets/full00.jpg
+      - name: Lose the build, then make it again from its saved report, as hsd-again.yml does
+        run: |
+          python3 - <<'P'
+          import json
+          n = len(json.load(open('script.json'))['shots'])
+          json.dump({'findings': [], 'lines': [{'n': i + 1, 'shows': 'yes', 'why': ''} for i in range(n)], 'painted': [], 'cover': {'t': 5, 'why': ''}}, open('work/look.json', 'w'))
+          P
+          V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; if [ "$V" = 4 ]; then ../../node_modules/.bin/tsx maker.mjs trim; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || true; fi
+          tar -cf report.tar --exclude='*.glb' work scenes sheets; rm -rf work scenes sheets; mkdir saved; tar -xf report.tar -C saved --no-same-owner; bash round.sh again; ls scenes/*.glb | wc -l
       - name: Everything after the drawing, on plain moving test pictures of the right length
         run: |
-          ../../node_modules/.bin/tsx maker.mjs trim || echo "no sign to leave out"
-          D=$(python3 -c "import json;print(json.load(open('timeline.json'))['dur'])"); echo 5 > work/cover_t.txt; node render.mjs cover 5 script.json cover.jpg > /dev/null
+          D=$(python3 -c "import json;print(json.load(open('timeline.json'))['dur'])"); node render.mjs cover "$(cat work/cover_t.txt)" script.json cover.jpg > /dev/null
           ffmpeg -v error -y -f lavfi -i "sine=frequency=700:sample_rate=48000:duration=$D" -af "tremolo=f=4:d=0.8" -ac 1 narration.wav
           for p in 0 1 2 3; do F=$(python3 -c "f=round($D*60);print(f*($p+1)//4-f*$p//4)"); ffmpeg -v error -y -f lavfi -i "testsrc2=size=1080x1920:rate=60" -frames:v "$F" -vf "drawbox=y=1250:w=iw:h=300:color=white:t=fill,format=yuv420p" -color_range tv -c:v libx264 -preset ultrafast "part-$p.mp4"; done
           bash assemble.sh 4; COVER_T="$(cat work/cover_t.txt)" ../../node_modules/.bin/tsx maker.mjs pack final.mp4 cover.jpg "$PWD/film"; ls film; ../../node_modules/.bin/tsx check/filmcheck.mts "$PWD"
