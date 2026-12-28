@@ -95,6 +95,11 @@ export async function sendText(path: string, name: string, caption: string, wait
   if (!telegramEnabled()) throw new Error("Telegram isn't set up");
   await sendFile("sendDocument", () => { const fd = new FormData(); fd.append("chat_id", chatId()!); fd.append("caption", caption); fd.append("document", new Blob([readFileSync(path)], { type: "text/plain" }), name); return fd; }, wait);
 }
+/** A voice take, for the owner to listen to in the chat. A failure is an error. */
+export async function sendTake(path: string, name: string, caption: string, wait?: number) {
+  if (!telegramEnabled()) throw new Error("Telegram isn't set up");
+  await sendFile("sendAudio", () => { const fd = new FormData(); fd.append("chat_id", chatId()!); fd.append("caption", caption); fd.append("audio", new Blob([readFileSync(path)], { type: "audio/mpeg" }), name); return fd; }, wait);
+}
 /** A film and its cover, for the owner to watch. The size and frame rate stay the film's own. Unlike a preview, a failure is an error: nobody would know it never came. */
 export async function sendFilm(video: string, cover: string, caption: string, wait?: number) {
   if (!telegramEnabled()) throw new Error("Telegram isn't set up");

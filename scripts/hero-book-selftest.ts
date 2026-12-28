@@ -515,7 +515,7 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
   const code = readFileSync(join(REPO, ".github/workflows/hero-show.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
   assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m); assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token/.test(code));
   for (const x of code.split(/\n      - /).slice(1)) assert.ok(!(/B2_/.test(x) && /TELEGRAM_/.test(x)), x.slice(0, 60));
-  const { FILM_BYTES, filmKbps, sendFilm, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
+  const { FILM_BYTES, filmKbps, sendFilm, sendTake, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
   for (const sec of [15, 30.5, 60, 180]) assert.ok((filmKbps(sec) + 192) * 1000 / 8 * sec < FILM_BYTES, `${sec} s`);
   mkdirSync(dir, { recursive: true }); const v = join(dir, "final.mp4"), c = join(dir, "cover.jpg"); writeFileSync(v, "film"); writeFileSync(c, "cover");
   const sent: string[] = []; let ok = true;
@@ -529,7 +529,15 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
     globalThis.fetch = (async (u: any, o: any) => { if (drops-- > 0) throw new TypeError("fetch failed"); return answer(u, o); }) as any;
     await sendText(c, "checks.txt", "x", 1); assert.deepEqual(sent, ["sendDocument to 42"]);
     drops = 2; await assert.rejects(sendText(c, "checks.txt", "x", 1));
+    drops = 0; sent.length = 0; await sendTake(c, "t00_r1_0.mp3", "x", 1); assert.deepEqual(sent, ["sendAudio to 42"]);
+    ok = false; await assert.rejects(sendTake(c, "t00_r1_0.mp3", "x", 1));
   } finally { globalThis.fetch = was.fetch; process.env.TELEGRAM_BOT_TOKEN = was.t ?? ""; process.env.TELEGRAM_CHAT_ID = was.c ?? ""; }
+});
+
+await test("only named takes are sent, and a name is never a path", async () => {
+  const { takeNames } = await import("../src/hero/takes.js");
+  assert.deepEqual(takeNames("t00_r2_0, t00_r3_0 t00_r2_0"), ["t00_r2_0", "t00_r3_0"]);
+  for (const bad of [undefined, "", "../t00_r2_0", "t00_r2_0.wav", "all", "t00_r1_0 t00_r1_1 t00_r1_2 t00_r2_0 t00_r2_1"]) assert.throws(() => takeNames(bad), String(bad));
 });
 
 await test("the owner is told all the final checks said, and the public log only names and counts", async () => {

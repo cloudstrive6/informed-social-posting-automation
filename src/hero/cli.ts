@@ -19,6 +19,7 @@
  *   why-pull     the private store, reading only: what the voice's takes and the final checks said, into FILM_DIR. The log gets counts only
  *   why          Telegram: sends that to the owner's own chat as a text file
  *   takes-pull   the private store, reading only: a piece's script and its saved voice takes, into FILM_DIR
+ *   takes-show   Telegram: sends the chosen takes (TAKES, up to 4 names) to the owner's own chat, to listen to
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
@@ -46,6 +47,7 @@ import { heroQuota, type Mode } from "../flat/settings.js";
 import { b2Store, claimOnce, putOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
 import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
 import { unapprovedNames } from "../flat/tools.js";
+import { takeNames } from "./takes.js";
 import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
 
 const env = process.env;
@@ -291,6 +293,11 @@ const commands: Record<string, () => Promise<void>> = {
     for (const k of takes) await s.download(k, join(dir, "takes", k.slice(at.length)));
     if (!takes.length) throw new Error("this piece has no saved takes");
     log.info(`${piece}: ${takes.length} saved takes`);
+  },
+  "takes-show": async () => {
+    const { sendTake } = await import("../notify/telegram.js"), { date, piece } = ref(), names = takeNames(env.TAKES);
+    for (const n of names) await sendTake(join(filmDir(), "takes", `${n}.mp3`), `InforMed-${date}-${piece}-${n}.mp3`, `InforMed ${date} ${piece}: voice take ${n}, to listen to. Nothing is booked by this message.`);
+    log.info(`${date} ${piece}: ${names.length} takes sent`);
   },
   why: async () => {
     const { sendText } = await import("../notify/telegram.js"), { date, piece } = ref();
