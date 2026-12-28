@@ -423,7 +423,7 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
   const code = readFileSync(join(REPO, ".github/workflows/hero-show.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
   assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m); assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token/.test(code));
   for (const x of code.split(/\n      - /).slice(1)) assert.ok(!(/B2_/.test(x) && /TELEGRAM_/.test(x)), x.slice(0, 60));
-  const { FILM_BYTES, filmKbps, sendFilm } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
+  const { FILM_BYTES, filmKbps, sendFilm, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
   for (const sec of [15, 30.5, 60, 180]) assert.ok((filmKbps(sec) + 192) * 1000 / 8 * sec < FILM_BYTES, `${sec} s`);
   mkdirSync(dir, { recursive: true }); const v = join(dir, "final.mp4"), c = join(dir, "cover.jpg"); writeFileSync(v, "film"); writeFileSync(c, "cover");
   const sent: string[] = []; let ok = true;
@@ -431,8 +431,21 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
     globalThis.fetch = (async (u: any, o: any) => { sent.push(`${String(u).split("/").pop()} to ${o.body.get("chat_id")}`); return { json: async () => ({ ok, result: {}, description: "no" }) }; }) as any;
     process.env.TELEGRAM_BOT_TOKEN = ""; process.env.TELEGRAM_CHAT_ID = ""; await assert.rejects(sendFilm(v, c, "x")); assert.deepEqual(sent, []);
     process.env.TELEGRAM_BOT_TOKEN = "test-bot"; process.env.TELEGRAM_CHAT_ID = "42"; await sendFilm(v, c, "x"); assert.deepEqual(sent, ["sendPhoto to 42", "sendVideo to 42"]);
-    ok = false; await assert.rejects(sendFilm(v, c, "x"));
+    ok = false; sent.length = 0; await assert.rejects(sendFilm(v, c, "x")); assert.equal(sent.length, 1, "a refusal is not tried again");
+    // a dropped connection is tried once more, and only once
+    ok = true; sent.length = 0; let drops = 1; const answer = globalThis.fetch;
+    globalThis.fetch = (async (u: any, o: any) => { if (drops-- > 0) throw new TypeError("fetch failed"); return answer(u, o); }) as any;
+    await sendText(c, "checks.txt", "x", 1); assert.deepEqual(sent, ["sendDocument to 42"]);
+    drops = 2; await assert.rejects(sendText(c, "checks.txt", "x", 1));
   } finally { globalThis.fetch = was.fetch; process.env.TELEGRAM_BOT_TOKEN = was.t ?? ""; process.env.TELEGRAM_CHAT_ID = was.c ?? ""; }
+});
+
+await test("the owner is told all the final checks said, and the public log only names and counts", async () => {
+  const p = await wordsOf(heroWorld()); p.state.reason = "secret reason";
+  p.write("check-medical.json", { check: "medical", result: "FAIL", problems: ["secret problem"], issues: [{ severity: "must", target: "shots", line: "at 3 s", problem: "secret fault", fix: "secret fix" }] });
+  const w = cli.whyText(p);
+  for (const x of ["secret reason", "secret problem", "must-fix (shots) at at 3 s: secret fault", "secret fix", "TRUST: not run"]) assert.ok(w.text.includes(x), x);
+  assert.match(w.counts, /^medical FAIL \(must 1, should 0, tiny 0, problems 1\); picture not run/); assert.ok(!/secret/.test(w.counts));
 });
 
 await test("the topic radar runs for this format only while it is switched on", async () => {

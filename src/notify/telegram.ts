@@ -82,8 +82,21 @@ export async function sendPreview(item: ContentItem, files: { video?: string; sl
 export const FILM_BYTES = 47 * 1024 * 1024;
 /** The video bitrate (kbit/s) that brings a film of this length under the limit, sound included. */
 export const filmKbps = (seconds: number) => Math.floor(FILM_BYTES * 8 / 1000 / seconds * 0.93) - 192;
+/** One more try when the connection drops (fetch's own TypeError). An answer from Telegram is never asked for twice. */
+async function sendFile(method: string, form: () => FormData, wait = 5000) {
+  try { await tg(method, form()); } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    log.warn(`telegram ${method}: the connection dropped, trying once more`);
+    await new Promise(r => setTimeout(r, wait)); await tg(method, form());
+  }
+}
+/** A text file, for the owner's own chat. A failure is an error. */
+export async function sendText(path: string, name: string, caption: string, wait?: number) {
+  if (!telegramEnabled()) throw new Error("Telegram isn't set up");
+  await sendFile("sendDocument", () => { const fd = new FormData(); fd.append("chat_id", chatId()!); fd.append("caption", caption); fd.append("document", new Blob([readFileSync(path)], { type: "text/plain" }), name); return fd; }, wait);
+}
 /** A film and its cover, for the owner to watch. The size and frame rate stay the film's own. Unlike a preview, a failure is an error: nobody would know it never came. */
-export async function sendFilm(video: string, cover: string, caption: string) {
+export async function sendFilm(video: string, cover: string, caption: string, wait?: number) {
   if (!telegramEnabled()) throw new Error("Telegram isn't set up");
   let file = video;
   if (statSync(video).size > FILM_BYTES) {
@@ -94,10 +107,12 @@ export async function sendFilm(video: string, cover: string, caption: string) {
     if (statSync(file).size > FILM_BYTES) throw new Error("the copy is still too big to send");
   }
   for (const [method, field, path, type] of [["sendPhoto", "photo", cover, "image/jpeg"], ["sendVideo", "video", file, "video/mp4"]] as const) {
-    const fd = new FormData();
-    fd.append("chat_id", chatId()!); fd.append("caption", method === "sendVideo" ? caption : "Its cover"); if (method === "sendVideo") fd.append("supports_streaming", "true");
-    fd.append(field, new Blob([readFileSync(path)], { type }), basename(path));
-    await tg(method, fd);
+    await sendFile(method, () => {
+      const fd = new FormData();
+      fd.append("chat_id", chatId()!); fd.append("caption", method === "sendVideo" ? caption : "Its cover"); if (method === "sendVideo") fd.append("supports_streaming", "true");
+      fd.append(field, new Blob([readFileSync(path)], { type }), basename(path));
+      return fd;
+    }, wait);
   }
 }
 
