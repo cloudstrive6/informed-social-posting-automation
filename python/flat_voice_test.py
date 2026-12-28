@@ -1832,9 +1832,12 @@ class Job(Quiet):
         soft = {last: [said[last].replace("we plan", "we clan")] * 3}
         self.assertEqual(again.replay(script, takes, Ears(chunks=soft, said=said)), (3, 3, 3), self.log.getvalue())
         self.assertIn("1 of", self.log.getvalue())
-        self.assertIn("(one plain word); the whole sound has 0 differences; settled", self.log.getvalue())
+        self.assertIn("(one plain word; with its neighbours, 1 of 1 heard exactly); the whole sound has 0 differences; settled", self.log.getvalue())
         self.assertEqual(again.replay(script, takes, Ears(chunks={1: [said[1].replace("seventy two", "seventy")] * 3}, said=said)), (3, 0, 0))
-        self.assertIn("a word that must be exact", self.log.getvalue())
+        self.assertIn("a word that must be exact: 1 words (a number or unit) heard as 0 (plain)", self.log.getvalue())
+        for (e, h), want in {("a while", "awhile"): "only the spaces differ, 2 words written as 1", ("liver", "lover"): "a word that must be exact: 1 words (the body) heard as 1 (plain), letters 0.8 alike, another stem",
+                             ("not", ""): "a word that must be exact: 1 words (a negative) heard as 0 (plain)"}.items():
+            self.assertTrue(again.kind("we go on", e.split(), h.split()).startswith(want), again.kind("we go on", e.split(), h.split()))
         self.assertEqual(len(self.fake.sent), sent, "nothing was sent")
         for w in ("clan", "foundayo", "seventy"):
             self.assertNotIn(w, self.log.getvalue().lower())

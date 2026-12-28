@@ -7,6 +7,7 @@ differently on its own, what kind of words differ and whether flat_voice.only_al
 It can't see how many output tokens a take used, so it doesn't repeat the check for a take that the output limit cut off.
 """
 import argparse
+import difflib
 import sys
 from pathlib import Path
 
@@ -16,14 +17,28 @@ import flat_voice_text as text
 import flat_voice_timing as timing
 
 
+def why_exact(w):
+    """Which of the lists makes a word one that must be exact, for a public log: a list's name, never the word."""
+    forms = text.stems(w)
+    for name, yes in (("a single letter", len(w) < 2), ("a negative", w in text.NEG), ("a turning word", w in text.TURN), ("a medicine", w in text.NAMES or text.medicine(w)),
+                      ("a number or unit", text.counting_word(w)), ("a medical term", w in text.term_words()), ("when or how often", bool(forms & text.HOW_OFTEN)),
+                      ("a denying word", bool(forms & text.DENY)), ("a direction", bool(forms & text.DIRECTION)), ("the body", bool(forms & text.BODY))):
+        if yes:
+            return name
+    return "another strict word" if text.strict_word(w) else "a claim word" if forms & text.CLAIM_STEMS else ""
+
+
 def kind(said, e, h):
     """What kind of difference one place is, for a public log."""
     if text.is_name(e):
         return "an approved name"
-    if any(map(text.strict_word, e + h)):
-        return "a word that must be exact"
-    if any(text.stems(w) & text.CLAIM_STEMS for w in e + h):
-        return "a claim word"
+    if e and h and "".join(e) == "".join(h):
+        return f"only the spaces differ, {len(e)} words written as {len(h)}"
+    if any(map(text.never_plain, e + h)):
+        alike = round(difflib.SequenceMatcher(None, "".join(e), "".join(h), autojunk=False).ratio(), 1)
+        lists = [" and ".join(sorted({why_exact(w) for w in ws} - {""})) or "plain" for ws in (e, h)]
+        return (f"a word that must be exact: {len(e)} words ({lists[0]}) heard as {len(h)} ({lists[1]}), letters {alike} alike, "
+                f"{'the same' if e and h and text.stems(e[-1]) & text.stems(h[-1]) else 'another'} stem")
     if any(text.named(said, w) for w in e):
         return "a name in the script"
     if not h or not e:
@@ -46,7 +61,9 @@ def replay(script, takes, ears):
         n, why = settle(chunks, us, path, res, heard, heard_as, found, *rest)
         said = " ".join(c["text"] for c in chunks)
         kinds = [kind(c["text"], e, h) for c in chunks if c["n"] in found for _, e, h in text.places(c["text"], heard_as.get(c["n"], ""))]
-        seen.append(f"{len(found)} of {len(chunks)} parts heard differently on their own ({', '.join(kinds)}); the whole sound has {len(text.places(said, heard))} "
+        exact = [voice.heard_wider(chunks, k, rest[0], rest[1], rest[2]) for k, c in enumerate(chunks) if c["n"] in found]
+        wide = f"; with its neighbours, {sum(exact)} of {len(exact)} heard exactly"
+        seen.append(f"{len(found)} of {len(chunks)} parts heard differently on their own ({'; '.join(kinds)}{wide}); the whole sound has {len(text.places(said, heard))} "
                     f"differences; {'settled' if n else f'not settled: {why}'}")
         return n, why
     good = passed = rescued = 0
@@ -58,7 +75,8 @@ def replay(script, takes, ears):
                 y = sound.read_wav(f.read_bytes())
                 r = voice.check_take(us[0], y, ears, refs)
                 if not r["ok"]:
-                    voice.say(f.stem, "fails the take checks: " + "; ".join(r["problems"]))
+                    kinds = [kind(us[0]["text"], e, h) for _, e, h in text.places(us[0]["text"], r["heard"])]
+                    voice.say(f.stem, "fails the take checks: " + "; ".join(r["problems"]) + (f" ({'; '.join(kinds)})" if kinds else ""))
                     continue
                 good += 1
                 voice.finish(script, chunks, us, [f.stem], {f.stem: r}, {f.stem: y.astype("float32")}, ears, refs)
