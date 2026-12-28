@@ -297,8 +297,8 @@ def plain_words(line):
 def stuck_words(script):
     """The script words that were misheard in STUCK_TAKES or more refused takes, on the word record alone, most often first:
     [{scene, word, heard, takes}]. A difference that was settled isn't one, and neither is a small word, a word that isn't
-    written that way in the scene, a word of the fixed advice line (ADVICE), or a place that holds anything text.swappable() keeps as it is."""
-    seen, now, lines = {}, [], {s["id"]: s["text"] for s in script["scenes"]}
+    written that way in the scene, a word of the fixed advice line (ADVICE), a word of a warning or another safety scene (care), or a place that holds anything text.swappable() keeps as it is."""
+    seen, now, lines = {}, [], {s["id"]: s["text"] for s in script["scenes"] if s.get("care", "none") == "none"}
     for d in WORD_DIFFS:
         if "take" not in d and "finished" not in d:
             now += d.get("differences", [])

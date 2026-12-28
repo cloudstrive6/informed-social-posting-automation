@@ -1673,27 +1673,35 @@ class Job(Quiet):
         for a, b in (("Foundayo", "Fondant"), ("72", "73"), ("weeks", "days"), ("your", "a"), ("day", "date")):
             code, note = self.stuck_job([good.replace(a, b)] * 6, rounds=2)
             self.assertEqual((code, note), (3, None), a)
-        line = "Your liver and Mia use insulin, not 5 mg of fat a day, and can lower it."
+        line = "Your liver and Mia carry insulin, not 5 mg of fat a day, and can lower it."
         for w in ("insulin", "not", "5", "milligrams", "day", "lower", "can", "mia", "x"):
             self.assertFalse(text.swappable(line, [w]), w)
         for w in "overdose dosage treatments breastfeeding chronic gallstones receptor linked reverse study acute severe fibrosis glucose ketosis surgery risk evidence average hunger weight".split():
             self.assertFalse(text.swappable(f"Your {w} is here.", [w]), w)
         for term, w in (("high blood sugar", "blood"), ("your blood pressure", "blood"), ("a heart attack", "heart"), ("chronic kidney disease", "kidney"), ("body mass index", "mass"),
-                        ("body mass index", "index"), ("type two diabetes", "type"), ("bone density", "bone"), ("bone density", "density"), ("visceral fat", "fat"), ("your blood is here, and blood sugar", "blood")):
+                        ("body mass index", "index"), ("type two diabetes", "type"), ("bone density", "bone"), ("bone density", "density"), ("visceral fat", "fat"), ("your blood is here, and blood sugar", "blood"),
+                        ("your small intestine", "intestine"), ("the stomach wall", "stomach"), ("the stomach wall", "wall"), ("your inner ear", "inner"), ("failure of the heart", "heart"), ("an attack on your heart", "heart"),
+                        ("inflammation of the liver", "liver"), ("high pressure in your blood", "blood"), ("sugar in your blood", "blood"), ("loss of muscle", "muscle")):
             self.assertFalse(text.swappable(f"It shows {term} here.", [w]), term)
+        for w in "take takes taking use uses using call wait keep hold new spots follow give stick old pass seems show find say look know wall walls inner small large".split():
+            self.assertFalse(text.swappable(f"You {w} it here.", [w]), w)
         # the fixed advice line is said word for word, so its words are never offered
         settings = (Path(__file__).resolve().parents[1] / "src/flat/settings.ts").read_text(encoding="utf-8")
         self.assertIn(f'ADVICE = "{voice.ADVICE}"', settings)
-        was = voice.WORD_DIFFS[:]
+        was, everyday = voice.WORD_DIFFS[:], text.EVERYDAY
         try:
-            for s, w, n in (("It moves. " + voice.ADVICE, "moves", 1), (voice.ADVICE, "personal", 0), (voice.ADVICE, "ask", 0), (voice.ADVICE, "prescriber", 0), ("Now it moves.", "moves", 1)):
+            text.EVERYDAY = everyday | {"personal"}       # so that only the rule for the advice line can refuse it
+            for s, w, n in (("It moves. " + voice.ADVICE, "moves", 1), (voice.ADVICE, "personal", 0), (voice.ADVICE, "ask", 0), (voice.ADVICE, "prescriber", 0), ("Now personal.", "personal", 1), ("Now it moves.", "moves", 1)):
                 voice.WORD_DIFFS[:] = [x for k in "ab" for x in ({"differences": [{"scene": "s1", "expected": w, "heard": "other"}]}, {"take": k, "ok": False})]
                 self.assertEqual(len(voice.stuck_words({"scenes": [{"id": "s1", "text": s}]})), n, s)
+                self.assertEqual(voice.stuck_words({"scenes": [{"id": "s1", "text": s, "care": "warning"}]}), [], s)
         finally:
-            voice.WORD_DIFFS[:] = was
-        for w in (["liver"], ["use"], ["your", "liver"]):
+            voice.WORD_DIFFS[:], text.EVERYDAY = was, everyday
+        for w in (["carry"], ["your", "carry"]):
             self.assertTrue(text.swappable(line, w), w)
-        self.assertFalse(text.swappable(line, ["not", "liver"]))
+        self.assertFalse(text.swappable(line, ["not", "carry"]))
+        for good_line, w in (("Your liver makes it.", "liver"), ("It moves into the liver.", "liver"), ("The machine is in your stomach. Sugar comes later.", "stomach")):
+            self.assertTrue(text.swappable(good_line, [w]), good_line)
         self.assertFalse(text.swappable(line, []))
 
     def test_the_second_job_gets_only_what_is_left(self):

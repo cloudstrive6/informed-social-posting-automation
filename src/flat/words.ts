@@ -690,9 +690,11 @@ const BENDS = new Set("a an the is are".split(" "));
 /** Words a swap may never bring in: they turn a claim around, or put a number or a size on it. */
 const TURNS = new Set(("no not never none nothing nobody neither nor without cannot cant dont doesnt isnt arent wont barely hardly scarcely rarely seldom sometimes often always only almost nearly "
   + "more less most least fewer many few all every half double doubles triple triples twice once zero one two three four five six seven eight nine ten hundred thousand million "
-  + "up down left right to from into out off away back above below before after under over raise raises lower lowers rise rises fall falls drop drops lose loses lost gain gains grow grows shrink shrinks "
-  + "increase increases decrease decreases reduce reduces stop stops halt halts block blocks prevent prevents start starts end ends cause causes cure cures treat treats fail fails refuse refuses").split(" "));
-const MORE_PARTS = /^(?:blood|bones?|skin|thyroids?|veins?|arter(?:y|ies)|eyes?|fat|bladders?|gallbladders?|spleens?|colons?|cells?|tissues?|insulin|glucose|sugar|hormones?)$/;
+  + "up down left right to from out off away back above below before after under over raise raises lower lowers rise rises fall falls drop drops lose loses lost gain gains grow grows shrink shrinks "
+  + "increase increases decrease decreases reduce reduces stop stops halt halts block blocks prevent prevents start starts end ends cause causes cure cures treat treats fail fails refuse refuses "
+  + "remove removes destroy destroys avoid avoids slow slows slower fast faster reverse reverses clear clears heal heals help helps harm harms hurt hurts kill kills lock locks trap traps "
+  + "may might can could must should would will some several enough daily weekly monthly day days week weeks").split(" "));
+const MORE_PARTS = /^(?:blood|bones?|skin|thyroids?|veins?|arter(?:y|ies)|eyes?|fat|bladders?|gallbladders?|spleens?|colons?|cells?|tissues?|insulin|glucose|sugar|hormones?|wombs?|appendix|bod(?:y|ies)|heads?|necks?|backs?|chests?|throats?|mouths?|tongues?|ears?|noses?|arms?|legs?|hands?|f(?:oo|ee)t|knees?|hips?|joints?|glands?|ovar(?:y|ies)|prostates?|breasts?|windpipes?|airways?)$/;
 /**
  * A stuck word gets another word, and nothing else moves: in each scene the new text is the old one but for one short
  * stretch around each stuck word, and the stuck word is gone from it. The new words hold no number, no "not", no direction
