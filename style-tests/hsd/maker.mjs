@@ -4,10 +4,11 @@
 //   tsx maker.mjs fix      work/scenes.py + the reports + work/look.json  -> work/scenes.py (one corrected file), work/fixed.txt
 //   tsx maker.mjs verdict  the reports                                    -> exit 0 film it, 3 it could look better, 5 a line is not shown by its picture, 4 must not be filmed
 //   tsx maker.mjs moment   work/look.json + script                        -> prints the second the cover is taken from
+//   tsx maker.mjs same     saved/ + a fresh build of the same file            -> exit 0 only when the plan, signs, person and pictures are the reviewed ones; the review is then put back beside it
 //   tsx maker.mjs pack <final.mp4> <cover.jpg> <folder>                   -> the six files the publisher takes
 // The log of a cloud run is public, so it shows counts only. HSD_LOCAL=1 (a run on a PC) shows the words too.
 // In the cloud it signs in with CLAUDE_CODE_OAUTH_TOKEN and every call is counted by the project's own meter. One call per command, 30 minutes, no tools, no web.
-import fs from 'fs'; import path from 'path'; import os from 'os'; import { createHash } from 'crypto'; import { createRequire } from 'module'; import { pathToFileURL, fileURLToPath } from 'url';
+import fs from 'fs'; import path from 'path'; import os from 'os'; import { createHash } from 'crypto'; import { spawnSync } from 'child_process'; import { createRequire } from 'module'; import { pathToFileURL, fileURLToPath } from 'url';
 import { clean, repeats } from './people_check.mjs';
 import { lostNot, tooSure } from './signs_check.mjs';
 import { ours, ruleOf, rules } from './rules.mjs';
@@ -36,7 +37,7 @@ async function signFaults() {
   const signs = read('scenes/signs.json', null); let check;
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
-  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, known));
+  const known = [...script.shots.flatMap(s => [s.text, s.lab, s.note || '']), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(signs, script.shots.map(s => s.text)), lostNot(signs, [...script.shots.map(s => s.text), ...known]));
   return new_.concat(check ? check(signs, { seconds: TL.dur, known: [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x} ("${signs[n - 1]?.text}")` : x; }) : []);
 }
 async function faults() {                                           // everything the program and the reviewer found, as plain lines
@@ -67,6 +68,21 @@ if (cmd === 'trim') {
   rep.errors = rep.errors.filter(x => !said.some(y => y.why === x));
   for (const [file, v] of [['scenes/shots.json', plan], ['scenes/signs.json', signs.filter(x => !drop.has(x.text))], ['scenes/screen_report.json', rep], ['work/left_out.json', [...read('work/left_out.json', []), ...said]]]) fs.writeFileSync(path.join(here, file), JSON.stringify(v));
   console.log('TRIMMED', drop.size, 'signs'); process.exit(0);
+}
+// A film lost after its review is drawn again from its saved scenes file. The review counts only for what it looked at, so the fresh build must match it.
+if (cmd === 'same') {
+  const saved = path.join(here, 'saved'), S = (f, or) => { try { return J(path.join(saved, f)); } catch { return or; } }, no = m => { console.log('NOT THE SAME:', m); process.exit(1); };
+  const gone = S('work/left_out.json', []), drop = new Set(gone.map(x => x.text)), plan = read('scenes/shots.json', null), signs = read('scenes/signs.json', null), rep = read('scenes/screen_report.json', null);
+  if (!plan?.shots || !Array.isArray(signs) || !rep || !has(path.join(saved, 'work/look.json'))) no('something is missing');
+  for (const s of plan.shots) if (s.tags) s.tags = s.tags.filter(g => !drop.has(g.t));
+  const left = signs.filter(x => !drop.has(x.text)); rep.errors = rep.errors.filter(x => !gone.some(y => x.includes(`the tag '${y.text}' points at`)));
+  const eq = (a, b) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 0.002 : a && b && typeof a === 'object' && typeof b === 'object' ? Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => k in b && eq(a[k], b[k])) : a === b;
+  for (const [what, a, b] of [['the plan', plan, S('scenes/shots.json')], ['the signs', left, S('scenes/signs.json')], ['the person', read('scenes/person.json', null), S('scenes/person.json', null)], ['the photographed moments', read('sheets/frames.json', 0), S('sheets/frames.json', 1)]]) if (!eq(a, b)) no(what);
+  const pics = d => { try { return fs.readdirSync(path.join(d, 'sheets')).filter(f => f.endsWith('.jpg')).sort(); } catch { return []; } }, mine = pics(here);
+  if (!mine.length || mine.join() !== pics(saved).join()) no('the number of pictures');
+  for (const f of mine) { const r = spawnSync('ffmpeg', ['-hide_banner', '-i', path.join(here, 'sheets', f), '-i', path.join(saved, 'sheets', f), '-lavfi', 'ssim', '-f', 'null', '-'], { encoding: 'utf8' }), v = Number(/All:([\d.]+)/.exec(r.stderr || '')?.[1]); if (!(v >= 0.98)) no('the pictures'); }
+  for (const [f, v] of [['scenes/shots.json', plan], ['scenes/signs.json', left], ['scenes/screen_report.json', rep], ...(gone.length ? [['work/left_out.json', gone]] : [])]) fs.writeFileSync(path.join(here, f), JSON.stringify(v));
+  fs.copyFileSync(path.join(saved, 'work/look.json'), path.join(work, 'look.json')); console.log('THE SAME', mine.length, 'pictures'); process.exit(0);
 }
 if (cmd === 'moment') {
   if (!coverLines.length) { console.log('0.5'); process.exit(0); }                         // no plain line: the publisher falls back to the first frame
