@@ -933,18 +933,18 @@ SMALL = set("a an and as at but by for from in is it its of on or so that the th
 # The only other words that may be offered for another one: plain, everyday words with no medical meaning. A list of what may
 # change (words for taking a medicine, for how sure a study is, or that name a symptom or a body term aren't on it, and never_plain() still keeps any of them that states a claim), never of what may not: a list of medical words always misses some (review, 2026-12-29: "overdose", "receptor").
 EVERYDAY = set("add adds answer answers arrive arrives ask asks become becomes big bit bring brings bright build builds busy carry carries "
-               "carrying carried catch catches clever come comes door doors easy empty fill fills front funny gather gathers "
+               "carrying carried catch catches clever come comes door doors easy fill fills front funny gather gathers "
                "great grab grabs hello help here hide hides house huge idea ideas job jobs key kind land lands let "
                "lets lid little machine machines make makes making meet meets message messages move moves moving name "
                "named nearby next nice open opens own part parts picture piece pieces place places "
                "plain plan plans play plays pour pours pull pulls put puts quiet quietly reach reaches ready real run runs "
                "send sends sending shape shapes shift shifts sit sits soft sort sorts squeeze squeezes stir stirs "
                "store stores story strange stretch stretches sweep sweeps swap swaps tell tells thing things tiny tool tools trade trades "
-               "travel travels traveling trick tricks truck trucks turns turning way ways word words work works world wrap wraps".split())
+               "travel travels traveling trick tricks truck trucks turns turning way ways word words works world wrap wraps".split())
 # Words that may stand beside a body word that is offered. Anything else there may make it a medical term ("blood sugar", "heart
 # attack", "chronic kidney", "failure of the heart"), and that is never offered.
-BESIDE_BODY = EVERYDAY | set("rest rests get gets got make makes made work works start starts stop stops tell tells ask asks need needs burn burns burned store stores stored release releases empty empties fill fills "
-                             "slowly quickly gently really also just only still even again first later soon now then today tonight night day time all both each every more less most much next go goes going turn push pushes give gives pass passes take takes taking use uses using keep keeps hold holds see sees show shows a an the and or so but then that this these those which who it its is are was were be has have had can will does do your you my our their his her "
+BESIDE_BODY = EVERYDAY | set("rest rests get gets got make makes made works start starts tell tells ask asks need needs burn burned store stores stored release releases empties fill fills "
+                             "slowly quickly gently really also just only still even again first later soon now then today tonight night day time all both each every more less most much next go goes going turn pass passes keep keeps hold holds see sees show shows a an the and or so but then that this these those which who it its is are was were be has have had can will does do your you my our their his her "
                              "in into on of to from by at for with as if when while where there not isnt doesnt cant".split())
 
 
@@ -952,12 +952,13 @@ def swappable(text, phrase):
     """Whether a word that keeps being misheard may be offered to the script's writer for another one: a word of EVERYDAY, or a
     part of the body (BODY without KEPT_BODY) that is no piece of a longer term. Never a phrase with a name, a number, a unit, a
     letter, a "not", a direction, a claim word or a medical term: those keep the script exactly as it was checked."""
-    lines = [norm(x) for x in re.split(r"[.!?,;:]", text)]
-    # the nearest real words on either side of every place it stands, past small ones ("sugar in your blood")
-    near = lambda w: [x for ws in lines for i, y in enumerate(ws) if y == w for side in (ws[:i][::-1], ws[i + 1:]) for x in [x for x in side if x not in SMALL | {"our", "my", "his", "her"}][:1]]
+    lines, whole = [norm(x) for x in re.split(r"[.!?,;:]", text)], [norm(x) for x in re.split(r"[.!?]", text)]
+    # the nearest real words on either side of every place it stands, past small ones ("sugar in your blood"). A comma ends
+    # the look, but for another body word ("heart, liver, and kidney disease")
+    near = lambda w, lines: [x for ws in lines for i, y in enumerate(ws) if y == w for side in (ws[:i][::-1], ws[i + 1:]) for x in [x for x in side if x not in SMALL | {"our", "my", "his", "her", "into", "onto", "through"}][:1]]
     for w in phrase:
         body = w in BODY and w not in KEPT_BODY | EXACT | DIRECTION | DENY | HOW_OFTEN | term_words()     # as written: "liver" shares an ending with "live"
-        if body and not all(x in BESIDE_BODY for x in near(w)):
+        if body and (not all(x in BESIDE_BODY for x in near(w, lines)) or any(x in BODY for x in near(w, whole))):
             return False
         if counting_word(w) or len(w) < 2 and w not in ("a", "i") or is_name([w]) or named(text, w) or not body and (never_plain(w) or w not in EVERYDAY | SMALL):
             return False
