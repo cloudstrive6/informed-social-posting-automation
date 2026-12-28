@@ -777,7 +777,7 @@ class Actor:
                     if max(o.matrix_world.to_scale()) < .01: continue
                     inv = o.matrix_world.inverted(); deep = 0; out = None
                     s_ = "R" if q == "right" else "L"; root = inv @ (self.M @ self.frames[f]["wrist." + s_].translation)
-                    if inside(bvh, root): root = inv @ (self.M @ self.frames[f]["lowerarm01." + s_].translation)      # the wrist is sunk too: the elbow tells which side the arm comes from
+                    if min(bb.max(0) - bb.min(0)) < .1 and inside(bvh, root): root = inv @ (self.M @ self.frames[f]["lowerarm01." + s_].translation)      # the wrist is sunk too: in a thin thing the elbow tells which side the arm comes from. In a thick one that line would come in by its front
                     free = sorted(bb.max(0) - bb.min(0))[1] > .25 and not inside(bvh, root); N_ = o.matrix_world.to_3x3().inverted().transposed()
                     for p in pts:
                         lp = inv @ Vector(p)
