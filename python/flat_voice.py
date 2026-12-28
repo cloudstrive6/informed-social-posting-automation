@@ -299,7 +299,7 @@ def stuck_words(script, kept=None):
     [{scene, word, heard, takes}]. A difference that was settled isn't one, and neither is a small word, a word that isn't
     written that way in the scene, a word of the fixed advice line (ADVICE), a word of a warning or another safety scene (care), or a place that holds anything text.swappable() keeps as it is.
     `kept`, a dict, gets how many words were misheard as often and are kept, under the rule that keeps them (never a word)."""
-    seen, held, now, lines = {}, {}, [], {s["id"]: s["text"] for s in script["scenes"] if s.get("care", "none") == "none"}
+    seen, held, now, safety, lines = {}, {}, [], {s["id"] for s in script["scenes"] if s.get("care", "none") != "none"}, {s["id"]: s["text"] for s in script["scenes"] if s.get("care", "none") == "none"}
     for d in WORD_DIFFS:
         if "take" not in d and "finished" not in d:
             now += d.get("differences", [])
@@ -308,9 +308,10 @@ def stuck_words(script, kept=None):
             for x in now:
                 words, line = x["expected"].split(), lines.get(x["scene"], "")
                 fixed = plain_words(ADVICE) if ADVICE in line else []
-                why = text.why_kept(line, words) if line else "a safety scene"
-                for w in {w for w in words if w not in SMALL and (why or w in fixed)}:
-                    held.setdefault((x["scene"], w), {}).setdefault(why or "the fixed advice line", set()).add(d.get("take") or d["finished"])
+                why = text.why_kept(line, words)
+                for w in {w for w in words if w not in SMALL} if kept is not None else ():
+                    rule = "a safety scene" if x["scene"] in safety else "the fixed advice line" if w in fixed else why or ("" if w in plain_words(line) else "a word that isn't written that way in its scene")
+                    held.setdefault((x["scene"], w), {}).setdefault(rule, set()).add(d.get("take") or d["finished"])
                 if why:
                     continue
                 for w in {w for w in words if w not in SMALL and w in plain_words(line) and w not in fixed}:
@@ -318,9 +319,9 @@ def stuck_words(script, kept=None):
                     at["takes"].add(d.get("take") or d["finished"])
                     at["heard"][x["heard"]] = at["heard"].get(x["heard"], 0) + 1
         now = []
-    for whys in held.values() if kept is not None else ():
-        if len(set().union(*whys.values())) >= STUCK_TAKES:
-            why = max(whys, key=lambda k: len(whys[k]))
+    for at, whys in held.items():
+        if len(seen.get(at, {"takes": ()})["takes"]) < STUCK_TAKES <= len(set().union(*whys.values())):
+            why = max(sorted(k for k in whys if k), key=lambda k: len(whys[k]))
             kept[why] = kept.get(why, 0) + 1
     often = sorted(((k, v) for k, v in seen.items() if len(v["takes"]) >= STUCK_TAKES), key=lambda x: -len(x[1]["takes"]))
     return [{"scene": scene, "word": w, "heard": sorted(v["heard"], key=lambda h: -v["heard"][h])[:3], "takes": len(v["takes"])} for (scene, w), v in often[:STUCK_MOST]]

@@ -1738,7 +1738,7 @@ class Job(Quiet):
         # and why a word that is misheard as often is kept: a rule's name and a count, never the word
         for scene, expected, why in (({"text": "It moves the lower part."}, "lower", "a word that must stay exact"), ({"text": "It moves.", "care": "warning"}, "moves", "a safety scene"),
                                      ({"text": "Your liver inflames."}, "liver", "a body word beside a word that isn't on the plain list"), ({"text": "Your heart and liver rest."}, "liver", "a body word beside another body word"),
-                                     ({"text": voice.ADVICE}, "personal", "a word that isn't on the everyday list"), ({"text": "It moves."}, "moves", "")):
+                                     ({"text": voice.ADVICE}, "personal", "the fixed advice line"), ({"text": "It moves."}, "move", "a word that isn't written that way in its scene"), ({"text": "It moves."}, "moves", "")):
             voice.WORD_DIFFS[:] = [x for k in "ab" for x in ({"differences": [{"scene": "s1", "expected": expected, "heard": "other"}]}, {"take": k, "ok": False})]
             kept = {}
             self.assertEqual(len(voice.stuck_words({"scenes": [{"id": "s1", **scene}]}, kept)), 0 if why else 1, expected)
@@ -1747,6 +1747,11 @@ class Job(Quiet):
             kept = {}
             voice.stuck_words({"scenes": [{"id": "s1", **scene}]}, kept)
             self.assertEqual(kept, {}, "one take is not stuck")
+        # once in a kept phrase and once alone is still explained, and a word that is offered is never counted as kept
+        for heard, stuck, want in ((["moves not", "moves"], 0, {"a word that must stay exact": 1}), (["moves", "moves", "moves not", "moves not"], 1, {"a word that must stay exact": 1})):
+            voice.WORD_DIFFS[:] = [x for k, e in enumerate(heard) for x in ({"differences": [{"scene": "s1", "expected": e, "heard": "other"}]}, {"take": str(k), "ok": False})]
+            kept = {}
+            self.assertEqual((len(voice.stuck_words({"scenes": [{"id": "s1", "text": "It moves not here."}]}, kept)), kept), (stuck, want), heard)
         voice.WORD_DIFFS.clear()
 
     def test_the_take_closest_to_the_approved_ones_is_used(self):
