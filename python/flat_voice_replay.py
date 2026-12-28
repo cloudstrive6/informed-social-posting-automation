@@ -28,6 +28,16 @@ def why_exact(w):
     return "another strict word" if text.strict_word(w) else "a claim word" if forms & text.CLAIM_STEMS else ""
 
 
+def sound_of(e, h):
+    """How alike two words are when said, from the two pronouncing dictionaries, for a public log."""
+    a, b = (text.sounds().get(w[0]) if len(w) == 1 else None for w in (e, h))
+    if not a or not b:
+        return "not both in the dictionaries"
+    if a == b:
+        return "pronounced exactly the same"
+    return f"pronounced {round(difflib.SequenceMatcher(None, a[0], b[0], autojunk=False).ratio(), 1)} alike"
+
+
 def kind(said, e, h):
     """What kind of difference one place is, for a public log."""
     if text.is_name(e):
@@ -38,7 +48,7 @@ def kind(said, e, h):
         alike = round(difflib.SequenceMatcher(None, "".join(e), "".join(h), autojunk=False).ratio(), 1)
         lists = [" and ".join(sorted({why_exact(w) for w in ws} - {""})) or "plain" for ws in (e, h)]
         return (f"a word that must be exact: {len(e)} words ({lists[0]}) heard as {len(h)} ({lists[1]}), letters {alike} alike, "
-                f"{'the same' if e and h and text.stems(e[-1]) & text.stems(h[-1]) else 'another'} stem")
+                f"{'the same' if e and h and text.stems(e[-1]) & text.stems(h[-1]) else 'another'} stem, {sound_of(e, h)}")
     if any(text.named(said, w) for w in e):
         return "a name in the script"
     if not h or not e:
@@ -55,14 +65,21 @@ def replay(script, takes, ears):
     refs, _ = voice.load_config(script["kind"])
     if len(us) != 1:
         raise voice.Stop(1, "only a Short's takes can be replayed")
-    settle, seen = voice.only_alone, []
+    settle, seen, before = voice.only_alone, [], {}
+
+    def again(pairs):
+        """Whether the same words differed in the same way in an earlier take. Only the count is shown."""
+        key = repr(pairs)
+        before[key] = before.get(key, 0) + 1
+        return f"; exactly these differences seen {before[key]} times so far"
 
     def watched(chunks, us, path, res, heard, heard_as, found, *rest):
         n, why = settle(chunks, us, path, res, heard, heard_as, found, *rest)
         said = " ".join(c["text"] for c in chunks)
-        kinds = [kind(c["text"], e, h) for c in chunks if c["n"] in found for _, e, h in text.places(c["text"], heard_as.get(c["n"], ""))]
+        apart = [(c["text"], e, h) for c in chunks if c["n"] in found for _, e, h in text.places(c["text"], heard_as.get(c["n"], ""))]
+        kinds = [kind(*x) for x in apart]
         exact = [voice.heard_wider(chunks, k, rest[0], rest[1], rest[2]) for k, c in enumerate(chunks) if c["n"] in found]
-        wide = f"; with its neighbours, {sum(exact)} of {len(exact)} heard exactly"
+        wide = f"; with its neighbours, {sum(exact)} of {len(exact)} heard exactly" + again([(e, h) for _, e, h in apart])
         seen.append(f"{len(found)} of {len(chunks)} parts heard differently on their own ({'; '.join(kinds)}{wide}); the whole sound has {len(text.places(said, heard))} "
                     f"differences; {'settled' if n else f'not settled: {why}'}")
         return n, why
