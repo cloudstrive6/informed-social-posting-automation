@@ -157,7 +157,9 @@ async function script(p: Piece, d: Deps) {
   // where the advice line isn't in every video, the fact checker says whether the script is about something people take.
   // Its "yes" or "unsure" stands for every later draft: a rewrite can't word its way out of the line
   const asks = !!L.adviceOnItsTurn, takenFile = `${dir}/taken.json`, facts = asks ? factTakenSchema : factSchema;
-  const takenWhy = () => (asks && p.has(takenFile) ? p.json<{ why: string }>(takenFile).why : undefined);
+  // Only drafts of later rounds: a run that goes on after a pause reads its saved tries again from the first round, and an
+  // answer given after a draft passed must never refuse that draft (review, 2026-12-28)
+  const takenWhy = (now: number) => { const t = asks && p.has(takenFile) ? p.json<{ why: string; round: number }>(takenFile) : undefined; return t && t.round < now ? t.why : undefined; };
   let lastOpen: string[] | undefined;
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
@@ -165,7 +167,7 @@ async function script(p: Piece, d: Deps) {
     if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p)));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
-      ...scriptProblems(x, kind, names, L, { id: p.state.id, topic, taken: takenWhy() }),
+      ...scriptProblems(x, kind, names, L, { id: p.state.id, topic, taken: takenWhy(round) }),
       ...earlier.filter(f => x.settled.filter(s => s.finding === f.id).length !== 1).map(f => `finding ${f.id} needs one answer in "settled"`),
       ...(builder ? builderProblems(x, catalogue.raw, L, recent, kind) : []),
     ];
@@ -217,7 +219,7 @@ async function script(p: Piece, d: Deps) {
         // the on-screen hook text is read on its own, so it's checked on its own too
         ...(current.hook_text ? [{ scene: "hook", text: current.hook_text }] : []),
       ],
-      ...(asks ? { taken_question: true } : {}),
+      ...(asks ? { taken_question: true, topic: { topic: topic.topic, angle: topic.angle, working_title: topic.working_title, sentence: topic.sentence } } : {}),
       advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
       // so a fix is one the writer can use (2026-12-26: a Short spent its 5 drafts on fixes that named insulin out loud, or
       // made the last line longer than it may be)
@@ -248,8 +250,9 @@ async function script(p: Piece, d: Deps) {
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
     }
     if (asks && fact.out.taken?.answer !== "no") {
-      if (!p.has(takenFile)) p.write(takenFile, { why: (fact.out.taken?.why ?? "it gave no answer").replace(/\s+/g, " ").slice(0, 300) });
-      if (!current.scenes.some(s => s.care === "advice")) problems.push(`the advice scene is missing. The script is about something people take: ${takenWhy()}`);
+      const why = (fact.out.taken?.why ?? "it gave no answer").replace(/\s+/g, " ").slice(0, 300);
+      if (!p.has(takenFile)) p.write(takenFile, { why, round });
+      if (!current.scenes.some(s => s.care === "advice")) problems.push(`the advice scene is missing. The script is about something people take: ${why}`);
     }
     // after one checker retry, unchecked claims are the checker's failure, not the writer's (S53, 2026-12-10)
     const stillUnchecked = problems.filter(x => /\bis unchecked\b/.test(x));

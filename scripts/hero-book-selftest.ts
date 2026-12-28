@@ -344,6 +344,19 @@ await test("the fact checker decides whether a script is about something people 
   const p = await wordsOf(w); assert.equal(p.state.status, "skipped"); assert.equal(w.claims.size, 0, "a writer that never adds it costs no voice");
 });
 
+await test("a pause after the fact checker's yes never refuses the drafts that passed before it", async () => {
+  const w = heroWorld(), short = (o: any) => { noAdvice(o); o.scenes[1].text = "It leaves."; };
+  w.answer["flat-fact-check"] = o => { if (!o.taken) o.taken = { answer: "yes", why: "It is about people taking it." }; };
+  let calls = 0, limit = true;
+  // the last try of the first round is the one that passes, and the plan's limit is met on the next call
+  w.answer["flat-writer"] = o => { calls++; if (calls <= 2) return short(o); if (calls === 3) return noAdvice(o); if (limit) throw new Error("the plan's limit"); };
+  const p = start(w); await runSteps(p, hero.heroSteps, w.deps, "claude");
+  assert.ok(calls >= 4 && p.has("draft.json") === false, `${calls} ${p.state.reason}`);
+  limit = false; p.state.status = "making"; delete p.state.reason; p.save();
+  await runSteps(p, hero.heroSteps, w.deps, "claude");
+  assert.ok(p.has("draft.json"), p.state.reason ?? ""); assert.equal(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "advice").length, 1);
+});
+
 await test("several notes on one scene are shown as one line, and every one still counts", () => {
   const d = draft(); d.scenes[1].limits = ["Adults only.", "One trial"];
   const t: any = { dur: 9, shots: d.scenes.map((s, i) => ({ s: i, lab: "x", t0: i, t1: i + 1, words: [[i, "a", 0]], ...(s.limits.length ? { note: hero.noteOf(s.limits) } : {}) })) };
