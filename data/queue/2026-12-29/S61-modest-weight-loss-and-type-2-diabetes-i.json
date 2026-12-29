@@ -54,8 +54,11 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-30T01:00:00.000Z",
-      "status": "sending",
-      "attempts": 1
+      "status": "scheduled",
+      "attempts": 1,
+      "remote_id": "ukMDN6L8HCI",
+      "url": "https://youtube.com/shorts/ukMDN6L8HCI",
+      "published_at": "2026-12-30T01:00:00.000Z"
     },
     {
       "platform": "instagram",
