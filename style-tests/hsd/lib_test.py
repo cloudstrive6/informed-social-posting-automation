@@ -30,6 +30,16 @@ try:
     for key, a, b in (("keyi", 2.5, .4), ("hemi", 1.0, .1), ("sky", "#ffffff", "#000000"), ("ground", "#ffffff", "#000000"), ("env", 1.0, 0.0), ("lamp", 3.0, 0.0), ("keyp", (3, -3, 4), (-3, -3, 4)), ("keyc", "#ffffff", "#ff0000")): want(f"light that flickers by its {key}", film(light=beat(key, a, b)), "flicker")
     want("one fade in four steps", film(light=[[t, look(bg="#dfe6e2", keyi=k)] for t, k in ((0, 2.5), (.8, 2.0), (1.6, 1.5), (2.4, .9))])); want("a white flash", film(mats={"red": [[1, "#ffffff"], [1.1, "#000000"], [1.2, "#ffffff"]]}), "flicker"); want("one slow change of light", film(light=[[0, look(bg="#dfe6e2")], [2.5, look(bg="#203040", keyi=1.0)]]))
     want("a camera that starts before the video", film(first=-1), "before the video starts")
+    def still(act=None, move=None, focus="iron", mats=None):
+        """The warnings about a picture that stands still, for one 5 s scene."""
+        said = []; H.warn = said.append; H.SHOTS.clear(); H.SCENES.clear(); H.DONE.clear(); H.CUR = None; begin("a", 0, 6); o = ball("iron", mat("red", (.6, .1, .1)), (0, 0, 1), .1)
+        if act: q = Actor(WHO, loc=(1, 0, 0)); q.act(6, lambda t: dict(act(q, t), jaw=.2 + .1 * math.sin(t), smile=.4))
+        if move: [K(o, t, loc=p) for t, p in move]
+        end(); lk = look(bg="#dfe6e2"); shot("a1", 0, 6, cam=[[0, C, P, 30], [3, (0, -3, 1), P, 30], [5.5, C, P, 30]], look=[[0, lk]], focus=focus, mats=mats); H.finish(); H.warn = lambda m: None; return [x for x in said if "nothing in the picture" in x or "holds one pose" in x or "could not run" in x]
+    WHO = dict(gender=.2, age=50, height=1.66, skin=(.45, .27, .18), hair=dict(colour=(.03, .02, .02), top=.03, sides=.012), clothes=[dict(kind="trousers", colour=(.05, .06, .1)), dict(kind="top", colour=(.5, .15, .1)), dict(kind="shoes", colour=(.05, .05, .05))])
+    up_ = lambda q, t: dict(handR=tuple(Vector(q.restR).lerp(Vector((-.25, -.40, q.chest.z)), sm(t / .8))), palmR=("forward", "up")); busy = lambda q, t: dict(handR=(-.2 + .08 * math.sin(t * 2), -.40, q.chest.z + .05 * math.cos(t * 1.5)), palmR=("forward", "up"), spine=(.05 * math.sin(t), 0))
+    want("a board that stands still is told", still(), "nothing in the picture changes"); want("a camera move is no change", still(), "camera move alone"); want("a thing that keeps moving passes", still(move=[(0, (0, 0, 1)), (2, (.2, 0, 1)), (4, (0, 0, 1.2)), (6, (0, 0, 1))])); want("a slow change of colour passes", still(mats={"red": [[0, "#112233"], [2.8, "#445566"], [5.8, "#112233"]]}))
+    want("hands raised and then held are told", still(act=up_, focus="person"), "holds one pose"); want("a person who keeps acting passes", still(act=busy, focus="person")); want("a person who acts beside the thing is change enough", still(act=busy))
     LINES[0]["names"].clear(); want("the scene file cannot take a name off the list", film(tags=(LAB,)), "must show the name 'Iron'")
     print("LIBRARY TESTS", "FAILED: " + ", ".join(FAILS) if FAILS else "passed"); sys.stdout.flush(); os._exit(1 if FAILS else 0)
 except Exception:

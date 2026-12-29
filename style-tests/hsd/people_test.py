@@ -49,6 +49,31 @@ try:
     e, w, _ = run("glass", both, pane, helped=False); want("arms through a see-through thing are told", w, ("see-through 'pane'",)); want("and do not stop the build", e, no=("pane",))
     post = lambda A: box("post", mat("wood", (.5, .3, .2)), (-.23, -.5, A.belly.z - .3), (-.21, -.15, A.belly.z + .6))
     e, w, _ = run("swing", lambda A, t: dict(handR=(-.45 + .45 * sm((t - .42) / .16), -.42, A.belly.z + .2), palmR=("forward", "down")), post, helped=False, seconds=1.0); want("a quick swing through a post is found", e, ("right", "'post'"))
+    # clothes: an untucked top on a wide-hipped person, short sleeves, in three poses. The first is the fault itself, with the step that puts it right switched off
+    import people; from people import Look
+    LOOSE = dict(WHO, gender=1.0, weight=.8, clothes=[dict(kind="trousers", colour=(.05, .06, .1), ease=.022, leg=.93), dict(kind="top", colour=(.5, .15, .1), sleeve=.5, ease=.012, drape=.015), dict(kind="shoes", colour=(.05, .05, .05), sole_colour=(.6, .6, .6))]); keep = Look.clear_of, Look.sink; WAS = WHO
+    lean_ = lambda A, t: dict(spine=(.35, 0)); wide = lambda A, t: dict(footR=(-.22, 0, 0), footL=(.22, 0, 0)); high_ = lambda A, t: dict(handR=(-.25, -.25, A.eyes.z + .2), handL=(.25, -.25, A.eyes.z + .2), palmR=("up", "forward"), palmL=("up", "forward"))
+    WHO = LOOSE; Look.clear_of = lambda *a: None; Look.sink = lambda *a: None; e, w, _ = run("old", lambda A: {}, lambda A: None); want("trousers through a loose top are told", w, ("come through the top",))
+    TUCK = dict(LOOSE, clothes=[dict(g, tuck=True) if g["kind"] == "top" else g for g in LOOSE["clothes"]]); WHO = TUCK; e, w, _ = run("tuckold", lambda A: {}, lambda A: None); want("asking for a tucked top hides nothing", w, ("come through the top",)); Look.clear_of, Look.sink = keep
+    e, w, _ = run("tucknew", lean_, lambda A: None); want("a top asked to be tucked stays outside the trousers", w, no=("come through the top", "could not run")); WHO = LOOSE
+    def bare(A):
+        """How much of the skin, near the hems of the top, is outside the sleeve that covers it: a hem hanging loose from its sleeve shows here."""
+        L = A.L; top_ = next(p[1] for p in L.parts if p[0].startswith("top") and "band" not in p[0]); P = np.concatenate([p[1].A["p"] for p in L.parts if p[0].startswith("top") and "band" in p[0]]); E = top_.A["p"][np.unique(top_.edge())]; return max(float(np.linalg.norm(P - v, axis=1).min()) for v in E)
+    import numpy as np
+    for name, p in (("standing", lambda A: {}), ("leaning", lean_), ("feet apart", wide), ("arms up", high_)): e, w, A = run("worn", p, lambda A: None); want(f"a loose top stays outside the trousers, {name}", w, no=("come through the top", "could not run")); want("and the covered cloth was measured", [] if getattr(A, "covered", 0) > 50 else [str(getattr(A, "covered", 0))], no=("",))
+    want("every hem of the top is sewn to its edge", [] if bare(A) < .012 else [bare(A)], no=("",)); WHO = WAS
+    # feet: a thing that is too narrow, one that is wide enough, bare ground, a foot in the air. Each case also shows the share that was measured, because a check that sees nothing is silent too.
+    # Several heights, because a sole and the thing under it share one height, and rounding decides which of them is met first
+    def stood(name, A, **must): got = {q: [p for n, _, p, _ in A.stood if n == q] for q in ("right", "left")}; want(name, [] if all((not got[q]) if m is None else got[q] and all(m[0] <= p <= m[1] for p in got[q]) for q, m in must.items()) else [str(got)], no=("",))
+    apart = lambda h: lambda A: dict(footR=(-.17, -.03, h), footL=(.17, -.03, h)); ground = lambda A: box("ground", mat("ground", (.5, .5, .5)), (-2, -2, -.05), (2, 2, 0)); scale_ = lambda half, h: lambda A: (ground(A), box("scale", mat("scale", (.8, .8, .8)), (-half, -.22, 0), (half, .16, h), .004))
+    for h in (.03, .05, .11):
+        e, w, A = run("narrow", apart(h), scale_(.17, h)); want(f"feet over the edges of a {h} m scale are told", w, ("right foot stands half off 'scale'",), ("left foot stands half off 'scale'",)); want("and do not stop the build", e, no=("foot",)); stood("and about half of each sole was found on it", A, right=(.2, .6), left=(.2, .6))
+        e, w, A = run("broad", apart(h), scale_(.27, h)); want(f"feet well on a {h} m scale pass", w, no=("foot stands", "could not run")); stood("and the whole of each sole was found on it", A, right=(1, 1), left=(1, 1))
+    e, w, A = run("floor", lambda A: {}, ground); want("feet on the ground pass", w, no=("foot stands", "could not run")); stood("and the whole of each sole was found on the ground", A, right=(1, 1), left=(1, 1)); want("the person is back in view after the check", [o.name for o in A.objs if o.hide_viewport], no=("",))
+    e, w, A = run("air", lambda A: dict(footR=(-.1, -.2, .25)), ground); want("a lifted foot passes", w, no=("foot stands", "could not run")); stood("and only the other foot was found on the ground", A, right=None, left=(1, 1))
+    # hands: thrown up in a blink, or raised as a person does
+    raise_ = lambda long: lambda A, t: dict(handR=tuple(Vector(A.restR).lerp(Vector((-.25, -.40, A.chest.z)), sm(t / long))), palmR=("forward", "up"))
+    e, w, _ = run("thrown", raise_(.25), lambda A: None, seconds=1.2); want("a hand thrown into place is told", w, ("right hand is thrown",), no=("left hand is thrown",)); e, w, _ = run("raised", raise_(.9), lambda A: None, seconds=1.2); want("a hand raised in 0.9 s passes", w, no=("thrown", "could not run"))
     print("ARM TESTS", "FAILED: " + ", ".join(FAILS) if FAILS else "passed"); H.sys.stdout.flush(); os._exit(1 if FAILS else 0)
 except Exception:
     import traceback; traceback.print_exc(); sys.stdout.flush(); os._exit(1)

@@ -4,6 +4,7 @@ import bpy, json, math
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion, noise
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 import hsd_lib as H
 KIT = None
 FACE = dict(blink={"eye-left-closure": 1, "eye-right-closure": 1}, wide={"eye-left-opened-up": 1, "eye-right-opened-up": 1}, smile={"mouth-corner-puller": 1}, sad={"mouth-depression": 1}, open={"mouth-open": 1}, oh={"mouth-pursing": .8},
@@ -180,7 +181,6 @@ class Look:
             else: S = Sheet({k: v.copy() for k, v in s.body.A.items()}, s.body.T)
             boot = next((x["top"] for x in s.who["clothes"] if x["kind"] == "shoes" and x.get("top", 0) >= .05), 0)
             if boot and g["kind"] == "trousers": g = {**g, "leg": min(g.get("leg", .97), 1 - boot * .6 / (s.zhip - s.zankle)), "flare": 0}
-            if g.get("tuck"): g = {**g, "hem": .02, "drape": 0, "fit": 1}
             d = s.cover(S, g); S.A["d"] = d[:, None]; S = S.cut(d + 0.03); ease = g.get("ease", 0.012); S.A["p0"] = S.A["p"].copy(); S.smooth("p0", 12 if g["kind"] == "top" else 0, .6); soft = g.get("soft", 40 if g["kind"] == "shoes" else 26 if g["kind"] in ("top", "bib") else 8); S.smooth("p", soft, 0.6); S.A["n"] = normals(S.A["p"], S.T); q = S.A["p"]; z = q[:, 2]
             out = np.full(len(q), ease)
             if g["kind"] == "top": out += g.get("drape", 0.0) * ss(s.zneck - z, 0.12, 0.45) * (S.A["arm"][:, 0] < .5) + g.get("cuff", 0.0) * ss(S.A["armS"][:, 0], .2, 1) * (S.A["arm"][:, 0] > .5)
@@ -204,14 +204,56 @@ class Look:
             if g["kind"] == "shoes": S.A["p"][:, 2] = np.maximum(S.A["p"][:, 2], 0.012)
             S = S.cut(S.A["d"][:, 0]); S.trim(70).smooth("p", 6, 0.5, True); S.A["n"] = normals(S.A["p"], S.T)
             for _, Q, _e in done:                                  # whatever goes on later sits outside what is already on
-                if not len(S.T) or (g["kind"] in ("trousers", "skirt") and _.get("tuck") is None and _["kind"] == "top"): continue
+                if not len(S.T) or (g["kind"] in ("trousers", "skirt") and _["kind"] == "top"): continue
                 bv = BVHTree.FromPolygons([Vector(v) for v in Q.A["p"]], [tuple(map(int, t)) for t in Q.T]); push = np.zeros(len(S.A["p"]))
                 for i, v in enumerate(S.A["p"]):
                     h = bv.find_nearest(Vector(v), .035)
                     if h[0] is not None: push[i] = max(0, .005 - (Vector(v) - h[0]).dot(Vector(S.A["n"][i])))
                 S.A["push"] = np.minimum(push, .035)[:, None]; S.smooth("push", 3, .5, False); S.A["p"] = S.A["p"] + S.A["n"] * np.maximum(S.A["push"][:, 0], np.minimum(push, .035))[:, None]; S.A["n"] = normals(S.A["p"], S.T)
             done.append((g, S, out.mean()))
+        for i, (g, S, _e) in enumerate(done):                      # the hems are laid first; then each garment is put clear of what it covers, hems and all
+            if (g["kind"] in ("top", "skirt") or g["kind"] == "trousers" and not any(x["kind"] == "shoes" and x.get("top", 0) >= .05 for x in s.who["clothes"])) and len(S.T): s.bands(i, g, S)
+        for i, (g, S, _e) in enumerate(done):
+            if g["kind"] in ("top", "trousers") and len(S.T): s.clear_of(i, g, S, s.body, .004)
+            if g["kind"] == "top" and len(S.T):
+                for g2, S2, _ in done:
+                    if g2["kind"] in ("trousers", "skirt") and len(S2.T): s.clear_of(i, g, S, S2, .006); s.sink(S2, S)
         return done
+    def clear_of(s, i, g, S, under, gap):
+        """Move a garment and its sewn hems out until they are `gap` outside what they cover. The hem is a ring of its own, so it goes with the edge it was sewn on."""
+        bv = BVHTree.FromPolygons([Vector(v) for v in under.A["p"]], [tuple(map(int, t)) for t in under.T]); rings = [x[1] for x in s.parts if x[0].startswith(f"{g['kind']}{i}_band")]
+        def short(P, want):
+            """How far each point must go out, and which way: along the covered surface, level with the ground on the trunk."""
+            out = np.zeros((len(P), 3))
+            for j, v in enumerate(P):
+                h = bv.find_nearest(Vector(v), .06)
+                if h[0] is None: continue
+                d = want - (Vector(v) - h[0]).dot(h[1])
+                if d > 0: out[j] = np.array(h[1]) * min(d, .05)
+            return out
+        E = np.unique(S.edge())
+        if not len(E): return
+        T_ = KDTree(len(E)); [T_.insert(Vector(S.A["p"][v]), n) for n, v in enumerate(E)]; T_.balance()      # only near a hem: higher up the cloth was laid clear already, and in an armpit "outside" has no one direction
+        hit = [T_.find(Vector(v)) for v in S.A["p"]]; far = np.array([h[2] for h in hit]); neck = ((S.A["p"][E, 2] > s.zneck - .16) & (S.A["arm"][E, 0] < .5))[[h[1] for h in hit]]; near_ = np.where(neck, 1 - ss(far, .01, .03), 1 - ss(far, .05, .13))      # a short reach at the neckline, or the shoulder gets a corner
+        if under is not s.body: near_ = np.maximum(near_, S.A["arm"][:, 0] < .3) * (S.A["arm"][:, 0] < .5) * (1 - ss(S.A["p"][:, 2], s.zwaist, s.zwaist + .05))
+        for _ in range(3):
+            S.A["mv"] = short(S.A["p"], gap) * near_[:, None]; size = np.linalg.norm(S.A["mv"], axis=1); top_ = size.max(initial=0)
+            if top_ > 1e-4: raw = S.A["mv"].copy(); S.smooth("mv", 6, .5, False); S.A["p"] = S.A["p"] + np.where((size > np.linalg.norm(S.A["mv"], axis=1))[:, None], raw, S.A["mv"])
+            for R in rings:                                        # a ring moves in whole slices, so it stays a round cord
+                n = 120; m = len(R.A["p"]) // n; c = R.A["p"].reshape(m, n, 3).mean(0); mv = short(c, gap + .003)
+                for _ in range(4): sm_ = (np.roll(mv, 1, 0) + 2 * mv + np.roll(mv, -1, 0)) / 4; mv = np.where((np.linalg.norm(sm_, axis=1) > np.linalg.norm(mv, axis=1))[:, None], sm_, mv)
+                R.A["p"] = R.A["p"] + np.tile(mv, (m, 1))
+        e = np.unique(S.edge())                                    # sew the edge back to its hem
+        if len(e) and rings:
+            C = np.concatenate([R.A["p"].reshape(-1, 120, 3).mean(0) for R in rings]); near = np.array([np.linalg.norm(C - v, axis=1).argmin() for v in S.A["p"][e]]); d = C[near] - S.A["p"][e]; ok = np.linalg.norm(d, axis=1) < .03; S.A["p"][e[ok]] += d[ok]
+        S.A.pop("mv", None); S.A["n"] = normals(S.A["p"], S.T)
+    def sink(s, S, over):
+        """The part of trousers or a skirt that is under a loose top goes in, so it can never show through it."""
+        bv = BVHTree.FromPolygons([Vector(v) for v in over.A["p"]], [tuple(map(int, t)) for t in over.T]); low = float(over.A["p"][over.A["arm"][:, 0] < .5, 2].min()); p = S.A["p"]; k = ss(p[:, 2], low - .01, low + .03); mv = np.zeros_like(p)
+        for j in np.nonzero(k > 0)[0]:
+            h = bv.find_nearest(Vector(p[j]), .06)
+            if h[0] is not None: d = (Vector(p[j]) - h[0]).dot(h[1]) + .012; mv[j] = np.array(h[1]) * -min(max(d, 0), .05) * k[j]
+        S.A["mv"] = mv; S.smooth("mv", 4, .5, False); S.A["p"] = p + S.A.pop("mv"); S.A["n"] = normals(S.A["p"], S.T)
     def apron(s, g, done):
         """An apron or bib: a smooth cloth of its own laid over whatever is worn already, with neck straps."""
         src = [Q for _, Q, _e in done] + [s.body]; tr = [(BVHTree.FromPolygons([Vector(v) for v in Q.A["p"]], [tuple(map(int, t)) for t in Q.T]), Q) for Q in src]; e = g.get("ease", .008) + .004
@@ -406,7 +448,6 @@ class Look:
     def build(s, tag):
         s.face_parts(); s.hair()
         for i, (g, S, e) in enumerate(s.clothes()):
-            if (g["kind"] in ("top", "skirt") or g["kind"] == "trousers" and not any(x["kind"] == "shoes" and x.get("top", 0) >= .05 for x in s.who["clothes"])) and len(S.T): s.bands(i, g, S)
             Q = S.split(1) if g.get("panels") else S; Q.A["n"] = normals(Q.A["p"], Q.T); Q.smooth("n", 14, .6, False); Q.A["n"] = unit(Q.A["n"]); Q = Q.lip(min(.006, e * .5)); pieces = [(g["colour"], Q)]
             for col, fn in g.get("panels", []):
                 nxt = []
@@ -615,6 +656,71 @@ class Actor:
         if moved > .05: H.warn(f"scene {sid}: a hand was told to go {moved * 100:.0f} cm inside something; the tool moved it out. Check it still does what the line says")
         for (q, o), (deep, t) in sorted(bad.items(), key=lambda x: -x[1][0])[:6]:
             if deep > .009: (H.error if deep > .018 else H.warn)(f"scene {sid}, {t:.1f} s (scene time): the {q} hand goes {deep * 100:.1f} cm inside '{o}' and the tool could not move it clear. Give the hand another place, or attach the thing to the wrist if it is held")
+        for f_ in (self.worn, self.feet, self.jumps):
+            try: f_(sid)
+            except Exception as e: H.warn(f"scene {sid}: the {f_.__name__} check could not run ({e})")
+    def places(self):
+        """Where the hands, the head and the feet are, in room places, at every posed frame: [(time, {part: place})]."""
+        out = []
+        for f in sorted(self.frames):
+            W = self.frames[f]; out.append((f / H.FPS, {n: self.M @ W[b].translation for n, b in (("right hand", "finger3-1.R"), ("left hand", "finger3-1.L"), ("head", "head"), ("chest", "spine01"), ("right foot", "foot.R"), ("left foot", "foot.L"))}))
+        return out
+    def jumps(self, sid):
+        """A hand that is thrown into its place in a blink looks like a puppet."""
+        P = self.places(); worst = {}; n = max(1, sum(1 for t, _ in P if t < .3))      # frames in 0.3 s
+        for i in range(n, len(P)):
+            for q in ("right hand", "left hand"):
+                d = (P[i][1][q] - P[i - n][1][q]).length; whole = (P[min(len(P) - 1, i + n)][1][q] - P[max(0, i - 2 * n)][1][q]).length      # nearly all of a long move done in 0.3 s: from rest to rest in a blink
+                if d > max(.28, worst.get(q, (0, 0))[0]) and d > .85 * whole: worst[q] = (d, P[i - n][0])
+        for q, (d, t) in worst.items(): H.warn(f"scene {sid}, {t:.1f} s (scene time): the {q} is thrown {d * 100:.0f} cm in 0.3 s, like a puppet. Give a reach that long 0.6 to 0.9 s, start it before the word it belongs to, and let the shoulders and the head go with it (a real throw or catch may stay)")
+    def worn(self, sid):
+        """No garment may come through the one worn over it, in any pose. Measured on the posed cloth."""
+        dg = bpy.context.evaluated_depsgraph_get(); sc = bpy.context.scene; mine = lambda k: next((o for o in self.objs if o.name[len(self.tag) + 1:].rstrip("0123456789") == k), None); top, low = mine("top"), mine("trousers") or mine("skirt"); g = next(x for x in self.L.who["clothes"] if x["kind"] == "top"); worst = (0, 0)
+        if not top or not low or g.get("open"): return
+        fs = [f for f in sorted(self.frames) if f % 6 == 0]; fs = fs[::max(1, len(fs) // 16)]; T = [tuple(p.vertices) for p in top.data.polygons]; cnt = {}
+        for t in T:
+            for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): k = tuple(sorted(e)); cnt[k] = cnt.get(k, 0) + 1
+        rim = {v for k, c in cnt.items() if c == 1 for v in k}
+        for f in fs:
+            sc.frame_set(f); pts = lambda o: [o.matrix_world @ v.co for v in o.evaluated_get(dg).data.vertices]; bv = BVHTree.FromPolygons(pts(top), T); bad = 0; under = 0
+            for v in pts(low):
+                h = bv.find_nearest(v, .05)
+                if h[0] is None or any(i in rim for i in T[h[2]]): continue
+                under += 1; self.covered = max(under, getattr(self, "covered", 0)); bad += (v - h[0]).dot(h[1]) > .0005
+            if under and bad / under > worst[0]: worst = (bad / under, f / H.FPS)
+        self.through = worst[0]
+        if worst[0] > .008: H.warn(f"scene {sid}, {worst[1]:.1f} s (scene time): the trousers or skirt come through the top in this pose ({worst[0] * 100:.1f}% of what it covers). Make the top looser (a larger ease or drape), the lower garment closer, or bend the body less")
+    def feet(self, sid):
+        """A foot that stands on something stands on it with all of its sole, not over its edge. self.stood keeps what was measured: which foot, when, how much of its sole is held, and by what."""
+        self.stood = []; mine = [(o, o.hide_viewport) for o in self.objs if o.type == "MESH"]
+        for o, _ in mine: o.hide_viewport = True                 # a sole and its floor share one height: which of them a ray meets first is chance, so the person is left out of it
+        try: self._feet(sid)
+        finally:
+            for o, was in mine: o.hide_viewport = was
+            bpy.context.view_layer.update()
+    def _feet(self, sid):
+        bpy.context.view_layer.update(); sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); bad = {}; last = {}
+        for f in [f for f in sorted(self.frames) if f % 12 == 0]:
+            sc.frame_set(f)
+            for q, name in (("R", "right"), ("L", "left")):
+                o = next((o for o in self.objs if o.name.startswith(f"{self.tag}_sole{q}")), None)
+                if not o: continue
+                M = self.M @ self.frames[f]["foot." + q] @ self.rest["foot." + q].inverted(); P = np.array([M @ v.co for v in o.data.vertices]); low = P[:, 2].min(); B = P[P[:, 2] < low + .02]; c = B[:, :2].mean(0); key = tuple(np.round(c, 2)) + (round(low, 2),); moving = q in last and last[q] != key; last[q] = key
+                if moving: continue                                 # a step on the way is no stand
+                hits = []
+                for x, y in [tuple(c)] + [tuple(c + (p - c) * .82) for p in B[::max(1, len(B) // 24), :2]]:
+                    p = Vector((x, y, low + .06)); z = None
+                    for _ in range(12):
+                        h = sc.ray_cast(dg, p, Vector((0, 0, -1)), distance=2.0)
+                        if not h[0]: break
+                        if h[1].z > low + .035: p = h[1] - Vector((0, 0, .0005)); continue
+                        z = (h[1].z, h[4].name); break
+                    hits.append(z)
+                on = [h for h in hits if h and h[0] > low - .025]
+                if not on: continue                                 # a lifted foot, or a floor that is not built
+                part = len(on) / len(hits); self.stood.append((name, f, round(part, 2), on[0][1]))
+                if part < .88 and part < bad.get(name, (1,))[0]: bad[name] = (part, f / H.FPS, max({h[1] for h in on}, key=lambda n: sum(h[1] == n for h in on)))
+        for q, (part, t, o) in bad.items(): H.warn(f"scene {sid}, {t:.1f} s (scene time): the {q} foot stands half off '{o}' (only {part * 100:.0f}% of the sole is on it). Make '{o}' bigger, or set foot{q[0].upper()} so that the whole foot is on it")
     def stretch(self):
         """When a hand cannot reach, the back leans to help, as it does in life."""
         for _ in range(4):
