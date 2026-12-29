@@ -1738,12 +1738,39 @@ for (const [name, spoil] of [["a must-fix", (o: any) => { o.findings.unshift({ l
   }, /fact check didn't pass/, w => assert.equal(w.counts.voice, undefined));
 await blocks("with \"warn\", must-fixes no later check was asked about stop the script", w => {
   setShould("warn");
-  w.answer["flat-fact-check"] = (o: any, _t: unknown, n: number) => { if (n >= 4) return mildFact(o); o.verdict = "REVISE"; o.findings = Array.from({ length: 5 }, (_, i) => ({ line: `Line ${n} ${i}.`, severity: "must", problem: `It's wrong ${n} ${i}.`, fix: "Fix it." })); };
+  w.answer["flat-fact-check"] = (o: any, _t: unknown, n: number) => { if (n !== 3) return mildFact(o); o.verdict = "REVISE"; o.findings = Array.from({ length: 10 }, (_, i) => ({ line: `Line ${n} ${i}.`, severity: "must", problem: `It's wrong ${n} ${i}.`, fix: "Fix it." })); };
 }, /fact check didn't pass/, w => assert.deepEqual([w.counts["flat-writer"], w.counts.voice], [5, undefined]));
 await allows("with \"warn\", must-fixes that a later draft settled don't hold a script with only a should-fix left", w => {
   setShould("warn");
   w.answer["flat-fact-check"] = (o: any, _t: unknown, n: number) => { mildFact(o); if (n < 2) o.findings.unshift({ line: `Line ${n}.`, severity: "must", problem: `It's wrong ${n}.`, fix: "Fix it." }); };
 }, w => assert.deepEqual([w.counts["flat-writer"], w.counts.voice], [5, 1]));
+await blocks("with \"warn\", a must-fix only an earlier round's first reply named goes to the writer, and stops the script while it is open", w => {
+  setShould("warn"); let n = 0;
+  w.answer["flat-fact-check"] = (o: any) => { mildFact(o); if (n++ === 0) { emptyLimits(o); o.findings.unshift({ line: "A line.", severity: "must", problem: "Only the first reply says this is wrong.", fix: "Fix it." }); } for (const s of o.settled) if (s.finding === "F2") s.how = "still_open"; };
+}, /fact check didn't pass/, (w, p) => {
+  assert.equal(make.findingsOf(p).find(f => f.id === "F2")?.severity, "must"); assert.equal(w.counts.voice, undefined);
+  assert.match(JSON.stringify((w.tasks.filter(t => t.name === "flat-writer")[1].input as any).findings), /Only the first reply says this is wrong/);
+});
+await blocks("with \"warn\", a must-fix the last round's first reply calls still open isn't settled by the retry", w => {
+  setShould("warn");
+  w.answer["flat-fact-check"] = (o: any, t: any) => {
+    mildFact(o); const round = w.counts["flat-writer"]! - 1;
+    if (round === 3) o.findings.unshift({ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." });
+    if (round === 4 && !t.input.fix_your_record) { emptyLimits(o); const must = t.input.earlier_findings.find((f: any) => f.severity === "must"); o.settled.find((s: any) => s.finding === must.id).how = "still_open"; }
+  };
+}, /fact check didn't pass/, w => assert.deepEqual([w.counts["flat-writer"], w.counts.voice], [5, undefined]));
+await allows("with \"warn\", more than 8 must-fixes in all are each asked about, open ones first, and don't hold a script that settled them", w => {
+  setShould("warn");
+  w.answer["flat-fact-check"] = (o: any, _t: unknown, n: number) => { mildFact(o); if (n < 2) o.findings = Array.from({ length: 5 }, (_, i) => ({ line: `Line ${n} ${i}.`, severity: "must", problem: `It's wrong ${n} ${i}.`, fix: "Fix it." })); };
+}, w => assert.deepEqual([w.counts["flat-writer"], w.counts.voice], [5, 1]));
+await test("with \"warn\", a pause in a later round changes nothing: the saved rounds are read as they were", async () => {
+  setShould("warn");
+  const w = world(); newPiece(w, { kind: "short" }); let stop = true;
+  w.answer["flat-fact-check"] = (o: any) => { mildFact(o); if (w.counts["flat-writer"] === 3) o.findings.unshift({ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." }); };
+  w.answer["flat-writer"] = () => { if (stop && w.counts["flat-writer"] === 4) { stop = false; throw new Pause("claude"); } };
+  let p = await runJob(w); assert.equal(p.state.status, "paused", `${p.state.reason}`);
+  p = await nextRun(w); assert.equal(p.state.status, "ready", `${p.state.reason}`); assert.ok(p.state.warnings?.some(x => /^script: should-fix/.test(x)));
+});
 await test("must-fixes settled: the last answer counts, and none is no answer", () => {
   const ok = { verdict: "REVISE", findings: [{ severity: "should" }], claims: [] } as any, a = (finding: string, how: string) => ({ finding, how, why: "x" }) as any;
   const f = (answers: any[][], first = ok, ids = ["F1"]) => make.mustsSettled(first, ids, answers);

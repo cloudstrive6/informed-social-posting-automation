@@ -105,11 +105,11 @@ export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("le
 
 export const findingsOf = (p: Piece): Finding[] => (p.has("findings.json") ? p.json<Finding[]>("findings.json") : []);
 
-/** Must-fixes first, then should, then tiny. Caps what one rewrite round has to settle (S43 hit F16 still open). */
+/** Must-fixes first (one a check already called settled after the open ones), then should, then tiny. Caps what one rewrite round has to settle (S43 hit F16 still open). */
 export const FINDINGS_PER_ROUND = 8;
-export function priorityFindings(all: Finding[], most = FINDINGS_PER_ROUND): Finding[] {
-  const rank = (s: Finding["severity"]) => (s === "must" ? 0 : s === "should" ? 1 : 2);
-  return [...all].sort((a, b) => rank(a.severity) - rank(b.severity) || a.id.localeCompare(b.id)).slice(0, most);
+export function priorityFindings(all: Finding[], most = FINDINGS_PER_ROUND, settled: (id: string) => boolean = () => false): Finding[] {
+  const rank = (f: Finding) => (f.severity === "must" ? (settled(f.id) ? 1 : 0) : f.severity === "should" ? 2 : 3);
+  return [...all].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id)).slice(0, most);
 }
 
 /** Findings are only ever added. `from` is unique, so adding them again after a stop changes nothing. */
@@ -147,7 +147,12 @@ export function onlyShouldLeft(r: FactResult, problems: string[], earlier: Pick<
  */
 export function mustsSettled(first: FactResult, musts: string[], answers: Settled[][]): boolean {
   if (first.verdict === "HOLD" || first.findings.some(f => f.severity !== "should" && f.severity !== "tiny") || first.claims.some(c => c.result === "conflict" || c.result === "unsupported")) return false;
-  return musts.every(id => { const last = answers.map(a => a.filter(s => s.finding === id)).filter(a => a.length).at(-1); return !!last && last.every(s => s.how === "fixed" || s.how === "no_longer_applies"); });
+  return musts.every(id => calledSettled(id, answers));
+}
+/** Was this finding answered as settled the last time a check was asked about it? `answers` holds each round's, both replies of a round together: one "still open" in the round wins. */
+export function calledSettled(id: string, answers: Settled[][]): boolean {
+  const last = answers.map(a => a.filter(s => s.finding === id)).filter(a => a.length).at(-1);
+  return !!last && last.every(s => s.how === "fixed" || s.how === "no_longer_applies");
 }
 
 async function script(p: Piece, d: Deps) {
@@ -204,7 +209,9 @@ async function script(p: Piece, d: Deps) {
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
     const known = `${dir}/known-${round}.json`;
-    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p).filter(f => !old.has(f.id))));
+    // what every check up to a round answered about the earlier findings
+    const answers = (upTo: number) => Array.from({ length: Math.max(0, upTo + 1) }, (_, n) => [`${dir}/fact-${n}.json`, `${dir}/fact-${n}-record.json`].filter(f => p.has(f)).flatMap(f => p.json<FactFile>(f).out.settled));
+    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p).filter(f => !old.has(f.id)), FINDINGS_PER_ROUND, id => calledSettled(id, answers(round - 1))));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
       ...scriptProblems(x, kind, names, L, { id: p.state.id, topic, taken: takenWhy(round) }),
@@ -308,7 +315,7 @@ async function script(p: Piece, d: Deps) {
     const stillUnchecked = problems.filter(x => /\bis unchecked\b/.test(x));
     if (stillUnchecked.length) throw new Skip(`the fact check left claims unchecked after a retry: ${stillUnchecked.slice(0, 4).join("; ")}`);
     const ranked = [...fact.out.findings].sort((a, b) => ({ must: 0, should: 1, tiny: 2 }[a.severity] - { must: 0, should: 1, tiny: 2 }[b.severity]));
-    addFindings(p, checked, ranked.slice(0, FINDINGS_PER_ROUND));
+    addFindings(p, checked, ranked.filter((f, i) => i < FINDINGS_PER_ROUND || f.severity === "must"));
     if (!problems.length) {
       p.write("draft.json", current);
       p.write("script.json", scriptFile(p.state.id, kind, current));
@@ -320,12 +327,15 @@ async function script(p: Piece, d: Deps) {
     // what code found in the claims goes on the record too, so the next draft has to answer it. Gaps in the checker's own
     // record don't: the writer can't fill them.
     addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isCheckerGap(x)).slice(0, 6).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
+    // a must-fix only the round's first reply named isn't lost to the retry that filled its record: the next draft answers it too
+    if (checked !== file) addFindings(p, `${file}:first`, p.json<FactFile>(file).out.findings.filter(f => f.severity === "must" && !fact.out.findings.some(x => x.severity === "must" && x.line === f.line && x.problem === f.problem)));
     // HOLD still kills an unsafe or unsalvageable idea. A soft HOLD (only unsupported/unchecked lines, no conflict and
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
-    const answered = () => Array.from({ length: round + 1 }, (_, n) => [`${dir}/fact-${n}-record.json`, `${dir}/fact-${n}.json`].find(f => p.has(f))).filter(f => f !== undefined).map(f => p.json<FactFile>(f).out.settled);
+    // a run that goes on after a pause reads its saved rounds again: a must-fix of a later round isn't held against an earlier one
+    const yet = (f: Finding) => !f.from.startsWith(`${dir}/fact-`) || parseInt(f.from.slice(`${dir}/fact-`.length), 10) <= round;
     const mild = shouldFindings() === "warn" && onlyShouldLeft(fact.out, problems, earlier) &&
-      mustsSettled(p.json<FactFile>(file).out, findingsOf(p).filter(f => f.severity === "must" && !old.has(f.id)).map(f => f.id), answered());
+      mustsSettled(p.json<FactFile>(file).out, findingsOf(p).filter(f => f.severity === "must" && !old.has(f.id) && yet(f)).map(f => f.id), answers(round));
     if (round === rounds && mild) {
       const still = problems.flatMap(x => /^earlier finding (F\d+) is still open$/.exec(x)?.[1] ?? []);
       const left = findingsOf(p).filter(f => f.severity === "should" && (f.from.startsWith(`${checked}#`) || still.includes(f.id)));
