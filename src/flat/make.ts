@@ -211,7 +211,9 @@ async function script(p: Piece, d: Deps) {
     const known = `${dir}/known-${round}.json`;
     // what every check up to a round answered about the earlier findings
     const answers = (upTo: number) => Array.from({ length: Math.max(0, upTo + 1) }, (_, n) => [`${dir}/fact-${n}.json`, `${dir}/fact-${n}-record.json`].filter(f => p.has(f)).flatMap(f => p.json<FactFile>(f).out.settled));
-    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p).filter(f => !old.has(f.id)), FINDINGS_PER_ROUND, id => calledSettled(id, answers(round - 1))));
+    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p).filter(f => !old.has(f.id)), FINDINGS_PER_ROUND, id => calledSettled(id, answers(round - 1)) ||
+      // a fix round starts from a script that passed: the final checks' own findings come before what its check settled then
+      (!!fix.script && findingsOf(p).some(f => f.id === id && f.from.startsWith("script/") && !f.from.startsWith(`${dir}/`)))));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
       ...scriptProblems(x, kind, names, L, { id: p.state.id, topic, taken: takenWhy(round) }),
@@ -328,13 +330,16 @@ async function script(p: Piece, d: Deps) {
     // record don't: the writer can't fill them.
     addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isCheckerGap(x)).slice(0, 6).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
     // a must-fix only the round's first reply named isn't lost to the retry that filled its record: the next draft answers it too
-    if (checked !== file) addFindings(p, `${file}:first`, p.json<FactFile>(file).out.findings.filter(f => f.severity === "must" && !fact.out.findings.some(x => x.severity === "must" && x.line === f.line && x.problem === f.problem)));
+    const lost = checked === file ? [] : p.json<FactFile>(file).out.findings.filter(f => f.severity === "must" && !fact.out.findings.some(x => x.severity === "must" && x.line === f.line && x.problem === f.problem));
+    addFindings(p, `${file}:first`, lost);
     // HOLD still kills an unsafe or unsalvageable idea. A soft HOLD (only unsupported/unchecked lines, no conflict and
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
     // a run that goes on after a pause reads its saved rounds again: a must-fix of a later round isn't held against an earlier one
     const yet = (f: Finding) => !f.from.startsWith(`${dir}/fact-`) || parseInt(f.from.slice(`${dir}/fact-`.length), 10) <= round;
-    const mild = shouldFindings() === "warn" && onlyShouldLeft(fact.out, problems, earlier) &&
+    // nor may a round's first reply have held the idea itself, whatever the retry said: that is never only a should-fix
+    const held = Array.from({ length: round + 1 }, (_, n) => p.json<FactFile>(`${dir}/fact-${n}.json`).out).some(r => r.verdict === "HOLD" && !softFactHold(r));
+    const mild = shouldFindings() === "warn" && !held && onlyShouldLeft(fact.out, problems, earlier) &&
       mustsSettled(p.json<FactFile>(file).out, findingsOf(p).filter(f => f.severity === "must" && !old.has(f.id) && yet(f)).map(f => f.id), answers(round));
     if (round === rounds && mild) {
       const still = problems.flatMap(x => /^earlier finding (F\d+) is still open$/.exec(x)?.[1] ?? []);
@@ -353,7 +358,7 @@ async function script(p: Piece, d: Deps) {
     // 2026-12-15 (the owner): a rewrite that leaves exactly the same open findings (the same lines flagged at the same severity,
     // and the same problems, measured numbers aside) made no progress, so the piece stops here instead of paying for more
     // rounds. It is skipped exactly as when the rounds run out; a round that changed or cleared any finding goes on.
-    const open = openFindings(fact.out.findings, problems);
+    const open = openFindings([...fact.out.findings, ...lost], problems);
     // With only a should-level finding left, the drafts that remain are still used, since the last one goes on with it
     if (!mild && lastOpen && sameProblems(lastOpen, open)) throw new Skip(`the fact check didn't pass, and the rewrite made no progress (the same open findings twice): ${problems.slice(0, 6).join("; ")}`);
     lastOpen = open;

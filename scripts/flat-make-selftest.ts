@@ -1751,6 +1751,14 @@ await blocks("with \"warn\", a must-fix only an earlier round's first reply name
   assert.equal(make.findingsOf(p).find(f => f.id === "F2")?.severity, "must"); assert.equal(w.counts.voice, undefined);
   assert.match(JSON.stringify((w.tasks.filter(t => t.name === "flat-writer")[1].input as any).findings), /Only the first reply says this is wrong/);
 });
+for (const at of [0, 3]) await blocks(`with "warn", a HOLD only the first reply of round ${at} gave stops a script with a should-fix left`, w => {
+  setShould("warn");
+  w.answer["flat-fact-check"] = (o: any, t: any) => { mildFact(o); if (w.counts["flat-writer"] === at + 1 && !t.input.fix_your_record) { o.verdict = "HOLD"; o.claims.find((c: any) => c.result === "supported").result = "unchecked"; } };
+}, /fact check didn't pass/, w => assert.equal(w.counts.voice, undefined));
+await allows("with \"warn\", a new must-fix only the first reply named is progress: the last draft still answers it", w => {
+  setShould("warn");
+  w.answer["flat-fact-check"] = (o: any, t: any) => { mildFact(o); if (w.counts["flat-writer"] === 4 && !t.input.fix_your_record) { emptyLimits(o); o.findings.unshift({ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." }); } };
+}, w => assert.deepEqual([w.counts["flat-writer"], w.counts.voice], [5, 1]));
 await blocks("with \"warn\", a must-fix the last round's first reply calls still open isn't settled by the retry", w => {
   setShould("warn");
   w.answer["flat-fact-check"] = (o: any, t: any) => {
