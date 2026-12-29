@@ -7,11 +7,12 @@
 //   tsx maker.mjs same     saved/ + a fresh build of the same file            -> exit 0 only when the plan, signs, person and pictures are the reviewed ones; the review is then put back beside it
 //   tsx maker.mjs pack <final.mp4> <cover.jpg> <folder>                   -> the six files the publisher takes
 // The log of a cloud run is public, so it shows counts only. HSD_LOCAL=1 (a run on a PC) shows the words too.
-// In the cloud it signs in with CLAUDE_CODE_OAUTH_TOKEN and every call is counted by the project's own meter. One call per command, 30 minutes, no tools, no web.
+// In the cloud it signs in with CLAUDE_CODE_OAUTH_TOKEN and every call is counted by the project's own meter. One call per command, no tools, no web; call.mjs says how it is going and stops one that has gone quiet or runs too long.
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { createHash } from 'crypto'; import { spawnSync } from 'child_process'; import { createRequire } from 'module'; import { pathToFileURL, fileURLToPath } from 'url';
 import { clean, repeats } from './people_check.mjs';
 import { lostNot, tooSure } from './signs_check.mjs';
 import { ours, ruleOf, rules } from './rules.mjs';
+import { follow } from './call.mjs';
 const here = process.env.HSD_DIR || path.dirname(fileURLToPath(import.meta.url)), root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), work = path.join(here, 'work');
 const J = f => JSON.parse(fs.readFileSync(f, 'utf8')), has = f => fs.existsSync(f), LOCAL = process.env.HSD_LOCAL === '1' && process.env.GITHUB_ACTIONS !== 'true';
 const read = (f, or) => { try { return J(path.join(here, f)); } catch { return or; } };
@@ -132,17 +133,17 @@ async function ask(name, content, schema) {
   const systemPrompt = prompt_(name), cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'hsd-agent-'));
   const prompt = async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' }; };
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PLAIN.test(k))); if (env.CLAUDE_CODE_OAUTH_TOKEN) env.CLAUDE_CONFIG_DIR = cwd;
-  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), (name === 'look' ? 15 : 30) * 60000); let out, t0 = Date.now();
+  const ac = new AbortController(); let out;
   const receipt = await meter?.charge('claude', ['hsd-' + name, systemPrompt, content, schema ?? null]);        // counted before it starts; a spent share stops the run here
   try {
-    for await (const m of query({ prompt: prompt(), options: { systemPrompt, cwd, abortController: ac, tools: [], allowedTools: [], permissionMode: 'dontAsk', settingSources: [], strictMcpConfig: true, mcpServers: {}, persistSession: false,
-      model: process.env.HSD_MODEL || 'opus', effort: 'high', maxTurns: 4, env, ...(schema ? { outputFormat: { type: 'json_schema', schema } } : {}) } })) {
+    out = await follow(name, query({ prompt: prompt(), options: { systemPrompt, cwd, abortController: ac, tools: [], allowedTools: [], permissionMode: 'dontAsk', settingSources: [], strictMcpConfig: true, mcpServers: {}, persistSession: false, includePartialMessages: true,
+      model: process.env.HSD_MODEL || 'opus', effort: 'high', maxTurns: 4, env, ...(schema ? { outputFormat: { type: 'json_schema', schema } } : {}) } }), () => ac.abort(), async m => {
       if (m.type === 'rate_limit_event' && m.rate_limit_info?.status === 'rejected') { await meter?.noteLimit('limit', m); throw new Error('CLAUDE_LIMIT ' + (m.rate_limit_info.rateLimitType || '')); }
-      if (m.type === 'result') { if (m.subtype !== 'success' || m.is_error) throw new Error('the agent ended with ' + m.subtype + (LOCAL ? ': ' + String(m.result || '').slice(0, 300) : '')); out = schema ? m.structured_output : m.result; }
-    }
-  } finally { clearTimeout(timer); fs.rmSync(cwd, { recursive: true, force: true }); }
+      if (m.type === 'result') { if (m.subtype !== 'success' || m.is_error) throw new Error('the agent ended with ' + m.subtype + (LOCAL ? ': ' + String(m.result || '').slice(0, 300) : '')); return (schema ? m.structured_output : m.result) ?? undefined; }
+    });
+  } finally { fs.rmSync(cwd, { recursive: true, force: true }); }
   if (out === undefined || out === null) throw new Error('the agent gave no answer');
-  await receipt?.('ok'); console.log(`agent ${name}: answered in ${Math.round((Date.now() - t0) / 1000)} s`); return out;
+  await receipt?.('ok'); return out;
 }
 const pictures = () => {                                             // the small sheets and the full-size frames, for the reviewer and for whoever corrects the film
   const dir = path.join(here, 'sheets'); if (!has(dir)) return [];

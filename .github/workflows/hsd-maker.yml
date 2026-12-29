@@ -38,7 +38,7 @@ jobs:
   make:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 170
+    timeout-minutes: 240 # at worst about 3.5 hours: one write and two corrections of 50 minutes, three reviews of 15, and the builds
     permissions:
       contents: write # the AI meter's own branch only
     outputs:
@@ -58,7 +58,7 @@ jobs:
       - name: Attack the box; the run stops here if one door is open (no keys)
         run: bash box_test.sh
       - name: The small tests (no keys)
-        run: node store_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; bash again_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
+        run: node store_test.mjs; node call_test.mjs; node signs_test.mjs; node rules_test.mjs; bash round_test.sh; bash trim_test.sh; bash again_test.sh; python3 make_timeline_test.py; python3 screen_test.py; ../../node_modules/.bin/tsx maker.mjs ready
       - name: The arm, name, loop and flicker checks, tried on planted faults in Blender (no keys)
         run: bash build_test.sh "$RUNNER_TEMP/blender/blender"
       - name: The last step, tried on a made-up film before anything is spent (no keys)
