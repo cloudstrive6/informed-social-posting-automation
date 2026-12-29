@@ -686,13 +686,20 @@ class Actor:
             for v in pts(low):
                 h = bv.find_nearest(v, .05)
                 if h[0] is None or any(i in rim for i in T[h[2]]): continue
-                under += 1; bad += (v - h[0]).dot(h[1]) > .0005
+                under += 1; self.covered = max(under, getattr(self, "covered", 0)); bad += (v - h[0]).dot(h[1]) > .0005
             if under and bad / under > worst[0]: worst = (bad / under, f / H.FPS)
         self.through = worst[0]
         if worst[0] > .008: H.warn(f"scene {sid}, {worst[1]:.1f} s (scene time): the trousers or skirt come through the top in this pose ({worst[0] * 100:.1f}% of what it covers). Make the top looser (a larger ease or drape), the lower garment closer, or bend the body less")
     def feet(self, sid):
-        """A foot that stands on something stands on it with all of its sole, not over its edge."""
-        sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); mine = {o.name for o in self.objs}; bad = {}; last = {}
+        """A foot that stands on something stands on it with all of its sole, not over its edge. self.stood keeps what was measured: which foot, when, how much of its sole is held, and by what."""
+        self.stood = []; mine = [(o, o.hide_viewport) for o in self.objs if o.type == "MESH"]
+        for o, _ in mine: o.hide_viewport = True                 # a sole and its floor share one height: which of them a ray meets first is chance, so the person is left out of it
+        try: self._feet(sid)
+        finally:
+            for o, was in mine: o.hide_viewport = was
+            bpy.context.view_layer.update()
+    def _feet(self, sid):
+        bpy.context.view_layer.update(); sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); bad = {}; last = {}
         for f in [f for f in sorted(self.frames) if f % 12 == 0]:
             sc.frame_set(f)
             for q, name in (("R", "right"), ("L", "left")):
@@ -706,12 +713,12 @@ class Actor:
                     for _ in range(12):
                         h = sc.ray_cast(dg, p, Vector((0, 0, -1)), distance=2.0)
                         if not h[0]: break
-                        if h[4].name in mine or h[1].z > low + .035: p = h[1] - Vector((0, 0, .0005)); continue
+                        if h[1].z > low + .035: p = h[1] - Vector((0, 0, .0005)); continue
                         z = (h[1].z, h[4].name); break
                     hits.append(z)
                 on = [h for h in hits if h and h[0] > low - .025]
                 if not on: continue                                 # a lifted foot, or a floor that is not built
-                part = len(on) / len(hits)
+                part = len(on) / len(hits); self.stood.append((name, f, round(part, 2), on[0][1]))
                 if part < .88 and part < bad.get(name, (1,))[0]: bad[name] = (part, f / H.FPS, max({h[1] for h in on}, key=lambda n: sum(h[1] == n for h in on)))
         for q, (part, t, o) in bad.items(): H.warn(f"scene {sid}, {t:.1f} s (scene time): the {q} foot stands half off '{o}' (only {part * 100:.0f}% of the sole is on it). Make '{o}' bigger, or set foot{q[0].upper()} so that the whole foot is on it")
     def stretch(self):
