@@ -560,7 +560,7 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
   const code = readFileSync(join(REPO, ".github/workflows/hero-show.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
   assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m); assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token/.test(code));
   for (const x of code.split(/\n      - /).slice(1)) assert.ok(!(/B2_/.test(x) && /TELEGRAM_/.test(x)), x.slice(0, 60));
-  const { FILM_BYTES, filmKbps, sendFilm, sendTake, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
+  const { FILM_BYTES, filmKbps, sendFilm, sendPicture, sendTake, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
   for (const sec of [15, 30.5, 60, 180]) assert.ok((filmKbps(sec) + 192) * 1000 / 8 * sec < FILM_BYTES, `${sec} s`);
   mkdirSync(dir, { recursive: true }); const v = join(dir, "final.mp4"), c = join(dir, "cover.jpg"); writeFileSync(v, "film"); writeFileSync(c, "cover");
   const sent: string[] = []; let ok = true;
@@ -575,8 +575,43 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
     await sendText(c, "checks.txt", "x", 1); assert.deepEqual(sent, ["sendDocument to 42"]);
     drops = 2; await assert.rejects(sendText(c, "checks.txt", "x", 1));
     drops = 0; sent.length = 0; await sendTake(c, "t00_r1_0.mp3", "x", 1); assert.deepEqual(sent, ["sendAudio to 42"]);
-    ok = false; await assert.rejects(sendTake(c, "t00_r1_0.mp3", "x", 1));
+    sent.length = 0; await sendPicture(c, "x", 1); assert.deepEqual(sent, ["sendPhoto to 42"]);
+    ok = false; await assert.rejects(sendTake(c, "t00_r1_0.mp3", "x", 1)); await assert.rejects(sendPicture(c, "x", 1));
   } finally { globalThis.fetch = was.fetch; process.env.TELEGRAM_BOT_TOKEN = was.t ?? ""; process.env.TELEGRAM_CHAT_ID = was.c ?? ""; }
+});
+
+await test("a refused film: the owner gets every fault and its picture, the public log only counts, and the report is read as plain data", async () => {
+  const { newestReport, refusedReport } = await import("../src/hero/refused.js"), dir = join(base, "refused"), put = (f: string, x: unknown) => { mkdirSync(join(dir, f, ".."), { recursive: true }); writeFileSync(join(dir, f), typeof x === "string" ? x : JSON.stringify(x)); };
+  const keys = ["maker/20261229-52506849283-1/report.tar", "maker/20261230-52506849283-2/report.tar", "maker/20261231-52506849283-3/built.tar", "maker/20261229-152506849283-9/report.tar", "maker/people/test/x.json", "maker/20261229-52506849283-7/x/report.tar"];
+  assert.equal(newestReport(keys, "52506849283"), keys[1]); assert.equal(newestReport(["maker/20261229-52506849283-9/report.tar", "maker/20261229-52506849283-10/report.tar"], "52506849283"), "maker/20261229-52506849283-10/report.tar");
+  for (const bad of [undefined, "", "../1", "52506849283-1", "11111111111"]) assert.throws(() => newestReport(keys, bad), String(bad));
+  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+  assert.match(refusedReport(dir, "X").text, /stopped before anything was judged/); assert.deepEqual(refusedReport(dir, "X").pictures, []);
+  const fault = (kind: string, shot: string, t: number, what: string) => ({ kind, shot, t, what, fix: "secret fix" });
+  put("work/verdict.json", { block: ["safety, shot s2 at 9 s: secret fault", "scene a: the right hand goes through it"], lookOnly: ["secret look"] });
+  put("work/look.json", { findings: [fault("safety", "s2", 9, "secret fault"), fault("broken", "s1", 1, "secret two"), fault("look", "s1", 1, "secret look")] });
+  put("script.json", { shots: [{ text: "secret line" }] });
+  put("sheets/frames.json", [...Array(8)].map((_, n) => ({ n, t: n, shot: "s1" })).concat([{ n: 8, t: 8.6, shot: "s2" }, { n: 9, t: 12, shot: "s2" }]));
+  put("sheets/full.json", [{ file: "full00.jpg", t: 0.9, shot: "s1" }, { file: "../full01.jpg", t: 9, shot: "s2" }]);
+  for (const f of ["sheets/sheet01.jpg", "sheets/sheet02.jpg", "sheets/full00.jpg", "full01.jpg"]) put(f, "jpg");
+  const r = refusedReport(dir, "X");
+  for (const x of ["MUST FIX (2)", "secret fault", "goes through it", "HOW IT LOOKS (1)", "1. secret line"]) assert.ok(r.text.includes(x), x);
+  assert.deepEqual(r.pictures.map(p => p.file.slice(dir.length + 1).replace(/\\/g, "/")), ["sheets/sheet02.jpg", "sheets/sheet01.jpg", "sheets/full00.jpg"], "a name with a path in it is never opened");
+  assert.match(r.pictures[0].caption, /^Frame marked 8\.6 s, shot s2\. safety, shot s2 at 9 s: secret fault Fix: secret fix$/);
+  assert.equal(r.counts, "2 must-fix, 1 look, 2 seen in the pictures, 3 pictures"); assert.ok(!/secret/.test(r.counts));
+  put("work/look.json", { findings: [fault("safety", "s2", 9, "\u{1F600}".repeat(3000))] }); assert.ok([...refusedReport(dir, "X").pictures[0].caption].length <= 1000);
+  put("work/look.json", { findings: [null, { kind: "safety" }, "x"] }); put("sheets/frames.json", "not json"); put("sheets/full.json", { a: 1 }); assert.deepEqual(refusedReport(dir, "X").pictures, [], "a damaged report still sends what can be read");
+  rmSync(join(dir, "work/look.json")); assert.match(refusedReport(dir, "X").text, /Nobody reviewed the pictures of this last build/);
+});
+
+await test("a refused film's report: sent by the same keys-apart workflow, for tests and real runs alike, and it holds nothing up", () => {
+  const strip = (f: string) => readFileSync(join(REPO, ".github/workflows", f), "utf8").replace(/\r/g, "").split("\n").filter(l => !l.trim().startsWith("#")).join("\n"), show = strip("hero-show.yml"), y = strip("flat-hero.yml");
+  const job = y.slice(y.indexOf("\n  refused:"), y.indexOf("\n  finish:"));
+  assert.match(job, /needs: \[plan, words, film\]\n    if: always\(\) && needs\.film\.result == 'failure'\n    uses: \.\/\.github\/workflows\/hero-show\.yml/); assert.match(job, /contents: read/); assert.match(job, /run: \$\{\{ github\.run_id \}\}/); assert.match(job, /what: refused/);
+  assert.ok(!/CLAUDE|GEMINI|SUBSCRIPTION|contents: write/.test(job)); assert.ok(!/needs: \[[^\]]*refused/.test(y), "nothing waits for it");
+  const steps = show.split(/\n      - /).slice(1).filter(x => x.includes("inputs.what == 'refused'")); assert.equal(steps.length, 3);
+  assert.match(steps[0], /refused-pull/); assert.match(steps[1], /tar -xf .*--no-same-owner > \/dev\/null 2>&1/); assert.ok(!steps[1].includes("secrets."), "it is unpacked with no keys at hand"); assert.match(steps[2], /cli\.ts refused\n/);
+  for (const x of show.split(/\n      - /).slice(1)) assert.ok(!/run:.*\$\{\{/.test(x), "an input is never text inside a command");
 });
 
 await test("only named takes are sent, and a name is never a path", async () => {

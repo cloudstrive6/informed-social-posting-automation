@@ -298,6 +298,25 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/flat"
 
+  # A film that didn't come back: the owner gets what stopped it, and the pictures of it, in their own chat. It changes nothing else.
+  refused:
+    needs: [plan, words, film]
+    if: always() && needs.film.result == 'failure'
+    uses: ./.github/workflows/hero-show.yml
+    permissions:
+      contents: read
+    with:
+      piece: ${{ needs.plan.outputs.piece }}
+      date: ${{ needs.plan.outputs.date }}
+      mode: ${{ needs.plan.outputs.mode }}
+      what: refused
+      run: ${{ github.run_id }}
+    secrets: # named one by one
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
   # Real runs only. It has no Claude login or Gemini key. It runs after a failure too, so the owner hears about it.
   finish:
     needs: [plan, words, film, checks]

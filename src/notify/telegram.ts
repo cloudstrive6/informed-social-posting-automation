@@ -95,6 +95,11 @@ export async function sendText(path: string, name: string, caption: string, wait
   if (!telegramEnabled()) throw new Error("Telegram isn't set up");
   await sendFile("sendDocument", () => { const fd = new FormData(); fd.append("chat_id", chatId()!); fd.append("caption", caption); fd.append("document", new Blob([readFileSync(path)], { type: "text/plain" }), name); return fd; }, wait);
 }
+/** One picture with a plain caption, for the owner. A failure is an error. */
+export async function sendPicture(path: string, caption: string, wait?: number) {
+  if (!telegramEnabled()) throw new Error("Telegram isn't set up");
+  await sendFile("sendPhoto", () => { const fd = new FormData(); fd.append("chat_id", chatId()!); fd.append("caption", caption); fd.append("photo", new Blob([readFileSync(path)], { type: "image/jpeg" }), basename(path)); return fd; }, wait);
+}
 /** A voice take, for the owner to listen to in the chat. A failure is an error. */
 export async function sendTake(path: string, name: string, caption: string, wait?: number) {
   if (!telegramEnabled()) throw new Error("Telegram isn't set up");
