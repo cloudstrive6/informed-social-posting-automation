@@ -30,13 +30,15 @@ export function refusedReport(dir: string, name: string, shelf = ""): Refused {
     try { const s = lstatSync(join(dir, f)), real = realpathSync(join(dir, f)); return s.isFile() && s.size > 0 && s.size < BIG && real === join(realpathSync(dir), f); } catch { return false; }
   };
   const read = (f: string): any => { if (!plain(f)) return undefined; try { return JSON.parse(readFileSync(join(dir, f), "utf8")); } catch { return undefined; } };
-  const list = (x: unknown): any[] => (Array.isArray(x) ? x : []), words = (x: unknown) => list(x).map(str).filter(Boolean);
+  const list = (x: unknown): any[] => (Array.isArray(x) ? x.slice(0, 500) : []), words = (x: unknown) => list(x).map(str).filter(Boolean);
   const verdict = read("work/verdict.json"), look = read("work/look.json"), block = words(verdict?.block), soft = words(verdict?.lookOnly);
   const must = list(look?.findings).filter(f => str(f?.kind) && f.kind !== "look" && Number.isFinite(f.t)).map(f => ({ shot: str(f.shot), t: f.t as number, says: `${str(f.kind)}, shot ${str(f.shot)} at ${f.t} s: ${str(f.what)} Fix: ${str(f.fix)}` }));
   // a build clears the picture review but not the verdict before it, so a verdict with no review of its own can be an older build's
   const old = !!verdict && !look && !block.some(x => x.startsWith("the pictures were never reviewed"));
+  /** The picture review is newer than the verdict beside it. */
+  const ahead = !!verdict && !!look && must.some(f => !block.includes(f.says));
   const why = !verdict ? ["The film step stopped before anything was judged, so what is below, if anything, was never weighed."]
-    : look && must.some(f => !block.includes(f.says)) ? ["The last picture review was cut short before it was judged. MUST FIX is from the build before it; WHERE TO SEE IT is from the last one."]
+    : ahead ? ["The last picture review was cut short before it was judged. MUST FIX is from the build before it; WHERE TO SEE IT is from the last one."]
     : old ? ["The last build was never judged: its review broke, or the step stopped first. The faults below are from the build before it, and may be fixed since."]
     : !block.length ? ["The last review found nothing that stops the film. A later step (packing, drawing or joining) broke."]
     : look ? [] : ["Nobody reviewed the pictures of this last build."];
@@ -45,14 +47,14 @@ export function refusedReport(dir: string, name: string, shelf = ""): Refused {
   type Spot = { says: string; shots: string[]; t?: number };
   const plan = read("scenes/shots.json"), cuts = list(plan?.shots).filter(x => str(x?.id) && Number.isFinite(x.t0)), full = list(read("sheets/full.json")).filter(x => /^full\d{2}\.jpg$/.test(str(x?.file)) && Number.isFinite(x.t)), frames = list(read("sheets/frames.json")).filter(x => Number.isInteger(x?.n) && x.n >= 0 && Number.isFinite(x.t));
   const ids = [...new Set([...cuts.map(x => str(x.id)), ...frames.map(x => str(x.shot))])].filter(Boolean);
-  const named = (s: string) => { const w = new Set(s.toLowerCase().match(/[a-z0-9_]+/g) ?? []); return [...w].flatMap(x => ids.filter(id => id.toLowerCase() === x)); }; // a reviewer may name two shots at once: "c1/c2"
+  const named = (s: string) => { if (ids.includes(s)) return [s]; const w = new Set(s.toLowerCase().match(/[a-z0-9_-]+/g) ?? []); return [...w].flatMap(x => ids.filter(id => id.toLowerCase() === x)); }; // a reviewer may name two shots at once: "c1/c2"
   /** The program's own faults name a shot, two shots, or a scene and the time inside it. One that names neither goes as words only. */
   const programs = (says: string): Spot => {
     const at = /^scene (\w+), (\d+(?:\.\d+)?) s \(scene time\)/.exec(says);
     if (at) { const own = cuts.filter(x => str(x.scene) === at[1]), from = list(plan?.scenes).find(x => str(x?.id) === at[1])?.t0, start = Number.isFinite(from) ? from as number : Math.min(...own.map(x => x.t0 as number)); return own.length ? { says, shots: own.map(x => str(x.id)), t: start + Number(at[2]) } : { says, shots: [] }; }
-    const shots = named([...says.slice(0, 300).matchAll(/\bshots? (\w+)(?: and (\w+))?/g)].map(m => `${m[1]} ${m[2] ?? ""}`).join(" ")); return { says, shots };
+    const shots = named([...says.slice(0, 300).matchAll(/\bshots? ([\w-]+)(?: and ([\w-]+))?/g)].map(m => `${m[1]} ${m[2] ?? ""}`).join(" ")), when = / at (\d+(?:\.\d+)?) s\b/.exec(says); return { says, shots, ...(shots.length && when ? { t: Number(when[1]) } : {}) };
   };
-  const spots: Spot[] = [...must.map(f => ({ says: f.says, shots: named(f.shot), t: f.t })), ...block.filter(x => !must.some(f => f.says === x)).map(programs)];
+  const spots: Spot[] = [...must.map(f => ({ says: f.says, shots: named(f.shot), t: f.t })), ...(old || ahead ? [] : block.filter(x => !must.some(f => f.says === x)).map(programs))]; // an older build's faults are never shown on a newer build's pictures
   const seen = new Map<string, string[]>(), found = spots.map(f => {
     const where: { file: string; at: string }[] = [], add = (file: string, at: string) => { if (!plain(file) || where.some(w => w.file === file)) return; seen.set(file, [...(seen.get(file) ?? []), `${at}: ${f.says}`]); where.push({ file, at }); };
     const near = (xs: any[]) => [...xs].sort((a, b) => Math.abs(a.t - f.t!) - Math.abs(b.t - f.t!))[0];
