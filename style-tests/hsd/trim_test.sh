@@ -27,6 +27,14 @@ case "${1:-all}" in all|b)
   set_up '["5 liters"]' '[]' '["shot a1: the frame is one flat colour at 1 s"]' '[]'; is 4 "a flat frame too"; trims 1 "a flat frame too"
   set_up '["5 liters"]' '[]' '[]' '[{"kind":"safety","shot":"a1","t":1,"what":"x","fix":"y"}]'; is 4 "a safety finding too"; trims 1 "a safety finding too"; left '["5 liters"]'
   set_up '["About 5 liters"]' '["ABOUT 5 LITERS"]' "[\"shot a1: the tag 'About 5 liters' points at something far outside the picture\"]" '[]'; is 4 "a lost sign"; trims 0 "a lost sign"; is 3 "a lost sign left out"; left '[]' ;; esac
+case "${1:-all}" in all|b)
+  # a build with an arm fault that is whole: its other faults are told in the same round, it stays refused, and leaving a sign out never frees it. A build that is not whole has nothing more to tell
+  arm() { node -e "const fs=require('fs');fs.writeFileSync(process.env.HSD_DIR+'/scenes/build_report.json',JSON.stringify({errors:[\"scene a, 2.0 s (scene time): the right hand goes through 'table'\"],warnings:[]}))"; }
+  set_up '["About 5 liters"]' '[]' '[]' '[]'; arm; is 4 "an arm fault alone"; grep -qF 'RULES {"arm-through":1}' "$D/out" || { echo "FAIL: an arm fault alone"; cat "$D/out"; exit 1; }; trims 1 "an arm fault alone"
+  set_up '["9 liters"]' '[]' "[\"the name 'x' in shot a1 is not on its thing at 2.0 s\"]" '[{"kind":"safety","shot":"a1","t":1,"what":"x","fix":"y"}]'; arm; is 4 "an arm fault among others"
+  for r in arm-through screen-name-off reviewer-safety sign-n; do grep -q "\"$r" "$D/out" || { echo "FAIL: $r was not told beside an arm fault"; cat "$D/out"; exit 1; }; done; trims 1 "an arm fault among others"
+  set_up '["9 liters"]' '[]' '[]' '[]'; arm; is 4 "a bad sign beside an arm fault"; trims 1 "a bad sign beside an arm fault"; left '["9 liters"]'
+  rm "$D/scenes/shots.json" "$D/scenes/signs.json" "$D/scenes/screen_report.json" "$D/work/look.json"; is 4 "a build that is not whole"; grep -qF 'RULES {"not-reviewed":1,"arm-through":1}' "$D/out" || { echo "FAIL: a build that is not whole"; cat "$D/out"; exit 1; } ;; esac
 case "${1:-all}" in all|c)
   # a name the script asks for: its absence blocks, and it is never the sign that is left out. The program's own note on scale is ours
   name() { export N=${1:-Iron}; node -e "const fs=require('fs'),d=process.env.HSD_DIR;for(const f of ['script','timeline']){const p=d+'/'+f+'.json',x=JSON.parse(fs.readFileSync(p));x.shots[0].names=[process.env.N];fs.writeFileSync(p,JSON.stringify(x))}"; }
