@@ -15,7 +15,8 @@ export type Mode = "real" | "test";
  * What a should-level finding of the final medical, trust or copy check does when the one fix round can't clear it
  * (config.flatSpace.shouldFindings; the owner chooses, 2026-12-17). "block": it stops the piece, as before. "warn": it gets
  * one fix attempt when that needs no new voice, and otherwise the finished video books with it as a warning for the next
- * video's lessons. Anything except exactly "warn" is "block", so a missing or damaged value never loosens a check.
+ * video's lessons. The script's own fact check follows it too, once no draft is left (the owner, 2026-12-29; make.ts
+ * onlyShouldLeft). Anything except exactly "warn" is "block", so a missing or damaged value never loosens a check.
  * Must-level findings, cover safety rules and broken files block whatever the value (checks.ts standing).
  */
 export type ShouldFindings = "block" | "warn";

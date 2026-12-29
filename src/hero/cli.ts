@@ -20,12 +20,14 @@
  *   why          Telegram: sends that to the owner's own chat as a text file
  *   takes-pull   the private store, reading only: a piece's script and its saved voice takes, into FILM_DIR
  *   takes-show   Telegram: sends the chosen takes (TAKES, up to 4 names) to the owner's own chat, to listen to
+ *   refused-pull the private store, reading only: the report a film run (FILM_RUN) left, still packed, into FILM_DIR
+ *   refused      Telegram: sends what stopped that film, and the pictures of it, to the owner's own chat. The log gets counts only
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
  * it only prints ids, step names and statuses.
  */
-import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { config, DATA } from "../lib/config.js";
@@ -47,6 +49,7 @@ import { heroQuota, type Mode } from "../flat/settings.js";
 import { b2Store, claimOnce, putOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
 import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
 import { unapprovedNames } from "../flat/tools.js";
+import { newestReport, refusedReport } from "./refused.js";
 import { takeNames } from "./takes.js";
 import { FILM_FILES, heroLimits, heroSteps, holdFilm, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
 import { roomNow } from "../lib/meter.mjs";
@@ -316,6 +319,21 @@ const commands: Record<string, () => Promise<void>> = {
     const { sendText } = await import("../notify/telegram.js"), { date, piece } = ref();
     await sendText(join(filmDir(), "checks.txt"), `InforMed-${date}-${piece}-checks.txt`, `What the final checks said about ${date} ${piece}. Nothing is booked by this message.`);
     log.info(`${date} ${piece}: sent`);
+  },
+  "refused-pull": async () => {
+    const s = store(), key = newestReport(await s.list("maker/"), env.FILM_RUN);
+    if (!(await s.download(key, join(filmDir(), "report.tar")))) throw new Error("the report is not there");
+    writeFileSync(join(filmDir(), "shelf.txt"), key.split("/")[1]);
+    log.info("the film's report is in");
+  },
+  refused: async () => {
+    const { sendPicture, sendText } = await import("../notify/telegram.js"), { date, piece } = ref(), name = `InforMed ${date} ${piece} (${modeOf(env.FLAT_MODE)})`;
+    const dir = filmDir(), r = refusedReport(join(dir, "report"), name, `film run ${readFileSync(join(dir, "shelf.txt"), "utf8")} (date, run, attempt)`);
+    writeFileSync(join(dir, "refused.txt"), r.text);
+    await sendText(join(dir, "refused.txt"), `InforMed-${date}-${piece}-refused.txt`, `${name}: why no film came back. Nothing was booked or posted.`);
+    let lost = 0; for (const p of r.pictures) try { await sendPicture(p.file, p.caption); } catch { lost++; } // one that is turned away never holds back the others
+    log.info(`${date} ${piece}: sent; ${r.counts}${lost ? `; ${lost} not sent` : ""}`);
+    if (lost) process.exitCode = 1;
   },
   finish: async () => {
     const { notify } = await import("../notify/telegram.js"), { esc } = await import("../lib/html.js");

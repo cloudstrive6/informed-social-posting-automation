@@ -1,0 +1,139 @@
+{
+  "id": "S61-modest-weight-loss-and-type-2-diabetes-i",
+  "date": "2026-12-29",
+  "kind": "short",
+  "format": "hero-diorama",
+  "status": "ready",
+  "approved_by": "automation",
+  "plan": {
+    "id": "S61",
+    "kind": "short",
+    "topic": "Modest weight loss and type 2 diabetes: in the Look AHEAD trial (Wing, Diabetes Care 2011), adults with type 2 diabetes and overweight who lost 5 to less than 10 percent of body weight in a year had better A1C, blood pressure and blood fats",
+    "angle": "An encouraging short for anyone who thinks only a big number counts. Look AHEAD tracked adults with type 2 diabetes for a year. Losing 5 to less than 10 percent of body weight was linked to meaningful improvements in A1C, blood pressure, HDL cholesterol and triglycerides, and larger losses were linked to larger improvements. State that this is an analysis within one trial, and keep weight framed as one health measure among many.",
+    "working_title": "Does a Smaller Weight Loss Help Diabetes? What Look AHEAD Found",
+    "target_keyword": "modest weight loss type 2 diabetes a1c",
+    "trend_stage": "evergreen",
+    "why": "Many viewers worry their progress is too small to matter. This is a settled, plainly stated trial analysis that reframes success in health terms, and people will want to pass it on. It isn't in the covered lists: DPP was about diabetes prevention, not improvements in people who already have diabetes.",
+    "pillar": "beyond-weight"
+  },
+  "package": {
+    "title": "Type 2 diabetes: do small losses matter?",
+    "description": "Type 2 diabetes: can modest weight loss still matter? In the Look AHEAD trial, adults with type 2 diabetes and overweight or obesity who lost five to under ten percent of body weight tended to have better blood sugar over the first year, compared with steady weight. The same people also tended to have better blood pressure and healthier blood fats (good cholesterol, triglycerides). People who lost ten to fifteen percent tended to improve even more.\n\nLimits: this comes from one analysis within one large trial, over its first year. It is linked, not proven to cause. Weight is one health measure among many.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#type2diabetes #weightloss #bloodsugar #A1C",
+    "tags": [
+      "modest weight loss",
+      "type 2 diabetes",
+      "Look AHEAD trial",
+      "blood sugar",
+      "A1C",
+      "blood pressure",
+      "weight loss and diabetes",
+      "good cholesterol",
+      "triglycerides",
+      "overweight",
+      "obesity"
+    ],
+    "social": {
+      "youtube_short_title": "Type 2 diabetes: do small losses matter?",
+      "youtube_short_description": "Type 2 diabetes: can modest weight loss still matter? In the Look AHEAD trial, adults with type 2 diabetes and overweight or obesity who lost five to under ten percent of body weight tended to have better blood sugar over the first year, compared with steady weight. The same people also tended to have better blood pressure and healthier blood fats (good cholesterol, triglycerides). People who lost ten to fifteen percent tended to improve even more.\n\nLimits: this comes from one analysis within one large trial, over its first year. It is linked, not proven to cause. Weight is one health measure among many.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#type2diabetes #weightloss #bloodsugar #A1C",
+      "instagram_caption": "Can modest weight loss still matter in type 2 diabetes? In the Look AHEAD trial, adults with type 2 diabetes and overweight or obesity who lost five to under ten percent of body weight tended to have better blood sugar over the first year, compared with steady weight.\n\nThey also tended to have better blood pressure and healthier blood fats (good cholesterol, triglycerides). Those who lost ten to fifteen percent tended to improve even more.\n\nThis is one analysis within one large trial, over its first year: linked, not proven to cause. Weight is one health measure among many.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#type2diabetes #weightloss #bloodsugar #A1C",
+      "tiktok_caption": "Can modest weight loss matter in type 2 diabetes? In one large trial, losing 5 to under 10% of body weight went with better blood sugar. Linked, not proven to cause. Not medical advice.\n\n#type2diabetes #weightloss #bloodsugar",
+      "facebook_caption": "Can modest weight loss still matter in type 2 diabetes? In the Look AHEAD trial, adults with type 2 diabetes and overweight or obesity who lost five to under ten percent of body weight tended to have better blood sugar over the first year, compared with steady weight.\n\nThe same people also tended to have better blood pressure and healthier blood fats (good cholesterol, triglycerides). People who lost ten to fifteen percent tended to improve even more.\n\nKeep the limits in mind: this finding comes from one analysis within one large trial, over its first year, and it is linked, not proven to cause. Weight is one health measure among many.\n\nThis content is for educational purposes only and is not medical advice. Always talk to a qualified healthcare professional about your own situation.\n\n#type2diabetes #weightloss #bloodsugar",
+      "threads_caption": ""
+    }
+  },
+  "media": {
+    "video": "S61-modest-weight-loss-and-type-2-diabetes-i.mp4",
+    "thumbnail": "S61-modest-weight-loss-and-type-2-diabetes-i-cover.jpg",
+    "duration": 26.15,
+    "tiktok_cover_ms": 22600
+  },
+  "release_tag": "content-2026-12-29",
+  "posts": [
+    {
+      "platform": "youtube",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-30T01:00:00.000Z",
+      "status": "scheduled",
+      "attempts": 1,
+      "remote_id": "ukMDN6L8HCI",
+      "url": "https://youtube.com/shorts/ukMDN6L8HCI",
+      "published_at": "2026-12-30T01:00:00.000Z"
+    },
+    {
+      "platform": "instagram",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-30T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "tiktok",
+      "format": "short",
+      "slotKey": "short",
+      "slot": "2026-12-30T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "platform": "facebook",
+      "format": "reel",
+      "slotKey": "short",
+      "slot": "2026-12-30T01:00:00.000Z",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-12-29T19:04:08.577Z",
+  "release": {
+    "item": "2026-12-29/S61-modest-weight-loss-and-type-2-diabetes-i",
+    "format": "hero-diorama",
+    "video": "bab474d334bb7f290ce062f927c4b0f38990435bc54f4678983dd222f1313ed2",
+    "cover": "5f9177ed99ef123497a1618378d191a3a055e0014485203cee2e2fd70c9af647",
+    "posts": {
+      "youtube:short": "6d582d3dccb1e3aaefdddb3af6b2b624ce860b20ba68c3553f593791f8008ef0",
+      "instagram:reel": "1180a9c4f3e22a3c3de2cac442a81e71f2b8875071703f5b28c4791f080ff0f1",
+      "tiktok:short": "47c9d4b111263bca316efcc336a92df877d77168a1db7110d77c98251cbb84a3",
+      "facebook:reel": "6b39003acba00b1434b14627a7deb3ccd14b161ce207405609766d48c0fbe04a"
+    },
+    "checks": {
+      "medical": {
+        "result": "PASS",
+        "video": "bab474d334bb7f290ce062f927c4b0f38990435bc54f4678983dd222f1313ed2"
+      },
+      "picture": {
+        "result": "PASS",
+        "video": "bab474d334bb7f290ce062f927c4b0f38990435bc54f4678983dd222f1313ed2"
+      },
+      "trust": {
+        "result": "PASS",
+        "video": "bab474d334bb7f290ce062f927c4b0f38990435bc54f4678983dd222f1313ed2"
+      },
+      "technical": {
+        "result": "PASS",
+        "video": "bab474d334bb7f290ce062f927c4b0f38990435bc54f4678983dd222f1313ed2"
+      },
+      "copy": {
+        "result": "PASS",
+        "video": "bab474d334bb7f290ce062f927c4b0f38990435bc54f4678983dd222f1313ed2",
+        "posts": {
+          "youtube:short": "6d582d3dccb1e3aaefdddb3af6b2b624ce860b20ba68c3553f593791f8008ef0",
+          "instagram:reel": "1180a9c4f3e22a3c3de2cac442a81e71f2b8875071703f5b28c4791f080ff0f1",
+          "tiktok:short": "47c9d4b111263bca316efcc336a92df877d77168a1db7110d77c98251cbb84a3",
+          "facebook:reel": "6b39003acba00b1434b14627a7deb3ccd14b161ce207405609766d48c0fbe04a"
+        },
+        "cover": "5f9177ed99ef123497a1618378d191a3a055e0014485203cee2e2fd70c9af647"
+      }
+    },
+    "score": {
+      "result": "FAIL_SCORE_ONLY",
+      "override": "2026-12-01"
+    },
+    "approved": {
+      "by": "automation",
+      "at": "2026-12-29T19:04:08.577Z"
+    }
+  },
+  "archive_url": "b2://informed-lab-media/content/2026-12-29/S61-modest-weight-loss-and-type-2-diabetes-i/"
+}

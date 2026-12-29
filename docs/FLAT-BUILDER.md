@@ -434,6 +434,11 @@ their fix fails?": "Yes, warn and book". The setting is `flatSpace.shouldFinding
 `"warn"`. Only exactly `"warn"` means warn; anything else, a missing value included, means `"block"`, the rule before
 that day, so a damaged value never loosens a check (`src/flat/settings.ts` `shouldFindings`).
 
+- The script's own fact check follows it too (the owner, 2026-12-29: "Yes, warn only"). When a should-level finding is
+  all that is left after the last draft, the script goes on, and the finding is a warning for the owner and the next video
+  (`make.ts` `onlyShouldLeft`). A must-fix, a HOLD, a claim that isn't supported or checked, a medicine action, a care
+  value or a gap in the check's record stops it as before. So does a must-fix of an earlier draft that no later check
+  called settled, or one that only the round's first reply named (`mustsSettled`).
 - Always blocking, whatever the setting: must-level findings of the medical, trust, anatomy, picture and copy checks;
   should-level findings of the copy check; the copy check's facts, trust and cover rules; a trust rule that didn't pass,
   and a missing or repeated fixed-list line or rule; a medicine action; an unanswered earlier finding; a check that gave

@@ -24,6 +24,23 @@
       },
       "biggest_drop": null,
       "empty": true
+    },
+    "d28": {
+      "captured_at": "2026-12-29T19:01:30.449Z",
+      "window": [
+        "2026-11-26",
+        "2026-12-24"
+      ],
+      "curve_pct": [],
+      "relative_pct": [],
+      "hold_pct": {
+        "s5": null,
+        "s15": null,
+        "s30": null,
+        "s60": null
+      },
+      "biggest_drop": null,
+      "empty": true
     }
   }
 }
