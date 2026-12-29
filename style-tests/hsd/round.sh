@@ -5,6 +5,7 @@
 #   round.sh again            rebuilds the reviewed scenes file in saved/ (an earlier run's report), and goes on only if it is still allowed and still the same. No Claude
 set -euo pipefail
 cd "$(dirname "$0")"; B=${RUNNER_TEMP:?}/box
+faulted() { python3 -I -c "import json,sys;sys.exit(json.load(open('scenes/build_report.json'))['errors']==[])" 2> /dev/null; }          # a blocked build goes to its correction with or without a review
 none() { echo "{\"errors\":[\"$1\"],\"warnings\":[]}"; }
 if [ "$1" = build ]; then
   rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json work/left_out.json work/verdict.json
@@ -19,7 +20,7 @@ if [ "$1" = build ]; then
   else echo "the file was refused by the screen"; fi
   rm -rf "$B"; [ -s scenes/build_report.json ] || none "the scenes file was not built: it was refused by the screen, or Blender stopped" > scenes/build_report.json
 elif [ "$1" = review ]; then
-  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look || { echo "the picture review failed"; [ -d good ] || exit 1; }; else echo "no pictures to review"; fi
+  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look || { echo "the picture review failed"; [ -d good ] || faulted || exit 1; }; else echo "no pictures to review"; fi
   V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?
   # only signs at fault: they are left out, and the film is judged again without them
   if [ "$V" = 4 ] && ../../node_modules/.bin/tsx maker.mjs trim; then V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; fi
@@ -27,7 +28,6 @@ elif [ "$1" = review ]; then
   # the best build that may be filmed is kept (0 clean, 1 could look better, 2 a line is not shown), in case a later correction makes it worse
   case "$V" in 0) R=0 ;; 3) R=1 ;; 5) R=2 ;; *) R=9 ;; esac
   if [ "$R" != 9 ] && [ "$R" -le "$(cat good/rank 2> /dev/null || echo 9)" ]; then rm -rf good; mkdir good; cp -r scenes work good/; echo "$R" > good/rank; USE=this; else USE=good; fi
-  [ ! -f work/verdict.json ] || cp work/verdict.json "work/verdict$N.json"          # kept for the report: what each round was refused for
   D=film; if { { [ "$V" = 4 ] || [ "$V" = 5 ]; } && [ "$N" -lt 3 ]; } || { [ "$V" = 3 ] && [ "$N" = 1 ]; }; then
     if ../../node_modules/.bin/tsx maker.mjs fix; then D=fix; elif [ -d good ]; then echo "the correction failed, so the best build so far is used" | tee -a "$GITHUB_STEP_SUMMARY"; USE=good; else exit 1; fi
   fi

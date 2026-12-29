@@ -50,7 +50,7 @@ def faulted(spoil=None, errors=(ARM,)):
     try: accept(d, d + "_out"); r = sorted(os.listdir(d + "_out")), json.load(open(d + "_out/build_report.json"))["errors"]
     except Exception: r = "refused"
     shutil.rmtree(d); shutil.rmtree(d + "_out", ignore_errors=True); return r
-ALL, ONLY = ["a.glb", "build_report.json", "person.json", "shots.json", "signs.json"], ["build_report.json"]; HALF = [ARM, "the scenes file stopped with ValueError: x"]
-for name, got, must in (("whole", faulted(), (ALL, [ARM])), ("broken off", faulted(None, HALF), (ONLY, HALF)), *((n, faulted(BAD[n]), (ONLY, [ARM])) for n in ("missing scene", "a gap", "backwards shot", "words as a colour")), ("no shots", faulted(lambda d, w: os.remove(d + "/shots.json")), (ONLY, [ARM])), *((n, faulted(BAD[n]), "refused") for n in ("outside link in 3D", "unknown name", "big"))):
+ALL, ONLY = ["a.glb", "build_report.json", "person.json", "shots.json", "signs.json"], ["build_report.json"]; HALF = ["the scenes file stopped with ValueError: x", ARM]
+for name, got, must in (("whole", faulted(), (ALL, [ARM])), ("broken off", faulted(None, HALF[::-1]), (ONLY, HALF)), ("broken off after many faults", faulted(None, [ARM] * 70 + HALF[:1]), (ONLY, HALF[:1] + [ARM] * 59)), *((n, faulted(BAD[n]), (ONLY, [ARM])) for n in ("missing scene", "a gap", "backwards shot", "words as a colour")), ("no shots", faulted(lambda d, w: os.remove(d + "/shots.json")), (ONLY, [ARM])), *((n, faulted(BAD[n]), "refused") for n in ("outside link in 3D", "unknown name", "big"))):
     if got != must: print("FAIL a faulted build,", name, got); fail = 1
 print("accept:", len(BAD), "bad builds refused, the good one taken" if not fail else "tests FAILED"); sys.exit(fail)

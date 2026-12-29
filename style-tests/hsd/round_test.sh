@@ -2,7 +2,7 @@
 # round.sh with a stand-in for Claude: which build is filmed for each run of verdicts? No keys. bash round_test.sh
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir -p "$T/style-tests/hsd" "$T/node_modules/.bin"; cp "$H/round.sh" "$T/style-tests/hsd/"
-printf '#!/bin/bash\ncase "$2" in verdict) exit "$CODE" ;; trim) exit 1 ;; fix) [ "${BADFIX:-}" != "$N" ] ;; moment) echo 1.00 ;; esac\n' > "$T/node_modules/.bin/tsx"; chmod +x "$T/node_modules/.bin/tsx"
+printf '#!/bin/bash\ncase "$2" in look) [ "${BADLOOK:-}" != "$N" ] ;; verdict) exit "$CODE" ;; trim) exit 1 ;; fix) [ "${BADFIX:-}" != "$N" ] ;; moment) echo 1.00 ;; esac\n' > "$T/node_modules/.bin/tsx"; chmod +x "$T/node_modules/.bin/tsx"
 export RUNNER_TEMP=$T GITHUB_OUTPUT=$T/o GITHUB_STEP_SUMMARY=$T/s; cd "$T/style-tests/hsd"
 try() { # verdicts, the round whose build must be filmed (0: none), the round whose correction fails
   rm -rf scenes work sheets good "$T/o"; local got=0; export N=0 BADFIX=${3:-}
@@ -12,6 +12,9 @@ try() { # verdicts, the round whose build must be filmed (0: none), the round wh
   [ "$got" = "$2" ] || { echo "FAIL verdicts $1 filmed build $got, not $2"; exit 1; }; }
 try "0" 1; try "3 0" 2; try "3 3" 2; try "3 4 4" 1; try "5 4 4" 1; try "4 4 4" 0; try "4 4 3" 3; try "3 5 4" 1; try "3 4 5" 1; try "3 5 5" 1; try "5 5 3" 3; try "5 3" 2; try "4 5 0" 3; try "4 3" 2
 try "3" 1 1; try "5" 1 1; try "4" 0 1; try "3 4" 1 2
+# a review that fails: a clean first build stops the run, a build with faults goes on to its correction, and neither is ever filmed
+unseen() { rm -rf scenes work sheets good "$T/o"; mkdir -p scenes work sheets; : > sheets/sheet01.jpg; [ "$1" = none ] || echo "{\"errors\":[$1],\"warnings\":[]}" > scenes/build_report.json; local r=stop; N=1 BADLOOK=1 CODE=4 BADFIX= bash round.sh review 1 > "$T/log" 2>&1 && r=$(tail -1 "$T/o"); [ "$r" = "$2" ] && [ ! -d good ] || { echo "FAIL a failed review of a build with errors [$1]: $r, not $2"; cat "$T/log"; exit 1; }; }
+unseen '' stop; unseen none stop; unseen '"an arm goes through a table"' next=fix
 # the build step: a whole build is measured and photographed even when it has faults, and one that is not whole is not. The box, the screen and the page are stand-ins; accept.py is the real one
 cp "$H/accept.py" .; echo 'print("SCREEN_OK")' > screen_scenes.py; for f in run_scenes.py hsd_lib.py people.py timeline.json; do : > "$f"; done; mkdir -p assets; : > assets/person_kit.npz
 echo 'cp "$MADE"/* "$2/"' > box.sh

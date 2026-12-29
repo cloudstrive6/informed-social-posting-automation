@@ -36,5 +36,6 @@ case "${1:-all}" in all|b)
   fresh; change "$M/scenes/signs.json" "d.push({t0:1,t1:2,text:'Heart'})"; is 1 "another sign" "the signs"
   fresh; cp "$D/b.jpg" "$R/made/sheets/sheet01.jpg"; is 1 "other pictures" "the pictures"
   fresh; change "$M/scenes/screen_report.json" "d.errors.push('shot a1: the frame is one flat colour at 1 s')"; is 1 "a new fault" "new build is blocked"
+  fresh; change "$M/scenes/build_report.json" "d.errors.push('scene a, 2.0 s (scene time): the right hand goes through x')"; is 1 "an arm fault in the new build" "new build is blocked"
   fresh; change "$HSD_DIR/script.json" "d.shots[0].text='It pumps about 5 liters each hour.'"; is 1 "another script" "the script" ;; esac
 echo "drawing-again tests passed (${1:-all})"
