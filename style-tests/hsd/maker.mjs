@@ -140,7 +140,7 @@ async function ask(name, content, schema) {
       model: process.env.HSD_MODEL || 'opus', effort: 'high', maxTurns: 4, env, ...(schema ? { outputFormat: { type: 'json_schema', schema } } : {}) } }), () => ac.abort(), async m => {
       if (m.type === 'rate_limit_event' && m.rate_limit_info?.status === 'rejected') { await meter?.noteLimit('limit', m); throw new Error('CLAUDE_LIMIT ' + (m.rate_limit_info.rateLimitType || '')); }
       if (m.type === 'result') { if (m.subtype !== 'success' || m.is_error) throw new Error('the agent ended with ' + m.subtype + (LOCAL ? ': ' + String(m.result || '').slice(0, 300) : '')); return (schema ? m.structured_output : m.result) ?? undefined; }
-    });
+    }, { raw: LOCAL });
   } finally { fs.rmSync(cwd, { recursive: true, force: true }); }
   if (out === undefined || out === null) throw new Error('the agent gave no answer');
   await receipt?.('ok'); return out;
