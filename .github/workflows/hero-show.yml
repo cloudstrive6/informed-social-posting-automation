@@ -1,14 +1,28 @@
 name: Send a Hero Science Diorama film to the owner
-# Started by hand. It takes a finished film and its cover from the private store and sends them to the owner's own Telegram chat, to watch before
-# anything is decided. It books, posts and changes nothing. This repo is public, so there are no artifacts or caches and the log shows ids only.
+# Started by hand, it takes a finished film and its cover from the private store and sends them to the owner's own Telegram chat, to watch before
+# anything is decided. flat-hero.yml also starts it when a film was refused, to send what stopped it. It books, posts and changes nothing. This repo is public, so there are no artifacts or caches and the log shows ids only.
 on:
   workflow_dispatch:
     inputs:
       piece: { type: string, required: true }
       date: { type: string, required: true }
       mode: { type: choice, options: [test, real], default: test }
-      what: { type: choice, options: [film, checks, takes], default: film, description: "The film, what the final checks said about it, or voice takes to listen to" }
+      what: { type: choice, options: [film, checks, takes, refused], default: film, description: "The film, what the final checks said about it, voice takes to listen to, or why a film was refused" }
       takes: { type: string, default: "", description: "For takes: one to four names, such as t00_r2_0 t00_r3_0" }
+      run: { type: string, default: "", description: "For refused: the film run's number" }
+  workflow_call:
+    inputs:
+      piece: { type: string, required: true }
+      date: { type: string, required: true }
+      mode: { type: string, required: true }
+      what: { type: string, required: true }
+      takes: { type: string, default: "" }
+      run: { type: string, default: "" }
+    secrets:
+      B2_KEY_ID: { required: true }
+      B2_APPLICATION_KEY: { required: true }
+      TELEGRAM_BOT_TOKEN: { required: true }
+      TELEGRAM_CHAT_ID: { required: true }
 
 permissions: { contents: read }
 
@@ -17,6 +31,7 @@ env: # values reach the commands as variables, never as text inside them
   CONTENT_DATE: ${{ inputs.date }}
   FLAT_MODE: ${{ inputs.mode }}
   TAKES: ${{ inputs.takes }}
+  FILM_RUN: ${{ inputs.run }}
 
 jobs:
   show:
@@ -29,7 +44,7 @@ jobs:
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with: { node-version: 22, package-manager-cache: false }
       - run: npm ci > /dev/null
-      - if: inputs.what != 'checks'
+      - if: inputs.what == 'film' || inputs.what == 'takes'
         run: timeout 900 sudo apt-get update -qq && timeout 900 sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: Bring the film (private store keys, reading only)
         if: inputs.what == 'film'
@@ -67,6 +82,21 @@ jobs:
       - name: Send the chosen takes to the owner (Telegram keys only)
         if: inputs.what == 'takes'
         run: FILM_DIR="$RUNNER_TEMP/film" npx tsx src/hero/cli.ts takes-show
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Bring the refused film's report (private store keys, reading only)
+        if: inputs.what == 'refused'
+        run: FILM_DIR="$RUNNER_TEMP/film" npx tsx src/hero/cli.ts refused-pull
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Unpack it (no keys)
+        if: inputs.what == 'refused'
+        run: mkdir "$RUNNER_TEMP/film/report" && tar -xf "$RUNNER_TEMP/film/report.tar" -C "$RUNNER_TEMP/film/report" --no-same-owner > /dev/null 2>&1
+      - name: Send why it was refused to the owner (Telegram keys only)
+        if: inputs.what == 'refused'
+        run: FILM_DIR="$RUNNER_TEMP/film" npx tsx src/hero/cli.ts refused
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
