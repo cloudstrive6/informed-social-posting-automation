@@ -181,6 +181,25 @@ await test("a must-fix in the words goes back to the writer, and one that stays 
   assert.equal((await wordsOf(w3)).state.status, "skipped"); assert.equal(w3.counts.voice, undefined);
 });
 
+await test("a should-fix left on the script after the last draft warns, and the film still books, even when the medical check still sees it", async () => {
+  const mild = (o: any) => { notTaken(o); o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "should", problem: "Stronger than its evidence.", fix: "Say often." }]; };
+  for (const verdict of ["PASS", "REVISE"]) {
+    const w = heroWorld(); w.answer["flat-fact-check"] = mild;
+    w.answer["flat-medical"] = (o: any) => { o.verdict = verdict; for (const x of o.settled) x.how = "still_open"; };
+    const p = await whole(w);
+    assert.equal(p.state.status, "ready", `${verdict}: ${p.state.reason}`); assert.equal(w.counts["flat-writer"], 5);
+    assert.ok(p.state.warnings?.some(x => /^script: should-fix/.test(x))); assert.ok((await queue(w, p)).item);
+  }
+  // a part that failed without a reason beside it: the medical check is asked once more, and the film books
+  const again = heroWorld(); again.answer["flat-fact-check"] = mild;
+  again.answer["flat-medical"] = (o: any, _t: unknown, n: number) => { if (n) return; o.verdict = "REVISE"; o.looked_at.find((x: any) => x.part === "sources_and_claims").result = "fail"; for (const x of o.settled) x.how = "still_open"; };
+  const asked = await whole(again); assert.equal(asked.state.status, "ready", `${asked.state.reason}`); assert.ok(again.counts["flat-medical"] >= 2);
+  // a must-fix the medical check finds still stops it
+  const w = heroWorld(); w.answer["flat-fact-check"] = mild;
+  w.answer["flat-medical"] = (o: any) => { o.verdict = "REVISE"; o.issues = [issue("must")]; for (const x of o.settled) x.how = "still_open"; };
+  assert.equal((await whole(w)).state.status, "skipped");
+});
+
 await test("scene notes: each rule refuses on its own, by name", async () => {
   const d = draft(), base0 = sceneNotes({ scenes: d.scenes.map(x => ({ scene: x.id, text: x.text })) });
   // every word used below is in a fact, so only the rule under test can refuse it
@@ -560,7 +579,7 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
   const code = readFileSync(join(REPO, ".github/workflows/hero-show.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
   assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m); assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token/.test(code));
   for (const x of code.split(/\n      - /).slice(1)) assert.ok(!(/B2_/.test(x) && /TELEGRAM_/.test(x)), x.slice(0, 60));
-  const { FILM_BYTES, filmKbps, sendFilm, sendTake, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
+  const { FILM_BYTES, filmKbps, sendFilm, sendPicture, sendTake, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
   for (const sec of [15, 30.5, 60, 180]) assert.ok((filmKbps(sec) + 192) * 1000 / 8 * sec < FILM_BYTES, `${sec} s`);
   mkdirSync(dir, { recursive: true }); const v = join(dir, "final.mp4"), c = join(dir, "cover.jpg"); writeFileSync(v, "film"); writeFileSync(c, "cover");
   const sent: string[] = []; let ok = true;
@@ -575,8 +594,68 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
     await sendText(c, "checks.txt", "x", 1); assert.deepEqual(sent, ["sendDocument to 42"]);
     drops = 2; await assert.rejects(sendText(c, "checks.txt", "x", 1));
     drops = 0; sent.length = 0; await sendTake(c, "t00_r1_0.mp3", "x", 1); assert.deepEqual(sent, ["sendAudio to 42"]);
-    ok = false; await assert.rejects(sendTake(c, "t00_r1_0.mp3", "x", 1));
+    sent.length = 0; await sendPicture(c, "x", 1); assert.deepEqual(sent, ["sendPhoto to 42"]);
+    ok = false; await assert.rejects(sendTake(c, "t00_r1_0.mp3", "x", 1)); await assert.rejects(sendPicture(c, "x", 1));
   } finally { globalThis.fetch = was.fetch; process.env.TELEGRAM_BOT_TOKEN = was.t ?? ""; process.env.TELEGRAM_CHAT_ID = was.c ?? ""; }
+});
+
+await test("a refused film: the owner gets every fault and its picture, the public log only counts, and the report is read as plain data", async () => {
+  const { newestReport, refusedReport } = await import("../src/hero/refused.js"), dir = join(base, "refused"), put = (f: string, x: unknown) => { mkdirSync(join(dir, f, ".."), { recursive: true }); writeFileSync(join(dir, f), typeof x === "string" ? x : JSON.stringify(x)); };
+  const keys = ["maker/20261229-52506849283-1/report.tar", "maker/20261230-52506849283-2/report.tar", "maker/20261231-52506849283-3/built.tar", "maker/20261229-152506849283-9/report.tar", "maker/people/test/x.json", "maker/20261229-52506849283-7/x/report.tar"];
+  assert.equal(newestReport(keys, "52506849283"), keys[1]); assert.equal(newestReport(["maker/20261229-52506849283-9/report.tar", "maker/20261229-52506849283-10/report.tar"], "52506849283"), "maker/20261229-52506849283-10/report.tar");
+  for (const bad of [undefined, "", "../1", "52506849283-1", "11111111111"]) assert.throws(() => newestReport(keys, bad), String(bad));
+  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+  assert.match(refusedReport(dir, "X").text, /stopped before anything was judged/); assert.deepEqual(refusedReport(dir, "X").pictures, []);
+  const fault = (kind: string, shot: string, t: number, what: string) => ({ kind, shot, t, what, fix: "secret fix" });
+  put("work/verdict.json", { block: ["safety, shot s2 at 9 s: secret fault Fix: secret fix", "broken, shot s1 at 1 s: secret two Fix: secret fix", "scene a: the right hand goes through it"], lookOnly: ["secret look"] });
+  put("work/look.json", { findings: [fault("safety", "s2", 9, "secret fault"), fault("broken", "s1", 1, "secret two"), fault("look", "s1", 1, "secret look")] });
+  put("script.json", { shots: [{ text: "secret line" }] });
+  put("sheets/frames.json", [...Array(8)].map((_, n) => ({ n, t: n, shot: "s1" })).concat([{ n: 8, t: 8.6, shot: "s2" }, { n: 9, t: 12, shot: "s2" }]));
+  put("sheets/full.json", [{ file: "full00.jpg", t: 0.9, shot: "s1" }, { file: "../full01.jpg", t: 9, shot: "s2" }]);
+  for (const f of ["sheets/sheet01.jpg", "sheets/sheet02.jpg", "sheets/full00.jpg", "full01.jpg"]) put(f, "jpg");
+  const r = refusedReport(dir, "X");
+  for (const x of ["MUST FIX (3)", "secret fault", "goes through it", "HOW IT LOOKS (1)", "1. secret line"]) assert.ok(r.text.includes(x), x);
+  assert.deepEqual(r.pictures.map(p => p.file.slice(dir.length + 1).replace(/\\/g, "/")), ["sheets/sheet02.jpg", "sheets/sheet01.jpg", "sheets/full00.jpg"], "a name with a path in it is never opened");
+  assert.match(r.pictures[0].caption, /^sheet02\.jpg\nthe frame marked 8\.6 s: safety, shot s2 at 9 s: secret fault Fix: secret fix$/);
+  assert.equal(r.counts, "3 must-fix, 1 look, 2 from the picture review, 3 pictures"); assert.ok(!/secret/.test(r.counts));
+  put("work/look.json", { findings: [fault("safety", "s2", 9, "\u{1F600}".repeat(3000))] }); assert.ok(refusedReport(dir, "X").pictures.every(p => p.caption.length <= 1024 && !/[\uD800-\uDBFF]…/.test(p.caption))); assert.match(refusedReport(dir, "X").text, /The last picture review was cut short/, "an older verdict beside a new review is said to be older");
+  put("work/look.json", { findings: [...Array(60)].map((_, i) => fault("safety", "s1", 1, `${i} ${"y".repeat(99)}`)) }); assert.ok(refusedReport(dir, "X").pictures.every(p => p.caption.length <= 1024), "a crowd of faults on one sheet");
+  // twelve faults on eight sheets: every one is in a picture that is sent, and is named there
+  const many = [...Array(12)].map((_, i) => fault("safety", `x${i}`, i, `fault-${i} ${"y".repeat(900)}`)); put("work/look.json", { findings: many });
+  put("sheets/frames.json", [...Array(60)].map((_, n) => ({ n, t: n / 5, shot: `x${Math.floor(n / 5)}` }))); put("sheets/full.json", [...Array(12)].map((_, i) => ({ file: `full${String(i).padStart(2, "0")}.jpg`, t: i, shot: `x${i}` })));
+  for (let i = 1; i <= 8; i++) put(`sheets/sheet0${i}.jpg`, "jpg"); for (let i = 0; i < 12; i++) put(`sheets/full${String(i).padStart(2, "0")}.jpg`, "jpg");
+  const lots = refusedReport(dir, "X"); assert.equal(lots.pictures.length, 10); for (const f of many) assert.ok(lots.pictures.some(p => p.caption.includes(f.what.split(" ")[0] + " ")), f.shot); assert.ok(lots.pictures.every(p => p.caption.length <= 1024));
+  const named = [...lots.text.matchAll(/(?:sheet|full)\d{2}\.jpg/g)].map(m => m[0]), went = lots.pictures.map(p => p.caption.split("\n")[0]); assert.deepEqual([...new Set(named)].sort(), [...went].sort(), "the text names only pictures that were sent");
+  put("work/look.json", { findings: [fault("safety", "shot x3", 3.05, "z")] }); assert.match(refusedReport(dir, "X").pictures[0].caption, /^sheet02\.jpg\nthe frame marked 3\.0 s/, "a shot it can't match is found by its time");
+  // two shots in one finding, the program's own faults by scene time, by a cut and by nothing it can find, whatever is missing
+  put("scenes/shots.json", { scenes: [{ id: "meal", t0: 4 }], shots: [{ id: "x3", scene: "body", t0: 3 }, { id: "x4", scene: "meal", t0: 4 }, { id: "x9", scene: "meal", t0: 9 }] });
+  const both = fault("safety", "X1/x9", 1, "two shots"), arm = "scene meal, 5.2 s (scene time): the right hand goes through it", gap = "shots x3 and x4 do not meet: 1 then 2", stray = 'the word "zz" is painted in the picture but is not one of the tags';
+  put("work/look.json", { findings: [both] }); put("work/verdict.json", { block: [`safety, shot X1/x9 at 1 s: two shots Fix: secret fix`, arm, gap, stray], lookOnly: [] });
+  const w = refusedReport(dir, "X").text.split("WHERE TO SEE IT")[1].split("\n  - ").slice(1); assert.equal(w.length, 4);
+  assert.match(w[0], /see: sheet01\.jpg, the frame marked 1\.0 s; full01\.jpg.*; sheet06\.jpg, the frame marked 9\.0 s; full09\.jpg/); assert.match(w[1], /see: sheet06\.jpg, the frame marked 9\.2 s/, "scene time is turned into the video's time"); assert.match(w[2], /sheet03\.jpg/); assert.match(w[3], /see: no picture/);
+  put("work/verdict.json", { block: ["shot x3: the frame is one flat colour at 3.6 s", arm], lookOnly: [] }); put("work/look.json", { findings: [] });
+  assert.match(refusedReport(dir, "X").text, /see: sheet03\.jpg, the frame marked 3\.6 s/, "a fault's own time is used");
+  for (const f of [undefined, { findings: [fault("safety", "x1", 1, "new")] }]) { // an older build's faults beside a newer build's pictures
+    if (f) put("work/look.json", f); else rmSync(join(dir, "work/look.json")); const o = refusedReport(dir, "X"); assert.ok(o.text.includes(arm)); assert.ok(!o.pictures.some(p => p.caption.includes("scene meal")), "never shown on the newer pictures"); }
+  put("scenes/shots.json", { shots: [...Array(200000)].map((_, i) => ({ id: `q${i}`, scene: "meal", t0: 4 })) }); put("work/verdict.json", { block: [arm], lookOnly: [] }); put("work/look.json", { findings: [] }); assert.ok(refusedReport(dir, "X").text.includes(arm), "a list without end stops nothing");
+  put("scenes/shots.json", { shots: [{ id: "s", t0: 0 }, { id: "s-2", t0: 1 }] }); put("work/look.json", { findings: [fault("safety", "s-2", 5, "dash")] }); put("work/verdict.json", { block: ["safety, shot s-2 at 5 s: dash Fix: secret fix"], lookOnly: [] });
+  const kept = readFileSync(join(dir, "sheets/frames.json"), "utf8"); put("sheets/frames.json", [{ n: 0, t: 4.9, shot: "s" }, { n: 8, t: 4, shot: "s-2" }]); assert.match(refusedReport(dir, "X").pictures[0].caption, /^sheet02\.jpg/, "a dash in a name"); put("sheets/frames.json", kept);
+  put("work/look.json", { findings: [both] }); rmSync(join(dir, "work/verdict.json")); const none = refusedReport(dir, "X"); assert.match(none.text, /stopped before anything was judged[\s\S]*WHERE TO SEE IT[\s\S]*two shots/); assert.ok(none.pictures.length); put("work/verdict.json", { block: [arm], lookOnly: [] }); rmSync(join(dir, "scenes/shots.json"));
+  const odd = { toString: 1, valueOf: 1 }; put("script.json", { shots: [{ text: odd }, null] }); put("sheets/frames.json", [{ n: 0, t: 1, shot: odd }]); put("work/look.json", { findings: [{ kind: "safety", shot: odd, t: 1, what: odd, fix: odd }] }); assert.equal(refusedReport(dir, "X").pictures.length, 1, "values of an odd kind never stop the message");
+  put("work/look.json", { findings: [null, { kind: "safety" }, "x"] }); put("sheets/frames.json", "not json"); put("sheets/full.json", { a: 1 }); assert.deepEqual(refusedReport(dir, "X").pictures, [], "a damaged report still sends what can be read");
+  rmSync(join(dir, "work/look.json")); assert.match(refusedReport(dir, "X", "run 1").text, /^X: why no film came back\nFrom run 1\n\nThe last build was never judged/, "an older build's verdict is never passed off as the reason");
+  put("work/verdict.json", { block: ["the pictures were never reviewed, so this build may not be filmed"], lookOnly: [] }); assert.match(refusedReport(dir, "X").text, /Nobody reviewed the pictures of this last build/);
+  put("work/verdict.json", { block: [], lookOnly: [] }); put("work/look.json", { findings: [] }); assert.match(refusedReport(dir, "X").text, /found nothing that stops the film\. A later step/);
+});
+
+await test("a refused film's report: sent by the same keys-apart workflow, for tests and real runs alike, and it holds nothing up", () => {
+  const strip = (f: string) => readFileSync(join(REPO, ".github/workflows", f), "utf8").replace(/\r/g, "").split("\n").filter(l => !l.trim().startsWith("#")).join("\n"), show = strip("hero-show.yml"), y = strip("flat-hero.yml");
+  const job = y.slice(y.indexOf("\n  refused:"), y.indexOf("\n  finish:"));
+  assert.match(job, /needs: \[plan, words, film\]\n    if: always\(\) && \(needs\.film\.result == 'failure' \|\| needs\.film\.result == 'cancelled'\)\n    uses: \.\/\.github\/workflows\/hero-show\.yml/); assert.match(job, /contents: read/); assert.match(job, /run: \$\{\{ github\.run_id \}\}/); assert.match(job, /what: refused/);
+  assert.ok(!/CLAUDE|GEMINI|SUBSCRIPTION|contents: write/.test(job)); assert.ok(!/needs: \[[^\]]*refused/.test(y), "nothing waits for it");
+  const steps = show.split(/\n      - /).slice(1).filter(x => x.includes("inputs.what == 'refused'")); assert.equal(steps.length, 3);
+  assert.match(steps[0], /refused-pull/); assert.match(steps[1], /tar -xf .*--no-same-owner > \/dev\/null 2>&1/); assert.ok(!steps[1].includes("secrets."), "it is unpacked with no keys at hand"); assert.match(steps[2], /cli\.ts refused\n/);
+  for (const x of show.split(/\n      - /).slice(1)) assert.ok(!/run:.*\$\{\{/.test(x), "an input is never text inside a command");
 });
 
 await test("only named takes are sent, and a name is never a path", async () => {
@@ -645,6 +724,14 @@ await test("a swapped word: no new voice is paid for until the fact check passes
   let k = 0; const c = stuckWorld();
   c.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++k > 1) o.rewordings.forEach((r: any) => { r.meaning = "changed"; }); };
   assert.equal((await twoVoices(c.w)).state.status, "skipped"); assert.equal(c.voiced.length, 1);
+});
+
+await test("a swapped word: the should-fix the script went on with still only warns after it", async () => {
+  const { w } = stuckWorld(); let k = 0;
+  w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++k <= 5) { o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "should", problem: "Stronger than its evidence.", fix: "Say often." }]; } };
+  w.answer["flat-medical"] = (o: any) => { o.verdict = "REVISE"; for (const x of o.settled) x.how = "still_open"; };
+  const p = await twoVoices(w, start(w)); assert.ok(hero.waitsForFilm(p), `${p.state.reason}`); assert.equal(k, 6);
+  filmed(p); await checked(w, p); assert.equal(p.state.status, "ready", `${p.state.reason}`);
 });
 
 await test("a swapped word: a note on another scene opens nothing, a must-fix opens only its own scene, and the hook text and the advice line follow", async () => {

@@ -21,6 +21,12 @@ def hook_of(S, line):
     if not re.search(r"(?<![A-Za-z0-9'])(?<!\d[.,])" + re.escape(h) + r"(?![A-Za-z0-9']|[.,]\d|\s?%)", S["shots"][0]["text"]): raise ValueError("the hook text is not in line 1")
     n = len(h.split()); t1 = round(min(line["t1"], max(2.15, 1.15 + .23 * n)), 3)
     return {"text": h, "t0": 0.0, "t1": t1} if t1 >= .5 + .23 * n else None
+ADVICE = "Not personal advice"
+def advice_of(S, shots):
+    """The channel's own line, in the small print of one spoken line, as late as there is room for it. None when the script already shows or says it."""
+    if any("not personal advice" in " ".join(str(sh.get(k) or "") for k in ("text", "lab", "note")).lower() for sh in S["shots"]): return None
+    room = [sh for sh in shots if sh["t1"] - sh["t0"] >= 2.0]; best = [sh for sh in room if not sh.get("note")] or [sh for sh in room if len(sh["note_lines"]) < NOTE_LINES] or room or [max(shots, key=lambda sh: sh["t1"] - sh["t0"])]
+    return {"text": ADVICE, "t0": best[-1]["t0"], "t1": best[-1]["t1"]}
 def build(S, T):
     if len(T["scenes"]) != len(S["shots"]): raise ValueError("the voice has a different number of scenes from the script")
     if not 0 < float(T["duration"]) <= MOST_SECONDS: raise ValueError("the voice is over the length limit")
@@ -39,10 +45,10 @@ def build(S, T):
     for i, sh in enumerate(shots): sh["t1"] = shots[i + 1]["t0"] if i + 1 < len(shots) else float(T["duration"])
     if any("names" in sh and sh["t1"] - sh["t0"] < 1.4 for sh in shots): raise ValueError("a line is too short to show its name for a second")
     if any(sh["t1"] <= sh["t0"] for sh in shots): raise ValueError("two lines overlap in the voice")
-    hook = hook_of(S, shots[0])
-    return {"dur": float(T["duration"]), "shots": shots, **({"hook": hook} if hook else {})}
+    hook, advice = hook_of(S, shots[0]), advice_of(S, shots)
+    return {"dur": float(T["duration"]), "shots": shots, **({"hook": hook} if hook else {}), **({"advice": advice} if advice else {})}
 if __name__ == "__main__":
     try: out = build(json.load(io.open("script.json", encoding="utf-8")), json.load(io.open(sys.argv[1], encoding="utf-8")))
     except ValueError as e: print("WORDS_STOP", e); sys.exit(1)
     json.dump(out, io.open("timeline.json", "w", encoding="utf-8", newline="\n"), indent=1)
-    print("duration", out["dur"], "s;", len(out["shots"]), "lines;", sum(len(s["words"]) for s in out["shots"]), "caption words" + ("; hook text on screen" if "hook" in out else "; no hook text"))
+    print("duration", out["dur"], "s;", len(out["shots"]), "lines;", sum(len(s["words"]) for s in out["shots"]), "caption words" + ("; hook text on screen" if "hook" in out else "; no hook text") + ("; advice line on screen" if "advice" in out else "; the script has its own advice line"))

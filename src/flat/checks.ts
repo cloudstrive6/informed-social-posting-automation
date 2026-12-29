@@ -139,7 +139,10 @@ const changes = (p: Piece) => shotTimes(p.json<Shots>("shots.json"), p.json<Timi
 const bodies = (p: Piece, d: Deps) => Object.fromEntries(Object.entries(d.posting.preview(buildItem(p), p.sha(p.cover))).map(([k, v]) => [k, v.body]));
 /** The form of the channel's prescriber line that code chose for this piece, or that it carries none. The words check already holds every post to it. */
 const lineFor = (p: Piece) => prescriberLine(p.json<Draft>("draft.json"), p.state.id);
-const claims = (p: Piece) => p.json<FactFile>("facts.json");
+/** What the final checks are given of the script's fact check. That a finding was let through isn't part of it: they judge for themselves. */
+const claims = (p: Piece) => { const { went_on: _w, ...rest } = p.json<FactFile>("facts.json"); return rest; };
+/** The should-level findings the script went on with (make.ts onlyShouldLeft). A must-level one never counts. */
+const wentOn = (p: Piece, earlier: { id: string; severity: string }[]) => { const ids = p.has("facts.json") ? p.json<FactFile>("facts.json").went_on : undefined; return Array.isArray(ids) ? ids.filter(id => earlier.some(e => e.id === id && e.severity === "should")) : []; };
 const total = (p: Piece, d: Deps) => Math.round(p.json<Timing>("timing.json").duration * d.limits.fps);
 
 /** The cover, and the frame TikTok will use as its cover. */
@@ -598,7 +601,7 @@ export function standing(p: Piece, d: Deps, mode: ShouldFindings = shouldFinding
     // a must-fix always blocks, even if a check didn't list it as a problem line
     for (const i of c.issues) if (i.severity === "must") blocking.push(`${name}: must-fix: ${i.problem}`);
     for (const x of c.problems) {
-      const kind = problemKind(c, x, earlier, mode);
+      const kind = problemKind(c, x, earlier, mode, wentOn(p, earlier));
       if (kind !== "skip") (kind === "block" ? blocking : warnings).push(`${name}: ${x}`);
     }
     // "block" is exactly the rule before the setting: any check that didn't pass stops the piece
@@ -636,11 +639,15 @@ export const repeatsLine = (line: string, i: Pick<Issue, "severity" | "target" |
  * finding names no element to fix ("none"). Beside only a shots or post should-fix, or with no should-fix, it blocks.
  */
 export const MEDICAL_PAIRED_PARTS: Readonly<Record<string, readonly FixTarget[]>> = { sources_and_claims: ["script", "none"] };
-function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: string }[], mode: ShouldFindings): "skip" | "block" | "warn" {
+function problemKind(c: CheckFile, x: string, earlier: { id: string; severity: string }[], mode: ShouldFindings, carried: string[] = []): "skip" | "block" | "warn" {
   const sev = /^(must|should|tiny)-fix(: | at )/.exec(x)?.[1];
   if (sev) return sev === "tiny" ? "skip" : sev === "must" || mode === "block" || !SHOULD_CHECKS.includes(c.check) ? "block" : "warn";
   if (mode === "block") return "block";
   const onlyShould = c.result === "FAIL" && c.issues.some(i => i.severity === "should") && !c.issues.some(i => i.severity === "must");
+  // the script went on with this very finding by the owner's setting, so the medical check still seeing it says nothing new:
+  // it warns even when the check didn't list it again among its own findings (2026-12-29). Beside a must-fix it blocks
+  const open = (y: string) => { const id = /^earlier finding (F\d+) is still open$/.exec(y)?.[1]; return !!id && carried.includes(id); };
+  if (c.check === "medical" && c.result === "FAIL" && !c.issues.some(i => i.severity === "must") && (open(x) || (x === "the verdict is REVISE" && c.problems.some(open)))) return "warn";
   if (!onlyShould) return "block";
   if (c.check === "medical") {
     const part = /^([a-z_]+) didn't pass$/.exec(x)?.[1];
@@ -774,10 +781,10 @@ export function postOnlyFindings(p: Piece, d: Deps, mode: ShouldFindings = shoul
     for (const x of c.problems) {
       if (/^(must|should|tiny)-fix(: | at )/.test(x)) {
         // a finding's own line: its finding was judged above
-        if (problemKind(c, x, earlier, mode) === "block" && !stops.some(i => x === `${i.severity}-fix: ${i.problem}`)) return undefined;
+        if (problemKind(c, x, earlier, mode, wentOn(p, earlier)) === "block" && !stops.some(i => x === `${i.severity}-fix: ${i.problem}`)) return undefined;
         continue;
       }
-      if (problemKind(c, x, earlier, mode) !== "block") continue;
+      if (problemKind(c, x, earlier, mode, wentOn(p, earlier)) !== "block") continue;
       // a medicine action in a named post: its finding was judged above too
       if (stops.some(i => i.problem.startsWith(MEDICINE_ACTION) && x.startsWith(`${i.line.split(": ")[0]} tells or invites the viewer`))) continue;
       const part = /^([a-z_]+) didn't pass$/.exec(x)?.[1], blocker = /^issue (T\d+) is a blocker: /.exec(x)?.[1];
@@ -956,10 +963,11 @@ export function forbiddenName(i: Pick<Issue, "severity" | "problem" | "fix" | "t
 const NAMES_NO_FAULT = /^(?:the verdict is REVISE|(?!trust rule )[a-z_ ]+ (?:didn't pass|failed with no issue)|it couldn't run: .*)$/;
 /**
  * The checks that said nothing usable about a film: they couldn't run, or failed it without naming anything wrong. One that
- * names a must-fix, or anything else that could be a real fault, has said something: it is never asked away.
+ * names a must-fix, or anything else that could be a real fault, has said something: it is never asked away. A finding the
+ * script went on with (`carried`) is nothing new, so beside a part that failed without a reason the check is asked again.
  */
-export const silentChecks = (files: CheckFile[]): CheckName[] => files.filter(c => c.result === "NO_RESULT" && !c.issues.some(i => i.severity === "must") &&
-  (!c.failed || (!c.issues.some(i => i.severity !== "tiny") && c.problems.every(x => NAMES_NO_FAULT.test(x))))).map(c => c.check);
+export const silentChecks = (files: CheckFile[], carried: string[] = []): CheckName[] => files.filter(c => c.result === "NO_RESULT" && !c.issues.some(i => i.severity === "must") &&
+  (!c.failed || (!c.issues.some(i => i.severity !== "tiny") && c.problems.every(x => NAMES_NO_FAULT.test(x) || carried.some(id => x === `earlier finding ${id} is still open`))))).map(c => c.check);
 /** Whether the trust check stopped only over another check's missing answer. It is asked again by itself once that answer is there. */
 export function onlyEchoes(p: Piece, trust: CheckFile | undefined, silent: CheckName[]): boolean {
   if (!trust?.failed || trust.issues.some(i => i.severity !== "tiny")) return false;
@@ -973,7 +981,7 @@ async function gate(p: Piece, d: Deps) {
   // a finished film from elsewhere has no fix round, but a check that gave no result says nothing about it: that check is
   // asked once more, when nothing else stands in the way. One that names a must-fix has said something: it is never asked away
   if (p.state.hero && !p.state.hero.asked) {
-    const silent = silentChecks(files), only = [...silent, ...(onlyEchoes(p, files.find(c => c.check === "trust"), silent) ? ["trust"] : [])];
+    const silent = silentChecks(files, wentOn(p, findingsOf(p))), only = [...silent, ...(onlyEchoes(p, files.find(c => c.check === "trust"), silent) ? ["trust"] : [])];
     if (silent.length && standing(p, d).blocking.every(b => only.some(n => b.startsWith(`${n}: `) || b.startsWith(`the ${n} check`)))) {
       // what else they noticed is kept: the new answer replaces theirs
       for (const c of files.filter(x => silent.includes(x.check))) for (const i of c.issues) if (i.severity === "should") warnPiece(p, c.check, `should-fix, before it was asked again: ${i.problem}`);

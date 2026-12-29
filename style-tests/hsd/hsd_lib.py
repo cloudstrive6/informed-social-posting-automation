@@ -266,11 +266,41 @@ def _check_inside():
             if d > best[2] + 0.15 * r: hits.append(f / FPS)
         if hits: warn(f"scene {CUR['id']}: '{o.name}' passes through the wall of tube {tube.name} at {hits[0]:.1f} s to {hits[-1]:.1f} s (scene time, {len(hits)} samples). Keep its path inside: use tube.pos(u, side) with |side| under about {max(0.1, 1 - r / max(0.05, min(c[2] for c in cl))):.1f}, and never let it pass a ring that is shut")
     sc.frame_set(0)
+def _still():
+    """For each fifth of a second of the scene: does any thing move by itself? The person is measured apart."""
+    n = int(CUR["dur"] * 5) + 1; go = [False] * n; mine = {o.name for A in CUR["actors"] for o in list(A.objs) + [A.rig]}
+    for o in bpy.data.objects:
+        if o.name in mine: continue
+        for a in (o.animation_data, getattr(getattr(o.data, "shape_keys", None), "animation_data", None), getattr(o.data, "animation_data", None)):
+            for c in (a.action.fcurves if a and a.action else ()):
+                v = [c.evaluate(i / 5 * FPS) for i in range(n + 1)]; least = {"location": .004, "scale": .015}.get(c.data_path, .01)
+                for i in range(n): go[i] = go[i] or abs(v[i + 1] - v[i]) > least
+    return go
+def _runs(go):
+    """The longest stretch with no True in it: (first, how many)."""
+    best = (0, 0); a = 0
+    for i, g in enumerate(list(go) + [True]):
+        if g: best = max(best, (a, i - a), key=lambda x: x[1]); a = i + 1
+    return best
+STILL_PERSON, STILL_ALL = 2.0, 3.0
+def _check_moves(s, S):
+    """The person keeps acting while the shot is about them, and no picture stands still for long."""
+    a, b = s["t0"] - S["t0"], s["t1"] - S["t0"]; M = [m for m in S.get("moves") or [] if a - .01 <= m[0] <= b + .01]; dt = (M[-1][0] - M[0][0]) / (len(M) - 1) if len(M) > 1 else 1; w = max(1, round(.2 / dt)); body = [any((M[min(len(M) - 1, i + w)][1][k] - M[max(0, min(i, len(M) - 1 - w))][1][k]).length > .010 for k in M[i][1]) for i in range(len(M) - 1)]      # at least 1 cm in a fifth of a second
+    who = "person" in [n for _, n in s["focus"]] and S.get("person")
+    if who and body:
+        i, n = _runs(body)
+        if n * dt > STILL_PERSON: warn(f"shot {s['id']}: the person holds one pose for {n * dt:.1f} s from {S['t0'] + M[i][0]:.1f} s (video time). A pose is reached and then lived in: let the hands finish a job with the thing they touch, the weight shift, the head follow what happens. Nobody lifts their hands and waits")
+    k0, k1 = int(a * 5), max(int(a * 5) + 1, int(b * 5)); go = list(S.get("still") or [])[max(0, k0):k1]
+    for i in range(len(go)):
+        t = max(0, k0) / 5 + i / 5; go[i] = go[i] or any(g for g, m in zip(body, M) if t - .01 <= m[0] < t + .2) or any(x[0] <= S["t0"] + t + .2 and y[0] >= S["t0"] + t and x[1] != y[1] for v in (s.get("mats") or {}).values() for x, y in zip(v, v[1:]))
+    i, n = _runs(go)
+    if n / 5 > STILL_ALL: warn(f"shot {s['id']}: nothing in the picture changes for {n / 5:.1f} s from {S['t0'] + max(0, k0) / 5 + i / 5:.1f} s (video time); a camera move alone does not count. Let the thing the line is about do what the line says, or cut sooner")
 def end():
     """Finish the scene: bake the acting, check it, and save it."""
     global CUR
     sid = CUR["id"]
-    for A in CUR["actors"]: A.check(sid); A.bake()
+    for A in CUR["actors"]: A.check(sid); A.bake(); CUR["moves"] = A.places() if A.samples else []
+    CUR["still"] = _still()
     try: _check_inside()
     except Exception as e: warn(f"scene {sid}: the inside-the-tube check could not run ({e})")
     tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
@@ -344,6 +374,7 @@ def finish():
             elif n not in S["names"]: error(f"shot {s['id']}: focus '{n}' is not an object in scene {S['id']}")
         for m in s.get("mats", {}):
             if m not in bpy.data.materials and False: pass
+        _check_moves(s, S)
         if s["t1"] - s["t0"] > 6.5: warn(f"shot {s['id']} holds one view for {s['t1'] - s['t0']:.1f} s; cut or change the view at least every 5 s or so")
     if SHOTS:                                                      # Shorts play in a loop: the last picture must run back into the first
         a, b = SHOTS[0]["cam"][0], SHOTS[-1]["cam"][-1]

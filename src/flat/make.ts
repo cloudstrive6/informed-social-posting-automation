@@ -11,9 +11,9 @@ import type { PostingCheck } from "./release.js";
 import { ACCENT_PICTURES, URGENT_AFTER_ACTION, WARNING_MOST, ADVICE_CALM_WORDS, ADVICE_MARGIN, ADVICE_REST, ADVICE_SAY, adviceRest, adviceWindow, BEFORE_PLANS, builderPlans, builderProblems, PLAIN_PICTURES, plainDraft, plainMolecules, END_PLANS, guardPoses, guardVessels, endMoves, estimateTiming, type Kind, LINE_WORDS, LONG_LAST_LINE_WORDS, LONG_REWARD_SUBJECTS, LONG_WORLDS_LEAST, paceBand, PLANS_MOST, type Read, READS, readPaces, readTiming, picturePoses, pictureSubjects, pictureWorlds, shotLines, twoPictures, TWO_PICTURES, windowSay, wordSeconds, WORLDS_LEAST } from "./build.js";
 import {
   draftFromLines, draftSchema, factSchema, factTakenSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
-  type Draft, type FactResult, type Finding, type Lesson, type PostText, type ShortDraft, type Shots,
+  type Draft, type FactResult, type Finding, type Lesson, type PostText, type Settled, type ShortDraft, type Shots,
 } from "./schema.js";
-import { ADVICE, FRAMEWORKS, SAME_PLANS, OWN_VOICE_STOP, SLOT_VOICE_STOP, VOICE_STOPPED, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, type Limits, type Mode, type VideoKind } from "./settings.js";
+import { ADVICE, FRAMEWORKS, SAME_PLANS, OWN_VOICE_STOP, SLOT_VOICE_STOP, VOICE_STOPPED, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, shouldFindings, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Again, Pause, Skip, type Piece, type RunDeps, type State, type Step, type StuckWord } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
 import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WEAK_PEAK, weakPeakOnly, python, reportProblems, voiceCost, VoiceFailed, VoiceStuck, voiceReady, type Exec, type Look, type Supported } from "./tools.js";
@@ -105,11 +105,11 @@ export const lessonsFor = (p: Piece, who: Lesson["for"]): Lesson[] => (p.has("le
 
 export const findingsOf = (p: Piece): Finding[] => (p.has("findings.json") ? p.json<Finding[]>("findings.json") : []);
 
-/** Must-fixes first, then should, then tiny. Caps what one rewrite round has to settle (S43 hit F16 still open). */
+/** Must-fixes first (one a check already called settled after the open ones), then should, then tiny. Caps what one rewrite round has to settle (S43 hit F16 still open). */
 export const FINDINGS_PER_ROUND = 8;
-export function priorityFindings(all: Finding[], most = FINDINGS_PER_ROUND): Finding[] {
-  const rank = (s: Finding["severity"]) => (s === "must" ? 0 : s === "should" ? 1 : 2);
-  return [...all].sort((a, b) => rank(a.severity) - rank(b.severity) || a.id.localeCompare(b.id)).slice(0, most);
+export function priorityFindings(all: Finding[], most = FINDINGS_PER_ROUND, settled: (id: string) => boolean = () => false): Finding[] {
+  const rank = (f: Finding) => (f.severity === "must" ? (settled(f.id) ? 1 : 0) : f.severity === "should" ? 2 : 3);
+  return [...all].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id)).slice(0, most);
 }
 
 /** Findings are only ever added. `from` is unique, so adding them again after a stop changes nothing. */
@@ -124,7 +124,36 @@ export function addFindings(p: Piece, from: string, found: Omit<Finding, "id" | 
 
 // ---------- script ----------
 
-export interface FactFile { evidenceDigests?: string[]; out: FactResult; opened: string[]; searches: number }
+export interface FactFile { evidenceDigests?: string[]; out: FactResult; opened: string[]; searches: number; /** only when the script went on with a should-level finding (onlyShouldLeft): every should-level finding of its fact check, by id */ went_on?: string[] }
+
+/**
+ * Is a should-level finding all that is left of this fact check? Then, with shouldFindings "warn", the script goes on with it
+ * as a warning once no draft is left (the owner, 2026-12-29: "Yes, warn only"). Every other line stops it as before: a
+ * must-fix, now or from an earlier round, a HOLD, a claim that isn't supported or checked, a medicine action, a care value,
+ * a missing advice line, or a gap in the check's own record.
+ */
+export function onlyShouldLeft(r: FactResult, problems: string[], earlier: Pick<Finding, "id" | "severity">[]): boolean {
+  if (r.verdict === "HOLD" || !problems.length || r.findings.some(f => f.severity !== "should" && f.severity !== "tiny")) return false;
+  const open = (x: string) => { const id = /^earlier finding (F\d+) is still open$/.exec(x)?.[1]; return !!id && earlier.filter(f => f.id === id).length === 1 && earlier.find(f => f.id === id)!.severity === "should"; };
+  return problems.some(x => x === "an open should-fix" || open(x)) && problems.every(x => x === "the verdict is REVISE" || x === "an open should-fix" || open(x));
+}
+
+/**
+ * May this script go on with what is left (onlyShouldLeft)? Two more things must hold, which one answer can't show (review,
+ * 2026-12-29). The round's first reply counts as well as the retry that filled its record: a must-fix, a HOLD, or a claim
+ * found false or unsupported there isn't gone because the retry didn't repeat it. And every must-fix of the script's own
+ * check was put to a later check and answered as settled the last time: a round asks about 8 findings at most, so one it
+ * left out may still be open.
+ */
+export function mustsSettled(first: FactResult, musts: string[], answers: Settled[][]): boolean {
+  if (first.verdict === "HOLD" || first.findings.some(f => f.severity !== "should" && f.severity !== "tiny") || first.claims.some(c => c.result === "conflict" || c.result === "unsupported")) return false;
+  return musts.every(id => calledSettled(id, answers));
+}
+/** Was this finding answered as settled the last time a check was asked about it? `answers` holds each round's, both replies of a round together: one "still open" in the round wins. */
+export function calledSettled(id: string, answers: Settled[][]): boolean {
+  const last = answers.map(a => a.filter(s => s.finding === id)).filter(a => a.length).at(-1);
+  return !!last && last.every(s => s.how === "fixed" || s.how === "no_longer_applies");
+}
 
 async function script(p: Piece, d: Deps) {
   // a piece with no voice yet will need a paid one: when its slot can't pay for another, it stops before any writer call
@@ -180,7 +209,11 @@ async function script(p: Piece, d: Deps) {
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
     const known = `${dir}/known-${round}.json`;
-    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p).filter(f => !old.has(f.id))));
+    // what every check up to a round answered about the earlier findings
+    const answers = (upTo: number) => Array.from({ length: Math.max(0, upTo + 1) }, (_, n) => [`${dir}/fact-${n}.json`, `${dir}/fact-${n}-record.json`].filter(f => p.has(f)).flatMap(f => p.json<FactFile>(f).out.settled));
+    if (!p.has(known)) p.write(known, priorityFindings(findingsOf(p).filter(f => !old.has(f.id)), FINDINGS_PER_ROUND, id => calledSettled(id, answers(round - 1)) ||
+      // a fix round starts from a script that passed: the final checks' own findings come before what its check settled then
+      (!!fix.script && findingsOf(p).some(f => f.id === id && f.from.startsWith("script/") && !f.from.startsWith(`${dir}/`)))));
     const earlier = p.json<Finding[]>(known), previous = draft;
     const rules = (x: Draft) => [
       ...scriptProblems(x, kind, names, L, { id: p.state.id, topic, taken: takenWhy(round) }),
@@ -284,25 +317,50 @@ async function script(p: Piece, d: Deps) {
     const stillUnchecked = problems.filter(x => /\bis unchecked\b/.test(x));
     if (stillUnchecked.length) throw new Skip(`the fact check left claims unchecked after a retry: ${stillUnchecked.slice(0, 4).join("; ")}`);
     const ranked = [...fact.out.findings].sort((a, b) => ({ must: 0, should: 1, tiny: 2 }[a.severity] - { must: 0, should: 1, tiny: 2 }[b.severity]));
-    addFindings(p, checked, ranked.slice(0, FINDINGS_PER_ROUND));
+    addFindings(p, checked, ranked.filter((f, i) => i < FINDINGS_PER_ROUND || f.severity === "must"));
     if (!problems.length) {
       p.write("draft.json", current);
       p.write("script.json", scriptFile(p.state.id, kind, current));
-      p.write("facts.json", fact);
+      // a script that went on before, now with a word swapped for the voice: the finding it went on with still only warns
+      const before = p.has("facts.json") ? p.json<FactFile>("facts.json").went_on : undefined;
+      p.write("facts.json", { ...fact, ...(before?.length ? { went_on: before } : {}) } satisfies FactFile);
       return;
     }
     // what code found in the claims goes on the record too, so the next draft has to answer it. Gaps in the checker's own
     // record don't: the writer can't fill them.
     addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isCheckerGap(x)).slice(0, 6).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
+    // a must-fix only the round's first reply named isn't lost to the retry that filled its record: the next draft answers it too
+    const lost = checked === file ? [] : p.json<FactFile>(file).out.findings.filter(f => f.severity === "must" && !fact.out.findings.some(x => x.severity === "must" && x.line === f.line && x.problem === f.problem));
+    addFindings(p, `${file}:first`, lost);
     // HOLD still kills an unsafe or unsalvageable idea. A soft HOLD (only unsupported/unchecked lines, no conflict and
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
+    // a run that goes on after a pause reads its saved rounds again: a must-fix of a later round isn't held against an earlier one
+    const yet = (f: Finding) => !f.from.startsWith(`${dir}/fact-`) || parseInt(f.from.slice(`${dir}/fact-`.length), 10) <= round;
+    // nor may a round's first reply have held the idea itself, whatever the retry said: that is never only a should-fix
+    const held = Array.from({ length: round + 1 }, (_, n) => p.json<FactFile>(`${dir}/fact-${n}.json`).out).some(r => r.verdict === "HOLD" && !softFactHold(r));
+    const mild = shouldFindings() === "warn" && !held && onlyShouldLeft(fact.out, problems, earlier) &&
+      mustsSettled(p.json<FactFile>(file).out, findingsOf(p).filter(f => f.severity === "must" && !old.has(f.id) && yet(f)).map(f => f.id), answers(round));
+    if (round === rounds && mild) {
+      const still = problems.flatMap(x => /^earlier finding (F\d+) is still open$/.exec(x)?.[1] ?? []);
+      const left = findingsOf(p).filter(f => f.severity === "should" && (f.from.startsWith(`${checked}#`) || still.includes(f.id)));
+      // the findings themselves stay in the piece's private state, for the owner's message and the next script. The public log gets a count
+      p.state.warnings = [...new Set([...(p.state.warnings ?? []), ...left.map(f => `script: should-fix still open after the last draft: ${f.problem}`.replace(/\s+/g, " ").slice(0, 400))])].slice(0, 60);
+      p.save();
+      console.error(`[${p.state.piece}] WARN script: goes on with ${left.length} should-level finding(s) after the last draft`);
+      p.write("draft.json", current);
+      p.write("script.json", scriptFile(p.state.id, kind, current));
+      // the same finding gets a new id in every round, so an older copy of it counts too: every should-level one of the script's own check
+      p.write("facts.json", { ...fact, went_on: findingsOf(p).filter(f => f.severity === "should" && f.from.startsWith("script/")).map(f => f.id) } satisfies FactFile);
+      return;
+    }
     if (round === rounds) throw new Skip(`the fact check didn't pass: ${problems.slice(0, 6).join("; ")}`);
     // 2026-12-15 (the owner): a rewrite that leaves exactly the same open findings (the same lines flagged at the same severity,
     // and the same problems, measured numbers aside) made no progress, so the piece stops here instead of paying for more
     // rounds. It is skipped exactly as when the rounds run out; a round that changed or cleared any finding goes on.
-    const open = openFindings(fact.out.findings, problems);
-    if (lastOpen && sameProblems(lastOpen, open)) throw new Skip(`the fact check didn't pass, and the rewrite made no progress (the same open findings twice): ${problems.slice(0, 6).join("; ")}`);
+    const open = openFindings([...fact.out.findings, ...lost], problems);
+    // With only a should-level finding left, the drafts that remain are still used, since the last one goes on with it
+    if (!mild && lastOpen && sameProblems(lastOpen, open)) throw new Skip(`the fact check didn't pass, and the rewrite made no progress (the same open findings twice): ${problems.slice(0, 6).join("; ")}`);
     lastOpen = open;
   }
 }

@@ -42,6 +42,13 @@ try{
       else if(all<0.12)W.push(`shot ${s.id}: almost the whole frame is empty background (${Math.round(all*100)}% filled). Move the camera closer`);}
     const L=await p.evaluate(()=>loopGap());if(L.mean>9||L.changed>.12)W.push(`the last picture is not the first one: ${Math.round(L.changed*100)}% of the frame differs. A Short plays in a loop, so end in the opening place with the same camera, light, pose and number of things`);
     fs.writeFileSync(path.join(here,'scenes','screen_report.json'),JSON.stringify({errors:E,warnings:W,loop:L,samples:rows},null,1));console.log('SCREEN_CHECK',E.length,'errors',W.length,'warnings');for(const x of E.concat(W))console.log(' -',x)}
+  if(mode=='covers'){ // covers <script.json> <cover_t.txt> <times.json>: keeps the chosen second when its picture can be a cover, or takes the nearest one that can. It never stops the film
+    const words=JSON.parse(fs.readFileSync(a[0],'utf8')).cover.words,want=+fs.readFileSync(a[1],'utf8'),lines=JSON.parse(fs.readFileSync(a[2],'utf8')),shots=(await p.evaluate(()=>plan())).shots,home=shots.find(s=>want<s.t1)?.id;
+    const first=await p.evaluate((t,w)=>coverFit(t,w),want,words);let best=first.bad.length?null:first,n=1;
+    if(!best){const ts=lines.flatMap(([x,y])=>Array.from({length:Math.max(1,Math.floor((y-x-.3)/.7))},(_,i)=>+(x+.15+i*.7).toFixed(2))).sort((x,y)=>Math.abs(x-want)-Math.abs(y-want)).slice(0,30),good=[];
+      for(const t of ts){n++;const c=await p.evaluate((t,w)=>coverFit(t,w),t,words);if(!c.bad.length)good.push(c)}
+      const rank=c=>(c.shot===home?2:0)+(c.face>=.07&&c.face<=.34?1.5:0)-Math.abs(c.t-want)/40;best=good.sort((x,y)=>rank(y)-rank(x))[0]}
+    if(best&&best!==first)fs.writeFileSync(a[1],best.t.toFixed(2)+'\n');console.log('COVER_CHECK',best===first?'the chosen picture passes':best?`moved: ${first.bad.join('; ')}`:`no picture passes, so the chosen one stays: ${first.bad.join('; ')}`,`(${n} looked at)`)}
   if(mode=='cover'){ // cover <seconds> <script.json> <out.jpg>: the words come from the script file, never from the command line
     const words=JSON.parse(fs.readFileSync(a[1],'utf8')).cover.words,px=await p.evaluate((t,w)=>cover(t,w),+a[0],words);if(!px)throw new Error('the cover words do not fit');
     await p.screenshot({path:path.resolve(a[2]),type:'jpeg',quality:93});console.log('COVER',px,'px')}

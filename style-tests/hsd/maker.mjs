@@ -4,6 +4,7 @@
 //   tsx maker.mjs fix      work/scenes.py + the reports + work/look.json  -> work/scenes.py (one corrected file), work/fixed.txt
 //   tsx maker.mjs verdict  the reports                                    -> exit 0 film it, 3 it could look better, 5 a line is not shown by its picture, 4 must not be filmed
 //   tsx maker.mjs moment   work/look.json + script                        -> prints the second the cover is taken from
+//   tsx maker.mjs times    script                                       -> the stretches a cover may come from
 //   tsx maker.mjs same     saved/ + a fresh build of the same file            -> exit 0 only when the plan, signs, person and pictures are the reviewed ones; the review is then put back beside it
 //   tsx maker.mjs pack <final.mp4> <cover.jpg> <folder>                   -> the six files the publisher takes
 // The log of a cloud run is public, so it shows counts only. HSD_LOCAL=1 (a run on a PC) shows the words too.
@@ -35,7 +36,7 @@ const brief = { title: script.title, length_seconds: TL.dur, picture_facts: scri
   ...(TL.hook ? { hook: { text: TL.hook.text, t0: TL.hook.t0, t1: TL.hook.t1 } } : {}),
   lines: TL.shots.map((s, i) => ({ n: i + 1, t0: s.t0, t1: s.t1, label: s.lab, text: script.shots[i].text, ...(BEATS.includes(script.shots[i].beat) ? { beat: script.shots[i].beat } : {}), ...(script.shots[i].rehook === true ? { rehook: true } : {}), ...(s.note ? { note: s.note } : {}), ...(s.names?.length ? { names: s.names } : {}), care: careOf(i), words: s.words.map(w => [w[0], w[1].toLowerCase()]) })) };
 const coverLines = TL.shots.map((s, i) => [s, i]).filter(([s, i]) => careOf(i) === 'none' && !s.note);     // the only lines a cover may come from
-const SCALE = 'Simplified, not to scale', NAMES = script.shots.flatMap(s => s.names || []);         // SCALE: accept.py writes this small print by itself on every shot inside the body
+const SCALE = 'Simplified, not to scale', ADVICE = 'Not personal advice', NAMES = script.shots.flatMap(s => s.names || []);         // SCALE: accept.py writes this small print by itself on every shot inside the body
 /** The script's names are promises to the publisher: each is on screen in its own line, for a second or more. */
 export function missingNames(signs) {
   return script.shots.flatMap((s, i) => (s.names || []).flatMap(n => {
@@ -54,7 +55,7 @@ async function signFaults() {
   try { check = (await import(pathToFileURL(path.join(root, 'src/hero/signs.ts')).href)).signProblems; } catch (e) { if (LOCAL) console.log('no sign rules here:', e.message.slice(0, 200)); else return ['the sign rules could not be loaded, so this video may not be filmed']; }
   if (!Array.isArray(signs)) return ['the build left no list of its signs'];
   const claims = signs.filter(x => !NAMES.includes(x?.text));      // a name the script asks for is a name, not a claim
-  const known = [SCALE, ...script.shots.flatMap(s => [s.text, s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(claims, script.shots.map(s => s.text)), lostNot(claims, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '']), ...(script.picture_facts || [])]), missingNames(signs));
+  const known = [SCALE, ADVICE, ...script.shots.flatMap(s => [s.text, s.lab, s.note || '', ...(s.names || [])]), ...(script.picture_facts || [])], new_ = newWords(signs, known).concat(tooSure(claims, script.shots.map(s => s.text)), lostNot(claims, [...script.shots.map(s => s.text), ...script.shots.flatMap(s => [s.lab, s.note || '']), ...(script.picture_facts || [])]), missingNames(signs));
   const said = [...script.shots.flatMap(s => [s.text, s.note || '']), ...(script.picture_facts || [])], ask = (some, more) => check(some, { seconds: TL.dur, known: [...said, ...more] }).map(x => { const n = Number(/^sign (\d+)/.exec(x)?.[1]); return n ? `${x.replace(/^sign \d+/, `sign ${signs.indexOf(some[n - 1]) + 1}`)} ("${some[n - 1]?.text}")` : x; });      // its number in the whole list, which trim goes by
   return new_.concat(check ? [...ask(claims, []), ...ask(signs.filter(x => NAMES.includes(x?.text)), NAMES)] : []);      // a number in a name is known only in that name
 }
@@ -81,7 +82,7 @@ if (cmd === 'trim') {
   const f = await faults(), signs = read('scenes/signs.json', []) || [], drop = new Set(), said = [];
   for (const x of f.block) {
     const r = ruleOf(x), n = Number(/^sign (\d+)/.exec(x)?.[1]), t = r === 'screen-sign-lost' ? /the tag '([\s\S]*)' points at/.exec(x)?.[1] : ['sign-new-word', 'sign-too-sure', 'sign-lost-not'].includes(r) ? /^the tag "([\s\S]*)" (has a word|gives a number|leaves out)/.exec(x)?.[1] : n ? signs[n - 1]?.text : undefined;
-    if (t === SCALE || NAMES.includes(t)) { console.log('TRIM not possible: the film needs this sign'); process.exit(1); }
+    if (t === SCALE || t === ADVICE || NAMES.includes(t)) { console.log('TRIM not possible: the film needs this sign'); process.exit(1); }
     if (t === undefined || !signs.some(s => s.text === t)) { console.log('TRIM not possible: something else is at fault too'); process.exit(1); }
     drop.add(t); said.push({ text: t, why: x });
   }
@@ -108,6 +109,7 @@ if (cmd === 'same') {
   for (const [f, v] of [['scenes/shots.json', plan], ['scenes/signs.json', left], ['scenes/screen_report.json', rep], ...(gone.length ? [['work/left_out.json', gone]] : [])]) fs.writeFileSync(path.join(here, f), JSON.stringify(v));
   fs.copyFileSync(path.join(saved, 'work/look.json'), path.join(work, 'look.json')); console.log('THE SAME', mine.length, 'pictures'); process.exit(0);
 }
+if (cmd === 'times') { console.log(JSON.stringify(coverLines.filter(([, i]) => script.shots[i].beat !== 'myth').map(([s]) => [s.t0, s.t1]))); process.exit(0); }      // where a cover may come from, for render.mjs covers
 if (cmd === 'moment') {
   if (!coverLines.length) { console.log('0.5'); process.exit(0); }                         // no plain line: the publisher falls back to the first frame
   const t = Number(read('work/look.json', {}).cover?.t), ok = Number.isFinite(t) && coverLines.some(([s]) => t >= s.t0 + 0.1 && t < s.t1 - 0.1), [s] = coverLines[coverLines.length - 1];
@@ -166,7 +168,7 @@ if (cmd === 'look') {
     findings: { type: 'array', maxItems: 12, items: { type: 'object', additionalProperties: false, required: ['kind', 'shot', 't', 'what', 'fix'], properties: { kind: { enum: ['safety', 'broken', 'look'] }, shot: S, t: { type: 'number' }, what: S, fix: S } } },
     lines: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', 'shows', 'why'], properties: { n: { type: 'integer' }, shows: { enum: ['yes', 'partly', 'no'] }, why: S } } },
     painted: { type: 'array', maxItems: 30, items: S }, cover: { type: 'object', additionalProperties: false, required: ['t', 'why'], properties: { t: { type: 'number' }, why: S } } } };
-  const out = await ask('look', [{ type: 'text', text: `${say}\nThe script, with word times:\n${JSON.stringify(brief)}\nThe tags (small signs) the maker says are on screen: ${JSON.stringify(read('scenes/signs.json', []))}\nThe cover may only come from these times (seconds): ${JSON.stringify(coverLines.map(([s]) => [s.t0, s.t1]))}. Its words will be: ${JSON.stringify(script.cover?.words ?? '')}\nThe small frames, in order: ${JSON.stringify(read('sheets/frames.json', []))}` },
+  const out = await ask('look', [{ type: 'text', text: `${say}\nThe script, with word times:\n${JSON.stringify(brief)}\nThe tags (small signs) the maker says are on screen: ${JSON.stringify(read('scenes/signs.json', []))}${TL.advice ? `. "${ADVICE}" is written by the program` : ''}\nThe cover may only come from these times (seconds): ${JSON.stringify(coverLines.map(([s]) => [s.t0, s.t1]))}. Its words will be: ${JSON.stringify(script.cover?.words ?? '')}\nThe small frames, in order: ${JSON.stringify(read('sheets/frames.json', []))}` },
     ...pictures()], schema);
   fs.writeFileSync(path.join(work, 'look.json'), JSON.stringify(out, null, 1)); console.log('LOOK', out.findings.length, 'findings;', out.findings.filter(f => f.kind !== 'look').length, 'blocking');
 }
