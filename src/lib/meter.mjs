@@ -173,6 +173,18 @@ function claudeStore(env,request){
 export async function coolingNow(env=process.env,request=fetch,clock=Date.now){
   try{const store=claudeStore(env,request);return store?await currentCooldown(store,clock):undefined}catch{return undefined}
 }
+// How many more normal starts this workflow may make today: 0 in a cooldown, undefined when the ledger can't be read (the
+// real reservation then decides). Free, and it reserves nothing. For work that is only worth starting when it can finish.
+export async function roomNow(env=process.env,request=fetch,clock=Date.now){
+  try{
+    const store=claudeStore(env,request);if(!store)return undefined;
+    const {value:s}=await store.read(),now=clock(),budget=loadBudget(),w=workflowOf(env,budget);
+    if(s.cool&&s.cool.until>now)return 0;
+    const today=s.day===dayOf(now),normal=today?s.entries.filter(e=>e.x!==1):[],cap=budget.shares[w]??budget.shares.other;
+    const left=Math.min(LIMIT-(today?s.carry??0:0)-normal.length,cap-normal.filter(e=>e.w===w).length);
+    return Number.isInteger(left)?Math.max(0,left):undefined;
+  }catch{return undefined}
+}
 // Called when Claude confirms its limit, or when the private handoff held. Never throws, never blocks the caller.
 export async function noteLimit(kind,message,env=process.env,request=fetch,clock=Date.now){
   try{

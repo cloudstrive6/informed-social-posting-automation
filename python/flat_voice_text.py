@@ -850,6 +850,133 @@ def soft_places(text, heard):
     return out
 
 
+# Words that a part of the finished sound, played on its own, may never swap, drop or add, beyond strict_word(). Used by plain_places()
+# only. What something does, who it happens to, conditions and germs, more of the body, what is taken, and small words that carry an amount.
+CLAIM = set("prevent permit cause cure treat trigger activate inhibit narrow widen die dies died live lives lived kill killed save start stop starts stops "
+            "begin end enter leave work fail protect damage heal burn store release absorb digest inject ingest swallow test tested prove proven "
+            "man men woman women child children adult adults people patient patients baby babies infant teen doctor doctors nurse pharmacist pregnant pregnancy "
+            "fever seizure clot clots plaque plaques asthma eczema virus viruses bacteria bacterial infection infections tumor tumors tumour tumours rash rashes "
+            "allergy allergies allergic attack failure disease diseases symptom symptoms side effect effects "
+            "ear ears arm arms leg legs bladder gallbladder spleen colon throat skull spine skin tongue mouth head neck back chest hand hands foot feet cell cells "
+            "tablet tablets capsule capsules vaccine vaccines antibiotic antibiotics placebo vitamin vitamins protein proteins sodium potassium calcium iron "
+            "salt alcohol water fibre fiber food meal medicine medicines drug drugs steroid steroids hormone hormones "
+            "about nearly almost around roughly than per every other as from to by left right lift only also just still even "
+            "never always often sometimes usually "
+            "arthritis bronchitis hepatitis nephritis anemia anaemia leukemia leukaemia sprain strain inflammation information uterus ureter hip hips lip lips "
+            "retina rotator cholesterol cortisol oxygen nitrogen antibody antibodies antigen antigens contract expand tighten loosen relax squeeze widen "
+            "dehydrated rehydrated hydrated myth myths fact facts break make build drop or and if when unless until tell ask".split())
+
+
+def plain_places(text, heard):
+    """The differing places if none of them is known to matter, at most two words on each side, or None. No list of words is ever
+    complete, so this is only one of several conditions, and the listens are the real proof. Never let through: a strict word
+    (strict_word()) or a claim word (CLAIM) in any common ending on either side, a name in the script (named()), an opposite,
+    any place right beside a number, a unit or a letter, another approved name, or a part in which hardly any of the script
+    was heard. An approved name heard with another spelling isn't counted, as in soft_places(). One of the conditions of
+    flat_voice.only_alone()."""
+    out, ws = [], canon([SAME.get(w, w) for w in norm(text)])
+    beside = lambda w: counting_word(w) or (len(w) < 2 and w not in ("a", "i"))
+    if compare(text, heard)[1] < 0.6:
+        return None
+    for i, e, h in places(text, heard):
+        if any(is_name([w]) for w in h) and list(e) != list(h):
+            return None
+        if is_name(e) and not any(map(never_plain, h)):
+            continue
+        if len(e) > 2 or len(h) > 2 or any(map(never_plain, e + h)) or any(named(text, w) for w in e) or any(opposite_form(w, g) for w in e for g in h):
+            return None
+        if any(map(beside, ws[max(0, i - 1):i] + ws[i + len(e):i + len(e) + 1])):
+            return None
+        out.append((i, " ".join(e), " ".join(h)))
+    return out
+
+
+CLAIM_STEMS = {x for w in CLAIM for x in stems(w)}
+
+
+def never_plain(w):
+    """A strict word (strict_word()) or a claim word (CLAIM) in any common ending."""
+    return strict_word(w) or bool(stems(w) & CLAIM_STEMS)
+
+
+# Never what a body word was "misheard" as, in body_places() only: more organs and conditions.
+BODY_NEVER = set("breast prostate ovary ovaries aorta artery arteries vein veins thyroid parathyroid pancreas appendix appendicitis hypertension hypotension dementia "
+                 "diabetes prediabetes cancer cancerous pain painful ulcer ulcers hernia stroke strokes valve valves nerve nerves womb cervix larynx pharynx trachea "
+                 "ankle elbow knee knees wrist finger fingers toe toes shoulder rib ribs pelvis marrow lymph spasm swelling bleeding".split())
+
+
+def body_places(text, heard):
+    """The differing places if every one of them is one body word (BODY) heard as one other word that isn't strict or a claim word, or None. Only for
+    flat_voice.only_alone(), which then needs a second, different listener to hear the part exactly (owner, 2026-12-29: he listened to
+    three takes refused for one such word: "It sounds clear"). Never a place whose heard word is strict itself, such as another body word,
+    a direction or a number, one of BODY_NEVER, a name, an opposite, a word that holds the other ("diabetes", "prediabetes") or looks little
+    like it, or a place right beside a number, a unit or a letter."""
+    out, ws = [], canon([SAME.get(w, w) for w in norm(text)])
+    beside = lambda w: counting_word(w) or (len(w) < 2 and w not in ("a", "i"))
+    if compare(text, heard)[1] < 0.6:
+        return None
+    for i, e, h in places(text, heard):
+        if len(e) != 1 or len(h) != 1 or not stems(e[0]) & BODY or e[0] in term_words() or e[0] in EXACT or stems(e[0]) & (DIRECTION | DENY | HOW_OFTEN):
+            return None
+        if never_plain(h[0]) or is_name(h) or is_name(e) or named(text, e[0]) or opposite_form(e[0], h[0]) or any(map(beside, ws[max(0, i - 1):i] + ws[i + 1:i + 2])):
+            return None
+        if h[0] in BODY_NEVER or e[0] in h[0] or h[0] in e[0] or difflib.SequenceMatcher(None, e[0], h[0], autojunk=False).ratio() < 0.6:
+            return None
+        out.append((i, e[0], h[0]))
+    return out or None
+
+
+# Body words (BODY) that name a condition, a feeling, a hormone or a medicine's form: never offered for another word.
+KEPT_BODY = set("sugar insulin diabetes obesity cancer stroke nausea vomiting pain hunger appetite weight dose doses pill pills injection injections leptin ghrelin hormone hormones".split())
+# Small words: never offered themselves, and no reason to keep the word beside them.
+SMALL = set("a an and as at but by for from in is it its of on or so that the their them then these they this those to was were with you your".split())
+# The only other words that may be offered for another one: plain, everyday words with no medical meaning. A list of what may
+# change (words for taking a medicine, for how sure a study is, or that name a symptom or a body term aren't on it, and never_plain() still keeps any of them that states a claim), never of what may not: a list of medical words always misses some (review, 2026-12-29: "overdose", "receptor").
+EVERYDAY = set("add adds answer answers arrive arrives ask asks become becomes big bit bring brings bright build builds busy carry carries "
+               "carrying carried catch catches clever come comes door doors easy fill fills front funny gather gathers "
+               "great grab grabs hello help here hide hides house huge idea ideas job jobs key kind land lands let "
+               "lets lid little machine machines make makes making meet meets message messages move moves moving name "
+               "named nearby next nice open opens own part parts picture piece pieces place places "
+               "plain plan plans play plays pour pours pull pulls put puts quiet quietly reach reaches ready real run runs "
+               "send sends sending shape shapes shift shifts sit sits soft sort sorts squeeze squeezes stir stirs "
+               "store stores story strange stretch stretches sweep sweeps swap swaps tell tells thing things tiny tool tools trade trades "
+               "travel travels traveling trick tricks truck trucks turns turning way ways word words works world wrap wraps".split())
+# Words that may stand beside a body word that is offered. Anything else there may make it a medical term ("blood sugar", "heart
+# attack", "chronic kidney", "failure of the heart"), and that is never offered.
+BESIDE_BODY = EVERYDAY | set("rest rests get gets got make makes made works start starts tell tells ask asks need needs burn burned store stores stored release releases empties fill fills "
+                             "slowly quickly gently really also just only still even again first later soon now then today tonight night day time all both each every more less most much next go goes going turn pass passes keep keeps hold holds see sees show shows a an the and or so but then that this these those which who it its is are was were be has have had can will does do your you my our their his her "
+                             "in into on of to from by at for with as if when while where there not isnt doesnt cant".split())
+
+
+def why_kept(text, phrase):
+    """Why a misheard phrase is never offered for another word, as a rule's name for a public log (never a word), or "" when it may be. Whether a word that keeps being misheard may be offered to the script's writer for another one: a word of EVERYDAY, or a
+    part of the body (BODY without KEPT_BODY) that is no piece of a longer term. Never a phrase with a name, a number, a unit, a
+    letter, a "not", a direction, a claim word or a medical term: those keep the script exactly as it was checked."""
+    lines, whole = [norm(x) for x in re.split(r"[.!?,;:]", text)], [norm(x) for x in re.split(r"[.!?]", text)]
+    # the nearest real words on either side of every place it stands, past small ones ("sugar in your blood"). A comma ends
+    # the look, but for another body word ("heart, liver, and kidney disease")
+    near = lambda w, lines: [x for ws in lines for i, y in enumerate(ws) if y == w for side in (ws[:i][::-1], ws[i + 1:]) for x in [x for x in side if x not in SMALL | {"our", "my", "his", "her", "into", "onto", "through"}][:1]]
+    for w in phrase:
+        body = w in BODY and w not in KEPT_BODY | EXACT | DIRECTION | DENY | HOW_OFTEN | term_words()     # as written: "liver" shares an ending with "live"
+        if body and any(x in BODY for x in near(w, whole)):
+            return "a body word beside another body word"
+        if body and not all(x in BESIDE_BODY for x in near(w, lines)):
+            return "a body word beside a word that isn't on the plain list"
+        if counting_word(w) or len(w) < 2 and w not in ("a", "i"):
+            return "a number, unit or letter"
+        if is_name([w]) or named(text, w):
+            return "a name"
+        if not body and never_plain(w):
+            return "a word that must stay exact"
+        if not body and w not in EVERYDAY | SMALL:
+            return "a word that isn't on the everyday list"
+    return "" if any(w not in SMALL for w in phrase) else "only small words"
+
+
+def swappable(text, phrase):
+    return not why_kept(text, phrase)
+
+
 def word_count(text):
     """How many words places() counts in this text."""
     return len(canon([SAME.get(w, w) for w in norm(text)]))

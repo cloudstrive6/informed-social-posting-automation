@@ -113,14 +113,22 @@ def layout(said, on, off, rate=.30, pause=.12):
     return [(" " + w, on + a * k, on + b * k) for w, (a, b) in zip(ws, out)]
 
 
+REAL_EARS = voice.Ears
+
+
 class Ears:
     """Stands in for Whisper. What it hears depends on which check asks: a take, a chunk of the finished sound, or the
     whole finished sound. By default it hears exactly what the script says. `takes` (one text, or None, for each take in
     turn), `chunks` ({chunk number: [texts in turn]}), `said` (each chunk's text) and `whole` (a list of texts, one for
     each run of speech, in turn) change that."""
 
-    def __init__(self, takes=(), whole=None, chunks=None, said=None):
+    def __init__(self, takes=(), whole=None, chunks=None, said=None, wider=None, twice=None):
+        self.twice, self.asked = list(twice or []), 0           # what the second listener hears for a part on its own, in turn
+        self.wider, self.wide = list(wider or []), 0            # what a part played with a neighbour is heard as, in turn
         self.takes, self.whole, self.chunks, self.said = list(takes), list(whole or []), {k: list(v) for k, v in (chunks or {}).items()}, said
+
+    def second(self):
+        return self
 
     def hear(self, y16):
         frame = sys._getframe(1)
@@ -134,6 +142,14 @@ class Ears:
             c = local["c"]
             q = self.chunks.get(c["n"])
             said = q.pop(0) if q else self.said[c["n"]] if self.said else c["text"]
+            return said, layout(said, on, off)
+        if role == "heard_twice":
+            self.asked += 1
+            said = self.twice.pop(0) if self.twice else local["chunks"][local["k"]]["text"]
+            return said, layout(said, on, off)
+        if role == "heard_wider":
+            self.wide += 1
+            said = (self.wider.pop(0) if self.wider else None) or local["said"]
             return said, layout(said, on, off)
         parts = [u["text"] for u in local["us"]] if "us" in local else [c["text"] for c in local["chunks"]]
         parts = self.whole.pop(0) if self.whole else list(self.said) if self.said else parts
@@ -240,6 +256,7 @@ class Quiet(unittest.TestCase):
         self._out = contextlib.redirect_stdout(self.log)
         self._out.__enter__()
         self.addCleanup(self._out.__exit__, None, None, None)
+        self.addCleanup(setattr, voice, "WORD_FILE", None)      # a job's record path never reaches the next test
 
 
 # ------------------------------------------------------------ words
@@ -1551,7 +1568,7 @@ class Job(Quiet):
         self.addCleanup(lambda: (voice.ROUNDS.clear(), voice.ROUNDS.update(rounds)))
         voice.ROUNDS["short"] = 2
 
-    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None):
+    def run_job(self, makes=None, hears=None, scenes=None, whole=None, chunks=None, extra=(), answers=(), kind="short", fake=None, wider=None, twice=None):
         """`hears` is what Whisper hears for each take in turn (None: the take's own words). `chunks` and `whole` are what it
         hears in the finished sound."""
         scenes = scenes or self.SCENES
@@ -1560,7 +1577,7 @@ class Job(Quiet):
                 (self.dir / name).unlink()                                  # this test's own earlier result
         (self.dir / "script.json").write_text(json.dumps({"id": "t", "kind": kind, "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(scenes)]}))
         self.fake = (fake or FakeGemini(makes, answers)).install(self)
-        self.ears = Ears(hears or [], whole, chunks)
+        self.ears = Ears(hears or [], whole, chunks, wider=wider, twice=twice)
         voice.Ears = lambda: self.ears
         if "--text-only" in extra:                                          # as in the workflow: the key only goes to the voice step
             os.environ.pop(gemini.KEY_NAME, None)
@@ -1619,6 +1636,123 @@ class Job(Quiet):
         self.assertIn("medicine name", self.log.getvalue())
         trisepatide = "Trisepatide helps. We take a day. We take trisepatide for your plan."      # never approved
         self.assertEqual(self.run_job(scenes=scenes, hears=[trisepatide] * 6), 3)
+
+    def stuck_job(self, hears, extra=("--swap",), rounds=4, scenes=None, answers=()):
+        voice.ROUNDS["short"] = rounds
+        code = self.run_job(hears=hears, extra=extra, scenes=scenes, fake=FakeGemini(answers=answers, honour=True))
+        note = self.dir / "work" / "stuck.json"
+        return code, json.loads(note.read_text(encoding="utf-8")) if note.exists() else None
+
+    def test_a_word_misheard_take_after_take_ends_the_job_for_another_word(self):
+        """Owner, 2026-12-29: "Fix the word first", after one word of a Short was misheard in 3 of its takes. With --swap, two
+        rounds without a finished sound, and the same word misheard in 2 takes, the job stops with exit 7 and names the word
+        in the private stuck.json, with most of its cap unspent."""
+        good = " ".join(self.SCENES)
+        wrong = good.replace("plan", "plane")
+        slow = good + " Extra words here now."
+        code, note = self.stuck_job([wrong, slow, slow, slow, wrong, slow])
+        self.assertEqual(code, 7, self.log.getvalue())
+        self.assertEqual([(w["scene"], w["word"], w["heard"], w["takes"]) for w in note["words"]], [("s0", "plan", ["plane"], 2)])
+        self.assertEqual(len(self.fake.sent), 6)
+        self.assertTrue(0 < note["cost_usd"] < .125)
+        for w in ("plan", "plane"):
+            self.assertNotIn(w, self.log.getvalue().lower())
+        self.assertFalse((self.dir / "n.wav").exists() or (self.dir / "work/voice.json").exists())
+        # without --swap, or in one take only, or in the first round, it goes on exactly as before
+        code, note = self.stuck_job([wrong, slow, slow, slow, wrong, slow], extra=())
+        self.assertEqual((code, note, len(self.fake.sent)), (0, None, 9))
+        code, note = self.stuck_job([wrong] + [slow] * 5)
+        self.assertEqual((code, note, len(self.fake.sent)), (0, None, 9))
+        code, note = self.stuck_job([wrong] * 3)
+        self.assertEqual((code, note, len(self.fake.sent)), (0, None, 6))
+        # a good take is always used first
+        self.assertEqual(self.stuck_job([wrong] * 5)[0], 0)
+
+    def test_words_that_are_never_offered_for_another(self):
+        good = " ".join(self.SCENES)
+        for a, b in (("Foundayo", "Fondant"), ("72", "73"), ("weeks", "days"), ("your", "a"), ("day", "date")):
+            code, note = self.stuck_job([good.replace(a, b)] * 6, rounds=2)
+            self.assertEqual((code, note), (3, None), a)
+        line = "Your liver and Mia carry insulin, not 5 mg of fat a day, and can lower it."
+        for w in ("insulin", "not", "5", "milligrams", "day", "lower", "can", "mia", "x"):
+            self.assertFalse(text.swappable(line, [w]), w)
+        for w in "overdose dosage treatments breastfeeding chronic gallstones receptor linked reverse study acute severe fibrosis glucose ketosis surgery risk evidence average hunger weight".split():
+            self.assertFalse(text.swappable(f"Your {w} is here.", [w]), w)
+        for term, w in (("high blood sugar", "blood"), ("your blood pressure", "blood"), ("a heart attack", "heart"), ("chronic kidney disease", "kidney"), ("body mass index", "mass"),
+                        ("body mass index", "index"), ("type two diabetes", "type"), ("bone density", "bone"), ("bone density", "density"), ("visceral fat", "fat"), ("your blood is here, and blood sugar", "blood"),
+                        ("your small intestine", "intestine"), ("the stomach wall", "stomach"), ("the stomach wall", "wall"), ("your inner ear", "inner"), ("failure of the heart", "heart"), ("an attack on your heart", "heart"),
+                        ("inflammation of the liver", "liver"), ("high pressure in your blood", "blood"), ("sugar in your blood", "blood"), ("sugar in our blood", "blood"), ("an attack on her heart", "heart"), ("disease of our kidneys", "kidneys"), ("how to take it on an empty stomach", "stomach"), ("people who push it into a vein", "vein"), ("blood work", "blood"), ("heart, liver, and kidney disease", "heart"), ("heart, liver, and kidney disease", "liver"), ("cancer of the skin, bowel, or lung", "bowel"), ("loss of muscle", "muscle")):
+            self.assertFalse(text.swappable(f"It shows {term} here.", [w]), term)
+        for w in "take takes taking use uses using call wait keep hold new spots pack push pick stay matter lots whole room go turn follow give stick old pass seems show find say look know wall walls inner small large".split():
+            self.assertFalse(text.swappable(f"You {w} it here.", [w]), w)
+        # the fixed advice line is said word for word, so its words are never offered
+        settings = (Path(__file__).resolve().parents[1] / "src/flat/settings.ts").read_text(encoding="utf-8")
+        self.assertIn(f'ADVICE = "{voice.ADVICE}"', settings)
+        was, everyday = voice.WORD_DIFFS[:], text.EVERYDAY
+        try:
+            text.EVERYDAY = everyday | {"personal"}       # so that only the rule for the advice line can refuse it
+            for s, w, n in (("It moves. " + voice.ADVICE, "moves", 1), (voice.ADVICE, "personal", 0), (voice.ADVICE, "ask", 0), (voice.ADVICE, "prescriber", 0), ("Now personal.", "personal", 1), ("Now it moves.", "moves", 1)):
+                voice.WORD_DIFFS[:] = [x for k in "ab" for x in ({"differences": [{"scene": "s1", "expected": w, "heard": "other"}]}, {"take": k, "ok": False})]
+                self.assertEqual(len(voice.stuck_words({"scenes": [{"id": "s1", "text": s}]})), n, s)
+                self.assertEqual(voice.stuck_words({"scenes": [{"id": "s1", "text": s, "care": "warning"}]}), [], s)
+        finally:
+            voice.WORD_DIFFS[:], text.EVERYDAY = was, everyday
+        for w in (["carry"], ["your", "carry"]):
+            self.assertTrue(text.swappable(line, w), w)
+        self.assertFalse(text.swappable(line, ["not", "carry"]))
+        for good_line, w in (("Your liver makes it.", "liver"), ("It moves into the liver.", "liver"), ("After that, your liver slowly releases it.", "liver"), ("Now your stomach empties more slowly.", "stomach"), ("Your brain gets the message.", "brain"), ("The machine is in your stomach. Sugar comes later.", "stomach")):
+            self.assertTrue(text.swappable(good_line, [w]), good_line)
+        self.assertFalse(text.swappable(line, []))
+
+    def test_the_second_job_gets_only_what_is_left(self):
+        good = " ".join(self.SCENES)
+        code, _ = self.stuck_job([], extra=("--spent", "0.110000"))
+        self.assertEqual(code, 0, self.log.getvalue())
+        self.assertAlmostEqual(json.loads((self.dir / "work/voice.json").read_text())["cap_usd"], .14)
+        self.assertEqual(self.stuck_job([], extra=("--spent", "0.249000"))[0], 4)
+        self.assertEqual(self.fake.sent, [])
+        for bad in ("1", "-0.1", "0.25", "0.9", "nan", "x", ""):
+            self.assertEqual(self.stuck_job([], extra=(f"--spent={bad}",))[0], 1, bad)
+        self.assertEqual(self.stuck_job([], extra=("--swap", "--spent", "0.1"))[0], 1)
+        # a stuck word with too little left for one more round of takes: the job goes on as before
+        cap = dict(gemini.CAPS)
+        self.addCleanup(gemini.CAPS.update, cap)
+        round_most = 3 * gemini.worst_case(good, gemini.output_limit(voice.units(*[{"kind": "short", "scenes": [{"id": f"s{i}", "text": t} for i, t in enumerate(self.SCENES)]}, voice.read_chunks({"id": "t", "kind": "short", "scenes": [{"id": f"s{i}", "text": t, "limits": []} for i, t in enumerate(self.SCENES)]}, self.dir)[0]])[0]["count"]))
+        gemini.CAPS["short"] = round_most * 1.2
+        code, note = self.stuck_job([good.replace("plan", "plane")] * 6)
+        self.assertNotEqual(code, 7)
+        self.assertIsNone(note)
+
+    def test_a_settled_place_or_a_good_take_never_makes_a_word_stuck(self):
+        script = {"scenes": [{"id": "s1", "text": "Your liver works all night, and the liver rests."}]}
+        place = {"differences": [{"scene": "s1", "expected": "the liver", "heard": "deliver"}]}
+        for log, want in (([place, {"take": "a", "ok": False}, place, {"finished": "b", "problems": []}], ["liver"]),
+                          ([place, {"take": "a", "ok": True}, place, {"take": "b", "ok": False}], []),
+                          ([place, {"take": "a", "ok": False}, place, {"finished": "b", "problems": [], "settled": True}], []),
+                          ([place, {"take": "a", "ok": False}, place, {"finished": "a", "problems": []}], []),
+                          ([place, place, {"take": "a", "ok": False}], []),
+                          ([{"differences": [{"scene": "s1", "expected": "", "heard": "oh"}]}, {"take": "a", "ok": False}] * 2, []),
+                          ([{"differences": [{"scene": "s1", "expected": "livers", "heard": "oh"}]}, {"take": "a", "ok": False}, {"differences": [{"scene": "s1", "expected": "livers", "heard": "oh"}]}, {"take": "b", "ok": False}], [])):
+            voice.WORD_DIFFS[:] = log
+            self.assertEqual([w["word"] for w in voice.stuck_words(script)], want, log)
+        # and why a word that is misheard as often is kept: a rule's name and a count, never the word
+        for scene, expected, why in (({"text": "It moves the lower part."}, "lower", "a word that must stay exact"), ({"text": "It moves.", "care": "warning"}, "moves", "a safety scene"),
+                                     ({"text": "Your liver inflames."}, "liver", "a body word beside a word that isn't on the plain list"), ({"text": "Your heart and liver rest."}, "liver", "a body word beside another body word"),
+                                     ({"text": voice.ADVICE}, "personal", "the fixed advice line"), ({"text": "It moves."}, "move", "a word that isn't written that way in its scene"), ({"text": "It moves."}, "moves", "")):
+            voice.WORD_DIFFS[:] = [x for k in "ab" for x in ({"differences": [{"scene": "s1", "expected": expected, "heard": "other"}]}, {"take": k, "ok": False})]
+            kept = {}
+            self.assertEqual(len(voice.stuck_words({"scenes": [{"id": "s1", **scene}]}, kept)), 0 if why else 1, expected)
+            self.assertEqual(kept, {why: 1} if why else {}, expected)
+            voice.WORD_DIFFS[:] = voice.WORD_DIFFS[:2]
+            kept = {}
+            voice.stuck_words({"scenes": [{"id": "s1", **scene}]}, kept)
+            self.assertEqual(kept, {}, "one take is not stuck")
+        # once in a kept phrase and once alone is still explained, and a word that is offered is never counted as kept
+        for heard, stuck, want in ((["moves not", "moves"], 0, {"a word that must stay exact": 1}), (["moves", "moves", "moves not", "moves not"], 1, {"a word that must stay exact": 1})):
+            voice.WORD_DIFFS[:] = [x for k, e in enumerate(heard) for x in ({"differences": [{"scene": "s1", "expected": e, "heard": "other"}]}, {"take": str(k), "ok": False})]
+            kept = {}
+            self.assertEqual((len(voice.stuck_words({"scenes": [{"id": "s1", "text": "It moves not here."}]}, kept)), kept), (stuck, want), heard)
+        voice.WORD_DIFFS.clear()
 
     def test_the_take_closest_to_the_approved_ones_is_used(self):
         rates = iter((.26, .28, .30))                                       # all inside 185 to 235 spoken words a minute
@@ -1706,6 +1840,224 @@ class Job(Quiet):
         voice.ROUNDS["short"] = 1                                           # one round, so no new take can book
         self.assertNotEqual(self.run_job(scenes=scenes, chunks={1: [said[1].replace("weeks", "walks")] * 3}), 0)          # an ordinary word
         self.assertIn("walks", said[1].replace("weeks", "walks"))
+
+    PARTS = ["We take a day for your plan. We sleep.", "Now Foundayo helps in 72 weeks.", "Your liver can rest. You do not eat more.", "Then we plan the next day."]
+
+    def parts(self):
+        WORDS.update("now helps in weeks your liver can rest you do not eat more then the next bake planned plans clan lover".split())
+        voice.ROUNDS["short"] = 1                                           # one round, so no new take can book
+        return [c["text"] for c in text.chunks(self.PARTS)]
+
+    def alone(self, n, old, new, **more):
+        """The job, when part n of every finished sound is heard with `old` as `new` on its own. Each take is tried once."""
+        said = self.parts()
+        self.assertIn(old, said[n])
+        return self.run_job(scenes=self.PARTS, chunks={n: [said[n].replace(old, new, 1)] * 3}, **more)
+
+    def test_plain_words_misheard_only_in_a_part_on_its_own_are_settled(self):
+        """Owner, 2026-12-29: 5 good takes of a Short were dropped because a part of a second or two was misheard on its own."""
+        self.assertGreaterEqual(len(self.parts()), 4)
+        last = len(self.parts()) - 1
+        for old, new in (("plan", "planned"), ("we plan", "plan"), ("Then", "Them"), ("plan", "clan")):
+            self.assertEqual(self.alone(last, old, new), 0, self.log.getvalue())
+            self.assertEqual(len(self.fake.sent), 3, "nothing new was made")
+        self.assertIn("were heard differently only in 1 parts on their own", self.log.getvalue())
+        self.assertEqual(self.ears.wide, 1, "the last part has one neighbour")
+        self.assertEqual([x["finished"] for x in self.record() if x.get("settled")], [x["finished"] for x in self.record() if "finished" in x])
+        self.assertTrue(any(x.get("settled") for x in self.record()))
+        for w in ("planned", "clan", "liver"):
+            self.assertNotIn(w, self.log.getvalue().lower())
+
+    def test_a_part_is_never_settled_on_a_word_that_must_be_exact(self):
+        said = self.parts()
+        at = lambda w: next(i for i, t in enumerate(said) if w in t)
+        for old, new in (("seventy two", "seventy"), ("weeks", "days"), ("not eat", "eat"), ("liver", "kidney"), ("more", "less"), ("Your", "The seven")):
+            self.assertEqual(self.alone(at(old), old, new), 6, f"{old} heard as {new}: {self.log.getvalue()[-600:]}")
+            self.assertEqual([x for x in self.outputs() if x != "voice.json"], [])
+        done = [r for r in self.record() if "finished" in r]
+        self.assertEqual(sorted(r["finished"] for r in done), [f"t00_r1_{k}" for k in (0, 1, 2)])
+        self.assertTrue(done and all(r["problems"] and all(p.startswith("chunk ") for p in r["problems"]) for r in done), done)
+
+    def test_a_part_is_only_settled_when_the_take_and_the_whole_sound_are_heard_exactly(self):
+        said = self.parts()
+        last, line = len(said) - 1, " ".join(said)
+        whole = line.replace("we plan", "we plans", 1)
+        self.assertNotEqual(whole, line)
+        self.assertEqual(self.alone(last, "plan", "clan", whole=[[whole]] * 3), 6, "the whole sound isn't exact")
+        self.assertEqual(self.alone(last, "plan", "clan", hears=[line.replace("helps", "helping")] * 3), 6, "the take was only tolerated")
+        most = {n: [t.replace("We", "Bake", 1).replace("Now", "Bake", 1).replace("Then", "Bake", 1)] * 3 for n, t in enumerate(said)}
+        self.assertGreaterEqual(2 * sum(v[0] != t for v, t in zip(most.values(), said)), len(said))
+        self.assertEqual(self.run_job(scenes=self.PARTS, chunks=most), 6, "half the parts or more")
+
+    def test_a_part_must_be_heard_exactly_with_its_neighbours_too(self):
+        """Review, 2026-12-29: the parts were the only listen that couldn't guess a word from the sentence around it."""
+        said = self.parts()
+        last = len(said) - 1
+        wide = f"{said[last - 1]} {said[last]}".replace("we plan", "we clan")
+        self.assertEqual(self.alone(last, "plan", "clan", wider=[wide] * 3), 6)
+        self.assertIn("it isn't heard exactly with its neighbours either", self.log.getvalue())
+        self.assertEqual(self.alone(1, "Now", "How"), 0, self.log.getvalue())
+        self.assertEqual(self.ears.wide, 2, "a middle part is played with each neighbour")
+
+    def test_a_body_word_is_settled_only_by_a_second_listener(self):
+        """Owner, 2026-12-29, on three takes refused for one body word: "It sounds clear"."""
+        said = self.parts()
+        n = next(i for i, t in enumerate(said) if "liver" in t)
+        self.assertEqual(self.alone(n, "liver", "lover"), 0, self.log.getvalue())
+        self.assertEqual((self.ears.asked, len(self.fake.sent)), (1, 3))
+        for w in ("liver", "lover"):
+            self.assertNotIn(w, self.log.getvalue().lower())
+        for wrong in (said[n].replace("liver", "lover"), said[n].replace("liver", "river"), said[n].replace("rest", "test"), said[n].replace("not ", ""), "", " "):
+            self.assertEqual(self.alone(n, "liver", "lover", twice=[wrong] * 3), 6, repr(wrong))
+            self.assertIn("the second listener doesn't hear it exactly either", self.log.getvalue())
+        whole = " ".join(said)
+        self.assertEqual(self.alone(n, "liver", "lover", whole=[[whole.replace("liver", "lover")]] * 3), 6, "the whole sound isn't exact")
+        self.assertEqual(self.ears.asked, 0)
+
+    def test_the_second_listener_is_never_asked_about_anything_else(self):
+        for said, heard in (("your liver can rest", "your kidney can rest"), ("your liver can rest", "your can rest"), ("your liver can rest", "your live her can rest"),
+                            ("your liver can rest", "your two can rest"), ("your liver can rest", "your not can rest"), ("your liver can rest", "your left can rest"),
+                            ("it goes up now", "it goes cup now"), ("you do not eat", "you do now eat"), ("Now Foundayo helps", "Now Wegovy helps"),
+                            ("it takes 72 weeks", "it takes 70 weeks"), ("two liver tests", "two lover tests"), ("we plan the day", "we clan the day"),
+                            ("your liver can rest", ""), ("your liver can rest", "thanks for watching")):
+            self.assertIsNone(text.body_places(said, heard), (said, heard))
+        for old, new in (("diabetes", "prediabetes"), ("thyroid", "parathyroid"), ("cancer", "cancerous"), ("liver", "table"), ("heart", "breast"), ("artery", "aorta"),
+                         ("kidney", "ovary"), ("stomach", "appendicitis")):
+            self.assertIsNone(text.body_places(f"then your {old} can rest now", f"then your {new} can rest now"), (old, new))
+        self.assertEqual(text.body_places("then your liver can rest", "then your lover can rest"), [(2, "liver", "lover")])
+
+    def test_a_plain_part_beside_a_body_part_still_needs_its_own_listen(self):
+        """Review, 2026-12-29: with this protection taken out, every test still passed."""
+        self.parts()
+        scenes = [*self.PARTS, "Now we can rest."]                         # five parts, so two are fewer than half
+        said = [c["text"] for c in text.chunks(scenes)]
+        n, last = next(i for i, t in enumerate(said) if "liver" in t), len(said) - 2
+        both = {n: [said[n].replace("liver", "lover")] * 3, last: [said[last].replace("we plan", "we clan")] * 3}
+        self.assertLess(2 * len(both), len(said))
+        self.assertEqual(self.run_job(scenes=scenes, chunks=both), 0, self.log.getvalue())
+        wide = f"{said[last - 1]} {said[last]}".replace("we plan", "we clan")
+        self.assertEqual(self.run_job(scenes=scenes, chunks=both, wider=[wide] * 6), 6)
+        self.assertIn("it isn't heard exactly with its neighbours either", self.log.getvalue())
+        self.assertEqual(self.run_job(scenes=scenes, chunks=both, twice=[said[n].replace("liver", "lover")] * 3), 6)
+
+    def test_the_second_listener_is_the_other_model_and_never_downloaded_while_a_voice_is_made(self):
+        made, asked = [], []
+        fake = types.ModuleType("faster_whisper")
+        fake.WhisperModel = lambda path, **k: made.append(path) or object()
+        hub = types.ModuleType("huggingface_hub")
+        def snapshot(repo, revision, local_files_only=False):
+            asked.append((repo, revision, local_files_only))
+            if self.gone and repo == voice.SECOND:
+                raise OSError("a private path")
+            return repo
+        hub.snapshot_download, self.gone = snapshot, False
+        for name, m in (("faster_whisper", fake), ("huggingface_hub", hub)):
+            old = sys.modules.get(name)
+            self.addCleanup(lambda name=name, old=old: sys.modules.__setitem__(name, old) if old else sys.modules.pop(name, None))
+            sys.modules[name] = m
+        env = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(env)))
+        for k in ("FLAT_VOICE_WHISPER", gemini.KEY_NAME):
+            os.environ.pop(k, None)
+        ears = REAL_EARS()
+        self.assertIs(ears.second(), ears.second())
+        self.assertEqual(made, [voice.WHISPER, voice.SECOND])
+        self.assertEqual(asked[-1], (voice.SECOND, voice.SECOND_REV, True), "it only looks in what is already there")
+        self.gone, ears, before = True, REAL_EARS(), len(asked)
+        for _ in range(3):
+            self.assertRaises(RuntimeError, ears.second)
+        self.assertEqual(len(asked) - before, 1, "one that can't be loaded isn't tried again")
+        self.assertEqual(voice.main(["--whisper"]), 0, "a job that never needs it goes on without it")
+        self.assertIn("but not the second listener: OSError", self.log.getvalue())
+        self.assertNotIn("private", self.log.getvalue())
+        self.gone = False
+        self.assertEqual(voice.main(["--whisper"]), 0)
+        self.assertEqual(asked[-1], (voice.SECOND, voice.SECOND_REV, False))
+
+    def test_a_second_listener_that_cannot_be_used_clears_nothing(self):
+        def broken():
+            raise OSError("a private path")
+        chunks = [{"n": 0, "text": "your liver can rest"}]
+        self.assertFalse(voice.heard_twice(chunks, 0, [0.0, 1.0], np.zeros(sound.SR), types.SimpleNamespace(second=broken)))
+        self.assertIn("the second listener can't be used: OSError", self.log.getvalue())
+        self.assertNotIn("private", self.log.getvalue())
+        self.assertNotEqual((voice.SECOND, voice.SECOND_REV), (voice.WHISPER, voice.WHISPER_REV))
+        self.assertRegex(voice.SECOND_REV, r"^[0-9a-f]{40}$")
+
+    def test_a_part_heard_as_nothing_or_as_something_else_is_never_settled(self):
+        said = self.parts()
+        for heard in ("", "Thanks for watching."):
+            self.assertIsNone(text.plain_places(said[-1], heard))
+
+    def test_the_half_rule_counts_each_take_on_its_own(self):
+        said = [f"we plan the day{'.' * (n >= 0)}" for n in range(12)]
+        chunks = [{"n": n, "text": t} for n, t in enumerate(said)]
+        us = [{"n": 0, "chunks": [0, 1], "text": " ".join(said[:2])}, {"n": 1, "chunks": list(range(2, 12)), "text": " ".join(said[2:])}]
+        res = {f: {"heard": u["text"]} for f, u in zip("ab", us)}
+        def ask(found, places=None):
+            heard_as = {c["n"]: c["text"].replace("plan", "clan") if c["n"] in found else c["text"] for c in chunks}
+            return voice.only_alone(chunks, us, ["a", "b"], res, " ".join(said), heard_as, {n: ["words differ in 1 places"] for n in found},
+                                    [i * 1.0 for i in range(13)], np.zeros(13 * sound.SR), types.SimpleNamespace(hear=lambda y: (self.next.pop(0), [])))
+        pair = f"{said[0]} {said[1]}"
+        self.next = [pair] * 20
+        self.assertEqual(ask([0]), (0, "half the parts or more differ"), "one of take a's two parts")
+        self.assertEqual(ask([2, 3]), (2, ""))
+        self.assertEqual(ask([2, 3, 4, 5]), (4, ""))
+        us[1]["chunks"], res["b"]["heard"] = list(range(2, 12)), " ".join(said[2:])
+        self.assertEqual(ask([2, 3, 4, 5, 6]), (0, "half the parts or more differ"))
+        us[:] = [{"n": 0, "chunks": list(range(12)), "text": " ".join(said)}]
+        res["a"]["heard"] = " ".join(said)
+        self.assertEqual(ask([2, 3, 4, 5]), (4, ""))
+        self.assertEqual(ask([2, 3, 4, 5, 6]), (0, "too many places differ"), "5 of 12 parts, so only SOFT_MOST stops it")
+
+    def test_a_negative_beside_a_name_never_passes_the_wider_listen(self):
+        """Second review, 2026-12-29: "then not wegovia is how" passed for "then Wegovy is how"."""
+        chunks = [{"n": 0, "text": "We plan it."}, {"n": 1, "text": "then Wegovy is how."}]
+        def wide(heard):
+            return voice.heard_wider(chunks, 1, [0.0, 1.0, 2.0], np.zeros(2 * sound.SR), types.SimpleNamespace(hear=lambda y: (heard, [])))
+        self.assertTrue(wide("We plan it. then Wegovy is how."))
+        self.assertTrue(wide("We plan it. then wegovia is how."))
+        for heard in ("We plan it. then not wegovia is how.", "We plan it. then Ozempic is how.", "We plan it. then ten is how.", "We plan it. then is how.", "We plan. then Wegovy is how."):
+            self.assertFalse(wide(heard), heard)
+
+    def test_which_words_are_never_plain(self):
+        """The reviewer's own cases, 2026-12-29: each was settled by the first version."""
+        same = "today the plan is simple and we go on with it "
+        for said, heard in (("it prevents harm", "it permits harm"), ("it cures it", "it causes it"), ("it treats it", "it triggers it"), ("it activates it", "it inhibits it"),
+                            ("they died", "they lived"), ("the fever came", "the seizure came"), ("the clot moved", "the plaque moved"), ("the virus came", "the bacteria came"),
+                            ("the ear is", "the arm is"), ("the bladder is", "the gallbladder is"), ("calcium is", "potassium is"), ("a tablet is", "a capsule is"),
+                            ("you inject it", "you ingest it"), ("men have it", "women have it"), ("children have it", "adults have it"), ("allergic people", "people"),
+                            ("five to ten percent", "five ten percent"), ("five to ten", "five or ten"), ("cut to five percent", "cut by five percent"),
+                            ("more than ten people", "more ten people"), ("about ten people", "ten people"), ("nearly half", "half"), ("two per day", "two for day"),
+                            ("ten patients", "ten parents"), ("take Wegovy and plan", "take Ozempic and clan"), ("lift it", "left it"), ("the hip is", "the lip is"), ("it tightens", "it loosens"), ("a myth", "a fact"), ("heart and lung", "heart or lung"),
+                            ("tell your friend", "your friend"), ("when you go", "if you go")):
+            self.assertIsNone(text.plain_places(same + said, same + heard), f"{said} / {heard}")
+        for said, heard in (("we plan it", "we clan it"), ("then so we go", "so we go"), ("here is how", "here is now")):
+            self.assertTrue(text.plain_places(same + said, same + heard), f"{said} / {heard}")
+
+    def test_saved_takes_can_be_replayed_for_nothing(self):
+        import flat_voice_replay as again
+        said = self.parts()
+        self.assertEqual(self.alone(1, "seventy two", "seventy"), 6)
+        takes, script, sent = self.dir / "work" / "takes", voice.load_script(self.dir / "script.json"), len(self.fake.sent)
+        self.assertEqual(again.replay(script, takes, Ears(said=said)), (3, 3, 0), self.log.getvalue())
+        last = len(said) - 1
+        soft = {last: [said[last].replace("we plan", "we clan")] * 3}
+        self.assertEqual(again.replay(script, takes, Ears(chunks=soft, said=said)), (3, 3, 3), self.log.getvalue())
+        self.assertIn("1 of", self.log.getvalue())
+        self.assertIn("(one plain word; with its neighbours, 1 of 1 heard exactly; by the second listener, 1 of 1; exactly these differences seen 1 times so far); the whole sound has 0 differences; settled", self.log.getvalue())
+        self.assertEqual(again.replay(script, takes, Ears(chunks={1: [said[1].replace("seventy two", "seventy")] * 3}, said=said)), (3, 0, 0))
+        self.assertIn("no round would end for a stuck word; 0 are stuck", self.log.getvalue())
+        self.assertIn("keep the script as it is: 1 because of a number, unit or letter", self.log.getvalue())
+        self.assertIn("a word that must be exact: 1 words (a number or unit) heard as 0 (plain)", self.log.getvalue())
+        for (e, h), want in {("a while", "awhile"): "only the spaces differ, 2 words written as 1", ("liver", "lover"): "a word that must be exact: 1 words (the body) heard as 1 (plain), letters 0.8 alike, another stem, pronounced 0.",
+                             ("not", ""): "a word that must be exact: 1 words (a negative) heard as 0 (plain)"}.items():
+            self.assertEqual(again.sound_of(["muscle"], ["mussel"]), "pronounced exactly the same")
+            self.assertEqual(again.sound_of(["a", "while"], ["awhile"]), "not both in the dictionaries")
+            self.assertTrue(again.kind("we go on", e.split(), h.split()).startswith(want), again.kind("we go on", e.split(), h.split()))
+        self.assertEqual(len(self.fake.sent), sent, "nothing was sent")
+        for w in ("clan", "foundayo", "seventy"):
+            self.assertNotIn(w, self.log.getvalue().lower())
 
     def test_a_wrong_chunk_in_the_finished_sound_never_gets_through(self):
         """Each chunk of the finished sound is checked like a take. A wrong one drops its take, and another good take is used."""
@@ -2614,7 +2966,7 @@ class Free(Quiet):
         return bad + [f"host {h}" for h in set(re.findall(r"https?://([A-Za-z0-9.-]+)", body)) - self.HOSTS]
 
     def test_the_voice_uses_nothing_else(self):
-        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_names_pack.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
+        self.assertEqual([p.name for p in self.CODE], ["flat_voice.py", "flat_voice_gemini.py", "flat_voice_names_pack.py", "flat_voice_replay.py", "flat_voice_sound.py", "flat_voice_text.py", "flat_voice_timing.py"])
         self.assertEqual([p.name for p in self.FLOWS], ["flat-voice-smoke.yml"])
         self.assertFalse((REPO / "modal_apps").exists())
         for p in self.CODE:
@@ -2710,9 +3062,9 @@ class Offline(Quiet):
             for step in re.split(r"(?m)^      - name: ", y)[1:]:
                 if "GEMINI_TTS_API_KEY" in step:
                     self.assertNotRegex(step, r"--hear|--text-only|--whisper", flow.name)
-                    # flat.yml's voice steps run the producer's "run voice", which starts flat_voice.py --script with this
+                    # flat.yml's and flat-hero.yml's voice steps run the producer's "run voice", which starts flat_voice.py --script with this
                     # key and nothing else (VOICE_KEYS in src/flat/tools.ts, tested in scripts/flat-make-selftest.ts)
-                    self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/flat/cli\.ts run voice$|flat_voice_names_pack\.py --work", flow.name)
+                    self.assertRegex(step, r"(?m)flat_voice\.py --smoke|flat_voice\.py --script|src/(?:flat|hero)/cli\.ts run voice$|flat_voice_names_pack\.py --work", flow.name)
 
     def private_record(self, scenes):
         """A word record in a temporary folder, for chunks [(chunk number, scene id, text)], put back as it was afterwards."""

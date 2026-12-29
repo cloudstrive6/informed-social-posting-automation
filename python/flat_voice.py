@@ -16,7 +16,7 @@ takes' pace and pitch movement is used. Takes are kept in memory only. The log h
 <work>/text_report.json and .txt tell a script writer exactly what to change and how. <work>/voice.json has the numbers.
 
 Exit codes: 2 words or names, 3 no good takes, 4 cost cap, 5 Gemini or its key, 6 the finished narration or video failed,
-1 anything else.
+7 (only with --swap) the same script word was misheard again and again: stuck.json names it, 1 anything else.
 """
 import argparse
 import hashlib
@@ -42,6 +42,8 @@ from flat_voice_gemini import Stop
 CONFIG = Path(__file__).resolve().with_name("flat_voice_config.json")
 # The same files and revision as before. The model moved from mobiuslabsgmbh to dropbox-dash; its files are unchanged.
 WHISPER, WHISPER_REV = "dropbox-dash/faster-whisper-large-v3-turbo", "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+# The second listener: a separately trained, English-only model for the same program. Only heard_twice() uses it.
+SECOND, SECOND_REV = "Systran/faster-whisper-medium.en", "a29b04bd15381511a9af671baec01072039215e3"
 # A Short gets up to 12 takes, 3 a round (voice team, 2026-12-10, after real run 6 had 1 good take in 18); the run's cost cap
 # still holds, because every request is checked at its worst case first (gemini.Budget). The smoke test keeps 2 rounds.
 TAKES, ROUNDS = {"short": 3, "long": 2, "smoke": 3}, {"short": 4, "long": 2, "smoke": 2}
@@ -97,6 +99,18 @@ class PauseMoved(WrongChunks):
         self.why = why
 
 
+class StuckWord(Stop):
+    """The same script word was misheard in several takes, so new takes of the same words would only cost more. The script's
+    writer gets the word (stuck.json), and the voice may start once more, with what is left of the job's cap."""
+    def __init__(self, words, spent):
+        super().__init__(7, f"{len(words)} script words were each misheard in {STUCK_TAKES} or more takes, so the script needs another word there")
+        self.words, self.spent = words, spent
+
+
+# --swap: whether a stuck word may end the job, after this many rounds, once this many takes misheard it, for this many words
+SWAP, STUCK_ROUNDS, STUCK_TAKES, STUCK_MOST = {"script": None}, 2, 2, 3
+SMALL = text.SMALL
+ADVICE = "Not personal advice, so ask your prescriber."     # src/flat/settings.ts ADVICE: the script must say it word for word
 LOG = None
 
 
@@ -143,6 +157,12 @@ def load_config(kind="short"):
 
 # ---------------------------------------------------------------- one take
 
+def second_path(download=False):
+    """The second listener's folder. Only --whisper downloads it, in a step with no keys, never the step that pays for a voice."""
+    from huggingface_hub import snapshot_download
+    return snapshot_download(SECOND, revision=SECOND_REV, local_files_only=not download)
+
+
 def whisper_path():
     path = os.environ.get("FLAT_VOICE_WHISPER")
     if not path:
@@ -154,9 +174,20 @@ def whisper_path():
 class Ears:
     """Whisper on the processor, with one guess per word (greedy), like the tested prototype."""
 
-    def __init__(self):
+    def __init__(self, path=None):
         from faster_whisper import WhisperModel
-        self.model = WhisperModel(whisper_path(), device="cpu", compute_type="int8", cpu_threads=4)
+        self.model, self.other = WhisperModel(path or whisper_path(), device="cpu", compute_type="int8", cpu_threads=4), None
+
+    def second(self):
+        """The second listener. Loaded the first time it is needed, which is seldom. One that can't be loaded isn't tried again."""
+        if self.other is None:
+            try:
+                self.other = Ears(second_path())
+            except Exception as e:                  # its own text could hold a path
+                self.other = type(e).__name__
+        if isinstance(self.other, str):
+            raise RuntimeError(self.other)
+        return self.other
 
     def hear(self, y16):
         segs, _ = self.model.transcribe(y16, language="en", beam_size=1, condition_on_previous_text=False, word_timestamps=True, vad_filter=False)
@@ -248,6 +279,52 @@ def note_take(name, used, most, r):
     WORD_DIFFS.append({"take": name, "tokens": used, "max_tokens": most, "wpm": round(r.get("wpm", 0)), "ok": bool(r["ok"]), "problems": list(r["problems"])})
     if WORD_FILE:
         WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
+def note_finish(names, problems, settled=False):
+    """A finished sound was refused, or its differences were settled (only_alone()): its takes and codes (never words). The entries since the last take or finish
+    entry are what that listen heard, so the record never lays them on the next take (2026-12-28: 5 good takes of a Short were
+    dropped this way, and the record showed them as passing)."""
+    WORD_DIFFS.append({"finished": " and ".join(names), "problems": list(problems), **({"settled": True} if settled else {})})
+    if WORD_FILE:
+        WORD_FILE.write_text(json.dumps(WORD_DIFFS, indent=1), encoding="utf-8")
+
+
+def plain_words(line):
+    return re.findall(r"[a-z0-9]+", line.lower().replace("'", "").replace("\u2019", ""))
+
+
+def stuck_words(script, kept=None):
+    """The script words that were misheard in STUCK_TAKES or more refused takes, on the word record alone, most often first:
+    [{scene, word, heard, takes}]. A difference that was settled isn't one, and neither is a small word, a word that isn't
+    written that way in the scene, a word of the fixed advice line (ADVICE), a word of a warning or another safety scene (care), or a place that holds anything text.swappable() keeps as it is.
+    `kept`, a dict, gets how many words were misheard as often and are kept, under the rule that keeps them (never a word)."""
+    seen, held, now, safety, lines = {}, {}, [], {s["id"] for s in script["scenes"] if s.get("care", "none") != "none"}, {s["id"]: s["text"] for s in script["scenes"] if s.get("care", "none") == "none"}
+    for d in WORD_DIFFS:
+        if "take" not in d and "finished" not in d:
+            now += d.get("differences", [])
+            continue
+        if not d.get("settled") and not d.get("ok"):
+            for x in now:
+                words, line = x["expected"].split(), lines.get(x["scene"], "")
+                fixed = plain_words(ADVICE) if ADVICE in line else []
+                why = text.why_kept(line, words)
+                for w in {w for w in words if w not in SMALL} if kept is not None else ():
+                    rule = "a safety scene" if x["scene"] in safety else "the fixed advice line" if w in fixed else why or ("" if w in plain_words(line) else "a word that isn't written that way in its scene")
+                    held.setdefault((x["scene"], w), {}).setdefault(rule, set()).add(d.get("take") or d["finished"])
+                if why:
+                    continue
+                for w in {w for w in words if w not in SMALL and w in plain_words(line) and w not in fixed}:
+                    at = seen.setdefault((x["scene"], w), {"heard": {}, "takes": set()})
+                    at["takes"].add(d.get("take") or d["finished"])
+                    at["heard"][x["heard"]] = at["heard"].get(x["heard"], 0) + 1
+        now = []
+    for at, whys in held.items():
+        if len(seen.get(at, {"takes": ()})["takes"]) < STUCK_TAKES <= len(set().union(*whys.values())):
+            why = max(sorted(k for k in whys if k), key=lambda k: len(whys[k]))
+            kept[why] = kept.get(why, 0) + 1
+    often = sorted(((k, v) for k, v in seen.items() if len(v["takes"]) >= STUCK_TAKES), key=lambda x: -len(x[1]["takes"]))
+    return [{"scene": scene, "word": w, "heard": sorted(v["heard"], key=lambda h: -v["heard"][h])[:3], "takes": len(v["takes"])} for (scene, w), v in often[:STUCK_MOST]]
 
 
 def letters_reheard(chunk, places, whole):
@@ -488,12 +565,12 @@ def units(script, chunks):
     return out
 
 
-def first_round_fits(us, kind, limit):
+def first_round_fits(us, kind, limit, spent=0.0):
     """Before anything is paid for: can every take of round 1 be made inside the cap, even at its worst? If not, the job
     stops at $0, instead of part of the way through."""
     worst = sum(gemini.worst_case(u["send"], gemini.output_limit(u["count"]) if limit else None) for u in us) * TAKES[kind]
-    if worst > gemini.CAPS[kind]:
-        raise Stop(4, f"round 1 could cost up to ${worst:.4f}, which is over this job's cap of ${gemini.CAPS[kind]:.2f}. Nothing was sent")
+    if worst > gemini.CAPS[kind] - spent:
+        raise Stop(4, f"round 1 could cost up to ${worst:.4f}, which is over this job's cap of ${gemini.CAPS[kind] - spent:.2f}. Nothing was sent")
     return worst
 
 
@@ -546,6 +623,7 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                 return finish(path, res, sounds), res, path, rnd
             except WrongChunks as e:
                 moved = e.why if isinstance(e, PauseMoved) else moved
+                note_finish(list(e.takes), [p for why in e.takes.values() for p in why])
                 for name, why in e.takes.items():
                     res[name].update(ok=False, problems=[f"in the finished sound: {'; '.join(why)}"])
                     dropped.add(res[name]["unit"])
@@ -561,6 +639,12 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                     raise Stop(6, f"takes were still wrong after the finished sound was put together {REBUILDS} times") from None
             path, missing, gaps = review(res, ns, refs)
         todo = sorted(set(missing) | {n for g in gaps for n in g})
+        # only while the money left still pays for a whole round of the new words, which may be a little longer
+        if SWAP["script"] and rnd >= STUCK_ROUNDS and (stuck := stuck_words(SWAP["script"])):
+            left, more = voice.budget.cap - voice.budget.spent, 6 + 3 * len(stuck)
+            if sum(gemini.worst_case(u["send"] + " another" * more, gemini.output_limit(u["count"] + more) if limit else None) for u in us) * TAKES[kind] <= left:
+                raise StuckWord(stuck, voice.budget.spent)
+            say("a word is misheard again and again, but too little of the cap is left to try another one")
     if moved:
         raise moved_stop(f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
     raise Stop(3, f"no good takes, or none that fit together, for texts {todo} after {ROUNDS[kind]} rounds")
@@ -643,6 +727,64 @@ def chunk_problems(chunks, y, words, ears, names_heard=False, whole=None, heard_
     return bad, cuts
 
 
+def heard_wider(chunks, k, cuts, y, ears):
+    """Whether part k of the finished sound is heard exactly once it is played together with a neighbour: with the part before
+    it, and again with the part after it. Every word of both parts counts, but for an approved name written as one other word that isn't a name, a strict or a claim word."""
+    for a, b in ((k - 1, k + 1), (k, k + 2)):
+        if a < 0 or b > len(chunks):
+            continue
+        said = " ".join(c["text"] for c in chunks[a:b])
+        heard = ears.hear(sound.to16(y[int(cuts[a] * sound.SR):int(cuts[b] * sound.SR)]))[0]
+        if any(not text.is_name(e) or len(h) != 1 or text.is_name(h) or text.never_plain(h[0]) for _, e, h in text.places(said, heard)):
+            return False
+    return len(chunks) > 1
+
+
+def heard_twice(chunks, k, cuts, y, ears):
+    """Whether the second, different listener hears part k of the finished sound exactly, every word, played on its own, so only
+    that part's own words can guide it, not the rest of the story. It can still put a word right by itself (review, 2026-12-29: "hard" as
+    "heart"), so this is never enough without the other listens. A second listener that can't be used has not heard it."""
+    try:
+        heard = ears.second().hear(sound.to16(y[int(cuts[k] * sound.SR):int(cuts[k + 1] * sound.SR)]))[0]
+    except Exception as e:                          # its own text could hold a path
+        say(f"the second listener can't be used: {type(e).__name__}")
+        return False
+    said = chunks[k]["text"]
+    return bool(heard.strip()) and not text.places(said, heard) and not text.compare(said, heard)[0]
+
+
+def only_alone(chunks, us, path, res, heard, heard_as, found, cuts, y, ears):
+    """Whether parts of the finished sound are heard differently only because each was played on its own (owner, 2026-12-29,
+    after all 5 good takes of a Short were dropped for it). A part of a second or two gives the listener little to go on. The
+    finished listen of a video has had a like rule since 2026-12-25 (whole_exact()). All of this must hold: every chosen take
+    was heard with no difference at all, and so was the whole finished sound; fewer than half of each take's parts are heard
+    differently, in at most SOFT_MOST places; and each part passes one of two tests. Plain words (text.plain_places()): it is heard
+    exactly when it is played again with its neighbours (heard_wider()). One body word for one other word (text.body_places()): a
+    second, separately trained listener hears that part exactly on its own (heard_twice()). Returns (how many places, or 0; why not, for the log)."""
+    said = " ".join(c["text"] for c in chunks)
+    if text.places(said, heard) or text.compare(said, heard)[0]:
+        return 0, "the whole sound isn't heard exactly"
+    if any("heard" not in res[f] or text.places(u["text"], res[f]["heard"]) for u, f in zip(us, path)):
+        return 0, "the take isn't heard exactly"
+    if any(2 * sum(n in found for n in u["chunks"]) >= len(u["chunks"]) for u in us if any(n in found for n in u["chunks"])):
+        return 0, "half the parts or more differ"
+    if not all(SOFT_WORDS.fullmatch(p) for why in found.values() for p in why):
+        return 0, "a name, number, negative or medical term differs"
+    spots = [text.plain_places(c["text"], heard_as[c["n"]]) for c in chunks if c["n"] in found]
+    body = [text.body_places(c["text"], heard_as[c["n"]]) if p is None else None for c, p in zip([c for c in chunks if c["n"] in found], spots)]
+    if any(p is None and b is None for p, b in zip(spots, body)):
+        return 0, "a word that must be exact differs"
+    twice = {c["n"] for c, p in zip([c for c in chunks if c["n"] in found], spots) if p is None}
+    spots = [b if p is None else p for p, b in zip(spots, body)]
+    if sum(map(len, spots)) > SOFT_MOST:
+        return 0, "too many places differ"
+    if not all(heard_wider(chunks, k, cuts, y, ears) for k, c in enumerate(chunks) if c["n"] in found and c["n"] not in twice):
+        return 0, "it isn't heard exactly with its neighbours either"
+    if not all(heard_twice(chunks, k, cuts, y, ears) for k, c in enumerate(chunks) if c["n"] in twice):
+        return 0, "the second listener doesn't hear it exactly either"
+    return sum(map(len, spots)), ""
+
+
 def finish(script, chunks, us, path, res, sounds, ears, refs):
     y, raw, tempo = build(us, path, res, sounds, refs)
     y = (np.round(y * 2 ** 23) / 2 ** 23)           # as it will be in the 24-bit file
@@ -651,11 +793,19 @@ def finish(script, chunks, us, path, res, sounds, ears, refs):
         texts = {c["n"]: c["text"] for c in chunks}
         whole = {n: (u["text"], res[f]["heard"], " ".join(texts[m] for m in u["chunks"][:k]))
                  for u, f in zip(us, path) if "heard" in res[f] for k, n in enumerate(u["chunks"])}
-        bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True, whole=whole)      # every chosen take heard its names right
+        heard_as = {}
+        bad_chunks, cuts = chunk_problems(chunks, y, words, ears, names_heard=True, whole=whole, heard_as=heard_as)      # every chosen take heard its names right
     except timing.TimingProblem as e:
         if str(e) == timing.PAUSE_MOVED:
             raise PauseMoved(path) from None
         raise Stop(6, f"the finished narration failed: {e}") from None
+    alone, why_not = only_alone(chunks, us, path, res, heard, heard_as, bad_chunks, cuts, y, ears) if bad_chunks else (0, "")
+    if why_not:
+        say(f"a part of the finished sound stays refused: {why_not}")
+    if alone:
+        note_finish(path, [f"{alone} places heard differently only on their own"], settled=True)
+        say(f"the take and the whole finished sound are heard exactly; {alone} places were heard differently only in {len(bad_chunks)} parts on their own")
+        bad_chunks = {}
     if bad_chunks:
         take = {n: f for u, f in zip(us, path) for n in u["chunks"]}
         found = {}
@@ -731,8 +881,9 @@ def read_chunks(script, work):
     return chunks, units(script, chunks)
 
 
-def voice_up(script, work, ears=None):
-    """Everything from checked words to the finished narration. Returns (sound, word times, report)."""
+def voice_up(script, work, ears=None, spent=0.0):
+    """Everything from checked words to the finished narration. `spent` is what an earlier job of the same video cost: it
+    comes off this one's cap. Returns (sound, word times, report)."""
     chunks, us = read_chunks(script, work)
     know_chunks(script, chunks)
     refs, limit = load_config(script["kind"])
@@ -740,10 +891,11 @@ def voice_up(script, work, ears=None):
     say(f"{len(chunks)} chunks in {len(us)} takes, {sum(len(c['words']) for c in chunks)} words")
     if (found := text.check_spellings()):
         raise Stop(1, f"{len(found)} of the allowed name spellings are English words, so they could hide a wrong word. Nothing was sent")
-    say(f"round 1 can cost at most ${first_round_fits(us, script['kind'], limit):.4f}")
+    say(f"round 1 can cost at most ${first_round_fits(us, script['kind'], limit, spent):.4f}")
     key = gemini.read_key()                         # out of the environment before anything else loads
     ears = ears or Ears()                           # before anything is paid for, so a missing model costs nothing
     budget = gemini.Budget(script["kind"])
+    budget.cap -= spent
     voice = gemini.Voice(key, budget)
     t = time.time()
     (y, words, report), res, path, rounds = make_takes(us, script["kind"], voice, ears, refs, limit,
@@ -764,7 +916,7 @@ def run(args):
     if TAKES_DIR["path"]:
         for old in TAKES_DIR["path"].glob("*.wav"):          # an earlier run's takes are never mixed in
             old.unlink()
-    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json", "word_diffs.json"):      # from an earlier run: never left behind
+    for old in ("problems.json", "text_report.json", "text_report.txt", "voice.json", "word_diffs.json", "stuck.json"):      # from an earlier run: never left behind
         (work / old).unlink(missing_ok=True)
     script = load_script(args.script)
     if args.text_only:
@@ -774,7 +926,17 @@ def run(args):
         return
     if not args.out or not args.timing or out.exists() or times.exists():
         raise Stop(1, "--out and --timing are needed, and neither file may exist yet")
-    y, words, report = voice_up(script, work)
+    spent = float(args.spent) if re.fullmatch(r"0\.\d{1,6}", args.spent or "") else 0.0 if args.spent is None else -1
+    if not 0 <= spent < gemini.CAPS[script["kind"]] or (args.swap and (spent or script["kind"] != "short")):
+        raise Stop(1, "--spent must be what the video's first job cost, under its cap, and --swap is only for the first job of a Short")
+    SWAP["script"] = script if args.swap else None
+    try:
+        y, words, report = voice_up(script, work, spent=spent)
+    except StuckWord as e:
+        (work / "stuck.json").write_text(json.dumps({"words": e.words, "cost_usd": round(e.spent, 6)}, indent=1), encoding="utf-8")
+        raise
+    finally:
+        SWAP["script"] = None
     write_outputs(y, words, out, times)
     (work / "voice.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
 
@@ -967,9 +1129,9 @@ def write_outputs(y, words, out, times):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Flat space voice", allow_abbrev=False)
     ap.error = lambda _: (say("STOP: the command's arguments are wrong"), sys.exit(1))
-    for a in ("--script", "--work", "--out", "--timing", "--hear", "--report", "--narration", "--proof"):
+    for a in ("--script", "--work", "--out", "--timing", "--hear", "--report", "--narration", "--proof", "--spent"):
         ap.add_argument(a)
-    for a in ("--text-only", "--smoke", "--whisper"):
+    for a in ("--text-only", "--smoke", "--whisper", "--swap"):
         ap.add_argument(a, action="store_true")
     args = ap.parse_args(argv)
     global WORD_FILE
@@ -985,7 +1147,11 @@ def main(argv=None):
             raise Stop(1, f"{gemini.KEY_NAME} must only be given to the step that makes the voice")
         if args.whisper:
             whisper_path()
-            say("the pinned Whisper model is ready")
+            try:
+                second_path(download=True)
+                say("the pinned Whisper models are ready")
+            except Exception as e:                  # most jobs never need it, and without it nothing extra is cleared
+                say(f"the pinned Whisper model is ready, but not the second listener: {type(e).__name__}")
         elif args.smoke:
             if not args.work or args.script or args.out or args.timing or args.hear:
                 raise Stop(1, "--smoke needs only --work")

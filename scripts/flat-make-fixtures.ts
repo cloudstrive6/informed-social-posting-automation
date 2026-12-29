@@ -458,7 +458,7 @@ export function world(o: { real?: boolean } = {}): World {
     kit: () => openKit(openedKit, kitHash), ledger: () => [],
     claimVoice: async p => { const c = voiceClaim(p); if (w.claims.has(c)) return false; w.claims.add(c); return true; },
     peakCheckReady: () => w.peakReady,
-    keepTakes: p => keepTakes(w.takeStore, p, NOW),
+    keepTakes: (p, before) => keepTakes(w.takeStore, p, NOW, before),
     voiceRecords: {
       read: async s => w.voiceRecords.filter(x => x.folder === voiceFolder(s)).map(x => structuredClone(x.record)),
       add: async (s, record) => { if (!w.voiceRecords.some(x => x.folder === voiceFolder(s) && x.record.claim === record.claim && x.record.result === record.result)) w.voiceRecords.push({ folder: voiceFolder(s), record: structuredClone(record) }); },

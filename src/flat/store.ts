@@ -88,10 +88,10 @@ export const TAKES_DAYS = 14;
 /**
  * Every paid take's WAV, as the voice wrote it, and the word record beside them, under listen/takes/<date>/<piece>/, so
  * the owner can judge what failed (real run 6: "trisepatide", and endings cut off at -20 to -30 dB). Takes from content
- * dates more than TAKES_DAYS ago are removed. Nothing goes in the log. Returns how many takes were kept.
+ * dates more than TAKES_DAYS ago are removed. `before`: a folder of their own for takes of words the script then changed. Nothing goes in the log. Returns how many takes were kept.
  */
-export async function keepTakes(store: Store, p: Piece, now = Date.now()): Promise<number> {
-  const dir = p.path("voice/take"), prefix = `listen/takes/${p.state.date}/${p.state.piece}`, takes = join(dir, "takes");
+export async function keepTakes(store: Store, p: Piece, now = Date.now(), before = ""): Promise<number> {
+  const dir = p.path("voice/take"), prefix = `listen/takes/${p.state.date}/${p.state.piece}${before}`, takes = join(dir, "takes");
   const wavs = existsSync(takes) ? readdirSync(takes).filter(f => /^t\d\d_r\d+_\d+\.wav$/.test(f)).sort() : [];
   for (const f of wavs) await store.upload(`${prefix}/${f}`, join(takes, f));
   if (existsSync(join(dir, "word_diffs.json"))) await store.upload(`${prefix}/word_diffs.json`, join(dir, "word_diffs.json"));

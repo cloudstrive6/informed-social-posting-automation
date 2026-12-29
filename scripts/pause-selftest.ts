@@ -114,8 +114,8 @@ assert.deepEqual(b.calls, ["delete live", "prepare", "save", "publish"]);
 // both commands use the checked path, and nothing else in the CLI deletes a live post
 const cli = readFileSync("src/cli.ts", "utf8");
 assert.equal((cli.match(/await deleteAndRepost\(/g) ?? []).length, 2);
-// the real settings: flat-space is the only approved format, and the old format is still paused
-assert.deepEqual([before?.formats, before?.approvedFormats, before?.since], [["flat-vector"], ["flat-space"], "2026-12-01"]);
+// the real settings: only formats the owner has approved by name (hero-diorama comes and goes with the owner's switch), and the old format is still paused
+assert.deepEqual([before?.formats, before?.approvedFormats?.filter(f => f !== "hero-diorama"), before?.since], [["flat-vector"], ["flat-space"], "2026-12-01"]);
 assert.equal(/await delete(Video|FacebookPost)\(/.test(cli), false);
 
 config.paused = before;

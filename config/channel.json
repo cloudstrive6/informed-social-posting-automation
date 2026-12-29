@@ -39,7 +39,7 @@
   },
   "paused": {
     "formats": ["flat-vector"],
-    "approvedFormats": ["flat-space"],
+    "approvedFormats": ["flat-space", "hero-diorama"],
     "since": "2026-12-01",
     "reason": "Owner paused the Flat vector health explainer format (all Shorts and long videos made by the HyperFrames pipeline) on 2026-12-01. Only the owner can un-pause it."
   },
@@ -47,6 +47,11 @@
     "_comment": "automationMayApprove: true lets the automation approve flat-space releases. Only the owner may change it. Anything except exactly true means no. shouldFindings: what a should-level finding of the final medical, trust or copy check does when the one fix round can't clear it. \"block\" (today's rule): it stops the piece. \"warn\": it gets one fix attempt when that needs no new voice, and otherwise the finished video books with it as a warning for the next video. Anything except exactly \"warn\" means \"block\". Must-level findings, cover safety rules and broken files always block. The owner chose \"warn\" on 2026-12-17 NZ (docs/FLAT-BUILDER.md). Only the owner changes it (src/flat/settings.ts).",
     "automationMayApprove": true,
     "shouldFindings": "warn"
+  },
+  "heroDiorama": {
+    "_comment": "Hero Science Diorama Shorts (flat-hero.yml). automationMayApprove: true lets the automation approve and book them. shortPerDay: the most for one posting date, 0 to 3; Shorts of any format on that date count towards it. Anything unexpected means no. TO STOP MAKING THEM, set shortPerDay to 0: booked posts still go out. Removing hero-diorama from paused.approvedFormats, or reverting the change that added it, also pulls every booked one for good, and automationMayApprove false posts it on some platforms only. Only the owner changes these (src/flat/settings.ts).",
+    "automationMayApprove": true,
+    "shortPerDay": 1
   },
   "cadence": {
     "longPerDay": 1,

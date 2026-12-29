@@ -43,4 +43,14 @@ def noted(nodes, *extra):
 MAN = ["spine03", "wrist.R", "head"]; N = "Simplified, not to scale"
 for got, must in ((noted(["spine01", "spine02", "spine03"], {}, {}), ([[0, 6]], [N, N])), (noted(["cell"], {}, {}), ([[0, 6]], [N, N])), (noted(["cell"], {"to_scale": True}, {}), ([[3, 6]], [None, N])), (noted(MAN, {}, {}), ([], [None, None])), (noted(MAN, {}, {"to_scale": False}), ([[3, 6]], [None, N])), (noted(["cell"], {}, {"to_scale": True}, {"to_scale": "no"}), ([[0, 3], [6, 9]], [N, None, N]))):
     if got != must: print("FAIL the note on scale:", got, "not", must); fail = 1
+# a build with faults keeps its faults. When it is whole, its files come along to be measured and looked at; anything less leaves only the report; a bad file is refused as ever
+ARM = "scene a, 2.0 s (scene time): the right hand goes through 'table'"
+def faulted(spoil=None, errors=(ARM,)):
+    d = tempfile.mkdtemp(); w = good(d); w("build_report.json", {"errors": list(errors), "warnings": []}); spoil and spoil(d, w)
+    try: accept(d, d + "_out"); r = sorted(os.listdir(d + "_out")), json.load(open(d + "_out/build_report.json"))["errors"]
+    except Exception: r = "refused"
+    shutil.rmtree(d); shutil.rmtree(d + "_out", ignore_errors=True); return r
+ALL, ONLY = ["a.glb", "build_report.json", "person.json", "shots.json", "signs.json"], ["build_report.json"]; HALF = [ARM, "the scenes file stopped with ValueError: x"]
+for name, got, must in (("whole", faulted(), (ALL, [ARM])), ("broken off", faulted(None, HALF), (ONLY, HALF)), *((n, faulted(BAD[n]), (ONLY, [ARM])) for n in ("missing scene", "a gap", "backwards shot", "words as a colour")), ("no shots", faulted(lambda d, w: os.remove(d + "/shots.json")), (ONLY, [ARM])), *((n, faulted(BAD[n]), "refused") for n in ("outside link in 3D", "unknown name", "big"))):
+    if got != must: print("FAIL a faulted build,", name, got); fail = 1
 print("accept:", len(BAD), "bad builds refused, the good one taken" if not fail else "tests FAILED"); sys.exit(fail)

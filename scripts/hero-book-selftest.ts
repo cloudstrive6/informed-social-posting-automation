@@ -12,10 +12,11 @@ const { config } = await import("../src/lib/config.js");
 const hero = await import("../src/hero/piece.js");
 const cli = await import("../src/hero/cli.js");
 const signs = await import("../src/hero/signs.js");
+const words = await import("../src/flat/words.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
-const { heroQuota } = await import("../src/flat/settings.js");
-const { runSteps } = await import("../src/flat/state.js");
+const settings = await import("../src/flat/settings.js"), { heroQuota } = settings;
+const { beginRun, runSteps } = await import("../src/flat/state.js"), { keepOtherScenes, makeSteps, SWAP_JOB } = await import("../src/flat/make.js");
 const { folderStore, restorePiece, savePiece, savedStates } = await import("../src/flat/store.js");
 const { releaseProblems } = await import("../src/publish/release.js");
 type PieceT = import("../src/flat/state.js").Piece;
@@ -46,8 +47,17 @@ const sceneNotes = (i: any) => ({
   picture_facts: [1, 2, 3].map(n => ({ fact: `The lungs sit in this place in the chest, fact ${n}, seen from A, B, C, D, E, F, G and H.`, source: SOURCE })),
 });
 const labelsOk = (i: any) => ({ labels: i.scenes.map((x: any) => ({ scene: x.scene, result: "pass", why: "" })) });
+/** The fixture's script is about no medicine and it isn't its turn, so it has no advice scene in this format. */
+const notTaken = (o: any) => { o.taken = { answer: "no", why: "It is only about what the body does." }; };
+const noAdvice = (o: any) => {
+  const at = o.scenes.findIndex((s: any) => s.care === "advice"); if (at < 0) return;
+  o.scenes.splice(at, 1); o.beats.splice(at, 1);
+  o.scenes[2].text = "But how does that carbon get all the way to your lungs?"; // enough words without that scene
+  o.scenes.forEach((s: any, i: number) => { s.id = `s${i + 1}`; }); o.beats.forEach((b: any, i: number) => { b.scene = `s${i + 1}`; });
+};
 const heroWorld = (): World => {
   const w = world();
+  w.answer["flat-writer"] = noAdvice; w.answer["flat-fact-check"] = notTaken;
   // the real posting code, so the hashes in the checks are the ones the publisher works out
   w.deps = { ...w.deps, limits: { ...hero.heroLimits, long: limits.long }, posting: connectedPosting((async () => undefined) as any, async () => undefined, "hero-diorama") };
   w.answer["flat-scenes"] = (_o, t) => sceneNotes(t.input);
@@ -162,12 +172,12 @@ await test("Shorts of the other format count towards the day, so formats never s
 });
 
 await test("a must-fix in the words goes back to the writer, and one that stays stops it before anything is paid for", async () => {
-  const bad = (o: any) => { o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "must", problem: "This is wrong as said.", fix: "Say it right." }]; };
-  const w = heroWorld(); w.answer["flat-fact-check"] = (o, _t, k) => { if (k === 0) bad(o); };
+  const bad = (o: any) => { notTaken(o); o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "must", problem: "This is wrong as said.", fix: "Say it right." }]; };
+  const w = heroWorld(); w.answer["flat-fact-check"] = (o, _t, k) => { notTaken(o); if (k === 0) bad(o); };
   assert.ok(hero.waitsForFilm(await wordsOf(w))); assert.equal(w.counts["flat-writer"], 2);
   const w2 = heroWorld(); w2.answer["flat-fact-check"] = bad;
   assert.equal((await wordsOf(w2)).state.status, "skipped"); assert.equal(w2.counts.voice, undefined);
-  const w3 = heroWorld(); w3.answer["flat-fact-check"] = o => { o.medicine_actions = [{ where: "s1", text: "Stop taking it.", why: "It tells the viewer to stop." }]; };
+  const w3 = heroWorld(); w3.answer["flat-fact-check"] = o => { notTaken(o); o.medicine_actions = [{ where: "s1", text: "Stop taking it.", why: "It tells the viewer to stop." }]; };
   assert.equal((await wordsOf(w3)).state.status, "skipped"); assert.equal(w3.counts.voice, undefined);
 });
 
@@ -205,6 +215,32 @@ await test("a film is ordered twice at most, and never when one is already here"
   assert.ok(hero.orderFilm(p)); filmed(p); assert.equal(hero.orderFilm(p), false); assert.equal(p.state.status, "making"); assert.equal(p.state.hero!.films, 1);
   rmSync(p.path("film/final.mp4")); assert.ok(hero.orderFilm(p)); assert.equal(hero.orderFilm(p), false);
   assert.match(p.state.reason!, /no film came back/);
+});
+
+await test("with too few AI starts left for a whole film the piece waits: no try, no run, and it goes on later", async () => {
+  const p = await wordsOf(heroWorld()); p.state.runs = 1;
+  for (const left of [undefined, hero.FILM_CALLS, 70]) assert.equal(hero.holdFilm(p, left), false, String(left));
+  for (const left of [0, hero.FILM_CALLS - 1]) {
+    p.state.runs = 1;
+    assert.equal(hero.holdFilm(p, left), true); assert.deepEqual([p.state.status, p.state.reason, p.state.runs, p.state.hero!.films ?? 0], ["paused", "budget", 0, 0]);
+    assert.equal(hero.orderFilm(p), false, "nothing is ordered while it waits");
+    beginRun(p); assert.equal(p.state.status, "making"); assert.ok(hero.waitsForFilm(p), "the next run goes on with it");
+  }
+  assert.ok(hero.orderFilm(p, "2026-12-01")); filmed(p); assert.equal(hero.holdFilm(p, 0, "2026-12-01"), false, "a film that is already here never waits");
+  rmSync(p.path("film/final.mp4")); p.state.runs = 1;
+  assert.equal(hero.holdFilm(p, 70, "2026-12-01"), true, "never twice on one day"); assert.deepEqual([p.state.reason, p.state.runs, p.state.hero!.films], ["film", 0, 1]); assert.ok(cli.WAITS.film);
+  beginRun(p); assert.equal(hero.holdFilm(p, 70, "2026-12-02"), false, "the next day it may"); assert.ok(hero.orderFilm(p, "2026-12-02")); assert.equal(hero.holdFilm(p, 0), false, "a piece out of tries is stopped, not kept waiting"); assert.equal(hero.orderFilm(p), false); assert.match(p.state.reason!, /no film came back/);
+  assert.match(cli.WAITS.budget, /AI starts/);
+  // the day is the AI meter's (it changes at 11:00 UTC), not the audience's (05:00 UTC): a wait that ended early would spend the last try on nothing
+  const q = await wordsOf(heroWorld()), real = Date.now, at = (iso: string) => { Date.now = () => Date.parse(iso); };
+  try {
+    at("2026-12-10T20:17:00Z"); assert.ok(hero.orderFilm(q)); q.state.runs = 1; assert.equal(hero.holdFilm(q, 70), true);
+    at("2026-12-11T06:17:00Z"); beginRun(q); assert.equal(hero.holdFilm(q, 70), true, "a new day in New York, the same day for the meter");
+    at("2026-12-11T13:17:00Z"); beginRun(q); assert.equal(hero.holdFilm(q, 70), false); assert.ok(hero.orderFilm(q));
+  } finally { Date.now = real; }
+  // the number comes from the maker's own workflow: one write, a look in every review, a fix after every review but the last
+  const y = readFileSync(join(REPO, ".github/workflows/hsd-maker.yml"), "utf8"), n = (re: RegExp) => (y.match(re) ?? []).length, reviews = n(/round\.sh review \d/g);
+  assert.equal(n(/maker\.mjs write/g) + reviews + (reviews - 1), hero.FILM_CALLS);
 });
 
 await test("a film that came back late is used, even after the last order; one nobody ordered is not", async () => {
@@ -279,6 +315,87 @@ await test("a film that doesn't match the script and voice is refused, and the r
   assert.match((await checked(w2, p2)).state.reason!, /without cover\.jpg/);
 });
 
+await test("a hormone's name is pinned to the thing itself, never put in the small line, and a film without it is refused", async () => {
+  assert.deepEqual([hero.namesOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin", "Adults only."]), hero.noteOf(["Insulin"])], [["Insulin"], "Adults only.", ""]);
+  assert.deepEqual(hero.namesOf(["Insulin was measured once", "Insulin and glucagon", "One trial"]), [], "only a name alone is a name");
+  const room = hero.heroLimits.noteProblem!, six = "Your cells answer to it less after that.";
+  assert.deepEqual(room(["Insulin"], six), [], "a name takes no room in the small line"); assert.match(room(["Insulin"], "It leaves.").join(), /at least 8 spoken words/); assert.match(room(["Insulin", "Leptin", "Ghrelin"], six).join(), /the most is 2/);
+  assert.deepEqual(hero.namesOf(["GLP-1", "Peptide YY"]), ["GLP-1", "Peptide YY"]);
+  const up = (s: [number, number][]) => hero.nameTimes("Insulin", { t0: 2, t1: 4 }, s.map(([t0, t1]) => ({ t0, t1, text: "Insulin" })));
+  assert.deepEqual([up([[1, 6]]), up([[2, 2.6], [2.2, 3.1]]), up([[2, 2.1], [2.5, 2.6]]), up([[2, 2.5], [2, 2.5]])], [[[2, 4]], [[2, 3.1]], [], [[2, 2.5]]]);
+  const w = heroWorld(); w.answer["flat-writer"] = o => { noAdvice(o); o.scenes[1].limits = ["Insulin", "Amounts aren't compared."]; };
+  const p = await wordsOf(w); assert.ok(hero.waitsForFilm(p), `${p.state.reason}`);
+  const s = p.json<any>("film-script.json"); assert.deepEqual([s.shots[1].names, s.shots[1].note, s.shots[0].names], [["Insulin"], "Amounts aren't compared.", undefined]);
+  const at = p.json<any>("timing.json").scenes[1].start, say = (signs: any[]) => {
+    filmed(p, f => { f.signs = signs; });
+    return hero.filmProblems({ given: s, back: p.json("film/script.json"), draft: p.json("draft.json"), timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; ");
+  };
+  assert.equal(say([{ t0: at, t1: at + 1.2, text: "Insulin" }]), "");
+  for (const [why, signs] of Object.entries({ none: [], "too short": [{ t0: at, t1: at + 0.5, text: "Insulin" }], "in the scene before": [{ t0: 0, t1: 1.2, text: "Insulin" }], "other words": [{ t0: at, t1: at + 1.2, text: "Receptor" }], "small letters": [{ t0: at, t1: at + 1.2, text: "insulin" }], "two at once": [{ t0: at, t1: at + 0.6, text: "Insulin" }, { t0: at, t1: at + 0.6, text: "Insulin" }] })) assert.match(say(signs), /a name isn't shown on the thing itself/, why);
+  say([{ t0: at, t1: at + 1.2, text: "Insulin" }]); assert.equal((await checked(w, p)).state.steps.technical !== undefined, true, `${p.state.reason}`);
+});
+
+await test("the advice line: a script about no medicine has it only on its turn, and one about a medicine always", () => {
+  const L = hero.heroLimits, bare: any = draft(), id = (turn: boolean) => { for (let i = 0; ; i++) if (words.ownHealthTurn(`x-${i}`) === turn) return `x-${i}`; };
+  noAdvice(bare);
+  const say = (d: any, x: string, limits: any = L) => words.scriptProblems(d, "short", [], limits, { id: x }).filter(y => /advice/.test(y));
+  assert.deepEqual(say(bare, id(false)), []); assert.match(say(draft(), id(false)).join(), /isn't its turn/);
+  assert.match(say(bare, id(true)).join(), /exactly one advice scene/); assert.deepEqual(say(draft(), id(true)), []);
+  const med = (d: any) => { d.title = "Where Does Fat Go on a Weight Loss Medicine?"; return d; };
+  assert.match(say(med(structuredClone(bare)), id(false)).join(), /exactly one advice scene/); assert.deepEqual(say(med(draft()), id(false)), []);
+  // a doubt keeps the line: the topic, GLP-1 anywhere, and hormones people take
+  const line = (text: string, limits: string[] = []) => { const d = structuredClone(bare); Object.assign(d.scenes[3], { text, limits }); return d; };
+  // real scripts can't say these names, so the name is only on screen
+  for (const [x, name] of [["Some people need this hormone every day.", "Insulin"], ["Too much of this hormone can cause a low.", "Insulin"], ["People take this hormone before bed.", "Melatonin"]]) assert.match(say(line(x, [name]), id(false)).join(), /exactly one advice scene/, x);
+  for (const x of ["It takes sugar out of your blood.", "Your body makes more of it every day."]) assert.deepEqual(say(line(x, ["Insulin"]), id(false)), [], x);
+  assert.deepEqual(say(line("Adults who quit smoking breathe easier."), id(false)), []);
+  assert.match(words.scriptProblems(bare, "short", [], L, { id: id(false), taken: "people take it" }).join(), /exactly one advice scene.*people take it/);
+  for (const x of ["Some people need insulin every day.", "Many people use insulin before meals.", "Too much insulin can cause a low.", "GLP-1 keeps working for a whole week.", "Melatonin before bed may help you nod off.", "In the trial, people who stopped regained weight."]) assert.match(say(line(x), id(false)).join(), /exactly one advice scene.*needed because/, x);
+  for (const x of ["Your muscle cells answer less to insulin.", "Your body makes melatonin when it gets dark."]) assert.deepEqual(say(line(x), id(false)), [], x);
+  assert.match(say({ ...structuredClone(bare), sentence: "After this, someone taking a weekly GLP-1 shot will understand fullness." }, id(false)).join(), /exactly one advice scene/);
+  assert.match(words.scriptProblems(bare, "short", [], L, { id: id(false), topic: { ...topic, medicine: "Wegovy" } }).join(), /exactly one advice scene/);
+  const stray = line(settings.ADVICE); assert.match(say(stray, id(false)).join(), /leave the advice scene out/, "the line in a plain scene");
+  assert.match(say(bare, id(false), limits).join(), /exactly one advice scene/, "flat space keeps its own rule");
+});
+
+await test("the fact checker decides whether a script is about something people take: any doubt brings the advice line back, before the voice", async () => {
+  for (const answer of ["yes", "unsure"]) {
+    const w = heroWorld(); let calls = 0;
+    w.answer["flat-fact-check"] = (o, t) => { calls++; assert.equal((t.input as any).taken_question, true); o.taken = { answer, why: "Scene 2 is about people taking it." }; };
+    w.answer["flat-writer"] = (o, t) => { if (!/fact checker found|advice scene is missing/.test(JSON.stringify(t.input))) noAdvice(o); };
+    const p = await wordsOf(w); assert.ok(hero.waitsForFilm(p), `${answer}: ${p.state.reason}`);
+    assert.equal(calls, 2, `${answer}`); assert.equal(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "advice").length, 1);
+  }
+  const w = heroWorld(); w.answer["flat-fact-check"] = o => { o.taken = { answer: "yes", why: "It is about people taking it." }; };
+  const p = await wordsOf(w); assert.equal(p.state.status, "skipped"); assert.equal(w.claims.size, 0, "a writer that never adds it costs no voice");
+});
+
+await test("a pause after the fact checker's yes never refuses the drafts that passed before it", async () => {
+  const w = heroWorld(), short = (o: any) => { noAdvice(o); o.scenes[1].text = "It leaves."; };
+  w.answer["flat-fact-check"] = o => { if (!o.taken) o.taken = { answer: "yes", why: "It is about people taking it." }; };
+  let calls = 0, limit = true;
+  // the last try of the first round is the one that passes, and the plan's limit is met on the next call
+  w.answer["flat-writer"] = o => { calls++; if (calls <= 2) return short(o); if (calls === 3) return noAdvice(o); if (limit) throw new Error("the plan's limit"); };
+  const p = start(w); await runSteps(p, hero.heroSteps, w.deps, "claude");
+  assert.ok(calls >= 4 && p.has("draft.json") === false, `${calls} ${p.state.reason}`);
+  limit = false; p.state.status = "making"; delete p.state.reason; p.save();
+  await runSteps(p, hero.heroSteps, w.deps, "claude");
+  assert.ok(p.has("draft.json"), p.state.reason ?? ""); assert.equal(p.json<any>("draft.json").scenes.filter((s: any) => s.care === "advice").length, 1);
+});
+
+await test("the advice scene's label is always the channel's own words, and the second reader still reads it", async () => {
+  // a writer that keeps giving an order as the label: once this cost the whole piece
+  const withAdvice = () => { const w = heroWorld(); w.answer["flat-fact-check"] = o => { o.taken = { answer: "yes", why: "It is about people taking it." }; }; w.answer["flat-writer"] = (o, t) => { if (!/fact checker found|advice scene is missing/.test(JSON.stringify(t.input))) noAdvice(o); }; return w; };
+  const w = withAdvice(); let read: any[] = [];
+  w.answer["flat-scenes"] = (_o, t) => { const o = sceneNotes(t.input), i = (t.input as any).scenes.findIndex((s: any) => s.text.includes(settings.ADVICE)); assert.ok(i > 0); o.scenes[i].label = "Ask your prescriber"; return o; };
+  w.answer["flat-label-check"] = (_o, t) => { read = (t.input as any).scenes; const o = labelsOk(t.input); read.forEach((s, i) => { if (/^ask/i.test(s.label)) Object.assign(o.labels[i], { result: "fail", why: "It tells the viewer to do something." }); }); return o; };
+  const p = await wordsOf(w); assert.ok(hero.waitsForFilm(p), p.state.reason ?? ""); assert.equal(w.counts["flat-scenes"], 1);
+  assert.equal(read.find(s => s.spoken.includes(settings.ADVICE))?.label, hero.ADVICE_LABEL); assert.ok(settings.ADVICE.startsWith(hero.ADVICE_LABEL));
+  // a refusal of that label still counts
+  const w2 = withAdvice(); w2.answer["flat-label-check"] = (_o, t) => { const o = labelsOk(t.input); Object.assign(o.labels[(t.input as any).scenes.findIndex((s: any) => s.label === hero.ADVICE_LABEL)], { result: "fail", why: "No." }); return o; };
+  assert.equal((await wordsOf(w2)).state.status, "skipped"); assert.equal(w2.counts.voice, undefined);
+});
+
 await test("several notes on one scene are shown as one line, and every one still counts", () => {
   const d = draft(); d.scenes[1].limits = ["Adults only.", "One trial"];
   const t: any = { dur: 9, shots: d.scenes.map((s, i) => ({ s: i, lab: "x", t0: i, t1: i + 1, words: [[i, "a", 0]], ...(s.limits.length ? { note: hero.noteOf(s.limits) } : {}) })) };
@@ -289,6 +406,7 @@ await test("TikTok's cover moment is in a plain scene, or it's the first frame",
   const p = await wordsOf(heroWorld()); filmed(p);
   const t = p.json<any>("film/timeline.json"), d = p.json<any>("draft.json"), mid = (i: number) => Math.round((t.shots[i].t0 + t.shots[i].t1) * 500);
   assert.equal(hero.tiktokMoment(mid(3), t, d), mid(3));
+  d.scenes[6].care = "advice"; // this script has no advice scene of its own
   // s1 is a myth, s2 has a note, s5 is corrected, s6 is a warning, s7 is advice
   for (const i of [0, 1, 4, 5, 6]) assert.equal(hero.tiktokMoment(mid(i), t, d), 0, `s${i + 1}`);
   for (const x of [undefined, "1500", 1.5, -4, 9e6]) assert.equal(hero.tiktokMoment(x, t, d), 0);
@@ -399,8 +517,27 @@ await test("the workflow: no artifacts or caches, real runs only from its own ev
     if (has("GEMINI_TTS_API_KEY")) assert.ok(runs("run voice")); if (has("CLAUDE_CODE_OAUTH_TOKEN") && !x.includes("uses: ./")) assert.ok(runs("run claude") || runs("plan"), x.slice(0, 60));
     if (runs("run local")) assert.ok(!x.split("- name:")[0].includes("secrets."));
   }
+  // a word that had to change: the new script is saved, then voiced, then the rest is written, all before the hand-over
+  const jobs = [...code.matchAll(/src\/hero\/cli\.ts (pull|run claude|run voice|save|give)\n/g)].map(m => m[1]);
+  assert.deepEqual(jobs.slice(0, 13), ["pull", "run claude", "save", "run voice", "save", "run claude", "save", "run voice", "save", "run claude", "give", "save", "pull"]);
   // the count of a hand-over, and a paid voice, are saved even when something after them fails
   assert.match(code, /cli\.ts run voice[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save[\s\S]*?cli\.ts give[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save/);
+});
+
+await test("the timer: one planned time starts both formats, and a failed start of one never holds the other", () => {
+  const code = readFileSync(join(REPO, ".github/workflows/flat-start.yml"), "utf8").replace(/\r/g, "").split("\n").filter(l => !l.trim().startsWith("#")).join("\n"), steps = code.split(/\n      - /).slice(1);
+  assert.deepEqual(steps.map(x => /-f event_type=(\S+)/.exec(x)?.[1]), ["flat-real", "hero-real"]);
+  assert.match(steps[1], /if: \$\{\{ !cancelled\(\) \}\}/);
+  assert.ok(!code.includes("secrets."), "it needs only the run's own token");
+  assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /if: github\.ref == 'refs\/heads\/main'/);
+});
+
+await test("a real run that stops always tells the owner, also before it has a piece", () => {
+  const y = readFileSync(join(REPO, ".github/workflows/flat-hero.yml"), "utf8").replace(/\r/g, ""), finish = y.slice(y.indexOf("\n  finish:"), y.indexOf("\n  alert:")), alert = y.slice(y.indexOf("\n  alert:"));
+  assert.match(alert, /needs: plan\n    if: always\(\) && github\.event_name == 'repository_dispatch' && \(needs\.plan\.result == 'failure' \|\| needs\.plan\.result == 'cancelled'\)/);
+  assert.match(alert, /permissions: \{\}/); assert.ok(!/CLAUDE|B2_|GEMINI|github\.token/.test(alert));
+  assert.match(finish, /id: tell\n        run: npx tsx src\/hero\/cli\.ts finish/); assert.match(finish, /if: \$\{\{ !success\(\) && steps\.tell\.outputs\.told != 'true' \}\}/);
+  assert.match(readFileSync(join(REPO, ".github/workflows/notify-failures.yml"), "utf8"), /"Flat space start"/);
 });
 
 await test("the film's workflow: started only by another one, no artifacts, one job that may write, and no key beside code an AI wrote", () => {
@@ -423,7 +560,7 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
   const code = readFileSync(join(REPO, ".github/workflows/hero-show.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
   assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m); assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token/.test(code));
   for (const x of code.split(/\n      - /).slice(1)) assert.ok(!(/B2_/.test(x) && /TELEGRAM_/.test(x)), x.slice(0, 60));
-  const { FILM_BYTES, filmKbps, sendFilm, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
+  const { FILM_BYTES, filmKbps, sendFilm, sendTake, sendText } = await import("../src/notify/telegram.js"), dir = join(base, "show"), was = { fetch: globalThis.fetch, t: process.env.TELEGRAM_BOT_TOKEN, c: process.env.TELEGRAM_CHAT_ID };
   for (const sec of [15, 30.5, 60, 180]) assert.ok((filmKbps(sec) + 192) * 1000 / 8 * sec < FILM_BYTES, `${sec} s`);
   mkdirSync(dir, { recursive: true }); const v = join(dir, "final.mp4"), c = join(dir, "cover.jpg"); writeFileSync(v, "film"); writeFileSync(c, "cover");
   const sent: string[] = []; let ok = true;
@@ -437,7 +574,15 @@ await test("a film goes to the owner's own chat only: the store's keys and the b
     globalThis.fetch = (async (u: any, o: any) => { if (drops-- > 0) throw new TypeError("fetch failed"); return answer(u, o); }) as any;
     await sendText(c, "checks.txt", "x", 1); assert.deepEqual(sent, ["sendDocument to 42"]);
     drops = 2; await assert.rejects(sendText(c, "checks.txt", "x", 1));
+    drops = 0; sent.length = 0; await sendTake(c, "t00_r1_0.mp3", "x", 1); assert.deepEqual(sent, ["sendAudio to 42"]);
+    ok = false; await assert.rejects(sendTake(c, "t00_r1_0.mp3", "x", 1));
   } finally { globalThis.fetch = was.fetch; process.env.TELEGRAM_BOT_TOKEN = was.t ?? ""; process.env.TELEGRAM_CHAT_ID = was.c ?? ""; }
+});
+
+await test("only named takes are sent, and a name is never a path", async () => {
+  const { takeNames } = await import("../src/hero/takes.js");
+  assert.deepEqual(takeNames("t00_r2_0, t00_r3_0 t00_r2_0"), ["t00_r2_0", "t00_r3_0"]);
+  for (const bad of [undefined, "", "../t00_r2_0", "t00_r2_0.wav", "all", "t00_r1_0 t00_r1_1 t00_r1_2 t00_r2_0 t00_r2_1"]) assert.throws(() => takeNames(bad), String(bad));
 });
 
 await test("the owner is told all the final checks said, and the public log only names and counts", async () => {
@@ -446,6 +591,157 @@ await test("the owner is told all the final checks said, and the public log only
   const w = cli.whyText(p);
   for (const x of ["secret reason", "secret problem", "must-fix (shots) at at 3 s: secret fault", "secret fix", "TRUST: not run"]) assert.ok(w.text.includes(x), x);
   assert.match(w.counts, /^medical FAIL \(must 1, should 0, tiny 0, problems 1\); picture not run/); assert.ok(!/secret/.test(w.counts));
+});
+
+// 2026-12-29 (the owner): "Fix the word first": three takes of a Short were refused for the same word
+const STUCK = [{ scene: "s4", word: "carries", heard: ["carry"], takes: 3 }], OLD = "You see, your blood carries the carbon there.", NEW = "You see, your blood takes the carbon there.";
+/** A voice that stops on the stuck word while the script still has it, and a writer that puts `text` there. */
+function stuckWorld(text: (t: any) => string = () => NEW, stuck: any = { words: STUCK, cost_usd: 0.11 }) {
+  const w = heroWorld(), voiced: string[][] = [], asked: any[] = [], checked: any[] = [], facts = w.answer["flat-fact-check"];
+  w.tool.voice = (p: any, args: string[]) => {
+    voiced.push(args);
+    if (!readFileSync(args[args.indexOf("--script") + 1], "utf8").includes("carries")) return undefined;
+    for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true });
+    writeFileSync(join(args[args.indexOf("--work") + 1]!, "stuck.json"), typeof stuck === "string" ? stuck : JSON.stringify(stuck));
+    return 7;
+  };
+  w.answer["flat-writer"] = (o: any, t: any) => {
+    noAdvice(o); asked.push(t.input);
+    if (t.input.voice_changes.length) { o.scenes[3].text = text(t.input); o.scenes[1].text = "The writer changed another whole scene here too."; o.title = "Another title"; }
+  };
+  w.answer["flat-fact-check"] = (o: any, t: any) => { checked.push(t.input); return (facts as any)(o, t); };
+  return { w, voiced, asked, checked };
+}
+const twoVoices = async (w: World, p = start(w, "test")) => { for (const needs of ["claude", "voice", "claude", "voice", "claude"] as const) await runSteps(p, hero.heroSteps, w.deps, needs); return p; };
+
+await test("a word the voice keeps getting wrong: only that word changes, the facts are checked again, and the second voice gets what is left of the same cap", async () => {
+  const { w, voiced, asked, checked } = stuckWorld(), p = await twoVoices(w), d = p.json<any>("draft.json");
+  assert.ok(hero.waitsForFilm(p), `${p.state.status}: ${p.state.reason}`);
+  assert.deepEqual([d.scenes[3].text, d.scenes[1].text, d.title], [NEW, "Most of its mass leaves as carbon dioxide.", "Where Does Stored Fat Go?"], "nothing but the word changes, whatever the writer sends");
+  assert.deepEqual([voiced.length, w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts["flat-scenes"], w.counts["flat-label-check"], w.counts["flat-post"]], [2, 2, 2, 2, 2, 2], "labels and post text follow the new words");
+  assert.deepEqual(asked[1].voice_changes.map((c: any) => [c.scene, c.word]), [["s4", "carries"]]);
+  assert.deepEqual(checked[1].reworded_for_the_voice, [{ scene: "s4", before: OLD, after: NEW }]);
+  assert.equal(checked[1].lines_to_check.length, checked[0].lines_to_check.length, "every line is checked again, not only the new one");
+  const order = w.tasks.map(t => t.name); assert.ok(order.lastIndexOf("flat-fact-check") < order.lastIndexOf("flat-scenes"));
+  assert.ok(voiced[0].includes("--swap") && !voiced[0].includes("--spent"));
+  assert.ok(!voiced[1].includes("--swap"), "once per video"); assert.equal(voiced[1][voiced[1].indexOf("--spent") + 1], "0.110000");
+  const runs = w.voiceRecords.map(x => x.record); assert.equal(w.claims.size, 2);
+  assert.deepEqual(runs.map(r => [r.result, r.exit, Math.round(r.cap_usd * 100) / 100]), [["started", 0, 0.25], ["failed", 7, 0.25], ["started", 0, 0.14], ["done", 0, 0.14]]);
+  assert.equal(p.json<any>("film-script.json").shots[3].text, NEW);
+  const why = cli.whyText(p); assert.match(why.text, /WORDS CHANGED FOR THE VOICE\n  s4: "carries", heard as "carry" in 3 takes/); assert.ok(!why.counts.includes("carr"));
+});
+
+await test("a swapped word: no new voice is paid for until the fact check passes, and it may ask for one more try", async () => {
+  // the check refuses twice: no second voice
+  const a = stuckWorld(); let n = 0;
+  const no = (o: any, line = "s4") => { o.verdict = "REVISE"; o.findings = [{ line, severity: "must", problem: "The new word changes the meaning.", fix: "Use a word that keeps it." }]; };
+  a.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++n > 1) no(o, `s${n + 2}`); };
+  const p = await twoVoices(a.w); assert.equal(p.state.status, "skipped"); assert.match(p.state.reason!, /^script: the fact check didn't pass/); assert.deepEqual([a.voiced.length, a.w.claims.size, a.w.counts["flat-fact-check"]], [1, 1, 3]);
+  // it refuses the first new word only: the second try answers the finding, and then the voice goes on
+  let m = 0; const b = stuckWorld(t => (t.findings.length ? NEW : "You see, your blood grabs the carbon there."));
+  b.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++m === 2) no(o); };
+  const q = await twoVoices(b.w); assert.ok(hero.waitsForFilm(q), `${q.state.reason}`); assert.deepEqual([b.voiced.length, m, q.json<any>("draft.json").scenes[3].text], [2, 3, NEW]);
+  // a changed meaning is refused even with no finding
+  let k = 0; const c = stuckWorld();
+  c.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++k > 1) o.rewordings.forEach((r: any) => { r.meaning = "changed"; }); };
+  assert.equal((await twoVoices(c.w)).state.status, "skipped"); assert.equal(c.voiced.length, 1);
+});
+
+await test("a swapped word: a note on another scene opens nothing, a must-fix opens only its own scene, and the hook text and the advice line follow", async () => {
+  const S2 = "Most of its mass leaves as carbon dioxide.", again = (severity: string) => {
+    const x = stuckWorld(t => (t.findings.length ? NEW : "You see, your blood grabs the carbon there.")); let n = 0;
+    x.w.answer["flat-fact-check"] = (o: any, t: any) => { notTaken(o); x.checked.push(t.input); if (++n === 2) { o.verdict = "REVISE"; o.findings = [{ line: "s4", severity: "must", problem: "The new word changes the meaning.", fix: "Another word." }, { line: "s2", severity, problem: "This line needs care.", fix: "Say it plainly." }]; } };
+    return x;
+  };
+  const a = again("should"), p = await twoVoices(a.w); assert.ok(hero.waitsForFilm(p), `${p.state.reason}`); assert.equal(p.json<any>("draft.json").scenes[1].text, S2);
+  assert.deepEqual(a.checked[2].reworded_for_the_voice, [{ scene: "s4", before: OLD, after: NEW }], "the swapped line keeps its meaning in the last try too");
+  const b = again("must"), q = await twoVoices(b.w); assert.ok(hero.waitsForFilm(q), `${q.state.reason}`); assert.equal(q.json<any>("draft.json").scenes[1].text, "The writer changed another whole scene here too.");
+  assert.deepEqual(b.checked[2].reworded_for_the_voice, [{ scene: "s4", before: OLD, after: NEW }]);
+  assert.match(SWAP_JOB, /hook_text, key_warning or the scene's cause/);
+  // the hook text is a piece of scene 1, so a word swapped there has to change in both
+  const was = draft(); was.beats[0].beat = "hook"; was.scenes[1].corrects = ""; was.scenes[0].text = "Burned fat turns into a gas."; was.hook_text = "turns into a gas";
+  const now = structuredClone(was); now.scenes[0].text = "Burned fat becomes a gas.";
+  const copied = (d: any) => words.shapeProblems(d, "short", limits).some(x => /copied exactly from scene 1/.test(x));
+  assert.deepEqual([copied(was), copied(now), copied({ ...now, hook_text: "becomes a gas" })], [false, true, false]);
+  assert.equal(keepOtherScenes(was, { ...now, hook_text: "becomes a gas" }, ["s1"]).hook_text, "becomes a gas"); assert.equal(keepOtherScenes(was, { ...now, hook_text: "becomes a gas" }, ["s2"]).hook_text, was.hook_text);
+  // the fact checker once asked for the advice line. It stays for the swapped word, even when the checker says "no" now
+  const c = stuckWorld(), writer = c.w.answer["flat-writer"] as any; let f = 0;
+  c.w.answer["flat-writer"] = (o: any, t: any) => { if (/fact checker found|advice scene is missing/.test(JSON.stringify(t.input))) return; writer(o, t); };
+  c.w.answer["flat-fact-check"] = (o: any) => { o.taken = { answer: ++f <= 2 ? "yes" : "no", why: "It is about people taking it." }; };
+  const r = await twoVoices(c.w), done = r.json<any>("draft.json"); assert.ok(hero.waitsForFilm(r), `${r.state.reason}`);
+  assert.deepEqual([done.scenes[3].text, done.scenes.filter((s: any) => s.care === "advice").length, c.voiced.length], [NEW, 1, 2]);
+});
+
+await test("a swap that keeps the word, changes others or adds a not is refused, and a word stuck twice stops the piece", async () => {
+  for (const bad of [OLD, "You see, your blood moves all of that carbon right up there.", "You see, your blood never takes the carbon there.", "You see, your heart takes the carbon there.", "You see, your blood stops moving the carbon there."]) {
+    const { w, voiced } = stuckWorld(() => bad), p = await twoVoices(w);
+    assert.equal(p.state.status, "skipped", bad); assert.match(p.state.reason!, /^script: after 2 fixes/); assert.deepEqual([voiced.length, w.counts["flat-writer"], w.counts["flat-fact-check"]], [1, 4, 1], bad);
+  }
+  const { w, voiced } = stuckWorld(); w.tool.voice = (p: any, args: string[]) => { voiced.push(args); for (const f of ["narration.wav", "timing.json"]) rmSync(p.path(f), { force: true }); writeFileSync(join(args[args.indexOf("--work") + 1], "stuck.json"), JSON.stringify({ words: STUCK, cost_usd: 0.11 })); return 7; };
+  const p = await twoVoices(w); await runSteps(p, hero.heroSteps, w.deps, "voice");
+  assert.equal(p.state.status, "skipped"); assert.match(p.state.reason!, /voice failed \(exit 7\)/); assert.equal(voiced.length, 2, "never a third voice");
+});
+
+await test("a broken note about the stuck word is an ordinary failed voice, and the format made here never swaps", async () => {
+  for (const bad of ["{", { words: [], cost_usd: 0.1 }, { words: STUCK }, { words: STUCK, cost_usd: 0.3 }, { words: STUCK, cost_usd: -1 }, { words: [{ ...STUCK[0], word: "carries the" }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], takes: 1 }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], scene: "s99" }], cost_usd: 0.1 }, { words: [{ ...STUCK[0], word: "zebra" }], cost_usd: 0.1 }]) {
+    const { w, voiced } = stuckWorld(undefined, bad), p = await twoVoices(w);
+    assert.equal(p.state.status, "skipped", JSON.stringify(bad)); assert.match(p.state.reason!, /voice failed \(exit 7\)/); assert.deepEqual([voiced.length, w.voiceRecords.at(-1)!.record.cost_usd], [1, 0.25], "it counts at its whole cap");
+  }
+  const only = (text: string) => { const a = draft(), b = draft(); b.scenes[3].text = text; return words.swapProblems(a, b, [{ scene: "s4", word: "carries" }]).length; };
+  for (const [t, ok] of [[NEW, true], ["You see, your blood brings carbon there.", true], ["You see, your blood is what moves the carbon there.", true], ["You see, blood takes the carbon there.", false], ["You see, your blood takes the carbon here.", false],
+    ["You see, your blood is what then slowly moves the carbon there.", false], ["Your blood takes the carbon there.", false], ["You see, your blood barely moves the carbon there.", false], ["You see, your blood doubles the carbon there.", false],
+    ["You see, your blood loses 90% of the carbon there.", false], ["You see, your blood sugar moves the carbon there.", false], ["You see, your blood removes the carbon there.", false], ["You see, your blood might take the carbon there.", false], [OLD, false]] as const) assert.equal(only(t), ok ? 0 : 1, t);
+  const pair = (was: string, now: string, word: string) => { const a = draft(), b = draft(); a.scenes[3].text = was; b.scenes[3].text = now; return words.swapProblems(a, b, [{ scene: "s4", word }]).length; };
+  assert.deepEqual([["It moves from liver to blood.", "It moves to organ from blood.", "liver"], ["Your liver works.", "Your kidney works.", "liver"], ["Your liver works.", "Your organ works.", "liver"], ["It is a door.", "It is an entry.", "door"], ["It becomes gas.", "It turns into gas.", "becomes"]].map(x => pair(x[0], x[1], x[2]) > 0), [true, true, false, false, false]);
+  const w = world(), args: string[][] = []; w.tool.voice = (_p: any, a) => { args.push(a); return undefined; };
+  const { p } = newPiece(w); for (const needs of ["claude", "voice"] as const) await runSteps(p, makeSteps, w.deps, needs);
+  assert.equal(args.length, 1); assert.ok(!args[0].includes("--swap"));
+});
+
+await test("the hook text: sent with the script, checked when the film comes back, and never a number cut short", async () => {
+  const p = await wordsOf(heroWorld()), plain = p.json<any>("film-script.json");
+  assert.equal(plain.hook_text, undefined, "none on a myth"); assert.deepEqual([plain.shots[0].beat, plain.shots.map((s: any) => s.rehook === true)], ["myth", p.json<any>("draft.json").scenes.map((s: any) => s.id === "s4")]);
+  const HOOK = "burned fat turns into heat", d = p.json<any>("draft.json"); d.hook_text = HOOK; p.write("draft.json", d);
+  const given = hero.filmScript(p); assert.equal(given.hook_text, HOOK); p.write("film-script.json", given);
+  const said = (change: (f: Film) => void) => { filmed(p, change); return hero.filmProblems({ given, back: p.json("film/script.json"), draft: d, timing: p.json("timing.json"), timeline: p.json("film/timeline.json"), signs: p.json("film/signs.json"), report: p.json("film/cover.json"), video: p.sha("film/final.mp4"), cover: p.sha("film/cover.jpg") }).join("; "); };
+  const end = p.json<any>("timing.json").scenes[1].start;
+  assert.equal(said(() => undefined), "", "a film without the hook text still counts");
+  assert.equal(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2.3 }; }), "");
+  const seen = hero.heroOnScreen(p.json("film/timeline.json"), d, []); assert.deepEqual(seen[0], { kind: "label", scene: "s1", text: HOOK, start: 0, end: 2.3 }, "the readers of the finished film see it");
+  for (const [bad, why] of [[{ text: "burned fat turns", t0: 0, t1: 2 }, /isn't the script's/], [{ t0: 0, t1: 2 }, /isn't the script's/], [null, /isn't the script's/], [{ text: HOOK, t0: 0.5, t1: 2 }, /wrong time/], [{ text: HOOK, t0: 0, t1: end + 1 }, /wrong time/], [{ text: HOOK, t0: 0 }, /wrong time/], [{ text: HOOK, t0: 0, t1: "2.3" }, /wrong time/], [{ text: HOOK, t0: 0, t1: [2] }, /wrong time/], [{ text: HOOK, t0: 0, t1: true }, /wrong time/], [{ text: HOOK, t0: 0, t1: 0.01 }, /wrong time/]] as const)
+    assert.match(said(f => { f.timeline.hook = bad; }), why, JSON.stringify(bad));
+  d.hook_text = ""; assert.match(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2 }; }), /isn't the script's/, "a hook the script doesn't have");
+  // before the voice: a number is never cut short, and the words fit the screen
+  for (const [text, part, cut] of [["About 2.5 pounds go.", "About 2", true], ["90% of it leaves.", "90", true], ["90 percent of it leaves.", "90", true], ["You lose 5 to 10 pounds.", "10 pounds", true], ["Two thirds of it leaves.", "Two", true], ["It fell by 1,000 steps.", "000 steps", true],
+    ["You can lose 2.5kg of fat.", "5kg of fat", true], ["You need B12.5 of it.", "You need B12", true], ["1 in 5 adults has it.", "5 adults has it", true], ["Only one out of ten people know.", "ten people know", true], ["Two point five pounds go.", "five pounds go", true],
+    ["You lose 5 pounds to 10 pounds.", "You lose 5 pounds", true], ["You lose 5 pounds a week.", "You lose 5 pounds", true], ["You lose 5 pounds in a week.", "You lose 5 pounds", true], ["You lose 5 pounds weekly.", "You lose 5 pounds", true], ["You lose 5 pounds to 10 pounds.", "10 pounds", true],
+    ["Two organs clean your blood every minute.", "Two organs clean your blood", false], ["One hormone falls every night.", "One hormone falls", false], ["This one hormone rises every meal.", "This one hormone rises", false], ["Two hormones and three organs help.", "Two hormones", false], ["1 in 5 adults has it.", "1 in 5 adults", false],
+    ["Your body makes GLP-1 after every meal.", "Your body makes GLP-1", false], ["Type 2 diabetes is common.", "Type 2", false], ["In 2020 it changed.", "In 2020", false], ["No one told you this.", "No one", false], ["GLP-1 levels rise when you eat.", "GLP-1 levels rise", false],
+    ["Two thirds of it leaves.", "Two thirds", false], ["Your body burns 2.5 pounds.", "2.5 pounds", false], ["Someone knows it.", "Someone", false], ["In 2020, it changed.", "In 2020", false], ["The liver has four jobs.", "four jobs", false]] as const) {
+    assert.equal(words.cutsNumber(text, part), cut, `${text} | ${part}`);
+    const x = draft(); x.beats[0].beat = "hook"; x.scenes[1].corrects = ""; x.scenes[0].text = text; x.hook_text = part; assert.equal(words.shapeProblems(x, "short", limits).some(y => /cuts a number short/.test(y)), cut);
+  }
+});
+
+await test("why the voice was refused: the owner reads every word, and the public log only kinds, numbers and scene ids", async () => {
+  const p = await wordsOf(heroWorld());
+  assert.ok(!/voice/.test(cli.whyText(p).counts), "a piece with no voice record says nothing about it");
+  const heard = (h: string, scene = "s3") => ({ scenes: ["s1", "s3"], differences: [{ scene, expected: "secret word", heard: h }] });
+  const take = (n: number, ok: boolean, ...problems: string[]) => ({ take: `t00_r1_${n}`, tokens: 1, max_tokens: 2, wpm: 200 + n, ok, problems });
+  p.write("logs/voice-words.json", [heard("secret bird"), take(0, false, "words differ in 1 places", "medicine name 1/0"), heard("secret herd"), take(1, false, "words differ in 1 places", "a secret new reason"),
+    take(2, false, "length: 240 words a minute", "pitch +3.4 semitones from the nearest approved take"), { scenes: ["s1"], tolerated: [{ scene: "s1", expected: "secret", heard: "secrets" }] }, take(3, true), heard("secret alone", "s1"), { finished: "t00_r1_3", problems: ["chunk 0: words differ in 1 places"] }, heard("secret settled", "s1"), { finished: "t00_r1_3", problems: ["1 plain places heard differently only on their own"], settled: true }, heard("secret late", "secret-id"), take(4, false, "the last 4 words aren't heard exactly")]);
+  const w = cli.whyText(p);
+  for (const x of ['t00_r1_0: refused, 200 words a minute; words differ in 1 places; medicine name 1/0', 's3: the script says "secret word", heard "secret bird"', '2 of 5 takes, s3: "secret word" heard as "secret bird" (1), "secret herd" (1)', "a secret new reason", "t00_r1_3: passes", "t00_r1_3: refused in the finished sound; chunk 0: words differ in 1 places", 'a part on its own heard "secret alone"', "t00_r1_3: settled in the finished sound", 'a part on its own heard "secret settled"']) assert.ok(w.text.includes(x), x);
+  assert.match(w.counts, /voice 1 of 5 takes passed, 200 to 204 words a minute; finished sounds refused 1; settled 1; words differ 2; medicine name 1; other 1; pace 1; pitch 1; last words 1; one place in s3 in 2 takes \(2 words, heard as 2 different things\); one place in a scene in 1 takes/);
+  assert.ok(!/secret|bird|herd/.test(w.counts));
+});
+
+await test("replaying saved takes: read only, the store's keys in one step, and only this piece's own takes", async () => {
+  const code = readFileSync(join(REPO, ".github/workflows/hero-voice-replay.yml"), "utf8").split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
+  assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /^permissions: \{ contents: read \}$/m);
+  assert.ok(!/upload-artifact|actions\/cache|contents: write|github\.token|GEMINI|CLAUDE_CODE|TELEGRAM/.test(code));
+  const keyed = code.split(/\n      - /).filter(x => /secrets\./.test(x));
+  assert.equal(keyed.length, 1); assert.match(keyed[0], /cli\.ts takes-pull/);
 });
 
 await test("the topic radar runs for this format only while it is switched on", async () => {

@@ -67,6 +67,8 @@ git(seed, "remote", "add", "origin", bare);
 const baseConfig = JSON.parse(readFileSync(join(REPO, "config", "channel.json"), "utf8"));
 // the owner's real automation switch is only read here; every test starts with it off and turns it on itself
 const realSwitch = baseConfig.flatSpace.automationMayApprove; baseConfig.flatSpace.automationMayApprove = false;
+// the same for hero-diorama: every test starts with it switched off, whatever the live settings say
+baseConfig.paused.approvedFormats = (baseConfig.paused.approvedFormats ?? []).filter((f: string) => f !== "hero-diorama"); delete baseConfig.heroDiorama;
 cpSync(join(REPO, "config"), join(seed, "config"), { recursive: true });
 git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "start"); git(seed, "push", "-q", "origin", "main", "main:media");
 git(base, "clone", "-q", "--depth", "1", pathToFileURL(bare).href, work);

@@ -1,0 +1,44 @@
+name: Replay a Short's saved voice takes (free)
+# Started by hand. It puts the takes a Short already paid for through the voice's own checks again, to see why they were refused, or that a
+# changed check judges them as it should. It sends nothing to Gemini, uses no AI login, and changes nothing in the store. This repo is public,
+# so there are no artifacts or caches, and the log shows kinds and numbers, never a word of the script.
+on:
+  workflow_dispatch:
+    inputs:
+      piece: { type: string, required: true }
+      date: { type: string, required: true }
+      mode: { type: choice, options: [test, real], default: test }
+
+permissions: { contents: read }
+
+env: # values reach the commands as variables, never as text inside them
+  PIECE_ID: ${{ inputs.piece }}
+  CONTENT_DATE: ${{ inputs.date }}
+  FLAT_MODE: ${{ inputs.mode }}
+
+jobs:
+  replay:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with: { python-version: "3.12" } # the locked packages are for 3.12
+      - run: npm ci > /dev/null
+      - name: The locked Python environment and the pinned Whisper model (no keys)
+        run: |
+          python -m venv "$RUNNER_TEMP/flat-python"
+          "$RUNNER_TEMP/flat-python/bin/pip" install -q --no-deps --require-hashes --only-binary=:all: -r python/flat_voice_lock.txt
+          timeout 900 sudo apt-get update -qq && timeout 900 sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
+          "$RUNNER_TEMP/flat-python/bin/python" python/flat_voice.py --whisper
+      - name: Bring the script and the saved takes (private store keys, reading only)
+        run: FLAT_DIR="$RUNNER_TEMP/flat" FILM_DIR="$RUNNER_TEMP/film" npx tsx src/hero/cli.ts takes-pull
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Replay them (no keys)
+        run: '"$RUNNER_TEMP/flat-python/bin/python" python/flat_voice_replay.py --script "$RUNNER_TEMP/film/script.json" --takes "$RUNNER_TEMP/film/takes"'

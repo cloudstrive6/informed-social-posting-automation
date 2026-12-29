@@ -16,8 +16,10 @@
  *   take         the private store: brings the film into the piece
  *   show-pull    the private store, reading only: the film and its cover, into FILM_DIR
  *   show         Telegram: sends that film to the owner's own chat, to watch before anything is decided
- *   why-pull     the private store, reading only: what the final checks said, into FILM_DIR. The log gets counts only
+ *   why-pull     the private store, reading only: what the voice's takes and the final checks said, into FILM_DIR. The log gets counts only
  *   why          Telegram: sends that to the owner's own chat as a text file
+ *   takes-pull   the private store, reading only: a piece's script and its saved voice takes, into FILM_DIR
+ *   takes-show   Telegram: sends the chosen takes (TAKES, up to 4 names) to the owner's own chat, to listen to
  *   finish       GitHub, the private store and Telegram: uploads and queues a piece that passed everything
  *
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
@@ -45,7 +47,9 @@ import { heroQuota, type Mode } from "../flat/settings.js";
 import { b2Store, claimOnce, putOnce, fetchKit, keepTakes, recentVideos, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "../flat/store.js";
 import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
 import { unapprovedNames } from "../flat/tools.js";
-import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
+import { takeNames } from "./takes.js";
+import { FILM_FILES, heroLimits, heroSteps, holdFilm, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
+import { roomNow } from "../lib/meter.mjs";
 
 const env = process.env;
 type Ref = { date: string; piece: string };
@@ -72,9 +76,15 @@ const open = () => { const { date, piece } = ref(), p = Piece.open(pieces(), dat
 const voiceStore = () => voiceRecordsFor(join(privateDir(), "voice-records.json"), env.B2_KEY_ID ? store : undefined);
 const heroDeps = (p?: Piece): Deps => ({
   ...deps(p), limits: heroLimits, posting: heroPosting, voiceRecords: voiceStore(),
-  claimVoice: x => claimOnce(store(), voiceClaim(x), run()), keepTakes: x => keepTakes(store(), x),
+  claimVoice: x => claimOnce(store(), voiceClaim(x), run()), keepTakes: (x, before) => keepTakes(store(), x, Date.now(), before),
 });
 
+/** What the owner is told about a piece that waits. The next run goes on with it by itself. */
+export const WAITS: Record<string, string> = {
+  budget: "it waits because too few AI starts are left for now", claude: "it waits because Claude's usage limit was reached", time: "it waits because the run was out of time",
+  film: "its first film didn't work, so it is filmed once more tomorrow",
+  tool: "it waits because a tool didn't finish", usage: "it waits because the AI usage controls failed",
+};
 /** Why a real run may not start: every one of these is the owner's to change (config/channel.json). undefined means it may. */
 export function notReady(): string | undefined {
   if (!heroPosting.connected) return "the owner hasn't let the automation approve this format (heroDiorama.automationMayApprove)";
@@ -133,6 +143,43 @@ export async function copyFrom(s: Store, from: string, files: string[], dir: str
   return true;
 }
 
+/** One entry of the voice's private record (python/flat_voice.py note_take, note_finish and note_words). The word entries of a take, or of a finished sound, come just before it. */
+interface VoiceNote { take?: string; finished?: string; settled?: boolean; wpm?: number; ok?: boolean; problems?: string[]; differences?: { scene: string; expected: string; heard: string }[] }
+/** The voice's own problem codes, by kind. Only these names reach the public log: any other reason is counted as "other". */
+const VOICE_KINDS: [RegExp, string][] = [[/^words differ in /, "words differ"], [/^words \d/, "words far off"], [/^medicine name /, "medicine name"], [/^medical term$/, "medical term"],
+  [/^(negative|turning word|number or unit) /, "a negative, turning word or number"], [/^the first \d+ words/, "opening words"], [/^the last \d+ words/, "last words"],
+  [/^something was heard /, "extra sound heard as words"], [/ s of sound (before|after) /, "extra sound"], [/^the (first|last) heard word lasts /, "a stretched word"], [/^cut off /, "cut off"],
+  [/^starts with the sound already on/, "starts clipped"], [/^pitch /, "pitch"], [/^length: /, "pace"]];
+/** Why the voice's takes were refused: every reason and word for the owner, and only kinds, numbers and scene ids for the public log. */
+export function voiceWhy(notes: VoiceNote[]): { text: string[]; counts: string } {
+  const takes = notes.filter(n => typeof n.take === "string"), kinds = new Map<string, number>(), spots = new Map<string, { scene: string; expected: string; heard: Map<string, number>; takes: number }>();
+  const text = ["VOICE TAKES"];
+  let dropped = 0, settled = 0;
+  let words: NonNullable<VoiceNote["differences"]> = [];
+  for (const n of notes) {
+    if (n.finished) {
+      if (n.settled) settled++; else dropped++;
+      text.push(`  ${n.finished}: ${n.settled ? "settled" : "refused"} in the finished sound${n.problems?.length ? `; ${n.problems.join("; ")}` : ""}`, ...words.map(w => `    ${w.scene}: the script says "${w.expected}", a part on its own heard "${w.heard}"`));
+      words = []; continue;
+    }
+    if (!n.take) { words.push(...(n.differences ?? [])); continue; }
+    text.push(`  ${n.take}: ${n.ok ? "passes" : "refused"}, ${n.wpm ?? 0} words a minute${n.problems?.length ? `; ${n.problems.join("; ")}` : ""}`, ...words.map(w => `    ${w.scene}: the script says "${w.expected}", heard "${w.heard}"`));
+    for (const k of new Set((n.problems ?? []).map(x => VOICE_KINDS.find(([r]) => r.test(x))?.[1] ?? "other"))) kinds.set(k, (kinds.get(k) ?? 0) + 1);
+    for (const key of new Set(words.map(w => JSON.stringify([w.scene, w.expected])))) {
+      const [scene, expected] = JSON.parse(key) as [string, string], at = spots.get(key) ?? { scene, expected, heard: new Map<string, number>(), takes: 0 };
+      at.takes++;
+      for (const w of words) if (w.scene === scene && w.expected === expected) at.heard.set(w.heard, (at.heard.get(w.heard) ?? 0) + 1);
+      spots.set(key, at);
+    }
+    words = [];
+  }
+  const often = [...spots.values()].sort((a, b) => b.takes - a.takes), size = (x: string) => x.split(" ").filter(Boolean).length, wpm = takes.map(t => t.wpm ?? 0);
+  text.push("", "  Heard differently, most often first:", ...often.map(s => `    ${s.takes} of ${takes.length} takes, ${s.scene}: "${s.expected}" heard as ${[...s.heard].map(([h, n]) => `"${h}" (${n})`).join(", ")}`), "");
+  const id = (x: string) => (/^s\d{1,3}$/.test(x) ? x : "a scene");
+  return { text, counts: [`voice ${takes.filter(t => t.ok).length} of ${takes.length} takes passed, ${Math.min(...wpm)} to ${Math.max(...wpm)} words a minute`, ...(dropped ? [`finished sounds refused ${dropped}`] : []), ...(settled ? [`settled ${settled}`] : []),
+    ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`), ...often.slice(0, 5).map(s => `one place in ${id(s.scene)} in ${s.takes} takes (${size(s.expected)} words, heard as ${s.heard.size} different things)`)].join("; ") };
+}
+
 /** What the final checks said about a piece: the whole of it for the owner, and only names and counts for the public log. */
 export function whyText(p: Piece): { text: string; counts: string } {
   const s = p.state, out = [`InforMed ${s.date} ${s.piece} (${s.mode}): ${s.status}${s.step ? `, last step ${s.step}` : ""}`, s.reason ? `Why: ${s.reason}` : "", ""], counts: string[] = [];
@@ -142,6 +189,13 @@ export function whyText(p: Piece): { text: string; counts: string } {
     const c = p.json<CheckFile>(f), n = (x: string) => c.issues.filter(i => i.severity === x).length;
     out.push(`${name.toUpperCase()}: ${c.result}`, ...c.problems.map(x => `  problem: ${x}`), ...c.issues.map(i => `  ${i.severity}-fix (${i.target}) at ${i.line}: ${i.problem}\n    fix: ${i.fix}`), "");
     counts.push(`${name} ${c.result} (must ${n("must")}, should ${n("should")}, tiny ${n("tiny")}, problems ${c.problems.length})`);
+  }
+  const notes = p.has("logs/voice-words.json") ? p.json<VoiceNote[]>("logs/voice-words.json") : [];
+  if (notes.some(n => n.take)) { const v = voiceWhy(notes); out.push(...v.text); counts.push(v.counts); }
+  if (s.voiceSwap) {
+    const v = p.has("logs/voice-words-before-swap.json") ? voiceWhy(p.json<VoiceNote[]>("logs/voice-words-before-swap.json")).text : [];
+    out.push("WORDS CHANGED FOR THE VOICE", ...s.voiceSwap.words.map(w => `  ${w.scene}: "${w.word}", heard as ${w.heard.map(h => `"${h}"`).join(", ")} in ${w.takes} takes`), "", "  Before the change:", ...v);
+    counts.push(`${s.voiceSwap.words.length} words changed for the voice`);
   }
   if (s.warnings?.length) out.push("WARNINGS", ...s.warnings.map(x => `  ${x}`), "");
   if (s.notes?.length) out.push("NOTES", ...s.notes.map(x => `  ${x}`), "");
@@ -209,6 +263,7 @@ const commands: Record<string, () => Promise<void>> = {
     const p = open();
     // a film that came back after its run had ended is used: a new one is neither made nor counted
     if (await returned(store(), p)) log.info(`${p.state.piece}: its film is already here`);
+    if (holdFilm(p, await roomNow())) { log.info(`${p.state.piece}: ${p.state.reason === "film" ? "its first film failed today, so the next try is tomorrow" : "too few AI starts are left today for a film, so it waits for the next run"}`); output("film", "false"); return; }
     const wait = orderFilm(p); // the next save step keeps its count
     if (wait) { await sendIn(store(), p); log.info(`${p.state.piece}: ready to film`); } else log.info(`${p.state.piece}: no film is needed now`);
     output("film", wait ? "true" : "false");
@@ -243,6 +298,20 @@ const commands: Record<string, () => Promise<void>> = {
     writeFileSync(join(filmDir(), "checks.txt"), w.text);
     log.info(`${piece}: ${p.state.status}${p.state.step ? `, last step ${p.state.step}` : ""}; ${w.counts}`);
   },
+  "takes-pull": async () => {
+    const { date, piece } = ref(), dir = filmDir(), s = store(), at = `listen/takes/${date}/${piece}/`;
+    if (!(await restorePiece(s, pieces(), modeOf(env.FLAT_MODE), date, piece))) throw new Error("this piece was never saved");
+    writeFileSync(join(dir, "script.json"), JSON.stringify(open().json("script.json")));
+    const takes = (await s.list(at)).filter(k => /^t\d\d_r\d+_\d+\.wav$/.test(k.slice(at.length)));
+    for (const k of takes) await s.download(k, join(dir, "takes", k.slice(at.length)));
+    if (!takes.length) throw new Error("this piece has no saved takes");
+    log.info(`${piece}: ${takes.length} saved takes`);
+  },
+  "takes-show": async () => {
+    const { sendTake } = await import("../notify/telegram.js"), { date, piece } = ref(), names = takeNames(env.TAKES);
+    for (const n of names) await sendTake(join(filmDir(), "takes", `${n}.mp3`), `InforMed-${date}-${piece}-${n}.mp3`, `InforMed ${date} ${piece}: voice take ${n}, to listen to. Nothing is booked by this message.`);
+    log.info(`${date} ${piece}: ${names.length} takes sent`);
+  },
   why: async () => {
     const { sendText } = await import("../notify/telegram.js"), { date, piece } = ref();
     await sendText(join(filmDir(), "checks.txt"), `InforMed-${date}-${piece}-checks.txt`, `What the final checks said about ${date} ${piece}. Nothing is booked by this message.`);
@@ -256,7 +325,8 @@ const commands: Record<string, () => Promise<void>> = {
     const p = open();
     if (p.state.status === "queued") { log.info(`${date} ${piece}: already queued`); return; }
     let problem: string | undefined;
-    if (p.state.status !== "ready") problem = p.state.reason ?? (waitsForFilm(p) ? "it has no film yet" : `it stopped at ${p.state.step ?? "the start"}`);
+    if (p.state.status === "paused") problem = `${WAITS[p.state.reason ?? ""] ?? `it waits (${p.state.reason ?? "no reason saved"})`}. A later run goes on with it.`;
+    else if (p.state.status !== "ready") problem = p.state.reason ?? (waitsForFilm(p) ? "it has no film yet" : `it stopped at ${p.state.step ?? "the start"}`);
     else {
       const { archiveItem } = await import("../publish/b2.js"), { uploadToRelease } = await import("../publish/storage.js");
       const f: FinalizeDeps = { items: loadItems, assetSha, upload: uploadToRelease, archive: archiveItem };
@@ -268,6 +338,7 @@ const commands: Record<string, () => Promise<void>> = {
     if (problem || warnings.length) {
       await notify([`InforMed ${date} ${piece} (Hero Science Diorama): ${queued ? "booked" : "NOT booked"}`, ...(problem ? [esc(problem.slice(0, 700))] : []), ...warnings.slice(0, 6).map(w => esc(`For the next video: ${w}`.slice(0, 300)))].join("\n"));
     }
+    output("told", "true"); // whatever there was to say has been said, so the workflow's own alert stays quiet
     // a pause goes on by itself in the next run
     if (!queued && p.state.status !== "paused") process.exitCode = 1;
   },

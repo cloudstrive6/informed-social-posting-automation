@@ -74,6 +74,8 @@ export class Pause extends Error { constructor(readonly why: "claude" | "time" |
 /** The private relay itself failed (it didn't start, was unreachable or refused). Only this lets a "held" cooldown be recorded. */
 export class RelayDown extends Pause { constructor() { super("claude"); } }
 
+/** One script word misheard in several takes, as python/flat_voice.py names it in stuck.json. */
+export interface StuckWord { scene: string; word: string; heard: string[]; takes: number }
 /**
  * making: can continue. paused: stopped cleanly and continues next run. skipped: never posts. made: a finished test.
  * ready: passed everything and waits for finalize. queued: finalized once, and now the posting check owns it.
@@ -87,6 +89,11 @@ export interface State {
   /** A finished video made outside this builder (src/hero/): the format it posts as, and the moment TikTok shows as its cover. Missing: flat space. */
   /** `films`: times it was handed to the film's maker. `asked`: its checks without a result were asked once more. */
   hero?: { tiktokCoverMs: number; films?: number; asked?: true };
+  /**
+   * The script words the voice kept getting wrong, once per piece: the writer gives each another word, the script is fact
+   * checked again, and the voice starts once more with what is left of its cap (`cost_usd` is what the first job cost).
+   */
+  voiceSwap?: { words: StuckWord[]; cost_usd: number };
   steps: Record<string, { in: string; out: Record<string, string>; at: string }>;
   /** how many times each step started, and all steps together, across every run */
   starts: Record<string, number>; total: number;
@@ -213,6 +220,9 @@ export function nextStep<D>(p: Piece, steps: Step<D>[], d: D): { step: Step<D>; 
 
 export interface RunDeps { now: () => number; deadline: number; limits: { starts: number; steps: number } }
 
+/** A step saved something that an earlier step depends on, so that step runs again: neither a stop nor a finished step. The start stays counted. */
+export class Again extends Error {}
+
 /** Stop a piece before any step runs (the plan step's slot voice stop), recorded like any skip. */
 export const skipPiece = (p: Piece, reason: string) => stop(p, "skipped", reason);
 
@@ -285,6 +295,7 @@ export async function runSteps<D extends RunDeps>(p: Piece, steps: Step<D>[], d:
       pastLimit.delete(p);
     } catch (e) {
       pastLimit.delete(p);
+      if (e instanceof Again) { p.save(); continue; }
       if (e instanceof Pause) {
         // A tool that never finished keeps its start and its run counted, so a check that can never finish stops the piece at
         // the step's start limit instead of pausing it for ever.

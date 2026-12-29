@@ -165,10 +165,35 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+      - name: Save the changed script before a second voice (private store keys)
+        run: npx tsx src/hero/cli.ts save
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: The voice again, only if a word had to change (the Gemini key for the voice run only, and the private store for its claim and cost records)
+        run: npx tsx src/hero/cli.ts run voice
+        env:
+          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: Save the voice again, whatever happened (private store keys)
+        if: always()
+        run: npx tsx src/hero/cli.ts save
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      - name: What is left after that (Claude first, private handoff at quota)
+        run: npx tsx src/hero/cli.ts run claude
+        env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
       - name: Hand over for filming (private store keys)
         id: give
         run: npx tsx src/hero/cli.ts give
         env:
+          INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }} # reads how many AI starts are left
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Last save (private store keys)
@@ -297,6 +322,7 @@ jobs:
       - name: Set the private folder
         run: echo "FLAT_DIR=$RUNNER_TEMP/flat" >> "$GITHUB_ENV"
       - name: Upload and queue, and tell the owner
+        id: tell
         run: npx tsx src/hero/cli.ts finish
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
@@ -304,6 +330,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Say so if this job broke before it could tell the owner
+        if: ${{ !success() && steps.tell.outputs.told != 'true' }}
+        run: |
+          curl -sS --fail --max-time 30 "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+            --data-urlencode "text=InforMed (Hero Science Diorama): the booking step broke. The next run tries again. $RUN_URL" > /dev/null
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - name: Delete private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/flat"
+
+  # Real runs only. finish needs a piece, so a run that stops before it has one is told here.
+  alert:
+    needs: plan
+    if: always() && github.event_name == 'repository_dispatch' && (needs.plan.result == 'failure' || needs.plan.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Tell the owner that nothing was started
+        run: |
+          curl -sS --fail --max-time 30 "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+            --data-urlencode "text=InforMed (Hero Science Diorama): no new Short was started: choosing a topic failed, no topic passed, or the run broke. The next run tries again. $RUN_URL" > /dev/null
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
