@@ -597,17 +597,26 @@ await test("a refused film: the owner gets every fault and its picture, the publ
   const r = refusedReport(dir, "X");
   for (const x of ["MUST FIX (2)", "secret fault", "goes through it", "HOW IT LOOKS (1)", "1. secret line"]) assert.ok(r.text.includes(x), x);
   assert.deepEqual(r.pictures.map(p => p.file.slice(dir.length + 1).replace(/\\/g, "/")), ["sheets/sheet02.jpg", "sheets/sheet01.jpg", "sheets/full00.jpg"], "a name with a path in it is never opened");
-  assert.match(r.pictures[0].caption, /^Frame marked 8\.6 s, shot s2\. safety, shot s2 at 9 s: secret fault Fix: secret fix$/);
+  assert.match(r.pictures[0].caption, /^sheet02\.jpg\nthe frame marked 8\.6 s: safety, shot s2 at 9 s: secret fault Fix: secret fix$/);
   assert.equal(r.counts, "2 must-fix, 1 look, 2 seen in the pictures, 3 pictures"); assert.ok(!/secret/.test(r.counts));
-  put("work/look.json", { findings: [fault("safety", "s2", 9, "\u{1F600}".repeat(3000))] }); assert.ok([...refusedReport(dir, "X").pictures[0].caption].length <= 1000);
+  put("work/look.json", { findings: [fault("safety", "s2", 9, "\u{1F600}".repeat(3000))] }); assert.ok([...refusedReport(dir, "X").pictures[0].caption].length <= 1024);
+  // twelve faults on eight sheets: every one is in a picture that is sent, and is named there
+  const many = [...Array(12)].map((_, i) => fault("safety", `x${i}`, i, `fault-${i} ${"y".repeat(900)}`)); put("work/look.json", { findings: many });
+  put("sheets/frames.json", [...Array(60)].map((_, n) => ({ n, t: n / 5, shot: `x${Math.floor(n / 5)}` }))); put("sheets/full.json", [...Array(12)].map((_, i) => ({ file: `full${String(i).padStart(2, "0")}.jpg`, t: i, shot: `x${i}` })));
+  for (let i = 1; i <= 8; i++) put(`sheets/sheet0${i}.jpg`, "jpg"); for (let i = 0; i < 12; i++) put(`sheets/full${String(i).padStart(2, "0")}.jpg`, "jpg");
+  const lots = refusedReport(dir, "X"); assert.equal(lots.pictures.length, 10); for (const f of many) assert.ok(lots.pictures.some(p => p.caption.includes(f.what.split(" ")[0] + " ")), f.shot); assert.ok(lots.pictures.every(p => [...p.caption].length <= 1024));
+  put("work/look.json", { findings: [fault("safety", "shot x3", 3.05, "z")] }); assert.match(refusedReport(dir, "X").pictures[0].caption, /^sheet02\.jpg\nthe frame marked 3\.0 s/, "a shot it can't match is found by its time");
+  const odd = { toString: 1, valueOf: 1 }; put("script.json", { shots: [{ text: odd }, null] }); put("sheets/frames.json", [{ n: 0, t: 1, shot: odd }]); put("work/look.json", { findings: [{ kind: "safety", shot: odd, t: 1, what: odd, fix: odd }] }); assert.equal(refusedReport(dir, "X").pictures.length, 1, "values of an odd kind never stop the message");
   put("work/look.json", { findings: [null, { kind: "safety" }, "x"] }); put("sheets/frames.json", "not json"); put("sheets/full.json", { a: 1 }); assert.deepEqual(refusedReport(dir, "X").pictures, [], "a damaged report still sends what can be read");
-  rmSync(join(dir, "work/look.json")); assert.match(refusedReport(dir, "X").text, /Nobody reviewed the pictures of this last build/);
+  rmSync(join(dir, "work/look.json")); assert.match(refusedReport(dir, "X", "run 1").text, /^X: why no film came back\nFrom run 1\n\nThe last build was never judged/, "an older build's verdict is never passed off as the reason");
+  put("work/verdict.json", { block: ["the pictures were never reviewed, so this build may not be filmed"], lookOnly: [] }); assert.match(refusedReport(dir, "X").text, /Nobody reviewed the pictures of this last build/);
+  put("work/verdict.json", { block: [], lookOnly: [] }); put("work/look.json", { findings: [] }); assert.match(refusedReport(dir, "X").text, /found nothing that stops the film\. A later step/);
 });
 
 await test("a refused film's report: sent by the same keys-apart workflow, for tests and real runs alike, and it holds nothing up", () => {
   const strip = (f: string) => readFileSync(join(REPO, ".github/workflows", f), "utf8").replace(/\r/g, "").split("\n").filter(l => !l.trim().startsWith("#")).join("\n"), show = strip("hero-show.yml"), y = strip("flat-hero.yml");
   const job = y.slice(y.indexOf("\n  refused:"), y.indexOf("\n  finish:"));
-  assert.match(job, /needs: \[plan, words, film\]\n    if: always\(\) && needs\.film\.result == 'failure'\n    uses: \.\/\.github\/workflows\/hero-show\.yml/); assert.match(job, /contents: read/); assert.match(job, /run: \$\{\{ github\.run_id \}\}/); assert.match(job, /what: refused/);
+  assert.match(job, /needs: \[plan, words, film\]\n    if: always\(\) && \(needs\.film\.result == 'failure' \|\| needs\.film\.result == 'cancelled'\)\n    uses: \.\/\.github\/workflows\/hero-show\.yml/); assert.match(job, /contents: read/); assert.match(job, /run: \$\{\{ github\.run_id \}\}/); assert.match(job, /what: refused/);
   assert.ok(!/CLAUDE|GEMINI|SUBSCRIPTION|contents: write/.test(job)); assert.ok(!/needs: \[[^\]]*refused/.test(y), "nothing waits for it");
   const steps = show.split(/\n      - /).slice(1).filter(x => x.includes("inputs.what == 'refused'")); assert.equal(steps.length, 3);
   assert.match(steps[0], /refused-pull/); assert.match(steps[1], /tar -xf .*--no-same-owner > \/dev\/null 2>&1/); assert.ok(!steps[1].includes("secrets."), "it is unpacked with no keys at hand"); assert.match(steps[2], /cli\.ts refused\n/);

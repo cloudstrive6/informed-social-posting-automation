@@ -301,7 +301,7 @@ jobs:
   # A film that didn't come back: the owner gets what stopped it, and the pictures of it, in their own chat. It changes nothing else.
   refused:
     needs: [plan, words, film]
-    if: always() && needs.film.result == 'failure'
+    if: always() && (needs.film.result == 'failure' || needs.film.result == 'cancelled')
     uses: ./.github/workflows/hero-show.yml
     permissions:
       contents: read
