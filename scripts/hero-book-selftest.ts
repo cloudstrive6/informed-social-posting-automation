@@ -610,7 +610,7 @@ await test("a refused film: the owner gets every fault and its picture, the publ
   put("work/look.json", { findings: [fault("safety", "shot x3", 3.05, "z")] }); assert.match(refusedReport(dir, "X").pictures[0].caption, /^sheet02\.jpg\nthe frame marked 3\.0 s/, "a shot it can't match is found by its time");
   // two shots in one finding, the program's own faults by scene time, by a cut and by nothing it can find, whatever is missing
   put("scenes/shots.json", { scenes: [{ id: "meal", t0: 4 }], shots: [{ id: "x3", scene: "body", t0: 3 }, { id: "x4", scene: "meal", t0: 4 }, { id: "x9", scene: "meal", t0: 9 }] });
-  const both = fault("safety", "X1/x9", 1, "two shots"), arm = "scene meal, 5.3 s (scene time): the right hand goes through it", gap = "shots x3 and x4 do not meet: 1 then 2", stray = 'the word "zz" is painted in the picture but is not one of the tags';
+  const both = fault("safety", "X1/x9", 1, "two shots"), arm = "scene meal, 5.2 s (scene time): the right hand goes through it", gap = "shots x3 and x4 do not meet: 1 then 2", stray = 'the word "zz" is painted in the picture but is not one of the tags';
   put("work/look.json", { findings: [both] }); put("work/verdict.json", { block: [`safety, shot X1/x9 at 1 s: two shots Fix: secret fix`, arm, gap, stray], lookOnly: [] });
   const w = refusedReport(dir, "X").text.split("WHERE TO SEE IT")[1].split("\n  - ").slice(1); assert.equal(w.length, 4);
   assert.match(w[0], /see: sheet01\.jpg, the frame marked 1\.0 s; full01\.jpg.*; sheet06\.jpg, the frame marked 9\.0 s; full09\.jpg/); assert.match(w[1], /see: sheet06\.jpg, the frame marked 9\.2 s/, "scene time is turned into the video's time"); assert.match(w[2], /sheet03\.jpg/); assert.match(w[3], /see: no picture/);
