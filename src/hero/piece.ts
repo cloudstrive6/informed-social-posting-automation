@@ -25,6 +25,7 @@ import { Piece, Skip, skipPiece, stable, type State } from "../flat/state.js";
 import { commands, hearWarnings, reportProblems } from "../flat/tools.js";
 import { actProblems, hormonesIn, labelNameProblems, labelTimeProblems, medicinesIn, nameProblems, neverProblems, plainProblems, type Timing } from "../flat/words.js";
 import { LABEL_LETTERS, NOTE_BOX, noteFits, signProblems, type Sign } from "./signs.js";
+import { dayOf } from "../lib/meter.mjs";
 
 /** What the maker gets as script.json. It sends the same file back, unchanged. */
 export interface FilmScript {
@@ -300,11 +301,28 @@ export const heroSteps: FlatStep[] = [
 export const waitsForFilm = (p: Piece) => p.state.status === "making" && !!p.state.steps.handover && !p.state.steps.film;
 /** Times one piece may be handed to the film's maker. */
 export const FILM_TRIES = 2;
+/** The most Claude starts one film may use: the scenes once, three reviews and two fixes (hsd-maker.yml, style-tests/hsd/round.sh). */
+export const FILM_CALLS = 6;
+const FILM_ORDER = "film-order.json";
+/**
+ * A film has no other provider to go on with, so one that runs out of the day's AI starts half way is lost, and its try with
+ * it. With too few left (`left`; undefined when that can't be read) the piece waits for the next run instead. Like every wait
+ * for the allowance, it doesn't count as a run. A second film also waits for the next day, by the AI
+ * meter's own clock (not the audience's): the meter refuses the same
+ * task again on the day it failed, so a try on that day could be spent on nothing. True when it waits.
+ */
+export function holdFilm(p: Piece, left: number | undefined, today = dayOf(Date.now())): boolean {
+  if (!waitsForFilm(p) || FILM_FILES.every(f => p.has(`film/${f}`)) || (p.state.hero!.films ?? 0) >= FILM_TRIES) return false;
+  const again = p.has(FILM_ORDER) && p.json<{ day: string }>(FILM_ORDER).day === today;
+  if (!again && (left === undefined || left >= FILM_CALLS)) return false;
+  p.state.status = "paused"; p.state.reason = again ? "film" : "budget"; if (p.state.runs > 0) p.state.runs--; p.save();
+  return true;
+}
 /** Whether the piece needs a film now. Counted before the film starts, so a film job that dies is counted too. A film that is already here is never ordered again. */
-export function orderFilm(p: Piece): boolean {
+export function orderFilm(p: Piece, today = dayOf(Date.now())): boolean {
   if (!waitsForFilm(p) || FILM_FILES.every(f => p.has(`film/${f}`))) return false;
   const n = p.state.hero!.films ?? 0;
   if (n >= FILM_TRIES) { skipPiece(p, `no film came back after ${FILM_TRIES} tries`); return false; }
-  p.state.hero!.films = n + 1; p.save();
+  p.write(FILM_ORDER, { day: today }); p.state.hero!.films = n + 1; p.save();
   return true;
 }

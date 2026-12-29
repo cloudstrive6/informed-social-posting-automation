@@ -4,6 +4,9 @@ name: Flat space start
 # holds a token that can only start workflows on this repo; it can't read secrets or change code. This workflow then
 # sends the flat-real repository_dispatch with the repo's own short-lived token. flat.yml's "real" concurrency group means
 # two real runs never overlap, so an extra start is harmless.
+#
+# It also sends hero-real, which starts flat-hero.yml the same way. Each format reads its own switches in
+# config/channel.json before it uses any AI, so a format that is switched off makes nothing.
 
 on:
   workflow_dispatch:
@@ -24,5 +27,10 @@ jobs:
     steps:
       - name: Start a real flat space run
         run: gh api "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=flat-real
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Start a real Hero Science Diorama run
+        if: ${{ !cancelled() }} # a failed start of one format never holds the other
+        run: gh api "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=hero-real
         env:
           GH_TOKEN: ${{ github.token }}

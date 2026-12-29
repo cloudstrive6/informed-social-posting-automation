@@ -16,7 +16,7 @@ const words = await import("../src/flat/words.js");
 const { connectedPosting } = await import("../src/flat/posting.js");
 const { finalizePiece, formatOf, slotDay } = await import("../src/flat/release.js");
 const settings = await import("../src/flat/settings.js"), { heroQuota } = settings;
-const { runSteps } = await import("../src/flat/state.js"), { keepOtherScenes, makeSteps, SWAP_JOB } = await import("../src/flat/make.js");
+const { beginRun, runSteps } = await import("../src/flat/state.js"), { keepOtherScenes, makeSteps, SWAP_JOB } = await import("../src/flat/make.js");
 const { folderStore, restorePiece, savePiece, savedStates } = await import("../src/flat/store.js");
 const { releaseProblems } = await import("../src/publish/release.js");
 type PieceT = import("../src/flat/state.js").Piece;
@@ -215,6 +215,32 @@ await test("a film is ordered twice at most, and never when one is already here"
   assert.ok(hero.orderFilm(p)); filmed(p); assert.equal(hero.orderFilm(p), false); assert.equal(p.state.status, "making"); assert.equal(p.state.hero!.films, 1);
   rmSync(p.path("film/final.mp4")); assert.ok(hero.orderFilm(p)); assert.equal(hero.orderFilm(p), false);
   assert.match(p.state.reason!, /no film came back/);
+});
+
+await test("with too few AI starts left for a whole film the piece waits: no try, no run, and it goes on later", async () => {
+  const p = await wordsOf(heroWorld()); p.state.runs = 1;
+  for (const left of [undefined, hero.FILM_CALLS, 70]) assert.equal(hero.holdFilm(p, left), false, String(left));
+  for (const left of [0, hero.FILM_CALLS - 1]) {
+    p.state.runs = 1;
+    assert.equal(hero.holdFilm(p, left), true); assert.deepEqual([p.state.status, p.state.reason, p.state.runs, p.state.hero!.films ?? 0], ["paused", "budget", 0, 0]);
+    assert.equal(hero.orderFilm(p), false, "nothing is ordered while it waits");
+    beginRun(p); assert.equal(p.state.status, "making"); assert.ok(hero.waitsForFilm(p), "the next run goes on with it");
+  }
+  assert.ok(hero.orderFilm(p, "2026-12-01")); filmed(p); assert.equal(hero.holdFilm(p, 0, "2026-12-01"), false, "a film that is already here never waits");
+  rmSync(p.path("film/final.mp4")); p.state.runs = 1;
+  assert.equal(hero.holdFilm(p, 70, "2026-12-01"), true, "never twice on one day"); assert.deepEqual([p.state.reason, p.state.runs, p.state.hero!.films], ["film", 0, 1]); assert.ok(cli.WAITS.film);
+  beginRun(p); assert.equal(hero.holdFilm(p, 70, "2026-12-02"), false, "the next day it may"); assert.ok(hero.orderFilm(p, "2026-12-02")); assert.equal(hero.holdFilm(p, 0), false, "a piece out of tries is stopped, not kept waiting"); assert.equal(hero.orderFilm(p), false); assert.match(p.state.reason!, /no film came back/);
+  assert.match(cli.WAITS.budget, /AI starts/);
+  // the day is the AI meter's (it changes at 11:00 UTC), not the audience's (05:00 UTC): a wait that ended early would spend the last try on nothing
+  const q = await wordsOf(heroWorld()), real = Date.now, at = (iso: string) => { Date.now = () => Date.parse(iso); };
+  try {
+    at("2026-12-10T20:17:00Z"); assert.ok(hero.orderFilm(q)); q.state.runs = 1; assert.equal(hero.holdFilm(q, 70), true);
+    at("2026-12-11T06:17:00Z"); beginRun(q); assert.equal(hero.holdFilm(q, 70), true, "a new day in New York, the same day for the meter");
+    at("2026-12-11T13:17:00Z"); beginRun(q); assert.equal(hero.holdFilm(q, 70), false); assert.ok(hero.orderFilm(q));
+  } finally { Date.now = real; }
+  // the number comes from the maker's own workflow: one write, a look in every review, a fix after every review but the last
+  const y = readFileSync(join(REPO, ".github/workflows/hsd-maker.yml"), "utf8"), n = (re: RegExp) => (y.match(re) ?? []).length, reviews = n(/round\.sh review \d/g);
+  assert.equal(n(/maker\.mjs write/g) + reviews + (reviews - 1), hero.FILM_CALLS);
 });
 
 await test("a film that came back late is used, even after the last order; one nobody ordered is not", async () => {
@@ -496,6 +522,22 @@ await test("the workflow: no artifacts or caches, real runs only from its own ev
   assert.deepEqual(jobs.slice(0, 13), ["pull", "run claude", "save", "run voice", "save", "run claude", "save", "run voice", "save", "run claude", "give", "save", "pull"]);
   // the count of a hand-over, and a paid voice, are saved even when something after them fails
   assert.match(code, /cli\.ts run voice[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save[\s\S]*?cli\.ts give[\s\S]*?if: always\(\)\n        run: npx tsx src\/hero\/cli\.ts save/);
+});
+
+await test("the timer: one planned time starts both formats, and a failed start of one never holds the other", () => {
+  const code = readFileSync(join(REPO, ".github/workflows/flat-start.yml"), "utf8").replace(/\r/g, "").split("\n").filter(l => !l.trim().startsWith("#")).join("\n"), steps = code.split(/\n      - /).slice(1);
+  assert.deepEqual(steps.map(x => /-f event_type=(\S+)/.exec(x)?.[1]), ["flat-real", "hero-real"]);
+  assert.match(steps[1], /if: \$\{\{ !cancelled\(\) \}\}/);
+  assert.ok(!code.includes("secrets."), "it needs only the run's own token");
+  assert.match(code, /^on:\n  workflow_dispatch:\n/m); assert.match(code, /if: github\.ref == 'refs\/heads\/main'/);
+});
+
+await test("a real run that stops always tells the owner, also before it has a piece", () => {
+  const y = readFileSync(join(REPO, ".github/workflows/flat-hero.yml"), "utf8").replace(/\r/g, ""), finish = y.slice(y.indexOf("\n  finish:"), y.indexOf("\n  alert:")), alert = y.slice(y.indexOf("\n  alert:"));
+  assert.match(alert, /needs: plan\n    if: always\(\) && github\.event_name == 'repository_dispatch' && \(needs\.plan\.result == 'failure' \|\| needs\.plan\.result == 'cancelled'\)/);
+  assert.match(alert, /permissions: \{\}/); assert.ok(!/CLAUDE|B2_|GEMINI|github\.token/.test(alert));
+  assert.match(finish, /id: tell\n        run: npx tsx src\/hero\/cli\.ts finish/); assert.match(finish, /if: \$\{\{ !success\(\) && steps\.tell\.outputs\.told != 'true' \}\}/);
+  assert.match(readFileSync(join(REPO, ".github/workflows/notify-failures.yml"), "utf8"), /"Flat space start"/);
 });
 
 await test("the film's workflow: started only by another one, no artifacts, one job that may write, and no key beside code an AI wrote", () => {

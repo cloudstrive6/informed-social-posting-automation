@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dayOf,reserve,record,charge,UsageHold,ledger,oneOffExtra} from './meter.mjs';
+import {dayOf,reserve,record,charge,UsageHold,ledger,oneOffExtra,roomNow} from './meter.mjs';
 const start=Date.parse('2026-12-10T11:00:00Z');
 function mock(carry=0){
  let value={v:1,day:dayOf(start),entries:[],carry},sha=0;
@@ -156,4 +156,18 @@ test('one-off: the day limit is also normal-only, and the next Auckland day carr
 });
 test('one-off: a tag other than 1 makes the record invalid',async()=>{
  for(const x of [0,2,'1',true])await assert.rejects(go(seeded([{...rows('flat',1,'a')[0],x}]),kk(0,'c'),'flat',await realBudget(),false),/invalid accounting record/,String(x));
+});
+test('room left: the smaller of the share and the day, 0 in a cooldown, and unknown when it cannot be read',async()=>{
+ const env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'cloudstrive6/informed-social-posting-automation',GH_TOKEN:'synthetic',GITHUB_WORKFLOW_REF:'cloudstrive6/informed-social-posting-automation/.github/workflows/flat-hero.yml@refs/heads/main'};
+ const row=(w,x)=>({key,id:'i',at:start,w,...(x?{x}:{})}),room=(value,now=start)=>roomNow(env,async()=>Response.json({sha:'s',content:Buffer.from(JSON.stringify(value)).toString('base64')}),()=>now);
+ const day=dayOf(start),many=(n,w)=>Array.from({length:n},()=>row(w));
+ assert.equal(await room({v:1,day,entries:[]}),70);
+ assert.equal(await room({v:1,day,entries:[...many(60,'flat'),row('flat',1)]}),10,'a one-off start takes no normal room');
+ assert.equal(await room({v:1,day,entries:[...many(60,'flat'),...many(25,'daily')]}),5,'the whole day has less left than the share');
+ assert.equal(await room({v:1,day,entries:many(75,'flat')}),0);
+ assert.equal(await room({v:1,day,entries:many(60,'flat')},start+86400000),70,'a new day');
+ assert.equal(await room({v:1,day,entries:[],cool:{until:start+1000,kind:'limit'}}),0);
+ assert.equal(await roomNow(env,async()=>new Response(null,{status:500}),()=>start),undefined);
+ assert.equal(await room({v:1,day,entries:'x'}),undefined);
+ assert.equal(await roomNow({},async()=>{throw new Error('no')}),undefined);
 });

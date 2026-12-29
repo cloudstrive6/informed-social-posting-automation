@@ -48,7 +48,8 @@ import { b2Store, claimOnce, putOnce, fetchKit, keepTakes, recentVideos, restore
 import { beginRun, loadJson, Pause, Piece, runSteps, saveJson, type State } from "../flat/state.js";
 import { unapprovedNames } from "../flat/tools.js";
 import { takeNames } from "./takes.js";
-import { FILM_FILES, heroLimits, heroSteps, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
+import { FILM_FILES, heroLimits, heroSteps, holdFilm, newHeroPiece, orderFilm, waitsForFilm } from "./piece.js";
+import { roomNow } from "../lib/meter.mjs";
 
 const env = process.env;
 type Ref = { date: string; piece: string };
@@ -78,6 +79,12 @@ const heroDeps = (p?: Piece): Deps => ({
   claimVoice: x => claimOnce(store(), voiceClaim(x), run()), keepTakes: (x, before) => keepTakes(store(), x, Date.now(), before),
 });
 
+/** What the owner is told about a piece that waits. The next run goes on with it by itself. */
+export const WAITS: Record<string, string> = {
+  budget: "it waits because too few AI starts are left for now", claude: "it waits because Claude's usage limit was reached", time: "it waits because the run was out of time",
+  film: "its first film didn't work, so it is filmed once more tomorrow",
+  tool: "it waits because a tool didn't finish", usage: "it waits because the AI usage controls failed",
+};
 /** Why a real run may not start: every one of these is the owner's to change (config/channel.json). undefined means it may. */
 export function notReady(): string | undefined {
   if (!heroPosting.connected) return "the owner hasn't let the automation approve this format (heroDiorama.automationMayApprove)";
@@ -256,6 +263,7 @@ const commands: Record<string, () => Promise<void>> = {
     const p = open();
     // a film that came back after its run had ended is used: a new one is neither made nor counted
     if (await returned(store(), p)) log.info(`${p.state.piece}: its film is already here`);
+    if (holdFilm(p, await roomNow())) { log.info(`${p.state.piece}: ${p.state.reason === "film" ? "its first film failed today, so the next try is tomorrow" : "too few AI starts are left today for a film, so it waits for the next run"}`); output("film", "false"); return; }
     const wait = orderFilm(p); // the next save step keeps its count
     if (wait) { await sendIn(store(), p); log.info(`${p.state.piece}: ready to film`); } else log.info(`${p.state.piece}: no film is needed now`);
     output("film", wait ? "true" : "false");
@@ -317,7 +325,8 @@ const commands: Record<string, () => Promise<void>> = {
     const p = open();
     if (p.state.status === "queued") { log.info(`${date} ${piece}: already queued`); return; }
     let problem: string | undefined;
-    if (p.state.status !== "ready") problem = p.state.reason ?? (waitsForFilm(p) ? "it has no film yet" : `it stopped at ${p.state.step ?? "the start"}`);
+    if (p.state.status === "paused") problem = `${WAITS[p.state.reason ?? ""] ?? `it waits (${p.state.reason ?? "no reason saved"})`}. A later run goes on with it.`;
+    else if (p.state.status !== "ready") problem = p.state.reason ?? (waitsForFilm(p) ? "it has no film yet" : `it stopped at ${p.state.step ?? "the start"}`);
     else {
       const { archiveItem } = await import("../publish/b2.js"), { uploadToRelease } = await import("../publish/storage.js");
       const f: FinalizeDeps = { items: loadItems, assetSha, upload: uploadToRelease, archive: archiveItem };
@@ -329,6 +338,7 @@ const commands: Record<string, () => Promise<void>> = {
     if (problem || warnings.length) {
       await notify([`InforMed ${date} ${piece} (Hero Science Diorama): ${queued ? "booked" : "NOT booked"}`, ...(problem ? [esc(problem.slice(0, 700))] : []), ...warnings.slice(0, 6).map(w => esc(`For the next video: ${w}`.slice(0, 300)))].join("\n"));
     }
+    output("told", "true"); // whatever there was to say has been said, so the workflow's own alert stays quiet
     // a pause goes on by itself in the next run
     if (!queued && p.state.status !== "paused") process.exitCode = 1;
   },
