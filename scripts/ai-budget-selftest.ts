@@ -294,17 +294,20 @@ await test("skip when nothing is new: a cooling Claude skips the step even with 
 
 // ---------------- 6. paused formats ----------------
 await test("paused formats spend nothing: the radar, the trailer and the daily plan start no model call", async () => {
-  const keep = { videos: JSON.stringify((config as any).videos), paused: JSON.stringify(config.paused) };
+  const keep = { videos: JSON.stringify((config as any).videos), paused: JSON.stringify(config.paused) }, heroBefore = config.heroDiorama;
   const { runRadar } = await import("../src/trends/radar.js");
   const before = requests;
   try {
-    // flat space off and carousels paused: nothing uses a radar
+    // flat space and Hero Science Diorama off (whatever the live settings say) and carousels paused: nothing uses a radar
     (config as any).videos = { ...(config as any).videos, shortPerDay: 0, longPerWeek: 0 };
-    config.paused = { ...config.paused!, formats: [...new Set([...config.paused!.formats, "carousel"])] };
+    config.paused = { ...config.paused!, formats: [...new Set([...config.paused!.formats, "carousel"])], approvedFormats: ["flat-space", "hero-diorama"] };
+    config.heroDiorama = { automationMayApprove: true, shortPerDay: 1 };
+    assert.equal(budgetLib.radarWanted(), true, "Hero Science Diorama alone uses one");
+    config.heroDiorama = { automationMayApprove: true, shortPerDay: 0 };
     assert.equal(budgetLib.radarWanted(), false);
     assert.equal(await runRadar(), undefined, "the radar made no web request and no model call");
     assert.equal(requests, before, "not even the cooldown ledger was read");
-  } finally { (config as any).videos = JSON.parse(keep.videos); config.paused = JSON.parse(keep.paused); }
+  } finally { (config as any).videos = JSON.parse(keep.videos); config.paused = JSON.parse(keep.paused); config.heroDiorama = heroBefore; }
   assert.equal(budgetLib.radarWanted(), true, "restored: flat space makes Shorts");
   // the original pipeline's paused format: a trailer is refused before any narration or agent
   const { produceTrailer } = await import("../src/produce/trailer.js");
