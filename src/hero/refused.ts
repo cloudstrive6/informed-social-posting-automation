@@ -3,11 +3,11 @@
  * (style-tests/hsd/store.mjs), whatever happened. This reads the unpacked report as plain data: nothing in it is run, and
  * only files with these exact names are opened. It holds private words, so the public log gets counts only.
  */
-import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { basename, join } from "node:path";
 
-/** Telegram's limit for a picture's caption, and pictures enough to see every fault without filling the chat. */
-const CAPTION = 1000, PICTURES = 10, BIG = 20 * 1024 * 1024;
+/** Telegram takes captions of 1,024 characters and photos of 10 MB. Ten pictures are enough for every sheet the reviewer gets (eight). */
+const CAPTION = 1000, PICTURES = 10, BIG = 10 * 1024 * 1024;
 
 /** The newest report a run left on its shelf: maker/<date>-<run>-<attempt>/report.tar. The run is its number and nothing else. */
 export function newestReport(keys: string[], run: string | undefined): string {
@@ -18,33 +18,44 @@ export function newestReport(keys: string[], run: string | undefined): string {
   return mine[mine.length - 1].k;
 }
 
-interface Finding { kind: string; shot: string; t: number; what: string; fix: string }
 export interface Refused { text: string; pictures: { file: string; caption: string }[]; counts: string }
+/** Report values are data of any shape: only words and numbers are shown or compared. */
+const str = (x: unknown) => (typeof x === "string" || typeof x === "number" ? String(x) : "");
+const cut = (s: string, n: number) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join("")}…` : s; };
 
-/** Everything the last round said, and the pictures its findings are about. */
-export function refusedReport(dir: string, name: string): Refused {
-  const plain = (f: string) => { try { const s = lstatSync(join(dir, f)); return s.isFile() && s.size > 0 && s.size < BIG; } catch { return false; } };
+/** Everything the last round said, and the pictures its findings are about. `shelf` is the attempt the report is from. */
+export function refusedReport(dir: string, name: string, shelf = ""): Refused {
+  const plain = (f: string) => { // a real file inside the report, never something a link leads to
+    try { const s = lstatSync(join(dir, f)), real = realpathSync(join(dir, f)); return s.isFile() && s.size > 0 && s.size < BIG && real === join(realpathSync(dir), f); } catch { return false; }
+  };
   const read = (f: string): any => { if (!plain(f)) return undefined; try { return JSON.parse(readFileSync(join(dir, f), "utf8")); } catch { return undefined; } };
-  const list = (x: unknown): any[] => (Array.isArray(x) ? x : []), words = (x: unknown) => list(x).filter(v => typeof v === "string") as string[];
+  const list = (x: unknown): any[] => (Array.isArray(x) ? x : []), words = (x: unknown) => list(x).map(str).filter(Boolean);
   const verdict = read("work/verdict.json"), look = read("work/look.json"), block = words(verdict?.block), soft = words(verdict?.lookOnly);
-  const all = list(look?.findings).filter((f): f is Finding => !!f && typeof f.kind === "string" && Number.isFinite(f.t));
-  const must = all.filter(f => f.kind !== "look"), at = (f: Finding) => `${f.kind}, shot ${f.shot} at ${f.t} s: ${f.what} Fix: ${f.fix}`;
-  const lines = list(read("script.json")?.shots).map((s, i) => `  ${i + 1}. ${s?.text ?? ""}`);
-  const text = [`${name}: what stopped this film`, "",
-    ...(verdict ? [`MUST FIX (${block.length})`, ...block.map(x => `  - ${x}`), "", `HOW IT LOOKS (${soft.length}), never a reason to stop it`, ...soft.map(x => `  - ${x}`)] : ["The film step stopped before anything was judged, so this report holds no findings."]),
-    ...(verdict && !look ? ["", "Nobody reviewed the pictures of this last build."] : []),
-    ...(lines.length ? ["", "THE SCRIPT", ...lines] : [])].join("\n");
+  const must = list(look?.findings).filter(f => str(f?.kind) && f.kind !== "look" && Number.isFinite(f.t)).map(f => ({ shot: str(f.shot), t: f.t as number, says: `${str(f.kind)}, shot ${str(f.shot)} at ${f.t} s: ${str(f.what)} Fix: ${str(f.fix)}` }));
+  // a build clears the picture review but not the verdict before it, so a verdict with no review of its own can be an older build's
+  const old = !!verdict && !look && !block.some(x => x.startsWith("the pictures were never reviewed"));
+  const why = !verdict ? ["The film step stopped before anything was judged, so this report holds no findings."]
+    : old ? ["The last build was never judged: its review broke, or the step stopped first. The faults below are from the build before it, and may be fixed since."]
+    : !block.length ? ["The last review found nothing that stops the film. A later step (packing, drawing or joining) broke."]
+    : look ? [] : ["Nobody reviewed the pictures of this last build."];
 
-  // the picture nearest to each fault: a full-size one of the same shot if there is one, and the sheet with that moment
-  const pictures = new Map<string, string[]>(), add = (file: string, caption: string) => { if (plain(file)) pictures.set(file, [...(pictures.get(file) ?? []), caption]); };
-  const near = (xs: any[], f: Finding) => xs.filter(x => String(x?.shot) === String(f.shot) && Number.isFinite(x?.t)).sort((a, b) => Math.abs(a.t - f.t) - Math.abs(b.t - f.t))[0];
-  const full = list(read("sheets/full.json")).filter(x => /^full\d{2}\.jpg$/.test(x?.file)), frames = list(read("sheets/frames.json")).filter(x => Number.isInteger(x?.n) && x.n >= 0);
+  // the pictures nearest to each fault: the sheet with that moment, and a full-size one if there is one. The same shot first, or else by time alone
+  const seen = new Map<string, { at: string; says: string[] }>(), spots: string[] = [];
+  const near = <T extends { t: number; shot: unknown }>(xs: T[], f: { shot: string; t: number }): T | undefined => { const own = xs.filter(x => str(x.shot) === f.shot); return [...(own.length ? own : xs)].sort((a, b) => Math.abs(a.t - f.t) - Math.abs(b.t - f.t))[0]; };
+  const full = list(read("sheets/full.json")).filter(x => /^full\d{2}\.jpg$/.test(str(x?.file)) && Number.isFinite(x.t)), frames = list(read("sheets/frames.json")).filter(x => Number.isInteger(x?.n) && x.n >= 0 && Number.isFinite(x.t));
   for (const f of must) {
-    const small = near(frames, f), big = near(full, f);
-    if (small) add(`sheets/sheet${String(Math.floor(small.n / 8) + 1).padStart(2, "0")}.jpg`, `Frame marked ${Number(small.t).toFixed(1)} s, shot ${small.shot}. ${at(f)}`); // eight frames to a sheet, each stamped with its time
-    if (big) add(`sheets/${big.file}`, `${Number(big.t).toFixed(1)} s, shot ${big.shot}, the nearest full-size picture. ${at(f)}`);
+    const small = near(frames, f), own = full.filter(x => str(x.shot) === f.shot), big = own.length ? near(own, f) : undefined, where: string[] = [];
+    const add = (file: string, at: string) => { if (!plain(file)) return; const p = seen.get(file) ?? { at, says: [] }; p.says.push(`${at}: ${f.says}`); seen.set(file, p); where.push(`${file.slice(7)}, ${at}`); };
+    if (small) add(join("sheets", `sheet${String(Math.floor(small.n / 8) + 1).padStart(2, "0")}.jpg`), `the frame marked ${small.t.toFixed(1)} s`); // eight frames to a sheet, each stamped with its time
+    if (big) add(join("sheets", big.file), `full size, ${big.t.toFixed(1)} s`);
+    spots.push(`  - ${f.says}\n    see: ${where.join("; ") || "no picture"}`);
   }
-  const cut = (s: string) => { const c = [...s]; return c.length > CAPTION ? `${c.slice(0, CAPTION - 1).join("")}…` : s; };
-  const sent = [...pictures].slice(0, PICTURES).map(([file, c]) => ({ file: join(dir, file), caption: cut(c.join("\n\n")) }));
-  return { text, pictures: sent, counts: verdict ? `${block.length} must-fix, ${soft.length} look, ${must.length} seen in the pictures, ${sent.length} pictures` : "no verdict in this report" };
+  // the sheets go first: there are at most eight, so every fault is in a picture that is sent
+  const order = [...seen].sort(([a], [b]) => Number(basename(b).startsWith("sheet")) - Number(basename(a).startsWith("sheet"))).slice(0, PICTURES);
+  const pictures = order.map(([file, p]) => { const each = Math.floor(CAPTION / p.says.length) - 2; return { file: join(dir, file), caption: `${file.slice(7)}\n${p.says.map(s => cut(s, Math.max(20, each - 14))).join("\n\n")}` }; });
+  const script = list(read("script.json")?.shots).map((s, i) => `  ${i + 1}. ${str(s?.text)}`);
+  const text = [`${name}: why no film came back`, ...(shelf ? [`From ${shelf}`] : []), "", ...why,
+    ...(verdict ? ["", `MUST FIX (${block.length})`, ...block.map(x => `  - ${x}`), "", `HOW IT LOOKS (${soft.length}), never a reason to stop it`, ...soft.map(x => `  - ${x}`)] : []),
+    ...(spots.length ? ["", "WHERE TO SEE IT", ...spots] : []), ...(script.length ? ["", "THE SCRIPT", ...script] : [])].join("\n");
+  return { text, pictures, counts: verdict ? `${block.length} must-fix, ${soft.length} look, ${must.length} seen in the pictures, ${pictures.length} pictures${old ? ", from the build before the last" : ""}` : "no verdict in this report" };
 }

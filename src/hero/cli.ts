@@ -27,7 +27,7 @@
  * Pieces are saved under their own part of the private store, so a flat space run never picks one up. This log is public:
  * it only prints ids, step names and statuses.
  */
-import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { config, DATA } from "../lib/config.js";
@@ -323,15 +323,17 @@ const commands: Record<string, () => Promise<void>> = {
   "refused-pull": async () => {
     const s = store(), key = newestReport(await s.list("maker/"), env.FILM_RUN);
     if (!(await s.download(key, join(filmDir(), "report.tar")))) throw new Error("the report is not there");
+    writeFileSync(join(filmDir(), "shelf.txt"), key.split("/")[1]);
     log.info("the film's report is in");
   },
   refused: async () => {
     const { sendPicture, sendText } = await import("../notify/telegram.js"), { date, piece } = ref(), name = `InforMed ${date} ${piece} (${modeOf(env.FLAT_MODE)})`;
-    const dir = filmDir(), r = refusedReport(join(dir, "report"), name);
+    const dir = filmDir(), r = refusedReport(join(dir, "report"), name, `film run ${readFileSync(join(dir, "shelf.txt"), "utf8")} (date, run, attempt)`);
     writeFileSync(join(dir, "refused.txt"), r.text);
-    await sendText(join(dir, "refused.txt"), `InforMed-${date}-${piece}-refused.txt`, `${name}: why this film was refused. Nothing was booked or posted.`);
-    for (const p of r.pictures) await sendPicture(p.file, p.caption);
-    log.info(`${date} ${piece}: sent; ${r.counts}`);
+    await sendText(join(dir, "refused.txt"), `InforMed-${date}-${piece}-refused.txt`, `${name}: why no film came back. Nothing was booked or posted.`);
+    let lost = 0; for (const p of r.pictures) try { await sendPicture(p.file, p.caption); } catch { lost++; } // one that is turned away never holds back the others
+    log.info(`${date} ${piece}: sent; ${r.counts}${lost ? `; ${lost} not sent` : ""}`);
+    if (lost) process.exitCode = 1;
   },
   finish: async () => {
     const { notify } = await import("../notify/telegram.js"), { esc } = await import("../lib/html.js");
