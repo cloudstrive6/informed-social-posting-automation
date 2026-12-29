@@ -16,7 +16,7 @@ defaults:
 jobs:
   box:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40      # a slow machine takes twice as long as a fast one: about 28 minutes for everything
     strategy:
       fail-fast: false
       matrix:
