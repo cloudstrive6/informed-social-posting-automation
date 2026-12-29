@@ -59,6 +59,7 @@ jobs:
           for p in 0 1 2 3; do F=$(python3 -c "f=round($D*60);print(f*($p+1)//4-f*$p//4)"); ffmpeg -v error -y -f lavfi -i "testsrc2=size=1080x1920:rate=60" -frames:v "$F" -vf "drawbox=y=1250:w=iw:h=300:color=white:t=fill,format=yuv420p" -color_range tv -c:v libx264 -preset ultrafast "part-$p.mp4"; done
           bash assemble.sh 4; COVER_T="$(cat work/cover_t.txt)" ../../node_modules/.bin/tsx maker.mjs pack final.mp4 cover.jpg "$PWD/film"; ls film; (cd ../.. && npx tsx style-tests/hsd/check/filmcheck.mts "$PWD/style-tests/hsd")
       - name: A real build with an arm through a rail is still measured, photographed and refused
+        if: success() || failure()
         run: |
           rm -rf work scenes sheets good; mkdir -p work; cp check/{script,timing}.json .; python3 -I make_timeline.py timing.json
           python3 - <<'P'
