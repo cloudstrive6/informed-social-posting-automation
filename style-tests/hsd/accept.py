@@ -73,6 +73,7 @@ def shot(x):
     if x.get("to_scale") in (True, False): d["to_scale"] = x["to_scale"]
     return d
 SCALE = "Simplified, not to scale"
+ADVICE = "Not personal advice"
 STOPPED = "the scenes file stopped with "                          # run_scenes.py's words when the scenes file broke off half way
 def small_print(d, people):
     """Every shot of a scene without the person says that it is not to scale, unless the shot itself is drawn at true size. Decided here from the built files, so no one has to remember it."""
@@ -92,10 +93,15 @@ def signs(d):
         elif run: run["t1"] = round(s["t1"], 3)
         else: run = dict(t0=round(s["t0"], 3), t1=round(s["t1"], 3), text=s["small"]); out.append(run)
     return out
+def advice(file):
+    """The advice line the page writes by itself, from the program's own timeline and never from the build, for the list of what is on screen."""
+    try: a = json.load(open(file, encoding="utf-8")).get("advice")
+    except Exception: return []
+    return [dict(t0=round(num(a["t0"]), 3), t1=round(num(a["t1"]), 3), text=ADVICE)] if a and a.get("text") == ADVICE else []
 def person(d):
     """Whether a built scene holds the person: a skin moved by the person's own bones. A model that is only called spine03 is not one."""
     at = d.get("nodes", []); return any({"spine03", "wrist.R", "head"} <= {at[j].get("name") for j in s.get("joints", []) if isinstance(j, int) and 0 <= j < len(at)} for s in d.get("skins", []))
-def accept(src, dst):
+def accept(src, dst, timeline="timeline.json"):
     names = sorted(os.listdir(src)); out = {}; total = 0; people = set()
     if len(names) > 40: raise Refused("too many files")
     for n in names:
@@ -114,7 +120,7 @@ def accept(src, dst):
     def whole():
         d = small_print(plan(json.loads(out.get("shots.json", b"null"))), people)
         if any(f"{x['id']}.glb" not in out for x in d["scenes"]) or any(x["scene"] not in {y["id"] for y in d["scenes"]} for x in d["shots"]): raise Refused("the build is not whole")
-        out["shots.json"] = json.dumps(d).encode(); out["signs.json"] = json.dumps(signs(d)).encode()
+        out["shots.json"] = json.dumps(d).encode(); out["signs.json"] = json.dumps(signs(d) + advice(timeline)).encode()
     if not rep["errors"]: whole()
     else:                                                          # a faulted build may never be filmed (its errors stay in the report), but one that is whole can still be measured and looked at, so one correction gets every fault
         try:

@@ -43,4 +43,13 @@ if (!R('turn').errors.some(x => /one flat colour/.test(x))) bad.push('the hook h
 if (R('page').samples.some(x => x.hook)) bad.push('a film without a hook has one');
 if (bad.length) { console.log('FAIL', bad.join('; ')); process.exit(1); } console.log('HOOK TESTS passed');
 JS
+# the cover: a person cut to hips and legs is refused and the nearest whole one is taken; a good choice stays; when no picture can be a cover the choice stays and the film goes on. And the program's advice line is on the page
+mkdir -p "$D/cover/scenes" "$D/cover/work"; cp -r render.mjs player.js index.html fonts assets "$D/cover/"; "$1" -b --factory-startup -P cover_test.py -- assets/person_kit.npz - "$(W "$D/cover/scenes")" "$(W "$D/cover/timeline.json")" > "$D/cover.log" 2>&1 || { tail -n 15 "$D/cover.log"; exit 1; }
+echo '{"cover":{"words":"Your day"}}' > "$D/cover/script.json"; cp -r "$D/cover" "$D/stays"; cp -r "$D/cover" "$D/none"; pids=()
+pick() { (cd "$D/$1"; echo "$2" > work/t; echo "$3" > work/times; HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node render.mjs covers script.json work/t work/times > log 2>&1); }
+pick cover 1.00 '[[0,2],[2,4]]' & pids+=($!); pick stays 3.00 '[[0,2],[2,4]]' & pids+=($!); pick none 1.00 '[[0,1.9]]' & pids+=($!); for p in "${pids[@]}"; do wait "$p" || { cat "$D"/{cover,stays,none}/log; exit 1; }; done
+grep -q "moved: the person is cut to a body without a head" "$D/cover/log" && awk '{exit !($1 > 2)}' "$D/cover/work/t" && grep -q "the chosen picture passes" "$D/stays/log" && grep -qx 3.00 "$D/stays/work/t" && grep -q "no picture passes" "$D/none/log" && grep -qx 1.00 "$D/none/work/t" || { echo "FAIL the cover check"; cat "$D"/{cover,stays,none}/{log,work/t}; exit 1; }
+HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/stays/render.mjs" check > "$D/stays.log" 2>&1 || { cat "$D/stays.log"; exit 1; }
+if grep -q "advice line" "$D/stays.log"; then echo "FAIL the advice line"; cat "$D/stays.log"; exit 1; fi
+sed -i "s/TL.advice.text\] : \[\])\];/'' ] : [])];/" "$D/none/player.js"; HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/none/render.mjs" check > "$D/none.log" 2>&1 || true; grep -q "the advice line is not on screen" "$D/none.log" || { echo "FAIL a missing advice line passed"; exit 1; }; echo "COVER TESTS passed"
 echo "build tests passed"

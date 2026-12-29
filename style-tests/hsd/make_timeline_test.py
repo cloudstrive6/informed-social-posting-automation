@@ -25,4 +25,11 @@ assert hooked("One two three four five six", six)["t1"] == 2.53
 def quick(end): return lambda s, t: (t["scenes"][0].update(words=[{"start": .05 + .1 * i} for i in range(5)]), t["scenes"][1].update(w(end + .1, 3)))
 assert hooked("About 2.5", quick(1.3))["t1"] == 1.3 and hooked("About 2.5", quick(.8)) is None
 for h in ("about 2.5", "About 2", "bout 2.5", "2.5 metres", "About  2.5", "About 2.5 ", "90", "or 90", "5", "well-known", 5, ["About"], "x" * 81, "one two three four five six seven"): bad(f"hook {h}", lambda s, t: s.update(hook_text=h))
+# the advice line: written by the program in the last line with room for it, unless the script has its own
+P = {"shots": [{"s": i, "text": "one two three", "lab": "Your gut"} for i in range(3)]}; Q = {"duration": 9.0, "scenes": [w(.1, 3), w(3.1, 3), w(6.1, 3)]}
+def said(f=lambda s, t: None): s, t = copy.deepcopy(P), copy.deepcopy(Q); f(s, t); r = build(s, t); a = r.get("advice"); return a and (a["text"], [x["t0"] for x in r["shots"]].index(a["t0"]), a["t1"] - a["t0"] >= 2)
+N1, N2 = "A small study.", "A small study of adults, in one clinic only."
+assert "advice" not in o and said() == ("Not personal advice", 2, True) and said(lambda s, t: s["shots"][2].update(note=N1))[1] == 1 and said(lambda s, t: [x.update(note=N2 if i else N1) for i, x in enumerate(s["shots"])])[1] == 0
+assert said(lambda s, t: t.update(duration=7.2))[1] == 1 and said(lambda s, t: [x.update(note=N2) for x in s["shots"]]) is not None and all(said(lambda s, t: s["shots"][1].update({k: "Not personal advice"})) is None for k in ("lab", "note"))
+assert said(lambda s, t: s["shots"][1].update(note="Ask your doctor for personal advice.")) is not None
 assert wrap("a" * 37) is None; print("word tests passed")

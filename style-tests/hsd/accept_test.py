@@ -53,4 +53,10 @@ def faulted(spoil=None, errors=(ARM,)):
 ALL, ONLY = ["a.glb", "build_report.json", "person.json", "shots.json", "signs.json"], ["build_report.json"]; HALF = ["the scenes file stopped with ValueError: x", ARM]
 for name, got, must in (("whole", faulted(), (ALL, [ARM])), ("broken off", faulted(None, HALF[::-1]), (ONLY, HALF)), ("broken off after many faults", faulted(None, [ARM] * 70 + HALF[:1]), (ONLY, HALF[:1] + [ARM] * 59)), *((n, faulted(BAD[n]), (ONLY, [ARM])) for n in ("missing scene", "a gap", "backwards shot", "words as a colour")), ("no shots", faulted(lambda d, w: os.remove(d + "/shots.json")), (ONLY, [ARM])), *((n, faulted(BAD[n]), "refused") for n in ("outside link in 3D", "unknown name", "big"))):
     if got != must: print("FAIL a faulted build,", name, got); fail = 1
+# the page's own advice line is listed with the signs, from the program's timeline alone
+d = tempfile.mkdtemp(); good(d); t = d + "_t.json"; A_ = {"text": "Not personal advice", "t0": 1.0, "t1": 3.0}
+for a, must in ((A_, [{"t0": 1.0, "t1": 3.0, "text": "Not personal advice"}]), (None, []), ({**A_, "text": "Take more"}, [])):
+    json.dump({"advice": a} if a else {}, open(t, "w")); accept(d, d + "_out", t); got = [x for x in json.load(open(d + "_out/signs.json")) if x["text"] not in ("2 mm", "Simplified, not to scale")]; shutil.rmtree(d + "_out")
+    if got != must: print("FAIL the advice line:", got, "not", must); fail = 1
+shutil.rmtree(d); os.remove(t)
 print("accept:", len(BAD), "bad builds refused, the good one taken" if not fail else "tests FAILED"); sys.exit(fail)

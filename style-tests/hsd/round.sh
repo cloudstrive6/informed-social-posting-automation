@@ -7,6 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")"; B=${RUNNER_TEMP:?}/box
 faulted() { python3 -I -c "import json,sys;sys.exit(json.load(open('scenes/build_report.json'))['errors']==[])" 2> /dev/null; }          # a blocked build goes to its correction with or without a review
 none() { echo "{\"errors\":[\"$1\"],\"warnings\":[]}"; }
+# the cover's picture is measured: never a body without a head, and nothing on the face. A check that fails to run leaves the chosen second as it was
+covers() { ../../node_modules/.bin/tsx maker.mjs times > work/cover_times.json && timeout 300 node render.mjs covers script.json work/cover_t.txt work/cover_times.json > cover_check.log 2>&1 && grep -m1 "^COVER_CHECK" cover_check.log | tee -a "$GITHUB_STEP_SUMMARY" || echo "the cover could not be checked, so the chosen picture stays" | tee -a "$GITHUB_STEP_SUMMARY"; }
 if [ "$1" = build ]; then
   rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json work/left_out.json work/verdict.json
   python3 -I screen_scenes.py work/scenes.py > work/screen.txt || true
@@ -35,7 +37,7 @@ elif [ "$1" = review ]; then
   if [ "$D" = film ]; then
     if [ ! -d good ]; then echo "This video must not be made: its last build is still blocked." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
     [ "$USE" = this ] || { rm -rf scenes work; cp -r good/scenes good/work .; echo "the best earlier build is used" | tee -a "$GITHUB_STEP_SUMMARY"; }
-    ../../node_modules/.bin/tsx maker.mjs moment > work/cover_t.txt
+    ../../node_modules/.bin/tsx maker.mjs moment > work/cover_t.txt; covers
   fi
 elif [ "$1" = again ]; then
   M=../../node_modules/.bin/tsx; stop() { echo "This film may not be drawn again: $1." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
@@ -45,5 +47,5 @@ elif [ "$1" = again ]; then
   rm -rf scenes work sheets good; cp -r saved/scenes saved/work saved/sheets .; [ ! -f fresh_people.json ] || mv fresh_people.json work/recent_people.json; fine "the saved build is blocked by today's rules"
   for f in scenes/shots.json scenes/signs.json work/left_out.json; do [ ! -f "$f" ] || cp "$f" "saved/$f"; done          # a sign that today's rules leave out stays out
   bash "$PWD/round.sh" build; $M maker.mjs same || stop "the new build is not the reviewed one"
-  fine "the new build is blocked"; $M maker.mjs moment > work/cover_t.txt; echo "the reviewed film is ready to be drawn again" | tee -a "$GITHUB_STEP_SUMMARY"
+  fine "the new build is blocked"; $M maker.mjs moment > work/cover_t.txt; covers; echo "the reviewed film is ready to be drawn again" | tee -a "$GITHUB_STEP_SUMMARY"
 else exit 2; fi
