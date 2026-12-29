@@ -1708,6 +1708,57 @@ await blocks("a fact check whose findings change every round still gets every sc
 }, /^script: the fact check didn't pass: /, w => {
   assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [5, 5, undefined], "four fixes after the first draft, and no voice");
 });
+const emptyLimits = (o: any) => { for (const c of o.claims.filter((c: any) => c.result === "supported")) c.limits = ""; };
+// 2026-12-29 (the owner: "Yes, warn only"): a script with only should-level findings left goes on once no draft is left
+const mildFact = (o: any) => { o.verdict = "REVISE"; o.findings = [{ line: "Most fat leaves as gas.", severity: "should", problem: "Stronger than its evidence.", fix: "Say often." }]; };
+await allows("a fact check with the same should-fix every round: all five drafts are used, then it goes on with a warning", w => { setShould("warn"); w.answer["flat-fact-check"] = mildFact; }, (w, p) => {
+  assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [5, 5, 1]);
+  assert.ok(p.state.warnings?.some(x => /^script: should-fix still open after the last draft: Stronger than its evidence\./.test(x)), JSON.stringify(p.state.warnings));
+  const fact = p.json<any>("facts.json"), all = make.findingsOf(p);
+  assert.ok(fact.went_on.length >= 1 && fact.went_on.every((id: string) => all.find(f => f.id === id)?.severity === "should"));
+  assert.ok(!JSON.stringify(w.tasks.filter(t => ["flat-medical", "flat-trust", "flat-copy"].includes(t.name)).map(t => t.input)).includes("went_on"), "the final checks aren't told it was let through");
+});
+await allows("a should-fix the script went on with, still seen by the medical check and not listed again, warns too", w => {
+  setShould("warn"); w.answer["flat-fact-check"] = mildFact;
+  w.answer["flat-medical"] = (o: any) => { for (const x of o.settled ?? []) x.how = "still_open"; };
+}, (_w, p) => assert.ok(p.state.warnings?.some(x => /medical: earlier finding F\d+ is still open/.test(x)), JSON.stringify(p.state.warnings)));
+for (const [name, more, why] of [
+  ["a must-fix beside it", (o: any) => { o.findings.push({ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." }); }, /must-fix/],
+  ["an unsupported claim beside it", unsupported, /unsupported/],
+  ["a claim no source was opened for", (o: any) => ({ out: o, reply: { opened: [] } }), /opened/],
+  ["a medicine action beside it", (o: any) => { o.medicine_actions = [{ where: "s3", text: "One missed jab. No big deal.", why: "It says a missed dose doesn't matter." }]; }, /change a medicine/],
+  ["a HOLD", (o: any) => { o.verdict = "HOLD"; }, /fact check stopped it/],
+] as [string, (o: any) => any, RegExp][]) await blocks(`with "warn", a should-fix on the script never carries ${name}`, w => { setShould("warn"); w.answer["flat-fact-check"] = (o: any) => { mildFact(o); return more(o); }; }, why, w => assert.equal(w.counts.voice, undefined, "no voice is paid for"));
+await blocks("with \"block\", a should-fix left on the script stops it as before", w => { setShould("block"); w.answer["flat-fact-check"] = mildFact; }, /the rewrite made no progress.*an open should-fix/, w => assert.equal(w.counts.voice, undefined));
+// review, 2026-12-29: a retry that fills the record replaced the first reply, and 8 findings a round can leave a must-fix unasked
+for (const [name, spoil] of [["a must-fix", (o: any) => { o.findings.unshift({ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." }); }], ["a HOLD", (o: any) => { o.verdict = "HOLD"; o.claims.find((c: any) => c.result === "supported").result = "unchecked"; }]] as [string, (o: any) => void][])
+  await blocks(`with "warn", ${name} only the first reply named isn't lost when the retry fills the record`, w => {
+    setShould("warn");
+    w.answer["flat-fact-check"] = (o: any, t: any) => { mildFact(o); if (!t.input.fix_your_record) { emptyLimits(o); spoil(o); } };
+  }, /fact check didn't pass/, w => assert.equal(w.counts.voice, undefined));
+await blocks("with \"warn\", must-fixes no later check was asked about stop the script", w => {
+  setShould("warn");
+  w.answer["flat-fact-check"] = (o: any, _t: unknown, n: number) => { if (n >= 4) return mildFact(o); o.verdict = "REVISE"; o.findings = Array.from({ length: 5 }, (_, i) => ({ line: `Line ${n} ${i}.`, severity: "must", problem: `It's wrong ${n} ${i}.`, fix: "Fix it." })); };
+}, /fact check didn't pass/, w => assert.deepEqual([w.counts["flat-writer"], w.counts.voice], [5, undefined]));
+await allows("with \"warn\", must-fixes that a later draft settled don't hold a script with only a should-fix left", w => {
+  setShould("warn");
+  w.answer["flat-fact-check"] = (o: any, _t: unknown, n: number) => { mildFact(o); if (n < 2) o.findings.unshift({ line: `Line ${n}.`, severity: "must", problem: `It's wrong ${n}.`, fix: "Fix it." }); };
+}, w => assert.deepEqual([w.counts["flat-writer"], w.counts.voice], [5, 1]));
+await test("must-fixes settled: the last answer counts, and none is no answer", () => {
+  const ok = { verdict: "REVISE", findings: [{ severity: "should" }], claims: [] } as any, a = (finding: string, how: string) => ({ finding, how, why: "x" }) as any;
+  const f = (answers: any[][], first = ok, ids = ["F1"]) => make.mustsSettled(first, ids, answers);
+  assert.ok(f([[], [a("F1", "fixed")]])); assert.ok(f([[a("F1", "still_open")], [a("F1", "fixed")]])); assert.ok(f([], ok, []));
+  assert.ok(!f([])); assert.ok(!f([[a("F1", "fixed")], [a("F1", "still_open")], []])); assert.ok(!f([[a("F1", "fixed"), a("F1", "still_open")]])); assert.ok(!f([[a("F2", "fixed")]]));
+  for (const x of [{ verdict: "HOLD" }, { findings: [{ severity: "must" }] }, { claims: [{ result: "conflict" }] }, { claims: [{ result: "unsupported" }] }]) assert.ok(!f([[a("F1", "fixed")]], { ...ok, ...x }), JSON.stringify(x));
+});
+await test("only should-level findings left: every other line stops the script", () => {
+  const r = { verdict: "REVISE", claims: [], findings: [{ severity: "should" }, { severity: "tiny" }] } as any, was = [{ id: "F1", severity: "should" }, { id: "F2", severity: "must" }] as any;
+  const base = ["the verdict is REVISE", "an open should-fix"], f = (p: string[], x = r) => make.onlyShouldLeft(x, p, was);
+  assert.ok(f(base)); assert.ok(f([...base, "earlier finding F1 is still open"]));
+  for (const x of ["earlier finding F2 is still open", "earlier finding F9 is still open", "earlier finding F1 has no single answer", "an open must-fix", "a claim in s3 is unsupported", "a claim in s3 is unchecked", "a line in s2 wasn't checked", "s2: the checker doesn't agree that its care value is none", words.NO_MEDICINE_ANSWER, "hook_text must be checked once, on its own, as a true claim", "the advice scene is missing. The script is about something people take: x"]) assert.ok(!f([...base, x]), x);
+  assert.ok(!f([])); assert.ok(!f(["the verdict is REVISE"]), "a verdict that names nothing"); assert.ok(!f(base, { ...r, verdict: "HOLD" }));
+  assert.ok(!f(base, { ...r, findings: [{ severity: "must" }] })); assert.ok(!f(base, { ...r, findings: [{ severity: "odd" }] }));
+});
 await test("fact check rounds: the open findings, by line and severity, measured numbers aside", () => {
   const f = (line: string, severity = "must") => ({ line, severity });
   const a = make.openFindings([f("Most fat leaves as gas."), f("A tiny thing.", "tiny")], ["the verdict is REVISE", "an open must-fix"]);
@@ -1960,7 +2011,6 @@ await test("an earlier tiny finding that is still open doesn't block; an earlier
 });
 // the third real run (2026-12-10): the fact checker left `limits` empty on some claims, and code handed those gaps to the
 // writer, who can't fill them. Every Short used up its rounds on them.
-const emptyLimits = (o: any) => { for (const c of o.claims.filter((c: any) => c.result === "supported")) c.limits = ""; };
 await allows("a gap in the fact checker's own record goes back to the checker once, not to the writer", w => {
   w.answer["flat-fact-check"] = (o, _t, n) => { if (n === 0) emptyLimits(o); };
 }, (w, p) => {

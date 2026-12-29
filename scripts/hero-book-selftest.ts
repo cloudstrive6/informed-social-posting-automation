@@ -181,6 +181,25 @@ await test("a must-fix in the words goes back to the writer, and one that stays 
   assert.equal((await wordsOf(w3)).state.status, "skipped"); assert.equal(w3.counts.voice, undefined);
 });
 
+await test("a should-fix left on the script after the last draft warns, and the film still books, even when the medical check still sees it", async () => {
+  const mild = (o: any) => { notTaken(o); o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "should", problem: "Stronger than its evidence.", fix: "Say often." }]; };
+  for (const verdict of ["PASS", "REVISE"]) {
+    const w = heroWorld(); w.answer["flat-fact-check"] = mild;
+    w.answer["flat-medical"] = (o: any) => { o.verdict = verdict; for (const x of o.settled) x.how = "still_open"; };
+    const p = await whole(w);
+    assert.equal(p.state.status, "ready", `${verdict}: ${p.state.reason}`); assert.equal(w.counts["flat-writer"], 5);
+    assert.ok(p.state.warnings?.some(x => /^script: should-fix/.test(x))); assert.ok((await queue(w, p)).item);
+  }
+  // a part that failed without a reason beside it: the medical check is asked once more, and the film books
+  const again = heroWorld(); again.answer["flat-fact-check"] = mild;
+  again.answer["flat-medical"] = (o: any, _t: unknown, n: number) => { if (n) return; o.verdict = "REVISE"; o.looked_at.find((x: any) => x.part === "sources_and_claims").result = "fail"; for (const x of o.settled) x.how = "still_open"; };
+  const asked = await whole(again); assert.equal(asked.state.status, "ready", `${asked.state.reason}`); assert.ok(again.counts["flat-medical"] >= 2);
+  // a must-fix the medical check finds still stops it
+  const w = heroWorld(); w.answer["flat-fact-check"] = mild;
+  w.answer["flat-medical"] = (o: any) => { o.verdict = "REVISE"; o.issues = [issue("must")]; for (const x of o.settled) x.how = "still_open"; };
+  assert.equal((await whole(w)).state.status, "skipped");
+});
+
 await test("scene notes: each rule refuses on its own, by name", async () => {
   const d = draft(), base0 = sceneNotes({ scenes: d.scenes.map(x => ({ scene: x.id, text: x.text })) });
   // every word used below is in a fact, so only the rule under test can refuse it
@@ -705,6 +724,14 @@ await test("a swapped word: no new voice is paid for until the fact check passes
   let k = 0; const c = stuckWorld();
   c.w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++k > 1) o.rewordings.forEach((r: any) => { r.meaning = "changed"; }); };
   assert.equal((await twoVoices(c.w)).state.status, "skipped"); assert.equal(c.voiced.length, 1);
+});
+
+await test("a swapped word: the should-fix the script went on with still only warns after it", async () => {
+  const { w } = stuckWorld(); let k = 0;
+  w.answer["flat-fact-check"] = (o: any) => { notTaken(o); if (++k <= 5) { o.verdict = "REVISE"; o.findings = [{ line: "s1", severity: "should", problem: "Stronger than its evidence.", fix: "Say often." }]; } };
+  w.answer["flat-medical"] = (o: any) => { o.verdict = "REVISE"; for (const x of o.settled) x.how = "still_open"; };
+  const p = await twoVoices(w, start(w)); assert.ok(hero.waitsForFilm(p), `${p.state.reason}`); assert.equal(k, 6);
+  filmed(p); await checked(w, p); assert.equal(p.state.status, "ready", `${p.state.reason}`);
 });
 
 await test("a swapped word: a note on another scene opens nothing, a must-fix opens only its own scene, and the hook text and the advice line follow", async () => {
