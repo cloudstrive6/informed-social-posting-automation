@@ -12,4 +12,18 @@ try() { # verdicts, the round whose build must be filmed (0: none), the round wh
   [ "$got" = "$2" ] || { echo "FAIL verdicts $1 filmed build $got, not $2"; exit 1; }; }
 try "0" 1; try "3 0" 2; try "3 3" 2; try "3 4 4" 1; try "5 4 4" 1; try "4 4 4" 0; try "4 4 3" 3; try "3 5 4" 1; try "3 4 5" 1; try "3 5 5" 1; try "5 5 3" 3; try "5 3" 2; try "4 5 0" 3; try "4 3" 2
 try "3" 1 1; try "5" 1 1; try "4" 0 1; try "3 4" 1 2
+# the build step: a whole build is measured and photographed even when it has faults, and one that is not whole is not. The box, the screen and the page are stand-ins; accept.py is the real one
+cp "$H/accept.py" .; echo 'print("SCREEN_OK")' > screen_scenes.py; for f in run_scenes.py hsd_lib.py people.py timeline.json; do : > "$f"; done; mkdir -p assets; : > assets/person_kit.npz
+echo 'cp "$MADE"/* "$2/"' > box.sh
+echo "const fs = require('fs'); if (process.argv[2] === 'sheet') { fs.mkdirSync('sheets'); fs.writeFileSync('sheets/sheet01.jpg', ''); } else fs.writeFileSync('scenes/screen_report.json', '{}');" > render.cjs; sed -i 's/render\.mjs/render.cjs/g' round.sh
+export MADE=$T/made; mkdir -p "$MADE"; python3 - "$MADE" <<'P'
+import json, struct, sys
+d = sys.argv[1]; j = b'{"asset": {}} '; j += b" " * (-len(j) % 4); b = struct.pack("<II", len(j), 0x4E4F534A) + j; open(d + "/a.glb", "wb").write(b"glTF" + struct.pack("<II", 2, 12 + len(b)) + b)
+look = dict(bg="#fff", keyc="#fff", sky="#fff", ground="#fff", keyi=2, hemi=1, lamp=0, env=.1, keyp=[1, 2, 3])
+json.dump(dict(fps=60, scenes=[dict(id="a", t0=0)], shots=[dict(id="s1", scene="a", t0=0, t1=3, cam=[[0, [0, 0, 0], [0, 1, 0], 30]], look=[[0, look]], focus=[])], sounds=[]), open(d + "/shots.json", "w"))
+P
+built() { echo "{\"errors\":[$1],\"warnings\":[]}" > "$MADE/build_report.json"; mkdir -p work; : > work/scenes.py; echo old > work/verdict.json; bash round.sh build > "$T/log" 2>&1 || { cat "$T/log"; exit 1; }; [ ! -f work/verdict.json ] || { echo "FAIL an old verdict was kept"; exit 1; }
+  [ "$([ -f sheets/sheet01.jpg ] && [ -f scenes/screen_report.json ] && echo yes || echo no)" = "$2" ] || { echo "FAIL $3"; cat "$T/log"; exit 1; }; }
+built '' yes "a clean build was not photographed"; built '"an arm goes through a table"' yes "a whole build with a fault was not photographed"; built '"the scenes file stopped with ValueError: x"' no "half a build was photographed"
+rm "$MADE/a.glb"; built '"an arm goes through a table"' no "a build without its scene was photographed"
 echo "round tests passed"

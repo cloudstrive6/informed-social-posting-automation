@@ -7,12 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")"; B=${RUNNER_TEMP:?}/box
 none() { echo "{\"errors\":[\"$1\"],\"warnings\":[]}"; }
 if [ "$1" = build ]; then
-  rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json work/left_out.json
+  rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json work/left_out.json work/verdict.json
   python3 -I screen_scenes.py work/scenes.py > work/screen.txt || true
   if grep -qx SCREEN_OK work/screen.txt; then
     cp run_scenes.py hsd_lib.py people.py assets/person_kit.npz timeline.json work/scenes.py "$B/in/"; chmod -R a+rX "$B/in"
     BLENDER_DIR="$RUNNER_TEMP/blender" bash box.sh "$B/in" "$B/out" 900 /blender/blender -b --factory-startup -P /in/run_scenes.py -- /in/person_kit.npz /in/timeline.json /out /in/scenes.py > work/build.log 2>&1 || true
-    if python3 -I accept.py "$B/out" scenes && [ -s scenes/shots.json ] && [ "$(python3 -c "import json;print(len(json.load(open('scenes/build_report.json'))['errors']))")" = 0 ]; then
+    if python3 -I accept.py "$B/out" scenes && [ -s scenes/shots.json ]; then          # also a build with faults, when it is whole: the verdict still blocks it
       timeout 900 node render.mjs check > work/check.log 2>&1 || none "the built scenes could not be opened and measured" > scenes/screen_report.json
       timeout 900 node render.mjs sheet > work/sheet.log 2>&1 || rm -rf sheets
     fi
@@ -27,6 +27,7 @@ elif [ "$1" = review ]; then
   # the best build that may be filmed is kept (0 clean, 1 could look better, 2 a line is not shown), in case a later correction makes it worse
   case "$V" in 0) R=0 ;; 3) R=1 ;; 5) R=2 ;; *) R=9 ;; esac
   if [ "$R" != 9 ] && [ "$R" -le "$(cat good/rank 2> /dev/null || echo 9)" ]; then rm -rf good; mkdir good; cp -r scenes work good/; echo "$R" > good/rank; USE=this; else USE=good; fi
+  [ ! -f work/verdict.json ] || cp work/verdict.json "work/verdict$N.json"          # kept for the report: what each round was refused for
   D=film; if { { [ "$V" = 4 ] || [ "$V" = 5 ]; } && [ "$N" -lt 3 ]; } || { [ "$V" = 3 ] && [ "$N" = 1 ]; }; then
     if ../../node_modules/.bin/tsx maker.mjs fix; then D=fix; elif [ -d good ]; then echo "the correction failed, so the best build so far is used" | tee -a "$GITHUB_STEP_SUMMARY"; USE=good; else exit 1; fi
   fi

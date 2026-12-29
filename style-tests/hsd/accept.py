@@ -73,6 +73,7 @@ def shot(x):
     if x.get("to_scale") in (True, False): d["to_scale"] = x["to_scale"]
     return d
 SCALE = "Simplified, not to scale"
+STOPPED = "the scenes file stopped with "                          # run_scenes.py's words when the scenes file broke off half way
 def small_print(d, people):
     """Every shot of a scene without the person says that it is not to scale, unless the shot itself is drawn at true size. Decided here from the built files, so no one has to remember it."""
     for s in d["shots"]:
@@ -109,11 +110,16 @@ def accept(src, dst):
     rep = json.loads(out.get("build_report.json", b"null"))
     if not isinstance(rep, dict) or any(not isinstance(rep.get(k), list) or any(not isinstance(x, str) for x in rep[k]) for k in ("errors", "warnings")): raise Refused("no readable report")
     rep = {"errors": [x[:600] for x in rep["errors"][:60]], "warnings": [x[:600] for x in rep["warnings"][:60]]}; out["build_report.json"] = json.dumps(rep).encode()
-    if not rep["errors"]:
+    def whole():
         d = small_print(plan(json.loads(out.get("shots.json", b"null"))), people)
         if any(f"{x['id']}.glb" not in out for x in d["scenes"]) or any(x["scene"] not in {y["id"] for y in d["scenes"]} for x in d["shots"]): raise Refused("the build is not whole")
         out["shots.json"] = json.dumps(d).encode(); out["signs.json"] = json.dumps(signs(d)).encode()
-    else: out = {"build_report.json": out["build_report.json"]}
+    if not rep["errors"]: whole()
+    else:                                                          # a faulted build may never be filmed (its errors stay in the report), but one that is whole can still be measured and looked at, so one correction gets every fault
+        try:
+            if any(x.startswith(STOPPED) for x in rep["errors"]): raise Refused("only part of the film was built")
+            whole()
+        except Exception: out = {"build_report.json": out["build_report.json"]}
     os.makedirs(dst, exist_ok=True)
     for n, b in out.items():
         with open(os.path.join(dst, n), "wb") as f: f.write(b)
