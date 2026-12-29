@@ -5,21 +5,22 @@
 #   round.sh again            rebuilds the reviewed scenes file in saved/ (an earlier run's report), and goes on only if it is still allowed and still the same. No Claude
 set -euo pipefail
 cd "$(dirname "$0")"; B=${RUNNER_TEMP:?}/box
+faulted() { python3 -I -c "import json,sys;sys.exit(json.load(open('scenes/build_report.json'))['errors']==[])" 2> /dev/null; }          # a blocked build goes to its correction with or without a review
 none() { echo "{\"errors\":[\"$1\"],\"warnings\":[]}"; }
 if [ "$1" = build ]; then
-  rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json work/left_out.json
+  rm -rf scenes sheets "$B"; mkdir -p scenes work "$B/in" "$B/out"; rm -f work/look.json work/left_out.json work/verdict.json
   python3 -I screen_scenes.py work/scenes.py > work/screen.txt || true
   if grep -qx SCREEN_OK work/screen.txt; then
     cp run_scenes.py hsd_lib.py people.py assets/person_kit.npz timeline.json work/scenes.py "$B/in/"; chmod -R a+rX "$B/in"
     BLENDER_DIR="$RUNNER_TEMP/blender" bash box.sh "$B/in" "$B/out" 900 /blender/blender -b --factory-startup -P /in/run_scenes.py -- /in/person_kit.npz /in/timeline.json /out /in/scenes.py > work/build.log 2>&1 || true
-    if python3 -I accept.py "$B/out" scenes && [ -s scenes/shots.json ] && [ "$(python3 -c "import json;print(len(json.load(open('scenes/build_report.json'))['errors']))")" = 0 ]; then
+    if python3 -I accept.py "$B/out" scenes && [ -s scenes/shots.json ]; then          # also a build with faults, when it is whole: the verdict still blocks it
       timeout 900 node render.mjs check > work/check.log 2>&1 || none "the built scenes could not be opened and measured" > scenes/screen_report.json
       timeout 900 node render.mjs sheet > work/sheet.log 2>&1 || rm -rf sheets
     fi
   else echo "the file was refused by the screen"; fi
   rm -rf "$B"; [ -s scenes/build_report.json ] || none "the scenes file was not built: it was refused by the screen, or Blender stopped" > scenes/build_report.json
 elif [ "$1" = review ]; then
-  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look || { echo "the picture review failed"; [ -d good ] || exit 1; }; else echo "no pictures to review"; fi
+  N=$2; if ls sheets/sheet*.jpg > /dev/null 2>&1; then ../../node_modules/.bin/tsx maker.mjs look || { echo "the picture review failed"; [ -d good ] || faulted || exit 1; }; else echo "no pictures to review"; fi
   V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?
   # only signs at fault: they are left out, and the film is judged again without them
   if [ "$V" = 4 ] && ../../node_modules/.bin/tsx maker.mjs trim; then V=0; NEED_LOOK=1 ../../node_modules/.bin/tsx maker.mjs verdict || V=$?; fi
