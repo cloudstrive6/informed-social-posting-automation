@@ -75,7 +75,7 @@ window.renderAt = t => {
   let w = null; for (const x of WORDS) if (tt >= x[0]) w = x; const age = w ? tt - w[0] : 0, q = Math.min(1, age / 0.10), pop = w ? 0.72 + 0.28 * (1 - Math.pow(1 - q, 3)) + 0.06 * Math.sin(q * Math.PI) : 1;
   const ln = TL.shots.find(x => tt < x.t1) || TL.shots[TL.shots.length - 1];      // the label and the small print are the script's own, never the scene file's
   $('lab').replaceChildren(Object.assign(document.createElement('span'), { textContent: ln.lab })); fit($('lab').firstChild, 40, 850); $('cap').textContent = w ? w[1] : ''; $('cap').className = w && w[2] ? 'key' : ''; $('cap').style.transform = `scale(${pop})`; fit($('cap'), 150, 960);
-  const small = [...(ln.note_lines || []), ...(sh.small ? [sh.small] : [])]; $('note').className = small.length > 2 ? 'three' : '';      // the study's limits, then the program's own note on scale
+  const small = [...(ln.note_lines || []), ...(sh.small ? [sh.small] : []), ...(TL.advice && tt >= TL.advice.t0 && tt < TL.advice.t1 ? [TL.advice.text] : [])]; $('note').className = small.length > 3 ? 'four' : small.length > 2 ? 'three' : '';      // the study's limits, then the program's own note on scale and its advice line
   $('note').replaceChildren(...small.map(x => Object.assign(document.createElement('div'), { textContent: x }))); [...$('note').children].forEach(d => fit(d, small.length > 2 ? 31 : 36, 850));
   showHook(tt);      // signs stand where they would without it: one that ends up under the hook is reported, never moved
   $('tags').innerHTML = ''; for (const g of (sh.tags || [])) { if ((g.t0 !== undefined && tt < g.t0) || (g.t1 !== undefined && tt > g.t1)) continue;
@@ -128,6 +128,7 @@ window.fits = () => {
   const small = (el, least, what) => { if (parseFloat(getComputedStyle(el).fontSize) < least) out.push(`${what} is too long to read on a phone`); };
   TL.shots.forEach((l, i) => { renderAt((l.t0 + l.t1) / 2); wide($('lab').firstChild, 860, `line ${i + 1}: the label`); small($('lab').firstChild, 24, `line ${i + 1}: the label`); [...$('note').children].forEach(d => { wide(d, 860, `line ${i + 1}: the note`); small(d, 24, `line ${i + 1}: the note`); }); });
   for (const s of SH.shots) if (s.small) for (const l of TL.shots) { const a = Math.max(s.t0, l.t0), b = Math.min(s.t1, l.t1); if (b - a > .02) { renderAt((a + b) / 2); const d = $('note').lastChild; wide(d, 860, `shot ${s.id}: the note`); small(d, 24, `shot ${s.id}: the note`); } }
+  if (TL.advice) { renderAt((TL.advice.t0 + TL.advice.t1) / 2); const d = $('note').lastChild; if (d?.textContent !== TL.advice.text) out.push('the advice line is not on screen'); else { wide(d, 860, 'the advice line'); small(d, 24, 'the advice line'); } }
   if (HOOK) { renderAt(0); wide($('hook'), 944, 'the hook text'); small($('hook'), 48, 'the hook text'); }
   for (const w of WORDS) { $('cap').style.transform = 'none'; $('cap').textContent = w[1]; fit($('cap'), 150, 960); wide($('cap'), 1040, `the caption word at ${w[0]} s`); small($('cap'), 60, `the caption word at ${w[0]} s`); }
   return out;
@@ -137,6 +138,26 @@ window.cover = (t, words) => {
   renderAt(t); for (const id of ['lab', 'cap', 'note', 'tags', 'band', 'hook']) $(id).style.display = 'none'; const c = $('cover'), d = c.firstElementChild; c.style.display = 'block'; d.textContent = words;
   for (let px = 190; px >= 70; px -= 4) { d.style.fontSize = px + 'px'; if (d.scrollWidth <= 940 && d.getBoundingClientRect().height <= px * 1.08 * 3 + 4) return px; }
   return 0;
+};
+// Whether the film's frame at t can be the cover: a person in it is shown with the whole head, and neither the logo nor the cover's words sit on the body or the face. Gives the faults, and how good the picture is.
+window.coverFit = (t, words) => {
+  const px = cover(t, words), tt = Math.min(TL.dur - 0.001, Math.max(0, t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], bad = [], ray = new THREE.Raycaster(), solid = [];
+  const mine = o => { for (let x = o; x; x = x.parent) if (x.isSkinnedMesh || x.isBone) return true; return false; };      // the body, the clothes, and what is worn
+  S.root.traverse(x => { if (!x.isMesh) return; if (x.isSkinnedMesh) { x.boundingSphere = null; x.boundingBox = null; } if (x.material.opacity >= 0.99 && Math.max(...x.getWorldScale(new V3()).toArray()) > 0.004) solid.push(x); });
+  const first = (X, Y) => { ray.setFromCamera(new THREE.Vector2(X / W * 2 - 1, 1 - Y / H * 2), cam); ray.near = 0.05; ray.far = 80; return ray.intersectObjects(solid, false)[0]?.object; };
+  const at = p => { const q = p.clone().project(cam); return q.z > 1 ? null : [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H]; }, seen = p => { const q = p && at(p); return !!q && q[0] > 0 && q[0] < W && q[1] > 0 && q[1] < H && mine(first(...q) || {}); };
+  const place = n => bone(S, n)?.getWorldPosition(new V3()), hb = place('head');
+  let face = 0;
+  if (hb) {
+    const up = hb.clone().add(new V3(0, .21, 0)), lo = hb.clone().sub(new V3(0, .04, 0)), a = at(up), b = at(lo), side = a && b ? Math.abs(b[1] - a[1]) * .4 : 0, whole = !!a && !!b && a[1] > 0 && b[1] < H && (a[0] + b[0]) / 2 - side > 0 && (a[0] + b[0]) / 2 + side < W, sight = whole && [.35, .55, .75].some(k => seen(lo.clone().lerp(up, k)));
+    const body = ['spine01', 'spine03', 'spine05', 'upperleg01.L', 'upperleg01.R', 'lowerleg01.L', 'lowerleg01.R', 'upperarm01.L', 'upperarm01.R'].filter(n => seen(place(n) || place(n.replace('.', ''))));
+    if (sight) face = Math.abs(b[1] - a[1]) / H; else if (body.length) bad.push('the person is cut to a body without a head');
+    const q = $('logo').getBoundingClientRect(); let over = 0; for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) if (mine(first(q.left + (i + .5) / 6 * q.width, q.top + (j + .5) / 3 * q.height) || {})) over++;
+    if (over > 2) bad.push('the logo sits on the body');
+    const r = document.createRange(); r.selectNodeContents($('cover').firstElementChild); const w = r.getBoundingClientRect(); if (sight && b[1] > w.top + 10 && a[1] < w.bottom) bad.push('the words sit on the face'); }
+  for (const id of ['lab', 'cap', 'note', 'tags', 'band']) $(id).style.display = ''; $('cover').style.display = 'none';
+  const p = probe(t); if (p.found && p.rect && p.inFrame < .5) bad.push('its subject is out of the frame'); if (p.fill < .12) bad.push('it is nearly empty');
+  return { t, px, shot: sh.id, face: +face.toFixed(3), person: !!hb, bad };
 };
 // How unlike the last picture is to the first, 0 to 255 for an average point: a Short plays in a loop, so they should be nearly the same.
 window.loopGap = () => {
