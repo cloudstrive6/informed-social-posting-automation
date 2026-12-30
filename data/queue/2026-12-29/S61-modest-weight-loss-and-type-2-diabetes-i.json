@@ -77,8 +77,9 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-30T01:00:00.000Z",
-      "status": "sending",
-      "attempts": 1
+      "status": "unclear",
+      "attempts": 1,
+      "error": "fetch failed"
     },
     {
       "platform": "facebook",
