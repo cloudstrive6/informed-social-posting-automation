@@ -11,7 +11,7 @@ import { http, httpJson, sleep } from "../lib/http.js";
 import { log } from "../lib/log.js";
 
 const API = "https://api.postforme.dev/v1";
-const headers = () => ({ authorization: `Bearer ${env("POSTFORME_API_KEY", true)}`, "content-type": "application/json" });
+const headers = () => ({ authorization: `Bearer ${env("POSTFORME_API_KEY", true)}`, "content-type": "application/json", connection: "close" });
 const get = <T>(path: string) => httpJson<T>(`${API}${path}`, { headers: headers() });
 const postJson = <T>(path: string, body: object, once = false) => httpJson<T>(`${API}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body), ...(once ? { retries: 0 } : {}) });
 
@@ -47,12 +47,32 @@ export async function tiktokPhotosViaPostForMe(imageUrls: string[], caption: str
   return waitResult(post.id);
 }
 
-async function waitResult(postId: string) {
+type Page<T> = { data: T[]; meta?: { has_more?: boolean; total?: number } };
+type Result = { post_id: string; social_account_id: string; success: boolean; error?: unknown; platform_data?: { id?: string; url?: string } };
+
+function single<T>(page: Page<T>) {
+  if (page.data.length === 1 && !page.meta?.has_more && (page.meta?.total ?? 1) === 1) return page.data[0];
+}
+
+function verifiedResult(page: Page<Result>, postId: string, account: string) {
+  const result = single(page);
+  const id = result?.platform_data?.id;
+  if (result?.success !== true || result.post_id !== postId || result.social_account_id !== account ||
+      typeof id !== "string" || !id.trim() || id === postId) return;
+  return { id, url: result.platform_data?.url };
+}
+
+async function waitResult(postId: string, account?: string) {
   for (let i = 0; i < 40; i++) {
     await sleep(15_000);
-    const r = await get<{ data: { success: boolean; error?: unknown; platform_data?: { id?: string; url?: string } }[] }>(`/social-post-results?post_id=${postId}`);
+    const r = await get<Page<Result>>(`/social-post-results?post_id=${encodeURIComponent(postId)}`);
     const res = r.data[0];
     if (!res) continue;
+    if (account) {
+      const confirmed = verifiedResult(r, postId, account);
+      if (!confirmed) throw new Error("No unique successful TikTok result for this account and post");
+      return confirmed;
+    }
     if (!res.success) throw new Error(`TikTok (Post for Me) failed: ${JSON.stringify(res.error).slice(0, 400)}`);
     return { id: res.platform_data?.id ?? postId, url: res.platform_data?.url };
   }
@@ -72,16 +92,53 @@ export async function tiktokUpload(bytes: Buffer): Promise<string> {
   return media_url;
 }
 
-/** flat-space: one try, exactly this uploaded file and these settings, and the post counts only once TikTok confirms it. */
-export async function tiktokOnce(account: string, media_url: string, body: { caption: string; media: object; configuration: object }) {
-  const post = await postJson<{ id?: string }>("/social-posts", {
-    caption: body.caption, social_accounts: [account], media: [{ url: media_url, ...body.media }],
-    account_configurations: [{ social_account_id: account, configuration: body.configuration }],
-  }, true);
-  if (!post.id) throw new Error("Post for Me returned no post id");
-  const r = await waitResult(post.id);
-  if (r.id === post.id) throw new Error(`TikTok gave no id for Post for Me post ${post.id}`); // waitResult's "no answer yet"
-  return r;
+// A claim survives a runner restart. This reference is a lookup key, never proof of deduplication.
+const reference = (claim: string) => `informed-tiktok-${claim}`;
+
+export async function recoverTikTok(account: string, claim: string, caption: string) {
+  const key = reference(claim);
+  type Post = { id: string; external_id: string; caption: string; social_accounts: { id: string }[]; created_at: string };
+  const lookup = <T>(path: string) => httpJson<Page<T>>(API + path, { headers: headers(), timeoutMs: 8000, retries: 0 });
+  const post = single(await lookup<Post>("/social-posts?external_id=" + encodeURIComponent(key)));
+  if (typeof post?.id !== "string" || !post.id.trim() || post.external_id !== key || post.caption !== caption ||
+      post.social_accounts?.length !== 1 || post.social_accounts[0].id !== account) return;
+  const results = await lookup<Result>("/social-post-results?post_id=" + encodeURIComponent(post.id));
+  const confirmed = verifiedResult(results, post.id, account);
+  if (confirmed) return { ...confirmed, created: post.created_at };
+}
+
+/** Only retry a failed connection before a request could be sent. No redirects or replay on a lost reply. */
+async function createTikTok(payload: object) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await httpJson<{ id?: string }>(API + "/social-posts", {
+        method: "POST", headers: headers(), body: JSON.stringify(payload),
+        redirect: "error", retries: 0,
+      });
+    } catch (error) {
+      const code = (error as { cause?: { code?: string } }).cause?.code;
+      if (attempt !== 0 || !["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED"].includes(code ?? "")) throw error;
+      await sleep(1500);
+    }
+  }
+}
+
+export async function tiktokOnce(account: string, media_url: string, body: { caption: string; media: object; configuration: object }, claim: string) {
+  try {
+    const post = await createTikTok({
+      external_id: reference(claim), caption: body.caption, social_accounts: [account],
+      media: [{ url: media_url, ...body.media }],
+      account_configurations: [{ social_account_id: account, configuration: body.configuration }],
+    });
+    if (typeof post.id !== "string" || !post.id.trim()) throw new Error("Post for Me returned no post id");
+    const result = await waitResult(post.id, account);
+    if (result.id === post.id) throw new Error("TikTok confirmation pending");
+    return result;
+  } catch (error) {
+    const found = await recoverTikTok(account, claim, body.caption).catch(() => undefined);
+    if (found) return found;
+    throw error;
+  }
 }
 
 export async function tiktokViaPostForMe(file: string, caption: string) {

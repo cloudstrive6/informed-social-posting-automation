@@ -94,14 +94,16 @@ export function buildPost(item: ContentItem, p: Post): { body: PostBody; problem
     case "youtube:long": return { body: youtube(pk.title, pk.description, cover), problems };
     case "instagram:reel": {
       const caption = text("caption", social.instagram_caption, 2200);
-      if ((caption.match(/#[\p{L}\p{N}_]/gu) ?? []).length > 30) problems.push(`${key}: Instagram allows 30 hashtags at most`);
+      if ((caption.match(/#[\p{L}\p{N}_]/gu) ?? []).length > 5) problems.push(`${key}: Instagram allows 5 hashtags at most`);
       return { problems, body: { cover, instagram: { media_type: "REELS", caption, share_to_feed: "true", is_ai_generated: "true" } } };
     }
     case "tiktok:short": {
       const ms = item.media?.tiktok_cover_ms as number;
       if (!Number.isInteger(ms) || ms < 0 || !(ms < (item.media.duration ?? 0) * 1000)) problems.push(`${key}: media.tiktok_cover_ms must be a whole number of milliseconds inside the video`);
       const configuration = { privacy_status: "public", allow_comment: true, allow_duet: true, allow_stitch: true, is_ai_generated: true };
-      return { problems, body: { cover: null, tiktok: { caption: text("caption", social.tiktok_caption, 2200), media: { thumbnail_timestamp_ms: ms }, configuration } } };
+      const caption = text("caption", social.tiktok_caption, 2200);
+      if ((caption.match(/#[\p{L}\p{N}_]/gu) ?? []).length > 5) problems.push(`${key}: TikTok allows 5 hashtags at most`);
+      return { problems, body: { cover: null, tiktok: { caption, media: { thumbnail_timestamp_ms: ms }, configuration } } };
     }
     case "facebook:reel": return { problems, body: { cover: null, facebook: { upload_phase: "finish", video_state: "PUBLISHED", description: text("caption", social.facebook_caption, 5000), is_ai_generated: "true" } } };
   }

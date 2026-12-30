@@ -2,7 +2,7 @@
  * The only code that posts, holds or pulls flat-space items. The rules for what may post are in release.ts.
  *
  * 1. Never post twice. A post is claimed on main ("sending") before the first call that could create anything. If the
- *    claim isn't on main, nothing is sent and the post stays pending. After the claim there are no retries: any error or
+ *    claim isn't on main, nothing is sent and the post stays pending. After the claim a possible send is never repeated. A lost reply or
  *    missing id makes the post "unclear". A run that finds a post already "sending" marks it unclear too.
  * 2. Send exactly what was approved: the text from buildPost, and the bytes whose hash was just checked.
  * 3. One time for every platform. YouTube is uploaded early and scheduled. Spacing may move the item only before
@@ -28,7 +28,7 @@ import { probeDuration } from "../media/exec.js";
 import { notify } from "../notify/telegram.js";
 import { facebookReelOnce, instagramAiLabel, instagramReelOnce } from "./meta.js";
 import { addToPlaylists } from "./playlists.js";
-import { postForMeEnabled, tiktokAccount, tiktokOnce, tiktokUpload } from "./postforme.js";
+import { postForMeEnabled, recoverTikTok, tiktokAccount, tiktokOnce, tiktokUpload } from "./postforme.js";
 import { pushToMain, type Change, type Read } from "./pushMain.js";
 import { buildPost, coverProblems, lengthProblems, postKey, releaseProblems, sha256, slotProblems, stableJson } from "./release.js";
 import { coverUrl, mediaFile, releaseAssetUrl } from "./storage.js";
@@ -143,12 +143,40 @@ const saveResult = (item: ContentItem, p: PostTarget, claim: string) => save(`bo
   const { status, slot, remote_id, url, error, published_at } = p;
   const old = parseObject(read(recordFile(item, p.platform))) ?? {};
   if (old.claim && old.claim !== claim) return {};
+  if (old.status === "published" && status === "unclear") return {};
   const result = { status, remote_id, url, error, published_at };
   return {
     ...tryEdit(read, item, it => { Object.assign(it.posts.find(x => x.platform === p.platform)!, result, { attempts: 1 }); }),
     [recordFile(item, p.platform)]: json({ at: iso(), ...old, claim, slot, ...result }),
   };
 });
+
+/** A stopped worker may have posted. Look up the original claim without creating a new one. */
+async function reconcileTikTok(item: ContentItem, p: PostTarget) {
+  const record = readRecord(item, "tiktok");
+  if (record?.status !== "unclear" || !record.claim || record.claim === "none" || !record.at ||
+      !(flatDeps.now() - Date.parse(record.at) < 24 * 60 * MIN) || !postForMeEnabled()) return false;
+  const key = "tiktok-check:" + record.claim;
+  if (within(key, 10 * MIN)) return false;
+  mark(key);
+  const body = buildPost(item, p).body.tiktok;
+  if (!body) return false;
+  const found = await recoverTikTok(await tiktokAccount(), record.claim, body.caption);
+  if (!found) return false;
+  const result = { status: "published" as const, remote_id: found.id, url: found.url,
+    published_at: Number.isFinite(Date.parse(found.created)) ? found.created : record.at, error: undefined };
+  await flatDeps.push(`bot - matched TikTok result ${refOf(item)}`, read => {
+    const file = recordFile(item, "tiktok");
+    const live = parseObject(read(file));
+    if (live?.claim !== record.claim || live?.status !== "unclear") throw new Error("TikTok claim changed");
+    return {
+      ...tryEdit(read, item, it => Object.assign(it.posts.find(x => x.platform === "tiktok")!, result)),
+      [file]: json({ ...live, ...result }),
+    };
+  });
+  Object.assign(p, result);
+  return true;
+}
 
 /** A run stopped after its claim. The post may be out, so never send it again. */
 async function markUnclear(item: ContentItem, p: PostTarget) {
@@ -233,7 +261,7 @@ async function assertServes(url: string, hash: string) {
 interface Sent { id?: string; url?: string; scheduled?: boolean }
 
 /** Do every check that only reads, and return the function that sends. Nothing is created until that function runs. */
-async function prepare(item: ContentItem, p: PostTarget, files: Files): Promise<(sent: Sent) => Promise<void>> {
+async function prepare(item: ContentItem, p: PostTarget, files: Files, claim: string): Promise<(sent: Sent) => Promise<void>> {
   const { body, problems } = buildPost(item, p);
   if (problems.length) throw new Error(problems.join("; "));
   const { youtube, instagram, tiktok, facebook } = body;
@@ -257,7 +285,7 @@ async function prepare(item: ContentItem, p: PostTarget, files: Files): Promise<
   if (tiktok) {
     if (!postForMeEnabled()) throw new Error("TikTok needs Post for Me, because the direct API sends no AI label");
     const account = await tiktokAccount(), url = await tiktokUpload(files.video); // before the claim: it creates no post
-    return async sent => { Object.assign(sent, await tiktokOnce(account, url, tiktok)); };
+    return async sent => { Object.assign(sent, await tiktokOnce(account, url, tiktok, claim)); };
   }
   if (facebook) {
     env("META_PAGE_ACCESS_TOKEN", true); env("META_PAGE_ID", true);
@@ -288,7 +316,7 @@ export async function sendFlat(item: ContentItem, p: PostTarget, items: ContentI
     if (!due()) return false;
     if (slotProblems(item).length) throw new Error(slotProblems(item).join("; "));
     const files = await approvedFiles(item);
-    send = await prepare(item, p, files);
+    send = await prepare(item, p, files, claim);
     if (p.platform !== "instagram") await checkLabel(item);
     if ((p.status as PostTarget["status"]) !== "pending") return false; // the label is missing, so this was just stopped
     p.status = "sending";
@@ -530,7 +558,7 @@ async function pullLost(ref: Ref) {
 }
 
 /** Every publisher cycle, before anything is sent: enforce holds and pulls, settle interrupted posts, report blocked items. */
-export async function tidyFlat(items: ContentItem[]) {
+export async function tidyFlat(items: ContentItem[], onRecovered: (item: ContentItem, post: PostTarget) => void) {
   // YouTube was sent, and its slot hasn't passed (or can't be read)
   const waiting = (yt: Partial<PostTarget> | undefined) =>
     !!yt?.status && !yt.private_at && ["sending", "scheduled", "unclear"].includes(yt.status) && !(Date.parse(yt.slot ?? "") <= flatDeps.now());
@@ -553,7 +581,13 @@ export async function tidyFlat(items: ContentItem[]) {
       }
       for (const p of item.posts) {
         if (p.status === "sending") await markUnclear(item, p);
-        else if (p.status === "unclear") await alertUnclear(item, p); // only if the owner hasn't been told yet
+        else if (p.status === "unclear") {
+          if (p.platform === "tiktok" && await reconcileTikTok(item, p).catch(() => false)) {
+            onRecovered(item, p);
+            continue;
+          }
+          await alertUnclear(item, p);
+        }
       }
       await recheckLabel(item);
       if (!isPulled(item) && (!item.posts.length || !["ready", "held", "failed"].includes(item.status))) await alertOwner(`bad:${name}`, `${name} can't post: its posts or status are missing or damaged.${booked ? " Its YouTube video is still booked, so pull it if that's wrong." : ""}`);

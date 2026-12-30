@@ -171,7 +171,7 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   if (is(/rupload\.test|pfm\.test/)) return ok({});
   if (is(/postforme.*social-accounts/)) return ok({ data: [{ id: "acct", username: "informedlab", status: "connected" }] });
   if (is(/postforme.*create-upload-url/)) return ok({ upload_url: "https://pfm.test/put", media_url: "https://pfm.test/media" });
-  if (is(/postforme.*social-post-results/)) return ok({ data: [{ success: true, platform_data: { id: "TT1" } }] });
+  if (is(/postforme.*social-post-results/)) return ok({ data: [{ post_id: "PFM1", social_account_id: "acct", success: true, platform_data: { id: "TT1" } }] });
   if (is(/postforme.*social-posts/)) return ok({ id: "PFM1", status: "processing" });
   if (served.has(u)) return new Response(new Uint8Array(served.get(u)!), { status: 200 });
   broken.push(`unexpected request: ${r.method} ${u}`);
@@ -377,7 +377,8 @@ try {
       ["a video link in a description", (i: Item) => { i.package.social!.youtube_short_description = "Text\nhttps://youtu.be/abc"; }, /the description/],
       ["a TikTok caption over 2,200", (i: Item) => { i.package.social!.tiktok_caption = "x".repeat(2201); }, /the caption/],
       ["an Instagram caption over 2,200", (i: Item) => { i.package.social!.instagram_caption = "x".repeat(2201); }, /the caption/],
-      ["31 hashtags on Instagram", (i: Item) => { i.package.social!.instagram_caption = Array.from({ length: 31 }, (_, n) => `#tag${n}`).join(" "); }, /30 hashtags at most/],
+      ["6 hashtags on Instagram", (i: Item) => { i.package.social!.instagram_caption = Array.from({ length: 6 }, (_, n) => `#tag${n}`).join(" "); }, /5 hashtags at most/],
+      ["6 hashtags on TikTok", (i: Item) => { i.package.social!.tiktok_caption = "#a #b #c #d #e #f"; }, /5 hashtags at most/],
       ["half an emoji in a caption", (i: Item) => { i.package.social!.instagram_caption = "hi " + String.fromCharCode(0xd83d); }, /half of an emoji/],
       ["half an emoji in a tag", (i: Item) => { i.package.tags = ["hi " + String.fromCharCode(0xde00)]; }, /would change the tags/],
       ["a number as the working_title", (i: Item) => { i.plan.working_title = 123 as any; }, /plan needs/],
@@ -540,6 +541,7 @@ try {
     for (const url of served.keys()) assert.ok(reqs.findIndex(r => r.url === url) >= 0 && reqs.findIndex(r => r.url === url) < at0, `${url} is checked first`);
     const tt = calls(/^POST .*\/social-posts$/)[0].body;
     assert.deepEqual(tt, {
+      external_id: "informed-tiktok-" + record(i, "tiktok").claim,
       caption: "TikTok text", social_accounts: ["acct"], media: [{ url: "https://pfm.test/media", thumbnail_timestamp_ms: 1500 }],
       account_configurations: [{ social_account_id: "acct", configuration: { privacy_status: "public", allow_comment: true, allow_duet: true, allow_stitch: true, is_ai_generated: true } }],
     });
@@ -853,6 +855,40 @@ try {
     assert.equal(statuses(i)[platform], "unclear");
     assert.equal(alerts(/unclear whether it's out/), 1);
   });
+  for (const mode of ["lost reply", "late result", "wrong account", "two matches", "connection refused", "reset without receipt"]) {
+    await test(`TikTok recovery: ${mode}`, async () => {
+      const i = make("short", { posts: ["tiktok:short"], slot: at(0) });
+      start([i]);
+      let creates = 0;
+      let available = mode !== "late result";
+      fault = r => {
+        if (r.method === "POST" && r.url.endsWith("/social-posts")) {
+          creates++;
+          assert.equal(r.body.external_id, "informed-tiktok-" + record(i, "tiktok").claim);
+          if (mode === "connection refused" && creates > 1) return;
+          const code = mode === "connection refused" ? "ECONNREFUSED" : "ECONNRESET";
+          throw Object.assign(new Error("fetch failed"), { cause: { code } });
+        }
+        if (r.url.includes("/social-posts?external_id=")) {
+          if (!available || mode === "reset without receipt") return ok({ data: [] });
+          const post = { external_id: "informed-tiktok-" + record(i, "tiktok").claim, id: "PFM1",
+            caption: "TikTok text", social_accounts: [{ id: mode === "wrong account" ? "other" : "acct" }] };
+          return ok({ data: mode === "two matches" ? [post, post] : [post] });
+        }
+      };
+      await cycle();
+      if (!available) assert.equal(statuses(i).tiktok, "unclear");
+      available = true;
+      clock += HOUR;
+      await cycle();
+      await cycle();
+      assert.equal(creates, mode === "connection refused" ? 2 : 1);
+      const success = ["lost reply", "late result", "connection refused"].includes(mode);
+      assert.equal(statuses(i).tiktok, success ? "published" : "unclear");
+      assert.equal(record(i, "tiktok").remote_id, success ? "TT1" : undefined);
+    });
+  }
+
   // TikTok's file goes up before the claim: a stored file is no post, so a failure there waits and is tried again
   for (const [name, re, answer] of [
     ["upload address call fails", /create-upload-url/, down], ["upload address is missing", /create-upload-url/, () => ok({})],

@@ -32,10 +32,10 @@ import { longDescription, refreshFunnel, rememberFunnel, shortDescription, watch
 const LOG = join(DATA, "published", "log.jsonl");
 const MAX_ATTEMPTS = 3;
 
-function logPost(item: ContentItem, p: PostTarget) {
+function logPost(item: ContentItem, p: PostTarget, at = new Date().toISOString()) {
   ensureDir(join(DATA, "published"));
   appendFileSync(LOG, JSON.stringify({
-    at: new Date().toISOString(), date: item.date, id: item.id, kind: item.kind, platform: p.platform, format: p.format,
+    at, date: item.date, id: item.id, kind: item.kind, platform: p.platform, format: p.format,
     slot: p.slot, slotKey: p.slotKey, status: p.status, remote_id: p.remote_id, url: p.url, error: p.error,
     title: item.package.title, topic: item.plan.topic, hook: item.script?.hook_pattern, thumb_layout: item.package.thumbnail?.layout, trend_stage: item.plan.trend_stage,
     ...postMeta(item), // experiments, words, length_s, scenes: arm tables and the readout join on these
@@ -156,7 +156,7 @@ async function publishFlat() {
       await alertOwner(`file:${f}:${existsSync(file) ? sha256(readFileSync(file)).slice(0, 12) : ""}`, `data/queue/${f} can't be read or used, so nothing in it can post. Please fix it.`);
     }
     const flat = items.filter(isFlat).sort((a, b) => String(a.posts?.[0]?.slot).localeCompare(String(b.posts?.[0]?.slot)));
-    await tidyFlat(flat);
+    await tidyFlat(flat, (item, post) => logPost(item, post, post.published_at));
     for (const item of flat) {
       if (item.status !== "ready" || isPaused(item)) continue;
       for (const p of item.posts) {
