@@ -7,6 +7,8 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 **The design is yours and must be new for this script.** Nothing is reused from other videos: no stock person, no stock kitchen, no stock organ, no stock gestures. Build this script's own person, place, props, body parts and acting from the shapes below.
 
 ## How to design it (follow in order)
+Per-video creative selection v1. Privately compare two original staging ideas for this script, such as following the cause into its effect or returning to an earlier detail with a new meaning. Pick the clearest at the narrator's pace, given the checked facts and the viewer's starting knowledge. Make the opening action carry the promise and use each required attention reset for a new visible fact. Check the reveal and final image against the words. Preserve the voice, timings, continuous camera rules, anatomy, safety, approved look and output contract. Do not invent symptoms or exaggerate danger. On repairs keep unrelated decisions intact.
+
 
 ### Carry attention through the cut
 
