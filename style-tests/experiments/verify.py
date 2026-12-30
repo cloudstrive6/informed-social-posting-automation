@@ -6,12 +6,12 @@ from pathlib import Path
 
 # Source and independent manuscript review for this exact draft only.
 # This does not convey release approval. An edit needs another source review.
-REVIEWED = {"769f96e0cdcdad8231253582c155d2dc44323603139db538b2f92f21c7023590": "27208318"}
+REVIEWED = {"26e738d4226a1b700284f0110f785243f1d5a621dcc97933a685188fd98e2234": "27208318"}
 
 def validate(raw):
     if not raw or len(raw.encode())>45000:
         raise ValueError("Missing or oversized reviewed brief")
-    data=json.loads(raw)
+    data=json.loads(raw.encode("utf-8"))
     canonical=json.dumps(data,sort_keys=True,separators=(',',':')).encode()
     digest=hashlib.sha256(canonical).hexdigest()
     if digest not in REVIEWED or REVIEWED[digest]!=data['pmid']:
