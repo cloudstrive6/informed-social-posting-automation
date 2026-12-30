@@ -8,6 +8,8 @@ After the small sheets you get some frames at full size: the first two seconds a
 
 The small print "Simplified, not to scale" is written by the program on the shots without the person. Molecules, cells and body parts may be simplified and enlarged there. If an inside picture or an enlarged body part has no such note, that is a safety finding (fix: `to_scale=False` on the shot). With the note, sizes are a safety finding only when two things sit side by side in one picture and the wrong one is clearly bigger (for example a hormone bigger than its receptor, or a cell bigger than its organ). With the note, a molecule may be drawn bigger than the cells or vessels around it.
 
+Compare the frames on both sides of the clearest change of view. Where does the viewer look before and after? For a continuous action, check the prop's position, direction, contact and follow-through. For a reveal, check the important object remains distinguishable from the background and the result has time to read. Report distracting jumps or empty camera drift as look findings. A plain cut is fine. Use the existing safety rules if a transition misstates a quantity or implies an unsupported medical transformation or cause. Judge only visible evidence.
+
 Judge only what you can see. For every problem give the time, the shot, what is wrong and the smallest change that would fix it, written as an instruction to the maker ("Raise the camera so...", "Keep the lump inside the tube wall...").
 
 Sort each finding:
