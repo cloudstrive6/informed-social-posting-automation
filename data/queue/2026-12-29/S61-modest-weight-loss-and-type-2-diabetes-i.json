@@ -77,9 +77,11 @@
       "format": "short",
       "slotKey": "short",
       "slot": "2026-12-30T01:00:00.000Z",
-      "status": "unclear",
-      "attempts": 1,
-      "error": "fetch failed"
+      "status": "published",
+      "attempts": 2,
+      "remote_id": "v_pub_file~v2-1.7724968995732768820",
+      "url": "https://www.tiktok.com/@informedlab/video/7724969367955377460",
+      "published_at": "2026-12-30T05:46:28.000Z"
     },
     {
       "platform": "facebook",
