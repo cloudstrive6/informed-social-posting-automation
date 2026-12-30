@@ -30,11 +30,6 @@ export function workflowOf(env=process.env,budget){
   const m=/\/\.github\/workflows\/([a-z0-9-]+)\.ya?ml@/i.exec(env.GITHUB_WORKFLOW_REF||'');
   const name=m?m[1].toLowerCase():'';
   const shares=budget?.shares??{};
-  if ((name === 'flat-hero' || name === 'hsd-maker') && env.FLAT_MODE === 'test' &&
-      env.GITHUB_EVENT_NAME === 'workflow_dispatch' && Object.hasOwn(shares, 'hero-preview')) {
-    if (dayOf(Date.now()) !== '2026-12-30' || env.GITHUB_RUN_ATTEMPT !== '1') hold('private preview window closed');
-    return 'hero-preview';
-  }
   if(Object.hasOwn(shares,name)&&name!=='other')return name;
   const head=name.split('-')[0];
   return head&&head!=='other'&&Object.hasOwn(shares,head)?head:'other';
@@ -110,7 +105,6 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
       hold('Claude and the private backup are cooling down');
     }
     const entries=s.day===day?s.entries:[];
-    if (ctx.workflow === 'hero-preview' && day !== '2026-12-30') hold('private preview window closed');
     const carry=s.day===day?(s.carry??0):0;
     if(!Number.isInteger(carry)||carry<0||carry>LIMIT)hold('invalid accounting carry');
     // One workflow can never use more than its share, so flat space cannot starve radar, daily, analytics or telegram.

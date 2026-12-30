@@ -215,11 +215,7 @@ const commands: Record<string, () => Promise<void>> = {
     const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.FLAT_MODE), off = mode === "real" ? notReady() : undefined;
     // said before any AI is used, so a switched-off format costs nothing
     if (off) { log.warn(`nothing is made: ${off}`); return; }
-    // This comparison needs a fresh plan. Keep the previous test in the topic history and its saved files intact.
-    const states = mode === "test" && env.GITHUB_EVENT_NAME === "workflow_dispatch"
-      ? f.states.filter(s => !(s.date === "2026-12-29" && s.piece === "S62"))
-      : f.states;
-    const items = loadItems(), work = planHero({ mode, today: localDate(config.audience.timezone), states, items, quota: heroQuota("short") });
+    const items = loadItems(), work = planHero({ mode, today: localDate(config.audience.timezone), states: f.states, items, quota: heroQuota("short") });
     if (work.resume) { f.work = work.resume; saveJson(planFile(), f); log.info(`${work.resume.date} ${work.resume.piece}: continues`); return; }
     if (!work.fresh) { log.info("no date has room"); return; }
     if (f.none >= TOPIC_TRIES) { log.warn("no topic passed today, so the next try is tomorrow"); return; }
