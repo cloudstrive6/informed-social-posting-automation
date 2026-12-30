@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cameraPlan, smooth} from './camera.js';
+import {cameraPlan, smooth, cutMotion} from './camera.js';
 const key = (t,d=3) => [t,[0,-d,0],[0,0,0],40];
 const shots = Array.from({length:16},(_,i)=>({scene:String(i),t0:i,t1:i+1,cam:[key(i),key(i+1)]}));
 const tl={dur:16,shots:shots.map(({t0,t1})=>({t0,t1,care:'none'}))};
@@ -27,4 +27,18 @@ assert.equal(test(a,{...same,cam:[key(1,-3)]}).joins.length,0);
 assert.equal(test(a,{...same,cam:[key(1,1)]}).cues[0].kind,'push');
 assert.equal(cameraPlan([{...a,cam:[key(0,1),key(1)]}],tl).cues[0].kind,'pull');
 assert.deepEqual(cameraPlan([],tl),{joins:[],cues:[]});
+// The native frame must not be layered or softened around an edit.
+for(const j of plan.joins){
+  const mid=(j.start+j.end)/2, h=(j.end-j.start)/2;
+  assert.equal(cutMotion(j,j.start,false),0);
+  assert.equal(cutMotion(j,j.end,true),0);
+  assert.ok(cutMotion(j,mid,false)>0 && cutMotion(j,mid,false)<=1);
+  assert.ok(cutMotion(j,mid-.5*h,false)<cutMotion(j,mid-1/60,false));
+  for(const frame of [0,1,2,4,7]){
+    const a=cutMotion(j,mid-frame/60,false), b=cutMotion(j,mid+frame/60,true);
+    assert.ok(a>=0 && b<=0 && Math.abs(a+b)<1e-10);
+  }
+}
+assert.ok(cutMotion({start:0,end:.24},.12,false)<.4);
+assert.equal(cutMotion({start:0,end:0},0,false),0);
 console.log('Camera timing, care, anchors, lens, axis, spacing and repeatability passed');

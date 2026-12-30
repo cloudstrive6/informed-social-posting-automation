@@ -11,6 +11,24 @@ grep -hE "TESTS (passed|FAILED)|^FAIL" "$D"/*.log || true
 mkdir -p "$D/page/scenes"; cp -r render.mjs player.js camera.js index.html fonts "$D/page/"; K=$(W "$PWD/node_modules"); P=$(node -p "require('url').pathToFileURL('$(W "$PWD/render.mjs")').href")
 "$1" -b --factory-startup -P page_test.py -- assets/person_kit.npz - "$(W "$D/page/scenes")" "$(W "$D/page/timeline.json")" > "$D/page.log" 2>&1 || { tail -n 15 "$D/page.log"; exit 1; }
 HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/page/render.mjs" check > "$D/check.log" 2>&1 || { cat "$D/check.log"; exit 1; }
+# The original name/occlusion fixture suppresses camera moves by design.
+# Isolate a second copy with travel, lens moves and one same-set dolly.
+cp -r "$D/page" "$D/edges"
+node - "$(W "$D/edges")" <<'JS'
+const fs=require('node:fs'), dir=process.argv[2];
+const update=(file,modify)=>{
+  const path=dir+'/'+file, data=JSON.parse(fs.readFileSync(path,'utf8'));
+  modify(data.shots); fs.writeFileSync(path,JSON.stringify(data));
+};
+update('timeline.json',shots=>shots.forEach(s=>s.names=[]));
+update('scenes/shots.json',shots=>{
+  shots.forEach(s=>s.tags=[]);
+  shots[1].focus='dial';
+  shots[4].scene=shots[3].scene;
+  shots[4].cam[0][1][1]=-4;
+});
+JS
+HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/edges/render.mjs" edges all
 node - "$(W "$D/page/scenes/screen_report.json")" <<'JS'
 const E = require(process.argv[2]).errors, say = n => E.filter(x => x.startsWith(`the name '${n}'`)).join(), bad = [];
 for (const n of ['Iron', 'Salt', 'Vessel', 'Gut wall', 'Sunk ends', 'Speck']) if (say(n)) bad.push('a clear name was refused: ' + say(n));

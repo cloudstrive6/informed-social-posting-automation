@@ -11,6 +11,43 @@ const [mode,...a]=process.argv.slice(2);
 try{
   const p=await b.newPage();await p.setViewport({width:1080,height:1920});p.on('pageerror',e=>console.log('PAGEERROR',e.message));p.on('console',m=>['error','warn'].includes(m.type())&&!/GPU stall/.test(m.text())&&console.log(m.type(),m.text().slice(0,400)));
   await p.goto(`http://127.0.0.1:${srv.address().port}/index.html`);await p.waitForFunction('window.ready===true',{timeout:60000});
+  if(mode==='edges'){
+    // Browser regression with the actual scene player, including unjoined cuts.
+    const count=await p.evaluate(async requireAll=>{
+      const {shots}=await (await fetch('scenes/shots.json')).json();
+      const tl=await (await fetch('timeline.json')).json();
+      const {cameraPlan}=await import('./camera.js');
+      const {joins}=cameraPlan(shots,tl);
+      if(!joins.length) throw Error('No active camera join tested');
+      if(requireAll) for(const mode of ['dolly','track','into','out']){
+        if(!joins.some(j=>j.mode===mode)) throw Error('Missing join '+mode);
+      }
+      const list=[...document.querySelectorAll('canvas')];
+      if(list.length!==1) throw Error('Expected one native scene canvas');
+      const [canvas]=list;
+      let count=0;
+      const proto=CanvasRenderingContext2D.prototype, original=proto.drawImage;
+      proto.drawImage=function(source,...args){
+        if(source instanceof HTMLCanvasElement) throw Error('Unexpected scene composite');
+        return original.call(this,source,...args);
+      };
+      try{
+        for(const shot of shots.slice(1)){
+          const cut=Math.ceil(shot.t0*60-1e-8);
+          for(const delta of [-6,-2,-1,0,1,2,6]){
+            renderAt((cut+delta)/60);
+            const style=getComputedStyle(canvas);
+            if(document.querySelectorAll('canvas').length!==1 || canvas.width!==1080 || canvas.height!==1920 ||
+               style.filter!=='none'||style.transform!=='none'||style.opacity!=='1'||style.display==='none'||
+               canvas.clientWidth!==1080||canvas.clientHeight!==1920) throw Error('Non-native frame near '+shot.id);
+            count++;
+          }
+        }
+      }finally{proto.drawImage=original}
+      return {frames:count,active:joins.length};
+    },a.includes('all'));
+    console.log('Sharp transition samples passed:',count);
+  }
   if(mode=='info'){console.log(await p.evaluate(()=>{const g=document.querySelector('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info');return g.getParameter(e.UNMASKED_RENDERER_WEBGL)}))}
   if(mode=='still'){for(const t of a){const t0=Date.now();await p.evaluate(t=>renderAt(t),+t);const n=`stills/${(a.tag||'s')}${String(Math.floor(+t/10)+1)}.jpg`;await p.screenshot({path:path.join(here,n),type:'jpeg',quality:92});console.log(n,Date.now()-t0,'ms')}}
   if(mode=='clip'){const[s,e,fps,out]=a,f=+fps;const ff=spawn('ffmpeg',['-v','error','-y','-f','image2pipe','-c:v','mjpeg','-r',fps,'-i','-','-vf','scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p','-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:v','libx264','-crf','17','-preset','fast','-threads','3','-r',fps,path.join(here,out)],{stdio:['pipe','inherit','inherit']});

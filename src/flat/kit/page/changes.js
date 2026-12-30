@@ -88,7 +88,7 @@ function pass(j, u, drawA, drawB, q) {
   part(a0, aw, drawA, -j.dir * 130 * sm(u * 1.5) ** 2); part(b0, bw, drawB, j.dir * 170 * (1 - sm(u * 1.4 - 0.4)));   // both places slide the same way as the sweep
   K.log({ k: "pass", id: "pass", kind: j.kind, a: 1, topic: j.topic, cover: Math.max(0, 1 - (aw + bw) / F) });
   if (c.dry) return;
-  if (!j.art) j.art = P.still(wide, X * 0.56, () => PAINT[j.kind](h, X * 0.56, j.cols, j.seed, j.topic), { blur: 2.5, res: 0.8 });
+  if (!j.art) j.art = P.still(wide, X * 0.56, () => PAINT[j.kind](h, X * 0.56, j.cols, j.seed, j.topic), W > H ? { res: 1 } : { blur: 2.5, res: 0.8 });
   c.save(); if (up) { c.translate(W / 2, pos); c.rotate(-Math.PI / 2); } else { c.translate(pos, H / 2); if (j.dir < 0) c.scale(-1, 1); } P.put(j.art); c.restore();
 }
 
@@ -152,6 +152,38 @@ function stripes(j, u, drawA, drawB) {
 }
 /** the camera, part way into a place's subject (or the middle of its picture): e is 0 to 1, k how much closer at the end */
 const dive = (v, cam, e, k) => { const d = v.heroC ? { x: v.heroC[0], y: v.heroC[1] } : { x: v.lay.hx, y: v.lay.hy }, Zp = 1.1, k0 = Zp / (Zp - cam.z), kk = k0 * k ** e, g = sm(Math.min(1, e * 1.4)); return { set: { x: lerp(cam.x, d.x * Zp, g), y: lerp(cam.y, d.y * Zp, g), z: Zp - Zp / kk, r: cam.r * (1 - e) } }; };
+// Wide output: an opaque foreground edge, drawn at native resolution. The
+// two places never overlap. Both camera curves peak at the audio apex (u=.5).
+// Leave a full cover on both sides of the cut, even between sample times.
+function sharpCover(j, u, drawA, drawB, camA, camB, kind) {
+  const c = K.ctx, W = K.W, H = K.H, first = u < 0.5, zoom = kind === "zoom";
+  const x = 2 * Math.min(u, 1 - u), motion = x * x, progress = ease(x / 0.95, 0.12);
+  const R = Math.hypot(W, H) / 2, r = (R + 2) * progress;
+  // Area of a centered disc clipped by four sides (the segments do not
+  // intersect until the corners are covered). The dry checks use this too.
+  const cap = d => r <= d ? 0 : r * r * Math.acos(d / r) - d * Math.sqrt(r * r - d * d);
+  const cover = zoom ? (r >= R ? 1 : clamp((Math.PI * r * r - 2 * cap(W / 2) - 2 * cap(H / 2)) / (W * H))) : progress;
+  if (cover < 1) {
+    const move = zoom ? dive(first ? j.a : j.b, first ? camA : camB, motion, 1.35)
+      : { x: j.dir * (first ? 1 : -1) * W * 0.14 * motion };
+    (first ? drawA : drawB)(move, 1 - cover);
+  }
+  K.log({ k: "pass", id: "pass", kind: j.kind, a: 1, topic: null, cover });
+  if (c.dry || !cover) return;
+  const [a, b] = j.cols;
+  c.save();
+  if (zoom) {
+    c.fillStyle = P.rad(W / 2, H / 2, 0, R, [[0, b], [0.7, a], [1, mix(a, "#06102a", 0.42)]]);
+    c.beginPath(); c.arc(W / 2, H / 2, r, 0, TAU); c.fill();
+  } else {
+    // The camera moves right for dir=1, so the foreground travels left.
+    const left = (first ? 1 : -1) * j.dir * W * (1 - progress);
+    c.fillStyle = P.lin(left, 0, left + W, 0, [b, mix(a, b, 0.5), a]);
+    c.fillRect(left, 0, W, H);
+  }
+  c.restore();
+}
+
 let STREAKS = new Map();
 function veil(j, u, drawA, drawB, camA, camB, kind) {
   const c = K.ctx, W = K.W, H = K.H, first = u < 0.5, start = kind === "zoom" ? 0.14 : 0.14, cover = first ? sm((u - start) / (0.46 - start)) : 1 - sm((u - 0.6) / 0.38), x = first ? u / 0.5 : (u - 0.5) / 0.5;
@@ -180,6 +212,7 @@ const changeNow = (j, u, drawA0, drawB0, camA, camB) => {
   const drawA = (m, sh) => { K.placeWords = 1 - K.sm(u / 0.2); try { drawA0(m, sh); } finally { K.placeWords = keep; } }, drawB = (m, sh) => { K.placeWords = 0; try { drawB0(m, sh); } finally { K.placeWords = keep; } };
   if (q.pass) return pass(j, u, drawA, drawB, q);
   if (q.cover === "stripes") return stripes(j, u, drawA, drawB);
+  if (q.cover && K.W > K.H) return sharpCover(j, u, drawA, drawB, camA, camB, q.cover);
   if (q.cover) return veil(j, u, drawA, drawB, camA, camB, q.cover);
   if (q.glide) return glide(j, u, drawA, drawB, q.glide);
   if (q.out) { const d = carrier(j.b); return door({ door: d }, camB, 1 - u, drawB, drawA, d.rim); }

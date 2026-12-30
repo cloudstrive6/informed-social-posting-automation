@@ -7,6 +7,16 @@ const radius = key => Math.max(.001, norm(sub(key[1],key[2])));
 const roundSubject = /dial|clock|watch|circle|round|ring|lens|rim|scale|disc|disk|gauge/i;
 const board = /chart|board|graph|axis|plot|bar_|tableau|number|grid/i;
 
+// Signed travel toward and away from the cut on the shared audio clock.
+// Preserve direction across the edit, peak in speed at its centre, and
+// cap the travel on short cues to avoid a sudden edge-of-frame jump.
+export function cutMotion({start,end}, t, incoming) {
+  const half=(end-start)/2;
+  if (!(half>0) || t<=start || t>=end) return 0;
+  const phase=1-Math.abs(t-(start+half))/half;
+  return (incoming?-1:1)*Math.min(1,half/.32)*phase*phase;
+}
+
 export function cameraPlan(shots, timeline) {
   const joins = [], candidates = [];
   const quiet = (start,end) => timeline.shots.some(s => s.t0 < end && s.t1 > start &&
