@@ -11,3 +11,25 @@ for(const [enabled,end,allowed] of [[false,until,false],[true,until,true],[true,
  await assert.rejects(reserve(store,'test',()=>until-1000,async()=>{},{localHero:enabled}),err=>err instanceof UsageHold && (err instanceof CoolingLimit)===allowed);
 }
 console.log('PASS scoped Hero activation, held and unrelated quota windows');
+import {cloudHero,dayOf} from '../src/lib/meter.mjs';
+const cloud={...env,INFORMED_HERO_CLOUD:'verified'};
+assert.equal(cloudHero(cloud),true);
+assert.equal(localHero(cloud),false);
+assert.equal(cloudHero({...cloud,INFORMED_LOCAL_LINK:''}),true);
+assert.equal(cloudHero({...cloud,GITHUB_EVENT_NAME:'workflow_dispatch'}),false);
+assert.equal(cloudHero({...cloud,GITHUB_REF:'refs/heads/dev'}),false);
+assert.equal(cloudHero({...cloud,FLAT_MODE:'test'}),false);
+const now=until+1000;
+const future={kind:'limit',until:now+3600000};
+const state={v:1,day:dayOf(now),cool:future,entries:[]};
+const store={read:async()=>({sha:'test',value:state}),write:async(sha,v)=>{Object.assign(state,v);return true;}};
+const ctx={workflow:'flat',budget:{shares:{flat:1,other:1}},cloudBackup:true};
+const attempt=(args=ctx)=>reserve(store,'a'.repeat(64),()=>now,async()=>{},args);
+await assert.rejects(attempt({...ctx,cloudBackup:false}),CoolingLimit);
+assert.equal((await attempt()).used,1);
+assert.deepEqual(state.cool,future);
+await assert.rejects(attempt(),/workflow share/);
+state.entries=[];state.cool={...future,kind:'held'};
+await assert.rejects(attempt(),/cooling down/);
+assert.equal(state.entries.length,0);
+console.log('PASS cloud priority, expiry, daily share and preservation of quota');

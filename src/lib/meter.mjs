@@ -10,11 +10,17 @@ const accountingToken=process.env.INFORMED_METER_TOKEN;
 delete process.env.INFORMED_METER_TOKEN;
 export const LIMIT=90;
 // Scoped to the verified Hero recovery window. The global hold continues for other callers.
-export function localHero(env){
+export function heroRun(env){
   return env.GITHUB_ACTIONS==='true' && env.GITHUB_REPOSITORY==='cloudstrive6/informed-social-posting-automation'
     && env.GITHUB_EVENT_NAME==='repository_dispatch' && env.GITHUB_REF==='refs/heads/main'
     && env.GITHUB_WORKFLOW_REF===env.GITHUB_REPOSITORY+'/.github/workflows/flat-hero.yml@refs/heads/main'
-    && env.FLAT_MODE==='real' && !!env.INFORMED_LOCAL_LINK && Date.now()<1799002800000;
+    && env.FLAT_MODE==='real';
+}
+export function cloudHero(env){
+  return heroRun(env)&&env.INFORMED_HERO_CLOUD==='verified';
+}
+export function localHero(env){
+  return heroRun(env)&&!cloudHero(env)&&!!env.INFORMED_LOCAL_LINK&&Date.now()<1799002800000;
 }
 const branch='codex/informed-usage';
 export class UsageHold extends Error {}
@@ -107,7 +113,7 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
       ||(s.cool!==undefined&&(!s.cool||!Number.isSafeInteger(s.cool.until)||!['limit','held'].includes(s.cool.kind))))hold('invalid accounting record');
     // A cooldown after a confirmed Claude limit outlives the day. Nothing is spent while it lasts.
     const cool=s.cool&&s.cool.until>now?s.cool:undefined;
-    if(cool){
+    if(cool && !(ctx.cloudBackup && (cool.kind==='limit'||cool.until===1799002800000))){
       if(cool.kind==='limit'||(ctx.localHero&&cool.until===1799002800000))throw new CoolingLimit(cool.until);
       hold('Claude and the private backup are cooling down');
     }
@@ -130,7 +136,7 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
     if(prior.length && prior[0].outcome!=="transient")hold("unchanged task needs corrected input");
     if(prior.length && now-prior.at(-1).at<3600000)hold('identical task cooling down');
     const reason=prior.length?'transient failure, one retry after 60 minute cooldown':'new input';
-    const next={v:1,day,carry,entries:[...entries,{key,id,at:now,...(w?{w}:{}),...(above?{x:1}:{})}]};
+    const next={v:1,day,carry,...(cool?{cool}:{}),entries:[...entries,{key,id,at:now,...(w?{w}:{}),...(above?{x:1}:{})}]};
     if(await store.write(sha,next)){
       if(dayOf(clock())!==day)hold('date changed during reservation');
       return {id,used:next.entries.length+carry,reason};
@@ -186,7 +192,7 @@ export async function roomNow(env=process.env,request=fetch,clock=Date.now){
   try{
     const store=claudeStore(env,request);if(!store)return undefined;
     const {value:s}=await store.read(),now=clock(),budget=loadBudget(),w=workflowOf(env,budget);
-    if(s.cool&&s.cool.until>now&&!(localHero(env)&&s.cool.until===1799002800000))return 0;
+    if(s.cool&&s.cool.until>now&&!((localHero(env)&&s.cool.until===1799002800000)||(cloudHero(env)&&(s.cool.kind==="limit"||s.cool.until===1799002800000))))return 0;
     const today=s.day===dayOf(now),normal=today?s.entries.filter(e=>e.x!==1):[],cap=budget.shares[w]??budget.shares.other;
     const left=Math.min(LIMIT-(today?s.carry??0:0)-normal.length,cap-normal.filter(e=>e.w===w).length);
     return Number.isInteger(left)?Math.max(0,left):undefined;
@@ -216,7 +222,11 @@ export async function noteLimit(kind,message,env=process.env,request=fetch,clock
     return r;
   }catch{console.error('[AI usage] cooldown not recorded');return undefined}
 }
-export async function charge(provider,identity,env=process.env){
+export async function chargeHero(identity,env=process.env){
+  if(!cloudHero(env))hold('unverified Hero worker');
+  return charge('claude',['cloud-handoff',identity],env,true);
+}
+export async function charge(provider,identity,env=process.env,backup=false){
   if(env.GITHUB_ACTIONS!=='true')return;
   try {
     const repo=env.GITHUB_REPOSITORY;
@@ -226,8 +236,8 @@ export async function charge(provider,identity,env=process.env){
     if(!salt)hold('missing accounting identity');
     const key=createHmac('sha256',salt).update(JSON.stringify([provider,identity])).digest('hex');
     const store=ledger(repo,accountingToken || (provider==="claude" ? env.RELAY_SOURCE_TOKEN : undefined));
-    const budget=provider==='claude'?loadBudget():undefined;
-    const result=await reserve(store,key,Date.now,sleep,{localHero:localHero(env),workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
+    const budget=provider==='claude'?loadBudget(env.GITHUB_WORKSPACE||process.cwd()):undefined;
+    const result=await reserve(store,key,Date.now,sleep,{cloudBackup:backup&&cloudHero(env),localHero:localHero(env)||cloudHero(env),workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
     console.error('[AI usage] '+provider+' '+result.used+'/'+LIMIT+' '+result.reason);
     return async outcome=>{
       try{await record(store,result.id,outcome)}

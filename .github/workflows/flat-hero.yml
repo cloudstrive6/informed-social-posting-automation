@@ -46,6 +46,15 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with: { python-version: "3.12" } # the locked packages are for 3.12
       - run: npm ci
+      - name: Check private cloud acceptance
+        if: env.FLAT_MODE == 'real'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/contents/hero-cloud-v1.json?ref=codex/informed-usage" --jq .content 2>/dev/null | base64 -d | jq -e '.version==1 and .passed==true and (.run|test("^[0-9]+$"))' >/dev/null; then
+            echo "INFORMED_HERO_CLOUD=verified" >> "$GITHUB_ENV"
+          fi
       - name: Set up isolated relay encryption (no keys)
         if: env.FLAT_MODE == 'real'
         continue-on-error: true
@@ -110,6 +119,15 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with: { python-version: "3.12" } # the locked packages are for 3.12
       - run: npm ci
+      - name: Check private cloud acceptance
+        if: env.FLAT_MODE == 'real'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/contents/hero-cloud-v1.json?ref=codex/informed-usage" --jq .content 2>/dev/null | base64 -d | jq -e '.version==1 and .passed==true and (.run|test("^[0-9]+$"))' >/dev/null; then
+            echo "INFORMED_HERO_CLOUD=verified" >> "$GITHUB_ENV"
+          fi
       - name: Set up isolated relay encryption (no keys)
         if: env.FLAT_MODE == 'real'
         continue-on-error: true
@@ -222,6 +240,7 @@ jobs:
       date: ${{ needs.plan.outputs.date }}
       mode: ${{ needs.plan.outputs.mode }}
     secrets: # named one by one, so its other jobs can't receive any
+      SUBSCRIPTION_DISPATCH_TOKEN: ${{ needs.plan.outputs.mode == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
       INFORMED_LOCAL_LINK: ${{ needs.plan.outputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
@@ -251,6 +270,15 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with: { python-version: "3.12" } # the locked packages are for 3.12
       - run: npm ci
+      - name: Check private cloud acceptance
+        if: env.FLAT_MODE == 'real'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/contents/hero-cloud-v1.json?ref=codex/informed-usage" --jq .content 2>/dev/null | base64 -d | jq -e '.version==1 and .passed==true and (.run|test("^[0-9]+$"))' >/dev/null; then
+            echo "INFORMED_HERO_CLOUD=verified" >> "$GITHUB_ENV"
+          fi
       - name: Set up isolated relay encryption (no keys)
         if: env.FLAT_MODE == 'real'
         continue-on-error: true

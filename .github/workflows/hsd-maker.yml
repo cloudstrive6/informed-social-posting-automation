@@ -17,6 +17,7 @@ on:
       mode: { type: string, required: true }
       again: { type: string, default: "", description: "The shelf of an earlier run whose reviewed scenes are drawn again, with no Claude" }
     secrets:
+      SUBSCRIPTION_DISPATCH_TOKEN: { required: false }
       INFORMED_LOCAL_LINK: { required: false }
       CLAUDE_CODE_OAUTH_TOKEN: { required: false } # not given when a reviewed film is drawn again
       B2_KEY_ID: { required: true }
@@ -51,6 +52,21 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with: { python-version: "3.12" } # the locked packages are for 3.12
+      - name: Check private cloud acceptance
+        if: env.FLAT_MODE == 'real'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/contents/hero-cloud-v1.json?ref=codex/informed-usage" --jq .content 2>/dev/null | base64 -d | jq -e '.version==1 and .passed==true and (.run|test("^[0-9]+$"))' >/dev/null; then
+            echo "INFORMED_HERO_CLOUD=verified" >> "$GITHUB_ENV"
+          fi
+      - name: Prepare encrypted cloud transport
+        if: env.FLAT_MODE == 'real' && env.INFORMED_HERO_CLOUD == 'verified'
+        run: |
+          python -m venv "$RUNNER_TEMP/relay-env"
+          "$RUNNER_TEMP/relay-env/bin/python" -m pip install -q --no-deps --require-hashes --only-binary=:all: -r ../../scripts/relay-linux.lock
+          echo "FLAT_RELAY_PYTHON=$RUNNER_TEMP/relay-env/bin/python" >> "$GITHUB_ENV"
       - name: This run's own shelf in the private store
         id: shelf
         run: S="$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; echo "shelf=$S" >> "$GITHUB_OUTPUT"; echo "HSD_SHELF=$S" >> "$GITHUB_ENV"; echo "FILM_DIR=$RUNNER_TEMP/film" >> "$GITHUB_ENV"
@@ -84,6 +100,7 @@ jobs:
         if: env.AGAIN == ''
         run: ../../node_modules/.bin/tsx maker.mjs write
         env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}
@@ -96,6 +113,7 @@ jobs:
         if: env.AGAIN == ''
         run: bash round.sh review 1
         env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}
@@ -108,6 +126,7 @@ jobs:
         if: steps.r1.outputs.next == 'fix'
         run: bash round.sh review 2
         env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}
@@ -119,6 +138,7 @@ jobs:
         if: steps.r2.outputs.next == 'fix'
         run: bash round.sh review 3
         env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
           INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}

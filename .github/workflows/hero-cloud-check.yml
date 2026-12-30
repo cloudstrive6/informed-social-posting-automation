@@ -1,0 +1,48 @@
+name: InforMed private cloud acceptance
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 1 1 1 *'
+permissions:
+  contents: write
+concurrency:
+  group: informed-cloud-acceptance
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'cloudstrive6/informed-social-posting-automation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" = workflow_dispatch || "$(date -u +%Y)" = 2027 ]]; then echo "run=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        if: steps.gate.outputs.run == 'yes'
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        if: steps.gate.outputs.run == 'yes'
+        with: { python-version: '3.12' }
+      - if: steps.gate.outputs.run == 'yes'
+        run: |
+          python -m pip install --only-binary=:all: --no-deps --require-hashes -r scripts/relay-linux.lock
+      - name: Require two verified records, a rejected claim and a real picture answer
+        if: steps.gate.outputs.run == 'yes'
+        env:
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ secrets.SUBSCRIPTION_DISPATCH_TOKEN }}
+          RELAY_SOURCE_TOKEN: ${{ github.token }}
+        run: python -I scripts/cloud_control.py
+      - name: Enable Hero cloud routing only after both providers pass
+        if: success() && steps.gate.outputs.run == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="repos/$GITHUB_REPOSITORY/contents/hero-cloud-v1.json"
+          branch=codex/informed-usage
+          old="$(gh api "$file?ref=$branch" --jq .sha 2>/dev/null || true)"
+          args=()
+          if [[ -n "$old" ]]; then args+=(-f "sha=$old"); fi
+          content="$(printf '{"version":1,"run":"%s","passed":true}' "$GITHUB_RUN_ID" | base64 -w0)"
+          gh api -X PUT "$file" -f branch="$branch" -f message="codex: verified private Hero control [skip ci]" -f content="$content" "${args[@]}" --silent

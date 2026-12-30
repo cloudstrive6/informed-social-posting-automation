@@ -137,9 +137,9 @@ async function ask(name, content, schema) {
   const prompt = async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' }; };
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PLAIN.test(k))); if (env.CLAUDE_CODE_OAUTH_TOKEN) env.CLAUDE_CONFIG_DIR = cwd;
   const ac = new AbortController(); let out;
-  if(meter?.localHero(process.env)){
-    const cool=await meter.coolingNow();
-    if(!cool || cool.until!==1799002800000) throw Error('Hero quota receipt missing');
+  const backup=async()=>{
+    const local=meter.localHero(process.env);
+    if(!local&&!meter.cloudHero(process.env))throw Error('Cloud check pending');
     if(!['scenes','look'].includes(name)) throw Error('Unknown Hero task');
     const {requestLocal}=await import(pathToFileURL(path.join(root,'scripts/local-box.mjs')).href);
     const images=[], lines=[];
@@ -153,18 +153,48 @@ async function ask(name, content, schema) {
       ? {...Object.fromEntries(Object.entries(v).map(([k,x])=>[k,normalize(x)])),
           ...(v.enum&&!v.type?{type:'string'}:{}),...(v.type==='integer'?{type:'number'}:{})}:v;
     const shape=normalize(schema)??{type:'object',additionalProperties:false,required:['text'],properties:{text:{type:'string'}}};
-    const result=await requestLocal({name:'hsd-'+name,system:systemPrompt,input:lines.join('\n'),images,schema:shape},process.env.RELAY_SOURCE_TOKEN,process.env.INFORMED_LOCAL_LINK);
+    const task={name:'hsd-'+name,system:systemPrompt,input:lines.join('\n'),images,schema:shape};
+    let result, booked;
+    if(local) result=await requestLocal(task,process.env.RELAY_SOURCE_TOKEN,process.env.INFORMED_LOCAL_LINK);
+    else {
+      const {spawnSync}=await import('node:child_process');
+      const {PATH,FLAT_RELAY_PYTHON,SUBSCRIPTION_DISPATCH_TOKEN,RELAY_SOURCE_TOKEN,GITHUB_REPOSITORY}=process.env;
+      if(!FLAT_RELAY_PYTHON||!SUBSCRIPTION_DISPATCH_TOKEN||!RELAY_SOURCE_TOKEN)throw Error('Cloud transport unavailable');
+      booked=await meter.chargeHero(task);
+      const reply=spawnSync(FLAT_RELAY_PYTHON,['-I',path.join(root,'scripts/flat_relay.py')],{
+        input:JSON.stringify(task),encoding:'utf8',timeout:1550000,maxBuffer:4000000,
+        env:{PATH,LANG:'C.UTF-8',INFORMED_HERO_CLOUD:'verified',SUBSCRIPTION_DISPATCH_TOKEN,RELAY_SOURCE_TOKEN,GITHUB_REPOSITORY}});
+      if(reply.status!==0||reply.error)throw Error('Cloud maker held');
+      const data=JSON.parse(reply.stdout);
+      if(data.searched!==false||data.searches!==0||data.opened?.length!==0)throw Error('Unexpected external search');
+      result=JSON.parse(data.answer);
+    }
     const {schemaProblems}=await import(pathToFileURL(path.join(root,'src/flat/schema.ts')).href);
     if(schemaProblems(result,shape).length || (schema && result.lines.some(line=>!Number.isSafeInteger(line.n))))throw Error('Hero response invalid');
+    if(!schema&&!result.text.includes('```python'))throw Error('Cloud scene missing');
+    await booked?.('ok');
     return schema?result:result.text;
-  }
-  const receipt = await meter?.charge('claude', ['hsd-' + name, systemPrompt, content, schema ?? null]);        // counted before it starts; a spent share stops the run here
+  };
+  let confirmed=false, receipt;
   try {
+    receipt = await meter?.charge('claude', ['hsd-' + name, systemPrompt, content, schema ?? null]);        // counted before it starts; a spent share stops the run here
     out = await follow(name, query({ prompt: prompt(), options: { systemPrompt, cwd, abortController: ac, tools: [], allowedTools: [], permissionMode: 'dontAsk', settingSources: [], strictMcpConfig: true, mcpServers: {}, persistSession: false, includePartialMessages: true,
       model: process.env.HSD_MODEL || 'opus', effort: 'high', maxTurns: 4, env, ...(schema ? { outputFormat: { type: 'json_schema', schema } } : {}) } }), () => ac.abort(), async m => {
-      if (m.type === 'rate_limit_event' && m.rate_limit_info?.status === 'rejected') { await meter?.noteLimit('limit', m); throw new Error('CLAUDE_LIMIT ' + (m.rate_limit_info.rateLimitType || '')); }
+      const r=m.rate_limit_info||{};
+      if(m.type==='rate_limit_event'&&(r.isUsingOverage||r.overageInUse))throw Error('Claude overage disabled');
+      if(m.type==='rate_limit_event'&&r.status==='rejected'){
+        confirmed=['five_hour','seven_day','seven_day_opus','seven_day_sonnet'].includes(r.rateLimitType);
+        if(confirmed)await meter?.noteLimit('limit',m);
+        throw Error('Claude request rejected');
+      }
+      if(m.type==='result'&&m.is_error&&(!m.api_error_status||m.api_error_status===429)&&/^(?:you['’]ve hit your (?:weekly |session |subscription )(?:usage )?limit|subscription usage limit (?:hit|reached))(?:$|[ .·])/i.test(String(m.result||'').trim())){
+        confirmed=true;await meter?.noteLimit('limit',m);throw Error('Claude quota');
+      }
       if (m.type === 'result') { if (m.subtype !== 'success' || m.is_error) throw new Error('the agent ended with ' + m.subtype + (LOCAL ? ': ' + String(m.result || '').slice(0, 300) : '')); return (schema ? m.structured_output : m.result) ?? undefined; }
     }, { raw: LOCAL });
+  } catch(e) {
+    if(meter && (confirmed||e instanceof meter.CoolingLimit) && (meter.cloudHero(process.env)||meter.localHero(process.env))) return await backup();
+    throw e;
   } finally { fs.rmSync(cwd, { recursive: true, force: true }); }
   if (out === undefined || out === null) throw new Error('the agent gave no answer');
   await receipt?.('ok'); return out;
