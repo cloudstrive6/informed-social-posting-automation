@@ -9,6 +9,13 @@ import {join} from 'node:path';
 const accountingToken=process.env.INFORMED_METER_TOKEN;
 delete process.env.INFORMED_METER_TOKEN;
 export const LIMIT=90;
+// Scoped to the verified Hero recovery window. The global hold continues for other callers.
+export function localHero(env){
+  return env.GITHUB_ACTIONS==='true' && env.GITHUB_REPOSITORY==='cloudstrive6/informed-social-posting-automation'
+    && env.GITHUB_EVENT_NAME==='repository_dispatch' && env.GITHUB_REF==='refs/heads/main'
+    && env.GITHUB_WORKFLOW_REF===env.GITHUB_REPOSITORY+'/.github/workflows/flat-hero.yml@refs/heads/main'
+    && env.FLAT_MODE==='real' && !!env.INFORMED_LOCAL_LINK && Date.now()<1799002800000;
+}
 const branch='codex/informed-usage';
 export class UsageHold extends Error {}
 // A confirmed Claude limit is still cooling down: Claude is not called, but the private backup may be tried.
@@ -101,7 +108,7 @@ export async function reserve(store,key,clock=Date.now,backoff=sleep,ctx={}){
     // A cooldown after a confirmed Claude limit outlives the day. Nothing is spent while it lasts.
     const cool=s.cool&&s.cool.until>now?s.cool:undefined;
     if(cool){
-      if(cool.kind==='limit')throw new CoolingLimit(cool.until);
+      if(cool.kind==='limit'||(ctx.localHero&&cool.until===1799002800000))throw new CoolingLimit(cool.until);
       hold('Claude and the private backup are cooling down');
     }
     const entries=s.day===day?s.entries:[];
@@ -179,7 +186,7 @@ export async function roomNow(env=process.env,request=fetch,clock=Date.now){
   try{
     const store=claudeStore(env,request);if(!store)return undefined;
     const {value:s}=await store.read(),now=clock(),budget=loadBudget(),w=workflowOf(env,budget);
-    if(s.cool&&s.cool.until>now)return 0;
+    if(s.cool&&s.cool.until>now&&!(localHero(env)&&s.cool.until===1799002800000))return 0;
     const today=s.day===dayOf(now),normal=today?s.entries.filter(e=>e.x!==1):[],cap=budget.shares[w]??budget.shares.other;
     const left=Math.min(LIMIT-(today?s.carry??0:0)-normal.length,cap-normal.filter(e=>e.w===w).length);
     return Number.isInteger(left)?Math.max(0,left):undefined;
@@ -220,7 +227,7 @@ export async function charge(provider,identity,env=process.env){
     const key=createHmac('sha256',salt).update(JSON.stringify([provider,identity])).digest('hex');
     const store=ledger(repo,accountingToken || (provider==="claude" ? env.RELAY_SOURCE_TOKEN : undefined));
     const budget=provider==='claude'?loadBudget():undefined;
-    const result=await reserve(store,key,Date.now,sleep,{workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
+    const result=await reserve(store,key,Date.now,sleep,{localHero:localHero(env),workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
     console.error('[AI usage] '+provider+' '+result.used+'/'+LIMIT+' '+result.reason);
     return async outcome=>{
       try{await record(store,result.id,outcome)}

@@ -14,6 +14,7 @@ export function reserve(store:unknown,key:string,clock?:()=>number,backoff?:(ms:
 export function setCooldown(store:unknown,until:number,kind:"limit"|"held",clock?:()=>number,backoff?:(ms:number)=>Promise<unknown>):Promise<Cooldown>;
 export function currentCooldown(store:unknown,clock?:()=>number):Promise<Cooldown|undefined>;
 export function coolingNow(env?:NodeJS.ProcessEnv,request?:typeof fetch,clock?:()=>number):Promise<Cooldown|undefined>;
+export function localHero(env:NodeJS.ProcessEnv):boolean;
 export function roomNow(env?:NodeJS.ProcessEnv,request?:typeof fetch,clock?:()=>number):Promise<number|undefined>;
 export function noteLimit(kind:"limit"|"held",message?:unknown,env?:NodeJS.ProcessEnv,request?:typeof fetch,clock?:()=>number):Promise<Cooldown|undefined>;
 export function dayOf(now: number | Date): string;

@@ -3,10 +3,19 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { makeAgent, type PrivateVerifier } from "./agent.js";
+import { localHero } from "../lib/meter.mjs";
+import { requestLocal } from "../../scripts/local-box.mjs";
 import { Pause, RelayDown } from "./state.js";
 
 export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): PrivateVerifier {
   return async request => {
+    if (localHero(env)) {
+      if (!env.RELAY_SOURCE_TOKEN || !env.INFORMED_LOCAL_LINK) throw new Pause("claude");
+      const end = Number(env.FLAT_DEADLINE || 0);
+      if (end && Date.now()/1000 + 120 > end) throw new Pause("claude");
+      try { return await requestLocal(request,env.RELAY_SOURCE_TOKEN,env.INFORMED_LOCAL_LINK,env); }
+      catch { throw new Pause("claude"); }
+    }
     if (!env.FLAT_RELAY_PYTHON || !env.SUBSCRIPTION_DISPATCH_TOKEN ||
         env.GITHUB_REPOSITORY !== "cloudstrive6/informed-social-posting-automation" ||
         env.GITHUB_REF !== "refs/heads/main" || env.GITHUB_ACTIONS !== "true") throw new Pause("claude");
@@ -26,7 +35,8 @@ export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): Priva
 }
 
 export function subscriptionAgent(env: NodeJS.ProcessEnv, run?: Parameters<typeof makeAgent>[0], send = spawnSync) {
-  const { SUBSCRIPTION_DISPATCH_TOKEN, RELAY_SOURCE_TOKEN, ...primary } = env;
+  const { SUBSCRIPTION_DISPATCH_TOKEN, RELAY_SOURCE_TOKEN, INFORMED_LOCAL_LINK, ...primary } = env;
+  if (localHero(env)) return makeAgent(run, primary, privateReviewer(env, send));
   const enable = env.FLAT_MODE === "real" && SUBSCRIPTION_DISPATCH_TOKEN;
   return makeAgent(run, primary, enable ? privateReviewer(env, send) : undefined);
 }

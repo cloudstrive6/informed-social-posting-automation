@@ -571,7 +571,15 @@ await test("the film's workflow: started only by another one, no artifacts, one 
   assert.ok(steps.some(x => x.includes("box_test.sh")), "the box is attacked in every run"); assert.ok(code.indexOf("box_test.sh") < code.indexOf("maker.mjs write"));
   // what it asks for is what it is given, by name
   const asks = [...code.slice(0, code.indexOf("\npermissions:")).matchAll(/^      ([A-Z][A-Z0-9_]+): \{/gm)].map(m => m[1]).sort(), film = caller.slice(caller.indexOf("\n  film:"), caller.indexOf("\n  checks:"));
-  assert.deepEqual([...film.matchAll(/^      ([A-Z][A-Z0-9_]+): \$\{\{ secrets\.\1 \}\}/gm)].map(m => m[1]).sort(), asks);
+  const gated = "      INFORMED_LOCAL_LINK: ${{ needs.plan.outputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}";
+  assert.equal(film.split("\n").filter(l => l.includes("INFORMED_LOCAL_LINK")).join("\n"), gated);
+  const relaySteps = steps.filter(x=>x.includes("INFORMED_LOCAL_LINK"));
+  assert.equal(relaySteps.length,4);
+  for(const step of relaySteps){
+    assert.ok(step.includes("INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}"));
+    assert.ok(step.includes("CLAUDE_CODE_OAUTH_TOKEN:") && !step.includes("B2_APPLICATION_KEY:"));
+  }
+  assert.deepEqual(["INFORMED_LOCAL_LINK", ...[...film.matchAll(/^      ([A-Z][A-Z0-9_]+): \$\{\{ secrets\.\1 \}\}/gm)].map(m => m[1])].sort(), asks);
   for (const k of ["piece", "date", "mode"]) assert.ok(new RegExp(`^      ${k}: \\{ type: string, required: true`, "m").test(code) && new RegExp(`^      ${k}: `, "m").test(film), k);
 });
 

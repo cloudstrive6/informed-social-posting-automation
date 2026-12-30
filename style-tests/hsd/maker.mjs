@@ -137,6 +137,27 @@ async function ask(name, content, schema) {
   const prompt = async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' }; };
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => PLAIN.test(k))); if (env.CLAUDE_CODE_OAUTH_TOKEN) env.CLAUDE_CONFIG_DIR = cwd;
   const ac = new AbortController(); let out;
+  if(meter?.localHero(process.env)){
+    const cool=await meter.coolingNow();
+    if(!cool || cool.until!==1799002800000) throw Error('Hero quota receipt missing');
+    if(!['scenes','look'].includes(name)) throw Error('Unknown Hero task');
+    const {requestLocal}=await import(pathToFileURL(path.join(root,'scripts/local-box.mjs')).href);
+    const images=[], lines=[];
+    for(const c of content){
+      if(c.type==='text') lines.push(c.text);
+      else if(c.type==='image' && c.source?.media_type==='image/jpeg'){
+        images.push({label:'frame '+(images.length+1),jpeg:c.source.data});lines.push('[frame '+images.length+']');
+      }else throw Error('Unsupported Hero attachment');
+    }
+    const normalize=v=>Array.isArray(v)?v.map(normalize):v&&typeof v==='object'
+      ? {...Object.fromEntries(Object.entries(v).map(([k,x])=>[k,normalize(x)])),
+          ...(v.enum&&!v.type?{type:'string'}:{}),...(v.type==='integer'?{type:'number'}:{})}:v;
+    const shape=normalize(schema)??{type:'object',additionalProperties:false,required:['text'],properties:{text:{type:'string'}}};
+    const result=await requestLocal({name:'hsd-'+name,system:systemPrompt,input:lines.join('\n'),images,schema:shape},process.env.RELAY_SOURCE_TOKEN,process.env.INFORMED_LOCAL_LINK);
+    const {schemaProblems}=await import(pathToFileURL(path.join(root,'src/flat/schema.ts')).href);
+    if(schemaProblems(result,shape).length || (schema && result.lines.some(line=>!Number.isSafeInteger(line.n))))throw Error('Hero response invalid');
+    return schema?result:result.text;
+  }
   const receipt = await meter?.charge('claude', ['hsd-' + name, systemPrompt, content, schema ?? null]);        // counted before it starts; a spent share stops the run here
   try {
     out = await follow(name, query({ prompt: prompt(), options: { systemPrompt, cwd, abortController: ac, tools: [], allowedTools: [], permissionMode: 'dontAsk', settingSources: [], strictMcpConfig: true, mcpServers: {}, persistSession: false, includePartialMessages: true,
