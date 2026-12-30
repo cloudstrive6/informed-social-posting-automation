@@ -1,0 +1,26 @@
+name: InforMed local verifier no-post
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  control:
+    if: github.ref == 'refs/heads/main' && github.repository == 'cloudstrive6/informed-social-posting-automation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require rejection and both verified records
+        env:
+          LINK: ${{ secrets.INFORMED_LOCAL_LINK }}
+          CHANNEL: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {requestLocal} from './scripts/local-box.mjs';
+          const result=await requestLocal({name:'control'},process.env.CHANNEL,process.env.LINK);
+          assert.equal(result.verdict,'unsupported');
+          assert.deepEqual(result.verified.sort(),['33567185','35441470']);
+          console.log('PASS',result.engine,'unsupported claim rejected with both PubMed records. No posting.');
+          JS
