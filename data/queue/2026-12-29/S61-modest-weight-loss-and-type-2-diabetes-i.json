@@ -65,8 +65,11 @@
       "format": "reel",
       "slotKey": "short",
       "slot": "2026-12-30T01:00:00.000Z",
-      "status": "sending",
-      "attempts": 1
+      "status": "published",
+      "attempts": 1,
+      "remote_id": "18515633014100045",
+      "url": "https://www.instagram.com/reel/Dhjas2UMhTN/",
+      "published_at": "2026-12-30T00:58:03.035Z"
     },
     {
       "platform": "tiktok",

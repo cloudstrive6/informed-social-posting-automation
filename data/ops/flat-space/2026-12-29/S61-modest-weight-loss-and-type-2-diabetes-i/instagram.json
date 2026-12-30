@@ -1,6 +1,9 @@
 {
-  "claim": "cb99fab2-b5cd-4f43-9d44-eb77b9d7a174",
   "at": "2026-12-30T00:57:20.761Z",
-  "status": "sending",
-  "slot": "2026-12-30T01:00:00.000Z"
+  "claim": "cb99fab2-b5cd-4f43-9d44-eb77b9d7a174",
+  "status": "published",
+  "slot": "2026-12-30T01:00:00.000Z",
+  "remote_id": "18515633014100045",
+  "url": "https://www.instagram.com/reel/Dhjas2UMhTN/",
+  "published_at": "2026-12-30T00:58:03.035Z"
 }
