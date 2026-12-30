@@ -24,8 +24,12 @@ events = []
 W = [w for sh in TL["shots"] for w in sh["words"]]
 import os
 SH = json.load(io.open("scenes/shots.json", encoding="utf-8")) if os.path.exists("scenes/shots.json") else {"shots": [], "sounds": []}
-for s in SH["shots"][1:]: put(s["t0"] - 0.12, whoosh(), 0.5); events.append((round(s["t0"], 2), "cut"))
+# Only legacy replay bundles lack a camera manifest. With it, mix.py owns all air cues.
+camera = os.path.exists("scenes/camera.json")
+if not camera:
+    for s in SH["shots"][1:]: put(s["t0"] - 0.12, whoosh(), 0.5); events.append((round(s["t0"], 2), "cut"))
 for t, kind in SH.get("sounds", [])[:40]:
+    if camera and kind == "whoosh": continue
     x, g = {"pop": (pop(1400, 0.1), 0.55), "tick": (pop(2000, 0.06), 0.4), "thud": (thud(0.22), 0.7), "whoosh": (whoosh(0.4), 0.45)}.get(kind, (pop(), 0.5)); put(float(t), x, g); events.append((round(float(t), 2), kind))
 for w in W:
     if w[2]: put(w[0], pop(2200, 0.12), 0.35); events.append((w[0], "key word"))

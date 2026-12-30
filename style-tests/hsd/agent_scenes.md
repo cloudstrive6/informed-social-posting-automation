@@ -10,7 +10,7 @@ The animation style is fixed and already built into the tools: bright, clean, ga
 
 ### Carry attention through the cut
 
-Pick one meaningful handoff in this script and describe it in the existing plan. Give the viewer a visible target before the cut and a reason to follow it afterwards. Choose what fits the words:
+Plan continuous cinematic camera movement. Pick a meaningful handoff for each compatible change of place and describe it in the existing plan. Give the viewer a visible target before the cut and a reason to follow it afterwards. Choose what fits the words:
 
 - Follow a moving prop into close-up and finish its action in the next view. Match its screen position, direction and speed. Show anticipation, contact, then the small response of the hand, fabric or surface. Keep feet planted when carrying weight.
 - Hold one readable object in place as the camera pulls back to reveal its context. Let a change in light, depth or surrounding action explain the passage of time. Keep the object's accent colour distinct from a quieter set.
@@ -26,7 +26,7 @@ Time the contact or reveal to the spoken verb. Give the viewer a moment to read 
    The hook decides whether anyone stays. The first picture is the strongest and strangest true view this script has, large and readable with the sound off. When the task has a `hook`, the program writes those words large under the label from the first frame until its `t1`. You do not draw them. They fill 20% to 33% of the frame height, so until then keep the hero object, the face and every sign below 34% (this is measured). The picture and those words must be about the same thing.
    Each line's `beat` says what it does in the story. `myth`, `reversal-hook` and `interrupt` stop the viewer. `bust`, `science` and `mechanism` show the cause plainly. `callout` and `problem` show everyday life. `reward` pays off the opening. The line with `rehook: true` has to win the viewer back halfway: start a new shot with its first word, with a clear jump in place or scale (from the room to deep inside, or back out), and something already moving in it. Never do that with alarm, and never by showing more than the words say.
 6. Turn each abstract idea into a physical stand-in that fits the look (a signal as a glowing dot that travels, pressure as a squeeze, a gate that opens). Turn numbers into something counted or measured, with at most a short tag. A pile, a row, a level or a size that stands for an amount IS a chart, and viewers read it as one: see "Amounts" below before you use one.
-7. Use hard cuts. Usually keep the hero object in the same screen position and cut closer or wider. For the planned handoff above, match the action or outline instead. Choose a clear change of view when continuity would mislead.
+7. Travel to the next subject in the same set using one continuous camera track when possible. For related places use a shared silhouette or a foreground pass. Centre round focus objects for a push through the rim. Keep the approach and arrival clear of signs and faces for 0.32 seconds on either side. The player blends compatible views and tracks between sets. Use a separate clear view for sensitive material and charts. Never imply a causal link, anatomical route or change in quantity through a transition.
 8. Show the person's face when the line has a feeling, and make the face act: brows, smile or frown, jaw, eyes. Show only as much person as the line needs. The resting face is warm (`smile` about 0.3), never blank or stern. Give the video one peak moment where face, body and picture all react together.
 9. The video plays in a loop, so it ends on its opening view. In the last half second or more: the opening place built again by the same function, the camera on the first shot's first key (same position, same look-at point, same lens: this is measured), the same light, the person in the same pose with the same props, and every counted or measured thing in that view back at its opening number. Get there by a visible action that finishes the story (they put the thing back, sit back down, look up), not by a jump. The shots before it carry the change; the last picture runs back into the first.
 
@@ -167,7 +167,7 @@ Cells, organs that are not tubes, bones, tools, furniture and places: build them
 
 ### Sound
 
-Music and a soft whoosh on each cut are added for you. `sound(t, kind)` adds one small effect at VIDEO time t on something the viewer sees happen: "pop" (a thing appears or drops), "tick", "thud" (a hit, a door shutting), "whoosh" (a fast move). Use 4 to 10 in a Short, only on visible actions.
+Camera air rushes are timed automatically from real movement. Do not request whooshes. `sound(t, kind)` adds one small effect at VIDEO time t on something the viewer sees happen: "pop" (a thing appears or drops), "tick", "thud" (a hit, a door shutting). Use 4 to 10 in a Short, only on visible actions.
 
 ## Your answer
 

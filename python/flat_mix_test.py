@@ -406,6 +406,24 @@ class Effects(Base):
         hits = [{"t": t, "kind": k, "weight": w} for t, k, w in hits]
         return fm.place_effects(self.lib, len(self.voice), self.voice.astype(np.float32), hits, self.plan, self.words, 1, 0.0)
 
+    def test_camera_air(self):
+        for direction in ["in", "out", "left", "right"]:
+            hit = {"t": 5.0, "kind": "change", "weight": 0.72, "camera": direction, "span": .95}
+            def play(plan):
+                return fm.place_effects(self.lib, len(self.voice), self.voice.astype(np.float32),
+                                        [hit], plan, self.words, 1, 0.0)
+            fx, log = play(self.plan)
+            self.assertTrue(log[0]["played"], log)
+            self.assertEqual(log[0]["crest"], 5)
+            self.assertEqual(log[0]["sound"], "camera-air-" + direction)
+            self.assertTrue(np.array_equal(fx, play(self.plan)[0]))
+            energy = np.sum(fx ** 2, axis=1)
+            self.assertLess(abs(fm.uniform_filter1d(energy, SR // 15).argmax() - 5 * SR), SR / 30)
+            if direction in ("left", "right"):
+                self.assertGreater(np.sum(fx[5*SR:, int(direction=="right")]**2),
+                                   np.sum(fx[5*SR:, int(direction=="left")]**2))
+            self.assertFalse(play(dict(self.plan, zones=[(4.3, 4.86)]))[0].any())
+
     def test_hits_close_together(self):
         """Within 0.3 s the more important hit wins, and one within 0.7 s of the last is softened."""
         t = next(w[0] for w in self.words if self.place((w[0], "reveal", 1.0))[1][0]["played"])

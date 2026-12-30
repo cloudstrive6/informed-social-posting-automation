@@ -2,12 +2,13 @@
 # The arm, name, loop and flicker checks, each tried on a planted fault inside Blender, side by side. No keys, no Claude. bash build_test.sh <blender>
 set -euo pipefail
 cd "$(dirname "$0")"; D=$(mktemp -d); trap 'rm -rf "${D:?}"' EXIT; W() { command -v cygpath > /dev/null && cygpath -m "$1" || echo "$1"; }; pids=()
+node camera_test.mjs
 for t in lib people; do mkdir "$D/$t"; "$1" -b --factory-startup -P "${t}_test.py" -- assets/person_kit.npz - "$(W "$D/$t")" > "$D/$t.log" 2>&1 & pids+=($!); done
 bad=0; for p in "${pids[@]}"; do wait "$p" || bad=1; done
 grep -hE "TESTS (passed|FAILED)|^FAIL" "$D"/*.log || true
 [ "$bad" = 0 ] && [ "$(cat "$D"/*.log | grep -c "TESTS passed")" = 2 ] || { tail -n 15 "$D"/*.log; exit 1; }
 # names on the page: one is clear, one is under another sign, one is on a thing behind a wall, one is on a thing behind glass, four are on long, wide, half sunk and tiny things
-mkdir -p "$D/page/scenes"; cp -r render.mjs player.js index.html fonts "$D/page/"; K=$(W "$PWD/node_modules"); P=$(node -p "require('url').pathToFileURL('$(W "$PWD/render.mjs")').href")
+mkdir -p "$D/page/scenes"; cp -r render.mjs player.js camera.js index.html fonts "$D/page/"; K=$(W "$PWD/node_modules"); P=$(node -p "require('url').pathToFileURL('$(W "$PWD/render.mjs")').href")
 "$1" -b --factory-startup -P page_test.py -- assets/person_kit.npz - "$(W "$D/page/scenes")" "$(W "$D/page/timeline.json")" > "$D/page.log" 2>&1 || { tail -n 15 "$D/page.log"; exit 1; }
 HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node "$D/page/render.mjs" check > "$D/check.log" 2>&1 || { cat "$D/check.log"; exit 1; }
 node - "$(W "$D/page/scenes/screen_report.json")" <<'JS'
@@ -44,7 +45,7 @@ if (R('page').samples.some(x => x.hook)) bad.push('a film without a hook has one
 if (bad.length) { console.log('FAIL', bad.join('; ')); process.exit(1); } console.log('HOOK TESTS passed');
 JS
 # the cover: a person cut to hips and legs is refused and the nearest whole one is taken; a good choice stays; when no picture can be a cover the choice stays and the film goes on. And the program's advice line is on the page
-mkdir -p "$D/cover/scenes" "$D/cover/work"; cp -r render.mjs player.js index.html fonts assets "$D/cover/"; "$1" -b --factory-startup -P cover_test.py -- assets/person_kit.npz - "$(W "$D/cover/scenes")" "$(W "$D/cover/timeline.json")" > "$D/cover.log" 2>&1 || { tail -n 15 "$D/cover.log"; exit 1; }
+mkdir -p "$D/cover/scenes" "$D/cover/work"; cp -r render.mjs player.js camera.js index.html fonts assets "$D/cover/"; "$1" -b --factory-startup -P cover_test.py -- assets/person_kit.npz - "$(W "$D/cover/scenes")" "$(W "$D/cover/timeline.json")" > "$D/cover.log" 2>&1 || { tail -n 15 "$D/cover.log"; exit 1; }
 echo '{"cover":{"words":"Your day"}}' > "$D/cover/script.json"; cp -r "$D/cover" "$D/stays"; cp -r "$D/cover" "$D/none"; pids=()
 pick() { (cd "$D/$1"; echo "$2" > work/t; echo "$3" > work/times; HSD_KIT="${HSD_KIT:-$K}" HSD_PPTR="${HSD_PPTR:-$P}" node render.mjs covers script.json work/t work/times > log 2>&1); }
 pick cover 1.00 '[[0,2],[2,4]]' & pids+=($!); pick stays 3.00 '[[0,2],[2,4]]' & pids+=($!); pick none 1.00 '[[0,1.9]]' & pids+=($!); for p in "${pids[@]}"; do wait "$p" || { cat "$D"/{cover,stays,none}/log; exit 1; }; done

@@ -2,6 +2,7 @@
 # Joins the drawn parts, adds music and effects, sets the level -> final.mp4. No keys. assemble.sh <parts>
 set -euo pipefail
 cd "$(dirname "$0")"; PY="$RUNNER_TEMP/a/bin/python"
+node camera-plan.mjs
 "$PY" build_audio.py > /dev/null; "$PY" mix.py narration.wav | tee -a "$GITHUB_STEP_SUMMARY"
 for p in $(seq 0 $(($1 - 1))); do echo "file 'part-$p.mp4'"; done > parts.txt
 I=$(ffmpeg -hide_banner -i audio/mix.wav -af loudnorm=print_format=json -f null - 2>&1 | python3 -c "import sys,json,re;print(json.loads(re.search(r'\{[^{}]*\}', sys.stdin.read(), re.S).group(0))['input_i'])")

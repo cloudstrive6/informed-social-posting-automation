@@ -40,14 +40,35 @@ export const clearWord = w => clean(w.w).replace(/[^a-z]/g, "").length >= 4 && !
 
 /** scene 1's first spoken word, which the music marks as the hook. None if scene 1 needs care */
 export const hookAt = plan => (plan.scenes[0].care === "none" && plan.captions[0] ? +plan.captions[0].words[0].start.toFixed(3) : null);
+// changes.js: veil peaks at the middle of a whip or zoom. In door(),
+// the log zoom is 0.55*smoothstep(u)+0.45*u², fastest at 7/11.
+// Reverse the curve on exit. Never infer motion from a change of caption.
+const apex = new Map([["whip", 0.5], ["zoom-through", 0.5], ["carry", 7/11], ["out", 4/11]]);
+function cameraHits(plan, joins, zones, out) {
+  let previous = -Infinity;
+  for (const j of joins) {
+    if (!apex.has(j.kind) || j.loop || j.calm || j.hold || j.quick || j.medicine || j.steady || j.spoken) continue;
+    const span = j.t1 - j.t0, t = j.t0 + span * apex.get(j.kind);
+    if (span < 0.6 || span > 1.2 || t < 1 || t >= plan.T - 0.6 || t - previous < 4 ||
+        Math.abs(t - plan.peak.t) < 0.7 || zones.some(([a,b]) => j.t1 >= a && j.t0 <= b)) continue;
+    const camera = j.kind === "whip" ? (j.dir > 0 ? "right" : "left") : j.kind === "out" ? "out" : "in";
+    // Replace the stock shot marker. Reveal, hook and peak still take priority.
+    for (let i = out.length - 1; i >= 0; --i) {
+      if (out[i].kind === "move" && Math.abs(out[i].t - t) < 0.6) out.splice(i, 1);
+    }
+    out.push({ t, kind: "change", camera, span: +span.toFixed(3), weight: 0.72 });
+    previous = t;
+  }
+}
 /** hits.json. Care scenes have no hits, and neither do the changes into and out of them. */
 export function makeHits(plan, info) {
   const zones = careZones(plan.scenes).map(([a, b]) => [a - 0.6, b + 0.15]), out = [];
   for (const s of info.shots) { if (s !== info.shots[0]) out.push({ t: s.t0, kind: "move", weight: 0.4 }); for (const e of s.events) if (e.t > 0.2 && !e.frame && e.kind !== "peak") out.push({ t: e.t, kind: e.kind, weight: e.weight }); }
+  if (plan.W > plan.H && !plan.loop) cameraHits(plan, info.joins ?? [], zones, out);
   const ok = out.filter(h => h.t < plan.T - 0.6 && Math.abs(h.t - plan.peak.t) >= 0.3 && !zones.some(([a, b]) => h.t > a && h.t < b)).sort((a, b) => a.t - b.t || b.weight - a.weight), kept = [];
   for (const h of ok) { const l = kept.at(-1); if (l && h.t - l.t < 0.25) { if (h.weight > l.weight) kept[kept.length - 1] = h; } else kept.push(h); }
   const hook = hookAt(plan), list = hook === null ? kept : [...kept.filter(h => Math.abs(h.t - hook) >= 0.25), { t: hook, kind: "hook", weight: 0.8 }];
-  return [...list.map(h => ({ t: +h.t.toFixed(3), kind: h.kind, weight: +h.weight.toFixed(2) })), { t: plan.peak.t, kind: "peak", weight: 1 }].sort((a, b) => a.t - b.t);
+  return [...list.map(h => ({ t: +h.t.toFixed(3), kind: h.kind, weight: +h.weight.toFixed(2), ...(h.camera ? { camera: h.camera, span: h.span } : {}) })), { t: plan.peak.t, kind: "peak", weight: 1 }].sort((a, b) => a.t - b.t);
 }
 /** Checks the finished list, exactly as it will be written. */
 export function checkHits(plan, hits) {

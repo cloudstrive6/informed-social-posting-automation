@@ -45,9 +45,12 @@ try{
   if(mode=='covers'){ // covers <script.json> <cover_t.txt> <times.json>: keeps the chosen second when its picture can be a cover, or takes the nearest one that can. It never stops the film
     const words=JSON.parse(fs.readFileSync(a[0],'utf8')).cover.words,want=+fs.readFileSync(a[1],'utf8'),lines=JSON.parse(fs.readFileSync(a[2],'utf8')),shots=(await p.evaluate(()=>plan())).shots,home=shots.find(s=>want<s.t1)?.id;
     const first=await p.evaluate((t,w)=>coverFit(t,w),want,words);let best=first.bad.length?null:first,n=1;
-    if(!best){const ts=lines.flatMap(([x,y])=>Array.from({length:Math.max(1,Math.floor((y-x-.3)/.7))},(_,i)=>+(x+.15+i*.7).toFixed(2))).sort((x,y)=>Math.abs(x-want)-Math.abs(y-want)).slice(0,30),good=[];
-      for(const t of ts){n++;const c=await p.evaluate((t,w)=>coverFit(t,w),t,words);if(!c.bad.length)good.push(c)}
-      const rank=c=>(c.shot===home?2:0)+(c.face>=.07&&c.face<=.34?1.5:0)-Math.abs(c.t-want)/40;best=good.sort((x,y)=>rank(y)-rank(x))[0]}
+    if(!best){// Short lines may have only a sample 150 ms after a cut. Also test the
+      // settled middle of each eligible shot within its permitted cover line.
+      const middles=shots.map(s=>+((s.t0+s.t1)/2).toFixed(2)).filter(t=>lines.some(([x,y])=>t>=x&&t<y));
+      const ts=lines.flatMap(([x,y])=>Array.from({length:Math.max(1,Math.floor((y-x-.3)/.7))},(_,i)=>+(x+.15+i*.7).toFixed(2))).concat(first.bad.includes("camera in transit")?middles:[]).sort((x,y)=>Math.abs(x-want)-Math.abs(y-want)).slice(0,30),good=[],settled=[];
+      for(const t of ts){n++;const c=await p.evaluate((t,w)=>coverFit(t,w),t,words);if(!c.bad.length)good.push(c);if(!c.bad.includes('camera in transit'))settled.push(c)}
+      const rank=c=>(c.shot===home?2:0)+(c.face>=.07&&c.face<=.34?1.5:0)-Math.abs(c.t-want)/40;best=good.sort((x,y)=>rank(y)-rank(x))[0];if(!best&&first.bad.includes('camera in transit')&&settled.length){const c=settled[0];best=c;console.log('COVER_CHECK settled fallback warnings:',c.bad.join('; ')); } }
     if(best&&best!==first)fs.writeFileSync(a[1],best.t.toFixed(2)+'\n');console.log('COVER_CHECK',best===first?'the chosen picture passes':best?`moved: ${first.bad.join('; ')}`:`no picture passes, so the chosen one stays: ${first.bad.join('; ')}`,`(${n} looked at)`)}
   if(mode=='cover'){ // cover <seconds> <script.json> <out.jpg>: the words come from the script file, never from the command line
     const words=JSON.parse(fs.readFileSync(a[1],'utf8')).cover.words,px=await p.evaluate((t,w)=>cover(t,w),+a[0],words);if(!px)throw new Error('the cover words do not fit');

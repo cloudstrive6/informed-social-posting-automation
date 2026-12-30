@@ -2,7 +2,8 @@
 # The last step, tried on a made-up film of 4 seconds before any Claude call is spent: the joining, the music, the effects, the level, the film checks and the packing. No keys. Needs tools.sh sound. bash assemble_test.sh
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; export GITHUB_STEP_SUMMARY="$D/summary"
-cp "$H"/{assemble.sh,build_audio.py,mix.py,white_check.py} "$D/"; mkdir -p "$D/audio" "$D/scenes"; cp "$H/audio/music.flac" "$D/audio/"; cd "$D"
+"$RUNNER_TEMP/a/bin/python" -B "$H/camera_audio_test.py"
+cp "$H"/{assemble.sh,package.json,camera.js,camera-plan.mjs,build_audio.py,mix.py,white_check.py} "$D/"; mkdir -p "$D/audio" "$D/scenes"; cp "$H/audio/music.flac" "$D/audio/"; cd "$D"
 echo '{"dur":4,"shots":[{"s":0,"t0":0,"t1":2,"words":[[0.2,"one","k"],[0.8,"two",""]]},{"s":1,"t0":2,"t1":4,"words":[[2.2,"three","k"]]}]}' > timeline.json
 echo '{"shots":[{"id":"a1","t0":0,"t1":2},{"id":"b1","t0":2,"t1":4}],"sounds":[[0.5,"pop"],[1,"tick"],[2.5,"thud"],[3,"whoosh"]]}' > scenes/shots.json
 ffmpeg -v error -y -f lavfi -i "sine=frequency=700:sample_rate=48000:duration=3.6" -af "tremolo=f=4:d=0.8" -ac 1 narration.wav

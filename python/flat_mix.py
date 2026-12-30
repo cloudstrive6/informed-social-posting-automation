@@ -146,6 +146,9 @@ def read_inputs(a):
         for h in hits:
             need(h["kind"] in KINDS and number(h["t"]) and 0 <= h["t"] < length and number(h["weight"]) and 0 <= h["weight"] <= 1,
                  "a hit isn't valid")
+            if "camera" in h:
+                need(a.kind == "long" and h["kind"] == "change" and h["camera"] in ("left", "right", "in", "out")
+                     and number(h["span"]) and 0.6 <= h["span"] <= 1.2, "invalid camera cue")
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Stop("an input file doesn't follow the contract")
     scenes = [{"start": s["start"], "end": s["end"], "care": c} for s, c in zip(timing["scenes"], care)]
@@ -731,6 +734,23 @@ def early_onsets(t, gaps):
     return sorted(set(out), key=lambda a: t - a)
 
 
+def camera_air(h, seed, unit_db):
+    """Unpitched air, centred on the camera speed maximum. Match library phone calibration."""
+    half = round(SR * h["span"] * 0.30)
+    rng = np.random.default_rng(seed ^ round(h["t"] * SR))
+    u = np.linspace(-1, 1, 2 * half)
+    def wind(lo, hi):
+        y = signal.sosfilt(signal.butter(3, [lo, hi], fs=SR, btype="bandpass", output="sos"),
+                           rng.normal(size=len(u)))
+        return y / np.sqrt(1e-10 + uniform_filter1d(y*y, SR // 40))
+    sign = -1 if h["camera"] == "out" else 1
+    pan = {"left": -0.45, "right": 0.45}.get(h["camera"], 0) * np.tanh(3*u)
+    air = wind(140, 540) + .38 * wind(390, 930) + (.19 + .12*sign*u) * wind(3700, 6200)
+    stereo = air[:, None] * ((1-u*u)**5)[:, None] * np.sqrt(np.column_stack([1-pan, 1+pan]))
+    peak_db = me.windows(me.blocks(stereo, me.PHONE), .2, hop=.01).max() + .691
+    return (stereo * 10**((unit_db - peak_db)/20)).astype(np.float32)
+
+
 def place_effects(lib, n, voice, hits, plan, words, seed, trim):
     """The effects track, and what happened to each hit. Effects play only near hit times, and never in a care scene.
     The peak's and the hook's effects may move up to EARLY s before their word, into a word gap, or up to LATE s later, onto
@@ -752,6 +772,28 @@ def place_effects(lib, n, voice, hits, plan, words, seed, trim):
     loud = float(np.percentile(blocks, 75))
     for i, h in enumerate(kept):
         at = round(h["t"] * SR)
+        if "camera" in h:
+            # Keep the crest fixed. Attenuate or omit it rather than trimming or sliding it.
+            air = camera_air(h, seed, lib.data["unit_phone_db"])
+            left = at - len(air)//2
+            right = left + len(air)
+            if left < 0 or right > n or any(left <= b*SR and right >= a*SR for a,b in plan["zones"]):
+                h["why"] = "outside the film or crossing care"
+                continue
+            a, b = max(0, left-14400), min(n, right+14400)
+            side = me.voice_windows(np.repeat(voice[a:b, None], 2, 1), a, mask)
+            level = loud - 18 - lib.data["unit_phone_db"] + trim
+            for soft in (0, 2, 4, 6):
+                trial = out[a:b].copy()
+                trial[left-a:right-a] += air * np.float32(10 ** ((level-soft)/20))
+                if me.effect_gap(side, trial)[0] >= LIMITS["effect_gap"] + EFFECT_MARGIN:
+                    out[a:b] = trial
+                    h.update(played=True, level=round(level-soft, 1), sound="camera-air-"+h["camera"],
+                             at=round(left/SR, 3), crest=h["t"])
+                    break
+            else:
+                h["why"] = "dropped: it would cover a word"
+            continue
         chords = {chord_at(lib, plan, min(n - 1, at + k)) for k in (0, SR // 2, SR)}
         pool = "home" if chords <= HOME else "open"
         of_kind = [s for s in sounds["sounds"] if s["kind"] == h["kind"]]
