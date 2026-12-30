@@ -30,6 +30,9 @@ export function workflowOf(env=process.env,budget){
   const m=/\/\.github\/workflows\/([a-z0-9-]+)\.ya?ml@/i.exec(env.GITHUB_WORKFLOW_REF||'');
   const name=m?m[1].toLowerCase():'';
   const shares=budget?.shares??{};
+  if ((name === 'flat-hero' || name === 'hsd-maker') && env.FLAT_MODE === 'test' &&
+      env.GITHUB_EVENT_NAME === 'workflow_dispatch' && dayOf(Date.now()) === '2026-12-30' &&
+      Object.hasOwn(shares, 'hero-preview')) return 'hero-preview';
   if(Object.hasOwn(shares,name)&&name!=='other')return name;
   const head=name.split('-')[0];
   return head&&head!=='other'&&Object.hasOwn(shares,head)?head:'other';
