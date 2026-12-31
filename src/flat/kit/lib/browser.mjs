@@ -9,7 +9,7 @@ for (const f of PAGES) FILES[`/${f}.js`] = `page/${f}.js`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".ttf": "font/ttf", ".png": "image/png" };
 
 /** onFrame(query, body) receives the raw frames that the page posts back. */
-export async function openKit({ onFrame } = {}) {
+export async function openKit({ onFrame, cinematic = false } = {}) {
   const { chromium } = await import("playwright");
   const key = Math.random().toString(36).slice(2);                 // only this page can post frames
   const server = http.createServer((req, res) => {
@@ -32,7 +32,7 @@ export async function openKit({ onFrame } = {}) {
   for (let tries = 0; ; tries++) { await new Promise(r => server.listen(0, "127.0.0.1", r)); if (!UNSAFE.has(server.address().port) || tries > 20) break; await new Promise(r => server.close(r)); }
   const base = `http://127.0.0.1:${server.address().port}`, errors = [];
   // the page can't reach the internet: every name but this computer's fails. (Playwright's own blocking would copy every 8 MB frame)
-  const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--disable-gpu", "--force-color-profile=srgb", "--disable-lcd-text"] });
+  const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", ...(cinematic ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-gpu"]), "--force-color-profile=srgb", "--disable-lcd-text"] });
   return {
     browser, errors, frameUrl: `${base}/frame-${key}`,
     async page() {

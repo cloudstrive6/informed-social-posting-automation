@@ -1,0 +1,15 @@
+import {builderLong} from "./flat-build-long-selftest.js";
+import {draftFromLines} from "../src/flat/schema.js";
+import {builderPlans,paceBand,estimateTiming} from "../src/flat/build.js";
+import {LIMITS} from "../src/flat/settings.js";
+import {scriptFile} from "../src/flat/words.js";
+import {readFileSync,mkdtempSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+const draft=draftFromLines(builderLong()), timing=estimateTiming(draft.scenes,paceBand(draft,60).usual,60);
+const raw=JSON.parse(readFileSync("src/flat/kit/catalogue.json","utf8"));
+const {shots}=builderPlans(draft,timing,raw,LIMITS,[],{kind:"long"}).plans[0];
+const script=scriptFile("selftest","long",draft);
+const file="../style-tests/experiments/generated.mjs";
+const {preview}=await import(file);
+await preview({script,timing,shots},mkdtempSync(join(tmpdir(),"informed-test-")),true);

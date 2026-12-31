@@ -29,7 +29,7 @@ function type(str,x,y,size,color,face='Title',align='left',max=1770){
  g.fillStyle=color;g.textAlign=align;g.font='bold '+size+'px "'+face+'"';g.fillText(str,x,y,max)
 }
 window.frame=time=>{
- let t=clock=Math.min(479.999,time),ch=Math.floor(t/30),i=cut.findIndex(x=>x>t)-1
+ let t=clock=Math.min(cut.at(-1)-.001,time),ch=Math.floor(t/30),i=cut.findIndex(x=>x>t)-1
  if(i!==shot)reset(i)
  let local=t-cut[i],u=local/duration,step=.34*u+.66*ease(u)
  let id=shots[i][0].split('.')[0]
@@ -47,7 +47,7 @@ window.frame=time=>{
  if(joint[i+1])pose=bridgePose(joint[i+1],pose,ease((duration-local)/1.62))
  ;[x,y,z,d,alt,az]=pose
  for(let n of [i,i+1]){
-  if(n===0||n>=64||joint[n]||rides(i)||n%4===2)continue
+  if(n===0||n>=shots.length||joint[n]||rides(i)||n%4===2)continue
   let delta=t-cut[n]
   let strength=id==='blood'?.16:['bars','curve','calendar','clock','samples'].includes(id)?.31:1
   if(n%4===0){
@@ -67,6 +67,7 @@ window.frame=time=>{
  g.drawImage(renderer.domElement,0,0)
  let band=g.createLinearGradient(0,0,0,H);band.addColorStop(0,'#01172ad6');band.addColorStop(.18,'#01172a00');band.addColorStop(.68,'#01172a00');band.addColorStop(.96,'#011727ef');band.addColorStop(1,'#011727')
  g.fillStyle=band;g.fillRect(0,0,W,H)
+ if(window.INFO.background)return canvas
  g.drawImage(logo,70,48,166,166*logo.height/logo.width)
  type('SCIENCE DIORAMA    /    '+String(ch+1).padStart(2,'0'),1846,94,24,ice,'Segoe UI','right')
  let desc=shots[i][2],note=state.label||window.INFO.names[ch]
@@ -77,5 +78,5 @@ window.frame=time=>{
  type(src,1848,982,26,ice,'Segoe UI','right');g.restore()
  g.fillStyle=mint;g.fillRect(0,1075,W*t/480,5)
 }
-window.frame(0);window.ready=true
+if(!window.INFO.background)window.frame(0);window.ready=true
 })()

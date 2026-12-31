@@ -316,6 +316,15 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
       assert.equal(task.input.builder_rules.worlds_least, 9);
       return { ...builderLong(), settled: task.input.findings.map((f: any) => ({ finding: f.id, how: "Rewrote the line." })) };
     };
+    await fixtures.runJob(w, "script");
+    assert.equal(w.counts.voice, undefined);
+    const { cinematicInput } = await import("../src/flat/cinematic.js");
+    const review = cinematicInput(p, w.deps);
+    assert.deepEqual(kit.buildPlan(review.script, review.timing, clone(review.shots)).problems, []);
+    const original = p.json("facts.json");
+    p.write("facts.json", { ...original, opened: [] });
+    assert.throws(() => cinematicInput(p, w.deps), /checkpoint/);
+    p.write("facts.json", original);
     await fixtures.runJob(w, "shots");
     assert.equal(p.state.status, "making", String(p.state.reason));
     const draft = p.json("draft.json") as Draft, shots = p.json("shots.json") as Shots;

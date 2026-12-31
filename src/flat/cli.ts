@@ -253,6 +253,26 @@ const commands: Record<string, () => Promise<void>> = {
     await savePiece(store, p, run()); // so this run counts, even if its runner is lost
   },
 
+  cinematic: async () => {
+    const { cinematicInput } = await import("./cinematic.js");
+    const { execFileSync } = await import("node:child_process");
+    const { mkdtempSync } = await import("node:fs");
+    const p = openPiece(), d = deps(p);
+    if (process.argv.includes("--generate")) {
+      if (p.state.mode !== "test" || p.state.kind !== "long" || p.state.status !== "making" || p.state.steps.voice)
+        throw Error("Expected a test long-form topic before narration");
+      // Use the normal research, writer and fact-checker. runSteps stops at the voice boundary.
+      await runSteps(p, steps, d, "claude");
+      if (p.state.status !== "making") throw Error("No clean script checkpoint for this review");
+    }
+    const input = cinematicInput(p, d);
+    const out = mkdtempSync(join(privateDir(), "review-"));
+    execFileSync(process.execPath, [join(ROOT, "style-tests/experiments/generated.mjs"), out, process.argv[3] === "sample" ? "sample" : "full"], {
+      input: JSON.stringify(input), stdio: ["pipe", "inherit", "inherit"], timeout: 18000000,
+      env: { PATH: env.PATH, SystemRoot: env.SystemRoot, HOME: env.HOME, USERPROFILE: env.USERPROFILE, TEMP: env.TEMP, TMP: env.TMP, THREE_BUILD: env.THREE_BUILD },
+    });
+  },
+
   run: async () => {
     const needs = process.argv[3];
     if (needs !== "claude" && needs !== "voice" && needs !== "local") throw new Error("run needs claude, voice or local");
