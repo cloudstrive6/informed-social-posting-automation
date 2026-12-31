@@ -16,15 +16,6 @@ export function heroRun(env){
     && env.GITHUB_WORKFLOW_REF===env.GITHUB_REPOSITORY+'/.github/workflows/flat-hero.yml@refs/heads/main'
     && env.FLAT_MODE==='real';
 }
-// Temporary verified desktop bridge. Only a manual V3 test on the default branch.
-export function localV3(env){
-  const repo='cloudstrive6/informed-social-posting-automation';
-  return env.GITHUB_REPOSITORY===repo && env.GITHUB_ACTIONS==='true' && env.GITHUB_REF==='refs/heads/main'
-    && env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_RUN_ATTEMPT==='1'
-    && env.GITHUB_WORKFLOW_REF===repo+'/.github/workflows/flat.yml@refs/heads/main'
-    && env.FLAT_MODE==='test' && env.FLAT_V3_TEST==='1' && !!env.INFORMED_LOCAL_LINK
-    && !!env.RELAY_SOURCE_TOKEN && Date.now()<1799002800000;
-}
 export function cloudHero(env){
   return heroRun(env)&&env.INFORMED_HERO_CLOUD==='verified';
 }
@@ -201,7 +192,7 @@ export async function roomNow(env=process.env,request=fetch,clock=Date.now){
   try{
     const store=claudeStore(env,request);if(!store)return undefined;
     const {value:s}=await store.read(),now=clock(),budget=loadBudget(),w=workflowOf(env,budget);
-    if(s.cool&&s.cool.until>now&&!(((localHero(env)||localV3(env))&&s.cool.until===1799002800000)||(cloudHero(env)&&(s.cool.kind==="limit"||s.cool.until===1799002800000))))return 0;
+    if(s.cool&&s.cool.until>now&&!((localHero(env)&&s.cool.until===1799002800000)||(cloudHero(env)&&(s.cool.kind==="limit"||s.cool.until===1799002800000))))return 0;
     const today=s.day===dayOf(now),normal=today?s.entries.filter(e=>e.x!==1):[],cap=budget.shares[w]??budget.shares.other;
     const left=Math.min(LIMIT-(today?s.carry??0:0)-normal.length,cap-normal.filter(e=>e.w===w).length);
     return Number.isInteger(left)?Math.max(0,left):undefined;
@@ -246,7 +237,7 @@ export async function charge(provider,identity,env=process.env,backup=false){
     const key=createHmac('sha256',salt).update(JSON.stringify([provider,identity])).digest('hex');
     const store=ledger(repo,accountingToken || (provider==="claude" ? env.RELAY_SOURCE_TOKEN : undefined));
     const budget=provider==='claude'?loadBudget(env.GITHUB_WORKSPACE||process.cwd()):undefined;
-    const result=await reserve(store,key,Date.now,sleep,{cloudBackup:backup&&cloudHero(env),localHero:localHero(env)||localV3(env)||cloudHero(env),workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
+    const result=await reserve(store,key,Date.now,sleep,{cloudBackup:backup&&cloudHero(env),localHero:localHero(env)||cloudHero(env),workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
     console.error('[AI usage] '+provider+' '+result.used+'/'+LIMIT+' '+result.reason);
     return async outcome=>{
       try{await record(store,result.id,outcome)}

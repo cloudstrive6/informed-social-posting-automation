@@ -248,15 +248,8 @@ async function script(p: Piece, d: Deps) {
       if (!builder || found.some(f => !later?.(f))) return found;
       return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
     }, later, x => (only && from && (builder || swap) ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
-    // A one-use, preflighted correction on a specific unapproved test draft.
-    // attempts() revalidates it with the same script, word and kit checks before fact checking.
-    (x, problems) => {
-      if (cinematicRehearsal(p.state) && p.state.piece === "L99" && p.state.date === "2027-01-02" &&
-          folder === "script/3e55e1400b60/draft-0" && problems.length === 1 && problems[0].startsWith("advice-time s78:") &&
-          p.sha(folder + "/try-2.json") === "8b5a73f0722db403e10ee6b6129a7ab1c2aac18a4f8f38d67b6dff66d5181862")
-        return [correctTestAdvice(x)];
     // only the small notes or the molecules themselves are left: plain pictures in place of molecules, never new words
-    return (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []); });
+    (x, problems) => (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
 
     // what every draft is checked for besides the rules. A swapped word may add no new problem of these
     const more = async (x: Draft) => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)];
@@ -1870,16 +1863,4 @@ export function freezeLessons(p: Piece, root: string) {
 
 export function exceedsShortWindow(draft: Draft, limits: Limits): boolean {
   return readTiming(draft, "fast", limits.fps).duration > limits.short.seconds[1];
-}
-
-// Leave all other scenes, the spoken hook and the required advice line untouched.
-// Suppress the optional abbreviated title whose missing qualification failed the visual check.
-export function correctTestAdvice(saved: Draft): Draft {
-  const x = structuredClone(saved), scene = x.scenes[77], line = x.lines?.find(l => l.n === 156);
-  if (!line || line.scene !== "s78" || scene?.id !== line.scene || scene.care !== "advice" ||
-      scene.text !== ADVICE + " " + line.text || line.text.split(" ")[7] !== "your") throw Error("Unexpected advice sentence");
-  line.text = line.text.split(" ").filter((_, i) => i !== 7).join(" ");
-  scene.text = ADVICE + " " + line.text;
-  x.hook_text = "";
-  return x;
 }
