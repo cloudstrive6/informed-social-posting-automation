@@ -5,6 +5,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { log } from "../lib/log.js";
+import { DATA } from "../lib/config.js";
+import { guidance } from "./retention-choice.js";
 import type { Agent, Task } from "./agent.js";
 import { coverProblems, fileProblems, measure, medicalSpans, picturesPerCall } from "./media.js";
 import type { PostingCheck } from "./release.js";
@@ -205,6 +207,12 @@ async function script(p: Piece, d: Deps) {
   // Only drafts of later rounds: a run that goes on after a pause reads its saved tries again from the first round, and an
   // answer given after a draft passed must never refuse that draft (review, 2026-12-28)
   const takenWhy = (now: number) => { const t = asks && p.has(takenFile) ? p.json<{ why: string; round: number }>(takenFile) : undefined; return t && t.round < now ? t.why : undefined; };
+  // Freeze the initial comparison across retries. Never steer an existing script fix or voice swap.
+  const evidence = `${dir}/retention-v1.json`;
+  const selection = () => {
+    if (!p.has(evidence)) p.write(evidence, guidance(DATA, kind));
+    return p.json<ReturnType<typeof guidance>>(evidence);
+  };
   let lastOpen: string[] | undefined;
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
@@ -226,6 +234,7 @@ async function script(p: Piece, d: Deps) {
     const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean, only?: string[]) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
       name: "flat-writer", schema: builder ? shortDraftSchema(pictureWorlds(catalogue.raw), pictureSubjects(catalogue.raw), kind, kind === "short" ? picturePoses(catalogue.raw) : []) : draftSchema, tries: 2,
       input: {
+        ...(!fix.script && !swap && !from && !last && round === 0 ? { retention_choice: selection() } : {}),
         job, format: builder ? "builder" : "scenes", ...(builder ? { builder_rules: builderRules(L, kind, catalogue.raw) } : {}),
         kind, topic, limits: { ...L[kind], words_in_a_scene: L.sceneWords, hook_words: L.hookWords }, frameworks: FRAMEWORKS, names_the_voice_can_say: names, names_reliable_in_speech: SPOKEN_NAMES, advice_line: ADVICE,
         ...(L.adviceOnItsTurn && !ownHealthTurn(p.state.id) ? { advice_rule: "The advice scene is needed when the topic or script is about a medicine, mentions GLP-1, or has a word such as medicine, drug, dose, shot, pen, pill, capsule, injection or treatment anywhere, whatever it means there, or is about people taking, needing or stopping a medicine, hormone or supplement. Any other script leaves it out." } : {}),

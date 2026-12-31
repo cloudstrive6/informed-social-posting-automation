@@ -21,6 +21,8 @@
     "auth:meta": "tsx scripts/auth-meta.ts",
     "typecheck": "tsc --noEmit",
     "test:beats": "tsx scripts/beat-sync-selftest.ts",
+    "retention:choices": "tsx scripts/retention-choices.ts",
+    "test:retention-choices": "tsx scripts/retention-choices-selftest.ts",
     "test:analytics": "tsx scripts/analytics-selftest.ts",
     "test:text": "tsx scripts/text-selftest.ts",
     "test:watchdog": "tsx scripts/watchdog-selftest.ts",

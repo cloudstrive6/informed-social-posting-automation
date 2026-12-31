@@ -58,6 +58,21 @@ async function test(name: string, fn: () => unknown) {
   try { await fn(); passed++; }
   catch (e) { failed.push(name); resetConfig(); console.error(`TEST FAILED: ${name}\n  ${(e as Error).stack?.split("\n").slice(0, 6).join("\n  ")}`); }
 }
+await test("audience evidence: both writer formats get separate retention choices on the first draft only", async () => {
+  for (const kind of ["short","long"] as const) {
+    const w = world();
+    newPiece(w,{kind});
+    await runJob(w, "script");
+    const tasks = w.tasks.filter(t => t.name === "flat-writer");
+    assert.ok(tasks.length);
+    const choice = (tasks[0].input as any).retention_choice;
+    assert.equal(choice.format,kind);
+    assert.equal(choice.opening_second,kind === "short" ? 5 : 30);
+    assert.equal(choice.day,7);
+    assert.ok(tasks.slice(1).every(t => !("retention_choice" in t.input)));
+    assert.ok(!JSON.stringify(choice).includes("narration"));
+  }
+});
 const clone = <T>(x: T): T => structuredClone(x);
 /** Good data has no problems, and every change adds at least one. */
 async function rules<T>(area: string, good: () => T, check: (x: T) => string[], bad: Record<string, (x: T) => unknown>) {
@@ -3720,6 +3735,15 @@ function finalizeWorld(start: Record<string, string> = {}) {
 }
 await test("finalize: uploads, archives and queues the exact files once, in that order", async () => {
   const { w, p } = copyReady(), z = finalizeWorld(), sha = fileSha(p.path(p.video));
+  const save = w.deps.posting.queue;
+  w.deps.posting.queue = async (item, covered) => {
+    const tags = (covered as any).retention_v1;
+    assert.equal(tags.id, p.state.id);
+    assert.equal(tags.framework, p.json<any>("draft.json").framework);
+    assert.deepEqual(Object.keys(tags).sort(), ["framework","hook","id","middle"]);
+    assert.ok(!("retention_v1" in item));
+    return save(item,covered);
+  };
   assert.equal(await release.finalizePiece(p, w.deps, z.f, "real"), undefined);
   const id = p.state.id;
   assert.deepEqual([...z.log, ...w.sent], [`content-2026-12-03 ${id}.mp4`, `content-2026-12-03 ${id}-cover.jpg`, "archive", "cover", "queue"]);

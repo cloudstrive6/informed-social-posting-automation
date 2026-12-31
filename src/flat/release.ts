@@ -15,6 +15,8 @@ import { addDays, localDate } from "../lib/time.js";
 import { assertPassed } from "./checks.js";
 import { postAsMade, shotTimes, tiktokCoverMs, type Deps } from "./make.js";
 import type { PostText, Shots } from "./schema.js";
+import { feedback } from "./retention-choice.js";
+import type { Draft } from "./schema.js";
 import { HERO_DIORAMA } from "../lib/flat.js";
 import { FLAT, flatQuota, heroQuota, OVERRIDE_DATE, weekHasRoom, type VideoKind } from "./settings.js";
 import { fileSha, hashOf, stable, type Piece } from "./state.js";
@@ -172,6 +174,9 @@ export async function finalizePiece(p: Piece, d: Deps, f: FinalizeDeps, jobMode:
   item.created_at = new Date(now).toISOString();
   item = { ...item, release: buildRelease(p, d, item, now) };
   const files = { video: fileSha(p.path(p.video)), cover: fileSha(p.path(p.cover)) };
+  let tags: ReturnType<typeof feedback> = {};
+  try { if (p.has("draft.json")) tags = feedback(s.id, p.json<Draft>("draft.json")); }
+  catch { /* Older checkpoints can lack optional creative metadata. */ }
   const problems = d.posting.problems(item, files);
   if (problems.length) throw new Error(`the posting check refused it: ${problems.slice(0, 5).join("; ")}`);
 
@@ -191,7 +196,9 @@ export async function finalizePiece(p: Piece, d: Deps, f: FinalizeDeps, jobMode:
   item.archive_url = await f.archive(s.date, s.id, dir);
   rmSync(dir, { recursive: true, force: true });
   if (fileSha(p.path(p.video)) !== files.video || fileSha(p.path(p.cover)) !== files.cover) throw new Error("a finished file changed during finalize");
-  await d.posting.queue(item, { date: s.date, kind: s.kind, topic: s.topic.topic, angle: s.topic.angle, title: item.package.title });
+  await d.posting.queue(item, { date: s.date, kind: s.kind, topic: s.topic.topic, angle: s.topic.angle, title: item.package.title,
+    // Allowlisted editorial labels from the finished script only. The release record stays unchanged.
+    ...tags });
   s.status = "queued"; s.reason = undefined;
   p.save();
   return item.archive_url ? undefined : "it's queued, but the B2 archive copy failed";
