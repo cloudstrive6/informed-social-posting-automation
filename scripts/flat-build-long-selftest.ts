@@ -195,7 +195,7 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     has(changed(r => { r.lines[20].text = fourteen; }), /^line 21: a sentence of 14 words or more is shown in two shots, so it needs 2 pictures/);
     const rules = builderRules(L, "long", raw) as Record<string, unknown>;
     assert.deepEqual([rules.worlds_least, String(rules.last_scene).includes("notebook"), String(rules.pace).includes(`${L.long.seconds[0]} to ${L.long.seconds[1]} s`), String(rules.pictures_for_a_line).includes("14 words")], [9, true, true, true]);
-    assert.ok(String((builderRules(L) as Record<string, unknown>).pace).includes("a Short lasts"), "a Short's numbers are its own");
+    assert.ok(String((builderRules(L) as Record<string, unknown>).pace).includes(`Short delivery ceiling is ${L.short.seconds[1]} s, never a target`), "a Short's numbers are its own");
     // review 13: the long rules' advice scene says what the prompt and adviceSay say (18 to 20 calm words in one or two
     // sentences), with the long calm shot's own length, and that many words is what the check takes on the long fixture
     const longRest = build.adviceRest(raw, "long"), longAdvice = String(builderRules(L, "long", raw).advice_scene);
