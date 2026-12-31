@@ -8,7 +8,7 @@ import {openKit} from '../../src/flat/kit/lib/browser.mjs'
 import {buildPlan} from '../../src/flat/kit/lib/plan.mjs'
 
 const here=path.dirname(fileURLToPath(import.meta.url))
-function player(){
+export function player(){
   const kit=path.join(here,'../hsd')
   const three=process.env.THREE_BUILD||path.join(kit,'node_modules/three/build')
   const uri=(type,data)=>'data:'+type+';base64,'+Buffer.from(data).toString('base64')
@@ -28,15 +28,9 @@ export function setting(s){
     ['consult','clinic.day.think'],['desk','office.day.think']]).get(s.world)||null
 }
 
-export async function preview({script,timing,shots},dir,sample=false){
-  const {plan,problems}=buildPlan(script,timing,shots)
-  if(script.kind!=='long'||problems.length||!plan||plan.W!==1920||plan.H!==1080)throw Error('Invalid wide plan')
-  const sets=plan.shots.map(setting)
-  if(!sets.some(Boolean))throw Error('No matching V3 sets')
-  const kit=await openKit({cinematic:true})
-  let enc
-  try{
-    const page=await kit.page()
+export async function installV3(page,plan,kit,source=player()){
+    const sets=plan.shots.map(setting)
+    if(plan.W!==1920||plan.H!==1080||!sets.some(Boolean))throw Error('No eligible V3 scene')
     await page.evaluate(async({plan,sets})=>{
       await K.open(plan)
       window.INFO={ep:'generated',background:true,plan:sets.map((x,i)=>[x||'lab.day.think',['wide','side','medium'][i%3]]),
@@ -52,8 +46,20 @@ export async function preview({script,timing,shots},dir,sample=false){
         window.used.add(i)
       }
     },{plan,sets})
-    await page.addScriptTag({type:'module',content:player()})
+    await page.addScriptTag({type:'module',content:source})
     await page.waitForFunction(()=>window.ready,null,{timeout:30000}).catch(e=>{throw Error(kit.errors[0]?.slice(0,150)||e.message)})
+}
+
+export async function preview({script,timing,shots},dir,sample=false){
+  const {plan,problems}=buildPlan(script,timing,shots)
+  if(script.kind!=='long'||problems.length||!plan||plan.W!==1920||plan.H!==1080)throw Error('Invalid wide plan')
+  const sets=plan.shots.map(setting)
+  if(!sets.some(Boolean))throw Error('No matching V3 sets')
+  const kit=await openKit({cinematic:true})
+  let enc
+  try{
+    const page=await kit.page()
+    await installV3(page,plan,kit)
     const frames=sample?[...new Set([0,...plan.shots.flatMap((s,i)=>sets[i]?
       [Math.floor((s.t0+s.t1)*30),Math.ceil(s.t1*60)-1]:[]),plan.N-1])].sort((a,b)=>a-b):null
     const count=frames?.length??plan.N

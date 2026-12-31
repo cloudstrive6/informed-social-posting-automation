@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { log } from "../lib/log.js";
 import { cleanEnv } from "./agent.js";
-import { VOICE_COST, VOICE_STOPS } from "./settings.js";
+import { cinematicRehearsal, VOICE_COST, VOICE_STOPS } from "./settings.js";
 import { fileSha, hashOf, loadJson, Pause, Skip, writeWhole, type Piece, type StuckWord } from "./state.js";
 import { plainWords, type Catalogue, type VoiceChange } from "./words.js";
 
@@ -211,7 +211,7 @@ export const commands = {
   /** Before the voice: `look` "block" gives the writer its one try at a look-only finding, "warn" lets it pass. */
   validateFiles: (run: Exec, p: Piece, script: string, timing: string, shots: string, look: Look = "warn"): Promise<string> => kitCheck(run, p, [script, timing, shots], true, look),
   render: (run: Exec, p: Piece) => command(run, p, "render", NODE, [`${KIT}/render.mjs`, p.path("script.json"), p.path("timing.json"), p.path("shots.json"),
-    "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p), "--look", "warn"], { minutes: 200 }),
+    ...(cinematicRehearsal(p.state) ? ["--cinematic", "v3"] : []), "--out", p.path("silent.mp4"), "--hits", p.path("hits.json"), "--report", p.path("kit.json"), "--workers", "4", "--recent", recentFile(p), "--look", "warn"], { minutes: 200 }),
   /** The mixer also needs --script, for each scene's care value. */
   mix: (run: Exec, p: Piece, mood: string) => command(run, p, "mix", python(), mixArgs(p, mood), { minutes: 40 }),
   finish: (run: Exec, p: Piece) => command(run, p, "finish", NODE, [`${KIT}/finish.mjs`, "--video", p.path("silent.mp4"), "--audio", p.path("mix.wav"),

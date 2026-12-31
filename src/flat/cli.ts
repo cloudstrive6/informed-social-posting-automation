@@ -32,10 +32,11 @@ import { connectedPosting } from "./posting.js";
 import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
-import { LIMITS, type Mode, type VideoKind } from "./settings.js";
-import { beginRun, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
+import { claimNarration } from "./long-voice-budget.js";
+import { cinematicRehearsal, LIMITS, type Mode, type VideoKind } from "./settings.js";
+import { beginRun, nextStep, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
 import { oldFixRound, resumeOldFix } from "./kept.js";
-import { b2Store, bringBackFinished, claimOnce, fetchKit, keepTakes, openKit, planningHolds, putOnce, readAll, recentShots, recentVideos, recordHold, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
+import { b2Store, bringBackFinished, fetchKit, keepTakes, openKit, planningHolds, putOnce, readAll, recentShots, recentVideos, recordHold, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
 import { exec, supported, peakCheckReady, unapprovedNames } from "./tools.js";
 
 /** Every step, in order. */
@@ -84,7 +85,7 @@ export function deps(p?: Piece): Deps {
     agent: p ? countedAgent(agent, p, LIMITS.calls[p.state.kind]) : agent,
     kit: () => openKit(join(privateDir(), "kit"), env.FLAT_KIT_SHA256),
     ledger: () => loadJson<object[]>(join(privateDir(), "ledger.json")),
-    claimVoice: piece => claimOnce(b2Store(), voiceClaim(piece), run()),
+    claimVoice: piece => claimNarration(b2Store(), piece.state.kind, voiceClaim(piece), run()),
     peakCheckReady: () => peakCheckReady(),
     voiceRecords: voiceStore(),
     keepTakes: (p, before) => keepTakes(b2Store(), p, Date.now(), before),
@@ -122,6 +123,9 @@ const commands: Record<string, () => Promise<void>> = {
     const finishOnly = finishOnlyRun();
     if (finishOnly) log.info("finish-only run: no topics or new pieces; only saved pieces with a paid voice and a finished video");
     const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly, holds: f.holds ?? [] });
+    if (env.FLAT_V3_TEST === "1" && (mode !== "test" || testKind !== "long" || work.resume.length ||
+      work.fresh.length !== 1 || work.fresh[0].kind !== "long"))
+      throw Error("V3 rehearsal requires one fresh test long. Existing work was left untouched");
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
     if (work.waitFor?.length) f.waitFor = work.waitFor;
     if (work.waitFor?.length) log.info(`${work.waitFor.length} finished piece(s) continue first, so this run plans no new pieces; new topics wait for the next run`);
@@ -215,6 +219,8 @@ const commands: Record<string, () => Promise<void>> = {
     // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
     if (modeOf(env.FLAT_MODE) === "real") for (const s of f.slotStops ?? []) await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);
     for (const w of f.waiting ?? []) if (/^[a-z][a-z0-9-]{1,40}$/.test(w.name)) await putOnce(store, `names-waiting/${w.name}.json`, { ...w, mode: modeOf(env.FLAT_MODE) });
+    if (env.FLAT_V3_TEST === "1" && (modeOf(env.FLAT_MODE) !== "test" || f.pieces.length !== 1 || !/^L[5-9][0-9]$/.test(f.pieces[0].piece)))
+      throw Error("No fresh cinematic test topic. The rehearsal did not pass.");
     emitPieces(f.pieces);
     if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `rejected=${f.failed.length}\n`);
     // the slots this plan stopped at their voice limit, so the run's outcome counts them (they're never in the job list)
@@ -251,6 +257,21 @@ const commands: Record<string, () => Promise<void>> = {
     saveJson(join(privateDir(), "ledger.json"), await readLedger(store));
     await fetchKit(store, join(privateDir(), "kit"), env.FLAT_KIT_SHA256);
     await savePiece(store, p, run()); // so this run counts, even if its runner is lost
+  },
+
+  "verify-cinematic": async () => {
+    const p = openPiece(), d = deps(p);
+    if (!cinematicRehearsal(p.state) || p.state.status !== "made" || nextStep(p, steps, d))
+      throw Error("No complete V3 rehearsal with intact production checks");
+    const kit = p.json<{ ok: boolean; cinematic?: { renderer: string; eligible: number }; sha256: string }>("kit.json");
+    if (!kit.ok || kit.cinematic?.renderer !== "v3" || !(kit.cinematic.eligible > 0) || kit.sha256 !== p.sha("silent.mp4"))
+      throw Error("V3 renderer evidence is missing");
+    const { mkdtempSync } = await import("node:fs");
+    const { verifyStoredFile } = await import("./cinematic-readback.js");
+    const dir = mkdtempSync(join(privateDir(), "readback-")), store = b2Store();
+    for (const [i, name] of [p.video, p.cover, "facts.json", "timing.json", "kit.json"].entries())
+      await verifyStoredFile(store, p.sha(name), join(dir, String(i)));
+    log.info("Private V3 test completed with matching stored files. No release or scheduling permission.");
   },
 
   cinematic: async () => {

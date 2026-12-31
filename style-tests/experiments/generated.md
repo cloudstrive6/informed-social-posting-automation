@@ -10,3 +10,9 @@ Offline checks from the project root with local dependencies:
 - `node --import tsx scripts/flat-make-selftest.ts --fast "--only=^long builder: a long video"`
 - `node --import tsx scripts/cinematic-selftest.ts` uses synthetic text and temporary output.
 - `node --import tsx scripts/flat-release-selftest.ts` uses fake requests and local repositories.
+
+## Rehearsal with narration
+
+The separate cinematic-v3-test manual option in flat.yml uses the existing test data path. It can incur paid Gemini and private storage costs. Use only with permission. It refuses to continue unrelated work. It checks the script before voice, uses measured word timing and the standard production mix and checks, then verifies a private readback. The finish job excludes manual tests. A green rehearsal authorizes no public post. A fresh topic and a complete newly generated master are required.
+
+The shared long-form Gemini guard reserves the full job limit for every voice start, even for a lost runner. At USD 1.50 per start it allows at most ten starts in an Auckland calendar month. Test and real runs share the same allowance. It does not include Shorts, storage or other projects.

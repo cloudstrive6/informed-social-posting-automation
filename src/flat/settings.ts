@@ -174,6 +174,10 @@ export const CLAIM_BEATS = ["myth", "bust", "reversal-hook", "interrupt"];
  * cost. `piece` is the most one piece may spend on its voice: its first voice and the one script fix. Each run counts at
  * its full `job` cap, or at what it reported if that's more, so an overspend shows and is never hidden.
  */
+/** A rehearsal can never opt a real release or a Short into a new renderer. */
+export const cinematicRehearsal = (s: { mode: Mode; kind: VideoKind }) =>
+  s.mode === "test" && s.kind === "long" && process.env.FLAT_V3_TEST === "1";
+
 export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, piece: 3.0 } } as const;
 /**
  * The most one posting slot (its date and slot: the first piece and every replacement) may spend on paid voice, in

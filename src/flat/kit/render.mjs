@@ -18,7 +18,7 @@ let glowKept = false; const glowFrame = (buf, i, W, H) => { if (glowKept) return
 const SHARED = 4, TRIES = 3, STALL_MS = 120_000;   // the flat-look check reads every 12th settled frame: a scene change magnifies a place for a moment            // a frame gets one try and at most two more
 const args = process.argv.slice(2), opt = { workers: 4, batch: 240 }, files = [];
 const usage = () => { console.error("use: render.mjs script.json timing.json shots.json --out silent.mp4 --hits hits.json --report kit.json --recent recent.json [--workers 4] [--batch 240] [--look warn]"); process.exit(2); };
-for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch", "recent", "look"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
+for (let i = 0; i < args.length; i++) { if (args[i].startsWith("--")) { const k = args[i].slice(2); if (!["out", "hits", "report", "workers", "batch", "recent", "look", "cinematic"].includes(k) || args[i + 1] === undefined) usage(); opt[k] = args[++i]; } else files.push(args[i]); }
 opt.workers = Number(opt.workers); opt.batch = Number(opt.batch);
 opt.look ??= "block"; if (!["warn", "block"].includes(opt.look)) usage();
 if (files.length !== 3 || !opt.out || !opt.hits || !opt.report || !(opt.workers >= 1 && opt.workers <= 8) || !(Number.isInteger(opt.batch) && opt.batch >= 30 && opt.batch <= 600)) usage();
@@ -39,6 +39,16 @@ try {
   /* the work folder's name is made from everything that decides the picture, so old work is never mixed in */
   const key = createHash("sha256"); key.update(JSON.stringify([plan, ENCODE, SHARED, opt.batch]));
   for (const f of PAGES.map(n => path.join(KIT, `page/${n}.js`)).concat(path.join(KIT, "assets/Montserrat.ttf"), path.join(REPO, "brand/logo-horizontal-white.png"))) key.update(fs.readFileSync(f));
+  let v3, source;
+  if (opt.cinematic !== undefined) {
+    if (opt.cinematic !== "v3" || plan.W !== 1920 || plan.H !== 1080) fail("invalid cinematic mode");
+    v3 = await import("../../../style-tests/experiments/generated.mjs");
+    source = v3.player();
+    const eligible = plan.shots.map(v3.setting).filter(Boolean).length;
+    if (!eligible) fail("no eligible V3 sets");
+    key.update(source).update(String(v3.setting)).update(String(v3.installV3));
+    report.cinematic = { renderer: "v3", eligible };
+  }
   const id = key.digest("hex"), work = `${path.resolve(opt.out)}.work-${id.slice(0, 12)}`, size = plan.W * plan.H * 4, grid = makeGrid(plan.W, plan.H); fs.mkdirSync(work, { recursive: true });
   const newFrame = (b, i) => path.join(work, `b${b}_f${String(i).padStart(6, "0")}.new`), frameFile = (b, i) => path.join(work, `b${b}_f${String(i).padStart(6, "0")}.rgba`), seg = (b, ext) => path.join(work, `seg_${String(b).padStart(4, "0")}.${ext}`);
   const batches = []; for (let s = 0; s < plan.N; s += opt.batch) batches.push({ b: batches.length, from: s, to: Math.min(plan.N, s + opt.batch), draw: Math.max(0, s - SHARED) });
@@ -50,11 +60,11 @@ try {
     if (Date.now() - lastFrame > STALL_MS) { console.error("STALLED: nothing has finished for 2 minutes"); report.failed = "stalled"; finish(3); }
   }, 2000);
   const post = new Map();
-  kit = await openKit({ onFrame: async (q, body) => {
+  kit = await openKit({ cinematic: !!v3, onFrame: async (q, body) => {
     const i = Number(q.get("i")), b = Number(q.get("b")); if (body.length !== size) throw new Error("wrong frame size");
     const f = newFrame(b, i); await fs.promises.writeFile(f + ".part", body); await fs.promises.rename(f + ".part", f); post.set(`${b}/${i}`, true);
   } });
-  const newPage = async () => { const p = await kit.page(); await p.evaluate(q => K.open(q), plan); return p; };
+  const newPage = async () => { const p = await kit.page(); if (v3) await v3.installV3(p, plan, kit, source); else await p.evaluate(q => K.open(q), plan); return p; };
   const pages = Array(opt.workers).fill(null), uses = Array(opt.workers).fill(0);
 
   async function draw({ b, to, draw: from }) {

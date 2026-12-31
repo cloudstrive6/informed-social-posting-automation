@@ -1156,11 +1156,20 @@ export function planNoteProblems(s: Shots, draft: Draft, timing: Timing): string
   return labelTimeProblems(notes, timing);
 }
 export const noteProblems = (p: Piece) => planNoteProblems(p.json<Shots>("shots.json"), p.json<Draft>("draft.json"), p.json<Timing>("timing.json"));
+import { cinematicRehearsal } from "./settings.js";
+export function renderInputs(p: Piece) {
+  const inputs = shas(p, "script.json", "timing.json", "shots.json");
+  return cinematicRehearsal(p.state) ? [inputs, "cinematic-v3-test-1"] : inputs;
+}
 async function render(p: Piece, d: Deps) {
+  if (cinematicRehearsal(p.state)) {
+    const { cinematicInput } = await import("./cinematic.js");
+    cinematicInput(p, d);
+  }
   const kind = p.state.kind, draft = d.limits.builder[kind] ? p.json<Draft>("draft.json") : undefined;
   // A plan changed here makes the step's record stale (it names the plan the step started from), so the step is started
   // once more. The video it then asks for is the one already rendered from these same files: it isn't rendered twice.
-  const of = () => hashOf(shas(p, "script.json", "timing.json", "shots.json"));
+  const of = () => hashOf(renderInputs(p));
   if (p.has(RENDER_OF) && p.json<{ of: string }>(RENDER_OF).of === of() && ["silent.mp4", "hits.json", "kit.json"].every(f => p.has(f))) return;
   // a note naming a hormone must never be up over spoken words describing another (2026-12-17). The builder and the planner
   // already leave such plans out (planNoteProblems); this is the last guard, before anything is rendered or checked
@@ -1687,6 +1696,10 @@ export const makeSteps: FlatStep[] = [
       if (p.state.kind === "short" && exceedsShortWindow(p.json<Draft>("draft.json"), d.limits)) {
         throw new Skip("The full story needs a longer format. Keep the reviewed draft intact. No voice requested.");
       }
+      if (cinematicRehearsal(p.state)) {
+        const { cinematicInput } = await import("./cinematic.js");
+        cinematicInput(p, d);
+      }
       const cost = VOICE_COST[p.state.kind], refused = await voiceRefusal(p, d);
       if (refused) throw new Skip(refused);
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
@@ -1740,7 +1753,7 @@ export const makeSteps: FlatStep[] = [
   },
   {
     name: "render", needs: "local", minutes: p => (p.state.kind === "short" ? 30 : 200),
-    in: p => shas(p, "script.json", "timing.json", "shots.json"), out: () => ["silent.mp4", "hits.json", "kit.json"], run: render,
+    in: renderInputs, out: () => ["silent.mp4", "hits.json", "kit.json"], run: render,
   },
   {
     name: "mix", needs: "local", minutes: () => 40,
