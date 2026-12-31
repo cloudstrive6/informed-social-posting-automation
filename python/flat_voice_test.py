@@ -1754,6 +1754,15 @@ class Job(Quiet):
             self.assertEqual((len(voice.stuck_words({"scenes": [{"id": "s1", "text": "It moves not here."}]}, kept)), kept), (stuck, want), heard)
         voice.WORD_DIFFS.clear()
 
+    def test_extra_take_over_cap_keeps_checked_short(self):
+        real = gemini.Budget.check
+        self.addCleanup(setattr, gemini.Budget, "check", real)
+        def check(budget, worst):
+            real(budget, budget.cap + 1 if budget.spent else worst)
+        gemini.Budget.check = check
+        self.assertEqual(self.run_job(makes=lambda t: spoken(t, rate=.28)), 0, self.log.getvalue())
+        self.assertEqual(len(self.fake.sent), 1)
+
     def test_the_take_closest_to_the_approved_ones_is_used(self):
         rates = iter((.26, .28, .30))                                       # all inside 185 to 235 spoken words a minute
         self.assertEqual(self.run_job(makes=lambda t: spoken(t, rate=next(rates))), 0, self.log.getvalue())

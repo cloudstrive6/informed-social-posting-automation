@@ -34,6 +34,21 @@ class CameraAudio(unittest.TestCase):
         left, right = np.mean(y[SR:SR+SR//2] ** 2, axis=0)
         self.assertGreater(right, left)
 
+    def test_full_short(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audio = root / "audio"
+            audio.mkdir()
+            (audio / "music.flac").write_bytes((HERE / "audio/music.flac").read_bytes())
+            (root / "timeline.json").write_text(json.dumps(dict(dur=180, shots=[])))
+            subprocess.run([sys.executable, str(HERE / "build_audio.py")], cwd=tmp, check=True)
+            with sf.SoundFile(audio / "music.wav") as track:
+                self.assertEqual(len(track), 180 * SR)
+                for sec in range(179):
+                    x = track.read(SR)
+                    self.assertGreater(np.max(np.abs(x)), .0001)
+                    self.assertLess(np.max(np.abs(x)), 1)
+
     def test_bad_cues(self):
         for cues in [None, [MOVE, MOVE], [{}], [dict(MOVE, start=-1)], [dict(MOVE, end=3)],
                      [dict(MOVE, kind="cut")], [dict(MOVE, pan=float("nan"))]]:

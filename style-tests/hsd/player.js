@@ -1,6 +1,6 @@
 // Plays the scenes that Blender built for this video: one file per scene plus shots.json (cameras, light, labels).
-// Nothing about the story lives here. window.renderAt(t) draws the frame at t seconds (t >= 100 means t - 100, as the renderer calls it).
-import {cameraPlan,smooth,cutMotion} from './camera.js';
+// Nothing about the story lives here. window.renderAt(t) draws the frame at t seconds on the absolute timeline.
+import {cameraPlan,smooth,cutMotion,frameTime} from './camera.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -97,7 +97,7 @@ function drawWorld(tt,sh,join,u,incoming) {
   renderer.render(scene, cam);
 };
 window.renderAt = t => {
-  const tt=Math.min(TL.dur-.001,Math.max(0,t>=100?t-100:t));
+  const tt=frameTime(t,TL.dur);
   const sh=SH.shots.find(s=>tt<s.t1)||SH.shots.at(-1), S=SC[sh.scene];
   const join=joins.find(j=>tt>j.start&&tt<j.end);
   const u=join?smooth((tt-join.start)/(join.end-join.start)):0;
@@ -123,7 +123,7 @@ window.renderAt = t => {
 const PC = document.createElement('canvas'); PC.width = 54; PC.height = 96; const PX = PC.getContext('2d', { willReadFrequently: true });
 const hookBox = () => { if ($('hook').style.display !== 'block') return null; const r = document.createRange(); r.selectNodeContents($('hook')); return r.getBoundingClientRect(); };
 window.probe = t => {
-  renderAt(t); const tt = Math.min(TL.dur - 0.001, Math.max(0, t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], out = { t: +tt.toFixed(2), shot: sh.id };
+  renderAt(t); const tt = frameTime(t,TL.dur), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], out = { t: +tt.toFixed(2), shot: sh.id };
   let name = null; for (const f of (sh.focus || [])) if (name === null || tt >= f[0] - 1e-6) name = f[1];
   const box = new THREE.Box3(); let found = false;
   if (name === 'person') { const h = bone(S, 'head'), b = bone(S, 'spine03');
@@ -174,7 +174,7 @@ window.cover = (t, words) => {
 };
 // Whether the film's frame at t can be the cover: a person in it is shown with the whole head, and neither the logo nor the cover's words sit on the body or the face. Gives the faults, and how good the picture is.
 window.coverFit = (t, words) => {
-  const px = cover(t, words), tt = Math.min(TL.dur - 0.001, Math.max(0, t)), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], bad = [], ray = new THREE.Raycaster(), solid = [];
+  const px = cover(t, words), tt = frameTime(t,TL.dur), sh = SH.shots.find(s => tt < s.t1) || SH.shots[SH.shots.length - 1], S = SC[sh.scene], bad = [], ray = new THREE.Raycaster(), solid = [];
   if(joins.some(j=>tt>j.start&&tt<j.end)) bad.push('camera in transit');
   const mine = o => { for (let x = o; x; x = x.parent) if (x.isSkinnedMesh || x.isBone) return true; return false; };      // the body, the clothes, and what is worn
   S.root.traverse(x => { if (!x.isMesh) return; if (x.isSkinnedMesh) { x.boundingSphere = null; x.boundingBox = null; } if (x.material.opacity >= 0.99 && Math.max(...x.getWorldScale(new V3()).toArray()) > 0.004) solid.push(x); });

@@ -41,12 +41,12 @@ const film = (p: Piece) => FILM_FILES.map(f => p.sha(`film/${f}`));
 
 /**
  * Flat space's limits, but the writer's plain format: the builder format plans pictures from flat space's own picture kit.
- * 8 scenes at most, since every scene is a set to build. The words, and the 50 s most for safety lines, stay as they are.
+ * Share the story-led Short rules. The sandbox accepts 40 files including four metadata files, leaving 36 sets.
  */
 export const heroLimits: Limits = {
   ...LIMITS, builder: { short: false, long: false }, adviceOnItsTurn: true,
   // the writer reads this object, so the box is said in words too
-  short: { ...LIMITS.short, scenes: [6, 8], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions. A hormone's name for the viewer is a limit of its own with nothing else in it, such as "Insulin": it is shown on the thing itself, not in these lines, so it doesn't count toward them. At most 2 hormone names in one scene, and a scene with one needs at least 8 spoken words` } },
+  short: { ...LIMITS.short, scenes: [1, 36], ...{ all_limits_of_one_scene_together: `at most ${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. This replaces the 3 lines in your instructions. A hormone's name for the viewer is a limit of its own with nothing else in it, such as "Insulin": it is shown on the thing itself, not in these lines, so it doesn't count toward them. At most 2 hormone names in one scene, and a scene with one needs at least 8 spoken words` } },
   noteSays: `${NOTE_BOX.lines} lines of ${NOTE_BOX.letters} letters, counting " / " between them, and at most 6 letters for each word spoken in the scene. A hormone's name alone is a limit of its own and takes no room there. At most 2 hormone names in one scene, and a scene with one needs at least 8 spoken words`,
   noteProblem: (limits, said) => [
     ...(namesOf(limits).length > NAMES_MOST ? [`it names ${namesOf(limits).length} hormones on screen, and the most is ${NAMES_MOST}`] : []),

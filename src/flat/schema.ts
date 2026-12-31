@@ -151,9 +151,9 @@ export const shortDraftSchema = (worlds: string[], subjects: string[], kind: "sh
   title: text(8, 100), sentence: text(30, 400), medicines: list(text(2, 40), 0, 6),
   framework: oneOf(...FRAMEWORK_NAMES),
   hook_text: { type: "string", maxLength: 80 }, rehook_scene: text(2, 5), answer_scene: text(2, 5), key_warning: str,
-  scenes: list(obj({ id: text(2, 5), beat: oneOf(...BEATS), care: oneOf(...CARE), limits: list(text(3, 120), 0, 4), cause: str, corrects: str, action: str }), 1, 20),
-  lines: list(obj({ n: num(1, 60), scene: text(2, 5), text: text(2, 400), pictures: list(picture, 1, 3) }), 1, 60),
-  audit: obj({ words: num(0, 400), counted_words: num(0, 400), sentences: num(0, 60), scenes: num(0, 20) }),
+  scenes: list(obj({ id: text(2, 5), beat: oneOf(...BEATS), care: oneOf(...CARE), limits: list(text(3, 120), 0, 4), cause: str, corrects: str, action: str }), 1, 140),
+  lines: list(obj({ n: num(1, 320), scene: text(2, 5), text: text(2, 400), pictures: list(picture, 1, 3) }), 1, 320),
+  audit: obj({ words: num(0, 4000), counted_words: num(0, 4000), sentences: num(0, 320), scenes: num(0, 140) }),
   settled: list(obj({ finding: text(2, 8), how: text(3, 600) }), 0, 200),
 }); };
 /** The builder format as the draft every check reads. A scene's text is its lines, in order, joined by one space. */
@@ -214,7 +214,7 @@ const careList = list(obj({ scene: text(2, 5), care: oneOf(...CARE) }), 1, 140);
 /** What a hero film's maker gets beside the script: each scene's label, its one word to stress, and how things really look. */
 export interface SceneNotes { scenes: { scene: string; label: string; stress: string }[]; picture_facts: { fact: string; source: string }[] }
 export const sceneNotesSchema = obj({
-  scenes: list(obj({ scene: text(2, 5), label: text(2, 26), stress: text(1, 40) }), 1, 20),
+  scenes: list(obj({ scene: text(2, 5), label: text(2, 26), stress: text(1, 40) }), 1, 140),
   picture_facts: list(obj({ fact: text(15, 400), source: text(10, 500) }), 3, 12),
 });
 

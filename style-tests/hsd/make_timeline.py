@@ -2,7 +2,7 @@
 Stops when the script and the voice do not match word for word, or when a label or note cannot be drawn whole. Nothing is ever cut to fit.
   python make_timeline.py voice-out/timing.json"""
 import io, json, re, sys
-MOST_SECONDS, LABEL, NOTE, NOTE_LINES = 50, 26, 36, 2
+MOST_SECONDS, LABEL, NOTE, NOTE_LINES = 180, 26, 36, 2
 def shown(w): return re.sub(r"^[^A-Za-z0-9_]+|[^A-Za-z0-9_%]+$", "", w)          # "2.5" stays "2.5", "90%" stays "90%"
 def wrap(note):
     """The note in lines of at most 36 characters, broken at a word."""

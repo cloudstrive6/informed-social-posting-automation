@@ -405,7 +405,7 @@ export const builderRules = (L: Limits, kind: Kind = "short", raw?: unknown) => 
   worlds_least: WORLDS_LEAST, advice_scene: adviceScene(ADVICE_REST),
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 11 words or more", warning_scene: `3.45 to ${WARNING_MOST} s: 14 to 21 words (it is one shot, and the picture needs something new every few seconds)`, urgent_scene: `4.25 s or more: 17 words or more, with its action said last (at most ${URGENT_AFTER_ACTION} s from the action's first word to the next scene: nothing new shows after it)`,
   word_minimums: `a minimum counts words of the usual length, and one or two words over it is enough. Reach it by saying one more true thing, never with small filler words: the voice reads a script of very short words too fast (it needs ${SHORT_WORDS_LEAST} letters or more a spoken word, where a letter name or a digit is a word of its own)`,
-  last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `about 3.2 words a second; a Short lasts ${L.short.seconds[0]} to ${L.short.seconds[1]} s`,
+  last_scene: `one line of 5 to ${LAST_LINE_WORDS} short words, with no limits, whose first picture has a subject. The picture can't change during it, so with its pause it must be over in about ${END_LINE_SECONDS} s`, pace: `natural narration, about 3.2 words a second. Finish the story without padding or rushing. The shared Short delivery ceiling is ${L.short.seconds[1]} s, never a target`,
 });
 
 /**
@@ -1674,6 +1674,10 @@ export const makeSteps: FlatStep[] = [
       if (!voiceReady()) throw new Skip("the voice's locked Python environment isn't set up (FLAT_VOICE_PYTHON), so the paid voice can't start");
       // a finish-only run never buys a voice: the piece waits for a normal run (the owner's one-off, 2026-12-17)
       if (finishOnlyRun()) { notePiece(p, "a finish-only run never buys a voice, so this piece waits for a normal run"); throw new Pause("budget"); }
+      // Keep a complete draft intact if even the fast estimate misses the shared delivery window.
+      if (p.state.kind === "short" && exceedsShortWindow(p.json<Draft>("draft.json"), d.limits)) {
+        throw new Skip("The full story needs a longer format. Keep the reviewed draft intact. No voice requested.");
+      }
       const cost = VOICE_COST[p.state.kind], refused = await voiceRefusal(p, d);
       if (refused) throw new Skip(refused);
       // saved before anything is paid for. If an earlier attempt failed or was lost, it's unclear what was paid, so it
@@ -1833,4 +1837,8 @@ export function freezeLessons(p: Piece, root: string) {
   const all = join(root, "lessons.json");
   if (p.has("lessons-in.json")) return;
   if (existsSync(all)) { loadJson(all); copyFileSync(all, p.path("lessons-in.json")); } else p.write("lessons-in.json", []);
+}
+
+export function exceedsShortWindow(draft: Draft, limits: Limits): boolean {
+  return readTiming(draft, "fast", limits.fps).duration > limits.short.seconds[1];
 }

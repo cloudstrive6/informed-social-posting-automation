@@ -405,13 +405,10 @@ export function scriptProblems(d: Draft, kind: VideoKind, names: string[], L: Li
   need(d.scenes.length >= l.scenes[0] && d.scenes.length <= l.scenes[1], `it needs ${l.scenes[0]} to ${l.scenes[1]} scenes, not ${d.scenes.length}`);
   need(d.scenes.every((s, i) => s.id === `s${i + 1}`), "scene ids must be s1, s2, s3 and so on, in order");
   const total = d.scenes.reduce((n, s) => n + words(s.text).length, 0);
-  if (kind === "short") {
-    // safety lines never have to be cut to fit: only words in scenes whose care is "none" count toward the most
-    const counted = d.scenes.filter(s => s.care === "none").reduce((n, s) => n + words(s.text).length, 0);
-    need(total >= l.words[0], `it needs at least ${l.words[0]} words, not ${total}`);
-    need(counted <= l.words[1], `it has ${counted} words outside safety scenes, and the most is ${l.words[1]}`);
-    need(total <= L.short.allWords, `it has ${total} words in all, and the most is ${L.short.allWords}`);
-  } else need(total >= l.words[0] && total <= l.words[1], `it needs ${l.words[0]} to ${l.words[1]} words, not ${total}`);
+  if (kind === "long") {
+    const [min, max] = L.long.words;
+    need(total >= min && total <= max, `it needs ${min} to ${max} words, not ${total}`);
+  }
   out.push(...sentenceProblems(d.sentence));
   for (const m of d.medicines) need(names.some(n => n.toLowerCase() === m.toLowerCase()), "it declares a medicine the voice doesn't support");
   out.push(...plainProblems("the title", d.title), ...neverProblems("the title", d.title), ...actProblems("the title", d.title), ...nameProblems("the title", d.title, names, d.medicines));

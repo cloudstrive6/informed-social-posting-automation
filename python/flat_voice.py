@@ -593,6 +593,12 @@ def make_takes(us, kind, voice, ears, refs, limit, finish):
                 try:
                     wav, used = voice.take(us[n]["send"], most)
                 except Stop as e:                   # the cap stops the next take before it's sent: after a pause move,
+                    # A declined extra take cannot invalidate an already checked Short.
+                    # Still run review(), final timing and every downstream release gate.
+                    if (kind == "short" and not moved and e.code == 4
+                            and str(e).startswith("the next request could cost")
+                            and any(r["unit"] == n and r["ok"] for r in res.values())):
+                        break
                     if moved and e.code == 4 and str(e).startswith("the next request could cost"):      # stop as before
                         raise moved_stop(str(e)) from None
                     raise

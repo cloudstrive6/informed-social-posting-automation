@@ -1,4 +1,5 @@
 // One deterministic clock in the browser, in every parallel render chunk and at mix time.
+export const frameTime = (t,duration) => Math.min(duration-.001, Math.max(0,t));
 export const smooth = u => (u = Math.min(1, Math.max(0, u)), u*u*(3-2*u));
 const sub = (a,b) => a.map((x,i) => x-b[i]);
 const norm = a => Math.hypot(...a);

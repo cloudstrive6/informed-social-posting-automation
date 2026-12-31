@@ -319,9 +319,9 @@ await test("planets, moons and space words don't block a script, post, topic or 
 });
 await allows("a planet word through the whole pipeline", w => { w.answer["flat-writer"] = o => { o.scenes[3].text = "Like a moon, your blood carries it along."; }; });
 await test("script: the real limits fit the plan", () => {
-  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[18, 50], [470, 910], 34, 4, 3, 4, 3, 5]);
-  assert.deepEqual([LIMITS.short.words, LIMITS.short.allWords, LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
-    [[70, 95], 120, [6, 14], 21, 7.0, 2.0, [0.35, 0.65], [1750, 2200], 3.0, 170, 6, 3]);
+  assert.deepEqual([LIMITS.short.seconds, LIMITS.long.seconds, LIMITS.sceneWords, LIMITS.scriptFixes, LIMITS.shotFixes, LIMITS.leadHours, LIMITS.correctionGap, LIMITS.planDays], [[1, 180], [470, 910], 34, 4, 3, 4, 3, 5]);
+  assert.deepEqual([LIMITS.short.scenes, LIMITS.short.answerWords, LIMITS.short.answerBy, LIMITS.short.change, LIMITS.short.rehook, LIMITS.long.words, LIMITS.long.change, LIMITS.long.rehookEvery, LIMITS.hookWords, LIMITS.foreshadowShots],
+    [[1, 140], 21, 7.0, 2.0, [0.35, 0.65], [1750, 2200], 3.0, 170, 6, 3]);
   // a long script that meets the word limit also lasts long enough for the timing step, at the approved takes' pace
   const refs = JSON.parse(readFileSync(join(REPO, "python/flat_voice_config.json"), "utf8")).references.map((r: any) => r.wpm);
   assert.ok((60 * LIMITS.long.words[0]) / Math.max(...refs) >= LIMITS.long.seconds[0], "the fewest words, at the fastest approved pace, last long enough");
@@ -355,18 +355,25 @@ const piDraft = (): any => {
   d.beats = ["interrupt", "hook", "problem", "problem", "problem", "value", "value", "reward"].map((beat, i) => ({ scene: `s${i + 1}`, beat }));
   return d;
 };
-await caught("script", "110 words", d0, realShort, d => {
-  d.scenes[2].text = filler(30); d.scenes[3].text = filler(30); d.scenes[7].text = filler(30);
-  assert.equal(counted(d), 110);
-}, /it has 110 words outside safety scenes, and the most is 95/);
-await test("script: words in safety scenes don't count toward a Short's 95, but every word stays within 120", () => {
+await test("script: story length does not impose a word quota on Shorts", () => {
+  const brief = draft();
+  brief.scenes[0].text = "You might picture fat becoming heat.";
+  brief.scenes[3].text = "Your blood carries it there.";
+  brief.scenes[7].text = "Stored fat can leave as gas.";
+  assert.ok(allWords(brief) < 70);
+  assert.deepEqual(realShort(brief), []);
+  assert.ok(!("words" in LIMITS.short) && !("allWords" in LIMITS.short));
   const d = draft(); d.scenes[2].text = filler(31); d.scenes[3].text = `You see, ${filler(29)}`;
   assert.deepEqual([counted(d), allWords(d)], [90, 120]);
   assert.deepEqual(realShort(d), [], "90 words outside safety scenes, and 120 in all");
   const more = clone(d); more.scenes[7].text = "So stored fat can leave as a gas too.";
   assert.equal(allWords(more), 121);
-  assert.ok(realShort(more).includes("it has 121 words in all, and the most is 120"));
-  assert.ok(realShort({ ...draft(), scenes: draft().scenes.map(s => ({ ...s, text: s.care === "none" ? "Yes." : s.text })) }).some(x => /at least 70 words/.test(x)));
+  assert.deepEqual(realShort(more), []);
+  const longer = clone(more);
+  longer.scenes[2].text = filler(34);
+  longer.scenes[3].text = `You see, ${filler(32)}`;
+  assert.ok(counted(longer) > 95);
+  assert.deepEqual(realShort(longer), []);
 });
 await caught("script", "no rehook_scene", d0, testShort, d => { d.rehook_scene = ""; }, /rehook_scene must name a scene/);
 await caught("script", "rehook at 20%", d0, testShort, d => {
@@ -390,12 +397,12 @@ await caught("script", "long re-hooks out of order", longOf(false), longShape, d
 await caught("script", "beats out of order", d0, testShort, d => { d.beats[1].beat = "science"; d.beats[2].beat = "bust"; }, /beats must follow myth-bust's order/);
 await caught("script", "a beat from another framework", d0, testShort, d => { d.beats[2].beat = "mechanism"; }, /must be one of myth-bust's/);
 await caught("script", "a missing beat", d0, testShort, d => { d.beats[5].beat = "science"; d.beats[6].beat = "science"; }, /the fix beat is missing/);
-await caught("script", "too many scenes in one beat", d0, testShort, d => insertScenes(d, 4, [{ text: "It moves along quickly.", beat: "science" }, { text: "It never stops moving.", beat: "science" }]), /science beat needs 2 to 3 scenes/);
-await caught("script", "a correction of an earlier scene doesn't get around a beat's most", d0, testShort, d => {
-  const x = insertScenes(d, 4, [{ text: "It moves along quickly.", beat: "science" }, { text: "It never stops moving.", beat: "science" }]);
-  x.scenes[4].corrects = "s1"; x.scenes[5].corrects = "s2";
-  return x;
-}, /science beat needs 2 to 3 scenes/);
+await test("script: more than eight scenes can develop the explanation", () => {
+  const x = insertScenes(draft(), 4, [{ text: "It moves along quickly.", beat: "science" }, { text: "It never stops moving.", beat: "science" }]);
+  x.rehook_scene = "s5";
+  assert.ok(x.scenes.length > 8);
+  assert.deepEqual(realShort(x), []);
+});
 await caught("script", "beats that don't match the scenes", d0, testShort, d => { d.beats.pop(); }, /each scene's beat once/);
 await caught("script", "a myth with no bust right after it", d0, testShort, d => { d.scenes[1].corrects = ""; }, /s1: a myth must be corrected by the very next scene/);
 // M1: every myth scene is corrected by the scene straight after it (the reviewer's probes A, B and planted2)
@@ -1670,6 +1677,19 @@ await rules("lessons", () => ({ rule: "Open with one clear question about the bo
 // ---------- 4. file and report rules ----------
 
 const m0 = () => ({ seconds: 22.5, frames: 1350, width: 1080, height: 1920, fps: "60/1", codec: "h264", pixels: "yuv420p", streams: ["audio", "video"], tags: ["encoder"], black: [] as number[], frozen: [] as number[], silent: [] as number[], lufs: -14, peak: -1.5, range: 5 });
+await test("Short delivery preflight routes oversized scripts before voice spend", () => {
+  const x = draft();
+  assert.equal(make.exceedsShortWindow(x, LIMITS), false);
+  x.scenes = Array.from({ length: 36 }, (_, i) => ({ ...x.scenes[2], id: `s${i+1}`, text: filler(32) }));
+  const before = JSON.stringify(x);
+  assert.equal(make.exceedsShortWindow(x, LIMITS), true);
+  assert.equal(JSON.stringify(x), before);
+});
+await test("Short delivery accepts a complete story through the YouTube boundary without padding", () => {
+  const check = (seconds: number) => media.fileProblems({ ...m0(), seconds, frames: Math.round(seconds * 60) }, "short", seconds, LIMITS);
+  for (const seconds of [15, 51, 90, 120, 180]) assert.deepEqual(check(seconds), []);
+  assert.ok(check(180 + 1 / 60).some(x => x.includes("length")));
+});
 await rules("file", m0, m => media.fileProblems(m, "short", 22.5, limits), {
   "size": m => { m.width = 720; }, "fps": m => { m.fps = "30/1"; }, "a missing frame": m => { m.frames--; }, "length": m => { m.seconds = 22.6; }, "codec": m => { m.codec = "hevc"; }, "pixel format": m => { m.pixels = "yuv444p"; },
   "no sound": m => { m.streams = ["video"]; }, "an extra stream": m => { m.streams = ["audio", "data", "video"]; }, "too quiet": m => { m.lufs = -16; }, "too loud": m => { m.lufs = -12; }, "unmeasured loudness": m => { m.lufs = NaN; }, "the peak": m => { m.peak = -0.5; }, "an unmeasured peak": m => { m.peak = NaN; },
@@ -2777,7 +2797,7 @@ await test("prompts: the frameworks are in the writer, the edit rules in the pla
   const read = (n: string) => readFileSync(join(REPO, "agents", `${n}.md`), "utf8"), writer = read("flat-writer"), shots = read("flat-shots");
   for (const [name, beats] of Object.entries(settings.FRAMEWORKS)) {
     assert.ok(writer.includes(`\`${name}\``), name);
-    for (const b of beats) assert.ok(writer.includes(`\`${b.beat}\` (${b.scenes[0] === b.scenes[1] ? b.scenes[0] : `${b.scenes[0]} to ${b.scenes[1]}`}`), `${name}: ${b.beat}`);
+    for (const b of beats) assert.ok(writer.includes(`\`${b.beat}\` (${b.scenes[1] === 140 ? `${b.scenes[0]} or more` : b.scenes[0] === b.scenes[1] ? b.scenes[0] : `${b.scenes[0]} to ${b.scenes[1]}`}`), `${name}: ${b.beat}`);
   }
   for (const rule of [
     "Never hold back a correction or a safety point to make people curious.",

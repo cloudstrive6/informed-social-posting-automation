@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cameraPlan, smooth, cutMotion} from './camera.js';
+import {cameraPlan, smooth, cutMotion, frameTime} from './camera.js';
 const key = (t,d=3) => [t,[0,-d,0],[0,0,0],40];
 const shots = Array.from({length:16},(_,i)=>({scene:String(i),t0:i,t1:i+1,cam:[key(i),key(i+1)]}));
 const tl={dur:16,shots:shots.map(({t0,t1})=>({t0,t1,care:'none'}))};
@@ -42,3 +42,8 @@ for(const j of plan.joins){
 assert.ok(cutMotion({start:0,end:.24},.12,false)<.4);
 assert.equal(cutMotion({start:0,end:0},0,false),0);
 console.log('Camera timing, care, anchors, lens, axis, spacing and repeatability passed');
+
+// Publication, QC and cover use one absolute clock, including after 100 s.
+for (const t of [0, 50, 99.99, 100, 100.01, 120, 180-1/60]) assert.equal(frameTime(t,180), t);
+assert.equal(frameTime(181,180), 179.999);
+assert.equal(frameTime(-1,180), 0);
