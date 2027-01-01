@@ -14,6 +14,7 @@
 import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { localV3 } from "../lib/meter.mjs";
 import { claudeCooling } from "../lib/aiBudget.js";
 import { config, DATA, ROOT } from "../lib/config.js";
 import { readJson } from "../lib/fsx.js";
@@ -118,14 +119,17 @@ const commands: Record<string, () => Promise<void>> = {
   plan: async () => {
     const f = loadJson<PlanFile>(planFile()), mode = modeOf(env.FLAT_MODE), now = Date.now(), items = loadItems();
     const testKind: VideoKind | undefined = mode === "test" ? (env.TEST_KIND === "long" ? "long" : "short") : undefined;
+    if (env.FLAT_V3_TEST === "1") {
+      await resumeVerifiedL99(f, mode, testKind);
+      saveJson(planFile(), f);
+      log.info("Resuming the approved L99 test topic only");
+      return;
+    }
     // until the posting check is connected, real runs make nothing: it couldn't be released, and would waste Claude usage
     const off = mode === "real" && !posting.connected;
     const finishOnly = finishOnlyRun();
     if (finishOnly) log.info("finish-only run: no topics or new pieces; only saved pieces with a paid voice and a finished video");
     const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly, holds: f.holds ?? [] });
-    if (env.FLAT_V3_TEST === "1" && (mode !== "test" || testKind !== "long" || work.resume.length ||
-      work.fresh.length !== 1 || work.fresh[0].kind !== "long"))
-      throw Error("V3 rehearsal requires one fresh test long. Existing work was left untouched");
     if (off) log.warn("the posting check isn't connected, so this real run makes nothing");
     if (work.waitFor?.length) f.waitFor = work.waitFor;
     if (work.waitFor?.length) log.info(`${work.waitFor.length} finished piece(s) continue first, so this run plans no new pieces; new topics wait for the next run`);
@@ -219,8 +223,8 @@ const commands: Record<string, () => Promise<void>> = {
     // names waiting for the owner's ear, one file each, kept from the first time a topic needed it. Never logged.
     if (modeOf(env.FLAT_MODE) === "real") for (const s of f.slotStops ?? []) await putOnce(store, `voice-slot-stops/${s.date}-${slotOf(s.piece)}.json`, s);
     for (const w of f.waiting ?? []) if (/^[a-z][a-z0-9-]{1,40}$/.test(w.name)) await putOnce(store, `names-waiting/${w.name}.json`, { ...w, mode: modeOf(env.FLAT_MODE) });
-    if (env.FLAT_V3_TEST === "1" && (modeOf(env.FLAT_MODE) !== "test" || f.pieces.length !== 1 || !/^L[5-9][0-9]$/.test(f.pieces[0].piece)))
-      throw Error("No fresh cinematic test topic. The rehearsal did not pass.");
+    if (env.FLAT_V3_TEST === "1" && (modeOf(env.FLAT_MODE) !== "test" || f.pieces.length !== 1 || f.pieces[0].piece !== "L99" || f.pieces[0].date !== "2027-01-03"))
+      throw Error("Invalid L99 rehearsal. The rehearsal did not pass.");
     emitPieces(f.pieces);
     if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `rejected=${f.failed.length}\n`);
     // the slots this plan stopped at their voice limit, so the run's outcome counts them (they're never in the job list)
@@ -233,6 +237,18 @@ const commands: Record<string, () => Promise<void>> = {
     if (!(await restorePiece(store, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
     // a fix round from older code worked on the finished set in place: its last finished set comes back first (kept.ts)
     const old = openPiece();
+    if (env.FLAT_V3_TEST === "1" && (mode !== "test" || date !== "2027-01-03" || piece !== "L99" ||
+      old.sha("state.json") !== "23811d365c2d338147015d551f35b4800ae94e23e7fec01cae2eb74d8324a727"))
+      throw Error("L99 checkpoint changed. No rehearsal may start.");
+    if (env.FLAT_V3_TEST === "1") {
+      if (old.state.status !== "skipped" || old.state.step !== "script" || old.state.kind !== "long" ||
+          old.sha("script/8d4ac80c196f/draft-0/try-2.json") !== "76c64852796795b813f78bca5158d5671a46161e001b2023e8261b317a4578f7" ||
+          old.has("narration.wav") || old.has("facts.json") || Object.keys(old.state.steps).length ||
+          old.state.starts.script !== 1 || old.state.starts.script >= LIMITS.starts || old.state.total >= LIMITS.steps)
+        throw Error("Expected only the known, unvoiced test draft");
+      old.state.status = "paused";
+      old.save();
+    }
     if (oldFixRound(old)) {
       // a saved file that can't be read stops this piece, named, once: never a throw on every run (review 7)
       const how = await bringBackFinished(store, pieces(), mode, date, piece), back = how === "back";
@@ -406,4 +422,13 @@ if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathTo
     try { saveJson(join(privateDir(), `error-${name}.json`), { message: (e as Error).message, stack: (e as Error).stack }); } catch { /* nowhere private to save it */ }
     process.exitCode = 1;
   });
+}
+
+async function resumeVerifiedL99(f: PlanFile, mode: Mode, testKind?: VideoKind) {
+  const saved = f.states.find(s => s.piece === "L99" && s.date === "2027-01-03");
+  if (!localV3(env) || mode !== "test" || testKind !== "long" || !saved || saved.mode !== "test" ||
+      saved.status !== "skipped" || saved.kind !== "long" || saved.step !== "script" || !saved.topic ||
+      saved.starts.script !== 1 || saved.total >= LIMITS.steps || Object.keys(saved.steps).length || (await claudeCooling())?.until !== 1799002800000)
+    throw Error("Expected the authorized L99 script checkpoint and active quota receipt");
+  f.pieces = [{ date: saved.date, piece: saved.piece }];
 }
