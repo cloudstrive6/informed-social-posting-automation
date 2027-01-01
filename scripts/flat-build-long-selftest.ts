@@ -251,6 +251,7 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     assert.doesNotMatch(build.adviceRepair({...missed, words: 11}, "long"), /no valid cut/);
     assert.doesNotMatch(build.adviceRepair({...missed, scene: [4,10]}, "long"), /no valid cut/);
     assert.match(longAdvice, /word start across all voice speeds/);
+    assert.match(longAdvice, /open question after the disclaimer/);
     assert.ok(win.fewest <= build.ADVICE_CALM_WORDS[0] && build.ADVICE_CALM_WORDS[1] <= win.most, `the check takes ${win.fewest} to ${win.most} calm words`);
   });
 
