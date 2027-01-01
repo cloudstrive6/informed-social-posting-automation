@@ -415,7 +415,7 @@ export function longDraftTarget(L: Limits): [number, number] {
 export const builderRules = (L: Limits, kind: Kind = "short", raw?: unknown) => kind === "long" ? {
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${twoPictures(kind)} words or more`,
   worlds_least: LONG_WORLDS_LEAST, worlds_in_a_row: "a line never uses a world that either of the two lines before it uses",
-  advice_scene: adviceScene(adviceRest(raw, "long")),
+  advice_scene: adviceScene(adviceRest(raw, "long")) + " Prefer 20 calm words with short words near the cut. Word count alone cannot guarantee a cut at a word start across all voice speeds.",
   scene_shortest: "a shot lasts 2.2 to 5.5 s, so a scene has 10 words or more, or 8 or fewer when neither it nor the scene before has limits, to stay on that scene's shot; inside a scene a sentence under 10 words shares its shot with the sentence beside it, and the two together stay under about 15 words",
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
   last_scene: `one line of 10 to ${LONG_LAST_LINE_WORDS} words, with no limits, whose first picture has one of these subjects: ${LONG_REWARD_SUBJECTS.join(", ")}`,

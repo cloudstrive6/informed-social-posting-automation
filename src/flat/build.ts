@@ -1091,6 +1091,12 @@ export function adviceWindow(d: Draft, fps: number, lo: number, hi: number, rest
   return { ...wordWindow(Math.max(0, split(d.scenes[a].text).length - split(ADVICE).length), fast, slow, need[0], need[1], [paces[0][a], paces[1][a]]), scene: [fast, slow], need };
 }
 
+export function adviceRepair(w: NonNullable<ReturnType<typeof adviceWindow>>, kind: Kind): string {
+  if (kind === "long" && w.words >= w.fewest && w.words <= w.most && w.scene[0] >= w.need[0] && w.scene[1] <= w.need[1])
+    return `The ${w.words} calm words fit the estimated length but there is no valid cut at a word start at one or more speeds. Keep the advice line verbatim. Change only the rhythm of the calm sentence, for example by adding or removing one short word without changing meaning. Do not repeat the same wording`;
+  return windowSay(w, "the calm words after the advice line");
+}
+
 export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots[] = [], kind: Kind = "short"): string[] {
   const format = lineProblems(d, raw, recent, kind);
   // Picture errors can prevent shot construction, but not an independent pace estimate.
@@ -1131,7 +1137,7 @@ export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots
     const between = [...Array(ADVICE_SWEEP + 1).keys()].map(k => estimateTiming(d.scenes, paces.fast.map((f, i) => f + (paces.slow[i] - f) * k / ADVICE_SWEEP), L.fps));
     if (!whole && !between.every(oneWay)) {
       const w = adviceWindow(d, L.fps, lo, hi, restSecs)!;
-      out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice scene is the advice shot (${lo.toFixed(2)} to ${hi} s) alone, or that shot and then a calm shot of its last words (${restSecs[0]} to ${restSecs[1]} s) cut at a word start, at every pace the voice may take. From its first word to the next scene it lasts ${w.scene[0].toFixed(2)} s at the fast pace and ${w.scene[1].toFixed(2)} s at the slow one, and it needs ${w.need[0].toFixed(2)} s or more at the fast pace and about ${w.need[1].toFixed(2)} s or less at the slow one. ${windowSay(w, "the calm words after the advice line")}. ${adviceSay(restSecs)}. Keep the last line to ${kind === "short" ? `${LAST_LINE_WORDS} short words` : `${LONG_LAST_LINE_WORDS} words`} or fewer`);
+      out.set(`advice-time ${d.scenes[a].id}`, `advice-time ${d.scenes[a].id}: the advice scene is the advice shot (${lo.toFixed(2)} to ${hi} s) alone, or that shot and then a calm shot of its last words (${restSecs[0]} to ${restSecs[1]} s) cut at a word start, at every pace the voice may take. From its first word to the next scene it lasts ${w.scene[0].toFixed(2)} s at the fast pace and ${w.scene[1].toFixed(2)} s at the slow one, and it needs ${w.need[0].toFixed(2)} s or more at the fast pace and about ${w.need[1].toFixed(2)} s or less at the slow one. ${adviceRepair(w, kind)}. ${adviceSay(restSecs)}. Keep the last line to ${kind === "short" ? `${LAST_LINE_WORDS} short words` : `${LONG_LAST_LINE_WORDS} words`} or fewer`);
     }
   }
   // a warning or urgent scene is one shot for the whole scene, with a shortest and a longest length: both ends in one message

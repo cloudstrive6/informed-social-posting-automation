@@ -222,6 +222,12 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     assert.ok(longAdvice.includes(`on their own picture (${longRest[0]} to ${longRest[1]} s)`) && build.adviceSay(longRest).includes(`${longRest[0]} to ${longRest[1]} s`), longAdvice);
     assert.ok(!/10 to 12 words/.test(longAdvice), "no rule from before the advice split");
     const adv = build.partSeconds(raw, "advice", "long")!, win = build.adviceWindow(good(), 60, adv[0] + build.ADVICE_MARGIN, adv[1], longRest)!;
+    const missed = { ...win, words: 19, fewest: 12, most: 25, scene: [5.8,10.23] as [number,number], need: [4.55,12.19] as [number,number] };
+    assert.match(build.adviceRepair(missed, "long"), /no valid cut.*verbatim.*one short word/);
+    assert.doesNotMatch(build.adviceRepair(missed, "short"), /no valid cut/);
+    assert.doesNotMatch(build.adviceRepair({...missed, words: 11}, "long"), /no valid cut/);
+    assert.doesNotMatch(build.adviceRepair({...missed, scene: [4,10]}, "long"), /no valid cut/);
+    assert.match(longAdvice, /word start across all voice speeds/);
     assert.ok(win.fewest <= build.ADVICE_CALM_WORDS[0] && build.ADVICE_CALM_WORDS[1] <= win.most, `the check takes ${win.fewest} to ${win.most} calm words`);
   });
 
