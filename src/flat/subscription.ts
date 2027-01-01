@@ -3,13 +3,13 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { makeAgent, type PrivateVerifier } from "./agent.js";
-import { cloudHero, chargeHero, localHero } from "../lib/meter.mjs";
+import { cloudHero, chargeHero, localHero, localV3 } from "../lib/meter.mjs";
 import { requestLocal } from "../../scripts/local-box.mjs";
 import { Pause, RelayDown } from "./state.js";
 
 export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): PrivateVerifier {
   return async request => {
-    if (localHero(env)) {
+    if (localHero(env) || localV3(env)) {
       if (!env.RELAY_SOURCE_TOKEN || !env.INFORMED_LOCAL_LINK) throw new Pause("claude");
       const end = Number(env.FLAT_DEADLINE || 0);
       if (end && Date.now()/1000 + 120 > end) throw new Pause("claude");
@@ -40,7 +40,7 @@ export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): Priva
 
 export function subscriptionAgent(env: NodeJS.ProcessEnv, run?: Parameters<typeof makeAgent>[0], send = spawnSync) {
   const { SUBSCRIPTION_DISPATCH_TOKEN, RELAY_SOURCE_TOKEN, INFORMED_LOCAL_LINK, ...primary } = env;
-  if (localHero(env)) return makeAgent(run, primary, privateReviewer(env, send));
+  if (localHero(env) || localV3(env)) return makeAgent(run, primary, privateReviewer(env, send));
   const enable = env.FLAT_MODE === "real" && SUBSCRIPTION_DISPATCH_TOKEN;
   return makeAgent(run, primary, enable ? privateReviewer(env, send) : undefined);
 }
