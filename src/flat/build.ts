@@ -1093,7 +1093,19 @@ export function adviceWindow(d: Draft, fps: number, lo: number, hi: number, rest
 
 export function builderProblems(d: Draft, raw: unknown, L: Limits, recent: Shots[] = [], kind: Kind = "short"): string[] {
   const format = lineProblems(d, raw, recent, kind);
-  if (format.length) return format;
+  // Picture errors can prevent shot construction, but not an independent pace estimate.
+  // Report both in the same bounded revision. Never attempt a shot build on malformed lines.
+  if (format.length) {
+    if (kind !== "long" || !d.scenes.length || !d.scenes.every(s => typeof s.text === "string" && s.text.trim())) return format;
+    const band = paceBand(d, L.fps);
+    const fast = shortWarningPauses(d, estimateTiming(d.scenes, readPaces(d, "fast", L.fps, band), L.fps)).duration;
+    const slow = estimateTiming(d.scenes, readPaces(d, "slow", L.fps, band), L.fps).duration;
+    const [min, max] = L.long.seconds;
+    const timing: string[] = [];
+    if (fast < min - 1e-6) timing.push(`length: at the fast pace the script lasts ${fast.toFixed(2)} s, short by ${(min-fast).toFixed(2)} s. Reach at least ${min} s with useful supported detail, without filler or new unsupported claims.`);
+    if (slow > max + 1e-6) timing.push(`length: at the slow pace the script lasts ${slow.toFixed(2)} s. Cut at least ${(slow-max).toFixed(2)} s while retaining required qualifications.`);
+    return [...timing, ...format];
+  }
   const out = new Map<string, string>(), band = paceBand(d, L.fps);
   const paces = { fast: readPaces(d, "fast", L.fps, band), usual: readPaces(d, "usual", L.fps, band), slow: readPaces(d, "slow", L.fps, band) };
   // Only the fast read gets the shortest real pause before a warning or urgent scene (shortWarningPauses, as readTiming does

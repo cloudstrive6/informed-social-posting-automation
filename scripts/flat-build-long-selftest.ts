@@ -183,6 +183,16 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     }
   });
 
+  await test("long builder: report pacing and picture errors together before spending a revision", () => {
+    const d = changed(r => { r.lines[12].pictures = clone(r.lines[10].pictures); });
+    for (const [seconds, pace] of [[[1200, 1500], "fast"], [[1, 2], "slow"]] as const) {
+      const limits = { ...L, long: { ...L.long, seconds: [...seconds] as [number, number] } };
+      const issues = build.builderProblems(d, raw, limits, [], "long");
+      assert.ok(issues.some(x => x.startsWith("line 13:")));
+      assert.ok(issues.some(x => x.startsWith("length:") && x.includes(pace)));
+    }
+  });
+
   await test("long builder: the line rules a long video adds each name their line and the rule", () => {
     const has = (d: Draft, re: RegExp) => assert.ok(build.lineProblems(d, raw, [], "long").some(x => re.test(x)), `${re}: ${build.lineProblems(d, raw, [], "long").slice(0, 3).join(" | ")}`);
     has(changed(r => { r.lines[12].pictures = clone(r.lines[10].pictures); }), /^line 13: it uses the world "[a-z-]+", and so does line 11, two sentences before it\. In a long video a world comes back only after two other sentences/);
