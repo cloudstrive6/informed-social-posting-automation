@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { builderRules, builtPlanProblems, kitToWriter, pieceVoiceLimit, shotProblems, shotTimes } from "../src/flat/make.js";
+import { longDraftTarget, builderRules, builtPlanProblems, kitToWriter, pieceVoiceLimit, shotProblems, shotTimes } from "../src/flat/make.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS, VOICE_COST } from "../src/flat/settings.js";
 import { scriptProblems, words, type Timing } from "../src/flat/words.js";
@@ -181,6 +181,15 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
         assert.ok(new Set(shots.shots.map(x => x.props.world)).size >= 8);
       }
     }
+  });
+
+  await test("long builder: the first brief and rewrites leave headroom at both voice speeds", () => {
+    const [low,high] = longDraftTarget(L);
+    assert.ok(low > 1801 && low >= L.long.words[0] && high <= L.long.words[1]);
+    assert.ok(low * 60 / 235 >= L.long.seconds[0] + 20);
+    assert.ok(high * 60 / 185 <= L.long.seconds[1] - 20);
+    assert.ok(builderRules(L,"long",raw).pace.includes([low,high].join(" to ")));
+    assert.ok(!builderRules(L,"short",raw).pace.includes([low,high].join(" to ")));
   });
 
   await test("long builder: report pacing and picture errors together before spending a revision", () => {

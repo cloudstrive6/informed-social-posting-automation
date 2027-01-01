@@ -22,7 +22,7 @@ import { catalogueFeatures, commands, hearWarnings, lookWarnings, PEAK_EXITS, WE
 import { MOST_IMAGES } from "./agent.js";
 import { attemptsAt, finishOnlyRun, gateOf, slotOf, stoppedAt, type Work } from "./plan.js";
 import { ownHealthTurn,
-  bare, coverFallbackWords, coverPictureClash, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, swapProblems, timingProblems,
+  voiceGate, bare, coverFallbackWords, coverPictureClash, ownCoverWords, coverPostProblem, coverCaption, disclaimer, postCoverFallback, SAFE_COVER_RULES, factProblems, formProblems, labelNameProblems, labelTimeProblems, hormonesIn, SHORT_WORDS_LEAST, shortWordProblems, softFactHold, isCheckerGap, isRecordGap, LETTER_TERM, MEDICINE_AGAIN, medicineRepeatProblems, spokenNameProblems, letterTermProblems, plainProblems, postProblems, prescriberLine, lineLeftProblem, mendablePostProblem, mendPost, rewordingsOf, rewriteProblems, RISKY_FORM, scriptFile, scriptProblems, sentences, straightAll, swapProblems, timingProblems,
   type Catalogue, type Timing, type VoiceChange,
 } from "./words.js";
 
@@ -401,6 +401,17 @@ export const ADVICE_SECONDS = [4.1, 6.5] as const;
  * from before the advice split; the check (adviceWindow on the long fixture) needs 14 to 27 calm words there.
  */
 const adviceScene = (rest: readonly [number, number]) => `the advice line first, word for word, then about ${ADVICE_CALM_WORDS[0]} to ${ADVICE_CALM_WORDS[1]} calm words in one or two sentences about what your prescriber can do for you (no dose, and no advice to start, stop or change a medicine), about 7 to 9 s of scene at the usual pace. Code cuts the advice shot (${(ADVICE_SECONDS[0] + ADVICE_MARGIN).toFixed(2)} to ${ADVICE_SECONDS[1]} s) at a word start and shows the rest of the calm words on their own picture (${rest[0]} to ${rest[1]} s), at the fastest and the slowest read the voice may give. Give each calm sentence its pictures by the usual rules, never in consult or space`;
+// Leave a small margin at both accepted voice speeds, including after evidence revisions.
+// This is drafting guidance only. Every draft must still pass the measured pace sweeps.
+export function longDraftTarget(L: Limits): [number, number] {
+  const [slow, fast] = voiceGate();
+  const [floor, ceiling] = L.long.words;
+  const [min, max] = L.long.seconds;
+  const low = Math.max(floor, Math.ceil((min + 20) * fast / 60));
+  const high = Math.min(ceiling, Math.floor((max - 20) * slow / 60));
+  return low <= high ? [low, Math.min(low + 120, high)] : [floor, ceiling];
+}
+
 export const builderRules = (L: Limits, kind: Kind = "short", raw?: unknown) => kind === "long" ? {
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${twoPictures(kind)} words or more`,
   worlds_least: LONG_WORLDS_LEAST, worlds_in_a_row: "a line never uses a world that either of the two lines before it uses",
@@ -408,7 +419,7 @@ export const builderRules = (L: Limits, kind: Kind = "short", raw?: unknown) => 
   scene_shortest: "a shot lasts 2.2 to 5.5 s, so a scene has 10 words or more, or 8 or fewer when neither it nor the scene before has limits, to stay on that scene's shot; inside a scene a sentence under 10 words shares its shot with the sentence beside it, and the two together stay under about 15 words",
   new_limits_scene: "a scene whose limits differ from the scene before lasts at least 2.65 s: 10 words or more", warning_scene: "3.45 s or more: 13 words or more", urgent_scene: "4.25 s or more: 16 words or more",
   last_scene: `one line of 10 to ${LONG_LAST_LINE_WORDS} words, with no limits, whose first picture has one of these subjects: ${LONG_REWARD_SUBJECTS.join(", ")}`,
-  pace: `about 3.2 words a second; a long video lasts ${L.long.seconds[0]} to ${L.long.seconds[1]} s`,
+  pace: `A long video lasts ${L.long.seconds[0]} to ${L.long.seconds[1]} s. Aim for ${longDraftTarget(L).join(" to ")} words even after revisions. Check both ${voiceGate().join(" and ")} words per minute. Keep a margin for changes. Add only useful evidence-backed explanation, never filler, repeated analogies or unsupported claims. Preserve the answer, rehooks and safety qualifications.`,
 } : ({
   line_words_most: LINE_WORDS, pictures_for_a_line: `1 to 3, in different worlds; 2 or more when the line has ${TWO_PICTURES} words or more`,
   worlds_least: WORLDS_LEAST, advice_scene: adviceScene(ADVICE_REST),
