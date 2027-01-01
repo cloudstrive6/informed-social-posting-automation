@@ -64,11 +64,7 @@ async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: 
     if (!problems.length) return last;
     // problems a later step also handles are given back to fix while there are tries left, but never stop the last one
     if (n === fixes && later && problems.every(later)) return last;
-    if (n === fixes) for (const x of rescue?.(last, problems) ?? []) {
-      const left = await check(x, n);
-      if (!left.length || (later && left.every(later))) return x;
-      if (cinematicRehearsal(p.state)) p.write(`${dir}/correction-refused.json`, left);
-    }
+    if (n === fixes) for (const x of rescue?.(last, problems) ?? []) { const left = await check(x, n); if (!left.length || (later && left.every(later))) return x; }
     if (n > 0 && n < fixes && stuck?.(before, problems)) throw new Skip(`no progress after ${n} ${n === 1 ? "fix" : "fixes"}, the same problems twice: ${problems.slice(0, 6).join("; ")}`);
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
@@ -235,10 +231,7 @@ async function script(p: Piece, d: Deps) {
     // a rewording for the voice may change only the listed scenes. In the builder format the writer returns the whole
     // script again, so code keeps every other scene and its lines exactly as they were (2026-12-15: a local batch lost a
     // script after 3 tries to "a rewrite for the voice may only change the words of the listed scenes")
-    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean, only?: string[]) => attempts<Draft>(p, d, folder,
-      cinematicRehearsal(p.state) && p.state.piece === "L99" && p.state.date === "2027-01-02" &&
-      folder === "script/3e55e1400b60/draft-3" && p.sha(folder + "/try-2.json") === "491b957e009dfd0a166bd21340f49cdbccf15cf66a4e49643620cc8a932bcbfd"
-        ? 4 : 2, (last, problems) => ({
+    const write = (job: string, from: Draft | undefined, changes: VoiceChange[], folder: string, extra: (x: Draft) => string[] | Promise<string[]>, later?: (problem: string) => boolean, only?: string[]) => attempts<Draft>(p, d, folder, 2, (last, problems) => ({
       name: "flat-writer", schema: builder ? shortDraftSchema(pictureWorlds(catalogue.raw), pictureSubjects(catalogue.raw), kind, kind === "short" ? picturePoses(catalogue.raw) : []) : draftSchema, tries: 2,
       input: {
         ...(!fix.script && !swap && !from && !last && round === 0 ? { retention_choice: selection() } : {}),
@@ -255,19 +248,8 @@ async function script(p: Piece, d: Deps) {
       if (!builder || found.some(f => !later?.(f))) return found;
       return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
     }, later, x => (only && from && (builder || swap) ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
-    // A one-use, preflighted correction on a specific unapproved test draft.
-    // attempts() revalidates it with the same script, word and kit checks before fact checking.
-    (x, problems) => {
-      if (cinematicRehearsal(p.state) && p.state.piece === "L99" && p.state.date === "2027-01-02" &&
-          folder === "script/3e55e1400b60/draft-0" && problems.length === 1 && problems[0].startsWith("advice-time s78:") &&
-          p.sha(folder + "/try-2.json") === "8b5a73f0722db403e10ee6b6129a7ab1c2aac18a4f8f38d67b6dff66d5181862")
-        return [correctTestAdvice(x)];
-      if (cinematicRehearsal(p.state) && p.state.piece === "L99" && p.state.date === "2027-01-02" &&
-          folder === "script/3e55e1400b60/draft-3" && problems.length === 1 && problems[0].startsWith("advice-time s87:") &&
-          p.sha(folder + "/try-4.json") === "330ed9f1d5519b88b17cc7990bbd17d8e65b00c40f150741b6e166bf793e0a15")
-        return [adjustAdviceCut(x)];
     // only the small notes or the molecules themselves are left: plain pictures in place of molecules, never new words
-    return (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []); });
+    (x, problems) => (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
 
     // what every draft is checked for besides the rules. A swapped word may add no new problem of these
     const more = async (x: Draft) => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)];
@@ -1892,29 +1874,4 @@ export function freezeLessons(p: Piece, root: string) {
 
 export function exceedsShortWindow(draft: Draft, limits: Limits): boolean {
   return readTiming(draft, "fast", limits.fps).duration > limits.short.seconds[1];
-}
-
-// Leave all other scenes, the spoken hook and the required advice line untouched.
-// Use the complete object from the opening sentence as the required title.
-export function correctTestAdvice(saved: Draft): Draft {
-  const x = structuredClone(saved), scene = x.scenes[77], line = x.lines?.find(l => l.n === 156);
-  if (!line || line.scene !== "s78" || scene?.id !== line.scene || scene.care !== "advice" ||
-      scene.text !== ADVICE + " " + line.text || line.text.split(" ")[7] !== "your") throw Error("Unexpected advice sentence");
-  line.text = line.text.split(" ").filter((_, i) => i !== 7).join(" ");
-  scene.text = ADVICE + " " + line.text;
-  x.hook_text = x.scenes[0].text.split(" ").slice(7, 11).join(" ").replace(/\.$/, "");
-  return x;
-}
-
-// Keep the required advice and every shot intact. The normal checks run again.
-export function adjustAdviceCut(original: Draft): Draft {
-  const result = structuredClone(original);
-  const scene = result.scenes[86], line = result.lines?.[172];
-  if (scene?.care !== "advice" || scene.id !== "s87" || !line || line.scene !== scene.id ||
-      line.n !== 173 || scene.text !== ADVICE + " " + line.text || !line.text.includes("answer questions"))
-    throw Error("Unexpected advice boundary");
-  line.text = line.text.replace("answer questions", "answer your questions");
-  scene.text = ADVICE + " " + line.text;
-  if (result.audit) { result.audit.words++; result.audit.counted_words++; }
-  return result;
 }
