@@ -180,24 +180,6 @@ export function adviceVariants(d: Draft, problems: string[]): Draft[] {
   return [];
 }
 
-export function revisedClose(d: Draft): Draft {
-  const x = structuredClone(d);
-  if (!x.lines || !x.audit || x.lines[173]?.text !== ADVICE || x.scenes[87]?.care !== "advice") throw Error("Wrong draft");
-  for (const [i,t] of [[172,"When we talk about receptors, what have we actually learned?"],[174,"What questions about your own health goals would you like to talk through with your prescriber at your next visit?"]] as const) {
-    const l = x.lines[i], scene = x.scenes[i === 172 ? 86 : 87];
-    if (scene.id !== l.scene || !scene.text.endsWith(l.text)) throw Error("Wrong closing scene");
-    const delta = t.split(" ").length - l.text.split(" ").length;
-    scene.text = scene.text.replace(l.text,t);
-    l.text = t;
-    x.audit.words += delta;
-    x.audit.counted_words += delta;
-  }
-  const note = x.settled?.find(f => f.finding === "F18");
-  if (!note) throw Error("Missing prior finding");
-  note.how = "The unsupported symptoms and management guidance remain absent. Scene s87 asks about the recap. Scene s88 keeps the required disclaimer, then asks an open question without promising a counseling outcome. Independent review required.";
-  return x;
-}
-
 async function script(p: Piece, d: Deps) {
   // a piece with no voice yet will need a paid one: when its slot can't pay for another, it stops before any writer call
   const full = p.state.steps.voice ? undefined : await slotVoiceRefusal(p.state, d);
@@ -290,10 +272,7 @@ async function script(p: Piece, d: Deps) {
       return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
     }, later, x => (only && from && (builder || swap) ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
     // only the small notes or the molecules themselves are left: plain pictures in place of molecules, never new words
-    (x, problems) => cinematicRehearsal(p.state) && p.state.date === "2027-01-03" && p.state.piece === "L99" &&
-      folder === "script/8d4ac80c196f/draft-4" && problems.length === 1 && problems[0].startsWith("advice-time s88:") &&
-      p.sha(folder + "/try-2.json") === "a1514089026628109afe925cfe018b6e9d8a6b900be567dbebb29b7844b07a6a" ? [revisedClose(x)] :
-      builder && kind === "long" && !swap && problems[0]?.startsWith("advice-time ") ? adviceVariants(x, problems) : (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
+    (x, problems) => builder && kind === "long" && !swap && problems[0]?.startsWith("advice-time ") ? adviceVariants(x, problems) : (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
 
     // what every draft is checked for besides the rules. A swapped word may add no new problem of these
     const more = async (x: Draft) => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)];
