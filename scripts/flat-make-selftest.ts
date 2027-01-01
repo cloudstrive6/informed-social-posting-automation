@@ -1745,6 +1745,27 @@ await blocks("a fact check whose findings change every round still gets every sc
 });
 const emptyLimits = (o: any) => { for (const c of o.claims.filter((c: any) => c.result === "supported")) c.limits = ""; };
 // 2026-12-29 (the owner: "Yes, warn only"): a script with only should-level findings left goes on once no draft is left
+const polishFact = (o: any) => {
+  o.verdict = "REVISE";
+  o.findings = [{line: o.claims.find((c:any) => c.result === "supported").text, severity: "should", problem: "Optional rhythm only", fix: "Try another cadence."}];
+};
+await allows("presentation review: optional polish needs no rewrite, still gets independent final review", w => {
+  setShould("warn"); w.answer["flat-fact-check"] = polishFact;
+}, (w,p) => {
+  assert.deepEqual([w.counts["flat-writer"],w.counts["flat-fact-check"],w.counts.voice],[1,1,1]);
+  assert.ok(w.counts["flat-medical"] && w.counts["flat-trust"]);
+  assert.ok(p.state.warnings?.some(x => x.includes("presentation review")));
+  assert.ok(p.json<any>("facts.json").went_on.length);
+});
+await test("presentation review: reject mixed, unbound, unsafe or unsupported suggestions", () => {
+  const r:any = {claims:[{text:"Example", result:"supported"}]};
+  polishFact(r); assert.ok(make.presentationOnly(r));
+  for(const change of [{problem:"Optional rhythm only but missing evidence"},{severity:"must"},{line:"unbound"}])
+    assert.ok(!make.presentationOnly({...r,findings:[r.findings[0],{...r.findings[0],...change}]}));
+  for(const result of ["unchecked","inference","unsupported","conflict","advice"])
+    assert.ok(!make.presentationOnly({...r,claims:[{text:"Example",result}]}));
+  assert.ok(!make.presentationOnly({...r,verdict:"HOLD"}));
+});
 const mildFact = (o: any) => { o.verdict = "REVISE"; o.findings = [{ line: "Most fat leaves as gas.", severity: "should", problem: "Stronger than its evidence.", fix: "Say often." }]; };
 await allows("a fact check with the same should-fix every round: all five drafts are used, then it goes on with a warning", w => { setShould("warn"); w.answer["flat-fact-check"] = mildFact; }, (w, p) => {
   assert.deepEqual([w.counts["flat-writer"], w.counts["flat-fact-check"], w.counts.voice], [5, 5, 1]);

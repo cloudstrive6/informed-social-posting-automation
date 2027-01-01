@@ -180,6 +180,16 @@ export function adviceVariants(d: Draft, problems: string[]): Draft[] {
   return [];
 }
 
+// A reviewer may suggest presentation polish even though the original words are safe.
+// Never apply the suggested edit here. Only an unchanged, fully checked draft can proceed.
+export function presentationOnly(r: FactResult): boolean {
+  const notes = r.findings.filter(f => f.severity !== "tiny");
+  return r.verdict === "REVISE" && notes.length > 0 && notes.every(f =>
+    f.severity === "should" && /^Optional (rhythm|repetition|style) only$/i.test(f.problem.trim()) &&
+    r.claims.some(c => c.text === f.line && ["supported", "question", "no_claim"].includes(c.result))
+  );
+}
+
 async function script(p: Piece, d: Deps) {
   // a piece with no voice yet will need a paid one: when its slot can't pay for another, it stops before any writer call
   const full = p.state.steps.voice ? undefined : await slotVoiceRefusal(p.state, d);
@@ -373,13 +383,16 @@ async function script(p: Piece, d: Deps) {
     const held = Array.from({ length: round + 1 }, (_, n) => p.json<FactFile>(`${dir}/fact-${n}.json`).out).some(r => r.verdict === "HOLD" && !softFactHold(r));
     const mild = shouldFindings() === "warn" && !held && onlyShouldLeft(fact.out, problems, earlier) &&
       mustsSettled(p.json<FactFile>(file).out, findingsOf(p).filter(f => f.severity === "must" && !old.has(f.id) && yet(f)).map(f => f.id), answers(round));
-    if (round === rounds && mild) {
+    // Never accelerate a record repair or carry forward an unresolved finding.
+    const polish = mild && checked === file && presentationOnly(fact.out) &&
+      !earlier.some(e => e.severity !== "tiny") && !problems.some(x => x.startsWith("earlier finding "));
+    if (mild && (round === rounds || polish)) {
       const still = problems.flatMap(x => /^earlier finding (F\d+) is still open$/.exec(x)?.[1] ?? []);
       const left = findingsOf(p).filter(f => f.severity === "should" && (f.from.startsWith(`${checked}#`) || still.includes(f.id)));
       // the findings themselves stay in the piece's private state, for the owner's message and the next script. The public log gets a count
-      p.state.warnings = [...new Set([...(p.state.warnings ?? []), ...left.map(f => `script: should-fix still open after the last draft: ${f.problem}`.replace(/\s+/g, " ").slice(0, 400))])].slice(0, 60);
+      p.state.warnings = [...new Set([...(p.state.warnings ?? []), ...left.map(f => `script: should-fix still open after ${polish ? "presentation review" : "the last draft"}: ${f.problem}`.replace(/\s+/g, " ").slice(0, 400))])].slice(0, 60);
       p.save();
-      console.error(`[${p.state.piece}] WARN script: goes on with ${left.length} should-level finding(s) after the last draft`);
+      console.error(`[${p.state.piece}] WARN script: goes on with ${left.length} should-level finding(s) after ${polish ? "presentation review" : "the last draft"}`);
       p.write("draft.json", current);
       p.write("script.json", scriptFile(p.state.id, kind, current));
       // the same finding gets a new id in every round, so an older copy of it counts too: every should-level one of the script's own check
@@ -391,7 +404,7 @@ async function script(p: Piece, d: Deps) {
     // and the same problems, measured numbers aside) made no progress, so the piece stops here instead of paying for more
     // rounds. It is skipped exactly as when the rounds run out; a round that changed or cleared any finding goes on.
     const open = openFindings([...fact.out.findings, ...lost], problems);
-    // With only a should-level finding left, the drafts that remain are still used, since the last one goes on with it
+    // Substantive should-level feedback retains the normal revision allowance.
     if (!mild && lastOpen && sameProblems(lastOpen, open)) throw new Skip(`the fact check didn't pass, and the rewrite made no progress (the same open findings twice): ${problems.slice(0, 6).join("; ")}`);
     lastOpen = open;
   }
