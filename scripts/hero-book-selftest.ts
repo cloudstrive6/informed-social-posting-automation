@@ -805,6 +805,9 @@ await test("the hook text: sent with the script, checked when the film comes bac
   assert.equal(said(() => undefined), "", "a film without the hook text still counts");
   assert.equal(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2.3 }; }), "");
   const seen = hero.heroOnScreen(p.json("film/timeline.json"), d, []); assert.deepEqual(seen[0], { kind: "label", scene: "s1", text: HOOK, start: 0, end: 2.3 }, "the readers of the finished film see it");
+  assert.deepEqual(seen.filter(x => x.text === "InforMed"), [
+    { kind: "label", scene: d.scenes[0].id, text: "InforMed", start: 0, end: (p.json("film/timeline.json") as {dur:number}).dur },
+  ], "the persistent channel word is listed for the whole film");
   for (const [bad, why] of [[{ text: "burned fat turns", t0: 0, t1: 2 }, /isn't the script's/], [{ t0: 0, t1: 2 }, /isn't the script's/], [null, /isn't the script's/], [{ text: HOOK, t0: 0.5, t1: 2 }, /wrong time/], [{ text: HOOK, t0: 0, t1: end + 1 }, /wrong time/], [{ text: HOOK, t0: 0 }, /wrong time/], [{ text: HOOK, t0: 0, t1: "2.3" }, /wrong time/], [{ text: HOOK, t0: 0, t1: [2] }, /wrong time/], [{ text: HOOK, t0: 0, t1: true }, /wrong time/], [{ text: HOOK, t0: 0, t1: 0.01 }, /wrong time/]] as const)
     assert.match(said(f => { f.timeline.hook = bad; }), why, JSON.stringify(bad));
   d.hook_text = ""; assert.match(said(f => { f.timeline.hook = { text: HOOK, t0: 0, t1: 2 }; }), /isn't the script's/, "a hook the script doesn't have");

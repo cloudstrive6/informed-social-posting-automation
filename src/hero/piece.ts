@@ -188,7 +188,10 @@ export const heroOnScreen = (t: Timeline, draft: Draft, signs: Sign[]): OnScreen
     ...(limits.length && x.note === noteOf(limits) ? limits : x.note ? [x.note] : []).map(text => ({ kind: "limit" as const, scene, text, start: x.t0, end: x.t1 })),
     ...namesOf(all).flatMap(text => nameTimes(text, x, signs).map(([start, end]) => ({ kind: "limit" as const, scene, text, start, end }))),
   ];
-}), ...signs.map(s => ({ kind: "label" as const, scene: draft.scenes[Math.max(0, t.shots.findLastIndex(x => x.t0 <= s.t0))].id, text: s.text, start: s.t0, end: Math.min(s.t1, t.dur) }))];
+}), ...signs.map(s => ({ kind: "label" as const, scene: draft.scenes[Math.max(0, t.shots.findLastIndex(x => x.t0 <= s.t0))].id, text: s.text, start: s.t0, end: Math.min(s.t1, t.dur) })),
+  // The persistent logo is drawn by style-tests/hsd/index.html outside the shot and sign lists.
+  { kind: "label", scene: draft.scenes[0].id, text: "InforMed", start: 0, end: t.dur },
+];
 
 /** What the maker says about its own files: which video and cover its lists describe, and the words it drew on the cover. */
 export interface CoverReport { tiktok_cover_ms?: unknown; words?: unknown; video_sha256?: unknown; cover_sha256?: unknown }

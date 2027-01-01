@@ -207,7 +207,7 @@ const medical = (p: Piece, d: Deps) => runCheck(p, d, "medical", async s => {
           spoken: spoken(p), captions: onScreen.filter(x => x.kind === "caption"), on_screen_words: onScreen.filter(x => x.kind !== "caption"),
           claims_and_sources: claims(p), earlier_findings: earlier, posts: bodies(p, d), prescriber_line: lineFor(p),
           // another studio made this film, so its list of words is only as good as what it says it drew
-          ...(p.state.hero ? { words_drawn_in_the_film: "`captions` and `on_screen_words` should list every readable word in the frames of the video. A readable word or number in a frame that isn't in them is a `must` issue, with target `shots`. The cover is a separate picture: its words are `cover_words`." } : {}),
+          ...(p.state.hero ? { words_drawn_in_the_film: "`captions` and `on_screen_words` should list every readable word in the frames of the video. A readable word or number in a frame that isn't in them is a `must` issue, with target `shots`. The cover is a separate picture: check `cover_words` and the InforMed channel logo. Check every other word against its own list." } : {}),
         } }),
       });
       return { r: reply.out, frames: look.frames, pictures: images.length, ...(reply.evidenceDigest ? { evidenceDigest: reply.evidenceDigest, opened: reply.opened } : {}) };
