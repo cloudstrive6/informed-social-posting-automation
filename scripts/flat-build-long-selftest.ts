@@ -188,6 +188,8 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     const line = d.lines!.filter(l => l.scene === scene.id).at(-1)!;
     line.text = "Ask how the options fit your goals.";
     scene.text = ADVICE + " " + line.text;
+    d.lines = d.lines!.filter(l => l.scene !== scene.id || l === line);
+    d.lines.splice(d.lines.indexOf(line), 0, { ...line, text: ADVICE });
     const old = clone(d), error = "advice-time " + scene.id + ": no cut";
     assert.deepEqual(adviceVariants(d, [error, "another error"]), []);
     const [x] = adviceVariants(d, [error]);
@@ -195,6 +197,13 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
     assert.equal(x.scenes[d.scenes.indexOf(scene)].text, ADVICE + " Ask how the options fit your personal goals.");
     assert.deepEqual(adviceVariants(x, [error]), []);
     assert.deepEqual(x.lines!.map(l => l.pictures), d.lines!.map(l => l.pictures));
+    d.lines!.splice(d.lines!.indexOf(line), 0, { ...line, text: "Ask a question." });
+    line.text = "Discuss it in plain everyday language.";
+    scene.text = ADVICE + " Ask a question. " + line.text;
+    const [y] = adviceVariants(d, [error]);
+    assert.equal(y.scenes[d.scenes.indexOf(scene)].text, ADVICE + " Ask a question. Discuss it in plain language.");
+    assert.equal(y.audit!.words, d.audit!.words - 1);
+    assert.deepEqual(adviceVariants(y, [error]), []);
   });
 
   await test("long builder: the first brief and rewrites leave headroom at both voice speeds", () => {

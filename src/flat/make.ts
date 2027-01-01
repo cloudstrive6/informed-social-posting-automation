@@ -162,16 +162,19 @@ export function calledSettled(id: string, answers: Settled[][]): boolean {
 export function adviceVariants(d: Draft, problems: string[]): Draft[] {
   const scene = d.scenes.find(s => s.care === "advice");
   if (!scene || problems.length !== 1 || !problems[0].startsWith("advice-time " + scene.id + ":")) return [];
-  const line = d.lines?.find(l => l.scene === scene.id && scene.text === ADVICE + " " + l.text);
-  if (!line || !d.audit) return [];
-  const pairs = [["your goals.", "your personal goals."], ["answer questions about ", "answer your questions about "]];
+  const lines = d.lines?.filter(l => l.scene === scene.id);
+  if (!lines || !d.audit || lines[0]?.text !== ADVICE || ![2,3].includes(lines.length) ||
+      lines.map(l => l.text).join(" ") !== scene.text) return [];
+  const line = lines.at(-1)!;
+  const pairs = [["plain everyday language.", "plain language."], ["your goals.", "your personal goals."], ["answer questions about ", "answer your questions about "]];
   for (const [from, to] of pairs) {
     if (!line.text.includes(" " + from)) continue;
     const x = structuredClone(d), l = x.lines![d.lines!.indexOf(line)];
     l.text = line.text.replace(" " + from, " " + to);
-    x.scenes[d.scenes.indexOf(scene)].text = ADVICE + " " + l.text;
-    x.audit!.words++;
-    x.audit!.counted_words++;
+    x.scenes[d.scenes.indexOf(scene)].text = x.lines!.filter(t => t.scene === scene.id).map(t => t.text).join(" ");
+    const delta = to.trim().split(" ").length - from.trim().split(" ").length;
+    x.audit!.words += delta;
+    x.audit!.counted_words += delta;
     return [x];
   }
   return [];
