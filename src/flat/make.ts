@@ -64,7 +64,7 @@ async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: 
     if (!problems.length) return last;
     // problems a later step also handles are given back to fix while there are tries left, but never stop the last one
     if (n === fixes && later && problems.every(later)) return last;
-    if (n === fixes) for (const x of rescue?.(last, problems) ?? []) { const left = await check(x, n); if (!left.length || (later && left.every(later))) return x; }
+    if (n === fixes || (problems.length === 1 && problems[0].startsWith("advice-time "))) for (const x of rescue?.(last, problems) ?? []) { const left = await check(x, n); if (!left.length || (n === fixes && later && left.every(later))) return x; }
     if (n > 0 && n < fixes && stuck?.(before, problems)) throw new Skip(`no progress after ${n} ${n === 1 ? "fix" : "fixes"}, the same problems twice: ${problems.slice(0, 6).join("; ")}`);
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
@@ -155,6 +155,26 @@ export function mustsSettled(first: FactResult, musts: string[], answers: Settle
 export function calledSettled(id: string, answers: Settled[][]): boolean {
   const last = answers.map(a => a.filter(s => s.finding === id)).filter(a => a.length).at(-1);
   return !!last && last.every(s => s.how === "fixed" || s.how === "no_longer_applies");
+}
+
+// Only propose a change to the final calm line of an unapproved long draft.
+// The caller must rerun the entire validator and independent medical review.
+export function adviceVariants(d: Draft, problems: string[]): Draft[] {
+  const scene = d.scenes.find(s => s.care === "advice");
+  if (!scene || problems.length !== 1 || !problems[0].startsWith("advice-time " + scene.id + ":")) return [];
+  const line = d.lines?.find(l => l.scene === scene.id && scene.text === ADVICE + " " + l.text);
+  if (!line || !d.audit) return [];
+  const pairs = [["your goals.", "your personal goals."], ["answer questions about ", "answer your questions about "]];
+  for (const [from, to] of pairs) {
+    if (!line.text.includes(" " + from)) continue;
+    const x = structuredClone(d), l = x.lines![d.lines!.indexOf(line)];
+    l.text = line.text.replace(" " + from, " " + to);
+    x.scenes[d.scenes.indexOf(scene)].text = ADVICE + " " + l.text;
+    x.audit!.words++;
+    x.audit!.counted_words++;
+    return [x];
+  }
+  return [];
 }
 
 async function script(p: Piece, d: Deps) {
@@ -249,7 +269,7 @@ async function script(p: Piece, d: Deps) {
       return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
     }, later, x => (only && from && (builder || swap) ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
     // only the small notes or the molecules themselves are left: plain pictures in place of molecules, never new words
-    (x, problems) => (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
+    (x, problems) => builder && kind === "long" && !swap && problems[0]?.startsWith("advice-time ") ? adviceVariants(x, problems) : (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
 
     // what every draft is checked for besides the rules. A swapped word may add no new problem of these
     const more = async (x: Draft) => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)];

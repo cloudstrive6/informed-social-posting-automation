@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as build from "../src/flat/build.js";
-import { longDraftTarget, builderRules, builtPlanProblems, kitToWriter, pieceVoiceLimit, shotProblems, shotTimes } from "../src/flat/make.js";
+import { adviceVariants, longDraftTarget, builderRules, builtPlanProblems, kitToWriter, pieceVoiceLimit, shotProblems, shotTimes } from "../src/flat/make.js";
 import { draftFromLines, linesFromDraft, schemaProblems, shortDraftSchema, type Draft, type Line, type Picture, type ShortDraft, type Shots } from "../src/flat/schema.js";
 import { ADVICE, LIMITS, VOICE_COST } from "../src/flat/settings.js";
 import { scriptProblems, words, type Timing } from "../src/flat/words.js";
@@ -181,6 +181,20 @@ export async function builderLongTests(test: Test, fixtures?: Fixtures) {
         assert.ok(new Set(shots.shots.map(x => x.props.world)).size >= 8);
       }
     }
+  });
+
+  await test("long builder: a calm line timing change never edits the required sentence or other scenes", () => {
+    const d = good(), scene = d.scenes.find(s => s.care === "advice")!;
+    const line = d.lines!.filter(l => l.scene === scene.id).at(-1)!;
+    line.text = "Ask how the options fit your goals.";
+    scene.text = ADVICE + " " + line.text;
+    const old = clone(d), error = "advice-time " + scene.id + ": no cut";
+    assert.deepEqual(adviceVariants(d, [error, "another error"]), []);
+    const [x] = adviceVariants(d, [error]);
+    assert.deepEqual(old, d);
+    assert.equal(x.scenes[d.scenes.indexOf(scene)].text, ADVICE + " Ask how the options fit your personal goals.");
+    assert.deepEqual(adviceVariants(x, [error]), []);
+    assert.deepEqual(x.lines!.map(l => l.pictures), d.lines!.map(l => l.pictures));
   });
 
   await test("long builder: the first brief and rewrites leave headroom at both voice speeds", () => {
