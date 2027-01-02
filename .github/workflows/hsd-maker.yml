@@ -101,8 +101,8 @@ jobs:
         run: ../../node_modules/.bin/tsx maker.mjs write
         env:
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
-          RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
+          INFORMED_LOCAL_LINK: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && secrets.INFORMED_LOCAL_LINK || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: Build 1, sealed off (no keys)
@@ -114,8 +114,8 @@ jobs:
         run: bash round.sh review 1
         env:
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
-          RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
+          INFORMED_LOCAL_LINK: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && secrets.INFORMED_LOCAL_LINK || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: Build 2, sealed off (no keys)
@@ -127,8 +127,8 @@ jobs:
         run: bash round.sh review 2
         env:
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
-          RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
+          INFORMED_LOCAL_LINK: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && secrets.INFORMED_LOCAL_LINK || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: Build 3, sealed off (no keys)
@@ -139,8 +139,8 @@ jobs:
         run: bash round.sh review 3
         env:
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ inputs.mode == 'real' && env.INFORMED_HERO_CLOUD == 'verified' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          INFORMED_LOCAL_LINK: ${{ inputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
-          RELAY_SOURCE_TOKEN: ${{ inputs.mode == 'real' && github.token || '' }}
+          INFORMED_LOCAL_LINK: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && secrets.INFORMED_LOCAL_LINK || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (inputs.mode == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: Pack the scenes (no keys)
