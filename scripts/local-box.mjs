@@ -2,7 +2,7 @@ import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
 export const repo='cloudstrive6/informed-social-posting-automation';
 export const branch='codex/informed-local';
-export const path=process.env.FLAT_V3_TEST==='1'?'/contents/v3-box.json':process.env.FLAT_MODE==='test'&&process.env.GITHUB_EVENT_NAME==='workflow_dispatch'?'/contents/hero-preview-box.json':'/contents/local-box.json';
+export const path=process.env.FLAT_V3_TEST==='1'?'/contents/v3-box.json':'/contents/local-box.json';
 export function seal(key,kind,id,data){
   const nonce=randomBytes(12), cipher=createCipheriv('aes-256-gcm',Buffer.from(key,'base64'),nonce);
   cipher.setAAD(Buffer.from([repo,kind,id].join('/')));

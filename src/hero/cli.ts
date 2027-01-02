@@ -216,9 +216,6 @@ const commands: Record<string, () => Promise<void>> = {
     // said before any AI is used, so a switched-off format costs nothing
     if (off) { log.warn(`nothing is made: ${off}`); return; }
     const items = loadItems(), work = planHero({ mode, today: localDate(config.audience.timezone), states: f.states, items, quota: heroQuota("short") });
-    if (mode === "test" && (work.resume?.date !== "2027-01-02" || work.resume.piece !== "S60" ||
-        env.GITHUB_RUN_ATTEMPT !== "1" || Date.now() < Date.parse("2027-01-02T11:10:00Z") || Date.now() >= Date.parse("2027-01-03T11:00:00Z")))
-      throw Error("Only the approved saved preview may resume");
     if (work.resume) { f.work = work.resume; saveJson(planFile(), f); log.info(`${work.resume.date} ${work.resume.piece}: continues`); return; }
     if (!work.fresh) { log.info("no date has room"); return; }
     if (f.none >= TOPIC_TRIES) { log.warn("no topic passed today, so the next try is tomorrow"); return; }
@@ -242,10 +239,6 @@ const commands: Record<string, () => Promise<void>> = {
     const { date, piece } = ref(), mode = modeOf(env.FLAT_MODE), s = store();
     if (!(await restorePiece(s, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
     const p = open();
-    if (mode === "test" && (date !== "2027-01-02" || piece !== "S60" ||
-        p.sha("narration.wav") !== "1b7a31ff3d54150a70a8f7d176bb21381c29d60cd9e70b29ea4c904d5e78274c" ||
-        (env.HERO_FIRST === "true" && (p.state.hero?.films !== 1 || p.sha("state.json") !== "b830ebd5b4605769c3b124d633c468f1376ba7e93a9c91a0e3a643e819a1df28"))))
-      throw Error("Saved preview changed");
     await voiceStore().copyDays(mode, [date]);
     // one run is several jobs, and each brings the piece back: only the first one counts
     if (env.HERO_FIRST === "true") beginRun(p);
@@ -258,7 +251,6 @@ const commands: Record<string, () => Promise<void>> = {
     const needs = process.argv[3];
     if (needs !== "claude" && needs !== "voice" && needs !== "local") throw new Error("run needs claude, voice or local");
     const p = open();
-    if (p.state.mode === "test" && needs === "voice") return;
     // the film isn't here yet: the piece waits as it is
     if (needs === "local" && waitsForFilm(p) && !p.has("film/final.mp4")) { log.info(`${p.state.piece}: waits for its film`); return; }
     await runSteps(p, heroSteps, heroDeps(p), needs);
