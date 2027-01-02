@@ -8,6 +8,30 @@ try:
     import hsd_lib as H
     from hsd_lib import *
     H.warn = lambda m: None; FAILS = []; C = (0, -4, 1); P = (0, 0, 1); IRON = dict(t="Iron", on="iron", t0=.5, t1=2.5); LAB = dict(t="Your blood", on="iron", t0=.2, t1=2.9, dy=-80)
+    # A length-only error must not consume another film attempt, even with shared prefixes.
+    # The first suffix can repeat the key being repaired.
+    collision = "abcdefghijklmn_1"
+    H.DONE[collision] = {"source_id": collision + "long"}
+    assert H._scene_key(collision) == "abcdefghijklmn_2"
+    H.DONE.clear()
+    raw = "intestinal_section"
+    sources = [raw, raw + "_two", raw[:16], "opening"]
+    for i, source in enumerate(sources):
+        begin(source, i, i+1)
+        ball("iron", mat("red", (.6,.1,.1)), (0,0,1), .3)
+        end()
+    keys = [s["id"] for s in H.SCENES]
+    assert len(set(keys)) == 4 and keys[-1] == "opening"
+    assert all(H.re.fullmatch("[a-z][a-z0-9_]{0,15}", k) and os.path.isfile(os.path.join(H.OUT, k+".glb")) for k in keys)
+    for i, source in enumerate(sources):
+        shot("test"+str(i), i, i+1, [[0,C,P,30],[1,C,P,30]], [[0,look(bg="#dfe6e2")]], focus="iron", scene=source)
+        assert H.SHOTS[-1]["scene"] == keys[i]
+    for bad in [raw, "a/b", "123", "Bad", ""]:
+        try: begin(bad, 4, 5)
+        except ValueError as e: assert "1 to 16" in str(e)
+        else: raise AssertionError("unsafe or duplicate scene id accepted")
+    H.SHOTS.clear(); H.SCENES.clear(); H.DONE.clear()
+    print("SCENE_ID_TEST passed")
     def film(tags=(IRON, LAB), last=(C, P, 30), more=(), light=None, first=0, **kw):
         """One made-up film of two shots; gives back its errors."""
         H.REPORT["errors"].clear(); H.SHOTS.clear(); H.SCENES.clear(); H.DONE.clear(); H.CUR = None; begin("a", 0, 6); ball("iron", mat("red", (.6, .1, .1)), (0, 0, 1), .3); end(); lk = look(bg="#dfe6e2")

@@ -102,6 +102,8 @@ In practice, for the shapes you have here:
 
 ## The file you write
 
+Give each begin() a unique scene ID of 1 to 16 characters. Start with a lowercase letter and use only lowercase letters, digits and underscores. For example, use gut_section. Use the same original ID in every shot(scene=...) reference. Check lengths and references again after each correction. The builder shortens overlong internal names automatically without changing timing.
+
 Plain Python. The tools are already imported with `from hsd_lib import *`. You may also `import math, random` and `from mathutils import Vector`. Nothing else: no files, no network, no other imports, no `bpy.ops.wm`, no names starting with `__`, no text objects. A program reads your file first and refuses the whole video if it finds `globals`, `locals`, `vars`, `getattr`, `setattr`, `open`, `exec`, `eval`, `os`, `sys` or an attribute starting with `_`. Call the tools by name directly. Units are metres, z is up. Make every material AFTER `begin()` (a new scene clears them). Object names: letters, digits and `_` only, and unique within a scene.
 
 A video is several scenes. A scene is one built world (one place, or one inside-the-body model) with its own clock; a scene can hold several shots. Make a new scene when the place or the scale changes. Build shared things with your own functions and call them in each scene that needs them.

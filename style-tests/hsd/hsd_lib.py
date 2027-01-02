@@ -246,12 +246,30 @@ def _turns(keys):
         if was is None or sum(a * b for a, b in zip(d, was)) <= 0: out.append(float(t))
         was, at_ = d, v
     return out
+def _scene_key(source):
+    rule = "Use a unique scene id of 1 to 16 characters, starting with a lowercase letter, then lowercase letters, digits or _."
+    if not isinstance(source, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", source):
+        raise ValueError(f"Invalid scene id. {rule}")
+    if any(s["source_id"] == source for s in DONE.values()):
+        raise ValueError(f"Duplicate scene id '{source[:48]}'. {rule}")
+    # Only shorten internal export keys. A later source may itself equal a prior short key.
+    key = source[:16]
+    i = 0
+    while key in DONE:
+        i += 1
+        suffix = "_" + str(i)
+        key = source[:16-len(suffix)] + suffix
+    if key != source:
+        print("SCENE_ID_REPAIRED", len(source), "characters to", key, "(16-character maximum)")
+    return key
+
 def begin(sid, t0, t1):
     """Start a new empty scene that plays from video time t0 to t1. Returns its length. Inside a scene, every keyframe time is scene time (0 = t0)."""
     global CUR
-    if not re.fullmatch(r"[a-z][a-z0-9_]{0,15}", str(sid)) or sid in DONE: raise ValueError(f"scene id '{sid}' must be new, lower case letters, digits or _")
+    source = sid
+    sid = _scene_key(source)
     if not (0 <= t0 < t1 <= DUR + 0.5): raise ValueError(f"scene {sid}: times {t0} to {t1} are outside the video (0 to {DUR})")
-    reset(); CUR = dict(id=sid, t0=float(t0), dur=float(t1) - float(t0), actors=[], inside=[], tubes=[], names=set()); return CUR["dur"]
+    reset(); CUR = dict(id=sid, source_id=source, t0=float(t0), dur=float(t1) - float(t0), actors=[], inside=[], tubes=[], names=set()); return CUR["dur"]
 def local(t):
     """Video time to this scene's time."""
     return t - CUR["t0"]
@@ -314,9 +332,15 @@ def shot(id, t0, t1, cam, look, lab=None, focus=None, tags=(), mats=None, note=N
     look: [[t, look(...)], ...]. focus: the name of the object this shot is about, or "person", or [[t, name], ...].
     tags: [dict(t="2 mm", at=(x,y,z), dx=0, dy=60, t0=.., t1=.., big=1)] small signs pinned to a point. mats: {material name: [[t, "#colour"], ...]} colour changes.
     lampPos: where the warm lamp is. to_scale: "Simplified, not to scale" is written by itself on every shot of a scene without the person; False writes it on a shot with the person too (a cut-open body part beside them), True leaves it off (only for a room or a measured thing drawn at its true size, never for the inside of a body)."""
-    sid = scene or (CUR["id"] if CUR else (SCENES[-1]["id"] if SCENES else None)); w = f"shot {id}"
-    S = DONE.get(sid) or CUR
-    if S is None or S["id"] != sid: raise ValueError(f"{w}: it has no scene; call shot() between begin() and end(), or right after end()")
+    w = f"shot {id}"
+    if scene is None:
+        S = CUR or (DONE[SCENES[-1]["id"]] if SCENES else None)
+    elif CUR and CUR["source_id"] == scene:
+        S = CUR
+    else:
+        S = next((s for s in DONE.values() if s["source_id"] == scene), None)
+    if S is None: raise ValueError(f"{w}: it has no scene; call shot() between begin() and end(), or right after end()")
+    sid = S["id"]
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", str(id)): raise ValueError("a shot id is 1 to 16 letters, digits, _ or -")
     if any(not HEX.fullmatch(str(b)) for v in (mats or {}).values() for _, b in v): raise ValueError(f"{w}: colours in mats are written as '#rrggbb'")
     if not t0 < t1: raise ValueError(f"{w}: t0 {t0} must be before t1 {t1}")
