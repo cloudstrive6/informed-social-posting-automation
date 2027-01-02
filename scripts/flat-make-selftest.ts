@@ -1786,6 +1786,19 @@ for (const [name, more, why] of [
   ["a HOLD", (o: any) => { o.verdict = "HOLD"; }, /fact check stopped it/],
 ] as [string, (o: any) => any, RegExp][]) await blocks(`with "warn", a should-fix on the script never carries ${name}`, w => { setShould("warn"); w.answer["flat-fact-check"] = (o: any) => { mildFact(o); return more(o); }; }, why, w => assert.equal(w.counts.voice, undefined, "no voice is paid for"));
 await blocks("with \"block\", a should-fix left on the script stops it as before", w => { setShould("block"); w.answer["flat-fact-check"] = mildFact; }, /the rewrite made no progress.*an open should-fix/, w => assert.equal(w.counts.voice, undefined));
+for (const first of ["must","HOLD"]) await blocks("record PASS cannot erase " + first, w => {
+  w.answer["flat-fact-check"] = (o: any, t: any) => {
+    if (t.input.fix_your_record) return;
+    emptyLimits(o);
+    if (first==="HOLD") {
+      o.verdict="HOLD";
+      o.claims.find((c: any) => c.result==="supported").result="unchecked";
+    } else {
+      o.verdict="REVISE";
+      o.findings=[{line:"A line.",severity:"must",problem:"An unresolved issue.",fix:"Correct the line."}];
+    }
+  };
+}, /fact check didn't pass|safety hold/, w => assert.equal(w.counts.voice, undefined));
 // review, 2026-12-29: a retry that fills the record replaced the first reply, and 8 findings a round can leave a must-fix unasked
 for (const [name, spoil] of [["a must-fix", (o: any) => { o.findings.unshift({ line: "A line.", severity: "must", problem: "It's wrong.", fix: "Fix it." }); }], ["a HOLD", (o: any) => { o.verdict = "HOLD"; o.claims.find((c: any) => c.result === "supported").result = "unchecked"; }]] as [string, (o: any) => void][])
   await blocks(`with "warn", ${name} only the first reply named isn't lost when the retry fills the record`, w => {

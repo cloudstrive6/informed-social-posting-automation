@@ -15,6 +15,8 @@ import {
   draftFromLines, draftSchema, factSchema, factTakenSchema, linesFromDraft, postSchema, shortDraftSchema, shotsSchema,
   type Draft, type FactResult, type Finding, type Lesson, type PostText, type Settled, type ShortDraft, type Shots,
 } from "./schema.js";
+import { LABEL_NAMES } from "./words.js";
+import { alignPair, reviewPlan } from "./review-window.js";
 import { ADVICE, FRAMEWORKS, SAME_PLANS, OWN_VOICE_STOP, SLOT_VOICE_STOP, VOICE_STOPPED, SPOKEN_NAMES, MOOD, PEAK, VOICE_COST, VOICE_SLOT_PIECES, VOICE_STOPS, shouldFindings, type Limits, type Mode, type VideoKind } from "./settings.js";
 import { flatCodeHash, hashOf, loadJson, Again, Pause, Skip, type Piece, type RunDeps, type State, type Step, type StuckWord } from "./state.js";
 import { voiceSpent, type Kit, type VoiceRecord } from "./store.js";
@@ -64,7 +66,7 @@ async function attempts<T>(p: Piece, d: Deps, dir: string, fixes: number, task: 
     if (!problems.length) return last;
     // problems a later step also handles are given back to fix while there are tries left, but never stop the last one
     if (n === fixes && later && problems.every(later)) return last;
-    if (n === fixes || (problems.length === 1 && problems[0].startsWith("advice-time "))) for (const x of rescue?.(last, problems) ?? []) { const left = await check(x, n); if (!left.length || (n === fixes && later && left.every(later))) return x; }
+    if (n === fixes || (problems.length === 1 && (problems[0].startsWith("advice-time ") || (problems[0].includes(LABEL_NAMES) && !p.has(`${dir}/try-${n+1}.json`))))) for (const x of rescue?.(last, problems) ?? []) { const left = await check(x, n); if (!left.length || (n === fixes && later && left.every(later))) return x; }
     if (n > 0 && n < fixes && stuck?.(before, problems)) throw new Skip(`no progress after ${n} ${n === 1 ? "fix" : "fixes"}, the same problems twice: ${problems.slice(0, 6).join("; ")}`);
   }
   throw new Skip(`after ${fixes} fixes: ${problems.slice(0, 6).join("; ")}`);
@@ -126,7 +128,7 @@ export function addFindings(p: Piece, from: string, found: Omit<Finding, "id" | 
 
 // ---------- script ----------
 
-export interface FactFile { evidenceDigests?: string[]; out: FactResult; opened: string[]; searches: number; /** only when the script went on with a should-level finding (onlyShouldLeft): every should-level finding of its fact check, by id */ went_on?: string[] }
+export interface FactFile { reuse?: {fingerprint:string; count:number}; reviewedAt?: number; evidenceDigests?: string[]; out: FactResult; opened: string[]; searches: number; /** only when the script went on with a should-level finding (onlyShouldLeft): every should-level finding of its fact check, by id */ went_on?: string[] }
 
 /**
  * Is a should-level finding all that is left of this fact check? Then, with shouldFindings "warn", the script goes on with it
@@ -246,6 +248,7 @@ async function script(p: Piece, d: Deps) {
     if (!p.has(evidence)) p.write(evidence, guidance(DATA, kind));
     return p.json<ReturnType<typeof guidance>>(evidence);
   };
+  let priorReview: Parameters<typeof reviewPlan>[1];
   let lastOpen: string[] | undefined;
   for (let round = 0; round <= rounds; round++) {
     // later rounds add findings, so each round answers only the ones it was given
@@ -282,7 +285,7 @@ async function script(p: Piece, d: Deps) {
       return [...found, ...(await kitBefore(x, n === 0 ? "block" : "warn"))];
     }, later, x => (only && from && (builder || swap) ? keepOtherScenes(from, shape(x), only) : shape(x)), undefined,
     // only the small notes or the molecules themselves are left: plain pictures in place of molecules, never new words
-    (x, problems) => builder && kind === "long" && !swap && problems[0]?.startsWith("advice-time ") ? adviceVariants(x, problems) : (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
+    (x, problems) => !swap && !only && problems.length === 1 && problems[0].includes(LABEL_NAMES) ? alignPair(x, problems) : builder && kind === "long" && !swap && problems[0]?.startsWith("advice-time ") ? adviceVariants(x, problems) : (builder && problems.every(y => later?.(y) || NOTE_FAULT.test(y)) ? [false, true].map(all => plainMolecules(x, catalogue.raw, all)).filter((y, i, all) => y !== undefined && (i === 0 || JSON.stringify(y) !== JSON.stringify(all[0]))) as Draft[] : []));
 
     // what every draft is checked for besides the rules. A swapped word may add no new problem of these
     const more = async (x: Draft) => [...voiceWordProblems(await wordsFor(x)), ...letterTermProblems(x), ...formProblems(x), ...labelNameProblems(x), ...(kind === "short" ? shortWordProblems(x) : []), ...medicineRepeatProblems(x, names), ...spokenNameProblems(x, SPOKEN_NAMES)];
@@ -327,8 +330,9 @@ async function script(p: Piece, d: Deps) {
       what_the_writer_may_use: { medicine_and_hormone_names_in_spoken_lines: SPOKEN_NAMES, names_on_screen: "hormones and medicine classes can be named in the scene's limits, and a medicine only if the script declares it", ...(kind === "short" ? { last_line_words: `5 to ${LAST_LINE_WORDS}`, all_on_screen_limits_of_a_scene: d.limits.noteSays ?? `${LIMIT_ROWS} lines of about ${LIMIT_ROW} characters` } : {}) },
     };
     if (!p.has(file)) {
-      const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: facts, input });
-      p.write(file, { out: r.out, opened: r.opened, searches: r.searches, ...(r.evidenceDigest ? { evidenceDigests: [r.evidenceDigest] } : {}) } satisfies FactFile);
+      const plan = reviewPlan(input, priorReview);
+      const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: facts, input: plan.input });
+      p.write(file, plan.merge({ reviewedAt: Date.now(), out: r.out, opened: r.opened, searches: r.searches, ...(r.evidenceDigest ? { evidenceDigests: [r.evidenceDigest] } : {}) }));
     }
     let fact = p.json<FactFile>(file), checked = file;
     let problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
@@ -338,14 +342,18 @@ async function script(p: Piece, d: Deps) {
     if (gaps.length && (fact.out.verdict !== "HOLD" || softFactHold(fact.out) || gaps.some(g => /\bis unchecked\b/.test(g)))) {
       checked = `${dir}/fact-${round}-record.json`;
       if (!p.has(checked)) {
-        const r = await d.agent<FactResult>({ name: "flat-fact-check", schema: facts, input: { ...input, your_last_check: fact.out, fix_your_record: gaps } });
+        const plan = reviewPlan(input, {input, fact});
+        const reply = await d.agent<FactResult>({ name: "flat-fact-check", schema: facts, input: { ...plan.input, your_last_check: fact.out, fix_your_record: gaps } });
+        const r = plan.merge({out:reply.out, opened:reply.opened, searches:reply.searches, reviewedAt:Date.now(), evidenceDigests:reply.evidenceDigest?[reply.evidenceDigest]:undefined});
         // pages opened in the first check still count: code saw them open, in the same check of the same script. So do the
         // first check's medicine-action listings: a retry that fills record gaps never clears a sentence the first call
         // listed (2026-12-16 review)
         const listed = [...(Array.isArray(fact.out.medicine_actions) ? fact.out.medicine_actions : []), ...r.out.medicine_actions];
         const medicine_actions = listed.filter((x, i) => listed.findIndex(y => y.where === x.where && bare(y.text) === bare(x.text)) === i);
         const taken = [fact.out.taken, r.out.taken].find(t => t && t.answer !== "no") ?? r.out.taken;
-        p.write(checked, { out: { ...r.out, medicine_actions, ...(taken ? { taken } : {}) }, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigest ? [r.evidenceDigest] : [])] } satisfies FactFile);
+        // Keep the historical union for the complete check, but never certify it for reuse.
+        const ownSources = r.searches >= 2 && new Set(reply.opened).size >= 2 && r.out.claims.every(c=>c.sources.every(s=>r.opened.includes(s.url)));
+        p.write(checked, { reuse:r.reuse, reviewedAt: ownSources ? r.reviewedAt : undefined, out: { ...r.out, medicine_actions, ...(taken ? { taken } : {}) }, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigests ?? [])] } satisfies FactFile);
       }
       fact = p.json<FactFile>(checked);
       problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
@@ -360,6 +368,17 @@ async function script(p: Piece, d: Deps) {
     if (stillUnchecked.length) throw new Skip(`the fact check left claims unchecked after a retry: ${stillUnchecked.slice(0, 4).join("; ")}`);
     const ranked = [...fact.out.findings].sort((a, b) => ({ must: 0, should: 1, tiny: 2 }[a.severity] - { must: 0, should: 1, tiny: 2 }[b.severity]));
     addFindings(p, checked, ranked.filter((f, i) => i < FINDINGS_PER_ROUND || f.severity === "must"));
+    // a must-fix only the round's first reply named isn't lost to the retry that filled its record: the next draft answers it too
+    const lost = checked === file ? [] : p.json<FactFile>(file).out.findings.filter(f => f.severity === "must" && !fact.out.findings.some(x => x.severity === "must" && x.line === f.line && x.problem === f.problem));
+    addFindings(p, `${file}:first`, lost);
+    // a run that goes on after a pause reads its saved rounds again: a must-fix of a later round isn't held against an earlier one
+    const yet = (f: Finding) => !f.from.startsWith(`${dir}/fact-`) || parseInt(f.from.slice(`${dir}/fact-`.length), 10) <= round;
+    // nor may a round's first reply have held the idea itself, whatever the retry said: that is never only a should-fix
+    const held = Array.from({ length: round + 1 }, (_, n) => p.json<FactFile>(`${dir}/fact-${n}.json`).out).some(r => r.verdict === "HOLD" && !softFactHold(r));
+    const mustIds = findingsOf(p).filter(f=>f.severity==="must" && !old.has(f.id) && yet(f)).map(f=>f.id);
+    if (held) throw new Skip("the fact check stopped it: original safety hold (fact check didn't pass)");
+    if (!problems.length && !mustsSettled(p.json<FactFile>(file).out, mustIds, answers(round)))
+      problems.push("an earlier medical finding or conflicting claim still requires independent resolution");
     if (!problems.length) {
       p.write("draft.json", current);
       p.write("script.json", scriptFile(p.state.id, kind, current));
@@ -371,18 +390,11 @@ async function script(p: Piece, d: Deps) {
     // what code found in the claims goes on the record too, so the next draft has to answer it. Gaps in the checker's own
     // record don't: the writer can't fill them.
     addFindings(p, `${checked}:code`, problems.filter(x => !/^(the verdict|an open|earlier finding)/.test(x) && !isCheckerGap(x)).slice(0, 6).map(problem => ({ line: "whole script", severity: "must" as const, problem, fix: "Fix this, or remove the line." })));
-    // a must-fix only the round's first reply named isn't lost to the retry that filled its record: the next draft answers it too
-    const lost = checked === file ? [] : p.json<FactFile>(file).out.findings.filter(f => f.severity === "must" && !fact.out.findings.some(x => x.severity === "must" && x.line === f.line && x.problem === f.problem));
-    addFindings(p, `${file}:first`, lost);
     // HOLD still kills an unsafe or unsalvageable idea. A soft HOLD (only unsupported/unchecked lines, no conflict and
     // no unsafe must-fix) is treated as REVISE so the writer can drop or soften those lines (S21/S33 on 2026-12-10).
     if (fact.out.verdict === "HOLD" && !softFactHold(fact.out)) throw new Skip(`the fact check stopped it: ${problems.slice(0, 4).join("; ")}`);
-    // a run that goes on after a pause reads its saved rounds again: a must-fix of a later round isn't held against an earlier one
-    const yet = (f: Finding) => !f.from.startsWith(`${dir}/fact-`) || parseInt(f.from.slice(`${dir}/fact-`.length), 10) <= round;
-    // nor may a round's first reply have held the idea itself, whatever the retry said: that is never only a should-fix
-    const held = Array.from({ length: round + 1 }, (_, n) => p.json<FactFile>(`${dir}/fact-${n}.json`).out).some(r => r.verdict === "HOLD" && !softFactHold(r));
     const mild = shouldFindings() === "warn" && !held && onlyShouldLeft(fact.out, problems, earlier) &&
-      mustsSettled(p.json<FactFile>(file).out, findingsOf(p).filter(f => f.severity === "must" && !old.has(f.id) && yet(f)).map(f => f.id), answers(round));
+      mustsSettled(p.json<FactFile>(file).out, mustIds, answers(round));
     // Never accelerate a record repair or carry forward an unresolved finding.
     const polish = mild && checked === file && presentationOnly(fact.out) &&
       !earlier.some(e => e.severity !== "tiny") && !problems.some(x => x.startsWith("earlier finding "));
@@ -406,6 +418,7 @@ async function script(p: Piece, d: Deps) {
     const open = openFindings([...fact.out.findings, ...lost], problems);
     // Substantive should-level feedback retains the normal revision allowance.
     if (!mild && lastOpen && sameProblems(lastOpen, open)) throw new Skip(`the fact check didn't pass, and the rewrite made no progress (the same open findings twice): ${problems.slice(0, 6).join("; ")}`);
+    priorReview = {input, fact};
     lastOpen = open;
   }
 }
