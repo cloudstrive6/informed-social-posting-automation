@@ -38,6 +38,12 @@ export function cloudV3(env){
 }
 export const cloudWorker=env=>cloudHero(env)||cloudV3(env);
 export function localHero(env){
+  if(env.FLAT_MODE==='test' && env.GITHUB_EVENT_NAME==='workflow_dispatch'){
+    const repo='cloudstrive6/informed-social-posting-automation';
+    return env.GITHUB_ACTIONS==='true' && env.GITHUB_REPOSITORY===repo && env.GITHUB_REF==='refs/heads/main'
+      && env.GITHUB_WORKFLOW_REF===repo+'/.github/workflows/flat-hero.yml@refs/heads/main' && env.GITHUB_RUN_ATTEMPT==='1'
+      && !!env.INFORMED_LOCAL_LINK && !!env.RELAY_SOURCE_TOKEN && Date.now()<1799002800000;
+  }
   return heroRun(env)&&!cloudHero(env)&&!!env.INFORMED_LOCAL_LINK&&Date.now()<1799002800000;
 }
 const branch='codex/informed-usage';

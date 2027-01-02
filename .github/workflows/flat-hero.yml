@@ -80,9 +80,9 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          INFORMED_LOCAL_LINK: ${{ env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+          INFORMED_LOCAL_LINK: ${{ github.event_name == 'workflow_dispatch' && secrets.INFORMED_HERO_PREVIEW_LINK || env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
       - name: Save the new piece (private store keys)
         id: push
         if: always()
@@ -158,9 +158,9 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          INFORMED_LOCAL_LINK: ${{ env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+          INFORMED_LOCAL_LINK: ${{ github.event_name == 'workflow_dispatch' && secrets.INFORMED_HERO_PREVIEW_LINK || env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
       - name: Save (private store keys)
         run: npx tsx src/hero/cli.ts save
         env:
@@ -169,7 +169,7 @@ jobs:
       - name: Voice (the Gemini key for the voice run only, and the private store for its claim and cost records)
         run: npx tsx src/hero/cli.ts run voice
         env:
-          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          GEMINI_TTS_API_KEY: ${{ env.FLAT_MODE == 'real' && secrets.GEMINI_TTS_API_KEY || '' }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Save the voice, whatever happened (private store keys)
@@ -183,9 +183,9 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          INFORMED_LOCAL_LINK: ${{ env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+          INFORMED_LOCAL_LINK: ${{ github.event_name == 'workflow_dispatch' && secrets.INFORMED_HERO_PREVIEW_LINK || env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
       - name: Save the changed script before a second voice (private store keys)
         run: npx tsx src/hero/cli.ts save
         env:
@@ -194,7 +194,7 @@ jobs:
       - name: The voice again, only if a word had to change (the Gemini key for the voice run only, and the private store for its claim and cost records)
         run: npx tsx src/hero/cli.ts run voice
         env:
-          GEMINI_TTS_API_KEY: ${{ secrets.GEMINI_TTS_API_KEY }}
+          GEMINI_TTS_API_KEY: ${{ env.FLAT_MODE == 'real' && secrets.GEMINI_TTS_API_KEY || '' }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Save the voice again, whatever happened (private store keys)
@@ -208,14 +208,15 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          INFORMED_LOCAL_LINK: ${{ env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+          INFORMED_LOCAL_LINK: ${{ github.event_name == 'workflow_dispatch' && secrets.INFORMED_HERO_PREVIEW_LINK || env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
       - name: Hand over for filming (private store keys)
         id: give
         run: npx tsx src/hero/cli.ts give
         env:
-          INFORMED_LOCAL_LINK: ${{ env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+          INFORMED_LOCAL_LINK: ${{ github.event_name == 'workflow_dispatch' && secrets.INFORMED_HERO_PREVIEW_LINK || env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+          RELAY_SOURCE_TOKEN: ${{ github.event_name == 'workflow_dispatch' && github.token || '' }}
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }} # reads how many AI starts are left
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
@@ -241,7 +242,7 @@ jobs:
       mode: ${{ needs.plan.outputs.mode }}
     secrets: # named one by one, so its other jobs can't receive any
       SUBSCRIPTION_DISPATCH_TOKEN: ${{ needs.plan.outputs.mode == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-      INFORMED_LOCAL_LINK: ${{ needs.plan.outputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+      INFORMED_LOCAL_LINK: ${{ github.event_name == 'workflow_dispatch' && secrets.INFORMED_HERO_PREVIEW_LINK || needs.plan.outputs.mode == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
       B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
@@ -320,9 +321,9 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          INFORMED_LOCAL_LINK: ${{ env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
+          INFORMED_LOCAL_LINK: ${{ github.event_name == 'workflow_dispatch' && secrets.INFORMED_HERO_PREVIEW_LINK || env.FLAT_MODE == 'real' && secrets.INFORMED_LOCAL_LINK || '' }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || github.event_name == 'workflow_dispatch') && github.token || '' }}
       - name: Last save (private store keys)
         if: always()
         run: npx tsx src/hero/cli.ts save
