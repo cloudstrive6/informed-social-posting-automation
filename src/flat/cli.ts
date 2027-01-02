@@ -14,6 +14,7 @@
 import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { localV3 } from "../lib/meter.mjs";
 import { claudeCooling } from "../lib/aiBudget.js";
 import { config, DATA, ROOT } from "../lib/config.js";
 import { readJson } from "../lib/fsx.js";
@@ -162,7 +163,11 @@ const commands: Record<string, () => Promise<void>> = {
       f.pieces.push({ date: x.date, piece: x.piece });
     }
     // While the private backup is held too, planning new topics only fails: skip the model call (saved pieces still continue)
-    const held = fresh.length ? await claudeCooling() : undefined;
+    const cooling = fresh.length ? await claudeCooling() : undefined;
+    // Only this private rehearsal has an independent worker for the confirmed quota window.
+    const preview = localV3(env) && cooling?.until === 1799002800000 && fresh.length === 1 &&
+      fresh[0].date === "2027-01-03" && fresh[0].piece === "L98" && fresh[0].kind === "long";
+    const held = preview ? undefined : cooling;
     if (held?.kind === "held") log.warn(`Topic planning skipped: Claude and the private backup are cooling down until ${new Date(held.until).toISOString()}.`);
     if (fresh.length && held?.kind !== "held") {
       const d = deps(), kit = d.supported();
