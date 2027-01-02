@@ -42,7 +42,9 @@ export function localHero(env){
     const repo='cloudstrive6/informed-social-posting-automation';
     return env.GITHUB_ACTIONS==='true' && env.GITHUB_REPOSITORY===repo && env.GITHUB_REF==='refs/heads/main'
       && env.GITHUB_WORKFLOW_REF===repo+'/.github/workflows/flat-hero.yml@refs/heads/main' && env.GITHUB_RUN_ATTEMPT==='1'
-      && !!env.INFORMED_LOCAL_LINK && !!env.RELAY_SOURCE_TOKEN && Date.now()<1799002800000;
+      && env.PIECE_ID==='S60' && env.CONTENT_DATE==='2027-01-02'
+      && !!env.INFORMED_LOCAL_LINK && !!env.RELAY_SOURCE_TOKEN
+      && Date.now()>=Date.parse('2027-01-02T11:10:00Z') && Date.now()<Date.parse('2027-01-03T11:00:00Z');
   }
   return heroRun(env)&&!cloudHero(env)&&!!env.INFORMED_LOCAL_LINK&&Date.now()<1799002800000;
 }
