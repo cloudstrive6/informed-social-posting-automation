@@ -166,7 +166,7 @@ export function adviceVariants(d: Draft, problems: string[]): Draft[] {
   if (!lines || !d.audit || lines[0]?.text !== ADVICE || ![2,3].includes(lines.length) ||
       lines.map(l => l.text).join(" ") !== scene.text) return [];
   const line = lines.at(-1)!;
-  const pairs = [["questions do you have about your digestion and how it fits into the bigger picture of your overall health?", "would you like to ask your prescriber about your digestion and your health at your next appointment together?"], ["plain everyday language.", "plain language."], ["your goals.", "your personal goals."], ["answer questions about ", "answer your questions about "]];
+  const pairs = [["plain everyday language.", "plain language."], ["your goals.", "your personal goals."], ["answer questions about ", "answer your questions about "]];
   for (const [from, to] of pairs) {
     if (!line.text.includes(" " + from)) continue;
     const x = structuredClone(d), l = x.lines![d.lines!.indexOf(line)];
