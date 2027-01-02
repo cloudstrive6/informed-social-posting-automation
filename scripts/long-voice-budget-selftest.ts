@@ -43,7 +43,7 @@ assert.notDeepEqual(renderInputs(p),original);
 import { checkMaster, qualified, route } from "../src/flat/qualification.js";
 import { planWork, targetDate } from "../src/flat/plan.js";
 const root = mkdtempSync(join(tmpdir(),"informed-qualification-"));
-const db = folderStore(root), at = Date.parse("2027-01-03T19:00:00Z");
+const db = folderStore(root), at = Date.parse("2027-01-02T11:00:00Z");
 assert.equal(await route(db,"123-1",true,at-1),"hold");
 assert.equal(await route(db,"123-1",false,at),"hold");
 assert.equal(await route(db,"123-2",true,at),"hold");

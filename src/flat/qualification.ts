@@ -1,3 +1,4 @@
+import { cloudV3, type Cooldown } from "../lib/meter.mjs";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { claimOnce, putOnce, type Store } from "./store.js";
@@ -6,9 +7,19 @@ import { verifyStoredFile } from "./cinematic-readback.js";
 
 const key = "qualification/cinematic-v3-202701.json";
 const claim = "cinematic-v3-202701";
-const start = Date.parse("2027-01-03T19:00:00Z");
+const start = Date.parse("2027-01-02T11:00:00Z");
 const validRun = (run: string) => /^[1-9]\d+-1$/.test(run);
 const digest = (s: unknown) => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
+
+// Allow headroom for image batches, scoring, and a bounded correction.
+export function enoughRoom(room: number | undefined, cooling: boolean, env: NodeJS.ProcessEnv) {
+  return (room ?? 0) >= 45 && (!cooling ||
+    (cloudV3(env) && env.V3_DISPATCH_READY === "true" && !!env.FLAT_RELAY_PYTHON));
+}
+
+export function topicHold(c: Cooldown | undefined, env: NodeJS.ProcessEnv) {
+  return c?.kind === "held" && !(cloudV3(env) && c.until === 1799002800000) ? c : undefined;
+}
 
 async function owns(store: Store, run: string) {
   const prefix = "claims/" + claim + "/";

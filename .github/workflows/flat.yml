@@ -63,6 +63,7 @@ jobs:
     permissions:
       contents: write # reserve on codex/informed-usage only
     outputs:
+      transport: ${{ steps.transport.outputs.state }}
       route: ${{ steps.route.outputs.route }}
       pieces: ${{ steps.push.outputs.pieces }}
       rejected: ${{ steps.push.outputs.rejected }}
@@ -76,7 +77,7 @@ jobs:
         with: { python-version: "3.12" } # the locked packages are for 3.12
       - run: npm ci
       - name: Set up isolated relay encryption (no keys)
-        if: env.FLAT_MODE == 'real'
+        if: env.FLAT_MODE == 'real' || env.FLAT_AUTO_V3 == '1'
         continue-on-error: true
         run: |
           python -m venv "$RUNNER_TEMP/relay-env"
@@ -92,10 +93,23 @@ jobs:
           echo "PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
       - name: Set the private folder
         run: echo "FLAT_DIR=$RUNNER_TEMP/flat" >> "$GITHUB_ENV"
+      - name: Verify shared private transport acceptance before qualification
+        id: transport
+        if: env.FLAT_MODE == 'real'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/contents/hero-cloud-v1.json?ref=codex/informed-usage" --jq .content 2>/dev/null | base64 -d | jq -e '.version==1 and .passed==true and (.run|test("^[0-9]+$"))' >/dev/null; then
+            echo "state=verified" >> "$GITHUB_OUTPUT"
+            echo "V3_TRANSPORT=verified" >> "$GITHUB_ENV"
+          fi
       - name: Select one private qualification or verified production
         id: route
         run: npx tsx src/flat/cli.ts route
         env:
+          V3_DISPATCH_READY: ${{ secrets.SUBSCRIPTION_DISPATCH_TOKEN != '' && 'true' || 'false' }}
+          INFORMED_METER_TOKEN: ${{ github.token }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Read saved pieces (private store keys)
@@ -110,7 +124,8 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified' && github.token || '' }}
           TEST_KIND: ${{ (steps.route.outputs.route == 'qualify' || inputs.kind == 'cinematic-v3-test') && 'long' || inputs.kind }}
           # the slot give-up compares the code hash a skip was made on, which holds the pinned kit, with this run's
           FLAT_KIT_SHA256: ${{ vars.FLAT_KIT_SHA256 }}
@@ -139,6 +154,7 @@ jobs:
         item: ${{ fromJson(needs.plan.outputs.pieces) }}
     env: # values reach the commands as variables, never as text inside them
       FLAT_MODE: ${{ needs.plan.outputs.route == 'live' && 'real' || 'test' }}
+      V3_TRANSPORT: ${{ needs.plan.outputs.route == 'qualify' && needs.plan.outputs.transport || '' }}
       FLAT_AUTO_V3: ${{ needs.plan.outputs.route == 'qualify' && '1' || '' }}
       FLAT_V3_TEST: ${{ (needs.plan.outputs.route == 'qualify' || inputs.kind == 'cinematic-v3-test') && '1' || '' }}
       PIECE_ID: ${{ matrix.item.piece }}
@@ -158,7 +174,7 @@ jobs:
         with: { python-version: "3.12" } # the locked packages are for 3.12
       - run: npm ci
       - name: Set up isolated relay encryption (no keys)
-        if: env.FLAT_MODE == 'real'
+        if: env.FLAT_MODE == 'real' || env.FLAT_AUTO_V3 == '1'
         continue-on-error: true
         run: |
           python -m venv "$RUNNER_TEMP/relay-env"
@@ -197,8 +213,8 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && github.token || '' }}
       - name: Save (private store keys)
         run: npx tsx src/flat/cli.ts save
         env:
@@ -220,8 +236,8 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && github.token || '' }}
       - name: Render, mix, finish, cover and technical check (no keys)
         run: npx tsx src/flat/cli.ts run local
       - name: Save (private store keys)
@@ -235,8 +251,8 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && github.token || '' }}
 
       # The one fix and recheck. These do nothing if the checks passed the first time, or the piece stopped.
       - name: Save (private store keys)
@@ -255,8 +271,8 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && github.token || '' }}
       - name: Fix round, render to technical check (no keys)
         run: npx tsx src/flat/cli.ts run local
       - name: Fix round, final checks and scores (Claude first, private handoff at quota)
@@ -264,8 +280,8 @@ jobs:
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          RELAY_SOURCE_TOKEN: ${{ env.FLAT_MODE == 'real' && github.token || '' }}
+          SUBSCRIPTION_DISPATCH_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
+          RELAY_SOURCE_TOKEN: ${{ (env.FLAT_MODE == 'real' || (env.FLAT_AUTO_V3 == '1' && env.V3_TRANSPORT == 'verified')) && github.token || '' }}
 
       - name: Last save (private store keys)
         if: always()

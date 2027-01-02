@@ -28,6 +28,15 @@ export function localV3(env){
 export function cloudHero(env){
   return heroRun(env)&&env.INFORMED_HERO_CLOUD==='verified';
 }
+export function cloudV3(env){
+  const repo='cloudstrive6/informed-social-posting-automation';
+  return env.GITHUB_ACTIONS==='true' && env.GITHUB_REPOSITORY===repo && env.GITHUB_REF==='refs/heads/main'
+    && env.GITHUB_WORKFLOW_REF===repo+'/.github/workflows/flat.yml@refs/heads/main'
+    && ['schedule','repository_dispatch'].includes(env.GITHUB_EVENT_NAME) && env.GITHUB_RUN_ATTEMPT==='1'
+    && env.FLAT_MODE==='test' && env.FLAT_AUTO_V3==='1' && env.FLAT_V3_TEST==='1'
+    && env.V3_TRANSPORT==='verified' && !env.INFORMED_LOCAL_LINK;
+}
+export const cloudWorker=env=>cloudHero(env)||cloudV3(env);
 export function localHero(env){
   return heroRun(env)&&!cloudHero(env)&&!!env.INFORMED_LOCAL_LINK&&Date.now()<1799002800000;
 }
@@ -201,7 +210,7 @@ export async function roomNow(env=process.env,request=fetch,clock=Date.now){
   try{
     const store=claudeStore(env,request);if(!store)return undefined;
     const {value:s}=await store.read(),now=clock(),budget=loadBudget(),w=workflowOf(env,budget);
-    if(s.cool&&s.cool.until>now&&!(((localHero(env)||localV3(env))&&s.cool.until===1799002800000)||(cloudHero(env)&&(s.cool.kind==="limit"||s.cool.until===1799002800000))))return 0;
+    if(s.cool&&s.cool.until>now&&!(((localHero(env)||localV3(env))&&s.cool.until===1799002800000)||(cloudWorker(env)&&(s.cool.kind==="limit"||s.cool.until===1799002800000))))return 0;
     const today=s.day===dayOf(now),normal=today?s.entries.filter(e=>e.x!==1):[],cap=budget.shares[w]??budget.shares.other;
     const left=Math.min(LIMIT-(today?s.carry??0:0)-normal.length,cap-normal.filter(e=>e.w===w).length);
     return Number.isInteger(left)?Math.max(0,left):undefined;
@@ -232,7 +241,7 @@ export async function noteLimit(kind,message,env=process.env,request=fetch,clock
   }catch{console.error('[AI usage] cooldown not recorded');return undefined}
 }
 export async function chargeHero(identity,env=process.env){
-  if(!cloudHero(env))hold('unverified Hero worker');
+  if(!cloudWorker(env))hold('unverified cloud worker');
   return charge('claude',['cloud-handoff',identity],env,true);
 }
 export async function charge(provider,identity,env=process.env,backup=false){
@@ -246,7 +255,7 @@ export async function charge(provider,identity,env=process.env,backup=false){
     const key=createHmac('sha256',salt).update(JSON.stringify([provider,identity])).digest('hex');
     const store=ledger(repo,accountingToken || (provider==="claude" ? env.RELAY_SOURCE_TOKEN : undefined));
     const budget=provider==='claude'?loadBudget(env.GITHUB_WORKSPACE||process.cwd()):undefined;
-    const result=await reserve(store,key,Date.now,sleep,{cloudBackup:backup&&cloudHero(env),localHero:localHero(env)||localV3(env)||cloudHero(env),workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
+    const result=await reserve(store,key,Date.now,sleep,{cloudBackup:backup&&cloudWorker(env),localHero:localHero(env)||localV3(env)||cloudWorker(env),workflow:budget?workflowOf(env,budget):undefined,budget,finishOnly:env.FLAT_FINISH_ONLY==='true'});
     console.error('[AI usage] '+provider+' '+result.used+'/'+LIMIT+' '+result.reason);
     return async outcome=>{
       try{await record(store,result.id,outcome)}

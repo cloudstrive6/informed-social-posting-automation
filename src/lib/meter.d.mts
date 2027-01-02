@@ -15,6 +15,8 @@ export function setCooldown(store:unknown,until:number,kind:"limit"|"held",clock
 export function currentCooldown(store:unknown,clock?:()=>number):Promise<Cooldown|undefined>;
 export function coolingNow(env?:NodeJS.ProcessEnv,request?:typeof fetch,clock?:()=>number):Promise<Cooldown|undefined>;
 export function chargeHero(identity:unknown,env?:NodeJS.ProcessEnv):Promise<Receipt|undefined>;
+export function cloudV3(env:NodeJS.ProcessEnv):boolean;
+export function cloudWorker(env:NodeJS.ProcessEnv):boolean;
 export function cloudHero(env:NodeJS.ProcessEnv):boolean;
 export function localV3(env:NodeJS.ProcessEnv):boolean;
 export function localHero(env:NodeJS.ProcessEnv):boolean;

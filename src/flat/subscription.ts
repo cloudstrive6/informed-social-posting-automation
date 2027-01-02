@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { ROOT } from "../lib/config.js";
 import { makeAgent, type PrivateVerifier } from "./agent.js";
-import { cloudHero, chargeHero, localHero, localV3 } from "../lib/meter.mjs";
+import { cloudWorker, cloudV3, chargeHero, localHero, localV3 } from "../lib/meter.mjs";
 import { requestLocal } from "../../scripts/local-box.mjs";
 import { Pause, RelayDown } from "./state.js";
 
@@ -21,11 +21,11 @@ export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): Priva
         env.GITHUB_REF !== "refs/heads/main" || env.GITHUB_ACTIONS !== "true") throw new Pause("claude");
     const deadline = Number(env.FLAT_DEADLINE || 0);
     if (deadline && Date.now() / 1000 + 120 > deadline) throw new Pause("claude");
-    const reservation = cloudHero(env) ? await chargeHero(request, env) : undefined;
+    const reservation = cloudWorker(env) ? await chargeHero(request, env) : undefined;
     const response = send(env.FLAT_RELAY_PYTHON, ["-I", join(ROOT, "scripts", "flat_relay.py")], {
       input: JSON.stringify(request), encoding: "utf8", timeout: 1600_000, maxBuffer: 4_000_000,
       env: { PATH: env.PATH, LANG: "C.UTF-8", GITHUB_REPOSITORY: env.GITHUB_REPOSITORY,
-        ...(cloudHero(env)?{INFORMED_HERO_CLOUD:"verified"}:{}),
+        ...(cloudWorker(env)?{INFORMED_HERO_CLOUD:"verified"}:{}),
         SUBSCRIPTION_DISPATCH_TOKEN: env.SUBSCRIPTION_DISPATCH_TOKEN, RELAY_SOURCE_TOKEN: env.RELAY_SOURCE_TOKEN },
     });
     if (response.status !== 0 || response.error || !response.stdout) throw new RelayDown();
@@ -41,6 +41,6 @@ export function privateReviewer(env: NodeJS.ProcessEnv, send = spawnSync): Priva
 export function subscriptionAgent(env: NodeJS.ProcessEnv, run?: Parameters<typeof makeAgent>[0], send = spawnSync) {
   const { SUBSCRIPTION_DISPATCH_TOKEN, RELAY_SOURCE_TOKEN, INFORMED_LOCAL_LINK, ...primary } = env;
   if (localHero(env) || localV3(env)) return makeAgent(run, primary, privateReviewer(env, send));
-  const enable = env.FLAT_MODE === "real" && SUBSCRIPTION_DISPATCH_TOKEN;
+  const enable = (env.FLAT_MODE === "real" || cloudV3(env)) && SUBSCRIPTION_DISPATCH_TOKEN;
   return makeAgent(run, primary, enable ? privateReviewer(env, send) : undefined);
 }

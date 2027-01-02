@@ -33,7 +33,8 @@ import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { claimNarration } from "./long-voice-budget.js";
-import { route, qualified, checkMaster } from "./qualification.js";
+import { roomNow } from "../lib/meter.mjs";
+import { enoughRoom, topicHold, route, qualified, checkMaster } from "./qualification.js";
 import { cinematicRehearsal, flatQuota, LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, nextStep, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
 import { oldFixRound, resumeOldFix } from "./kept.js";
@@ -112,8 +113,11 @@ const commands: Record<string, () => Promise<void>> = {
   },
   "route": async () => {
     if (!env.GITHUB_OUTPUT || !env.GITHUB_ENV || env.GITHUB_REF !== "refs/heads/main") throw Error("Missing main workflow");
+    // A hold or insufficient room must not burn the one private qualification.
+    const candidate = { ...env, FLAT_MODE:"test", FLAT_AUTO_V3:"1", FLAT_V3_TEST:"1" };
+    const room = modeOf(env.FLAT_MODE) === "real" ? await roomNow(candidate) : undefined;
     const choice = modeOf(env.FLAT_MODE) === "test" ? "manual" :
-      await route(b2Store(), run(), !finishOnlyRun() && posting.connected && flatQuota("long") > 0 &&
+      await route(b2Store(), run(), enoughRoom(room, Date.now() < 1799002800000 || !!await claudeCooling(), candidate) && !finishOnlyRun() && posting.connected && flatQuota("long") > 0 &&
         ["schedule","repository_dispatch"].includes(env.GITHUB_EVENT_NAME ?? ""), Date.now());
     appendFileSync(env.GITHUB_OUTPUT, "route=" + choice + "\n");
     if (choice === "qualify") appendFileSync(env.GITHUB_ENV, "FLAT_MODE=test\nFLAT_V3_TEST=1\nFLAT_AUTO_V3=1\n");
@@ -174,7 +178,7 @@ const commands: Record<string, () => Promise<void>> = {
       f.pieces.push({ date: x.date, piece: x.piece });
     }
     // While the private backup is held too, planning new topics only fails: skip the model call (saved pieces still continue)
-    const held = fresh.length ? await claudeCooling() : undefined;
+    const held = fresh.length ? topicHold(await claudeCooling(), env) : undefined;
     if (held?.kind === "held") log.warn(`Topic planning skipped: Claude and the private backup are cooling down until ${new Date(held.until).toISOString()}.`);
     if (fresh.length && held?.kind !== "held") {
       const d = deps(), kit = d.supported();
