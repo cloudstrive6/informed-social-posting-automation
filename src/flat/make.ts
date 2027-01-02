@@ -168,7 +168,7 @@ export function adviceVariants(d: Draft, problems: string[]): Draft[] {
   if (!lines || !d.audit || lines[0]?.text !== ADVICE || ![2,3].includes(lines.length) ||
       lines.map(l => l.text).join(" ") !== scene.text) return [];
   const line = lines.at(-1)!;
-  const pairs = [["would you like to talk through?", "would you like to talk through with your prescriber?"], ["questions do you have about your digestion and how it fits into the bigger picture of your overall health?", "would you like to ask your prescriber about your digestion and your health at your next appointment together?"], ["plain everyday language.", "plain language."], ["your goals.", "your personal goals."], ["answer questions about ", "answer your questions about "]];
+  const pairs = [["questions do you have about your digestion and how it fits into the bigger picture of your overall health?", "would you like to ask your prescriber about your digestion and your health at your next appointment together?"], ["plain everyday language.", "plain language."], ["your goals.", "your personal goals."], ["answer questions about ", "answer your questions about "]];
   for (const [from, to] of pairs) {
     if (!line.text.includes(" " + from)) continue;
     const x = structuredClone(d), l = x.lines![d.lines!.indexOf(line)];
@@ -315,11 +315,6 @@ async function script(p: Piece, d: Deps) {
     const reworded = rewordingsOf(written, current).filter(r => !flagged.includes(r.scene));
 
     const file = `${dir}/fact-${round}.json`;
-    // The writer's eight-item brief does not limit the final independent check.
-    const reviewEarlier = cinematicRehearsal(p.state) && p.state.date==="2027-01-03" && p.state.piece==="L98" && round===4 && !swap
-      ? [...earlier, ...findingsOf(p).filter(f=>f.severity==="must" && !old.has(f.id) &&
-          !earlier.some(x=>x.id===f.id) && !calledSettled(f.id, answers(round-1)))] : earlier;
-    if(reviewEarlier.length>200) throw new Skip("Unresolved review findings exceed the record capacity");
     const input = {
       kind, title: current.title, sentence: current.sentence, scenes: current.scenes,
       framework: current.framework, beats: current.beats,
@@ -329,7 +324,7 @@ async function script(p: Piece, d: Deps) {
         ...(current.hook_text ? [{ scene: "hook", text: current.hook_text }] : []),
       ],
       ...(asks ? { taken_question: true, topic: { topic: topic.topic, angle: topic.angle, working_title: topic.working_title, sentence: topic.sentence } } : {}),
-      advice_line: ADVICE, earlier_findings: reviewEarlier, reworded_for_the_voice: reworded,
+      advice_line: ADVICE, earlier_findings: earlier, reworded_for_the_voice: reworded,
       // so a fix is one the writer can use (2026-12-26: a Short spent its 5 drafts on fixes that named insulin out loud, or
       // made the last line longer than it may be)
       what_the_writer_may_use: { medicine_and_hormone_names_in_spoken_lines: SPOKEN_NAMES, names_on_screen: "hormones and medicine classes can be named in the scene's limits, and a medicine only if the script declares it", ...(kind === "short" ? { last_line_words: `5 to ${LAST_LINE_WORDS}`, all_on_screen_limits_of_a_scene: d.limits.noteSays ?? `${LIMIT_ROWS} lines of about ${LIMIT_ROW} characters` } : {}) },
@@ -340,7 +335,7 @@ async function script(p: Piece, d: Deps) {
       p.write(file, plan.merge({ reviewedAt: Date.now(), out: r.out, opened: r.opened, searches: r.searches, ...(r.evidenceDigest ? { evidenceDigests: [r.evidenceDigest] } : {}) }));
     }
     let fact = p.json<FactFile>(file), checked = file;
-    let problems = factProblems(current, fact.out, fact.opened, fact.searches, reviewEarlier, reworded);
+    let problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
     // gaps in the checker's own record (empty limits/against, or unchecked claims) go back to the checker, once.
     // The writer can't fill them (third real run, 2026-12-10; S53 on 2026-12-10 left s1/s2 unchecked).
     const gaps = problems.filter(isCheckerGap);
@@ -361,7 +356,7 @@ async function script(p: Piece, d: Deps) {
         p.write(checked, { reuse:r.reuse, reviewedAt: ownSources ? r.reviewedAt : undefined, out: { ...r.out, medicine_actions, ...(taken ? { taken } : {}) }, opened: [...new Set([...fact.opened, ...r.opened])], searches: fact.searches + r.searches, evidenceDigests: [...(fact.evidenceDigests ?? []), ...(r.evidenceDigests ?? [])] } satisfies FactFile);
       }
       fact = p.json<FactFile>(checked);
-      problems = factProblems(current, fact.out, fact.opened, fact.searches, reviewEarlier, reworded);
+      problems = factProblems(current, fact.out, fact.opened, fact.searches, earlier, reworded);
     }
     if (asks && fact.out.taken?.answer !== "no") {
       const why = (fact.out.taken?.why ?? "it gave no answer").replace(/\s+/g, " ").slice(0, 300);
