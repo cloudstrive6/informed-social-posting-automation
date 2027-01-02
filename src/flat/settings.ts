@@ -178,6 +178,9 @@ export const CLAIM_BEATS = ["myth", "bust", "reversal-hook", "interrupt"];
 export const cinematicRehearsal = (s: { mode: Mode; kind: VideoKind }) =>
   s.mode === "test" && s.kind === "long" && process.env.FLAT_V3_TEST === "1";
 
+export const cinematicRender = (s: { mode: Mode; kind: VideoKind }) =>
+  (s.mode === "real" && s.kind === "long") || cinematicRehearsal(s);
+
 export const VOICE_COST = { short: { job: 0.25, piece: 0.5 }, long: { job: 1.5, piece: 3.0 } } as const;
 /**
  * The most one posting slot (its date and slot: the first piece and every replacement) may spend on paid voice, in

@@ -30,6 +30,8 @@ import { ownHealthTurn,
 
 export interface Deps extends RunDeps {
   agent: Agent; exec: Exec; limits: Limits; posting: PostingCheck;
+  /** Builder preflight before paying for narration and again before rendering. */
+  cinematicPreflight: (p: Piece, d: Deps) => Promise<void>;
   kit: () => Kit; supported: () => Supported;
   /** Save the one-time claim for paying for this voice. False means it may already have been paid for. */
   claimVoice: (p: Piece) => Promise<boolean>;
@@ -1216,15 +1218,14 @@ export function planNoteProblems(s: Shots, draft: Draft, timing: Timing): string
   return labelTimeProblems(notes, timing);
 }
 export const noteProblems = (p: Piece) => planNoteProblems(p.json<Shots>("shots.json"), p.json<Draft>("draft.json"), p.json<Timing>("timing.json"));
-import { cinematicRehearsal } from "./settings.js";
+import { cinematicRender } from "./settings.js";
 export function renderInputs(p: Piece) {
   const inputs = shas(p, "script.json", "timing.json", "shots.json");
-  return cinematicRehearsal(p.state) ? [inputs, "cinematic-v3-test-1"] : inputs;
+  return cinematicRender(p.state) ? [inputs, "cinematic-v3-1"] : inputs;
 }
 async function render(p: Piece, d: Deps) {
-  if (cinematicRehearsal(p.state)) {
-    const { cinematicInput } = await import("./cinematic.js");
-    cinematicInput(p, d);
+  if (cinematicRender(p.state)) {
+    await d.cinematicPreflight(p, d);
   }
   const kind = p.state.kind, draft = d.limits.builder[kind] ? p.json<Draft>("draft.json") : undefined;
   // A plan changed here makes the step's record stale (it names the plan the step started from), so the step is started
@@ -1756,9 +1757,8 @@ export const makeSteps: FlatStep[] = [
       if (p.state.kind === "short" && exceedsShortWindow(p.json<Draft>("draft.json"), d.limits)) {
         throw new Skip("The full story needs a longer format. Keep the reviewed draft intact. No voice requested.");
       }
-      if (cinematicRehearsal(p.state)) {
-        const { cinematicInput } = await import("./cinematic.js");
-        cinematicInput(p, d);
+      if (cinematicRender(p.state)) {
+        await d.cinematicPreflight(p, d);
       }
       const cost = VOICE_COST[p.state.kind], refused = await voiceRefusal(p, d);
       if (refused) throw new Skip(refused);

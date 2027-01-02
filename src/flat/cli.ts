@@ -25,7 +25,7 @@ import { assertContentDate, assertPieceId } from "../plan/pieceIds.js";
 import { coveredPath, type CoveredTopic } from "../plan/planDay.js";
 import { subscriptionAgent } from "./subscription.js";
 import { countedAgent } from "./agent.js";
-import { checkSteps, publishedVideos, reaskOld, RECENT_VIDEOS, type RecentForTrust } from "./checks.js";
+import { assertPassed, checkSteps, publishedVideos, reaskOld, RECENT_VIDEOS, type RecentForTrust } from "./checks.js";
 import { freezeLessons, inheritWork, makeSteps, slotVoiceStops, voiceClaim, type Deps, type FlatStep } from "./make.js";
 import { agedOut, continueRetry, endAgedPieces, coveredTopics, DAYS_BACK, finishOnlyRun, lastDayStop, pickTopic, titleWordsRefused, planDates, planWork, slotOf, testResumes, type NoTopic, type Ref } from "./plan.js";
 import { connectedPosting } from "./posting.js";
@@ -33,7 +33,8 @@ import { finalizePiece, type FinalizeDeps, type FlatItem } from "./release.js";
 import { findAlerts, productionOutcome, sendAlerts, type SlotStop } from "./report.js";
 import { activeLessons, readLedger, saveRecords, scoreSteps, type LessonFile } from "./score.js";
 import { claimNarration } from "./long-voice-budget.js";
-import { cinematicRehearsal, LIMITS, type Mode, type VideoKind } from "./settings.js";
+import { route, qualified, checkMaster } from "./qualification.js";
+import { cinematicRehearsal, flatQuota, LIMITS, type Mode, type VideoKind } from "./settings.js";
 import { beginRun, nextStep, fileSha, loadJson, Pause, Piece, runSteps, saveJson, skipPiece, type State } from "./state.js";
 import { oldFixRound, resumeOldFix } from "./kept.js";
 import { b2Store, bringBackFinished, fetchKit, keepTakes, openKit, planningHolds, putOnce, readAll, recentShots, recentVideos, recordHold, restorePiece, savedStates, savePiece, voiceRecordsFor, type Store } from "./store.js";
@@ -83,6 +84,7 @@ export function deps(p?: Piece): Deps {
     // FLAT_DEADLINE is the job's stop time in seconds. If it's missing, no step can start.
     now: () => Date.now(), deadline: Number(env.FLAT_DEADLINE ?? 0) * 1000, limits: LIMITS, exec, posting, supported: () => supported(),
     agent: p ? countedAgent(agent, p, LIMITS.calls[p.state.kind]) : agent,
+    cinematicPreflight: async (piece, d) => { (await import("./cinematic.js")).cinematicInput(piece, d); },
     kit: () => openKit(join(privateDir(), "kit"), env.FLAT_KIT_SHA256),
     ledger: () => loadJson<object[]>(join(privateDir(), "ledger.json")),
     claimVoice: piece => claimNarration(b2Store(), piece.state.kind, voiceClaim(piece), run()),
@@ -108,8 +110,18 @@ const commands: Record<string, () => Promise<void>> = {
   "test-pieces": async () => {
     console.log(JSON.stringify(testResumes(await savedStates(b2Store(), "test", dates())), null, 1));
   },
+  "route": async () => {
+    if (!env.GITHUB_OUTPUT || !env.GITHUB_ENV || env.GITHUB_REF !== "refs/heads/main") throw Error("Missing main workflow");
+    const choice = modeOf(env.FLAT_MODE) === "test" ? "manual" :
+      await route(b2Store(), run(), !finishOnlyRun() && posting.connected && flatQuota("long") > 0 &&
+        ["schedule","repository_dispatch"].includes(env.GITHUB_EVENT_NAME ?? ""), Date.now());
+    appendFileSync(env.GITHUB_OUTPUT, "route=" + choice + "\n");
+    if (choice === "qualify") appendFileSync(env.GITHUB_ENV, "FLAT_MODE=test\nFLAT_V3_TEST=1\nFLAT_AUTO_V3=1\n");
+    log.info("Cinematic V3 route: " + choice);
+  },
   "plan-pull": async () => {
     const store = b2Store();
+    if (modeOf(env.FLAT_MODE) === "real" && !await qualified(store)) throw Error("V3 qualification pending");
     saveJson(planFile(), { holds: await planningHolds(store, modeOf(env.FLAT_MODE), dates()), states: await savedStates(store, modeOf(env.FLAT_MODE), dates()), none: await noneFor(store), made: [], failed: [], pieces: [], waiting: [] } satisfies PlanFile);
     // the plan step has no store keys: it checks each slot's paid voice limit against this copy (one day more, for midnight)
     await voiceStore().copyDays(modeOf(env.FLAT_MODE), planDates(Date.now(), LIMITS.planDays + 1));
@@ -122,7 +134,7 @@ const commands: Record<string, () => Promise<void>> = {
     const off = mode === "real" && !posting.connected;
     const finishOnly = finishOnlyRun();
     if (finishOnly) log.info("finish-only run: no topics or new pieces; only saved pieces with a paid voice and a finished video");
-    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, finishOnly, holds: f.holds ?? [] });
+    const work = off ? { resume: [], fresh: [] } : planWork({ mode, now, states: f.states, none: f.none, items, testKind, freshTest: env.FLAT_AUTO_V3 === "1", finishOnly, holds: f.holds ?? [] });
     if (env.FLAT_V3_TEST === "1" && (mode !== "test" || testKind !== "long" || work.resume.length ||
       work.fresh.length !== 1 || work.fresh[0].kind !== "long"))
       throw Error("V3 rehearsal requires one fresh test long. Existing work was left untouched");
@@ -186,7 +198,7 @@ const commands: Record<string, () => Promise<void>> = {
       }
     }
     // a paused piece on its last day that gets no make job here is ended by plan-push, named, so none ages out unseen
-    const aged = agedOut(f.states.filter(s => s.mode === mode), f.pieces, now);
+    const aged = env.FLAT_AUTO_V3 === "1" ? [] : agedOut(f.states.filter(s => s.mode === mode), f.pieces, now);
     if (aged.length) f.aged = aged;
     saveJson(planFile(), f);
     log.info(`${work.resume.length} to continue, ${f.made.length} new, ${f.failed.length} without a topic`);
@@ -233,6 +245,7 @@ const commands: Record<string, () => Promise<void>> = {
     if (!(await restorePiece(store, pieces(), mode, date, piece))) throw new Error("this piece was never saved");
     // a fix round from older code worked on the finished set in place: its last finished set comes back first (kept.ts)
     const old = openPiece();
+    if (mode === "real" && old.state.kind === "long" && !await qualified(store)) throw Error("V3 qualification pending");
     if (oldFixRound(old)) {
       // a saved file that can't be read stops this piece, named, once: never a throw on every run (review 7)
       const how = await bringBackFinished(store, pieces(), mode, date, piece), back = how === "back";
@@ -263,15 +276,9 @@ const commands: Record<string, () => Promise<void>> = {
     const p = openPiece(), d = deps(p);
     if (!cinematicRehearsal(p.state) || p.state.status !== "made" || nextStep(p, steps, d))
       throw Error("No complete V3 rehearsal with intact production checks");
-    const kit = p.json<{ ok: boolean; cinematic?: { renderer: string; eligible: number }; sha256: string }>("kit.json");
-    if (!kit.ok || kit.cinematic?.renderer !== "v3" || !(kit.cinematic.eligible > 0) || kit.sha256 !== p.sha("silent.mp4"))
-      throw Error("V3 renderer evidence is missing");
-    const { mkdtempSync } = await import("node:fs");
-    const { verifyStoredFile } = await import("./cinematic-readback.js");
-    const dir = mkdtempSync(join(privateDir(), "readback-")), store = b2Store();
-    for (const [i, name] of [p.video, p.cover, "facts.json", "timing.json", "kit.json"].entries())
-      await verifyStoredFile(store, p.sha(name), join(dir, String(i)));
-    log.info("Private V3 test completed with matching stored files. No release or scheduling permission.");
+    assertPassed(p, d);
+    await checkMaster(b2Store(), p, privateDir(), env.FLAT_AUTO_V3 === "1" ? run() : undefined);
+    log.info("Private V3 readback passed. Test master remains private.");
   },
 
   cinematic: async () => {
@@ -332,6 +339,7 @@ const commands: Record<string, () => Promise<void>> = {
       try {
         await restorePiece(store, pieces(), "real", s.date, s.piece);
         const p = Piece.open(pieces(), s.date, s.piece);
+        if (p.state.kind === "long") await checkMaster(store, p, privateDir());
         const remember = { ...d.posting, queue: async (item: FlatItem, covered: object) => { const r = await d.posting.queue(item, covered); queued.push(item); return r; } };
         const problem = await finalizePiece(p, { ...d, posting: remember }, f, env.FLAT_MODE);
         if (problem) problems.push({ piece: name, problem });

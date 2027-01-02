@@ -251,7 +251,7 @@ export async function endAgedPieces(refs: Ref[], d: { restore: (r: Ref) => Promi
   return ended;
 }
 
-export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; dates?: string[]; code?: string; finishOnly?: boolean; /** the runs each finished piece already held planning for (store.ts planningHolds) */ holds?: Ref[] }): Work {
+export function planWork(o: { mode: Mode; now: number; states: State[]; none: NoTopic[]; items: ContentItem[]; testKind?: VideoKind; freshTest?: boolean; dates?: string[]; code?: string; finishOnly?: boolean; /** the runs each finished piece already held planning for (store.ts planningHolds) */ holds?: Ref[] }): Work {
   const states = o.states.filter(s => s.mode === o.mode), code = o.code ?? flatCodeHash();
   // a real piece isn't continued while its kind is switched off, or the owner has paused the format. A piece skipped at a
   // retryable step on older code continues too, once (retryable)
@@ -273,12 +273,12 @@ export function planWork(o: { mode: Mode; now: number; states: State[]; none: No
 
   if (o.mode === "test") {
     const date = targetDate(o.now), used = usedOn(date);
-    if (resume.length || !o.testKind) return { resume, fresh: [] };
+    if ((resume.length && !o.freshTest) || !o.testKind) return { resume, fresh: [] };
     // test ids count down from 99, so they're never a real piece's id
     let n = 99;
     while (used.has(`${letter[o.testKind]}${n}`)) n--;
     if (n < 50) throw new Error("too many test pieces for one date");
-    return { resume, fresh: [{ date, piece: `${letter[o.testKind]}${n}`, kind: o.testKind }] };
+    return { resume: [], fresh: [{ date, piece: `${letter[o.testKind]}${n}`, kind: o.testKind }] };
   }
 
   // every long video started in the last 7 days counts for the week, even if it was skipped, because it may have cost money

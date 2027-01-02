@@ -463,6 +463,8 @@ export function world(o: { real?: boolean } = {}): World {
       read: async s => w.voiceRecords.filter(x => x.folder === voiceFolder(s)).map(x => structuredClone(x.record)),
       add: async (s, record) => { if (!w.voiceRecords.some(x => x.folder === voiceFolder(s) && x.record.claim === record.claim && x.record.result === record.result)) w.voiceRecords.push({ folder: voiceFolder(s), record: structuredClone(record) }); },
     },
+    // These legacy fixtures use the scenes planner. The builder has separate long-form tests.
+    cinematicPreflight: async () => {},
     supported: () => ({ catalogue: { parts, raw: catalogue }, names: ["tirzepatide", "Zepbound"], hash: hashOf(catalogue) }),
     posting: { connected: true, preview, problems: () => [], publishCover: async () => { w.sent.push("cover"); }, queue: async item => { w.sent.push("queue"); w.queued.push(structuredClone(item)); return "queued"; } },
   };

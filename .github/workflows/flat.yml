@@ -44,7 +44,7 @@ permissions: {}
 
 # tests and real runs use separate saves. Two real runs never overlap.
 concurrency:
-  group: flat-${{ (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'flat-real')) && 'real' || 'test' }}
+  group: flat-real # automatic qualification shares the manual test namespace
   cancel-in-progress: false
 
 env:
@@ -63,6 +63,7 @@ jobs:
     permissions:
       contents: write # reserve on codex/informed-usage only
     outputs:
+      route: ${{ steps.route.outputs.route }}
       pieces: ${{ steps.push.outputs.pieces }}
       rejected: ${{ steps.push.outputs.rejected }}
       stopped: ${{ steps.push.outputs.stopped }}
@@ -91,21 +92,30 @@ jobs:
           echo "PYTHON=$RUNNER_TEMP/flat-python/bin/python" >> "$GITHUB_ENV"
       - name: Set the private folder
         run: echo "FLAT_DIR=$RUNNER_TEMP/flat" >> "$GITHUB_ENV"
+      - name: Select one private qualification or verified production
+        id: route
+        run: npx tsx src/flat/cli.ts route
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Read saved pieces (private store keys)
+        if: steps.route.outputs.route != 'hold'
         run: npx tsx src/flat/cli.ts plan-pull
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
       - name: Choose topics (Claude first, private handoff at quota)
+        if: steps.route.outputs.route != 'hold'
         run: npx tsx src/flat/cli.ts plan
         env:
           INFORMED_METER_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           SUBSCRIPTION_DISPATCH_TOKEN: ${{ env.FLAT_MODE == 'real' && secrets.SUBSCRIPTION_DISPATCH_TOKEN || '' }}
-          TEST_KIND: ${{ inputs.kind == 'cinematic-v3-test' && 'long' || inputs.kind }}
+          TEST_KIND: ${{ (steps.route.outputs.route == 'qualify' || inputs.kind == 'cinematic-v3-test') && 'long' || inputs.kind }}
           # the slot give-up compares the code hash a skip was made on, which holds the pinned kit, with this run's
           FLAT_KIT_SHA256: ${{ vars.FLAT_KIT_SHA256 }}
       - name: Save new pieces (private store keys)
+        if: steps.route.outputs.route != 'hold'
         id: push
         run: npx tsx src/flat/cli.ts plan-push
         env:
@@ -128,6 +138,9 @@ jobs:
       matrix:
         item: ${{ fromJson(needs.plan.outputs.pieces) }}
     env: # values reach the commands as variables, never as text inside them
+      FLAT_MODE: ${{ needs.plan.outputs.route == 'live' && 'real' || 'test' }}
+      FLAT_AUTO_V3: ${{ needs.plan.outputs.route == 'qualify' && '1' || '' }}
+      FLAT_V3_TEST: ${{ (needs.plan.outputs.route == 'qualify' || inputs.kind == 'cinematic-v3-test') && '1' || '' }}
       PIECE_ID: ${{ matrix.item.piece }}
       CONTENT_DATE: ${{ matrix.item.date }}
       FLAT_KIT_SHA256: ${{ vars.FLAT_KIT_SHA256 }}
@@ -168,8 +181,8 @@ jobs:
       - name: Download the voice's pinned Whisper model (no keys)
         run: '"$FLAT_VOICE_PYTHON" python/flat_voice.py --whisper'
 
-      - name: Install locked V3 renderer for a private rehearsal only
-        if: env.FLAT_V3_TEST == '1'
+      - name: Install locked V3 renderer
+        if: env.FLAT_V3_TEST == '1' || env.FLAT_MODE == 'real'
         working-directory: style-tests/hsd
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Bring back the saved piece and the scoring kit (private store keys)
@@ -274,7 +287,7 @@ jobs:
   # nothing was made, so the owner hears about a lost runner or a low buffer. It has no Claude login or Gemini key.
   finish:
     needs: [plan, make]
-    if: always() && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'flat-real')) && github.ref == 'refs/heads/main'
+    if: always() && needs.plan.outputs.route == 'live' && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'flat-real')) && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
