@@ -28,12 +28,28 @@ export function setting(s){
     ['consult','clinic.day.think'],['desk','office.day.think']]).get(s.world)||null
 }
 
+// Only direct non-medical establishing shots. Keep authored actions and safety
+// shots on the kit clock. Never use the frame index as a proxy for speech.
+export function spokenPlan(plan,sets){
+  const words=plan.captions.flatMap(c=>c.words)
+  const targets={lab:/^(lab|laboratory|sample|samples|researcher|researchers)$/,bedroom:/^(sleep|sleeping|bed|asleep|night)$/,consult:/^(clinic|doctor|prescriber|appointment|visit)$/,desk:/^(office|desk|work|working)$/}
+  return plan.shots.map((s,i)=>{
+    if(!sets[i])return null
+    const span=s.t1-s.t0
+    const beat=words.find(w=>w.start>=s.t0 && w.start<s.t1 && targets[s.world]?.test(w.w.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g,'')))
+    const at=beat ? (beat.start-s.t0)/span : null
+    // Start already framed for an early word. Never race to a late reveal.
+    const view=at!==null ? (at<.28?'medium':'wide') : /wide|pull|out/.test(s.camera||'')?'wide':/side|track|arc/.test(s.camera||'')?'side':'medium'
+    return {view,at:at!==null && at>=.28 && at<=.78 && span>=1.8 ? at:null}
+  })
+}
+
 export async function installV3(page,plan,kit,source=player()){
     const sets=plan.shots.map(setting)
     if(plan.W!==1920||plan.H!==1080||!sets.some(Boolean))throw Error('No eligible V3 scene')
-    await page.evaluate(async({plan,sets})=>{
+    await page.evaluate(async({plan,sets,marks})=>{
       await K.open(plan)
-      window.INFO={ep:'generated',background:true,plan:sets.map((x,i)=>[x||'lab.day.think',['wide','side','medium'][i%3]]),
+      window.INFO={ep:'generated',background:true,marks,plan:sets.map((x,i)=>[x||'lab.day.think',marks[i]?.view||'medium']),
         timing:[...plan.shots.map(s=>s.t0*60),plan.N]}
       window.used=new Set()
       const draw=K.drawScene
@@ -45,7 +61,7 @@ export async function installV3(page,plan,kit,source=player()){
         K.ctx.drawImage(image,0,0)
         window.used.add(i)
       }
-    },{plan,sets})
+    },{plan,sets,marks:spokenPlan(plan,sets)})
     await page.addScriptTag({type:'module',content:source})
     await page.waitForFunction(()=>window.ready,null,{timeout:30000}).catch(e=>{throw Error(kit.errors[0]?.slice(0,150)||e.message)})
 }

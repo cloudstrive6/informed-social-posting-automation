@@ -46,7 +46,7 @@ try {
     source = v3.player();
     const eligible = plan.shots.map(v3.setting).filter(Boolean).length;
     if (!eligible) fail("no eligible V3 sets");
-    key.update(source).update(String(v3.setting)).update(String(v3.installV3));
+    key.update(source).update(String(v3.setting)).update(String(v3.spokenPlan)).update(String(v3.installV3));
     report.cinematic = { renderer: "v3", eligible };
   }
   const id = key.digest("hex"), work = `${path.resolve(opt.out)}.work-${id.slice(0, 12)}`, size = plan.W * plan.H * 4, grid = makeGrid(plan.W, plan.H); fs.mkdirSync(work, { recursive: true });

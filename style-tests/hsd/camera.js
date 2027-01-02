@@ -20,6 +20,9 @@ export function cutMotion({start,end}, t, incoming) {
 
 export function cameraPlan(shots, timeline) {
   const joins = [], candidates = [];
+  // Keep the reveal clear from anticipation through recognition. Use the same
+  // guarded interval for the camera and its sound cue, including chunk renders.
+  const beats = timeline.shots.flatMap(s => (s.words || []).filter(w => w[2] && Number.isFinite(w[0])).map(w => w[0]));
   const quiet = (start,end) => timeline.shots.some(s => s.t0 < end && s.t1 > start &&
     ((s.care && s.care !== 'none') || s.names?.length || s.rehook || s.beat === 'risk'));
   const protectedShot = (s,start,end) => board.test(s.focus) ||
@@ -27,7 +30,8 @@ export function cameraPlan(shots, timeline) {
   const cue = (start,end,pan,kind) => ({start,end,pan,kind});
   for(let i=1;i<shots.length;i++){
     const a=shots[i-1], b=shots[i], cut=b.t0;
-    const half=Math.min(.32,(a.t1-a.t0)*.23,(b.t1-b.t0)*.23);
+    let half=Math.min(.32,(a.t1-a.t0)*.23,(b.t1-b.t0)*.23);
+    for(const t of beats) half=Math.min(half,t>=cut?t-cut-.10:cut-t-.22);
     const start=cut-half,end=cut+half;
     if(half<.12 || Math.abs(a.t1-cut)>.002 || !a.cam?.length || !b.cam?.length ||
        quiet(start,end) || protectedShot(a,start,end) || protectedShot(b,start,end) ||
@@ -38,7 +42,16 @@ export function cameraPlan(shots, timeline) {
     if(same && dot(sub(from[1],from[2]),sub(to[1],to[2])) < .16*da*db) continue;
     const delta=sub(to[1],from[1]), size=norm(delta)/Math.sqrt(da*db);
     const mode=same?'dolly':roundSubject.test(a.focus)?'into':roundSubject.test(b.focus)?'out':'track';
-    const dir=mode==='track' ? (a.cam.at(-1)[1][0] < a.cam[0][1][0] ? -1 : 1) : 0;
+    // Project the actual outgoing track onto camera-right in Blender's XY plane.
+    // A backward-facing shot must not reverse the travel direction.
+    const travel=(s,key)=>{
+      const d=sub(key[2],key[1]), v=sub(s.cam.at(-1)[1],s.cam[0][1]);
+      const x=(d[1]*v[0]-d[0]*v[1])/(Math.hypot(d[0],d[1])||1);
+      return Math.abs(x)>.015*radius(key)?Math.sign(x):0;
+    };
+    const exit=travel(a,from), enter=travel(b,to);
+    if(mode==='track' && exit && enter && exit!==enter)continue;
+    const dir=mode==='track' ? exit||enter||1 : 0;
     const kind=mode==='track'?'travel':mode==='out'||(same&&db>da)?'pull':'push';
     joins.push({i,start,end,mode,dir});
     if(!same || (size>.28 && 1.5*size/(2*half)>.8)) candidates.push(cue(start,end,dir*.75,kind));
@@ -46,6 +59,7 @@ export function cameraPlan(shots, timeline) {
   for(const shot of shots){
     for(let i=1;i<(shot.cam?.length||0);i++){
       const a=shot.cam[i-1], b=shot.cam[i], start=a[0],end=b[0],dt=end-start;
+      if(beats.some(t => start<t+.22 && end>t-.10))continue;
       if(dt<.2||dt>2||start<shot.t0||end>shot.t1||quiet(start,end)||protectedShot(shot,start,end)) continue;
       const scale=Math.sqrt(radius(a)*radius(b)), delta=sub(b[1],a[1]), size=norm(delta)/scale;
       if(size<.45||1.5*size/dt<.8||joins.some(j=>start<j.end&&end>j.start)) continue;

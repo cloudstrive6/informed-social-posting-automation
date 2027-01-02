@@ -47,3 +47,17 @@ console.log('Camera timing, care, anchors, lens, axis, spacing and repeatability
 for (const t of [0, 50, 99.99, 100, 100.01, 120, 180-1/60]) assert.equal(frameTime(t,180), t);
 assert.equal(frameTime(181,180), 179.999);
 assert.equal(frameTime(-1,180), 0);
+
+const marked=t=>({...tl,shots:[{t0:0,t1:2,words:[[t,'signal',1]]}]});
+for(const t of [.93,1,1.12]){
+  assert.deepEqual(test(a,b,marked(t)),{joins:[],cues:[]});
+}
+const trimmed=test(a,b,marked(1.27));
+assert.equal(trimmed.joins.length,1);
+assert.ok(trimmed.joins[0].end<=1.17+1e-8);
+assert.equal(trimmed.cues[0].end,trimmed.joins[0].end);
+const pan=(s,y,dx)=>({...s,cam:[[s.t0,[0,y,0],[0,0,0],40],[s.t1,[dx,y,0],[dx,0,0],40]]});
+assert.equal(test(pan(a,3,1)).joins[0].dir,-1);
+assert.equal(test(pan(a,3,1),pan(b,-3,1)).joins.length,0);
+assert.equal(test(pan(a,3,1),pan(b,-3,-1)).joins.length,1);
+console.log('Spoken reveal, camera-relative travel and matched cue boundaries passed');

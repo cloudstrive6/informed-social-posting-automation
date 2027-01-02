@@ -7,7 +7,10 @@ if(k==='clinic'&&!bed){let visitor=group(p,1.49,0,0);visitor.rotation.y=-.81;act
 if(lab&&d==='dish'){cyl(p,'#86cce5',0,1.04,.07,.39,.08);for(let j=0;j<9;j++)ball(p,gold,.22*S(j*2.4),1.1,.22*C(j*2.4),.07)}
 if(lab||k==='office'){let book=group(p,.05,1.03,-.18);box(book,navy,0,0,0,.89,.06,.57);for(let i=0;i<6;i++)for(let j=-5;j<6;j++)box(book,ice,j*.072,.04,i*.076-.18,.062,.02,.055)}
 return {night,run(t,u){
-set?.(t,u);animate(t,u,a);act(t,u,food?a:'think')
+// The thinking gesture reaches its fullest pose at 0.29 in the actor rig.
+const target=window.INFO.marks?.[shot]?.at
+const phase=target!=null && a==='think' ? gesturePhase(t/duration,target) : u
+set?.(t,u);animate(t,phase,a);act(t,phase,food?a:'think')
 let detail=v==='table'||v==='top'||v==='food'||food&&v==='side'
 if(detail)return [a==='serve'?-.83*(1-u):d==='bread'?.13:0,a==='pour'?1.39:1.17,0,(v==='food'?2.55:2.9)+.7*(1-u),v==='top'?1.36:v==='side'?.29:.66-.26*u,.43-.79*u]
 if(v==='face'||v==='chest'){

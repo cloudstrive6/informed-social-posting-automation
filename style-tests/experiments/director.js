@@ -3,6 +3,9 @@ const shots=window.INFO.plan,cut=window.INFO.timing.map(f=>f/60)
 let clock=0
 const joint=window.INFO.joints||{}
 const rides=()=>false
+function gesturePhase(u,at){
+ return u<=at ? .29*u/at : .29+.71*(u-at)/(1-at)
+}
 function bridgePose(a,b,k){return a.map((f,j)=>mix(f,b[j],k))}
 
 function reset(i){
@@ -32,6 +35,14 @@ window.frame=time=>{
  let t=clock=Math.min(cut.at(-1)-.001,time),ch=Math.floor(t/30),i=cut.findIndex(x=>x>t)-1
  if(i!==shot)reset(i)
  let local=t-cut[i],u=local/duration,step=.34*u+.66*ease(u)
+ const mark=window.INFO.marks?.[i]?.at
+ if(mark!=null){
+   // Ease toward the spoken object, settle on its word, then drift forward.
+   // Absolute narration, object animation seconds and caption times never move.
+   const landed=.35+.4*mark
+   step=u<mark?landed*ease(u/mark):landed+(1-landed)*ease((u-mark)/(1-mark))
+   u=step
+ }
  let id=shots[i][0].split('.')[0]
  let [x,y,z,d,alt,az]=state.run(['blood','tub'].includes(id)?t:local,step)
  if(id!=='blood'&&!rides(i)){
@@ -49,6 +60,11 @@ window.frame=time=>{
  for(let n of [i,i+1]){
   if(n===0||n>=shots.length||joint[n]||rides(i)||n%4===2)continue
   let delta=t-cut[n]
+  if(window.INFO.marks){
+    // No added sweep across a protected diagram, warning or a spoken reveal.
+    const left=window.INFO.marks[n-1],right=window.INFO.marks[n]
+    if(!left || !right || left.at!=null || right.at!=null)continue
+  }
   let strength=id==='blood'?.16:['bars','curve','calendar','clock','samples'].includes(id)?.31:1
   if(n%4===0){
    if(delta<0){let f=ease((delta+1.05)/1.05);d*=1-.058*f*strength;az+=.042*f*strength}
